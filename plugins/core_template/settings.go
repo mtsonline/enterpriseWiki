@@ -35,11 +35,15 @@ const (
 	keyLogoOnDark = "logo_on_dark"
 	keyMarkOnDark = "mark_on_dark"
 	darkPrefix    = "dark_"
+	// the marks of Enterprise Wiki (web/public/brand): the logo and the mark
+	// a template shows without its own (web/src/components/brand.ts)
+	brandLogo = "/brand/logo.webp"
+	brandMark = "/brand/mark.webp"
 )
 
 // paletteKeys are the colours of a palette in the order of the form (the
 // JSON names of Palette).
-var paletteKeys = []string{"bg", "bg_subtle", "text", "text_muted", "border", "primary", "on_primary", "link", "focus", "header_bg", "header_text", "footer_bg", "footer_text"}
+var paletteKeys = []string{"bg", "bg_subtle", "text", "heading", "text_muted", "border", "primary", "on_primary", "link", "focus", "header_bg", "header_text", "footer_bg", "footer_text"}
 
 // paletteGet and paletteSet read and write a colour of a palette by its key.
 func paletteGet(p *Palette, key string) string { return *paletteField(p, key) }
@@ -53,6 +57,8 @@ func paletteField(p *Palette, key string) *string {
 		return &p.BgSubtle
 	case "text":
 		return &p.Text
+	case "heading":
+		return &p.Heading
 	case "text_muted":
 		return &p.TextMuted
 	case "border":
@@ -157,6 +163,8 @@ func designSettings(d *Design) []tplsettings.Setting {
 			Label: text("template.d_font", ""), Help: text("template.d_font_help", "")},
 		tplsettings.Setting{Key: "heading_font", Kind: tplsettings.KindFont, Group: "fonts", Default: t.HeadingFont, Options: fonts, OptionLabels: optionLabels,
 			Label: text("template.d_heading_font", "")},
+		tplsettings.Setting{Key: "headings", Kind: tplsettings.KindSelect, Group: "fonts", Default: t.Headings, Options: append([]string(nil), limits.Headings...),
+			OptionLabels: headingLabels(), Label: text("template.d_headings", ""), Help: text("template.d_headings_help", "")},
 		tplsettings.Setting{Key: "scale", Kind: tplsettings.KindNumber, Group: "fonts", Default: float64(t.Scale), Step: 1,
 			Min: num(limits.ScalePercent[0]), Max: num(limits.ScalePercent[1]), Label: text("template.d_scale", "")},
 		tplsettings.Setting{Key: "radius", Kind: tplsettings.KindNumber, Group: "layout", Default: float64(t.Radius), Step: 1,
@@ -167,12 +175,14 @@ func designSettings(d *Design) []tplsettings.Setting {
 	logo := tplsettings.Setting{Key: keyLogo, Kind: tplsettings.KindImage, Group: "logos", Role: tplsettings.RoleLogo,
 		Label: text("template.s_logo", ""), Help: text("template.s_logo_help", "")}
 	// the logo of the design is the default (a file of the wiki; the form
-	// shows it while no other is chosen)
+	// shows it while no other is chosen); without one the template shows
+	// the logo of Enterprise Wiki, like the templates of code
+	logo.DefaultSrc = brandLogo
 	if h, ok := logoHash(t.Logo); ok {
 		logo.DefaultSrc = "/api/v1/files/" + h
 	}
 	out = append(out, logo,
-		tplsettings.Setting{Key: keyMark, Kind: tplsettings.KindImage, Group: "logos", Role: tplsettings.RoleMark,
+		tplsettings.Setting{Key: keyMark, Kind: tplsettings.KindImage, Group: "logos", Role: tplsettings.RoleMark, DefaultSrc: brandMark,
 			Label: text("template.s_mark", ""), Help: text("template.s_mark_help", "")})
 	if t.Dark != nil {
 		out = append(out,
@@ -180,6 +190,15 @@ func designSettings(d *Design) []tplsettings.Setting {
 				Label: text("template.s_logo_on_dark", ""), Help: text("template.s_on_dark_help", "")},
 			tplsettings.Setting{Key: keyMarkOnDark, Kind: tplsettings.KindImage, Group: "logos", Role: tplsettings.RoleMarkOnDark,
 				Label: text("template.s_mark_on_dark", ""), Help: text("template.s_on_dark_help", "")})
+	}
+	return out
+}
+
+// headingLabels are the names of the sizes of headings.
+func headingLabels() map[string]tplsettings.Texts {
+	out := map[string]tplsettings.Texts{}
+	for _, o := range limits.Headings {
+		out[o] = text("template.d_headings_"+o, "")
 	}
 	return out
 }
@@ -215,6 +234,9 @@ func withValues(d *Design, values map[string]any) *Design {
 	if v, ok := values["heading_font"].(string); ok {
 		c.Tokens.HeadingFont = v
 	}
+	if v, ok := values["headings"].(string); ok {
+		c.Tokens.Headings = v
+	}
 	for k, dst := range map[string]*int{"scale": &c.Tokens.Scale, "radius": &c.Tokens.Radius, "content_width": &c.Tokens.ContentWidth} {
 		if v, ok := values[k].(float64); ok {
 			*dst = int(v)
@@ -245,6 +267,7 @@ func (p *Plugin) TemplateSettings(ctx context.Context, id string) ([]tplsettings
 	if json.Unmarshal(t.Design, &d) != nil {
 		return nil, nil, false
 	}
+	d.normalize()
 	check := func(ctx context.Context, values map[string]any) error {
 		c := withValues(&d, values)
 		if ps := c.Problems(); len(ps) > 0 {
@@ -277,6 +300,7 @@ func (p *Plugin) copySettings(id string, raw json.RawMessage) (json.RawMessage, 
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, nil, err
 	}
+	d.normalize()
 	desc := designSettings(&d)
 	c := withValues(&d, tplsettings.Effective(desc, stored))
 	norm, err := json.Marshal(c)

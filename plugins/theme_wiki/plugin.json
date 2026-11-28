@@ -214,6 +214,48 @@
       }
     },
     {
+      "key": "heading",
+      "kind": "color",
+      "group": "colors",
+      "default": "#172b4d",
+      "css_vars": [
+        "--ew-heading"
+      ],
+      "scheme": "light",
+      "contrast_on": [
+        "bg",
+        "bg_subtle",
+        "bg_raised"
+      ],
+      "label": {
+        "en": "Headings (light)",
+        "de": "Überschriften (hell)"
+      },
+      "help": {
+        "en": "The headings in the content. Default: the colour of the text.",
+        "de": "Die Überschriften im Inhalt. Vorgabe: die Farbe des Texts."
+      }
+    },
+    {
+      "key": "heading_dark",
+      "kind": "color",
+      "group": "colors",
+      "default": "#dee4ea",
+      "css_vars": [
+        "--ew-heading"
+      ],
+      "scheme": "dark",
+      "contrast_on": [
+        "bg_dark",
+        "bg_subtle_dark",
+        "bg_raised_dark"
+      ],
+      "label": {
+        "en": "Headings (dark)",
+        "de": "Überschriften (dunkel)"
+      }
+    },
+    {
       "key": "text_muted",
       "kind": "color",
       "group": "colors",

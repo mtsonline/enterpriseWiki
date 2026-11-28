@@ -2274,4 +2274,18 @@ var traps = []trap{
 		New:  "	for id := range k.plugins {\n\t\tm := k.plugins[id].Manifest()",
 		Pkg:  "./internal/kernel/", Tests: "^TestManifestsReadOnce$",
 	},
+	{
+		ID: "template.heading-unfilled", About: "a template of data saved before the colour of headings existed is refused (no default from its text colour)",
+		File: "plugins/core_template/design.go",
+		Old:  "\t\t\tp.Heading = p.Text\n",
+		New:  "\t\t\t_ = p\n",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignBeforeHeadings$",
+	},
+	{
+		ID: "template.heading-contrast", About: "the colour of headings of a template of data is not checked against the background",
+		File: "plugins/core_template/limits.json",
+		Old:  "    { \"fore\": \"heading\", \"back\": \"bg\", \"ui\": false, \"rule\": \"1.4.3\" },\n",
+		New:  "",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
+	},
 }

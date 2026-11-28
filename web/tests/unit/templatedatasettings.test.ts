@@ -3,7 +3,7 @@
 // form is still left out, so nothing else can reach the CSS).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withSettings } from '../../../plugins/core_template/web/settings';
+import { normalized, withSettings } from '../../../plugins/core_template/web/settings';
 import { cssSafe } from '../../../plugins/core_template/web/room';
 import type { Design } from '../../../plugins/core_template/web/engine';
 import wiki from '../../../plugins/core_template/examples/wiki.json';
@@ -35,4 +35,24 @@ test('the dark colours go into the dark palette only', () => {
   const light = structuredClone(design);
   delete light.tokens.dark;
   assert.equal(withSettings(light, { dark_primary: '#abcdef' }).tokens.dark, undefined, 'no dark colours without a dark palette');
+});
+
+test('the colour and the size of headings: from the settings, only of a checked form (the CSS: browser test)', () => {
+  const d = withSettings(design, { heading: '#0f172a', headings: 'large' });
+  assert.equal(d.tokens.heading, '#0f172a');
+  assert.equal(d.tokens.headings, 'large');
+  assert.equal(withSettings(design, { headings: 'huge' }).tokens.headings, design.tokens.headings, 'an unknown size is left out');
+});
+
+test('a design saved before headings had a colour and a size keeps its look', () => {
+  const old = structuredClone(design) as unknown as { tokens: Record<string, unknown> & { dark?: Record<string, unknown> } };
+  delete old.tokens.heading;
+  delete old.tokens.headings;
+  if (old.tokens.dark) delete old.tokens.dark.heading;
+  const d = normalized(old as unknown as Design);
+  assert.equal(d.tokens.heading, design.tokens.text);
+  assert.equal(d.tokens.dark?.heading, design.tokens.dark?.text);
+  assert.equal(d.tokens.headings, 'normal');
+  assert.equal((old.tokens as Record<string, unknown>).heading, undefined, 'the design given is not changed');
+  assert.ok(cssSafe(d), 'its CSS can be written');
 });

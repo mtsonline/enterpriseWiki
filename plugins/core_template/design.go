@@ -47,9 +47,12 @@ func (d *Design) OwnFonts() []int64 {
 
 // Palette are the colors of a template in one scheme (light or dark).
 type Palette struct {
-	Bg         string `json:"bg"`
-	BgSubtle   string `json:"bg_subtle"`
-	Text       string `json:"text"`
+	Bg       string `json:"bg"`
+	BgSubtle string `json:"bg_subtle"`
+	Text     string `json:"text"`
+	// Heading: the colour of the headings in the content (a design saved
+	// before there was one gets its text colour, see normalize)
+	Heading    string `json:"heading"`
 	TextMuted  string `json:"text_muted"`
 	Border     string `json:"border"`
 	Primary    string `json:"primary"`
@@ -78,8 +81,12 @@ type Tokens struct {
 	Radius int `json:"radius"`
 	// ContentWidth: the width of rows with width "content", in rem
 	ContentWidth int `json:"content_width"`
-	// Logo: a picture of the wiki (/api/v1/files/…), empty: none
+	// Logo: a picture of the wiki (/api/v1/files/…), empty: the logo of
+	// Enterprise Wiki (like the templates of code)
 	Logo string `json:"logo"`
+	// Headings: the size of the headings in the content, one of
+	// limits.headings ("normal" like the wiki, "large" like the website)
+	Headings string `json:"headings"`
 }
 
 // Row is a row of the page with blocks side by side.
@@ -220,6 +227,7 @@ type Limits struct {
 	ContrastUI           float64        `json:"contrast_ui"`
 	ContrastPairs        []ContrastPair `json:"contrast_pairs"`
 	Fonts                []string       `json:"fonts"`
+	Headings             []string       `json:"headings"`
 	MaxBytes             int            `json:"max_bytes"`
 	CSS                  struct {
 		MaxBytes  int         `json:"max_bytes"`
@@ -285,10 +293,25 @@ func ParseDesign(raw []byte) (*Design, error) {
 	if dec.More() {
 		return nil, apperr.BadRequest("the template is no valid JSON of a template: more than one value")
 	}
+	d.normalize()
 	if err := d.Check(); err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+// normalize gives a design the values that came after it was saved: the
+// colour of headings is its text colour, the headings have their normal
+// size. So every design stored before keeps its look and stays valid.
+func (d *Design) normalize() {
+	for _, p := range []*Palette{&d.Tokens.Palette, d.Tokens.Dark} {
+		if p != nil && p.Heading == "" {
+			p.Heading = p.Text
+		}
+	}
+	if d.Tokens.Headings == "" {
+		d.Tokens.Headings = limits.Headings[0]
+	}
 }
 
 // Check checks a design against the limits; the first problem is returned
@@ -633,10 +656,10 @@ func (d *Design) room(r Row, view string) float64 {
 // problems checks the colors of a palette and the contrast of every pair
 // (where: "tokens." or "tokens.dark.").
 func (p *Palette) problems(where string, add func(where, format string, args ...any)) {
-	colors := map[string]string{"bg": p.Bg, "bg_subtle": p.BgSubtle, "text": p.Text, "text_muted": p.TextMuted, "border": p.Border, "primary": p.Primary,
+	colors := map[string]string{"bg": p.Bg, "bg_subtle": p.BgSubtle, "text": p.Text, "heading": p.Heading, "text_muted": p.TextMuted, "border": p.Border, "primary": p.Primary,
 		"on_primary": p.OnPrimary, "link": p.Link, "focus": p.Focus, "header_bg": p.HeaderBg, "header_text": p.HeaderText, "footer_bg": p.FooterBg, "footer_text": p.FooterText}
 	ok := true
-	for _, k := range []string{"bg", "bg_subtle", "text", "text_muted", "border", "primary", "on_primary", "link", "focus", "header_bg", "header_text", "footer_bg", "footer_text"} {
+	for _, k := range []string{"bg", "bg_subtle", "text", "heading", "text_muted", "border", "primary", "on_primary", "link", "focus", "header_bg", "header_text", "footer_bg", "footer_text"} {
 		if !colorRe.MatchString(colors[k]) {
 			add(where+k, "a color as #rrggbb (lowercase)")
 			ok = false
@@ -670,6 +693,9 @@ func (t *Tokens) problems(add func(where, format string, args ...any)) {
 	}
 	if t.ContentWidth < limits.ContentWidthRem[0] || t.ContentWidth > limits.ContentWidthRem[1] {
 		add("tokens.content_width", "%d to %d rem", limits.ContentWidthRem[0], limits.ContentWidthRem[1])
+	}
+	if !slices.Contains(limits.Headings, t.Headings) {
+		add("tokens.headings", "one of %v", limits.Headings)
 	}
 	if t.Logo != "" && !logoRe.MatchString(t.Logo) {
 		add("tokens.logo", "a picture of the wiki (/api/v1/files/…) or empty")

@@ -38,7 +38,7 @@ body.ewc-dark .ewcms-app {
   --ewcms-line: #3a434c; --ewcms-nav-line: #333b43; --ewcms-aside-bg: #22272b; --ewcms-strong: #dee4ea; --ewcms-on-strong: #16191d;
   --ewcms-dark: #101317; --ewcms-darker: #0b0d10;
 }
-.ewcms-app :is(h1, h2, h3, h4) { font-family: var(--ewcms-heading-font, inherit); color: var(--ewcms-heading); font-weight: 700; line-height: 1.2; letter-spacing: -.005em; }
+.ewcms-app :is(h1, h2, h3, h4) { font-family: var(--ewcms-heading-font, inherit); color: var(--ew-block-text, var(--ewcms-heading)); font-weight: 700; line-height: 1.2; letter-spacing: -.005em; }
 .ewcms-app h1 { font-size: clamp(2rem, 3.6vw, 2.75rem); margin: 0 0 1rem; }
 .ewcms-app h2 { font-size: clamp(1.5rem, 2.6vw, 2.05rem); margin: 2rem 0 .75rem; }
 .ewcms-app h3 { font-size: 1.35rem; }
@@ -130,9 +130,11 @@ body.ewc-dark .ewcms--light-logo .ewcms-logo-img--light { display: block; }
 .ewcms-main { max-width: 78rem; margin: 2.5rem auto 3rem; padding: 2.5rem 3rem 3rem; background: var(--ewcms-surface); box-shadow: 0 1px 3px rgb(0 0 0 / .05); }
 .ewcms-main:focus { outline: none; }
 .ewcms-main .ew-page-header h1 { margin-bottom: .5rem; }
-.ewcms-main .ew-lead, .ewcms-main .ewb-intro, .ewcms-main .ewq-intro { font-size: 1.3rem; line-height: 1.6; color: var(--ewcms-lead); }
+/* in a block with colours of its own (--ew-block-text, set by the core) the
+   texts of the content take its checked text colour */
+.ewcms-main .ew-lead, .ewcms-main .ewb-intro, .ewcms-main .ewq-intro { font-size: 1.3rem; line-height: 1.6; color: var(--ew-block-text, var(--ewcms-lead)); }
 .ewcms-main .ew-breadcrumbs, .ewcms-main nav[aria-label] > ol { font-size: .95rem; }
-.ewcms-app .ew-btn--secondary { border-width: 2px; border-color: var(--ewcms-strong); color: var(--ewcms-strong); background: transparent; }
+.ewcms-app .ew-btn--secondary { border-width: 2px; border-color: var(--ew-block-text, var(--ewcms-strong)); color: var(--ew-block-text, var(--ewcms-strong)); background: transparent; }
 .ewcms-app .ew-btn--secondary:hover:not(:disabled) { background: var(--ewcms-strong); color: var(--ewcms-on-strong); }
 .ewcms-app .ew-btn--primary { font-weight: 600; }
 .ewcms-app .ew-card { border-radius: 0; border: none; box-shadow: 0 1px 4px rgb(0 0 0 / .08); }
@@ -158,7 +160,7 @@ body.ewc-dark .ewcms--light-logo .ewcms-logo-img--light { display: block; }
 }
 .ewcms--banner:not(.ewcms--has-hero) .ewcms-main .ew-page-header .ew-actions { position: relative; margin-top: 1rem; justify-content: center; }
 .ewcms--banner:not(.ewcms--has-hero) .ewcms-main .ew-page-header + * { margin-top: 0; }
-.ewcms .ew-breadcrumbs { font-size: .85rem; color: var(--ewcms-muted); }
+.ewcms .ew-breadcrumbs { font-size: .85rem; color: var(--ew-block-text, var(--ewcms-muted)); }
 /* on the banner image: the same in both schemes */
 .ewcms--banner:not(.ewcms--has-hero) .ewcms-main .ew-page-header .ew-btn--secondary { background: #fff; color: #222; border-color: #222; }
 .ewcms--banner:not(.ewcms--has-hero) .ewcms-main .ew-page-header .ew-btn--secondary:hover:not(:disabled) { background: #222; color: #fff; }

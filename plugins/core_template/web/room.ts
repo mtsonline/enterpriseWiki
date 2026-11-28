@@ -67,7 +67,7 @@ export function viewOf(d: Design, r: Row, view: ViewName): ViewState {
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
-const COLORS = ['bg', 'bg_subtle', 'text', 'text_muted', 'border', 'primary', 'on_primary', 'link', 'focus', 'header_bg', 'header_text', 'footer_bg', 'footer_text'];
+const COLORS = ['bg', 'bg_subtle', 'text', 'heading', 'text_muted', 'border', 'primary', 'on_primary', 'link', 'focus', 'header_bg', 'header_text', 'footer_bg', 'footer_text'];
 
 /** Whether every value of a design that goes into CSS or into a selector has
  * a safe form (colors #rrggbb, ids and positions in lowercase letters,
@@ -82,6 +82,7 @@ export function cssSafe(d: Design): boolean {
     if (!dk || typeof dk !== 'object' || !COLORS.every((c) => typeof dk[c] === 'string' && HEX.test(dk[c] as string))) return false;
   }
   if (![k.scale, k.radius, k.content_width].every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+  if (!(LIMITS.headings as string[]).includes(k.headings as string)) return false;
   if (typeof k.logo !== 'string' || (k.logo !== '' && !/^\/api\/v1\/files\/[A-Za-z0-9._/-]+$/.test(k.logo))) return false;
   const ok = (s: unknown) => typeof s === 'string' && ID.test(s);
   const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n);

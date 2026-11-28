@@ -24,7 +24,7 @@ body.ewc-dark.ewcms-modern .ewcms-app {
   --ewcms-muted: #a7b1c2; --ewcms-line: #2b3340; --ewcms-line-strong: #3a4454; --ewcms-input-line: #6b7686; --ewcms-input-line-hover: #8792a3;
   --ewcms-soft: #1c222c; --ewcms-hover2: #232a35; --ewcms-topbar-link: #c9d1dc; --ewcms-glass: rgb(17 21 28 / .86);
 }
-.ewcms-modern :where(.ewcms-app) :is(h1, h2, h3, h4) { font-family: var(--ewcms-heading-font, inherit); color: var(--ewcms-ink); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.ewcms-modern :where(.ewcms-app) :is(h1, h2, h3, h4) { font-family: var(--ewcms-heading-font, inherit); color: var(--ew-block-text, var(--ewcms-ink)); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .ewcms-modern :where(.ewcms-app) h1 { font-size: clamp(2rem, 3.4vw, 2.75rem); letter-spacing: -.03em; }
 .ewcms-modern :where(.ewcms-app) h2 { font-size: clamp(1.45rem, 2.4vw, 1.9rem); }
 .ewcms-modern :where(.ewcms-app) h3 { font-size: 1.25rem; }
@@ -97,8 +97,8 @@ body.ewc-dark.ewcms-modern .ewcms-app {
 
 /* ---------- content: no box, generous white space */
 .ewcms-modern .ewcms-main { max-width: 76rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; background: none; box-shadow: none; }
-.ewcms-modern .ewcms-main .ew-lead, .ewcms-modern .ewcms-main .ewb-intro, .ewcms-modern .ewcms-main .ewq-intro { font-size: 1.2rem; color: var(--ewcms-muted); }
-.ewcms.ewcms-modern .ew-breadcrumbs { font-size: .85rem; color: var(--ewcms-muted); }
+.ewcms-modern .ewcms-main .ew-lead, .ewcms-modern .ewcms-main .ewb-intro, .ewcms-modern .ewcms-main .ewq-intro { font-size: 1.2rem; color: var(--ew-block-text, var(--ewcms-muted)); }
+.ewcms.ewcms-modern .ew-breadcrumbs { font-size: .85rem; color: var(--ew-block-text, var(--ewcms-muted)); }
 .ewcms-modern .ewcms-app .ew-btn { border-radius: .6rem; }
 .ewcms-modern .ewcms-app .ew-btn--secondary { border-width: 1px; border-color: var(--ewcms-input-line); color: var(--ewcms-text); background: var(--ewcms-surface); }
 .ewcms-modern .ewcms-app .ew-btn--secondary:hover:not(:disabled) { background: var(--ewcms-soft); color: var(--ewcms-ink); border-color: var(--ewcms-input-line-hover); }
