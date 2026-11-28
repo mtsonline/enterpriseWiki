@@ -94,6 +94,7 @@
  "template.d_font": "Schrift",
  "template.d_font_system": "Systemschrift",
  "template.d_font_inter": "Inter",
+ "template.d_font_poppins": "Poppins (fett, für Überschriften)",
  "template.d_font_source-sans": "Source Sans",
  "template.d_font_serif": "Serifenschrift",
  "template.d_font_mono": "Festbreitenschrift",

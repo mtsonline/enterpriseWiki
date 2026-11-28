@@ -90,30 +90,54 @@
   {
    "row": "body",
    "view": "desktop",
-   "need": 55,
+   "need": 36,
    "room": 62,
    "positions": {
-    "content": 0,
-    "side": 0
+    "content": 0
    }
   },
   {
    "row": "body",
    "view": "tablet",
-   "need": 43,
+   "need": 24,
    "room": 38,
    "positions": {
-    "content": 0,
-    "side": 0
+    "content": 0
    }
   },
   {
    "row": "body",
    "view": "mobile",
-   "need": 35,
+   "need": 16,
    "room": 18,
    "positions": {
-    "content": 0,
+    "content": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "desktop",
+   "need": 8,
+   "room": 62,
+   "positions": {
+    "side": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "tablet",
+   "need": 8,
+   "room": 38,
+   "positions": {
+    "side": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "mobile",
+   "need": 8,
+   "room": 18,
+   "positions": {
     "side": 0
    }
   },
@@ -272,30 +296,54 @@
   {
    "row": "body",
    "view": "desktop",
-   "need": 55,
+   "need": 36,
    "room": 48,
    "positions": {
-    "content": 0,
-    "side": 0
+    "content": 0
    }
   },
   {
    "row": "body",
    "view": "tablet",
-   "need": 43,
+   "need": 24,
    "room": 38,
    "positions": {
-    "content": 0,
-    "side": 0
+    "content": 0
    }
   },
   {
    "row": "body",
    "view": "mobile",
-   "need": 35,
+   "need": 16,
    "room": 18,
    "positions": {
-    "content": 0,
+    "content": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "desktop",
+   "need": 8,
+   "room": 48,
+   "positions": {
+    "side": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "tablet",
+   "need": 8,
+   "room": 38,
+   "positions": {
+    "side": 0
+   }
+  },
+  {
+   "row": "aside",
+   "view": "mobile",
+   "need": 8,
+   "room": 18,
+   "positions": {
     "side": 0
    }
   },

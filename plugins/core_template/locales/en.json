@@ -94,6 +94,7 @@
  "template.d_font": "Font",
  "template.d_font_system": "System font",
  "template.d_font_inter": "Inter",
+ "template.d_font_poppins": "Poppins (bold, for headings)",
  "template.d_font_source-sans": "Source Sans",
  "template.d_font_serif": "Serif",
  "template.d_font_mono": "Monospace",

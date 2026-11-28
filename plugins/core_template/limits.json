@@ -41,7 +41,7 @@
     { "fore": "focus", "back": "bg", "ui": true, "rule": "2.4.13" },
     { "fore": "focus", "back": "bg_subtle", "ui": true, "rule": "2.4.13" }
   ],
-  "fonts": ["system", "inter", "source-sans", "serif", "mono"],
+  "fonts": ["system", "inter", "poppins", "source-sans", "serif", "mono"],
   "max_bytes": 65536,
   "css": {
     "comment": "Own CSS of a template (only when ui.custom_css allows it). Checked on the comment-free, lower-case text; server and designer read these rules.",

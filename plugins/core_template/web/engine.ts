@@ -55,6 +55,8 @@ export const OWN_FONT = /^own-[1-9][0-9]{0,17}$/;
 const FONTS: Record<string, string> = {
   system: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   inter: '"Inter Variable", system-ui, sans-serif',
+  // bold only (shipped for headings, like the wiki template)
+  poppins: 'Poppins, "Inter Variable", system-ui, sans-serif',
   'source-sans': '"Source Sans 3 Variable", system-ui, sans-serif',
   serif: 'Georgia, "Times New Roman", serif',
   mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',

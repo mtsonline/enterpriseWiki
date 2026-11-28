@@ -142,7 +142,7 @@ func checkSubjects(list []acl.Subject) ([]acl.Subject, error) {
 var examples = func() []Template {
 	names := map[string]map[string]string{
 		"wiki": {"en": "Wiki (data)", "de": "Wiki (Daten)"},
-		"cms":  {"en": "Website (data)", "de": "Website (Daten)"},
+		"cms":  {"en": "Website modern (data)", "de": "Website modern (Daten)"},
 	}
 	out := []Template{}
 	for _, k := range []string{"wiki", "cms"} {

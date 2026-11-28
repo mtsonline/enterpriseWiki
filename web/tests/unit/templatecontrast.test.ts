@@ -44,6 +44,7 @@ test('dark colors: the first dark palette of a design passes every pair', () => 
 
 test('dark colors: only a dark palette of a safe form gets into the CSS; the scheme of the design', () => {
   const base = structuredClone(wiki) as unknown as Design;
+  delete base.tokens.dark;
   assert.equal(schemeOf(base), '');
   const dark = structuredClone(base);
   dark.tokens.dark = darkFrom(dark.tokens);
