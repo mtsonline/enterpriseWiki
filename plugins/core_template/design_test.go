@@ -158,7 +158,7 @@ func TestDesignProblems(t *testing.T) {
 		{"dark colors with a default", func(d *Design) { d.Tokens.Dark, d.Options.ColorScheme = darkOK(), "dark" }, ""},
 		{"low contrast in the dark", func(d *Design) { d.Tokens.Dark = darkOK(); d.Tokens.Dark.Text = "#333333" }, "tokens.dark.text: text on bg has a contrast of"},
 		{"dark color format", func(d *Design) { d.Tokens.Dark = darkOK(); d.Tokens.Dark.Link = "blue" }, "tokens.dark.link: a color as #rrggbb"},
-		{"scheme without dark colors", func(d *Design) { d.Options.ColorScheme = "dark" }, "only with dark colors"},
+		{"scheme without dark colors", func(d *Design) { d.Tokens.Dark, d.Options.ColorScheme = nil, "dark" }, "only with dark colors"},
 		{"unknown scheme", func(d *Design) { d.Tokens.Dark, d.Options.ColorScheme = darkOK(), "night" }, "one of system, light, dark"},
 		{"foreign font", func(d *Design) { d.Tokens.Font = "Comic Sans" }, "tokens.font"},
 		{"logo elsewhere", func(d *Design) { d.Tokens.Logo = "https://example.com/x.png" }, "tokens.logo"},

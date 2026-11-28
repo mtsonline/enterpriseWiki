@@ -3,22 +3,37 @@
   "tokens": {
     "bg": "#ffffff",
     "bg_subtle": "#f5f7fa",
-    "text": "#0f172a",
-    "text_muted": "#4b5563",
+    "text": "#1f2937",
+    "text_muted": "#526077",
     "border": "#8a94a6",
     "primary": "#2450b8",
     "on_primary": "#ffffff",
     "link": "#2450b8",
     "focus": "#2450b8",
-    "header_bg": "#0f172a",
-    "header_text": "#ffffff",
+    "header_bg": "#ffffff",
+    "header_text": "#0f172a",
     "footer_bg": "#0f172a",
     "footer_text": "#e5e7eb",
+    "dark": {
+      "bg": "#11151c",
+      "bg_subtle": "#1c222c",
+      "text": "#d9dee6",
+      "text_muted": "#a7b1c2",
+      "border": "#6f7b8f",
+      "primary": "#8fb0ff",
+      "on_primary": "#11151c",
+      "link": "#8fb0ff",
+      "focus": "#8fb0ff",
+      "header_bg": "#171c24",
+      "header_text": "#f1f4f8",
+      "footer_bg": "#0b0e13",
+      "footer_text": "#d9dee6"
+    },
     "font": "inter",
     "heading_font": "inter",
     "scale": 106,
     "radius": 12,
-    "content_width": 76,
+    "content_width": 73,
     "logo": ""
   },
   "rows": [
@@ -99,7 +114,7 @@
             "header-nav"
           ],
           "layout": "row",
-          "align": "center"
+          "align": "end"
         }
       ],
       "tablet": {
@@ -153,7 +168,15 @@
           ],
           "layout": "column",
           "align": "start"
-        },
+        }
+      ]
+    },
+    {
+      "id": "aside",
+      "role": "none",
+      "width": "content",
+      "background": "page",
+      "blocks": [
         {
           "id": "side",
           "kind": "area",
@@ -162,7 +185,7 @@
             "en": "More",
             "de": "Mehr"
           },
-          "width": 18,
+          "width": 0,
           "positions": [
             "sidebar"
           ],

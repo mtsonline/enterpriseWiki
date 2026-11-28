@@ -47,7 +47,10 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
   --ew-text: var(--ewd-header-text); --ew-text-muted: var(--ewd-header-text); --ew-link: var(--ewd-header-text); --ew-border: var(--ewd-header-text); --ew-focus: var(--ewd-header-text); }
 .ewd-bg--footer { --ew-bg: var(--ewd-footer-bg); --ew-bg-raised: var(--ewd-footer-bg); --ew-bg-subtle: var(--ewd-footer-bg);
   --ew-text: var(--ewd-footer-text); --ew-text-muted: var(--ewd-footer-text); --ew-link: var(--ewd-footer-text); --ew-border: var(--ewd-footer-text); --ew-focus: var(--ewd-footer-text); }
-.ewd-bg--header a, .ewd-bg--footer a { color: inherit; }
+/* links take the text color of the row; a link shaped as a primary button
+   keeps its own (its text is checked against the primary color, e.g. "Log
+   in" in the header for guests) */
+.ewd-bg--header a:not(.ew-btn--primary), .ewd-bg--footer a:not(.ew-btn--primary) { color: inherit; }
 /* the header on a hero banner (option header_overlay): its rows without a
    background, everything in the color of the banner's text; solid again
    while something of it is open and once the banner is scrolled away */
@@ -57,7 +60,7 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
   background: transparent; color: var(--ewd-overlay-text);
   --ew-text: var(--ewd-overlay-text); --ew-text-muted: var(--ewd-overlay-text);
   --ew-link: var(--ewd-overlay-text); --ew-border: var(--ewd-overlay-text); --ew-focus: var(--ewd-overlay-text); }
-.ewd-landmark.ewd-overlay:not(.ewd-overlay--solid):not(:has([aria-expanded="true"], .ewd-open)) > .ewd-row a { color: inherit; }
+.ewd-landmark.ewd-overlay:not(.ewd-overlay--solid):not(:has([aria-expanded="true"], .ewd-open)) > .ewd-row a:not(.ew-btn--primary) { color: inherit; }
 /* controls with a background of their own stay solid, in the colors of the
    header (whose contrast is checked); only their surroundings are open */
 .ewd-landmark.ewd-overlay:not(.ewd-overlay--solid):not(:has([aria-expanded="true"], .ewd-open)) > .ewd-row :is(input, select, textarea, .ew-btn--secondary, .ew-switch-btn) {
@@ -177,3 +180,8 @@ body.ewc-dark .ewd-logo-picture.ew-on-light { display: none; }
 .ewd-widthbar-seg--content { background: var(--ew-bg); outline: 1px dashed var(--ew-border); }
 .ewd-widthbar-handle { position: absolute; inset-block: 0; inset-inline-end: 0; width: 1.5rem; cursor: ew-resize; background: var(--ew-primary); opacity: .35; touch-action: none; }
 .ewd-widthbar-handle:hover, .ewd-widthbar-handle:focus-visible { opacity: 1; }
+
+/* An area with nothing placed in it takes no room and is no empty landmark
+   (an empty menu would otherwise push the tools of the header onto a second
+   line). In the preview of the positions every position stays visible. */
+body:not(.ew-show-positions) .ewd-block--area:not(:has(.ew-pos:not(:empty))) { display: none; }

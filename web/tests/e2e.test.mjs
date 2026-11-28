@@ -2895,6 +2895,72 @@ test('templates: positions and placements in the schematic', async () => {
   }
 });
 
+test('templates of data look like their templates of code: colours and fonts, light and dark, on every device', async () => {
+  // the examples of the designer are the counterparts of the wiki template
+  // and of "Website (CMS) modern" (docs: what the designer cannot express)
+  const pairs = [['theme.wiki', 'core.template/example-wiki'], ['theme.cms.modern', 'core.template/example-cms']];
+  const devices = [[1280, 800], [820, 1180], [390, 844]];
+  const before = { ui: (await call('GET', '/api/v1/admin/settings')).config.ui, viewport: page.viewportSize() };
+  const look = () => page.evaluate(() => {
+    const bg = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+      }
+      return getComputedStyle(document.documentElement).backgroundColor;
+    };
+    const first = (f) => f.split(',')[0].replace(/"/g, '').trim();
+    const h1 = document.querySelector('main h1');
+    const p = document.querySelector('main .ew-pos--element-content p');
+    const a = document.querySelector('main a[href]');
+    // (the colour of headings has no token of its own in the designer: not compared)
+    return { page: bg(p), text: getComputedStyle(p).color, link: getComputedStyle(a).color,
+      font: first(getComputedStyle(p).fontFamily), headingFont: first(getComputedStyle(h1).fontFamily) };
+  });
+  try {
+    for (const scheme of ['light', 'dark']) {
+      await call('PUT', '/api/v1/scheme', { scheme });
+      for (const [w, hgt] of devices) {
+        await page.setViewportSize({ width: w, height: hgt });
+        for (const [code, data] of pairs) {
+          const got = {};
+          for (const id of [code, data]) {
+            await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, template: id } });
+            await page.goto(`${BASE}/`);
+            await idle();
+            await page.locator('main h1').first().waitFor();
+            got[id] = await look();
+            // the header in one line like the template of code (an empty
+            // area takes no room: regression, the tools wrapped)
+            got[id].headerHeight = await page.evaluate(() => Math.round(document.querySelector('header')?.getBoundingClientRect().height ?? 0));
+          }
+          if (code === 'theme.wiki' && w === 1280) {
+            assert.ok(got[data].headerHeight <= got[code].headerHeight * 1.5 + 8, `header of ${data}: ${got[data].headerHeight} px, ${code}: ${got[code].headerHeight} px`);
+          }
+          delete got[data].headerHeight;
+          delete got[code].headerHeight;
+          assert.deepEqual(got[data], got[code], `${data} like ${code} (${scheme}, ${w} px)`);
+        }
+      }
+    }
+    // guests see "Log in" as a primary button in the header of a template of
+    // data: its text keeps its colour (regression: it took the colour of the
+    // header, contrast 2.1)
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, template: 'core.template/example-wiki' } });
+    const guest = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true });
+    try {
+      const g = await guest.newPage();
+      await g.goto(`${BASE}/`);
+      await g.locator('header a.ew-btn--primary').first().waitFor();
+      await a11y('a template of data for guests', g);
+    } finally { await guest.close(); }
+  } finally {
+    await call('PUT', '/api/v1/scheme', { scheme: '' }).catch(() => {});
+    await call('PUT', '/api/v1/admin/settings', { ui: before.ui });
+    await page.setViewportSize(before.viewport);
+  }
+});
+
 test('templates: the schematic of each device shows the positions where the page has them', async () => {
   const set = (tpl) => call('GET', '/api/v1/admin/settings').then((cur) => call('PUT', '/api/v1/admin/settings', { ui: { ...cur.config.ui, template: tpl } }));
   // the sizes of the devices of the schematic (core/templateSchema.ts)
@@ -2921,6 +2987,9 @@ test('templates: the schematic of each device shows the positions where the page
       // closed: inside an element that is not shown and that a button opens
       // (the button itself is not shown while there is nothing behind it)
       const closed = (el) => {
+        // an area with nothing placed in it takes no room at all (wherever
+        // the schematic puts it): "empty" matches every state
+        if (!el.closest('.ewd-block--area')?.querySelector('.ew-pos:not(:empty)') && el.closest('.ewd-block--area')) return 'empty';
         for (let x = el; x; x = x.parentElement) {
           if (!x.id || x.checkVisibility()) continue;
           if ([...document.querySelectorAll(`button[aria-controls="${CSS.escape(x.id)}"]`)].some((b) => b.getAttribute('aria-expanded') === 'false')) return true;
@@ -2928,7 +2997,7 @@ test('templates: the schematic of each device shows the positions where the page
         return false;
       };
       return [...document.querySelectorAll('.ew-pos[data-position]')].filter((el) => !main?.contains(el) && names.includes(el.dataset.position))
-        .map((el) => [el.dataset.position, closed(el) ? 'behind' : el.parentElement.checkVisibility() ? 'shown' : 'hidden']);
+        .map((el) => [el.dataset.position, closed(el) === 'empty' ? 'empty' : closed(el) ? 'behind' : el.parentElement.checkVisibility() ? 'shown' : 'hidden']);
     }, names);
     for (const id of ids) {
       await set(id);
@@ -2944,12 +3013,13 @@ test('templates: the schematic of each device shows the positions where the page
         const where = `${id} on ${d}`;
         for (const [p, st] of want) {
           assert.ok(got.has(p), `${where}: the page has ${p}`);
+          if (got.get(p) === 'empty') continue;
           if (st === 'shown') assert.notEqual(got.get(p), 'behind', `${where}: ${p} is not behind a button`);
           else assert.equal(got.get(p), st, `${where}: ${p} is ${st}`);
         }
         // what is shown comes in the same order as on the page
         const shown = want.filter(([, st]) => st === 'shown').map(([p]) => p);
-        assert.deepEqual([...got.keys()].filter((p) => shown.includes(p)), shown, `${where}: order`);
+        assert.deepEqual([...got.keys()].filter((p) => shown.includes(p) && got.get(p) !== 'empty'), shown.filter((p) => got.get(p) !== 'empty'), `${where}: order`);
       }
     }
   } finally {
@@ -4349,7 +4419,7 @@ test('template designer: visual and with the keyboard, room and contrast help, u
     await page.goto(`${BASE}/admin/templates`);
     await idle();
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): (website \(data\)|website \(daten\))$/i }).click();
+    await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): (website modern \(data\)|website modern \(daten\))$/i }).click();
     key = (await (await created).json()).key;
     await page.locator('.ewd-structure').waitFor();
     await page.getByText(/^(no problems|keine probleme)/i).waitFor();
@@ -4407,8 +4477,14 @@ test('template designer: visual and with the keyboard, room and contrast help, u
     // the height of the sticky header, measured in the preview
     await page.locator('.ewd-hints li', { hasText: /(sticky header|klebende kopf) (is|ist) \d+ px/i }).waitFor();
     // dark colors: a first dark palette that passes every pair, its own
-    // contrast list, and the preview in the dark scheme
-    await page.getByLabel(/^(offer dark colours|dunkle farben anbieten)$/i).check();
+    // contrast list, and the preview in the dark scheme; the copy brings the
+    // dark colours of its template, so they are switched off and on again
+    const darkOn = page.getByLabel(/^(offer dark colours|dunkle farben anbieten)$/i);
+    if (await darkOn.isChecked()) {
+      await darkOn.uncheck();
+      await page.getByRole('heading', { name: /^(contrast of the dark colours|kontrast der dunklen farben)$/i }).waitFor({ state: 'detached' });
+    }
+    await darkOn.check();
     await page.getByRole('heading', { name: /^(contrast of the dark colours|kontrast der dunklen farben)$/i }).waitFor();
     assert.equal(await page.locator('.ewd-contrast .ewd-bad').count(), 0, 'the first dark palette passes every pair');
     await page.getByRole('group', { name: /^(colour scheme of the preview|farbschema der vorschau)$/i }).getByRole('button', { name: /^(dark|dunkel)$/i }).click();
@@ -5505,7 +5581,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.goto(`${BASE}/admin/templates`);
     await page.locator('.ew-admin-panel h1').waitFor();
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^(export|exportieren): (website \(data\)|website \(daten\))$/i }).click();
+    await page.getByRole('button', { name: /^(export|exportieren): (website modern \(data\)|website modern \(daten\))$/i }).click();
     const exported = readFileSync(await (await download).path(), 'utf8');
     assert.match(exported, /"format": "ewiki-template"/);
     // import in the tab of the designer; the trash has its own tab
@@ -5517,8 +5593,8 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByLabel(/^(template file \(json\)|template-datei \(json\))$/i).setInputFiles({ name: 'website.template.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
     const importedKey = (await (await imported).json()).key;
     imports.push(importedKey);
-    const del = page.getByRole('button', { name: /^(delete|löschen): (website \(data\)|website \(daten\))$/i });
-    const restore = page.getByRole('button', { name: /^(restore|wiederherstellen): (website \(data\)|website \(daten\))$/i });
+    const del = page.getByRole('button', { name: /^(delete|löschen): (website modern \(data\)|website modern \(daten\))$/i });
+    const restore = page.getByRole('button', { name: /^(restore|wiederherstellen): (website modern \(data\)|website modern \(daten\))$/i });
     await overviewTab.click();
     await del.click();
     await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
@@ -5533,7 +5609,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await trashTab.click();
     await a11y('the trash of templates');
     const purged = page.waitForResponse((r) => r.url().includes(`/templates/${importedKey}?purge=1`));
-    await page.getByRole('button', { name: /^(delete permanently|endgültig löschen): (website \(data\)|website \(daten\))$/i }).click();
+    await page.getByRole('button', { name: /^(delete permanently|endgültig löschen): (website modern \(data\)|website modern \(daten\))$/i }).click();
     await page.locator('dialog[open]').getByRole('button', { name: /^(delete permanently|endgültig löschen)$/i }).click();
     assert.equal((await purged).status(), 204);
     await restore.waitFor({ state: 'detached' });
@@ -7011,9 +7087,9 @@ test('demo content: create, browse accessibly, remove', async () => {
     if (errorTitle.test(h1.trim())) failed.push(`${p}: ${h1}`);
   }
   assert.deepEqual(failed, [], 'demo pages with errors');
-  // the same pages in the dark colour scheme (template "Wiki (dark)", and the
-  // choice "dark" for the categories with their own template, e.g. the CMS
-  // ones): every component takes its colours from the variables, axe checks
+  // the same pages in the dark colour scheme (the choice "dark" of the
+  // person, also for the categories with their own template, e.g. the CMS
+  // ones and the templates of data): every component takes its colours from the variables, axe checks
   // the contrast
   const uiBefore = (await call('GET', '/api/v1/admin/settings')).config.ui;
   await call('PUT', '/api/v1/admin/settings', { ui: { ...uiBefore, template: 'theme.wiki' } });
@@ -7025,7 +7101,7 @@ test('demo content: create, browse accessibly, remove', async () => {
     for (const p of [...seen, '/', `/e/${db.id}`, ...[...editors].slice(0, 3)]) {
       await page.goto(BASE + p);
       await idle();
-      // a template of the designer has light colours only; those pages stay light
+      // a template with light colours only stays light
       if (!(await page.evaluate(() => document.body.classList.contains('ewc-dark')))) continue;
       dark++;
       if (await page.locator('.ewcms-app').count()) cms++;

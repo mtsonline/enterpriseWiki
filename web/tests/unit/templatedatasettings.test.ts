@@ -32,5 +32,7 @@ test('the dark colours go into the dark palette only', () => {
   const d = withSettings(dark, { dark_primary: '#abcdef' });
   assert.equal(d.tokens.dark?.primary, '#abcdef');
   assert.equal(d.tokens.primary, design.tokens.primary);
-  assert.equal(withSettings(design, { dark_primary: '#abcdef' }).tokens.dark, undefined, 'no dark colours without a dark palette');
+  const light = structuredClone(design);
+  delete light.tokens.dark;
+  assert.equal(withSettings(light, { dark_primary: '#abcdef' }).tokens.dark, undefined, 'no dark colours without a dark palette');
 });

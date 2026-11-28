@@ -115,18 +115,29 @@ func TestColorScheme(t *testing.T) {
 	if tag, _ = page(e.client()); !strings.Contains(tag, `data-scheme="system"`) {
 		t.Fatalf("theme.wiki back to its default: %s", tag)
 	}
-	// a template with light colours only has no such setting
-	admin.must("GET", "/api/v1/admin/templates/core.template%2Fexample-wiki/settings", nil, &desc, 200)
+	// a template with light colours only (a copy of the example without its
+	// dark colours) has no such setting
+	const base = "/api/v1/x/core.template"
+	var light tplResp
+	admin.must("POST", base+"/templates", map[string]any{"names": map[string]string{"en": "Light only"}, "copy_of": "core.template/example-wiki"}, &light, 201)
+	var ld map[string]any
+	if err := json.Unmarshal(light.Design, &ld); err != nil {
+		t.Fatal(err)
+	}
+	delete(ld["tokens"].(map[string]any), "dark")
+	admin.must("PUT", base+"/templates/"+light.Key, map[string]any{"version": light.Version, "design": ld}, &light, 200)
+	lp := "/api/v1/admin/templates/" + url.PathEscape(light.ID) + "/settings"
+	admin.must("GET", lp, nil, &desc, 200)
 	if slices.ContainsFunc(desc.Settings, func(x setting) bool { return x.Key == "color_scheme" }) {
 		t.Fatal("a template with light colours only offers a scheme")
 	}
-	admin.must("PUT", "/api/v1/admin/templates/core.template%2Fexample-wiki/settings", map[string]any{"values": map[string]any{"color_scheme": "dark"}}, nil, 400)
+	admin.must("PUT", lp, map[string]any{"values": map[string]any{"color_scheme": "dark"}}, nil, 400)
 	setTemplate("theme.cms")
 	if tag, _ = page(e.client()); !strings.Contains(tag, `data-scheme="system"`) {
 		t.Fatalf("theme.cms follows the device: %s", tag)
 	}
-	// a template of the designer has light colours only (no dark palette yet)
-	setTemplate("core.template/example-wiki")
+	// a template of the designer with light colours only
+	setTemplate(light.ID)
 	if tag, _ = page(e.client()); strings.Contains(tag, "data-scheme=") {
 		t.Fatalf("a designed template has light colours only: %s", tag)
 	}
@@ -134,7 +145,6 @@ func TestColorScheme(t *testing.T) {
 		t.Fatalf("a light template with a choice: %s", tag)
 	}
 	// a designed template with dark colors follows the choice; its default is in the design
-	const base = "/api/v1/x/core.template"
 	var tpl tplResp
 	admin.must("POST", base+"/templates", map[string]any{"names": map[string]string{"en": "Dark too"}, "copy_of": "core.template/example-wiki"}, &tpl, 201)
 	var d map[string]any
@@ -179,7 +189,7 @@ func TestColorScheme(t *testing.T) {
 		got[x.ID] = x.ColorScheme
 	}
 	if got["theme.wiki"] != "dark" || got["theme.cms"] != "system" || got["theme.cms.modern"] != "system" ||
-		got["core.template/example-wiki"] != "" || got[tpl.ID] != "light" {
+		got[light.ID] != "" || got["core.template/example-wiki"] != "system" || got[tpl.ID] != "light" {
 		t.Errorf("color schemes of the templates: %v", got)
 	}
 }

@@ -13,9 +13,24 @@
     "header_bg": "#ffffff",
     "header_text": "#172b4d",
     "footer_bg": "#f4f5f7",
-    "footer_text": "#172b4d",
-    "font": "source-sans",
-    "heading_font": "source-sans",
+    "footer_text": "#44546f",
+    "dark": {
+      "bg": "#1d2125",
+      "bg_subtle": "#22272b",
+      "text": "#dee4ea",
+      "text_muted": "#b6c2cf",
+      "border": "#8c9bab",
+      "primary": "#85b8ff",
+      "on_primary": "#10151a",
+      "link": "#85b8ff",
+      "focus": "#85b8ff",
+      "header_bg": "#282e33",
+      "header_text": "#dee4ea",
+      "footer_bg": "#22272b",
+      "footer_text": "#b6c2cf"
+    },
+    "font": "inter",
+    "heading_font": "poppins",
     "scale": 100,
     "radius": 6,
     "content_width": 88,
@@ -82,7 +97,6 @@
           ],
           "layout": "row",
           "align": "end",
-          "fit": true,
           "label": {
             "en": "Tools",
             "de": "Werkzeuge"
@@ -124,7 +138,8 @@
             "sidebar-bottom"
           ],
           "layout": "column",
-          "align": "start"
+          "align": "start",
+          "sticky": true
         },
         {
           "id": "content",

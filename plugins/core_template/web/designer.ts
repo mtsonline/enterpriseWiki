@@ -505,14 +505,16 @@ export async function designer(panel: HTMLElement, key: string, back: () => void
     const k = (dark ? draft.tokens.dark : draft.tokens) as Palette;
     const of = (d: Design): Palette => (dark ? d.tokens.dark! : d.tokens);
     const p = dark ? 'dark-' : '';
+    // the names say which scheme, so every field and button has a name of its own
+    const colorName = (c: string) => (dark ? t('template.s_dark_color', { name: t(`template.d_color_${c}`) }) : t(`template.d_color_${c}`));
     const colors = COLORS.map((c) => {
       const i = h('input', { type: 'color', class: 'ewd-color', value: k[c], id: cid(`c-${p}${c}`) }) as HTMLInputElement;
       i.addEventListener('change', () => change((d) => { of(d)[c] = i.value.toLowerCase(); }));
-      return h('div', { class: 'ewd-color-field' }, h('label', { for: i.id }, t(`template.d_color_${c}`)), i, h('code', null, k[c]));
+      return h('div', { class: 'ewd-color-field' }, h('label', { for: i.id }, colorName(c)), i, h('code', null, k[c]));
     });
     const pairs = checkPairs(k as unknown as Record<string, unknown>);
     const contrastList = h('ul', { class: 'ewd-contrast' }, ...pairs.map((x) => {
-      const name = t('template.d_pair', { fore: t(`template.d_color_${x.pair.fore}`), back: t(`template.d_color_${x.pair.back}`) });
+      const name = t('template.d_pair', { fore: colorName(x.pair.fore), back: colorName(x.pair.back) });
       return h('li', { class: x.ok ? 'ewd-ok' : 'ewd-bad' },
         x.ok ? t('template.d_pair_ok', { name, value: fmt(x.value), min: fmt(x.min) }) : t('template.d_pair_bad', { name, value: fmt(x.value), min: fmt(x.min) }), ' ',
         !x.ok && x.suggestion ? button(t('template.d_pair_take', { color: x.suggestion }), () => change((d) => { (of(d) as unknown as Record<string, string>)[x.pair.fore] = x.suggestion!; }), { variant: 'subtle', ariaLabel: t('template.d_pair_take_named', { name, color: x.suggestion }), id: cid(`pair-${p}${x.pair.fore}-${x.pair.back}`) }) : null);
