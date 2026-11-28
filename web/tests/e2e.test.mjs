@@ -2584,9 +2584,9 @@ test('menus, blocks and positions', async () => {
   await idle();
   await page.waitForSelector(`.ew-pos--footer .ewb-block:has-text("block${run}")`);
   // the blocks are offered in the placement of the administration
-  // the old address of the placement leads to its tab of the templates
+  // the old address of the placement leads to the positions of the site's template
   await page.goto(BASE + '/admin/placement');
-  await page.waitForURL(`${BASE}/admin/templates?tab=positions`);
+  await page.waitForURL((u) => u.pathname === '/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'positions');
   await page.locator('button.ew-sch-posbtn').first().waitFor();
   // position preview
   await page.goto(BASE + '/?positions=1');
@@ -2697,15 +2697,70 @@ test('templates: a layout that is replaced stops acting (menu open on the phone,
   }
 });
 
+test('templates: the overview has the tabs for all templates; "Edit" opens the tabs of one template; changes are not lost on leaving', async () => {
+  let key = '';
+  try {
+    await page.goto(`${BASE}/admin/templates`);
+    await idle();
+    const tabNames = async () => (await page.getByRole('tab').allTextContents()).map((x) => x.trim().toLowerCase());
+    const de = (await page.evaluate(() => document.documentElement.lang)).startsWith('de');
+    assert.deepEqual(await tabNames(), de ? ['übersicht', 'eigene schriften', 'importieren', 'papierkorb'] : ['overview', 'own fonts', 'import', 'trash']);
+    // a template of code: its settings and positions, no designer
+    await page.getByRole('button', { name: /^(edit|bearbeiten): wiki \/ (documentation|dokumentation)$/i }).click();
+    await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki');
+    await page.getByRole('heading', { level: 1, name: /^(edit template|template bearbeiten): wiki \/ (documentation|dokumentation)$/i }).waitFor();
+    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen und platzierungen'] : ['settings', 'positions and placements']);
+    assert.equal(await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).getAttribute('aria-selected'), 'true');
+    await page.locator('.ew-tplset-form').waitFor();
+    await a11y('the edit view of a template');
+    await page.getByRole('tab', { name: /^(positions and placements|positionen und platzierungen)$/i }).click();
+    await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki' && u.searchParams.get('tab') === 'positions');
+    await page.getByRole('heading', { name: /^(for all templates|für alle templates)$/i }).waitFor();
+    // "back" in the browser returns to the overview
+    await page.goBack();
+    await page.waitForURL((u) => !u.searchParams.has('edit'));
+    await page.getByRole('tab', { name: /^(overview|übersicht)$/i, selected: true }).waitFor();
+    // a copy of a template of data opens in its designer, the third tab
+    const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): wiki \((data|daten)\)$/i }).click();
+    const tpl = await (await created).json();
+    key = tpl.key;
+    await page.locator('.ewd-structure').waitFor();
+    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen und platzierungen', 'designer'] : ['settings', 'positions and placements', 'designer']);
+    assert.equal(await page.getByRole('tab', { name: /^designer$/i }).getAttribute('aria-selected'), 'true');
+    assert.equal(new URL(page.url()).searchParams.get('edit'), tpl.id);
+    // a change that is not saved: another tab and "All templates" ask first
+    const nameField = page.locator('.ewd-designer input[type=text]').first();
+    await nameField.fill(`Unsaved ${run}`);
+    await nameField.dispatchEvent('change');
+    await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).click();
+    const ask = page.locator('dialog[open]');
+    await ask.getByText(/(changes that are not saved|änderungen, die nicht gespeichert sind)/i).waitFor();
+    await a11y('leaving the designer with changes');
+    await ask.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    assert.equal(await page.getByRole('tab', { name: /^designer$/i }).getAttribute('aria-selected'), 'true');
+    assert.equal(await nameField.inputValue(), `Unsaved ${run}`, 'the change is still there');
+    await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
+    await ask.getByRole('button', { name: /^(leave without saving|ohne speichern verlassen)$/i }).click();
+    await page.waitForURL((u) => !u.searchParams.has('edit'));
+    // earlier addresses of the tabs lead to the edit view
+    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await idle();
+    await page.waitForURL((u) => u.searchParams.has('edit') && u.searchParams.get('tab') === 'positions');
+  } finally {
+    if (key) await call('DELETE', `/api/v1/x/core.template/templates/${key}`);
+  }
+});
+
 test('templates: settings with defaults, contrast warning, live preview, reset; the website uses them', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
   const url = '/api/v1/admin/templates/theme.cms/settings';
   try {
     await call('DELETE', url);
-    // the card leads to the settings of its template
+    // "Edit" on the card leads to the settings of its template
     await page.goto(`${BASE}/admin/templates`);
     await idle();
-    await page.getByRole('button', { name: /^(settings|einstellungen): (website|cms|.*cms.*)/i }).first().click();
+    await page.getByRole('button', { name: /^(edit|bearbeiten): (website|cms|.*cms.*)/i }).first().click();
     assert.equal(await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).getAttribute('aria-selected'), 'true');
     await page.goto(`${BASE}/admin/templates?tab=settings&t=theme.cms`);
     await idle();
@@ -4323,6 +4378,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
     await page.goto(`${BASE}/admin/templates`);
     await idle();
     await page.getByRole('button', { name: `${await page.evaluate(() => document.documentElement.lang === 'de' ? 'Bearbeiten' : 'Edit')}: Styled ${run}` }).click();
+    await page.getByRole('tab', { name: /^designer$/i }).click();
     await page.locator('.ewd-structure').waitFor();
     await page.getByText(/own css is switched off|eigenes css ist abgeschaltet/i).first().waitFor();
     // switched on in the settings
@@ -4330,6 +4386,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
     await page.goto(`${BASE}/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Styled ${run}$`, 'i') }).click();
+    await page.getByRole('tab', { name: /^designer$/i }).click();
     const css = page.getByLabel(/^css$/i);
     await css.waitFor();
     await css.fill('h1 { letter-spacing: 3px; }\n@import "https://evil.example/x.css";');
@@ -5185,6 +5242,7 @@ test('template designer, part 3: a warning for standard positions, widths by dra
     await page.goto(`${BASE}/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Behaviour ${run}$`, 'i') }).click();
+    await page.getByRole('tab', { name: /^designer$/i }).click();
     await page.locator('.ewd-structure').waitFor();
     await page.getByText(/^(no problems|keine probleme)/i).first().waitFor();
     // removing a standard position: the designer names the building blocks standing there
@@ -5360,6 +5418,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     // the designer offers it; the wiki loads it from itself
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Fonts ${run}$`, 'i') }).click();
+    await page.getByRole('tab', { name: /^designer$/i }).click();
     await page.locator('.ewd-structure').waitFor();
     await page.getByLabel(/^(font|schrift)$/i).selectOption({ label: `Inter ${run}` });
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/v1/x/core.template/templates/${tpl.key}`) && r.request().method() === 'PUT');
@@ -5470,7 +5529,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByRole('button', { name: /^(take into the text: version 1|in den text übernehmen: version 1)$/i }).click();
     assert.ok(!(await text.inputValue()).includes('#7a1f5c'), 'version 1 is in the text');
     // use it for the site (the page loads again); version 1 in the text is not saved, so leaving asks first
-    await page.getByRole('button', { name: /^(← all templates|← alle templates)$/i }).click();
+    await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
     await page.locator('dialog[open]').getByRole('button', { name: /^(leave without saving|ohne speichern verlassen)$/i }).click();
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
     const reloaded = page.waitForEvent('load');
@@ -5584,15 +5643,19 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByRole('button', { name: /^(export|exportieren): (website modern \(data\)|website modern \(daten\))$/i }).click();
     const exported = readFileSync(await (await download).path(), 'utf8');
     assert.match(exported, /"format": "ewiki-template"/);
-    // import in the tab of the designer; the trash has its own tab
+    // the import and the trash have their own tabs; the import opens the
+    // designer of the new template, "All templates" leads back
     const tab = (name) => page.getByRole('tab', { name });
     const overviewTab = tab(/^(overview|übersicht)$/i);
     const trashTab = tab(/^(trash|papierkorb)$/i);
-    await tab(/^designer$/i).click();
+    await tab(/^(import|importieren)$/i).click();
     const imported = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates/import') && r.request().method() === 'POST');
     await page.getByLabel(/^(template file \(json\)|template-datei \(json\))$/i).setInputFiles({ name: 'website.template.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
     const importedKey = (await (await imported).json()).key;
     imports.push(importedKey);
+    await page.locator('.ewd-structure').waitFor();
+    assert.equal(await tab(/^designer$/i).getAttribute('aria-selected'), 'true');
+    await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
     const del = page.getByRole('button', { name: /^(delete|löschen): (website modern \(data\)|website modern \(daten\))$/i });
     const restore = page.getByRole('button', { name: /^(restore|wiederherstellen): (website modern \(data\)|website modern \(daten\))$/i });
     await overviewTab.click();

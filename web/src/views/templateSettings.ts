@@ -10,7 +10,7 @@ import { toast } from '../core/announce';
 import { contrast } from '../core/blockoptions';
 import { state } from '../core/state';
 import { DEVICES, type Device } from '../core/templateSchema';
-import { imageSetting, listTemplates, templateLabel, type TemplateSettingsState, type TemplateTabContext } from '../coreplugin';
+import { imageSetting, templateLabel, type TemplateSettingsState, type TemplateTabContext } from '../coreplugin';
 import { button, checkbox, confirmDialog, errorText, field, select, textInput } from '../components/ui';
 import { currentDevice, deviceSwitch } from '../components/templateSchema';
 
@@ -35,25 +35,22 @@ export function linkOK(x: string): boolean {
   return /^https:\/\/[^/]/.test(x);
 }
 
-/** The tab: the template chosen (?t=…), its form and the preview. */
+/** The tab of the edit view: the form of the template's settings and the preview. */
 export async function settingsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
-  const ids = listTemplates().filter((x) => (x.layout || x.extends) && x.id !== 'core.template/preview').map((x) => x.id);
-  const id = ids.includes(ctx.params.get('t') ?? '') ? ctx.params.get('t')! : state.site.template;
-  const sel = select(ids.map((x) => ({ value: x, label: templateLabel(x) })), id);
-  sel.addEventListener('change', () => ctx.open('settings', { t: sel.value }));
-  const head = [h('p', { class: 'ew-help' }, t('sitetpl.settings_help')), field(t('sitetpl.positions_template'), sel)];
+  const id = ctx.template;
+  const head = h('p', { class: 'ew-help' }, t('sitetpl.settings_help'));
   let cur: SettingsState;
   try {
     cur = await api.get<SettingsState>(`admin/templates/${encodeURIComponent(id)}/settings`);
   } catch {
-    panel.replaceChildren(...head, h('p', null, t('sitetpl.settings_none')));
+    panel.replaceChildren(head, h('p', null, t('sitetpl.settings_none')));
     return;
   }
   if (!cur.settings.length) {
-    panel.replaceChildren(...head, h('p', null, t('sitetpl.settings_none')));
+    panel.replaceChildren(head, h('p', null, t('sitetpl.settings_none')));
     return;
   }
-  panel.replaceChildren(...head, await settingsForm(id, cur, () => ctx.open('settings', { t: id })));
+  panel.replaceChildren(head, await settingsForm(id, cur, () => ctx.open('settings')));
 }
 
 /** The form of the settings of one template with its preview. */

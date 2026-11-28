@@ -1,17 +1,26 @@
-// Administration → Templates: the templates of the website in tabs. The
-// overview shows every template as a card with its schematic for the device
-// chosen (desktop, tablet, phone upright and sideways), which template the
-// site uses and how many categories choose each one. Plugins add tabs (the
-// designer, fonts, trash of core.template) and buttons on the cards. The
-// tab chosen is part of the address (?tab=…), so "edit" can lead straight
-// to the designer and a link opens the same tab again.
+// Administration → Templates in two views, each with tabs:
+//
+//   - the overview (/admin/templates) with what is the same for all
+//     templates: the cards, own fonts, the import and the trash;
+//   - the edit view of one template (/admin/templates?edit=ID) with its
+//     settings, its positions and placements and, where the template can be
+//     changed, the designer.
+//
+// The overview shows every template as a card with its schematic for the
+// device chosen (desktop, tablet, phone upright and sideways), which
+// template the site uses and how many categories choose each one; "Edit"
+// on a card opens the edit view. Plugins add tabs to either view and
+// buttons on the cards. The tab chosen is part of the address (?tab=…), so
+// a link opens the same tab again; going from one view to the other is a
+// step in the history, so "back" returns to the overview.
 import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
+import { navigate } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import { listTemplateCardSources, listTemplateTabs, listTemplates, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTabContext } from '../coreplugin';
-import { button, errorText, field, select } from '../components/ui';
+import { listTemplateCardSources, listTemplateTabs, listTemplates, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
+import { button, errorText } from '../components/ui';
 import { placementEditor, typeLayouts } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
 import { settingsTab } from './templateSettings';
@@ -25,29 +34,112 @@ export function mayOpenTemplates(): boolean {
   return hasPerm('core.settings.manage') || hasPerm('core.template.design');
 }
 
-/** The page with its tabs (WAI-ARIA tabs: arrow keys, Home and End move
- * between the tabs; only the tab chosen is in the tab order). */
+/** The templates that build a page (the preview of the designer is none of them). */
+function pageTemplates(): string[] {
+  return listTemplates().filter((x) => (x.layout || x.extends) && x.id !== 'core.template/preview').map((x) => x.id);
+}
+
+const ADDRESS = '/admin/templates';
+/** The address of the edit view of a template, on one of its tabs. */
+export function editAddress(template: string, tab?: string): string {
+  const q = new URLSearchParams({ edit: template });
+  if (tab) q.set('tab', tab);
+  return `${ADDRESS}?${q}`;
+}
+
+/** The tabs a plugin added to one of the views, for this person. */
+const pluginTabs = (scope: 'all' | 'template'): TemplateTab[] =>
+  listTemplateTabs().filter((x) => (x.scope ?? 'all') === scope && (!x.permission || hasPerm(x.permission)));
+
+/** The tabs of the edit view of one template: settings and positions (for
+ * those who manage the settings of the site), then the tabs of plugins
+ * that are available for this template. */
+async function editTabs(template: string): Promise<Tab[]> {
+  const own: Tab[] = hasPerm('core.settings.manage') ? [
+    { id: 'settings', label: t('sitetpl.tab_settings'), render: settingsTab },
+    { id: 'positions', label: t('sitetpl.tab_positions'), render: positionsTab },
+  ] : [];
+  const extra = pluginTabs('template');
+  const there = await Promise.all(extra.map(async (x) => { try { return !x.available || await x.available(template); } catch { return false; } }));
+  return [...own, ...extra.filter((_, i) => there[i]).map((x) => ({ id: x.id, label: x.label(), render: x.render }))];
+}
+
+/** Whether the person can open the edit view of a template at all. */
+async function mayEdit(template: string): Promise<boolean> {
+  return (await editTabs(template)).length > 0;
+}
+
+/** The page: the overview or, with ?edit=ID, the edit view of one template. */
 export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
-  const tabs: Tab[] = [
-    { id: 'overview', label: t('sitetpl.tab_overview'), render: overview },
-    ...(hasPerm('core.settings.manage') ? [{ id: 'settings', label: t('sitetpl.tab_settings'), render: settingsTab }, { id: 'positions', label: t('sitetpl.tab_positions'), render: positionsTab }] : []),
-    ...listTemplateTabs().filter((x) => !x.permission || hasPerm(x.permission)).map((x) => ({ id: x.id, label: x.label(), render: x.render })),
-  ];
+  const ids = pageTemplates();
+  let edit = query.get('edit') ?? '';
+  // earlier addresses of the settings and positions (?tab=settings&t=ID)
+  // lead to the edit view of that template, or of the site's template
+  const tab = query.get('tab') ?? '';
+  if (!edit && (tab === 'settings' || tab === 'positions')) {
+    const tpl = query.get('t') ?? '';
+    edit = ids.includes(tpl) ? tpl : state.site.template;
+    history.replaceState(history.state, '', editAddress(edit, tab));
+  }
+  // the check of the tab shown before another view opens
+  let mayLeave: () => Promise<boolean> = async () => true;
+  const go = (to: string) => void (async () => { if (await mayLeave()) navigate(to); })();
+  const ctxBase = {
+    edit: (template: string, to?: string) => go(editAddress(template, to)),
+    overview: () => go(ADDRESS),
+    guard: (f: () => Promise<boolean>) => { mayLeave = f; },
+    leaving: () => mayLeave(),
+    reset: () => { mayLeave = async () => true; },
+  };
+  if (!edit) {
+    const tabs: Tab[] = [
+      { id: 'overview', label: t('sitetpl.tab_overview'), render: overview },
+      ...pluginTabs('all').map((x) => ({ id: x.id, label: x.label(), render: x.render })),
+    ];
+    await tabbed(panel, [h('h1', null, t('sitetpl.title')), h('p', { class: 'ew-help' }, t('sitetpl.help'))], tabs, query, { ...ctxBase, template: '' }, {});
+    return;
+  }
+  const link = h('a', { href: ADDRESS, class: 'ew-back' }, t('sitetpl.back'));
+  link.addEventListener('click', (ev) => { ev.preventDefault(); ctxBase.overview(); });
+  const back = h('p', null, link);
+  if (!ids.includes(edit)) {
+    panel.replaceChildren(back, h('h1', null, t('sitetpl.title')), h('p', { role: 'alert' }, t('sitetpl.unknown_template')));
+    return;
+  }
+  const tabs = await editTabs(edit);
+  const name = templateLabel(edit);
+  const head = [back, h('h1', null, t('sitetpl.edit_title', { name })),
+    h('p', { class: 'ew-muted' }, h('code', null, edit), edit === state.site.template ? [' · ', t('sitetpl.active_site')] : null)];
+  if (!tabs.length) {
+    panel.replaceChildren(...head, h('p', { role: 'alert' }, t('error.forbidden')));
+    return;
+  }
+  await tabbed(panel, head, tabs, query, { ...ctxBase, template: edit }, { edit });
+}
+
+/** Tabs after a heading (WAI-ARIA tabs: arrow keys, Home and End move
+ * between the tabs; only the tab chosen is in the tab order). keep holds
+ * the parameters that stay in the address on every tab (the template). */
+async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Tab[], query: URLSearchParams,
+  base: Omit<TemplateTabContext, 'params' | 'open'> & { leaving: () => Promise<boolean>; reset: () => void }, keep: Record<string, string>): Promise<void> {
   const buttons: HTMLButtonElement[] = [];
   const body = h('div', { role: 'tabpanel', tabindex: '0', class: 'ew-tabpanel' });
   let current = '';
   const open = async (id: string, params: Record<string, string> = {}, focus = false) => {
+    if (current && !(await base.leaving())) return;
+    base.reset();
     const i = Math.max(0, tabs.findIndex((x) => x.id === id));
     const tab = tabs[i];
     buttons.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
     body.setAttribute('aria-labelledby', buttons[i].id);
     if (focus) buttons[i].focus();
-    // the address keeps the tab and its parameters (a link opens it again)
-    const q = new URLSearchParams({ tab: tab.id, ...params });
-    if (tab.id === 'overview' && !Object.keys(params).length) q.delete('tab');
+    // the address keeps the tab and its parameters (a link opens it again);
+    // the first tab without parameters is the plain address
+    const q = new URLSearchParams({ ...keep, tab: tab.id, ...params });
+    if (i === 0 && !Object.keys(params).length) q.delete('tab');
     history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
     current = tab.id;
-    const ctx: TemplateTabContext = { params: q, open: (x, p) => void open(x, p) };
+    const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, guard: base.guard, params: q, open: (x, p) => void open(x, p) };
     body.replaceChildren();
     try {
       await tab.render(body, ctx);
@@ -67,10 +159,10 @@ export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams)
     });
     buttons.push(b);
   });
-  panel.replaceChildren(h('h1', null, t('sitetpl.title')), h('p', { class: 'ew-help' }, t('sitetpl.help')),
+  panel.replaceChildren(...head.filter((x): x is HTMLElement => !!x),
     h('div', { role: 'tablist', 'aria-label': t('sitetpl.tabs'), class: 'ew-tablist' }, ...buttons), body);
-  const params = Object.fromEntries([...query].filter(([k]) => k !== 'tab'));
-  await open(query.get('tab') ?? 'overview', params);
+  const params = Object.fromEntries([...query].filter(([k]) => k !== 'tab' && !(k in keep) && k !== 't'));
+  await open(query.get('tab') ?? tabs[0].id, params);
 }
 
 /** The overview: a card per template with its schematic. */
@@ -92,8 +184,9 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
   };
   // templates that build a page (the preview of the designer is none of them)
   const nameOf = (id: string) => sources.map((f) => f(id)).find((x) => x)?.name ?? templateLabel(id);
-  const ids = listTemplates().filter((x) => (x.layout || x.extends) && x.id !== 'core.template/preview').map((x) => x.id)
-    .sort((a, b) => Number(b === site) - Number(a === site) || nameOf(a).localeCompare(nameOf(b), state.lang));
+  const ids = pageTemplates().sort((a, b) => Number(b === site) - Number(a === site) || nameOf(a).localeCompare(nameOf(b), state.lang));
+  // "Edit" only where the edit view has a tab for this person
+  const editable = new Set((await Promise.all(ids.map(async (id) => ((await mayEdit(id)) ? id : '')))).filter(Boolean));
   const list = h('ul', { class: 'ew-tpl-cards' });
   const draw = (device: Device) => {
     list.replaceChildren(...ids.map((id) => {
@@ -111,7 +204,7 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
         h('p', { class: 'ew-muted' }, info.kind ?? t('sitetpl.kind_code'), ' · ', h('code', null, id)),
         schematic(id, device, { name }),
         h('div', { class: 'ew-actions' },
-          canSite ? button(t('sitetpl.tab_settings'), () => ctx.open('settings', { t: id }), { ariaLabel: named(t('sitetpl.tab_settings')) }) : null,
+          editable.has(id) ? button(t('common.edit'), () => ctx.edit(id), { variant: 'primary', ariaLabel: named(t('common.edit')) }) : null,
           ...info.actions,
           id === site || id === triedTemplate() ? null : button(t('template_try.try'), () => { setTriedTemplate(id); location.href = '/'; }, { ariaLabel: named(t('template_try.try')) }),
           canSite && id !== site ? button(t('sitetpl.use_for_site'), () => void useForSite(id), { ariaLabel: named(t('sitetpl.use_for_site')) }) : null));
@@ -122,15 +215,13 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
     deviceSwitch(draw), list);
 }
 
-/** The tab "Positions and placements": the schematic of a template with
- * its positions as buttons; what is placed there for the whole site. Then
- * the arrangement per type of page and the tiles offered for dashboards. */
+/** The tab "Positions and placements" of a template: its schematic with
+ * the positions as buttons and what is placed there for the whole site.
+ * Then what is the same for every template: the arrangement per type of
+ * page and the tiles offered for dashboards. */
 async function positionsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
-  const ids = listTemplates().filter((x) => (x.layout || x.extends) && x.id !== 'core.template/preview').map((x) => x.id);
-  const chosen = ids.includes(ctx.params.get('t') ?? '') ? ctx.params.get('t')! : state.site.template;
-  const sel = select(ids.map((id) => ({ value: id, label: templateLabel(id) })), chosen);
-  sel.addEventListener('change', () => ctx.open('positions', { t: sel.value }));
   panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.positions_help')),
-    field(t('sitetpl.positions_template'), sel, { help: chosen === state.site.template ? t('sitetpl.active_site') : undefined }),
-    await placementEditor('site', '', { schematic: true, templateId: chosen }), await typeLayouts(), await offeredTilesForm());
+    await placementEditor('site', '', { schematic: true, templateId: ctx.template }),
+    h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.positions_all_help')),
+    await typeLayouts(), await offeredTilesForm());
 }

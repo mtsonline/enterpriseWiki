@@ -78,7 +78,7 @@ function shapeOK(d: unknown): d is Design {
     && Array.isArray(x.rows) && x.rows.every((r) => r && typeof r === 'object' && Array.isArray(r.blocks) && r.blocks.every((b) => b && typeof b === 'object' && Array.isArray(b.positions)));
 }
 
-export async function designer(panel: HTMLElement, key: string, back: () => void, saved: (t: Tpl) => void): Promise<void> {
+export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void): Promise<void> {
   const [{ template: tpl, used_by: used }, ownFonts] = await Promise.all([
     api.get<{ template: Tpl; used_by: string[] }>(`${BASE}/templates/${key}`),
     api.get<{ token: string; name: string }[]>(`${BASE}/fonts`),
@@ -98,6 +98,8 @@ export async function designer(panel: HTMLElement, key: string, back: () => void
   let header: { height: number; window: number } | null = null;
 
   const names = langFields(t('template.name'), tpl.names, { required: true });
+  // the names as saved: a changed name counts as a change, like the design
+  let savedNames = JSON.stringify(names.get());
   const problems = h('div', { class: 'ewd-problems', role: 'status', 'aria-live': 'polite' });
   const visual = h('div', { class: 'ewd-visual' });
   const text = textArea({ value: JSON.stringify(draft, null, 2), rows: 28 });
@@ -667,6 +669,7 @@ export async function designer(panel: HTMLElement, key: string, back: () => void
       const r = await api.put<Tpl>(`${BASE}/templates/${key}`, { names: names.get(), design, version });
       version = r.version;
       savedJSON = JSON.stringify(design);
+      savedNames = JSON.stringify(names.get());
       saved(r);
       toast(t('template.saved', { version: r.version }));
       void showVersions();
@@ -712,12 +715,15 @@ export async function designer(panel: HTMLElement, key: string, back: () => void
       (mode === 'text' ? text : visual.querySelector<HTMLElement>('button'))?.focus();
     }));
   };
-  const leave = () => void (async () => {
-    const dirty = JSON.stringify(mode === 'text' ? (() => { try { return JSON.parse(text.value) as unknown; } catch { return text.value; } })() : draft) !== savedJSON;
-    if (dirty && !(await confirmDialog(t('template.d_leave'), t('template.d_leave_ok'), true))) return;
+  // leaving the designer (another tab, back to the overview) asks first
+  // while there are changes that are not saved: nothing typed is lost
+  guard(async () => {
+    const dirty = JSON.stringify(mode === 'text' ? (() => { try { return JSON.parse(text.value) as unknown; } catch { return text.value; } })() : draft) !== savedJSON
+      || JSON.stringify(names.get()) !== savedNames;
+    if (dirty && !(await confirmDialog(t('template.d_leave'), t('template.d_leave_ok'), true))) return false;
     delete window.__ewdDraft;
-    back();
-  })();
+    return true;
+  });
 
   renderMode();
   renderVisual();
@@ -725,8 +731,6 @@ export async function designer(panel: HTMLElement, key: string, back: () => void
   syncButtons();
   window.__ewdDraft = draft;
   panel.replaceChildren(...([
-    h('p', null, button(t('template.back'), leave, { variant: 'subtle' })),
-    h('h1', null, t('template.edit_named', { name: pick(tpl.names) })),
     used.length ? h('p', { class: 'ew-help' }, t('template.used_by', { list: used.join(', ') })) : null,
     h('form', { class: 'ew-form ewd-designer', novalidate: true, onsubmit: (ev: Event) => ev.preventDefault() },
       names.el,
