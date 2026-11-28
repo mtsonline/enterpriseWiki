@@ -94,6 +94,9 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
 body.ewc-dark .ewd-logo-picture.ew-on-dark { display: contents; }
 body.ewc-dark .ewd-logo-picture.ew-on-light { display: none; }
 .ewd-logo { display: block; height: 2.5rem; width: 10rem; max-width: 100%; object-fit: contain; object-position: left center; }
+/* a logo whose size is known (the settings, the logo of Enterprise Wiki) is as
+   wide as it is: its width and height reserve the room before it loads */
+.ewd-logo[width][height] { width: auto; }
 
 /* drawers: only in the views where the template puts a block in one */
 .ewd-drawer-button { display: none; align-items: center; gap: .25rem; min-height: 2.75rem; min-width: 2.75rem; }

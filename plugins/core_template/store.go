@@ -661,6 +661,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err := dec.Decode(&d); err != nil {
 			return map[string]any{"problems": []Problem{{Where: "design", Text: err.Error()}}}, nil
 		}
+		d.normalize()
 		ps := d.Problems()
 		if d.CSS != "" && !p.cssAllowed() {
 			ps = append(ps, Problem{Where: "css", Text: "own CSS is switched off (setting ui.custom_css)"})

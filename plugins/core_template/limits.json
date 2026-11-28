@@ -29,6 +29,8 @@
   "contrast_pairs": [
     { "fore": "text", "back": "bg", "ui": false, "rule": "1.4.3" },
     { "fore": "text", "back": "bg_subtle", "ui": false, "rule": "1.4.3" },
+    { "fore": "heading", "back": "bg", "ui": false, "rule": "1.4.3" },
+    { "fore": "heading", "back": "bg_subtle", "ui": false, "rule": "1.4.3" },
     { "fore": "text_muted", "back": "bg", "ui": false, "rule": "1.4.3" },
     { "fore": "text_muted", "back": "bg_subtle", "ui": false, "rule": "1.4.3" },
     { "fore": "link", "back": "bg", "ui": false, "rule": "1.4.3" },
@@ -42,6 +44,8 @@
     { "fore": "focus", "back": "bg_subtle", "ui": true, "rule": "2.4.13" }
   ],
   "fonts": ["system", "inter", "poppins", "source-sans", "serif", "mono"],
+  "headings_comment": "size of the headings in the content: normal (like the wiki), large (like the website); the first is the default",
+  "headings": ["normal", "large"],
   "max_bytes": 65536,
   "css": {
     "comment": "Own CSS of a template (only when ui.custom_css allows it). Checked on the comment-free, lower-case text; server and designer read these rules.",

@@ -3,11 +3,25 @@
 // (the server describes and checks them: ../settings.go). Kept apart from
 // the engine so the unit tests can run it without the wiki around it.
 import type { Design, Palette } from './engine';
+import limitsFile from '../limits.json';
+
+const HEADINGS: string[] = limitsFile.headings;
 
 /** The colours of a palette (the keys of Palette, in the order of the form). */
-export const PALETTE_KEYS = ['bg', 'bg_subtle', 'text', 'text_muted', 'border', 'primary', 'on_primary', 'link', 'focus', 'header_bg', 'header_text', 'footer_bg', 'footer_text'] as const;
+export const PALETTE_KEYS = ['bg', 'bg_subtle', 'text', 'heading', 'text_muted', 'border', 'primary', 'on_primary', 'link', 'focus', 'header_bg', 'header_text', 'footer_bg', 'footer_text'] as const;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** A design with the values that came after it was saved, as the server
+ * fills them (design.go normalize): the colour of headings is the text
+ * colour, the headings have their normal size. A stored design keeps its
+ * look; the object given is not changed. */
+export function normalized(d: Design): Design {
+  if (!d || typeof d !== 'object' || !d.tokens || typeof d.tokens !== 'object') return d;
+  const k = d.tokens;
+  const pal = (p: Palette): Palette => (p && typeof p === 'object' && !p.heading ? { ...p, heading: p.text } : p);
+  return { ...d, tokens: { ...pal(k), ...(k.dark ? { dark: pal(k.dark) } : {}), headings: k.headings || 'normal' } as typeof k };
+}
 const FONT = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
 /** The design with the effective values of its settings as its tokens
@@ -35,6 +49,7 @@ export function withSettings(d: Design, values: Record<string, unknown> | undefi
     tokens: {
       ...k, ...pal(k, ''), ...(k.dark ? { dark: pal(k.dark, 'dark_') } : {}),
       font: str('font', k.font), heading_font: str('heading_font', k.heading_font),
+      headings: HEADINGS.includes(values.headings as string) ? values.headings as string : k.headings,
       scale: n('scale', k.scale), radius: n('radius', k.radius), content_width: n('content_width', k.content_width),
     },
   };

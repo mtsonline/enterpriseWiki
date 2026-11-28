@@ -154,6 +154,11 @@ func TestDesignProblems(t *testing.T) {
 		{"low contrast focus", func(d *Design) { d.Tokens.Focus = "#f0f0f0" }, "focus on bg"},
 		{"low contrast header", func(d *Design) { d.Tokens.HeaderText = "#777777"; d.Tokens.HeaderBg = "#666666" }, "header_text on header_bg"},
 		{"color format", func(d *Design) { d.Tokens.Bg = "red" }, "a color as #rrggbb"},
+		{"low contrast heading", func(d *Design) { d.Tokens.Heading = "#bbbbbb" }, "tokens.heading: heading on bg has a contrast of"},
+		{"low contrast heading in the dark", func(d *Design) { d.Tokens.Dark = darkOK(); d.Tokens.Dark.Heading = "#30363d" }, "tokens.dark.heading: heading on bg"},
+		{"heading format", func(d *Design) { d.Tokens.Heading = "navy" }, "tokens.heading: a color as #rrggbb"},
+		{"large headings", func(d *Design) { d.Tokens.Headings = "large" }, ""},
+		{"unknown size of headings", func(d *Design) { d.Tokens.Headings = "huge" }, "tokens.headings: one of [normal large]"},
 		{"dark colors", func(d *Design) { d.Tokens.Dark = darkOK() }, ""},
 		{"dark colors with a default", func(d *Design) { d.Tokens.Dark, d.Options.ColorScheme = darkOK(), "dark" }, ""},
 		{"low contrast in the dark", func(d *Design) { d.Tokens.Dark = darkOK(); d.Tokens.Dark.Text = "#333333" }, "tokens.dark.text: text on bg has a contrast of"},
@@ -344,7 +349,7 @@ func TestCSSCases(t *testing.T) {
 // darkOK is a dark palette whose pairs all pass (as darkFrom in contrast.ts
 // makes it for the shipped example).
 func darkOK() *Palette {
-	return &Palette{Bg: "#1d2125", BgSubtle: "#22272b", Text: "#dee4ea", TextMuted: "#b6c2cf", Border: "#8c9bab", Primary: "#85b8ff",
+	return &Palette{Bg: "#1d2125", BgSubtle: "#22272b", Text: "#dee4ea", Heading: "#dee4ea", TextMuted: "#b6c2cf", Border: "#8c9bab", Primary: "#85b8ff",
 		OnPrimary: "#10151a", Link: "#85b8ff", Focus: "#85b8ff", HeaderBg: "#161a1d", HeaderText: "#dee4ea", FooterBg: "#161a1d", FooterText: "#dee4ea"}
 }
 
@@ -360,5 +365,31 @@ func TestDesignScheme(t *testing.T) {
 	d.Options.ColorScheme = "dark"
 	if d.Scheme() != "dark" {
 		t.Fatal("chosen default")
+	}
+}
+
+// A design saved before there was a colour and a size of headings keeps its
+// look: the headings get its text colour (in both schemes) and their normal
+// size, and the design stays valid.
+func TestDesignBeforeHeadings(t *testing.T) {
+	raw, err := examplesFS.ReadFile("examples/cms.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	tokens := m["tokens"].(map[string]any)
+	delete(tokens, "heading")
+	delete(tokens, "headings")
+	delete(tokens["dark"].(map[string]any), "heading")
+	old, _ := json.Marshal(m)
+	d, err := ParseDesign(old)
+	if err != nil {
+		t.Fatalf("a design without headings: %v", err)
+	}
+	if d.Tokens.Heading != d.Tokens.Text || d.Tokens.Dark.Heading != d.Tokens.Dark.Text || d.Tokens.Headings != "normal" {
+		t.Fatalf("defaults: heading %q (text %q), dark %q (text %q), size %q", d.Tokens.Heading, d.Tokens.Text, d.Tokens.Dark.Heading, d.Tokens.Dark.Text, d.Tokens.Headings)
 	}
 }

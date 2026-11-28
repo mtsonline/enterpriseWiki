@@ -4,6 +4,7 @@
     "bg": "#ffffff",
     "bg_subtle": "#f4f5f7",
     "text": "#172b4d",
+    "heading": "#172b4d",
     "text_muted": "#44546f",
     "border": "#8590a2",
     "primary": "#0b5cad",
@@ -18,6 +19,7 @@
       "bg": "#1d2125",
       "bg_subtle": "#22272b",
       "text": "#dee4ea",
+      "heading": "#dee4ea",
       "text_muted": "#b6c2cf",
       "border": "#8c9bab",
       "primary": "#85b8ff",
@@ -34,7 +36,8 @@
     "scale": 100,
     "radius": 6,
     "content_width": 88,
-    "logo": ""
+    "logo": "",
+    "headings": "normal"
   },
   "rows": [
     {

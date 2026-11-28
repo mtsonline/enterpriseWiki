@@ -2950,7 +2950,7 @@ test('templates: positions and placements in the schematic', async () => {
   }
 });
 
-test('templates of data look like their templates of code: colours and fonts, light and dark, on every device', async () => {
+test('templates of data look like their templates of code: colours, fonts, headings and logo, light and dark, on every device', async () => {
   // the examples of the designer are the counterparts of the wiki template
   // and of "Website (CMS) modern" (docs: what the designer cannot express)
   const pairs = [['theme.wiki', 'core.template/example-wiki'], ['theme.cms.modern', 'core.template/example-cms']];
@@ -2968,9 +2968,13 @@ test('templates of data look like their templates of code: colours and fonts, li
     const h1 = document.querySelector('main h1');
     const p = document.querySelector('main .ew-pos--element-content p');
     const a = document.querySelector('main a[href]');
-    // (the colour of headings has no token of its own in the designer: not compared)
+    // the link to the start page: the logo of Enterprise Wiki like the
+    // templates of code (and the name of the site next to it when it has one)
+    const brand = document.querySelector('header a[href="/"]');
     return { page: bg(p), text: getComputedStyle(p).color, link: getComputedStyle(a).color,
-      font: first(getComputedStyle(p).fontFamily), headingFont: first(getComputedStyle(h1).fontFamily) };
+      font: first(getComputedStyle(p).fontFamily), headingFont: first(getComputedStyle(h1).fontFamily),
+      heading: getComputedStyle(h1).color, headingSize: Math.round(parseFloat(getComputedStyle(h1).fontSize)),
+      logo: brand?.querySelector('img')?.getAttribute('src') ?? null, brandText: brand?.textContent?.trim() ?? '' };
   });
   try {
     for (const scheme of ['light', 'dark']) {
@@ -4148,6 +4152,42 @@ test('title bar: path and title in one band with a background per category, inhe
     await a11y('title bar of a category');
   } finally {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
+  }
+});
+
+test('colour of headings: a setting of the wiki template; on a block with colours of its own the headings keep its text colour, in every template', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
+  const url = '/api/v1/admin/templates/theme.wiki/settings';
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Headings ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Headed ${run}`, body: { format: 'markdown', source: `## Part ${run}\n\nText.` } });
+  const colorOf = (sel) => page.locator(sel).first().evaluate((x) => getComputedStyle(x).color);
+  const show = async () => { await page.goto(`${BASE}/e/${el.id}`); await idle(); await page.locator('.ew-titlebar h1').waitFor(); };
+  try {
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: 'theme.wiki' } });
+    await call('PUT', '/api/v1/scheme', { scheme: 'light' });
+    await call('PUT', url, { values: { heading: '#0b5cad' } });
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
+      { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' } },
+    ] });
+    await show();
+    assert.equal(await colorOf(`main h2:has-text("Part ${run}")`), 'rgb(11, 92, 173)', 'the headings of the content');
+    assert.equal(await colorOf('.ew-titlebar h1'), 'rgb(255, 255, 255)', 'on the dark title bar: its text colour');
+    await a11y('headings with a colour of their own');
+    // the website templates and the template of data: the same on a dark title bar
+    // (a block with a background of its own always has a text colour of its own)
+    for (const tpl of ['theme.cms', 'theme.cms.modern', 'core.template/example-cms']) {
+      await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
+      await show();
+      assert.equal(await colorOf('.ew-titlebar h1'), 'rgb(255, 255, 255)', `${tpl}: the title on the dark bar`);
+      await a11y(`headings on a dark block (${tpl})`);
+    }
+    // the larger headings of the website: also in its template of data
+    assert.equal(await colorOf(`main h2:has-text("Part ${run}")`), 'rgb(15, 23, 42)', 'the heading colour of the template of data');
+  } finally {
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
+    await call('DELETE', url).catch(() => {});
+    await call('PUT', '/api/v1/scheme', { scheme: '' }).catch(() => {});
+    await call('PUT', '/api/v1/admin/settings', { ui: before });
   }
 });
 

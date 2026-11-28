@@ -217,6 +217,11 @@ h1, h2, h3 { line-height: 1.25; }
    heading font wins. Line heights have no unit: when the font arrives (swap),
    a heading keeps the height of its lines. */
 :where(body:has(.ewc-app)) :is(h1, h2, h3, h4) { font-family: var(--ew-heading-font); }
+/* the colour of headings in the content, while the settings of the wiki
+   template change it (Templates → Settings: --ew-heading); unset, the
+   variable is invalid and the headings inherit the text colour as before.
+   A block with colours of its own sets it for what is in it. */
+:where(body:has(.ewc-app)) main :is(h1, h2, h3, h4, h5, h6) { color: var(--ew-heading); }
 h1 { font-size: 1.75rem; margin: .25rem 0 1rem; }
 h2 { font-size: 1.3rem; margin: 1.5rem 0 .75rem; }
 h3 { font-size: 1.1rem; }

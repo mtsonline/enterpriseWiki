@@ -383,8 +383,11 @@ export function optionsCSS(sel: string, o: BlockOptions): string {
     // nothing inside keeps colors made for another background
     const c = s('text_color');
     const surface = surfaces(o)[0];
-    base.push(`color: ${c}; --ew-text: ${c}; --ew-text-muted: ${c}; --ew-link: ${c}; --ew-border: ${c}; --ew-focus: ${c};`);
+    base.push(`color: ${c}; --ew-text: ${c}; --ew-text-muted: ${c}; --ew-heading: ${c}; --ew-link: ${c}; --ew-border: ${c}; --ew-focus: ${c};`);
     if (surface) base.push(`--ew-bg: ${surface}; --ew-bg-subtle: ${surface}; --ew-bg-raised: ${surface};`);
+    // templates with colours of their own in the content (headings, lead,
+    // breadcrumbs of the website templates) use this as their first choice
+    base.push(`--ew-block-text: ${c};`);
     // links keep the text color (its contrast is checked) and are underlined, so they are not told by color alone
     extra.push(`${sel} a:not(.ew-btn) { color: inherit; text-decoration: underline; }`);
     extra.push(`${sel} :focus-visible { outline-color: currentColor; }`);

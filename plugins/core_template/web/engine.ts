@@ -2,7 +2,7 @@
 // from a design. The designer and the wiki use exactly this code, so what is
 // designed is what is shown (1:1). The limits come from the same file the
 // server checks with (../limits.json).
-import { h, imageSetting, state, t } from '@ewiki/coreplugin';
+import { brandHeader, h, logosOf, state, t, type ImageSetting } from '@ewiki/coreplugin';
 import type { LayoutContext, Layout } from '@ewiki/coreplugin';
 import limitsFile from '../limits.json';
 
@@ -15,14 +15,17 @@ export const VIEWS: ViewName[] = ['desktop', 'tablet', 'mobile'];
 
 /** The colors of one scheme (light or dark). */
 export interface Palette {
-  bg: string; bg_subtle: string; text: string; text_muted: string; border: string; primary: string; on_primary: string;
+  bg: string; bg_subtle: string; text: string; heading: string; text_muted: string; border: string; primary: string; on_primary: string;
   link: string; focus: string; header_bg: string; header_text: string; footer_bg: string; footer_text: string;
 }
-export { PALETTE_KEYS, withSettings } from './settings';
+export { PALETTE_KEYS, withSettings, normalized } from './settings';
+import { normalized } from './settings';
 export interface Tokens extends Palette {
   /** the colors of the dark scheme; without it the template has light colors only */
   dark?: Palette;
   font: string; heading_font: string; scale: number; radius: number; content_width: number; logo: string;
+  /** the size of the headings in the content: one of LIMITS.headings */
+  headings: string;
 }
 export interface Block {
   id: string; kind: 'content' | 'area' | 'brand'; role: 'navigation' | 'complementary' | 'region' | 'none';
@@ -68,22 +71,15 @@ const FONTS: Record<string, string> = {
  * size of the logo comes from the CSS (.ewd-logo), so it keeps its room
  * before it loads. */
 function brandOf(d: Design, values: Record<string, unknown> | undefined): Node[] {
-  const v = values ?? {};
-  const own = imageSetting(v.logo);
-  const logo = own?.src ?? d.tokens.logo;
-  const mark = imageSetting(v.mark)?.src;
-  const pic = (src: string, m: string | undefined, cls: string) => {
-    const img = h('img', { src, alt: '', class: 'ewd-logo', decoding: 'async' });
-    const el = m ? h('picture', { class: 'ewd-logo-picture' }, h('source', { media: '(max-width: 600px)', srcset: m }), img) : img;
-    return cls ? h('span', { class: ['ewd-logo-picture', cls] }, el) : el;
-  };
-  const out: Node[] = [];
-  const darkLogo = imageSetting(v.logo_on_dark)?.src;
-  const darkMark = imageSetting(v.mark_on_dark)?.src;
-  if (logo && (darkLogo || darkMark) && d.tokens.dark) out.push(pic(logo, mark, 'ew-on-light'), pic(darkLogo ?? logo, darkMark ?? mark, 'ew-on-dark'));
-  else if (logo) out.push(pic(logo, mark, ''));
-  out.push(h('span', { class: 'ewd-site-name' }, state.site.name));
-  return out;
+  const logos = logosOf(values ?? {});
+  // the logo of the design itself is its own logo while the settings have
+  // none; its size is not known here (the CSS gives .ewd-logo its room)
+  if (!logos.logo && d.tokens.logo) logos.logo = { src: d.tokens.logo } as ImageSetting;
+  // as in the templates of code: an own logo carries the name of the site,
+  // without one the logo of Enterprise Wiki (with the name next to it when
+  // it is not "Enterprise Wiki"), the mark on narrow screens, the logos
+  // for dark backgrounds in the dark scheme
+  return brandHeader('ewd-logo', 40, logos);
 }
 
 /** The CSS class of a template on <body>. */
@@ -106,6 +102,7 @@ function drawerRules(r: Row, b: Block, rs: string, bs: string): string[] {
 /** The CSS of a design: only values that were checked (colors #rrggbb,
  * numbers, ids of letters, digits and dashes), so nothing else can get into it. */
 export function designCSS(d: Design, cls: string): string {
+  d = normalized(d);
   const k = d.tokens;
   const s = `body.${cls}`;
   // nothing but values of a safe form goes into the CSS (see cssSafe)
@@ -120,7 +117,7 @@ export function designCSS(d: Design, cls: string): string {
     if (own(f)) out.push(`@import url("/api/v1/x/core.template/fonts/${f.slice(4)}/css");`);
   }
   out.push(`html:has(${s}) { font-size: ${Number(k.scale)}%; }`);
-  const colors = (p: Palette, hover: string) => `--ew-bg: ${p.bg}; --ew-bg-subtle: ${p.bg_subtle}; --ew-bg-raised: ${p.bg}; --ew-text: ${p.text}; --ew-text-muted: ${p.text_muted};
+  const colors = (p: Palette, hover: string) => `--ew-bg: ${p.bg}; --ew-bg-subtle: ${p.bg_subtle}; --ew-bg-raised: ${p.bg}; --ew-text: ${p.text}; --ew-heading: ${p.heading}; --ew-text-muted: ${p.text_muted};
   --ew-border: ${p.border}; --ew-primary: ${p.primary}; --ew-primary-hover: color-mix(in srgb, ${p.primary} 82%, ${hover}); --ew-on-primary: ${p.on_primary};
   --ew-link: ${p.link}; --ew-focus: ${p.focus};
   --ewd-header-bg: ${p.header_bg}; --ewd-header-text: ${p.header_text}; --ewd-footer-bg: ${p.footer_bg}; --ewd-footer-text: ${p.footer_text};`;
@@ -130,6 +127,18 @@ export function designCSS(d: Design, cls: string): string {
   // colors of the wiki (inputs, notes, status …) come from the dark scheme of the core
   if (k.dark) out.push(`body.ewc-dark.${cls} { ${colors(k.dark, 'white')} }`);
   out.push(`${s} h1, ${s} h2, ${s} h3, ${s} h4 { font-family: ${font(k.heading_font)}; }`);
+  // the headings in the content: their colour (checked against the
+  // backgrounds; a block with colours of its own sets --ew-heading for what
+  // is in it) and, when chosen, the larger sizes of the website template
+  out.push(`${s} main :is(h1, h2, h3, h4, h5, h6) { color: var(--ew-heading); }`);
+  if (k.headings === 'large') {
+    // in the sizes of the website template, whatever the size of the text
+    // (scale changes the rem; f takes it back)
+    const f = 100 / Number(k.scale);
+    const rem = (x: number) => `${Math.round(x * f * 1000) / 1000}rem`;
+    out.push(`${s} main h1 { font-size: clamp(${rem(2)}, 3.4vw, ${rem(2.75)}); line-height: 1.2; }`,
+      `${s} main h2 { font-size: clamp(${rem(1.45)}, 2.4vw, ${rem(1.9)}); line-height: 1.2; }`, `${s} main h3 { font-size: ${rem(1.25)}; }`);
+  }
   const tablet: string[] = [];
   const mobile: string[] = [];
   for (const r of d.rows) {

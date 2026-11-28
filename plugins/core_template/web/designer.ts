@@ -8,7 +8,7 @@ import {
   api, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
 } from '@ewiki/coreplugin';
 import type { Block, Design, Palette, Row, View, ViewName } from './engine';
-import { LIMITS, PALETTE_KEYS, VIEWS } from './engine';
+import { LIMITS, PALETTE_KEYS, VIEWS, normalized } from './engine';
 import { checkPairs, darkFrom } from './contrast';
 import { cssProblems } from './room';
 import { cssSafe, forgetInViews, needRoom, positionsRoom, room, viewOf } from './room';
@@ -84,7 +84,8 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
     api.get<{ token: string; name: string }[]>(`${BASE}/fonts`),
   ]);
   let version = tpl.version;
-  let draft = clone(tpl.design!);
+  // a design saved before the colour and size of headings gets their defaults
+  let draft = clone(normalized(tpl.design!));
   let savedJSON = JSON.stringify(draft);
   const history: string[] = [savedJSON];
   let at = 0;
@@ -123,7 +124,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   };
   /** Takes a new draft: history, text, check, preview, visual view. */
   const commit = (next: Design, opts: { fromText?: boolean; keep?: boolean } = {}) => {
-    draft = next;
+    draft = shapeOK(next) ? normalized(next) : next;
     const json = JSON.stringify(draft);
     if (!opts.keep && json !== history[at]) {
       history.splice(at + 1);
@@ -546,6 +547,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       h('h3', null, t('template.d_type')),
       sel1('font', t('template.d_font'), fonts, k.font, fontName, (d, v) => { d.tokens.font = v; }, t('template.d_font_help')),
       sel1('heading_font', t('template.d_heading_font'), fonts, k.heading_font, fontName, (d, v) => { d.tokens.heading_font = v; }),
+      sel1('headings', t('template.d_headings'), LIMITS.headings as string[], k.headings, (o) => t(`template.d_headings_${o}`), (d, v) => { d.tokens.headings = v; }, t('template.d_headings_help')),
       num('scale', t('template.d_scale'), k.scale, LIMITS.scale_percent[0], LIMITS.scale_percent[1], (d, v) => { d.tokens.scale = v; }, t('template.d_range', { min: LIMITS.scale_percent[0], max: LIMITS.scale_percent[1] })),
       num('radius', t('template.d_radius'), k.radius, LIMITS.radius_px[0], LIMITS.radius_px[1], (d, v) => { d.tokens.radius = v; }, t('template.d_range', { min: LIMITS.radius_px[0], max: LIMITS.radius_px[1] })),
       num('content_width', t('template.d_content_width'), k.content_width, LIMITS.content_width_rem[0], LIMITS.content_width_rem[1], (d, v) => { d.tokens.content_width = v; }, t('template.d_range', { min: LIMITS.content_width_rem[0], max: LIMITS.content_width_rem[1] })),
