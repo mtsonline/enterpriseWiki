@@ -55,11 +55,13 @@ function addDesign(tpl: Tpl): void {
 
 export async function register(): Promise<void> {
   // Administration → Templates (a page of the core): the buttons on the
-  // cards of the overview and the tabs designer, fonts and trash
+  // cards of the overview, the tabs for all templates (own fonts, import,
+  // trash) and the designer in the edit view of a template of data
   registerTemplateCards(cards);
-  registerTemplateTab({ id: 'designer', order: 30, permission: 'core.template.design', label: () => t('template.tab_designer'), render: designerTab });
   registerTemplateTab({ id: 'fonts', order: 40, permission: 'core.template.design', label: () => t('template.fonts'), render: fontsTab });
+  registerTemplateTab({ id: 'import', order: 45, permission: 'core.template.design', label: () => t('template.import'), render: importTab });
   registerTemplateTab({ id: 'trash', order: 50, permission: 'core.template.design', label: () => t('template.trash'), render: trashTab });
+  registerTemplateTab({ id: 'designer', order: 30, scope: 'template', permission: 'core.template.design', label: () => t('template.tab_designer'), available: designerAvailable, render: designerTab });
   const list = await api.get<Tpl[]>(`${BASE}/designs`);
   for (const tpl of list) addDesign(tpl);
   // the frame of the designer's preview shows its draft instead
@@ -70,19 +72,22 @@ export async function register(): Promise<void> {
 
 const may = (x: Tpl) => x.may ?? { edit: !x.read_only, manage: !x.read_only };
 
-/** The buttons on the cards of the overview: edit (in the designer tab),
- * copy, export, rights and delete for templates of data. */
+/** The buttons on the cards of the overview: copy, export, rights and
+ * delete for templates of data ("Edit" is the core's: the edit view). */
 const cards: TemplateCardSource = async (ctx) => {
   if (!hasPerm('core.template.design')) return () => null;
-  const data = await api.get<Tpl[]>(`${BASE}/templates`);
+  // each drawing of the overview loads the templates of data anew
+  designsChanged();
+  const data = await designs();
   const copy = async (x: Tpl) => {
     try {
       const names: Record<string, string> = {};
       for (const [l, v] of Object.entries(x.names)) names[l] = t('template.copy_of', { name: v });
       const c = await api.post<Tpl>(`${BASE}/templates`, { names, copy_of: x.id });
+      designsChanged();
       addDesign(c);
       toast(t('template.copied', { name: pick(c.names) }));
-      ctx.open('designer', { t: c.key });
+      ctx.edit(c.id, 'designer');
     } catch (e) { toast(errorText(e), 'error'); }
   };
   const exportFile = async (x: Tpl) => {
@@ -115,8 +120,7 @@ const cards: TemplateCardSource = async (ctx) => {
       name,
       kind: x.read_only ? t('template.kind_shipped') : t('template.kind_data'),
       actions: [
-        x.read_only ? null : may(x).edit ? button(t('common.edit'), () => ctx.open('designer', { t: x.key }), { variant: 'primary', ariaLabel: named(t('common.edit'), name) })
-          : h('span', { class: 'ew-muted' }, t('template.limited')),
+        x.read_only || may(x).edit ? null : h('span', { class: 'ew-muted' }, t('template.limited')),
         button(t('common.duplicate'), () => void copy(x), { ariaLabel: named(t('common.duplicate'), name) }),
         button(t('template.export'), () => void exportFile(x), { ariaLabel: named(t('template.export'), name) }),
         !x.read_only && may(x).manage ? button(t('template.rights'), () => void rights(x), { ariaLabel: named(t('template.rights'), name) }) : null,
@@ -129,33 +133,44 @@ const cards: TemplateCardSource = async (ctx) => {
   };
 };
 
-/** The tab "Designer": with ?t=KEY the designer of that template, else the
- * templates the person may change and the import of a template file. */
+/** Whether the designer is there for a template: a template of data the
+ * person may change (not a shipped example, not one limited to others). */
+async function designerAvailable(id: string): Promise<boolean> {
+  const x = (await designs()).find((y) => y.id === id);
+  return !!x && !x.read_only && may(x).edit;
+}
+
+/** The templates of data, loaded once for the cards and the tabs of one
+ * drawing; a change (copy, import, delete, rights) loads them again. */
+let designList: Promise<Tpl[]> | null = null;
+function designs(): Promise<Tpl[]> {
+  designList ??= api.get<Tpl[]>(`${BASE}/templates`).catch((e) => { designList = null; throw e; });
+  return designList;
+}
+const designsChanged = () => { designList = null; };
+
+/** The tab "Designer" of the edit view of a template of data. */
 async function designerTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
-  const key = ctx.params.get('t');
-  if (key) {
-    await designer(panel, key, () => ctx.open('designer'), addDesign);
-    return;
-  }
-  const data = (await api.get<Tpl[]>(`${BASE}/templates`)).filter((x) => !x.read_only && may(x).edit);
+  const x = (await designs()).find((y) => y.id === ctx.template);
+  if (!x) { ctx.overview(); return; }
+  await designer(panel, x.key, ctx.guard, (saved) => { designsChanged(); addDesign(saved); });
+}
+
+/** The tab "Import": a template file becomes a new template of data. */
+function importTab(panel: HTMLElement, ctx: TemplateTabContext): void {
   const importInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'ew-input' }) as HTMLInputElement;
   importInput.addEventListener('change', () => void (async () => {
     const file = importInput.files?.[0];
     if (!file) return;
     try {
       const c = await api.post<Tpl>(`${BASE}/templates/import`, JSON.parse(await file.text()));
+      designsChanged();
       addDesign(c);
       toast(t('template.imported', { name: pick(c.names) }));
-      ctx.open('designer');
+      ctx.edit(c.id, 'designer');
     } catch (e) { toast(e instanceof SyntaxError ? t('template.not_json') : errorText(e), 'error'); }
   })());
-  panel.replaceChildren(
-    h('p', { class: 'ew-help' }, t('template.designer_help')),
-    data.length ? h('ul', { class: 'ew-plain-list' }, ...data.map((x) => h('li', null,
-      button(pick(x.names), () => ctx.open('designer', { t: x.key }), { variant: 'link', ariaLabel: named(t('common.edit'), pick(x.names)) }))))
-      : h('p', null, t('template.designer_none')),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ewd-import-h' },
-      h('h2', { id: 'ewd-import-h' }, t('template.import')), field(t('template.import_file'), importInput, { help: t('template.import_help') })));
+  panel.replaceChildren(h('p', { class: 'ew-help' }, t('template.import_help')), field(t('template.import_file'), importInput));
 }
 
 async function fontsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
@@ -172,6 +187,7 @@ async function trashTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
       button(t('trash.restore'), () => void (async () => {
         try {
           const r = await api.post<Tpl | null>(`${BASE}/templates/${x.key}/restore`, {});
+          designsChanged();
           if (r?.design) addDesign(r);
           reload();
         } catch (e) { toast(errorText(e), 'error'); }

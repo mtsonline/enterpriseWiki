@@ -759,19 +759,37 @@ export interface AdminPage {
 const adminPages: AdminPage[] = [];
 
 /** What a tab of Administration → Templates gets: the parameters of the
- * address (?tab=…&…) and a way to open another tab. */
+ * address (?tab=…&…), a way to open another tab of the same view, and the
+ * ways between the views: the overview with the tabs for all templates, and
+ * the edit view of one template (?edit=ID) with its own tabs. */
 export interface TemplateTabContext {
   params: URLSearchParams;
   open: (tab: string, params?: Record<string, string>) => void;
+  /** the template of the edit view; empty in the overview */
+  template: string;
+  /** opens the edit view of a template, on a tab of it (default: the first) */
+  edit: (template: string, tab?: string) => void;
+  /** back to the overview of all templates */
+  overview: () => void;
+  /** a check before the tab is left (another tab, another view): false
+   * stays, e.g. while the designer has changes that are not saved */
+  guard: (mayLeave: () => Promise<boolean>) => void;
 }
 
-/** A tab of Administration → Templates added by a plugin (designer, fonts …). */
+/** A tab of Administration → Templates added by a plugin. A tab for all
+ * templates (fonts, import, trash) is in the overview; a tab of one
+ * template (designer) is in its edit view, for the templates it is
+ * available for. */
 export interface TemplateTab {
   id: string;
   label: () => string;
   order?: number;
   /** global permission needed for the tab */
   permission?: string;
+  /** "template": a tab of the edit view of one template (default "all") */
+  scope?: 'all' | 'template';
+  /** for tabs of one template: whether the tab is there for this template */
+  available?: (template: string) => Promise<boolean> | boolean;
   render: (panel: HTMLElement, ctx: TemplateTabContext) => Promise<void> | void;
 }
 

@@ -454,7 +454,7 @@ Widgets can appear at a fixed position (`registerSlot({ position: 'sidebar', …
 
 ### Settings of a template {#template-settings}
 
-A template declares the settings it offers in the manifest of its plugin, under `"template_settings"`: colours, fonts, logos, texts, links and options. Administrators change them under *Administration → Templates → Settings*, with the defaults shown, a way back to each default and a live preview. Each listed template has its own values, also a variant that `extends` another. A variant without its own list uses the list of the template it extends, but keeps its own values.
+A template declares the settings it offers in the manifest of its plugin, under `"template_settings"`: colours, fonts, logos, texts, links and options. Administrators change them under *Administration → Templates → Edit → Settings*, with the defaults shown, a way back to each default and a live preview. Each listed template has its own values, also a variant that `extends` another. A variant without its own list uses the list of the template it extends, but keeps its own values.
 
 ```json
 "template_settings": [

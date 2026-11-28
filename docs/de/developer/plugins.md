@@ -454,7 +454,7 @@ Widgets können an einer festen Position (`registerSlot({ position: 'sidebar', �
 
 ### Einstellungen eines Templates {#template-settings}
 
-Ein Template meldet seine Einstellungen im Manifest seines Plugins an, unter `"template_settings"`: Farben, Schriften, Logos, Texte, Links und Optionen. Die Verwaltung ändert sie unter *Administration → Templates → Einstellungen*. Dort stehen die Vorgaben, jede lässt sich zurücksetzen, und eine Live-Vorschau zeigt die Änderung. Jedes gelistete Template hat eigene Werte, auch eine Variante, die ein anderes erweitert (`extends`). Eine Variante ohne eigene Liste nutzt die Liste des erweiterten Templates, behält aber ihre eigenen Werte.
+Ein Template meldet seine Einstellungen im Manifest seines Plugins an, unter `"template_settings"`: Farben, Schriften, Logos, Texte, Links und Optionen. Die Verwaltung ändert sie unter *Administration → Templates → Bearbeiten → Einstellungen*. Dort stehen die Vorgaben, jede lässt sich zurücksetzen, und eine Live-Vorschau zeigt die Änderung. Jedes gelistete Template hat eigene Werte, auch eine Variante, die ein anderes erweitert (`extends`). Eine Variante ohne eigene Liste nutzt die Liste des erweiterten Templates, behält aber ihre eigenen Werte.
 
 ```json
 "template_settings": [
