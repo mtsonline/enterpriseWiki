@@ -7472,6 +7472,14 @@ test('demo content: create, browse accessibly, remove', async () => {
   await page.goto(`${BASE}/e/${db.id}`);
   await idle();
   await a11y('demo property database');
+  // … and the reports of the projects (their filters ask for the values in use)
+  const reports = (await call('GET', `/api/v1/elements?q=${encodeURIComponent('Reports: projects')}&type=core.html&lang=en&limit=5`)).items.find((x) => /^Reports: projects$/.test(x.title ?? x.titles?.en ?? ''));
+  assert.ok(reports, 'the demo has the reports of the projects');
+  const values = page.waitForResponse((r) => r.url().includes('/api/v1/x/core.properties/values') && r.ok());
+  await page.goto(`${BASE}/e/${reports.id}`);
+  await values;
+  await idle();
+  await a11y('demo reports of the projects');
   for (const p of [...editors].slice(0, 25)) {
     await page.goto(BASE + p);
     await idle();
