@@ -58,13 +58,13 @@ func (s *Server) routesElements() {
 	})
 	// GET /api/v1/elements/batch?ids=1,2,3&lang= → the pages (as GET
 	// /elements/{id}) the caller may view, in the order asked for; others
-	// are left out without saying why (featured pages of a category page).
-	// At most core.categories.featured ids.
+	// are left out without saying why (the whole pages of an overview).
+	// At most core.categories.full ids.
 	// action: core.elements.batch
 	s.handle("GET /api/v1/elements/batch", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		// enough for the featured pages and for the whole pages of an overview
-		max := max(limits.Value(s.app.Config.Get(), limits.CategoryFeatured), limits.Value(s.app.Config.Get(), limits.CategoryFull))
+		// enough for the whole pages of an overview
+		max := limits.Value(s.app.Config.Get(), limits.CategoryFull)
 		ids := []int64{}
 		for _, part := range strings.Split(q.Get("ids"), ",") {
 			if part = strings.TrimSpace(part); part == "" {
@@ -79,7 +79,7 @@ func (s *Server) routesElements() {
 			}
 		}
 		if int64(len(ids)) > max {
-			return nil, apperr.BadRequest("at most %d ids (expert settings %s and %s)", max, limits.CategoryFeatured, limits.CategoryFull)
+			return nil, apperr.BadRequest("at most %d ids (expert setting %s)", max, limits.CategoryFull)
 		}
 		ctx := r.Context()
 		items := []*content.ElementView{}

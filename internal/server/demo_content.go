@@ -57,7 +57,12 @@ func (d *demoRun) category(parent int64, en, de, descEN, descDE string, extra ma
 	for k, v := range extra {
 		body[k] = v
 	}
-	return d.create("category", "/api/v1/categories", body)
+	id := d.create("category", "/api/v1/categories", body)
+	// hidden categories (the media of the demo) are not shown: no page
+	if hidden, _ := extra["hidden"].(bool); id != 0 && !hidden {
+		d.cats = append(d.cats, id)
+	}
+	return id
 }
 
 // element creates an element and adds the translations of the other languages.
@@ -239,9 +244,52 @@ func (d *demoRun) perLang(build func(tr trf) any) map[string]any {
 	return out
 }
 
-// setting puts the display settings of a category.
+// display chooses how a category shows its pages: its page becomes a
+// category overview in this display (see categoryPages).
 func (d *demoRun) display(cat int64, display map[string]any) {
-	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", cat), map[string]any{"display": display}, nil)
+	if d.displays == nil {
+		d.displays = map[int64]map[string]any{}
+	}
+	d.displays[cat] = display
+}
+
+// categoryPages gives the categories of the demo their page (decision of
+// the project owner, 29.11.2026: a category shows its default element,
+// without one it is empty): a category overview, in the display chosen
+// for the category, for every category without a page of its own and for
+// every category whose display was chosen (the handbook, the tour …). Only
+// with the plugin of the category pages (it is required).
+func (d *demoRun) categoryPages() {
+	if !d.hasType("content.category.overview") {
+		return
+	}
+	for _, id := range d.cats {
+		if d.err != nil {
+			return
+		}
+		var got struct {
+			Category struct {
+				DefaultElementID *int64 `json:"default_element_id"`
+			} `json:"category"`
+		}
+		d.call(http.MethodGet, fmt.Sprintf("/api/v1/categories/%d", id), nil, &got)
+		display, chosen := d.displays[id]
+		if got.Category.DefaultElementID != nil && !chosen {
+			continue
+		}
+		if !chosen {
+			display = map[string]any{"view": "list", "excerpt": true}
+		}
+		body := map[string]any{"category_id": 0, "display": display, "description": true, "subcategories": true}
+		bodies := map[string]any{}
+		for _, l := range d.langs {
+			bodies[l] = body
+		}
+		page := d.element(id, "content.category.overview", d.tr("Overview", "Übersicht"), bodies, nil)
+		if page != 0 {
+			d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", id), map[string]any{"default_element_id": page}, nil)
+		}
+	}
 }
 
 // demoRefs: what the parts of the demo create and the others link to (0 =
