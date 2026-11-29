@@ -1033,7 +1033,7 @@ var traps = []trap{
 		ID: "placement.scope-pages-ignored", About: "a placement for a category page only still shows on the pages in it",
 		File: "internal/content/placements.go",
 		Old:  "((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory))",
-		New:  "(pl.NoSubcategories && k.target != ownCategory)",
+		New:  "((pl.OnlyCategoryPage && asCategory && categoryPage < 0) || (pl.NoSubcategories && k.target != ownCategory))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
 	{
