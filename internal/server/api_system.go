@@ -82,7 +82,10 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) (any, error) {
 		"choice_checkboxes": cmp.Or(c.UI.ChoiceCheckboxes, config.ChoiceCheckboxesDefault),
 		"languages":         c.I18n.Languages, "default_language": c.I18n.DefaultLanguage,
 		"plugins": frontend, "element_types": s.app.Content.Types(), "auth_providers": s.app.Auth.ProviderInfos(),
-		"version": version.Version, "licensed": s.licensed(), "permissions": acl.Names,
+		// the parts of element pages (core and enabled plugins) with their
+		// default positions: the interface places them from this list
+		"element_parts": s.app.Content.ElementParts(),
+		"version":       version.Version, "licensed": s.licensed(), "permissions": acl.Names,
 		// site: the site of this host; instance_only: settings only
 		// instance administrators change (in config.yaml of the instance)
 		"site": s.app.Site, "instance_only": config.InstanceOnly, "sites_accounts": s.app.Config.Get().Sites.Accounts,

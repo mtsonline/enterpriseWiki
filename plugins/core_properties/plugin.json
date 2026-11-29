@@ -10,5 +10,8 @@
     {"key": "core.properties.admin", "scope": "global", "label": "Define global properties", "description": "Create, change and remove the definitions of properties that apply everywhere, and in every category."},
     {"key": "core.properties.define", "scope": "category", "label": "Define properties", "description": "Create, change and remove the definitions of properties of this category (inherited by subcategories) and allow or forbid free properties.", "presets": ["manager"]},
     {"key": "core.properties.free", "scope": "category", "label": "Add free properties", "description": "Add properties without a definition (a name and a type) to elements one may edit.", "presets": ["editor", "manager"]}
+  ],
+  "element_parts": [
+    {"id": "core.properties", "position": "element-header"}
   ]
 }

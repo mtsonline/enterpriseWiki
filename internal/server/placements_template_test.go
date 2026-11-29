@@ -153,3 +153,53 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 		t.Fatalf("a page layout without the required positions: %d", code)
 	}
 }
+
+// The parts of element pages come from the manifests (and the core): the
+// server knows them, places them only at positions of a page and, in the
+// layout of an element type, only those of that type.
+func TestElementPartsFromTheManifests(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var site struct {
+		Parts []struct {
+			ID       string `json:"id"`
+			Position string `json:"position"`
+			Type     string `json:"type"`
+		} `json:"element_parts"`
+	}
+	admin.must("GET", "/api/v1/site", nil, &site, 200)
+	has := func(id, position, typ string) bool {
+		for _, p := range site.Parts {
+			if p.ID == id {
+				return p.Position == position && p.Type == typ
+			}
+		}
+		return false
+	}
+	for _, want := range [][3]string{{"core.element.body", "element-content", ""}, {"content.faq.search", "element-header", "content.faq"}, {"core.comments", "element-footer", ""}, {"core.share", "element-toolbar", ""}} {
+		if !has(want[0], want[1], want[2]) {
+			t.Errorf("element part %v not in /site: %+v", want, site.Parts)
+		}
+	}
+	put := func(level, target string, pls []map[string]any, want int) {
+		t.Helper()
+		path := "/api/v1/placements/" + level
+		if target != "" {
+			path += "?target=" + target
+		}
+		if code := admin.do("PUT", path, map[string]any{"placements": pls}, nil); code != want {
+			t.Fatalf("put %s %v: %d, want %d", level, pls, code, want)
+		}
+	}
+	// a part of a page in the frame: refused; at a position of a page or hidden: fine
+	put("site", "", []map[string]any{{"block": "core.comments", "position": "sidebar"}}, 400)
+	put("site", "", []map[string]any{{"block": "core.comments", "position": "element-aside"}, {"block": "content.faq.search", "position": ""}}, 200)
+	// a block of the frame stays free (menus, content blocks)
+	put("site", "", []map[string]any{{"block": "core.search", "position": "element-aside"}}, 200)
+	// the layout of a type takes the parts of that type, not those of another
+	put("type", "content.blog", []map[string]any{{"block": "content.faq.search", "position": "element-header"}}, 400)
+	put("type", "content.faq", []map[string]any{{"block": "content.faq.search", "position": "element-toolbar"}}, 200)
+	put("type", "content.faq", []map[string]any{}, 200)
+	put("site", "", []map[string]any{}, 200)
+}

@@ -393,6 +393,10 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		}
 	}
 	ui := s.cfg.Get().UI
+	parts := map[string]ElementPart{}
+	for _, p := range s.ElementParts() {
+		parts[p.ID] = p
+	}
 	seen := map[string]bool{}
 	anchors := map[string]bool{}
 	for i, pl := range in {
@@ -401,6 +405,16 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		}
 		if pl.Position != "" && !positionRe.MatchString(pl.Position) {
 			return nil, apperr.BadRequest("placement %d: invalid position %q", i+1, pl.Position)
+		}
+		// a part of an element page goes only to the positions of a page,
+		// and in the layout of a type only when it belongs to that type
+		if part, ok := parts[pl.Block]; ok {
+			if pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
+				return nil, apperr.BadRequest("placement %d: %q is a part of an element page; it goes only to the positions of a page (%s…)", i+1, pl.Block, ElementPositionPrefix)
+			}
+			if level == LevelType && part.Type != "" && part.Type != target {
+				return nil, apperr.BadRequest("placement %d: %q belongs to the pages of %q", i+1, pl.Block, part.Type)
+			}
 		}
 		if level == LevelInstance && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
 			return nil, apperr.BadRequest("placement %d: one page places blocks only at the positions of the page (%s…)", i+1, ElementPositionPrefix)

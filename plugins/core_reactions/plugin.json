@@ -36,5 +36,8 @@
       "label": "Reactions per person",
       "help": "How many different emojis one person may put on one page, category or comment."
     }
+  ],
+  "element_parts": [
+    {"id": "core.reactions", "position": "element-footer"}
   ]
 }

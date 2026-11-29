@@ -2337,4 +2337,18 @@ var traps = []trap{
 		New:  "				case false && seen[pos]:\n					add(bw, \"the position %q is used twice\", pos)",
 		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
 	},
+	{
+		ID: "placement.element-part-in-frame", About: "a part of an element page is refused at a position of the frame",
+		File: "internal/content/placements.go",
+		Old:  "			if pl.Position != \"\" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {\n				return nil, apperr.BadRequest(\"placement %d: %q is a part of an element page",
+		New:  "			if false && pl.Position != \"\" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {\n				return nil, apperr.BadRequest(\"placement %d: %q is a part of an element page",
+		Pkg:  "./internal/server/", Tests: "^TestElementPartsFromTheManifests$",
+	},
+	{
+		ID: "placement.element-part-of-other-type", About: "the layout of an element type refuses the parts of another type",
+		File: "internal/content/placements.go",
+		Old:  "if level == LevelType && part.Type != \"\" && part.Type != target {",
+		New:  "if false && level == LevelType && part.Type != \"\" && part.Type != target {",
+		Pkg:  "./internal/server/", Tests: "^TestElementPartsFromTheManifests$",
+	},
 }

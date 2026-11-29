@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"math"
 	"os"
 	"slices"
@@ -456,5 +457,16 @@ func TestDesignPositionsOfThePage(t *testing.T) {
 	d.Page.Rows[2].Blocks[1].Positions = []string{"element-properties"}
 	if slices.Contains(d.Positions(), "element-aside") || !slices.Contains(d.Positions(), "element-properties") {
 		t.Errorf("with a layout of the page: %v", d.Positions())
+	}
+}
+
+// The positions of a page are the same for the designer (limits.json) and
+// the server (content.ElementPositions).
+func TestPagePositionsOfTheCore(t *testing.T) {
+	a, b := slices.Clone(limits.PagePositions), slices.Clone(content.ElementPositions)
+	slices.Sort(a)
+	slices.Sort(b)
+	if !slices.Equal(a, b) {
+		t.Fatalf("limits.json page_positions %v, content.ElementPositions %v", a, b)
 	}
 }

@@ -42,9 +42,12 @@ type Service struct {
 	templateOK func(id string) bool
 	// templatePositions are the positions of an active template plugin
 	templatePositions func(id string) ([]string, bool)
-	hooks             []Hook
-	durable           []durableHook // see changes.go
-	actorCtx          func(ctx context.Context, uid int64) context.Context
+	// elementParts are the parts of element pages that exist now (core
+	// and enabled plugins)
+	elementParts func() []ElementPart
+	hooks        []Hook
+	durable      []durableHook // see changes.go
+	actorCtx     func(ctx context.Context, uid int64) context.Context
 
 	views     viewCounter
 	resolvers map[string]SourceResolver
@@ -67,6 +70,18 @@ func (s *Service) SetTemplateFunc(f func(string) bool) { s.templateOK = f }
 
 // SetTemplatePositionsFunc wires the positions of template plugins.
 func (s *Service) SetTemplatePositionsFunc(f func(string) ([]string, bool)) { s.templatePositions = f }
+
+// SetElementPartsFunc wires the parts of element pages of the plugins.
+func (s *Service) SetElementPartsFunc(f func() []ElementPart) { s.elementParts = f }
+
+// ElementParts are the parts of element pages that exist now (without a
+// source: those of the core).
+func (s *Service) ElementParts() []ElementPart {
+	if s.elementParts == nil {
+		return CoreElementParts
+	}
+	return s.elementParts()
+}
 
 // SetEnabledFunc wires the plugin enabled check.
 func (s *Service) SetEnabledFunc(f func(string) bool) { s.enabled = f }

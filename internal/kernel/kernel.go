@@ -13,6 +13,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/i18n"
@@ -144,6 +145,19 @@ func (k *Kernel) TemplatePositions(id string) ([]string, bool) {
 	}
 	visit(id)
 	return out, len(out) > 0
+}
+
+// ElementParts are the parts of element pages that exist now: those of
+// the core and those of the enabled plugins (their manifests).
+func (k *Kernel) ElementParts() []content.ElementPart {
+	out := slices.Clone(content.CoreElementParts)
+	for _, p := range k.sorted() {
+		m := k.manifests[p.Manifest().ID]
+		if k.Enabled(m.ID) {
+			out = append(out, m.ElementParts...)
+		}
+	}
+	return out
 }
 
 // Manifest is the manifest of plugin id (read once when the kernel was made).

@@ -8,5 +8,8 @@
   "frontend": true,
   "permissions": [
     {"key": "core.share.use", "scope": "global", "label": "Share pages", "description": "Notify users, groups and roles about a page or category they may see.", "presets": ["authenticated"]}
+  ],
+  "element_parts": [
+    {"id": "core.share", "position": "element-toolbar"}
   ]
 }

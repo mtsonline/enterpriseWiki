@@ -440,7 +440,7 @@ export function placeableBlocks(): Promise<PlaceableBlock[]> {
           try { list = await s.instances(); } catch (e) { console.error(`instances of ${s.id} failed`, e); }
           for (const i of list) out.push({ id: i.key ? `${s.id}/${i.key}` : s.id, label: i.label, position: i.position, order: i.order ?? s.order ?? 50, slot: s, key: i.key, kind: s.kind ?? 'site' });
         } else if (s.position !== '*') {
-          out.push({ id: s.id, label: s.label?.() ?? s.id, position: s.position, order: s.order ?? 50, slot: s, kind: s.kind ?? 'site', always: s.always });
+          out.push({ id: s.id, label: s.label?.() ?? s.id, position: defaultPosition(s), order: s.order ?? 50, slot: s, kind: s.kind ?? 'site', always: s.always });
         }
       }
       return out;
@@ -474,6 +474,25 @@ const positionEls = new Map<string, Set<HTMLElement>>();
 export function registerSlot(def: SlotDef): void {
   slots.push(def);
   slots.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+}
+
+/** The default position of a block: for a part of an element page the one
+ * its manifest names (element_parts; the server knows the same list), else
+ * the one it was registered with. */
+function defaultPosition(s: SlotDef): string {
+  if (s.kind !== 'element') return s.position;
+  const part = state.site?.element_parts?.find((p) => p.id === s.id);
+  return part ? part.position : s.position;
+}
+
+/** Names every part of element pages registered here that no manifest
+ * names (element_parts): a mistake of its plugin, as the server would not
+ * know where it may go. Called once the site is known. */
+export function checkElementParts(): void {
+  const named = new Set((state.site?.element_parts ?? []).map((p) => p.id));
+  for (const s of slots) {
+    if (s.kind === 'element' && !named.has(s.id)) console.error(`ewiki: the part "${s.id}" of element pages is not named in element_parts of a manifest`);
+  }
 }
 
 const slotOf = new WeakMap<Node, string>();
