@@ -8833,6 +8833,13 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     const mail = menu.getByRole('menuitem', { name: /^(send e-mail|e-mail senden)$/i });
     assert.equal(await mail.getAttribute('href'), `mailto:${name}@example.com`);
     await a11y('menu on a name');
+    // the check of accessibility scrolls the page to the top on a page longer
+    // than the window, and a scrolling page closes the menu at the name (as
+    // it should): open it again there
+    if (!(await menu.isVisible())) {
+      await who.click();
+      await menu.waitFor();
+    }
     // a box beside the name that scrolls (the page tree) leaves the menu open, the focus stays
     await page.evaluate(() => document.querySelector('#ewc-sidebar')?.dispatchEvent(new Event('scroll')));
     assert.equal(await menu.isVisible(), true, 'open after a scroll beside the name');
