@@ -29,7 +29,7 @@ import { pluginModules } from './generated/plugins';
 import { applyScheme, setTemplateScheme } from './core/scheme';
 import { schemeBlock } from './components/scheme';
 import { brandHeader, printBrand } from './components/brand';
-import { CATEGORY_POSITIONS, DASHBOARD_POSITIONS, EDITOR_POSITIONS, ELEMENT_POSITIONS, applyTemplateLook, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
+import { ELEMENT_POSITIONS, applyTemplateLook, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
 import { tryBar } from './components/trytemplate';
 import { closedPage, maintenanceBar } from './components/maintenance';
 import { cookieBanner, cookieSettingsBlock, privacyGate } from './components/consent';
@@ -124,8 +124,8 @@ function registerCore(): void {
   // Minimal fallback layout, used when no template plugin is active.
   registerTemplate({
     id: 'core.basic',
-    // its areas and all positions of the pages
-    positions: ['header-tools', 'sidebar', 'footer', ...ELEMENT_POSITIONS, ...CATEGORY_POSITIONS, ...EDITOR_POSITIONS, ...DASHBOARD_POSITIONS],
+    // its areas and all positions of an element page
+    positions: ['header-tools', 'sidebar', 'footer', ...ELEMENT_POSITIONS],
     // the same on every size: the sidebar stays a column beside the page
     schema: () => [
       { role: 'banner', areas: [{ kind: 'brand', positions: [] }, { kind: 'area', positions: ['header-tools'], grow: 2 }] },

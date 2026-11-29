@@ -13,6 +13,9 @@ export type BlockOptions = Record<string, OptionValue>;
 export interface OptionDef {
   id: string; type: 'enum' | 'bool' | 'int' | 'number' | 'space' | 'color' | 'file' | 'anchor' | 'label' | 'datetime' | 'views' | 'langs';
   values?: string[]; min?: number; max?: number; step?: number; unit?: string; responsive?: boolean;
+  /** shown in the row of the placement, not in the dialog of the options
+   * ("show while editing": always visible, decision of the project owner) */
+  row?: boolean;
 }
 export interface OptionGroup { id: string; options: OptionDef[] }
 

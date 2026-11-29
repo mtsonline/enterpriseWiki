@@ -384,18 +384,21 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .ew-pos--element-header { flex: 1 1 20rem; min-width: 0; }
 .ew-pos--element-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .ew-actions-part { display: contents; }
+/* one layout for reading and editing a page (decision of the project owner,
+   29.11.2026): the areas of the editing (info bar, formatting bar,
+   properties, required fields, control panel) are empty while it is read.
+   An empty area takes no room: no gap, no line; a side column with nothing
+   in it leaves its room to the content. */
 .ew-element-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-.ew-element-main:has(> .ew-pos--element-aside:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem); }
-@media (max-width: 48rem) { .ew-element-main:has(> .ew-pos--element-aside:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
-.ew-pos--element-header:empty, .ew-pos--element-toolbar:empty, .ew-pos--element-aside:empty, .ew-pos--element-footer:empty { display: none; }
-/* positions of the editing page */
-.ew-editor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-.ew-editor-main:has(> .ew-pos--editor-aside:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); }
-@media (max-width: 56rem) { .ew-editor-main:has(> .ew-pos--editor-aside:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
-.ew-pos--editor-aside > * + *, .ew-pos--editor-footer > * + *, .ew-pos--editor-header > * + * { margin-top: 1rem; }
+.ew-element-main:has(> .ew-element-side > .ew-pos:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); }
+@media (max-width: 48rem) { .ew-element-main:has(> .ew-element-side > .ew-pos:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
+.ew-element-side:not(:has(> .ew-pos:not(:empty))) { display: none; }
+.ew-element-body, .ew-element-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.ew-pos[data-position^="element-"]:empty { display: none; }
+.ew-pos--element-info > * + *, .ew-pos--element-fields > * + *, .ew-pos--element-properties > * + * { margin-top: 1rem; }
+.ew-pos--element-info { margin-block: .5rem 1rem; }
 .ew-format-host:empty { display: none; }
-.ew-format-host > [role=toolbar] { border: 1px solid var(--ew-input-border); border-radius: var(--ew-radius); margin-bottom: .5rem; }
-.ew-pos--editor-header:empty, .ew-pos--editor-toolbar:empty, .ew-pos--editor-aside:empty, .ew-pos--editor-footer:empty, .ew-pos--editor-statusbar:empty { display: none; }
+.ew-format-host > [role=toolbar] { border: 1px solid var(--ew-input-border); border-radius: var(--ew-radius); }
 .ew-num { color: var(--ew-text-muted); font-weight: 500; }
 .ew-lead { font-size: 1.1rem; color: var(--ew-text-muted); }
 .ew-meta { color: var(--ew-text-muted); font-size: .92rem; }
@@ -587,6 +590,7 @@ th .ew-help { font-weight: 400; }
 
 /* position preview for administrators (?positions=1) */
 .ew-show-positions .ew-pos:empty { display: block !important; }
+.ew-show-positions .ew-element-side { display: flex !important; }
 .ew-show-positions .ew-pos { outline: 2px dashed var(--ew-pos-outline); outline-offset: -2px; min-height: 2.2rem; padding: .25rem; background: var(--ew-pos-bg); }
 .ew-show-positions .ew-pos::before { content: attr(data-label) " (" attr(data-position) ")"; display: block; flex-basis: 100%; font: 700 .75rem/1.4 var(--ew-font); color: var(--ew-pos-label); background: var(--ew-pos-label-bg); padding: 0 .3rem; margin-bottom: .2rem; }
 .ew-positions-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; background: var(--ew-pos-bar-bg); color: var(--ew-pos-bar-text); padding: .5rem 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }

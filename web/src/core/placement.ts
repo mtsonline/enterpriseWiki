@@ -2,35 +2,57 @@
 import type { BlockOptions } from './blockoptions';
 
 /** Kinds of positions: those of the template (site), those of an element
- * page (element-…), of a category page (category-…), of the editing page
- * (editor-…) and the columns of the own dashboard (dashboard-…); every
- * template has all but the first. A block names the kind it fits. */
-export type PositionKind = 'site' | 'element' | 'category' | 'editor' | 'dashboard';
+ * page (element-…: reading and editing it), of a category page
+ * (category-…) and the columns of the own dashboard (dashboard-…). A block
+ * names the kind it fits. The template brings the positions of the site
+ * and of an element page; those of a category page and of the dashboard
+ * are the core's (the dashboard belongs to the people, decision of the
+ * project owner, 29.11.2026). */
+export type PositionKind = 'site' | 'element' | 'category' | 'dashboard';
 
-/** The positions of an element page (element-content: the main area with the content). */
-export const ELEMENT_POSITIONS = ['element-header', 'element-toolbar', 'element-content', 'element-aside', 'element-footer'] as const;
+/** The areas of an element page that hold the editing (info bar,
+ * formatting bar, properties, required fields, control panel): every
+ * template brings them; while the page is read they are empty and take no
+ * room. */
+export const EDITING_POSITIONS = ['element-info', 'element-format', 'element-properties', 'element-fields', 'element-controls'] as const;
+
+/** The positions of an element page in the order of the default layout
+ * (element-content: the main area with the content, the editor while
+ * editing). */
+export const ELEMENT_POSITIONS = ['element-header', 'element-toolbar', 'element-info', 'element-format', 'element-content',
+  'element-properties', 'element-aside', 'element-fields', 'element-footer', 'element-controls'] as const;
 
 /** The positions of a category page (category-content: the main area). */
 export const CATEGORY_POSITIONS = ['category-header', 'category-toolbar', 'category-content', 'category-aside', 'category-footer'] as const;
 
-/** The positions of the page to edit or create an element. */
-export const EDITOR_POSITIONS = ['editor-header', 'editor-toolbar', 'editor-aside', 'editor-footer', 'editor-statusbar'] as const;
-
 /** The positions of the own dashboard: the full width above, then three columns. */
 export const DASHBOARD_POSITIONS = ['dashboard-wide', 'dashboard-1', 'dashboard-2', 'dashboard-3'] as const;
 
-/** The positions of the pages every template brings: the content of a page
- * and of a category, the management of a page and, on the editing page, the
- * notices, the required properties and saving, so nothing typed can get
- * lost, and a column of the own dashboard (the same list as
- * coreplugin.RequiredPagePositions on the server). */
-export const REQUIRED_PAGE_POSITIONS = ['element-content', 'element-toolbar', 'category-content', 'editor-header', 'editor-footer', 'editor-statusbar', 'dashboard-1'] as const;
+/** The positions of the core, which no template brings: those of a category
+ * page and of the dashboard. */
+export const CORE_POSITIONS: readonly string[] = [...CATEGORY_POSITIONS, ...DASHBOARD_POSITIONS];
 
-export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof CATEGORY_POSITIONS)[number] | (typeof EDITOR_POSITIONS)[number] | (typeof DASHBOARD_POSITIONS)[number];
+/** The positions every template brings: the content of a page, its
+ * toolbar (with "Edit") and the areas of the editing, so nothing typed can
+ * get lost (the same list as coreplugin.RequiredPagePositions on the
+ * server). */
+export const REQUIRED_PAGE_POSITIONS = ['element-content', 'element-toolbar', ...EDITING_POSITIONS] as const;
+
+export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof CATEGORY_POSITIONS)[number] | (typeof DASHBOARD_POSITIONS)[number];
+
+/** Whether an element block shows while the page is read or edited: the
+ * parts of the editing ("only") while it is edited, the info bar ("also")
+ * always, other blocks while it is read and, with the option on_edit ("show
+ * while editing"), also while it is edited. */
+export function showsWhile(block: { editing?: 'only' | 'also' }, options: BlockOptions | undefined, editing: boolean): boolean {
+  if (block.editing === 'only') return editing;
+  if (block.editing === 'also') return true;
+  return !editing || options?.on_edit === true;
+}
 
 /** The kind of a position (by its name). */
 export function kindOf(position: string): PositionKind {
-  return position.startsWith('element-') ? 'element' : position.startsWith('category-') ? 'category' : position.startsWith('editor-') ? 'editor' : position.startsWith('dashboard-') ? 'dashboard' : 'site';
+  return position.startsWith('element-') ? 'element' : position.startsWith('category-') ? 'category' : position.startsWith('dashboard-') ? 'dashboard' : 'site';
 }
 
 /** One placement of a building block (see content.Placement on the server). */

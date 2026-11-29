@@ -114,7 +114,7 @@ class Parser {
 
 /** The kinds of pages shown in the content of a template (the views of the
  * schematic of the placements). */
-export type PageView = 'site' | 'category' | 'element' | 'editor' | 'dashboard';
+export type PageView = 'site' | 'category' | 'element' | 'dashboard';
 
 /** The rows of a page inside the content of the template, for a size of
  * window: the positions of a category page, a page, the editor or the
@@ -125,14 +125,20 @@ export function pageSchema(view: PageView, size: WindowSize, has: (position: str
   const row = (position: string): SchemaRow[] => (has(position) ? [{ role: 'none', areas: [{ kind: 'area', positions: [position] }] }] : []);
   const beside = (main: SchemaArea, aside: string, stackAt: string): SchemaRow =>
     ({ role: 'none', columns: mediaMatches(stackAt, size) || !has(aside) ? 1 : undefined, areas: has(aside) ? [main, { kind: 'area', positions: [aside] }] : [main] });
+  const side = (main: SchemaArea, asides: string[], stackAt: string): SchemaRow => {
+    const there = asides.filter(has);
+    return { role: 'none', columns: mediaMatches(stackAt, size) || !there.length ? 1 : undefined,
+      areas: there.length ? [main, { kind: 'area', positions: there }] : [main] };
+  };
   switch (view) {
     case 'category':
+      return [...row('category-header'), ...row('category-toolbar'),
+        beside({ kind: 'content', positions: ['category-content'], grow: 3 }, 'category-aside', '(max-width: 48rem)'), ...row('category-footer')];
     case 'element':
-      return [...row(`${view}-header`), ...row(`${view}-toolbar`),
-        beside({ kind: 'content', positions: [`${view}-content`], grow: 3 }, `${view}-aside`, '(max-width: 48rem)'), ...row(`${view}-footer`)];
-    case 'editor':
-      return [...row('editor-header'), ...row('editor-toolbar'), beside({ kind: 'content', positions: [MAIN], grow: 3 }, 'editor-aside', '(max-width: 56rem)'),
-        ...row('editor-footer'), ...row('editor-statusbar')];
+      // read and edited: the areas of the editing are empty while it is read
+      return [...row('element-header'), ...row('element-toolbar'), ...row('element-info'),
+        side({ kind: 'content', positions: ['element-format', 'element-content', 'element-fields'].filter(has), grow: 3 }, ['element-properties', 'element-aside'], '(max-width: 48rem)'),
+        ...row('element-footer'), ...row('element-controls')];
     case 'dashboard': {
       const cols = ['dashboard-1', 'dashboard-2', 'dashboard-3'].filter(has);
       return [...row('dashboard-wide'), ...(cols.length ? [{ role: 'none' as const, columns: mediaMatches('(max-width: 60rem)', size) ? 1 : cols.length,

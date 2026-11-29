@@ -99,6 +99,12 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 	put("theme.cms.modern", []map[string]any{{"block": "core.search", "position": "cms-nav"}}, 200)
 	// positions of the pages belong to the template too; hidden is always allowed
 	put("theme.wiki", []map[string]any{{"block": "core.element.watch", "position": "element-aside"}, {"block": "core.lang", "position": ""}}, 200)
+	// a part of the editing in the side column of the page (one layout)
+	put("theme.wiki", []map[string]any{{"block": "core.editor.format", "position": "element-properties"}}, 200)
+	// those of a category page and of the dashboard are the core's: always there
+	put("theme.wiki", []map[string]any{{"block": "core.tree", "position": "category-aside"}}, 200)
+	// the positions of the former editing page are gone
+	put("theme.wiki", []map[string]any{{"block": "core.editor.format", "position": "editor-toolbar"}}, 400)
 	var site struct {
 		Templates []struct {
 			ID        string   `json:"id"`
@@ -128,7 +134,7 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 		} `json:"template"`
 	}
 	admin.must("GET", "/api/v1/x/core.template/templates/"+tpl.Key, nil, &cur, 200)
-	cur.Template.Design["page_positions"] = []string{"element-header", "element-toolbar", "element-content", "element-footer", "category-content", "editor-header", "editor-footer", "editor-statusbar", "dashboard-1"}
+	cur.Template.Design["page_positions"] = []string{"element-header", "element-toolbar", "element-info", "element-format", "element-content", "element-properties", "element-fields", "element-footer", "element-controls"}
 	admin.must("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil, 200)
 	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-aside"}}, 400)
 	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-footer"}}, 200)

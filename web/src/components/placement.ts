@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { activeTemplate, resolveTemplate, typeLabel, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
+import { activeTemplate, resolveTemplate, typeLabel, CORE_POSITIONS, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
 import { state } from '../core/state';
 import { kindOf as positions0Kind } from '../core/placement';
 import { button, checkbox, errorText, field, select } from './ui';
@@ -74,9 +74,9 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   const nameOf = (id: string) => blocks.find((b) => b.id === id)?.label ?? id;
   // the positions of the template, of a page and of the editing page (one
   // page: only its own)
-  // only the positions the template brings (also those of the pages) and
-  // those every template brings
-  const positions = [...new Set([...(tpl?.positions ?? []), ...REQUIRED_PAGE_POSITIONS])]
+  // only the positions the template brings (also those of an element page),
+  // those every template brings and those of the core (category page, dashboard)
+  const positions = [...new Set([...(tpl?.positions ?? []), ...REQUIRED_PAGE_POSITIONS, ...CORE_POSITIONS])]
     .filter((p) => kindOK(positions0Kind(p)));
   const fitting = (b: PlaceableBlock) => positions.filter((p) => positionFits(b.kind, p));
   const posOptionsOf = (b: PlaceableBlock) => [...fitting(b).map((p) => ({ value: p, label: `${positionLabel(p)} (${p})` })),
@@ -107,6 +107,27 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     pages.input.addEventListener('change', () => { row().onlyPage = !pages.input.checked; status.textContent = t(pages.input.checked ? 'placement.scope_pages_on' : 'placement.scope_pages_off', { block: b.label }); draw(`${key}:pages`); });
     sub.input.addEventListener('change', () => { row().noSub = !sub.input.checked; status.textContent = t(sub.input.checked ? 'placement.scope_sub_on' : 'placement.scope_sub_off', { block: b.label }); draw(`${key}:sub`); });
     return h('div', { class: 'ew-placement-scope' }, pages.el, sub.el);
+  };
+  // "show while editing": always shown for a block of a page; the parts of
+  // the editing are ticked and cannot be changed, the info bar too
+  const editingBox = (b: PlaceableBlock, pos: string, key: string, o: BlockOptions | undefined): HTMLElement => {
+    const fixed = !!b.slot.editing;
+    const c = checkbox(t('placement.on_edit'), fixed || o?.on_edit === true, fixed ? { help: t('placement.on_edit_fixed') } : undefined);
+    c.input.setAttribute('aria-label', `${t('placement.on_edit')}: ${b.label}`);
+    c.input.dataset.key = `${key}:onedit`;
+    c.input.disabled = fixed;
+    c.input.addEventListener('change', () => {
+      takeOver(b.id);
+      const r = own.get(b.id)!.find((x) => x.position === pos);
+      if (r) {
+        const next = { ...(r.options ?? {}) };
+        if (c.input.checked) next.on_edit = true; else delete next.on_edit;
+        r.options = Object.keys(next).length ? next : undefined;
+      }
+      status.textContent = t(c.input.checked ? 'placement.on_edit_on' : 'placement.on_edit_off', { block: b.label });
+      draw(`${key}:onedit`);
+    });
+    return c.el;
   };
   // schematic: the view shown in the content, the device and the position chosen
   let view: PageView = 'site';
@@ -171,12 +192,15 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
       const req = level === 'site' ? checkbox(t('placement.required'), own.get(b.id)?.some((x) => x.required) ?? false, { help: t('placement.required_help') }) : null;
       req?.input.addEventListener('change', () => { takeOver(b.id); own.get(b.id)!.forEach((x) => { x.required = req.input.checked; }); });
       const scope = level === 'category' ? scopeOf(b, pos) : null;
+      // a block of a page: whether it shows while the page is edited (the
+      // parts of the editing always; decision of the project owner, 29.11.2026)
+      const onEdit = b.kind === 'element' ? editingBox(b, pos, key, optsOf()) : null;
       // in the schematic: hidden on the device shown (option "hide on")
       const hiddenHere = opts.schematic && hiddenAt(optsOf(), deviceSize(device));
       return h('li', { class: 'ew-placement-item' },
         h('span', { class: 'ew-placement-name' }, b.label, inherited ? h('span', { class: 'ew-muted' }, ` – ${t('placement.inherited')}`) : null,
           hiddenHere ? h('span', { class: 'ew-badge' }, t('placement.hidden_on_device')) : null),
-        h('span', { class: 'ew-actions' }, up, down, where, optBtn), req?.el ?? null, scope);
+        h('span', { class: 'ew-actions' }, up, down, where, optBtn), onEdit, req?.el ?? null, scope);
     });
     return { count: items.length, list: items.length ? h('ol', { class: 'ew-placement-list' }, ...items) : h('p', { class: 'ew-muted' }, t('placement.empty')) };
   };
@@ -198,7 +222,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
-    const views = (['site', 'category', 'element', 'editor', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
+    const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });
