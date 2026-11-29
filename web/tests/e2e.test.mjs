@@ -5797,6 +5797,12 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
     const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(use for the website|für die website verwenden): (copy of wiki \(data\)|kopie von wiki \(daten\))$/i }).click();
+    // the copy has no placements: when the template before has some, the
+    // wiki offers to take them over (not here)
+    const offer = page.locator('dialog[open]');
+    if (await Promise.race([reloaded.then(() => false), offer.waitFor().then(() => true)])) {
+      await offer.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    }
     await reloaded;
     await page.goto(`${BASE}/`);
     await idle();
