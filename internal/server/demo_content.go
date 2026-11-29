@@ -269,7 +269,8 @@ func (d *demoRun) categoryPages() {
 		}
 		var got struct {
 			Category struct {
-				DefaultElementID *int64 `json:"default_element_id"`
+				DefaultElementID *int64            `json:"default_element_id"`
+				Titles           map[string]string `json:"titles"`
 			} `json:"category"`
 		}
 		d.call(http.MethodGet, fmt.Sprintf("/api/v1/categories/%d", id), nil, &got)
@@ -285,7 +286,14 @@ func (d *demoRun) categoryPages() {
 		for _, l := range d.langs {
 			bodies[l] = body
 		}
-		page := d.element(id, "content.category.overview", d.tr("Overview", "Übersicht"), bodies, nil)
+		// the page of the category bears its title
+		titles := d.tr("Overview", "Übersicht")
+		for l, v := range got.Category.Titles {
+			if v != "" {
+				titles[l] = v
+			}
+		}
+		page := d.element(id, "content.category.overview", titles, bodies, nil)
 		if page != 0 {
 			d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", id), map[string]any{"default_element_id": page}, nil)
 		}

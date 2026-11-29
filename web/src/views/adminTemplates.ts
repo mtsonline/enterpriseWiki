@@ -194,7 +194,7 @@ function missingWarning(m: NonNullable<TemplateUsage['missing']>[string] | undef
   if (!m?.count) return null;
   const where = (x: { level: string; target: string }): Node => {
     const text = t(`sitetpl.missing_level_${x.level}`, { target: x.target });
-    if (x.level === 'category' || x.level === 'category_page') return h('a', { href: `/c/${encodeURIComponent(x.target)}` }, text);
+    if (x.level === 'category') return h('a', { href: `/c/${encodeURIComponent(x.target)}` }, text);
     if (x.level === 'instance') return h('a', { href: `/e/${encodeURIComponent(x.target)}` }, text);
     return document.createTextNode(text);
   };

@@ -29,16 +29,20 @@ var ElementPositions = []string{"element-header", "element-toolbar", "element-in
 	"element-properties", "element-aside", "element-fields", "element-footer", "element-controls"}
 
 // CoreElementParts are the parts of element pages the core brings: the
-// path, title and picture of the page, its management, watching, the
-// rights and texts of an instance, content,
-// notes, information and page navigation, and the parts of the editing
-// (web/src/views/content.ts, web/src/views/category.ts).
+// path, title and picture of the page, its management and watching, the
+// management, watching and feed of the category (only on the page of a
+// category, its default element), the rights and texts of an instance,
+// content, notes, information and page navigation, and the parts of the
+// editing (web/src/views/content.ts, web/src/views/category.ts).
 var CoreElementParts = []ElementPart{
 	{ID: "core.element.path", Position: "element-header"},
 	{ID: "core.element.title", Position: "element-header"},
 	{ID: "core.element.image"},
 	{ID: "core.element.titlebar"},
 	{ID: "core.element.manage", Position: "element-toolbar"},
+	{ID: "core.category.manage", Position: "element-toolbar"},
+	{ID: "core.category.watch", Position: "element-toolbar"},
+	{ID: "core.category.feed", Position: "element-toolbar"},
 	{ID: "core.element.watch", Position: "element-toolbar"},
 	{ID: "core.instance-rights", Position: "element-toolbar"},
 	{ID: "core.instance-labels", Position: "element-toolbar"},

@@ -13,7 +13,6 @@
  "core.blocks.scope_site": "whole site",
  "core.blocks.scope_type": "pages of the type {type}",
  "core.blocks.scope_page": "page {name}",
- "core.blocks.scope_category_page": "page of the category {name}",
  "core.blocks.scope_category": "category {name} with subcategories",
  "core.blocks.scope_category_only": "category {name} without subcategories",
  "core.blocks.scope_only_page": "(only on the page of the category)",

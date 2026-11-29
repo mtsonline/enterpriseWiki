@@ -350,9 +350,9 @@ func main() {
 				intro: tr("A category shows its pages the way that suits them: as a list, cards, tiles, a tree, a table, a handbook or all on one page.",
 					"Eine Kategorie zeigt ihre Seiten so, wie es zu ihnen passt: als Liste, Karten, Kacheln, Baum, Tabelle, Handbuch oder alles auf einer Seite."),
 				how: []string{
-					tr("A category shows its page: a page of the type <em>Category overview</em> or <em>Pages of a category</em>, chosen as the default page of the category.", "Eine Kategorie zeigt ihre Seite: eine Seite vom Typ <em>Kategorieübersicht</em> oder <em>Kategorie-Seiten-Liste</em>, als Standard-Seite der Kategorie gewählt."),
+					tr("A category shows its page: a page of the type <em>Category overview</em> or <em>Pages of a category</em>, chosen as the default page of the category.", "Eine Kategorie zeigt ihre Seite: eine Seite vom Typ <em>Kategorieübersicht</em> oder <em>Kategorie-Seiten-Liste</em>, als Standardseite der Kategorie gewählt."),
 					tr("Edit that page: under <em>Display</em> choose how it shows the pages.", "Bearbeiten Sie diese Seite: Unter <em>Darstellung</em> wählen Sie, wie sie die Seiten zeigt."),
-					tr("Without a default page a category is empty; in the edit mode a note says so.", "Ohne Standard-Seite ist eine Kategorie leer; im Bearbeitungsmodus sagt ein Hinweis das."),
+					tr("Without a default page a category is empty; in the edit mode a note says so.", "Ohne Standardseite ist eine Kategorie leer; im Bearbeitungsmodus sagt ein Hinweis das."),
 				},
 				result: `<p>` + tr("Examples in the company:", "Beispiele in der Firma:") + `</p><ul>` +
 					ex(r.handbook, "Handbook", "Handbuch", "chapters in the side column, page by page.", "Kapitel in der Seitenspalte, Seite für Seite.") +
