@@ -2351,4 +2351,11 @@ var traps = []trap{
 		New:  "if false && level == LevelType && part.Type != \"\" && part.Type != target {",
 		Pkg:  "./internal/server/", Tests: "^TestElementPartsFromTheManifests$",
 	},
+	{
+		ID: "placement.missing-positions-named", About: "blocks at positions their template lost are named in the usage of the templates",
+		File: "internal/content/missingpositions.go",
+		Old:  "if positions == nil || slices.Contains(positions, p.position) {",
+		New:  "if true || positions == nil || slices.Contains(positions, p.position) {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsAtMissingPositions$",
+	},
 }

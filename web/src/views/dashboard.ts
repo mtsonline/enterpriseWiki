@@ -159,11 +159,13 @@ export interface AdminStatus {
   login_failed_24h: number; audit_forward_errors: number;
   plugins_inactive: string[]; restart_pending: boolean; build_failed: boolean;
   license_level: string; database_level: string;
+  /** blocks at positions their template does not have (not shown) */
+  placements_missing?: number;
 }
 
 /** Status rows of the state of the wiki (ids: version, updates, mail, queue,
- * logins, forward, plugins, license, database). */
-type StatusRow = 'version' | 'updates' | 'mail' | 'queue' | 'logins' | 'forward' | 'plugins' | 'license' | 'database';
+ * logins, forward, plugins, placements, license, database). */
+type StatusRow = 'version' | 'updates' | 'mail' | 'queue' | 'logins' | 'forward' | 'plugins' | 'placements' | 'license' | 'database';
 
 /** statusList shows the state of the wiki as a description list (the tile of
  * the dashboard and the overview of the administration). Problems are marked
@@ -187,6 +189,8 @@ export function statusList(st: AdminStatus, only?: StatusRow[]): HTMLElement {
       st.plugins_inactive.length ? t('dashboard.st_plugins_inactive', { list: st.plugins_inactive.join(', ') }) : '',
       st.restart_pending ? t('dashboard.st_restart') : '', st.build_failed ? t('dashboard.st_build_failed') : '',
     ].filter(Boolean).join(' · ') || t('dashboard.st_fine'), st.build_failed || st.plugins_inactive.length ? 'error' : st.restart_pending ? 'warn' : 'ok', '/admin/plugins'],
+    ['placements', t('dashboard.st_placements'), st.placements_missing ? t('dashboard.st_placements_missing', { count: st.placements_missing }) : t('dashboard.st_fine'),
+      st.placements_missing ? 'warn' : 'ok', '/admin/templates'],
     ['license', t('dashboard.st_license'), t(`dashboard.st_level_${lvl(st.license_level)}`), lvl(st.license_level), '/admin/license'],
     ['database', t('dashboard.st_database'), st.database_level ? t(`dashboard.st_level_${lvl(st.database_level)}`) : '–', lvl(st.database_level), '/admin/settings'],
   ];

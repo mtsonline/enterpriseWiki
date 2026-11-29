@@ -313,6 +313,16 @@ func (s *Server) routesOverview() {
 			return nil, err
 		}
 		out["login_failed_24h"], out["audit_forward_errors"] = loginFailed, forwardErrors
+		// blocks at positions their template does not have (not shown)
+		missing, err := s.app.Content.MissingPositions(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		n := 0
+		for _, m := range missing {
+			n += m.Count
+		}
+		out["placements_missing"] = n
 		// plugins: switched on but not running (missing dependency), restart
 		// or failed build
 		inactive := []string{}
