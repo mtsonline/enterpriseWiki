@@ -2305,8 +2305,8 @@ var traps = []trap{
 	{
 		ID: "placement.position-of-other-template", About: "blocks can be placed at a position the template does not bring",
 		File: "internal/content/placements.go",
-		Old:  "if pl.Position != \"\" && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
-		New:  "if pl.Position == \"-\" && !slices.Contains(positions, pl.Position) {",
+		Old:  "if pl.Position != \"\" && !CorePosition(pl.Position) && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
+		New:  "if pl.Position == \"-\" && !CorePosition(pl.Position) && !slices.Contains(positions, pl.Position) {",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsOnlyAtPositionsOfTheTemplate$",
 	},
 	{
@@ -2315,5 +2315,12 @@ var traps = []trap{
 		Old:  "if !slices.Contains(m.TemplatePositions, p) && !extendsTemplate(m) {",
 		New:  "if false && !slices.Contains(m.TemplatePositions, p) && !extendsTemplate(m) {",
 		Pkg:  "./internal/coreplugin/", Tests: "^TestManifestTemplatePositions$",
+	},
+	{
+		ID: "placement.core-positions-refused", About: "the positions of a category page and of the dashboard (the core's) are refused for templates that do not name them",
+		File: "internal/content/placements.go",
+		Old:  "if pl.Position != \"\" && !CorePosition(pl.Position) && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
+		New:  "if pl.Position != \"\" && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsOnlyAtPositionsOfTheTemplate$",
 	},
 }

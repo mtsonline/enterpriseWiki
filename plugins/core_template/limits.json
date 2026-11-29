@@ -46,11 +46,8 @@
   "fonts": ["system", "inter", "poppins", "source-sans", "serif", "mono"],
   "headings_comment": "size of the headings in the content: normal (like the wiki), large (like the website); the first is the default",
   "headings": ["normal", "large"],
-  "page_positions_comment": "the positions of the pages a template can bring (the core shows a page with the ones its template has)",
-  "page_positions": ["element-header", "element-toolbar", "element-content", "element-aside", "element-footer",
-    "category-header", "category-toolbar", "category-content", "category-aside", "category-footer",
-    "editor-header", "editor-toolbar", "editor-aside", "editor-footer", "editor-statusbar",
-    "dashboard-wide", "dashboard-1", "dashboard-2", "dashboard-3"],
+  "page_positions_comment": "the positions of an element page a template can bring, read and edited (the core shows a page with the ones its template has)",
+  "page_positions": ["element-header", "element-toolbar", "element-info", "element-format", "element-content", "element-properties", "element-aside", "element-fields", "element-footer", "element-controls"],
   "max_bytes": 65536,
   "css": {
     "comment": "Own CSS of a template (only when ui.custom_css allows it). Checked on the comment-free, lower-case text; server and designer read these rules.",

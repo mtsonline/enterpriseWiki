@@ -568,7 +568,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   // ones every template brings are always on (nothing typed can get lost)
   const pagePositionsBox = (): HTMLElement => {
     const have = new Set(draft.page_positions ?? PAGE_POSITIONS);
-    const kinds = ['element', 'category', 'editor', 'dashboard'] as const;
+    const kinds = ['element'] as const;
     return h('div', { class: 'ewd-page-positions' },
       h('h3', null, t('template.d_page_positions')), h('p', { class: 'ew-help' }, t('template.d_page_positions_help')),
       ...kinds.map((kind) => {

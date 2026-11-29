@@ -23,9 +23,9 @@ type Design struct {
 	Version int    `json:"version"`
 	Tokens  Tokens `json:"tokens"`
 	Rows    []Row  `json:"rows"`
-	// PagePositions: the positions of the pages this template brings
-	// (element-…, category-…, editor-…, dashboard-…; one of
-	// limits.page_positions each). A design saved before has all of them.
+	// PagePositions: the positions of an element page this template brings,
+	// read and edited (one of limits.page_positions each). A design saved
+	// before has all of them.
 	PagePositions []string `json:"page_positions"`
 	Options       Options  `json:"options"`
 	// CSS: own CSS of the template (only with ui.custom_css; see css.go)
@@ -262,7 +262,7 @@ var (
 )
 
 // reservedPositions start the positions the pages create themselves.
-var reservedPositions = []string{"element-", "category-", "editor-", "dashboard-"}
+var reservedPositions = []string{"element-", "category-", "dashboard-"}
 
 var (
 	roles       = []string{"navigation", "complementary", "region", "none"}

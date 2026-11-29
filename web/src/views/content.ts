@@ -13,7 +13,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { CATEGORY_POSITIONS, ELEMENT_POSITIONS, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PagePosition } from '../coreplugin';
+import { CATEGORY_POSITIONS, ELEMENT_POSITIONS, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -500,32 +500,53 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     if (article.querySelector('h1:not(.ew-sr-title)')) srTitle.remove();
     else if (!srTitle.isConnected) header.prepend(srTitle);
   };
-  // the positions of the page the template brings (the content always)
-  const pos = (name: (typeof ELEMENT_POSITIONS)[number]) => pagePosition(name, ectx, heading);
   // the widget of the page (blog, FAQ …) may hand its controls to the page
   expectWidgetControls(el.id);
   const body = trustedHTML(el.html);
   parts.set('body', body);
-  const contentPos = pagePositionContainer('element-content', ectx, heading);
-  contentPos.append(body);
-  if (!widgetControlsClaimed(el.id)) settleWidgetControls(el.id);
-  article = h('article', { class: 'ew-element', lang: el.shown_lang },
-    header = h('div', { class: 'ew-page-header' }, pos('element-header'), pos('element-toolbar')),
+  // the notes on the page go to the info bar
+  parts.set('notices', infoNotes(
     classificationNotice({ ...cat.category, effective_classification: Math.max(cat.category.effective_classification ?? 0, el.classification ?? 0) }),
     archivedNotice(cat.category),
     el.hidden && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.hidden_note')) : null,
     elementRightsNote(el),
     fallbackNotice(el),
-    edit ? translationPanel(el) : null,
-    // the content is in the page at once (widgets in it start right away);
-    // the filling of the position only places blocks around it
-    h('div', { class: 'ew-element-main' }, h('div', { class: 'ew-element-body' }, contentPos), pos('element-aside')),
-    pos('element-footer'));
+    edit ? translationPanel(el) : null));
+  if (!widgetControlsClaimed(el.id)) settleWidgetControls(el.id);
+  const layout = elementLayout(ectx, body, heading);
+  header = layout.header;
+  article = h('article', { class: 'ew-element', lang: el.shown_lang }, ...layout.nodes);
   mount(main, article);
   // link of an access request (?rights=1): open the rights of the page
   if (new URLSearchParams(location.search).get('rights') === '1' && el.permissions?.includes('grant')) {
     void elementRightsDialog(el.id, el.title, () => navigate(`/e/${el.id}`, { replace: true }));
   }
+}
+
+/** The notes of a page for its info bar (null without any). */
+function infoNotes(...notes: (Node | null)[]): HTMLElement | null {
+  const have = notes.filter((n): n is Node => !!n);
+  return have.length ? h('div', { class: 'ew-page-notes' }, ...have) : null;
+}
+
+/** The layout of an element page, read or edited: the positions the
+ * template brings, in the order of the default layout. The content is in
+ * the page at once (widgets in it start right away; the filling of the
+ * position only places blocks around it). Areas with nothing in them take no
+ * room: while the page is read, the areas of the editing are empty. */
+function elementLayout(ctx: PageContext, content: Node, filled?: () => void): { nodes: (Node | null)[]; header: HTMLElement } {
+  const pos = (name: (typeof ELEMENT_POSITIONS)[number]) => pagePosition(name, ctx, filled);
+  const contentPos = pagePositionContainer('element-content', ctx, filled);
+  contentPos.append(content);
+  const header = h('div', { class: 'ew-page-header' }, pos('element-header'), pos('element-toolbar'));
+  return {
+    header,
+    nodes: [header, pos('element-info'),
+      h('div', { class: 'ew-element-main' },
+        h('div', { class: 'ew-element-body' }, pos('element-format'), contentPos, pos('element-fields')),
+        h('div', { class: 'ew-element-side' }, pos('element-properties'), pos('element-aside'))),
+      pos('element-footer'), pos('element-controls')],
+  };
 }
 
 /** The blocks of the core on element pages: title, management (edit mode),
@@ -554,42 +575,64 @@ export function registerElementBlocks(): void {
   registerSlot({ id: 'core.element.watch', kind: 'element', position: 'element-toolbar', order: 20, label: () => t('block.core.element.watch'),
     render: (_p, _k, c) => (c?.view ? watchButton('element', c.view.id, c.view.title) : null) });
   // the content of the page: in the main area (blocks can go before or after it)
-  registerSlot({ id: 'core.element.body', kind: 'element', position: 'element-content', order: 50, always: true, single: true, label: () => t('block.core.element.body'),
+  registerSlot({ id: 'core.element.body', kind: 'element', position: 'element-content', order: 50, always: true, single: true, editing: 'also', label: () => t('block.core.element.body'),
     render: (_p, _k, c) => c?.parts?.get('body') ?? null });
+  // the info bar: the notes on the page while it is read, the notices and
+  // problems while it is edited
+  registerSlot({ id: 'core.element.notices', kind: 'element', position: 'element-info', order: 10, always: true, single: true, editing: 'also', label: () => t('block.core.element.notices'),
+    render: (_p, _k, c) => c?.parts?.get('notices') ?? null });
   registerSlot({ id: 'core.element.info', kind: 'element', position: 'element-footer', order: 10, label: () => t('block.core.element.info'),
     render: (_p, _k, c) => (c?.view ? elementInfo(c.view) : null) });
-  // the editing page: each part exists once per page (it keeps what was typed)
+  // the parts of the editing, shown only while the page is edited; each
+  // exists once per page (it keeps what was typed)
   // (ids written out: the documentation check finds them)
   const part = (id: string, position: PagePosition, order: number, always = false) => {
     const name = id.slice('core.editor.'.length);
-    registerSlot({ id, kind: 'editor', position, order, always, label: () => t(`block.${id}`), render: (_p, _k, c) => c?.parts?.get(name) ?? null });
+    registerSlot({ id, kind: 'element', position, order, always, editing: 'only', label: () => t(`block.${id}`), render: (_p, _k, c) => c?.parts?.get(name) ?? null });
   };
-  part('core.editor.notices', 'editor-header', 10, true);
-  part('core.editor.format', 'editor-toolbar', 10);
-  part('core.editor.tags', 'editor-footer', 10);
-  part('core.editor.fields', 'editor-footer', 20, true); // required properties must stay reachable
-  part('core.editor.original', 'editor-footer', 30);
-  part('core.editor.comment', 'editor-footer', 40);
-  part('core.editor.actions', 'editor-statusbar', 10, true);
+  part('core.editor.title', 'element-header', 10, true);
+  part('core.editor.format', 'element-format', 10, true);
+  part('core.editor.tags', 'element-fields', 10);
+  part('core.editor.fields', 'element-fields', 20, true); // required properties must stay reachable
+  part('core.editor.original', 'element-fields', 30);
+  part('core.editor.comment', 'element-fields', 40);
+  part('core.editor.actions', 'element-controls', 10, true);
 }
 
-/** The layout of the page to edit or create an element: title and content
- * stay; all other parts are blocks at the positions of the editing page. */
-function editorLayout(head: Node[], main: Node[], content: { labelId: string; box: HTMLElement }, parts: Record<string, Node | null>): (Node | null)[] {
-  const ctx = { parts: new Map(Object.entries(parts)) };
-  // the positions of the editing page the template brings (those that keep
-  // notices, required properties and saving reachable always)
-  const pos = (name: PagePosition) => pagePosition(name, ctx);
-  return [
-    ...head,
-    pos('editor-header'),
-    h('div', { class: 'ew-editor-main' },
-      h('div', { class: 'ew-editor-col' }, ...main,
-        h('div', { class: 'ew-field' }, h('span', { class: 'ew-label', id: content.labelId }, t('core.html.content')), pos('editor-toolbar'), content.box),
-        pos('editor-footer')),
-      pos('editor-aside')),
-    pos('editor-statusbar'),
-  ];
+/** The page to edit or create an element: the same layout as the page
+ * read (elementLayout), with the editing in the content and its parts in
+ * the areas of the editing; the other blocks of the page show when placed
+ * with "show while editing". */
+function editorLayout(head: Node[], content: { labelId: string; box: HTMLElement }, parts: Record<string, Node | null>, page?: Partial<Pick<PageContext, 'view' | 'target' | 'path'>>): (Node | null)[] {
+  // the heading and the title (type, template …) in the head of the page,
+  // where the page shows its title; then formatting bar and text as before
+  const title = h('div', { class: 'ew-editor-head' }, ...head);
+  const body = h('div', { class: 'ew-field ew-editor-content' }, h('span', { class: 'ew-label', id: content.labelId }, t('core.html.content')), content.box);
+  const ctx: PageContext = { ...page, editing: true, parts: new Map(Object.entries({ ...parts, title, body })) };
+  return elementLayout(ctx, body).nodes;
+}
+
+/** Checks title, content and properties before saving: all problems at
+ * once in the info bar, the focus on the first place to fix. */
+function checkAll(box: HTMLElement, title: HTMLInputElement, editorBox: HTMLElement, editor: EditorInstance, fields: { el: HTMLElement; validate: () => string | null }): boolean {
+  const problems: { text: string; target?: HTMLElement | null }[] = [];
+  if (!title.value.trim()) problems.push({ text: t('error.title_required'), target: title });
+  const inEditor = editor.validate?.();
+  if (inEditor) problems.push({ text: inEditor, target: editorBox });
+  const inFields = fields.validate();
+  if (inFields) problems.push({ text: inFields, target: fields.el });
+  showProblems(box, problems);
+  box.querySelector<HTMLElement>('a')?.click();
+  return !problems.length;
+}
+
+/** The problems found before saving, in the info bar: a list with a link to
+ * each place, so it stays until it is fixed (WCAG 3.3.1, 3.3.3). */
+function showProblems(box: HTMLElement, problems: { text: string; target?: HTMLElement | null }[]): void {
+  if (!problems.length) { box.replaceChildren(); return; }
+  box.replaceChildren(h('p', null, t('editor.problems')), h('ul', null, ...problems.map((p) => h('li', null, p.target
+    ? h('a', { href: '#', onclick: (ev: Event) => { ev.preventDefault(); const f = p.target!.matches('input, select, textarea, [tabindex]') ? p.target! : p.target!.querySelector<HTMLElement>('input, select, textarea, [contenteditable=true], [tabindex]') ?? p.target!; f.focus(); } }, p.text)
+    : p.text))));
 }
 
 /** The buttons to manage an element page (edit mode only). */
@@ -812,22 +855,17 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
   let editor: EditorInstance;
   const fields = editFields({ type: el.type, categoryId: el.category_id, elementId: id, lang });
   const current = (): EditorState => ({ type: el.type, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, baseRev, elementId: id, categoryId: el.category_id, fields: fields.values() });
-  const valid = (): boolean => {
-    alert.textContent = '';
-    const err = editor.validate?.() ?? fields.validate();
-    if (err) { alert.textContent = err; return false; }
-    if (!title.value.trim()) { alert.textContent = t('error.title_required'); title.focus(); return false; }
-    return true;
-  };
-  const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { alert.textContent = errorText(e); alert.focus?.(); } };
+  const valid = (): boolean => checkAll(alert, title, editorBox, editor, fields);
+  const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
   const formatHost = h('div', { class: 'ew-format-host' });
   const original = el.original_lang !== lang ? h('details', { class: 'ew-original' }, h('summary', null, t('element.show_original', { lang: langName(el.original_lang) })), h('div', { 'data-original': '1' }, loading())) : null;
   const form = h('form', { class: 'ew-form ew-edit-form', novalidate: true }, ...editorLayout(
-    [h('div', { class: 'ew-page-header' }, h('h1', null, t(isNewTranslation ? 'element.translate_title' : 'element.edit_title', { title: el.title, lang: langName(lang) }))), alert],
-    [field(t('common.title'), title, { required: true })],
+    [h('h1', null, t(isNewTranslation ? 'element.translate_title' : 'element.edit_title', { title: el.title, lang: langName(lang) })),
+      field(t('common.title'), title, { required: true })],
     { labelId, box: editorBox },
     {
-      notices: h('div', { class: 'ew-editor-notices' },
+      // the info bar: problems before saving, the notices of the editing
+      notices: h('div', { class: 'ew-editor-notices' }, alert,
         isNewTranslation ? h('p', { class: 'ew-notice-inline', role: 'note' }, t('element.translation_start', { lang: langName(el.shown_lang) })) : null, notices),
       format: formatHost,
       tags: field(t('common.tags'), tags, { help: t('common.tags_help') }),
@@ -858,7 +896,9 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
         });
       },
       }),
-    }));
+    },
+    // the blocks of the page placed with "show while editing" get the page
+    { view: el, target: { type: 'element', id: el.id, title: el.title, categoryId: el.category_id, elementType: el.type } }));
   mount(main, form);
   editor = mountEditor(editorBox, el.type, el.body, lang, labelId, formatHost, tools, el.id, remoteSave);
   const keep = keepChanges(form, current, async () => { draftId = (await saveDraft(draftId, current())).id; });
@@ -951,14 +991,8 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const back = ret?.startsWith('/') && !ret.startsWith('//') ? ret : `/c/${catId}`;
   const fields = editFields({ type: typeId, categoryId: catId, elementId: null, lang }, draft?.fields);
   const current = (): EditorState => ({ type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), categoryId: catId, fields: fields.values(), via: via || undefined });
-  const valid = (): boolean => {
-    alert.textContent = '';
-    if (!title.value.trim()) { alert.textContent = t('error.title_required'); title.focus(); return false; }
-    const err = editor.validate?.() ?? fields.validate();
-    if (err) { alert.textContent = err; return false; }
-    return true;
-  };
-  const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { alert.textContent = errorText(e); } };
+  const valid = (): boolean => checkAll(alert, title, editorBox, editor, fields);
+  const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
   const draftNow = async () => {
     const d = await saveDraft(draftId, current());
     if (!draftId) history.replaceState(null, '', `/d/${d.id}/edit`);
@@ -975,12 +1009,12 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const formatHost = h('div', { class: 'ew-format-host' });
   const form = h('form', { class: 'ew-form ew-edit-form', novalidate: true }, ...editorLayout(
     [crumbs([...cat.breadcrumbs, cat.category], { title: draft ? t('draft.label') : t('element.new') }),
-      h('div', { class: 'ew-page-header' }, h('h1', null, draft ? t('draft.edit_new', { title: draft.title }) : t('element.new_in', { title: pick(cat.category.titles, L(), D()) }))),
-      alert],
-    [field(t('element.type'), typeSel), tplBox, field(t('common.title'), title, { required: true })],
+      h('h1', null, draft ? t('draft.edit_new', { title: draft.title }) : t('element.new_in', { title: pick(cat.category.titles, L(), D()) })),
+      field(t('element.type'), typeSel), tplBox, field(t('common.title'), title, { required: true })],
     { labelId, box: editorBox },
     {
-      notices: h('div', { class: 'ew-editor-notices' },
+      // the info bar: problems before saving, the notices of the editing
+      notices: h('div', { class: 'ew-editor-notices' }, alert,
         draft?.publish_at ? h('p', { class: 'ew-notice ew-notice--info' }, t('draft.scheduled_for', { date: fmtDate(draft.publish_at, state.lang) }), ' ',
           button(t('draft.unschedule'), async () => { await api.del(`drafts/${draft.id}/schedule`); toast(t('draft.unscheduled')); navigate(location.pathname, { replace: true }); }, { variant: 'link' })) : null),
       format: formatHost,

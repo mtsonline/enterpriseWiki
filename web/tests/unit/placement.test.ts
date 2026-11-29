@@ -1,7 +1,7 @@
 // Resolution of placements: kinds of positions and the level of one page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindOf, resolvePlacements, type BlockDefault } from '../../src/core/placement';
+import { kindOf, resolvePlacements, showsWhile, type BlockDefault } from '../../src/core/placement';
 
 const blocks: BlockDefault[] = [
   { id: 'core.search', position: 'header-tools', order: 10, kind: 'site' },
@@ -41,13 +41,24 @@ test('required on the site: lower levels (also one page) keep it', () => {
   assert.deepEqual(r.get('core.share'), [{ position: 'element-header', sort: 1 }]);
 });
 
-test('editor blocks fit only the positions of the editing page', () => {
-  const ed: BlockDefault[] = [{ id: 'core.editor.tags', position: 'editor-footer', order: 10, kind: 'editor' }];
+test('the parts of the editing fit every position of an element page, not those of the site', () => {
+  const ed: BlockDefault[] = [{ id: 'core.editor.tags', position: 'element-fields', order: 10, kind: 'element' }];
   const r = resolvePlacements([
-    { level: 'site', target: '', placements: [{ block: 'core.editor.tags', position: 'element-aside', sort: 1 }] },
-    { level: 'category', target: '3', placements: [{ block: 'core.editor.tags', position: 'editor-aside', sort: 1 }] },
+    { level: 'site', target: '', placements: [{ block: 'core.editor.tags', position: 'sidebar', sort: 1 }] },
+    { level: 'category', target: '3', placements: [{ block: 'core.editor.tags', position: 'element-properties', sort: 1 }] },
   ], ed);
-  assert.deepEqual(r.get('core.editor.tags'), [{ position: 'editor-aside', sort: 1 }]);
+  assert.deepEqual(r.get('core.editor.tags'), [{ position: 'element-properties', sort: 1 }]);
+});
+
+test('reading or editing: the parts of the editing only while editing, other blocks with the option on_edit', () => {
+  assert.equal(showsWhile({ editing: 'only' }, undefined, false), false);
+  assert.equal(showsWhile({ editing: 'only' }, undefined, true), true);
+  assert.equal(showsWhile({ editing: 'also' }, undefined, false), true);
+  assert.equal(showsWhile({ editing: 'also' }, undefined, true), true);
+  assert.equal(showsWhile({}, undefined, false), true);
+  assert.equal(showsWhile({}, undefined, true), false);
+  assert.equal(showsWhile({}, { on_edit: true }, true), true);
+  assert.equal(showsWhile({}, { on_edit: 'yes' }, true), false, 'only a checked true');
 });
 
 test('one category page arranges only category blocks, at category positions', () => {

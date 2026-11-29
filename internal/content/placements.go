@@ -459,11 +459,11 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			return nil, apperr.BadRequest("placement %d: %q is hidden and placed at the same time", i+1, pl.Block)
 		}
 	}
-	// blocks go only to positions the template brings (the tiles of the own
-	// dashboard belong to no template)
+	// blocks go only to positions the template brings (those of a category
+	// page and of the dashboard are the core's)
 	if positions, ok := s.TemplatePositions(ctx, tpl); ok {
 		for i, pl := range in {
-			if pl.Position != "" && rowTemplate(level, tpl, pl) != "" && !slices.Contains(positions, pl.Position) {
+			if pl.Position != "" && !CorePosition(pl.Position) && rowTemplate(level, tpl, pl) != "" && !slices.Contains(positions, pl.Position) {
 				return nil, apperr.BadRequest("placement %d: the template %q has no position %q", i+1, tpl, pl.Position)
 			}
 		}
@@ -497,6 +497,13 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		return nil, err
 	}
 	return s.placementsOf(ctx, level, target, tpl)
+}
+
+// CorePosition: a position of the core that no template brings – those of
+// a category page and of the own dashboard (the dashboard belongs to the
+// people). Blocks may always be placed there.
+func CorePosition(p string) bool {
+	return strings.HasPrefix(p, "category-") || strings.HasPrefix(p, DashboardPositionPrefix)
 }
 
 // rowTemplate is the template a stored placement belongs to: the tiles of

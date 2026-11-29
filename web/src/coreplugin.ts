@@ -11,12 +11,12 @@ import { state, onChange } from './core/state';
 import { onBeforeMount } from './core/router';
 import { t } from './core/i18n';
 import { api } from './core/api';
-import { ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, resolvePlacements, type PagePosition, type PlacementLevel, type PositionKind } from './core/placement';
+import { CORE_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, showsWhile, resolvePlacements, type PagePosition, type PlacementLevel, type PositionKind } from './core/placement';
 import type { TemplateSchema } from './core/templateSchema';
 import { applyLook, type TemplateLook } from './core/templateLook';
 export { SCHEMA as BLOCK_OPTIONS_SCHEMA, optionDef, problems as optionProblems, maxColumns, contrast, readableOn, type BlockOptions, type OptionDef, type OptionGroup } from './core/blockoptions';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
-export { CATEGORY_POSITIONS, DASHBOARD_POSITIONS, ELEMENT_POSITIONS, EDITOR_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
+export { CATEGORY_POSITIONS, CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
 
 import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
@@ -323,7 +323,7 @@ export function templateLabel(id: string): string {
 /** The page a block of an element page or of the editing page is rendered
  * for: the element (if there is one) and the parts of the editing page
  * (editor blocks; each part exists once and keeps its state). */
-export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** a category page: its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
+export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** the page is being edited: the areas of the editing show their parts, the other blocks only with the option "show while editing" */ editing?: boolean; /** a category page: its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
 
 /** The context of an element page. */
 export interface ElementContext extends PageContext { target: PageTarget; view: import('./core/types').ElementView }
@@ -345,6 +345,12 @@ export interface SlotDef {
   /** The block exists once per page (the content of a page, a featured
    * page): only its first placement applies. */
   single?: boolean;
+  /** When an element block shows: "only" while the page is edited (the
+   * parts of the editing: formatting bar, required fields, saving …),
+   * "also" while it is read and edited (the info bar); without it while the
+   * page is read, and while it is edited when its placement has the option
+   * on_edit ("show while editing"). */
+  editing?: 'only' | 'also';
   /** Blocks that stand in for this one: placed on the page (at a position of
    * its kind), this block is left out (the title bar holds the title and
    * the path, so they are not shown twice). */
@@ -534,13 +540,13 @@ export async function placedFirst(root: HTMLElement, maxMs = 1500): Promise<void
  * (also the positions of the pages come from the template) and those every
  * template brings. */
 function availOf(kind: PositionKind): readonly string[] {
-  return [...new Set([...REQUIRED_PAGE_POSITIONS, ...(activeTemplate()?.positions ?? [])])].filter((p) => kindOf(p) === kind);
+  return [...new Set([...REQUIRED_PAGE_POSITIONS, ...CORE_POSITIONS, ...(activeTemplate()?.positions ?? [])])].filter((p) => kindOf(p) === kind);
 }
 
 /** Whether the template shown brings a position of a page (element-…,
  * category-…, editor-…, dashboard-…): the page shows only those. */
 export function templateHasPosition(position: string): boolean {
-  return (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(position) || (activeTemplate()?.positions ?? []).includes(position);
+  return (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(position) || CORE_POSITIONS.includes(position) || (activeTemplate()?.positions ?? []).includes(position);
 }
 
 /** The container of a position of a page, if the template shown brings it
@@ -572,15 +578,18 @@ async function fill(el: HTMLElement, name: string): Promise<void> {
       const avail = availOf(kind);
       if (!ps.some((p) => avail.includes(p.position))) ps = [{ position: kind === 'site' ? (tplPositions[0] ?? b.position) : b.position, sort: b.order }];
     }
-    // a part of the editing page exists once (it keeps what was typed), so
-    // does the content of a page: only the first placement
-    if (kind === 'editor' || b.slot.single) ps = ps.slice(0, 1);
+    // a part of the editing exists once (it keeps what was typed), so does
+    // the content of a page: only the first placement
+    if (b.slot.editing || b.slot.single) ps = ps.slice(0, 1);
     // tiles the administration does not offer are on no dashboard
     if (kind === 'dashboard' && !tileOffered(b.id)) continue;
     // a block that stands in for this one is placed on the page: leave it out
     if (b.slot.replacedBy?.some((r) => (placed.get(r) ?? []).some((p) => availOf(kind).includes(p.position)))) continue;
     for (const p of ps) {
       if (p.position !== name) continue;
+      // reading or editing the page: the parts of the editing only while it
+      // is edited, other blocks while it is edited only when so placed
+      if (kind === 'element' && !showsWhile(b.slot, p.options, !!ec?.ctx.editing)) continue;
       // options may show a block only to some, at some times, in some languages (display only)
       if (!shownNow(p.options, Date.now(), !!state.user, state.lang)) continue;
       here.push({ s: b.slot, id: b.id, key: b.key, sort: p.sort, options: p.options });
@@ -667,7 +676,7 @@ export function pagePositionContainer(name: PagePosition, ctx: PageContext, fill
   el.dataset.label = positionLabel(name);
   // a group of buttons, a side column: named only when there is something in it
   const toolbar = name === 'element-toolbar' || name === 'category-toolbar';
-  const role = toolbar ? 'group' : name === 'element-aside' || name === 'category-aside' || name === 'editor-aside' ? 'complementary' : '';
+  const role = toolbar ? 'group' : name === 'element-aside' || name === 'category-aside' || name === 'element-properties' ? 'complementary' : '';
   const label = toolbar ? t('common.actions') : positionLabel(name);
   elementCtx.set(el, {
     ctx, filled: () => {

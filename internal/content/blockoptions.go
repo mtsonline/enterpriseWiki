@@ -34,6 +34,8 @@ type optionDef struct {
 	Max        float64  `json:"max"`
 	Step       float64  `json:"step"`
 	Responsive bool     `json:"responsive"`
+	// Row: shown in the row of the placement, not in the dialog of the options
+	Row bool `json:"row"`
 }
 
 type optionSchema struct {

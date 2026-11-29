@@ -26,23 +26,14 @@
     "footer",
     "element-header",
     "element-toolbar",
+    "element-info",
+    "element-format",
     "element-content",
+    "element-properties",
     "element-aside",
+    "element-fields",
     "element-footer",
-    "category-header",
-    "category-toolbar",
-    "category-content",
-    "category-aside",
-    "category-footer",
-    "editor-header",
-    "editor-toolbar",
-    "editor-aside",
-    "editor-footer",
-    "editor-statusbar",
-    "dashboard-wide",
-    "dashboard-1",
-    "dashboard-2",
-    "dashboard-3"
+    "element-controls"
   ],
   "template_settings": [
     {

@@ -3540,7 +3540,8 @@ test('arrange one page: title hidden (kept for screen readers), share below the 
     await dlg.getByRole('combobox', { name: /^(position of share|position von teilen)$/i }).selectOption('element-footer');
     // the management of the page cannot be hidden, and only positions of a page are offered
     const manage = dlg.getByRole('combobox', { name: /^(position of managing the page|position von seite verwalten)/i });
-    assert.deepEqual(await manage.locator('option').evaluateAll((o) => o.map((x) => x.value)), ['element-header', 'element-toolbar', 'element-content', 'element-aside', 'element-footer']);
+    // (an element page is read and edited in one layout: also the areas of the editing)
+    assert.deepEqual(await manage.locator('option').evaluateAll((o) => o.map((x) => x.value)), ['element-header', 'element-toolbar', 'element-info', 'element-format', 'element-content', 'element-properties', 'element-aside', 'element-fields', 'element-footer', 'element-controls']);
     await a11y('arranging one page');
     await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
@@ -3558,29 +3559,80 @@ test('arrange one page: title hidden (kept for screen readers), share below the 
   }
 });
 
-test('editing page: tags in the side column, no formatting toolbar, actions stay; typed text survives', async () => {
+test('one layout for reading and editing: empty areas take no room in every template, on every device', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
+  const cat = await m6Category();
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Layout ${run}`, body: { format: 'html', source: '<p>Some text.</p>' } });
+  const size = page.viewportSize();
+  // empty areas are not shown; a side column without anything is gone; no
+  // scrolling to the side
+  const check = () => page.evaluate(() => {
+    const bad = [];
+    for (const p of document.querySelectorAll('main .ew-pos[data-position^="element-"]')) {
+      if (!p.childElementCount && getComputedStyle(p).display !== 'none') bad.push(`${p.dataset.position} empty but shown`);
+    }
+    for (const side of document.querySelectorAll('main .ew-element-side')) {
+      const used = [...side.children].some((c) => c.childElementCount);
+      if (!used && getComputedStyle(side).display !== 'none') bad.push('empty side column shown');
+    }
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) bad.push('scrolls to the side');
+    return bad;
+  });
+  try {
+    for (const tpl of ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms']) {
+      await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
+      for (const width of [1280, 820, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const path of [`/e/${el.id}`, `/e/${el.id}/edit`]) {
+          await page.goto(`${BASE}${path}`);
+          await idle();
+          await page.locator('.ew-element-body').first().waitFor();
+          if (path.endsWith('/edit')) await page.locator('.ew-pos--element-controls').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
+          assert.deepEqual(await check(), [], `${tpl}, ${width} px, ${path}`);
+          if (width === 1280) await a11y(`${tpl}: ${path.endsWith('/edit') ? 'editing' : 'reading'} a page`);
+        }
+      }
+    }
+  } finally {
+    if (size) await page.setViewportSize(size);
+    await call('PUT', '/api/v1/admin/settings', { ui: before });
+  }
+});
+
+test('editing page: one layout with the page; tags and the formatting bar in the side column, the parts of the editing stay; typed text survives', async () => {
   const cat = await m6Category();
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Edited ${run}`, body: { format: 'html', source: '<p>edit me</p>' } });
   try {
-    // default: the formatting toolbar above the content, tags and comment below, actions at the end
+    // read: the areas of the editing are empty and take no room
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    for (const p of ['element-format', 'element-fields', 'element-properties', 'element-controls']) {
+      assert.equal(await page.locator(`.ew-pos--${p}`).evaluate((x) => [x.childElementCount, getComputedStyle(x).display]).then(([n, d]) => n === 0 && d === 'none'), true, `${p} empty while reading`);
+    }
+    // default: the formatting bar above the content, tags and comment below, the control panel at the end
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await idle();
-    await page.locator('.ew-pos--editor-toolbar [role=toolbar]').waitFor();
-    await page.locator('.ew-pos--editor-footer').getByRole('textbox', { name: /^(tags|schlagwörter)/i }).waitFor();
-    await page.locator('.ew-pos--editor-statusbar').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
-    // the category arranges its editing page; hiding the actions is not possible (they come back)
+    await page.locator('.ew-pos--element-format [role=toolbar]').waitFor();
+    await page.locator('.ew-pos--element-fields').getByRole('textbox', { name: /^(tags|schlagwörter)/i }).waitFor();
+    await page.locator('.ew-pos--element-controls').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
+    // blocks of the page only with "show while editing"
+    assert.equal(await page.locator('.ew-pos--element-toolbar').getByRole('button', { name: /^(watch|beobachten)/i }).count(), 0, 'watching only while reading');
+    // the category arranges its page; hiding a part of the editing is not possible (it comes back)
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
-      { block: 'core.editor.tags', position: 'editor-aside', sort: 1 },
-      { block: 'core.editor.format', position: '' },
+      { block: 'core.editor.tags', position: 'element-properties', sort: 1 },
+      { block: 'core.editor.format', position: 'element-properties', sort: 2 },
       { block: 'core.editor.actions', position: '' },
+      { block: 'core.element.watch', position: 'element-toolbar', sort: 20, options: { on_edit: true } },
     ] });
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await idle();
     // (found by its label: with suggestions the field becomes a combobox)
-    const tags = page.locator('.ew-pos--editor-aside[role=complementary]').getByLabel(/^(tags|schlagwörter)/i);
+    const tags = page.locator('.ew-pos--element-properties[role=complementary]').getByLabel(/^(tags|schlagwörter)/i);
     await tags.waitFor();
-    assert.equal(await page.locator('[role=toolbar]').count(), 0, 'no formatting toolbar');
-    await page.locator('.ew-pos--editor-statusbar').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
+    await page.locator('.ew-pos--element-properties [role=toolbar]').waitFor();
+    assert.equal(await page.locator('.ew-pos--element-format').evaluate((x) => getComputedStyle(x).display), 'none', 'the empty formatting area takes no room');
+    await page.locator('.ew-pos--element-controls').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
+    await page.locator('.ew-pos--element-toolbar').getByRole('button', { name: /^(watch|beobachten)/i }).waitFor();
     await a11y('editing page arranged');
     // the parts keep what was typed when the positions are filled again
     // typing asks for tag suggestions (wait for the answer: it must not be cut off by leaving the page)
@@ -3624,7 +3676,7 @@ test('buttons of the formatting toolbar: chosen by a category; saving the settin
     // the editor shows only these (and the switch to Markdown)
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await idle();
-    const bar = page.locator('.ew-pos--editor-toolbar [role=toolbar]');
+    const bar = page.locator('.ew-pos--element-format [role=toolbar]');
     await bar.getByRole('button', { name: /^(bold|fett)$/i }).waitFor();
     const names = await bar.locator('button, select').evaluateAll((xs) => xs.filter((x) => !x.hidden).map((x) => x.getAttribute('aria-label') ?? x.textContent));
     assert.equal(names.length, 4, `bold, italic, link, Markdown: ${names}`);

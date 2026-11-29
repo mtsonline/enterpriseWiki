@@ -130,7 +130,7 @@ type Manifest struct {
 	TemplateLookRoot string `json:"template_look_root,omitempty"`
 	// TemplatePositions are the positions the template brings (for
 	// templates): those of its areas (header-tools, sidebar …) and those of
-	// the pages it shows (element-…, category-…, editor-…, dashboard-…).
+	// an element page, read and edited (element-…).
 	// Blocks are placed only at these; a template that extends another
 	// has its positions too (see docs/en/developer/plugins.md#templates).
 	TemplatePositions []string `json:"template_positions,omitempty"`
@@ -570,12 +570,12 @@ func (m Manifest) Validate() error {
 	return nil
 }
 
-// RequiredPagePositions are the positions of the pages every template
-// brings: the content of a page and of a category, the management of a page
-// and, on the editing page, the notices, the required properties and saving,
-// so nothing typed can get lost, and a column of the own dashboard (the same
-// list as REQUIRED_PAGE_POSITIONS in the interface).
-var RequiredPagePositions = []string{"element-content", "element-toolbar", "category-content", "editor-header", "editor-footer", "editor-statusbar", "dashboard-1"}
+// RequiredPagePositions are the positions of an element page every template
+// brings: the content, the toolbar (with "Edit") and the areas of the
+// editing – info bar, formatting bar, properties, required fields, control
+// panel – so nothing typed can get lost (decision of the project owner,
+// 29.11.2026; the same list as REQUIRED_PAGE_POSITIONS in the interface).
+var RequiredPagePositions = []string{"element-content", "element-toolbar", "element-info", "element-format", "element-properties", "element-fields", "element-controls"}
 
 // extendsTemplate: a template that extends another has that one's
 // positions too (checked with that one's manifest).

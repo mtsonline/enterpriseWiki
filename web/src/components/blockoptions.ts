@@ -116,7 +116,8 @@ export function optionsDialog(blockLabel: string, current: BlockOptions, done: (
   const sampleStyle = h('style');
   const sampleNote = h('p', { class: 'ew-help', hidden: true }, t('bo.sample_wait'));
   const collect = (): BlockOptions => {
-    const o: BlockOptions = {};
+    // the options of the row of the placement are kept as they are
+    const o: BlockOptions = Object.fromEntries(SCHEMA.groups.flatMap((g) => g.options.filter((d) => d.row && current[d.id] !== undefined).map((d) => [d.id, current[d.id]])));
     for (const g of getters) {
       if (!g.responsive) {
         const v = g.get.desktop!();
@@ -145,7 +146,7 @@ export function optionsDialog(blockLabel: string, current: BlockOptions, done: (
     return ps;
   };
   const groups = SCHEMA.groups.map((g, gi) => {
-    const items = g.options.map((def) => {
+    const items = g.options.filter((def) => !def.row).map((def) => {
       const v = current[def.id];
       if (!def.responsive) {
         const c = control(def, v, label(def.id), update);

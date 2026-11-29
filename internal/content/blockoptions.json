@@ -15,6 +15,7 @@
       "options": [
         { "id": "hide", "type": "views" },
         { "id": "audience", "type": "enum", "values": ["all", "signed_in", "signed_out"] },
+        { "id": "on_edit", "type": "bool", "row": true },
         { "id": "from", "type": "datetime" },
         { "id": "until", "type": "datetime" },
         { "id": "langs", "type": "langs" },
