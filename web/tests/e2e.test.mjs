@@ -3045,6 +3045,34 @@ test('the content area of a page in the designer: areas built like the frame, by
   }
 });
 
+test('switching to a template without placements offers to take over those of the template before', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
+  const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Take over ${run}` }, copy_of: 'core.template/example-wiki' });
+  const site = await call('GET', `/api/v1/placements/site?template=${encodeURIComponent(before.template)}`);
+  try {
+    // the template of the site has a placement of its own
+    await call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(before.template)}`, { placements: [...site.placements, { block: 'core.lang', position: 'footer', sort: 99 }] });
+    await page.goto(`${BASE}/admin/templates`);
+    await idle();
+    const card = page.locator(`li[data-template="${tpl.id}"]`);
+    await card.getByRole('button', { name: /^(use for the website|für die website verwenden):/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    await a11y('offer to take over the placements');
+    const copied = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/placements/copy');
+    await dialog.getByRole('button', { name: /^(take over|übernehmen)$/i }).click();
+    assert.equal((await copied).status(), 200);
+    const usage = await call('GET', '/api/v1/admin/templates/usage');
+    assert.ok(usage.placements[tpl.id] > 0, 'the new template has the placements now');
+    const mine = await call('GET', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`);
+    assert.ok(mine.placements.some((x) => x.block === 'core.lang' && x.position === 'footer'));
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { ui: before });
+    await call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(before.template)}`, { placements: site.placements });
+    await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
+  }
+});
+
 test('templates: placements of a template in the schematic', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
@@ -5769,6 +5797,12 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
     const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(use for the website|für die website verwenden): (copy of wiki \(data\)|kopie von wiki \(daten\))$/i }).click();
+    // the copy has no placements: when the template before has some, the
+    // wiki offers to take them over (not here)
+    const offer = page.locator('dialog[open]');
+    if (await Promise.race([reloaded.then(() => false), offer.waitFor().then(() => true)])) {
+      await offer.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    }
     await reloaded;
     await page.goto(`${BASE}/`);
     await idle();

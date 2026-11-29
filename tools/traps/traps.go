@@ -2358,4 +2358,18 @@ var traps = []trap{
 		New:  "if true || positions == nil || slices.Contains(positions, p.position) {",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsAtMissingPositions$",
 	},
+	{
+		ID: "placement.copy-never-overwrites", About: "taking over placements is refused for a template that has placements of its own",
+		File: "internal/content/placementcopy.go",
+		Old:  "		if have > 0 {",
+		New:  "		if false && have > 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsTakenOver$",
+	},
+	{
+		ID: "placement.copy-needs-site-permission", About: "taking over placements needs the permission to arrange the website",
+		File: "internal/content/placementcopy.go",
+		Old:  "	if err := s.requirePlacementLevel(ctx, LevelSite, \"\"); err != nil {\n		return nil, err\n	}\n	if from == to {",
+		New:  "	if from == to {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsTakenOver$",
+	},
 }

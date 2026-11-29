@@ -1181,6 +1181,8 @@
  "placement %d: the template %q has no position %q": "Platzierung %d: Das Template %q hat keine Position %q",
  "placement %d: %q is a part of an element page; it goes only to the positions of a page (%s…)": "Platzierung %d: %q ist ein Teil einer Elementseite und gehört nur an Positionen einer Seite (%s…)",
  "placement %d: %q belongs to the pages of %q": "Platzierung %d: %q gehört zu den Seiten von %q",
+ "the templates to copy from and to are the same": "Die Templates, von dem und in das übernommen wird, sind dasselbe",
+ "the template %q has placements of its own already (%d); they are not overwritten": "Das Template %q hat schon eigene Platzierungen (%d); sie werden nicht überschrieben",
  "the level template is the template %q itself": "Die Ebene „template“ ist das Template %q selbst",
  "unknown time zone %q": "Unbekannte Zeitzone %q",
  "unknown type %q": "Unbekannter Typ %q",

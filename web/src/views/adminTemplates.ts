@@ -20,7 +20,7 @@ import { toast } from '../core/announce';
 import { navigate } from '../core/router';
 import { hasPerm, state } from '../core/state';
 import { listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
-import { button, errorText } from '../components/ui';
+import { button, confirmDialog, errorText } from '../components/ui';
 import { placementEditor, typeLayouts } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
 import { settingsTab } from './templateSettings';
@@ -173,6 +173,8 @@ interface TemplateUsage {
   site: string;
   categories: Record<string, number>;
   missing?: Record<string, { count: number; items: { level: string; target: string; block: string; position: string }[] | null }>;
+  /** per template, how many placements it has (none: only its defaults) */
+  placements?: Record<string, number>;
 }
 
 /** The names of the blocks that can be placed, by id. */
@@ -218,6 +220,15 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
       const s = await api.get<{ config: { ui: Record<string, unknown> } }>('admin/settings');
       await api.put('admin/settings', { ui: { ...s.config.ui, template: id } });
       toast(t('sitetpl.used_for_site', { name: templateLabel(id) }));
+      // a template without placements of its own shows only its defaults:
+      // offer to take over those of the template before (decision of the
+      // project owner, 29.11.2026)
+      const before = site;
+      if (usage && !usage.placements?.[id] && (usage.placements?.[before] ?? 0) > 0
+        && await confirmDialog(t('sitetpl.take_over', { name: templateLabel(id), from: templateLabel(before) }), t('sitetpl.take_over_ok'))) {
+        const r = await api.post<{ copied: number; skipped: number }>('placements/copy', { from: before, to: id });
+        toast(r.skipped ? t('sitetpl.taken_over_skipped', { copied: r.copied, skipped: r.skipped }) : t('sitetpl.taken_over', { count: r.copied }));
+      }
       setTimeout(() => location.reload(), 600);
     } catch (e) { toast(errorText(e), 'error'); }
   };

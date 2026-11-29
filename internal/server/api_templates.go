@@ -26,7 +26,9 @@ func (s *Server) routesTemplates() {
 	// names of categories, so nothing beyond the right of the page is
 	// shown) and the placements at positions it does not have (missing:
 	// block, position, level and target; they are not shown, the
-	// administration warns about them).
+	// administration warns about them) and how many placements it has
+	// (placements; none: the interface offers to take over those of the
+	// template before, see POST /api/v1/placements/copy).
 	// action: core.templates.usage
 	s.handle("GET /api/v1/admin/templates/usage", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
@@ -40,7 +42,11 @@ func (s *Server) routesTemplates() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"site": s.app.Config.Get().UI.Template, "categories": counts, "missing": missing}, nil
+		placements, err := s.app.Content.PlacementCounts(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"site": s.app.Config.Get().UI.Template, "categories": counts, "missing": missing, "placements": placements}, nil
 	})
 
 	// GET /admin/templates/{id}/settings → the description of the settings

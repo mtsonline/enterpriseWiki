@@ -83,6 +83,28 @@ actions:
         path_params_json: '{"level": "category"}'
         query_json: '{"target": "${given.core.categories.create#default.id}"}'
         status: 404
+  - id: core.placements.copy
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/placements/copy
+    success_status: 200
+    summary:
+      text:
+        en: "Take over the placements of one template for another that has none yet (every level; positions the new template lacks are left out and counted; needs the settings permission)"
+        de: "Platzierungen eines Templates für ein anderes übernehmen, das noch keine hat (alle Ebenen; Positionen, die das neue Template nicht hat, bleiben weg und werden gezählt; braucht das Recht für die Einstellungen)"
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [placement, copy]}
+    ui: {entry: /admin/templates}
+    examples:
+      - name: default
+        given: ['core.placements.set#site', 'core.template.create#default']
+        as: admin
+        body_json: '{"from": "theme.wiki", "to": "${given.core.template.create#default.id}"}'
+      - name: same
+        as: admin
+        body_json: '{"from": "theme.wiki", "to": "theme.wiki"}'
+        status: 400
   - id: core.placements.set
     category: CATEGORY_ACTION
     method: PUT
