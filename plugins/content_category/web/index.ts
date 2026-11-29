@@ -3,7 +3,7 @@
 // the widgets that load the overview with the permissions of the reader
 // and show it in the views of the core.
 import {
-  api, categorySelect, checkbox, displayEditor, h, mount, overviewView, pick, qs, registerEditor, registerWidget, state, subcategoriesView, t,
+  api, categorySelect, checkbox, displayEditor, field, h, mount, overviewView, pick, qs, registerEditor, registerWidget, select, state, subcategoriesView, t, textArea, textInput,
   type Category, type CategoryDisplay, type CategoryOverview, type EditorInstance,
 } from '@ewiki/coreplugin';
 import './style.css';
@@ -68,9 +68,39 @@ async function widget(root: HTMLElement): Promise<void> {
     subs ?? '');
 }
 
+/** The editor of the subcategories list (category or top level, depth, layout, pages). */
+interface SubsBody { intro: { format: string; source: string }; category_id: number; depth: number; layout: string; descriptions: boolean; elements: boolean; max_elements: number }
+
+function createSubsEditor(container: HTMLElement, raw: unknown): EditorInstance {
+  const b = { ...(raw as SubsBody) };
+  b.intro = b.intro ?? { format: 'markdown', source: '' };
+  const catBox = h('div');
+  let cats: Awaited<ReturnType<typeof categorySelect>> | null = null;
+  void categorySelect({ selected: b.category_id, perm: 'view', noneLabel: t('content.category.subs_top_level') })
+    .then((cs) => { cats = cs; catBox.append(cs.field(t('content.category.subs_category'), { help: t('content.category.subs_category_help') })); });
+  const depth = select([1, 2, 3, 4, 5].map((d) => ({ value: String(d), label: String(d) })), String(b.depth || 1));
+  const layout = select(['cards', 'list'].map((v) => ({ value: v, label: t(`content.category.subs_layout_${v}`) })), b.layout);
+  const desc = checkbox(t('content.category.subs_descriptions'), b.descriptions);
+  const els = checkbox(t('content.category.subs_elements'), b.elements);
+  const max = textInput({ type: 'number', value: String(b.max_elements || 5) });
+  const fmt = select([{ value: 'markdown', label: 'Markdown' }, { value: 'html', label: 'HTML' }], b.intro.format);
+  const intro = textArea({ value: b.intro.source, rows: 3 });
+  mount(container, h('div', { class: 'ewo-editor' },
+    h('fieldset', null, h('legend', null, t('content.category.subs_source')), catBox, field(t('content.category.subs_depth'), depth, { help: t('content.category.subs_depth_help') })),
+    h('fieldset', null, h('legend', null, t('content.category.subs_display')), field(t('content.category.subs_layout'), layout), desc.el, els.el, field(t('content.category.subs_max_elements'), max)),
+    h('fieldset', null, h('legend', null, t('content.category.subs_intro')), field(t('content.category.subs_format'), fmt), field(t('content.category.subs_intro_text'), intro))));
+  return {
+    getBody: () => ({
+      intro: { format: fmt.value, source: intro.value }, category_id: cats?.value() ?? b.category_id, depth: Number(depth.value), layout: layout.value,
+      descriptions: desc.input.checked, elements: els.input.checked, max_elements: Number(max.value) || 5,
+    }),
+  };
+}
+
 export function register(): void {
   registerEditor('content.category.overview', createEditor('overview'));
   registerEditor('content.category.pages', createEditor('pages'));
+  registerEditor('content.category.subcategories', createSubsEditor);
   registerWidget('category-overview', (root) => widget(root));
   registerWidget('category-pages', (root) => widget(root));
 }

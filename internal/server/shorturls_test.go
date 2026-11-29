@@ -126,7 +126,7 @@ func TestShortURLsListingAndOverview(t *testing.T) {
 
 	// category overview, also as start page
 	var ov elem
-	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "content.catlist", "title": "Overview",
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "content.category.subcategories", "title": "Overview",
 		"body": map[string]any{"category_id": pub.ID, "depth": 2, "layout": "list", "elements": true}}, &ov, 201)
 	var view struct {
 		HTML string `json:"html"`

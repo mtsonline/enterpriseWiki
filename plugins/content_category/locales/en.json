@@ -8,5 +8,21 @@
  "content.category.subcategories": "Show the subcategories",
  "content.category.pages": "Pages",
  "content.category.empty": "No pages yet.",
- "content.category.overview_parts": "Parts of the overview"
+ "content.category.overview_parts": "Parts of the overview",
+ "content.category.subs_top_level": "– Top level (all areas) –",
+ "content.category.subs_category": "Category",
+ "content.category.subs_category_help": "Its subcategories are listed. Without a choice: the top-level categories.",
+ "content.category.subs_source": "Content",
+ "content.category.subs_depth": "Levels",
+ "content.category.subs_depth_help": "How many levels of subcategories are shown.",
+ "content.category.subs_display": "Display",
+ "content.category.subs_layout": "Layout",
+ "content.category.subs_layout_cards": "Cards",
+ "content.category.subs_layout_list": "List",
+ "content.category.subs_descriptions": "Show descriptions",
+ "content.category.subs_elements": "List the pages of the categories",
+ "content.category.subs_max_elements": "At most pages per category",
+ "content.category.subs_intro": "Introduction",
+ "content.category.subs_format": "Format",
+ "content.category.subs_intro_text": "Text above the overview"
 }

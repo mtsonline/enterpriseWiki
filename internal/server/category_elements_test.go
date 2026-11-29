@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -82,6 +83,18 @@ func TestCategoryElements(t *testing.T) {
 	}
 	if code := guest.do("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", other.ID), nil, nil); code != 401 && code != 403 && code != 404 {
 		t.Fatalf("a guest sees a category closed to them: %d", code)
+	}
+	// the subcategories list (formerly content.catlist): rendered by the
+	// server, only the categories the reader may see
+	var subs struct {
+		ID   int64  `json:"id"`
+		HTML string `json:"html"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "content.category.subcategories", "title": "Areas",
+		"body": map[string]any{"category_id": 0, "depth": 1, "layout": "list", "descriptions": true}}, &subs, 201)
+	guest.must("GET", fmt.Sprintf("/api/v1/elements/%d", subs.ID), nil, &subs, 200)
+	if !strings.Contains(subs.HTML, "Open") || strings.Contains(subs.HTML, "Closed") {
+		t.Fatalf("the subcategories list of the top level for a guest: %s", subs.HTML)
 	}
 	// only elements that show a category
 	var page elem

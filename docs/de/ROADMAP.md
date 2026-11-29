@@ -77,7 +77,7 @@ Offen / Vorschläge:
 
 ## Nachbesserungen v7.4.1
 
-Administration → Elemente (alle Elemente suchen, filtern, bearbeiten, verschieben, löschen); Element-Auswahl mit Suche über alle Kategorien (Kategorie nur als Filter), filterbare Kategorie-Auswahl; „Neues Element“ fragt nur Typ und Titel, Blog/FAQ legen ohne Quelle eine Kategorie an; Kurz-URLs (`/kalender`) für Elemente und Kategorien; Startseite wählbar (Übersicht, Kategorie, Element) und Elementtyp `content.catlist` (Kategorieübersicht).
+Administration → Elemente (alle Elemente suchen, filtern, bearbeiten, verschieben, löschen); Element-Auswahl mit Suche über alle Kategorien (Kategorie nur als Filter), filterbare Kategorie-Auswahl; „Neues Element“ fragt nur Typ und Titel, Blog/FAQ legen ohne Quelle eine Kategorie an; Kurz-URLs (`/kalender`) für Elemente und Kategorien; Startseite wählbar (Übersicht, Kategorie, Element) und Elementtyp Unterkategorien-Liste (heute im Plugin `content.category`).
 
 ## Nachbesserungen v7.4.2
 
