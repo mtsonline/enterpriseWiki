@@ -534,11 +534,15 @@ CREATE INDEX element_rules_element ON element_rules(element_id);
 -- position of the template (empty position: not shown at this level). The
 -- rows of a level replace those of the levels above for the same block:
 -- template, site, category (and its subcategories), category page (one
--- category), instance, user.
+-- category), instance, user. Every row belongs to one template: switching
+-- the template shows its placements, those of the other stay.
 CREATE TABLE placements (
     id         bigserial PRIMARY KEY,
     level      text NOT NULL CHECK (level IN ('template','site','type','category','category_page','instance','user')),
     target     text NOT NULL DEFAULT '',   -- template id, '' (site), category, element or user id
+    -- the template these placements are for (level template: its target;
+    -- '' only for the tiles of the own dashboard, which have no template)
+    template   text NOT NULL DEFAULT '',
     block      text NOT NULL,
     position   text NOT NULL DEFAULT '',
     sort       int NOT NULL DEFAULT 0,
@@ -551,7 +555,7 @@ CREATE TABLE placements (
     updated_by bigint REFERENCES users(id) ON DELETE SET NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX placements_target ON placements(level, target);
+CREATE INDEX placements_target ON placements(level, target, template);
 CREATE INDEX placements_block ON placements(block);
 
 -- who may view a page is part of external search indexes (viewers): a

@@ -1178,8 +1178,8 @@ func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix stri
 	}
 	// the display of the page: its arrangement and its own labels
 	// ("<key>@<plugin>/<id>"; callers publish "i18n" afterwards)
-	if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, block, position, sort, required, updated_by)
-		SELECT level, $2::bigint::text, block, position, sort, false, $3 FROM placements WHERE level='instance' AND target=$1::bigint::text ORDER BY id`, eid, nid, uid); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, updated_by)
+		SELECT level, $2::bigint::text, template, block, position, sort, false, $3 FROM placements WHERE level='instance' AND target=$1::bigint::text ORDER BY id`, eid, nid, uid); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO ui_translations(lang, key, value, source_hash, updated_by)

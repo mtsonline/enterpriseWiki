@@ -43,12 +43,19 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   const tplId = opts.templateId ?? activeTemplate()?.id ?? '';
   const tpl = resolveTemplate(tplId, tplId);
   const box = h('section', { class: 'ew-placement', 'aria-labelledby': uid('pl') });
+  // the level of this template: every template keeps placements of its own
+  const levelURL = () => {
+    const q = new URLSearchParams();
+    if (target) q.set('target', target);
+    if (tplId) q.set('template', tplId);
+    return `placements/${level}${q.size ? `?${q}` : ''}`;
+  };
   const headingId = box.getAttribute('aria-labelledby')!;
   let current: PlacementLevel;
   let resolvedAbove = new Map<string, { position: string; sort: number; options?: BlockOptions }[]>();
   let blocks: PlaceableBlock[] = [];
   try {
-    current = await api.get<PlacementLevel>(`placements/${level}${target ? `?target=${encodeURIComponent(target)}` : ''}`);
+    current = await api.get<PlacementLevel>(levelURL());
     // what the levels above say (to show the inherited state)
     const q = new URLSearchParams({ template: tplId });
     if (level === 'category' || level === 'category_page') q.set('category', target);
@@ -273,7 +280,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     for (const [b, rows] of own) for (const r of rows) out.push({ block: b, position: r.position, sort: order.get(`${b}@${r.position}`) ?? 50, required: r.required || undefined, options: r.position && r.options ? r.options : undefined,
       only_category_page: level === 'category' && r.onlyPage ? true : undefined, no_subcategories: level === 'category' && r.noSub ? true : undefined });
     try {
-      await api.put(`placements/${level}${target ? `?target=${encodeURIComponent(target)}` : ''}`, { placements: out });
+      await api.put(levelURL(), { placements: out });
       invalidatePlacements();
       await refreshPositions();
       toast(t('placement.saved'));
@@ -289,7 +296,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
 /** The layouts of the element types (administration of the placement): the
  * pages of one type (blog post, event, person …) get their own arrangement
  * of the page positions, between the site and the categories. */
-export async function typeLayouts(): Promise<HTMLElement> {
+export async function typeLayouts(templateId?: string): Promise<HTMLElement> {
   const hid = uid('tl');
   const box = h('div');
   const types = state.site.element_types ?? [];
@@ -297,7 +304,7 @@ export async function typeLayouts(): Promise<HTMLElement> {
   sel.addEventListener('change', async () => {
     box.replaceChildren();
     if (!sel.value) return;
-    box.append(await placementEditor('type', sel.value, { heading: false }));
+    box.append(await placementEditor('type', sel.value, { heading: false, templateId }));
   });
   return h('section', { class: 'ew-section', 'aria-labelledby': hid },
     h('h2', { id: hid }, t('placement.types')),

@@ -179,7 +179,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
   }
   // the placement became a tab of the templates (links and bookmarks keep working)
   if (params.section === 'placement') {
-    navigate('/admin/templates?tab=positions', { replace: true });
+    navigate('/admin/templates?tab=placements', { replace: true });
     return;
   }
   const pages = adminSections();

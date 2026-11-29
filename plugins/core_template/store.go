@@ -731,8 +731,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 				if _, err := tx.Exec(ctx, `DELETE FROM plugin_templates WHERE id=$1`, n); err != nil {
 					return err
 				}
-				// its default placements go with it
-				if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level='template' AND target=$1`, t.ID); err != nil {
+				// its default placements and all placements made for it go with it
+				if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE (level='template' AND target=$1) OR template=$1`, t.ID); err != nil {
 					return err
 				}
 				return audit.Log(ctx, tx, "core.template.purge", "template", n, map[string]any{"names": t.Names}, nil)

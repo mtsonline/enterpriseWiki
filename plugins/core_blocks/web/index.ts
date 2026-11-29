@@ -107,7 +107,10 @@ function placeDialog(blockId: number, categoryId: number, done: () => void): voi
   formDialog(t('core.blocks.place'), [field(t('core.blocks.position'), pos), field(t('core.blocks.where'), scope), pages.el, subs.el, note], t('core.blocks.place'), async () => {
     const level = scope.value === 'site' ? 'site' : 'category';
     const target = level === 'site' ? '' : String(categoryId);
-    const q = target ? `?target=${encodeURIComponent(target)}` : '';
+    // the placements of the template shown here (every template keeps its own)
+    const params = new URLSearchParams({ template: activeTemplate()?.id ?? '' });
+    if (target) params.set('target', target);
+    const q = `?${params}`;
     const cur = await api.get<{ placements: Record<string, unknown>[] }>(`placements/${level}${q}`);
     const list = (cur.placements ?? []).map((x) => ({ ...x }));
     list.push({ block: `${PREFIX}${blockId}`, position: pos.value, sort: 50, ...(level === 'category' ? { only_category_page: !pages.input.checked, no_subcategories: !subs.input.checked } : {}) });

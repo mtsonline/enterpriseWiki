@@ -39,10 +39,15 @@ func (s *Server) routesPlacements() {
 	s.handle("GET /api/v1/block-options", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return content.BlockOptionsSchema(), nil
 	})
+	// GET /api/v1/placements/{level}?target=&template= – the placements of
+	// one level for one template (without template: the one that applies there)
 	// action: core.placements.get
 	s.handle("GET /api/v1/placements/{level}", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return s.app.Content.GetPlacements(r.Context(), r.PathValue("level"), r.URL.Query().Get("target"))
+		q := r.URL.Query()
+		return s.app.Content.GetPlacements(r.Context(), r.PathValue("level"), q.Get("target"), q.Get("template"))
 	})
+	// PUT /api/v1/placements/{level}?target=&template= – replaces them (the
+	// placements of the level for other templates stay)
 	// action: core.placements.set
 	s.handle("PUT /api/v1/placements/{level}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {
@@ -54,6 +59,7 @@ func (s *Server) routesPlacements() {
 		if in.Placements == nil {
 			return nil, apperr.BadRequest("placements is required (an empty list removes all placements of the level)")
 		}
-		return s.app.Content.SetPlacements(r.Context(), r.PathValue("level"), r.URL.Query().Get("target"), in.Placements)
+		q := r.URL.Query()
+		return s.app.Content.SetPlacements(r.Context(), r.PathValue("level"), q.Get("target"), q.Get("template"), in.Placements)
 	})
 }

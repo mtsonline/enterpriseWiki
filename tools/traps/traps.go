@@ -2288,4 +2288,18 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
 	},
+	{
+		ID: "placement.other-templates-lost", About: "saving the placements of one template removes those of the other templates",
+		File: "internal/content/placements.go",
+		Old:  "`DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))`",
+		New:  "`DELETE FROM placements WHERE level=$1 AND target=$2 AND $3::text IS NOT NULL`",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
+	},
+	{
+		ID: "placement.any-template", About: "a page shows the placements made for another template",
+		File: "internal/content/placements.go",
+		Old:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level = 'user' AND p.template = '' AND p.position LIKE 'dashboard-%')",
+		New:  "WHERE $3::text IS NOT NULL",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
+	},
 }

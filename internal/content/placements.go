@@ -25,7 +25,10 @@ import (
 // level replace those of the levels above for the same block: template,
 // site, element type (only the element positions), category (inherited by subcategories), category page (one category,
 // only the category positions), instance (one element: only the element
-// positions), user.
+// positions), user. Every placement belongs to one template: switching the
+// template shows its placements, those of the other stay (decision of the
+// project owner, 29.11.2026). Only the tiles of the own dashboard have no
+// template.
 type Placement struct {
 	Block    string `json:"block"`
 	Position string `json:"position"`
@@ -51,8 +54,10 @@ const DashboardPositionPrefix = "dashboard-"
 
 // PlacementLevel is the placements of one level and target.
 type PlacementLevel struct {
-	Level      string      `json:"level"`
-	Target     string      `json:"target"`
+	Level  string `json:"level"`
+	Target string `json:"target"`
+	// Template: the template the placements are for
+	Template   string      `json:"template"`
 	Placements []Placement `json:"placements"`
 	UpdatedAt  *time.Time  `json:"updated_at,omitempty"`
 }
@@ -180,9 +185,12 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 	for i, k := range want {
 		levels[i], targets[i] = k.level, k.target
 	}
+	// only the placements for this template (the level template names it
+	// as its target) and the tiles of the own dashboard
 	rows, err := s.pool.Query(ctx, `SELECT p.level, p.target, p.block, p.position, p.sort, p.required, p.options, p.only_category_page, p.no_subcategories
 		FROM placements p JOIN unnest($1::text[], $2::text[]) AS w(level, target) ON w.level = p.level AND w.target = p.target
-		ORDER BY p.sort, p.id`, levels, targets)
+		WHERE p.level = 'template' OR p.template = $3 OR (p.level = 'user' AND p.template = '' AND p.position LIKE 'dashboard-%')
+		ORDER BY p.sort, p.id`, levels, targets, templateID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +216,7 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 	out := []PlacementLevel{}
 	for _, k := range want {
 		if pls := byKey[k]; len(pls) > 0 {
-			out = append(out, PlacementLevel{Level: k.level, Target: k.target, Placements: pls})
+			out = append(out, PlacementLevel{Level: k.level, Target: k.target, Template: templateID, Placements: pls})
 		}
 	}
 	return out, nil
@@ -304,13 +312,27 @@ func (s *Service) requireArrange(ctx context.Context, id int64) error {
 	return nil
 }
 
-// GetPlacements returns the placements of one level (for editing).
-func (s *Service) GetPlacements(ctx context.Context, level, target string) (*PlacementLevel, error) {
+// GetPlacements returns the placements of one level for one template (for
+// editing; template "": the one that applies there, see placementTemplate).
+func (s *Service) GetPlacements(ctx context.Context, level, target, template string) (*PlacementLevel, error) {
 	if err := s.requirePlacementLevel(ctx, level, target); err != nil {
 		return nil, err
 	}
-	out := &PlacementLevel{Level: level, Target: target, Placements: []Placement{}}
-	rows, err := s.pool.Query(ctx, `SELECT block, position, sort, required, options, only_category_page, no_subcategories, updated_at FROM placements WHERE level=$1 AND target=$2 ORDER BY sort, id`, level, target)
+	tpl, err := s.placementTemplate(ctx, level, target, template)
+	if err != nil {
+		return nil, err
+	}
+	return s.placementsOf(ctx, level, target, tpl)
+}
+
+// placementsOf reads the placements of one level for one template (the
+// caller checked the permission); the own level adds the tiles of the
+// dashboard, which have no template.
+func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (*PlacementLevel, error) {
+	out := &PlacementLevel{Level: level, Target: target, Template: tpl, Placements: []Placement{}}
+	rows, err := s.pool.Query(ctx, `SELECT block, position, sort, required, options, only_category_page, no_subcategories, updated_at FROM placements
+		WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))
+		ORDER BY sort, id`, level, target, tpl)
 	if err != nil {
 		return nil, err
 	}
@@ -329,10 +351,10 @@ func (s *Service) GetPlacements(ctx context.Context, level, target string) (*Pla
 	return out, rows.Err()
 }
 
-// requiredBlocks are the blocks that the template of the site and the site
-// itself made required: lower levels cannot change them.
-func (s *Service) requiredBlocks(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT block FROM placements WHERE required AND (level='site' OR (level='template' AND target=$1))`, s.cfg.Get().UI.Template)
+// requiredBlocks are the blocks that a template and the site (for this
+// template) made required: lower levels cannot change them.
+func (s *Service) requiredBlocks(ctx context.Context, tpl string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT block FROM placements WHERE required AND ((level='site' AND template=$1) OR (level='template' AND target=$1))`, tpl)
 	if err != nil {
 		return nil, err
 	}
@@ -349,9 +371,15 @@ func (s *Service) requiredBlocks(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// SetPlacements replaces the placements of one level.
-func (s *Service) SetPlacements(ctx context.Context, level, target string, in []Placement) (*PlacementLevel, error) {
+// SetPlacements replaces the placements of one level for one template
+// (template "": the one that applies there, see placementTemplate). The
+// placements of the level for other templates stay.
+func (s *Service) SetPlacements(ctx context.Context, level, target, template string, in []Placement) (*PlacementLevel, error) {
 	if err := s.requirePlacementLevel(ctx, level, target); err != nil {
+		return nil, err
+	}
+	tpl, err := s.placementTemplate(ctx, level, target, template)
+	if err != nil {
 		return nil, err
 	}
 	if max := limits.Value(s.cfg.Get(), limits.PlacementRows); int64(len(in)) > max {
@@ -360,7 +388,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target string, in []
 	var required map[string]bool
 	if level == LevelType || level == LevelCategory || level == LevelCategoryPage || level == LevelInstance || level == LevelUser {
 		var err error
-		if required, err = s.requiredBlocks(ctx); err != nil {
+		if required, err = s.requiredBlocks(ctx, tpl); err != nil {
 			return nil, err
 		}
 	}
@@ -434,7 +462,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target string, in []
 	if err := s.checkFeatured(ctx, in); err != nil {
 		return nil, err
 	}
-	before, err := s.GetPlacements(ctx, level, target)
+	before, err := s.placementsOf(ctx, level, target, tpl)
 	if err != nil {
 		return nil, err
 	}
@@ -443,21 +471,75 @@ func (s *Service) SetPlacements(ctx context.Context, level, target string, in []
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('placements:' || $1 || ':' || $2))`, level, target); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level=$1 AND target=$2`, level, target); err != nil {
+		// the rows read with placementsOf: those of this template (and the
+		// own dashboard tiles); the other templates keep theirs
+		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))`, level, target, tpl); err != nil {
 			return err
 		}
 		for _, pl := range in {
-			if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, block, position, sort, required, options, only_category_page, no_subcategories, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-				level, target, pl.Block, pl.Position, pl.Sort, pl.Required, optionsJSON(pl.Options), pl.OnlyCategoryPage, pl.NoSubcategories, nullID(ctx)); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, options, only_category_page, no_subcategories, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+				level, target, rowTemplate(level, tpl, pl), pl.Block, pl.Position, pl.Sort, pl.Required, optionsJSON(pl.Options), pl.OnlyCategoryPage, pl.NoSubcategories, nullID(ctx)); err != nil {
 				return err
 			}
 		}
-		return audit.Log(ctx, tx, "placements.set", "placements", 0, before, PlacementLevel{Level: level, Target: target, Placements: in})
+		return audit.Log(ctx, tx, "placements.set", "placements", 0, before, PlacementLevel{Level: level, Target: target, Template: tpl, Placements: in})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return s.GetPlacements(ctx, level, target)
+	return s.placementsOf(ctx, level, target, tpl)
+}
+
+// rowTemplate is the template a stored placement belongs to: the tiles of
+// the own dashboard to none (the dashboard has no positions of a template).
+func rowTemplate(level, tpl string, pl Placement) string {
+	if level == LevelUser && strings.HasPrefix(pl.Position, DashboardPositionPrefix) {
+		return ""
+	}
+	return tpl
+}
+
+// placementTemplate is the template whose placements a level edits: the
+// level template is its own target; a template asked for must be one the
+// wiki knows; without one, the template that applies there (the category's
+// own or inherited, of an element its category's, otherwise the site's).
+func (s *Service) placementTemplate(ctx context.Context, level, target, template string) (string, error) {
+	if level == LevelTemplate {
+		if template != "" && template != target {
+			return "", apperr.BadRequest("the level template is the template %q itself", target)
+		}
+		return target, nil
+	}
+	if template != "" {
+		if !blockRe.MatchString(template) || !(template == "core.basic" || s.knownOwner(template) || s.TemplateOK(ctx, template)) {
+			return "", apperr.BadRequest("unknown template %q", template)
+		}
+		return template, nil
+	}
+	site := s.cfg.Get().UI.Template
+	var cat int64
+	switch level {
+	case LevelCategory, LevelCategoryPage:
+		cat, _ = strconv.ParseInt(target, 10, 64)
+	case LevelInstance:
+		id, _ := strconv.ParseInt(target, 10, 64)
+		// the permission to arrange the element was checked before
+		c, err := s.ElementCategory(ctx, id, acl.View)
+		if err != nil {
+			return "", err
+		}
+		cat = c
+	}
+	if cat > 0 {
+		c, err := s.loadCategory(ctx, s.pool, cat, false)
+		if err != nil {
+			return "", err
+		}
+		if c.EffectiveTemplate != "" {
+			return c.EffectiveTemplate, nil
+		}
+	}
+	return site, nil
 }
 
 // ValidBlockID reports whether id has the form of a block id
