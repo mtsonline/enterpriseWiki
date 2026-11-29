@@ -170,7 +170,7 @@ function licenseTile(lic: LicenseStatus): HTMLElement {
 export async function overviewAdmin(panel: HTMLElement): Promise<void> {
   const st = await api.get<Overview>('admin/status');
   const tiles = [
-    ovTile('health', t('overview.health'), null, statusList(st, ['version', 'mail', 'queue', 'database'])),
+    ovTile('health', t('overview.health'), null, statusList(st, ['version', 'mail', 'queue', 'placements', 'database'])),
     st.updates ? updatesTile(st.updates, st) : null,
     st.security ? securityTile(st.security, st) : null,
     st.plugins ? pluginsTile(st.plugins, st) : null,

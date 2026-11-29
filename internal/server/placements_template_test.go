@@ -203,3 +203,62 @@ func TestElementPartsFromTheManifests(t *testing.T) {
 	put("type", "content.faq", []map[string]any{}, 200)
 	put("site", "", []map[string]any{}, 200)
 }
+
+// A block at a position its template no longer has (the design of a
+// template of data lost it) is named in the usage of the templates and
+// counted in the state of the wiki.
+func TestPlacementsAtMissingPositions(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var tpl struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	admin.must("POST", "/api/v1/x/core.template/templates", map[string]any{"names": map[string]string{"en": "Lose aside"}, "copy_of": "core.template/example-wiki"}, &tpl, 201)
+	admin.must("PUT", "/api/v1/placements/site?template="+tpl.ID, map[string]any{"placements": []map[string]any{{"block": "core.element.watch", "position": "element-aside"}, {"block": "core.search", "position": "footer"}}}, nil, 200)
+	type usage struct {
+		Missing map[string]struct {
+			Count int `json:"count"`
+			Items []struct {
+				Level    string `json:"level"`
+				Block    string `json:"block"`
+				Position string `json:"position"`
+			} `json:"items"`
+		} `json:"missing"`
+	}
+	var u usage
+	admin.must("GET", "/api/v1/admin/templates/usage", nil, &u, 200)
+	if u.Missing[tpl.ID].Count != 0 {
+		t.Fatalf("nothing missing yet: %+v", u.Missing)
+	}
+	// the design loses the side column of its pages
+	var cur struct {
+		Template struct {
+			Version int            `json:"version"`
+			Design  map[string]any `json:"design"`
+		} `json:"template"`
+	}
+	admin.must("GET", "/api/v1/x/core.template/templates/"+tpl.Key, nil, &cur, 200)
+	area := func(id string, positions ...string) map[string]any {
+		return map[string]any{"id": id, "positions": positions, "width": 0, "layout": "column", "align": "start"}
+	}
+	cur.Template.Design["page"] = map[string]any{"rows": []any{
+		map[string]any{"id": "head", "blocks": []any{area("head", "element-header", "element-toolbar", "element-info")}},
+		map[string]any{"id": "main", "blocks": []any{area("body", "element-format", "element-content", "element-fields", "element-properties")}},
+		map[string]any{"id": "foot", "blocks": []any{area("foot", "element-footer", "element-controls")}},
+	}}
+	admin.must("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil, 200)
+	admin.must("GET", "/api/v1/admin/templates/usage", nil, &u, 200)
+	m := u.Missing[tpl.ID]
+	if m.Count != 1 || len(m.Items) != 1 || m.Items[0].Block != "core.element.watch" || m.Items[0].Position != "element-aside" || m.Items[0].Level != "site" {
+		t.Fatalf("missing: %+v", m)
+	}
+	var st struct {
+		Missing int `json:"placements_missing"`
+	}
+	admin.must("GET", "/api/v1/admin/status", nil, &st, 200)
+	if st.Missing < 1 {
+		t.Fatalf("status: %d placements at missing positions", st.Missing)
+	}
+}

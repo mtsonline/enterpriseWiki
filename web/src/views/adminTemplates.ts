@@ -19,7 +19,7 @@ import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { navigate } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import { listTemplateCardSources, listTemplateTabs, listTemplates, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
+import { listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
 import { button, errorText } from '../components/ui';
 import { placementEditor, typeLayouts } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
@@ -166,12 +166,50 @@ async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Ta
   await open(query.get('tab') ?? tabs[0].id, params);
 }
 
+/** What GET admin/templates/usage says: the template of the site, per
+ * template the categories that choose it and the placements at positions
+ * it does not have. */
+interface TemplateUsage {
+  site: string;
+  categories: Record<string, number>;
+  missing?: Record<string, { count: number; items: { level: string; target: string; block: string; position: string }[] | null }>;
+}
+
+/** The names of the blocks that can be placed, by id. */
+async function blockLabels(): Promise<Map<string, string>> {
+  try {
+    return new Map((await placeableBlocks()).map((b) => [b.id, b.label]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** The warning on a template whose placements use positions it does not
+ * have: such blocks are not shown (decision of the project owner,
+ * 29.11.2026). Names each (up to the server's limit) with where it is
+ * placed. */
+function missingWarning(m: NonNullable<TemplateUsage['missing']>[string] | undefined, labels: Map<string, string>): HTMLElement | null {
+  if (!m?.count) return null;
+  const where = (x: { level: string; target: string }): Node => {
+    const text = t(`sitetpl.missing_level_${x.level}`, { target: x.target });
+    if (x.level === 'category' || x.level === 'category_page') return h('a', { href: `/c/${encodeURIComponent(x.target)}` }, text);
+    if (x.level === 'instance') return h('a', { href: `/e/${encodeURIComponent(x.target)}` }, text);
+    return document.createTextNode(text);
+  };
+  const items = m.items ?? [];
+  return h('div', { class: 'ew-notice ew-notice--warn', role: 'note' },
+    h('p', null, t('sitetpl.missing', { count: m.count })),
+    items.length ? h('details', null, h('summary', null, t('sitetpl.missing_which')),
+      h('ul', null, ...items.map((x) => h('li', null, labels.get(x.block) ?? x.block, ' – ', positionLabel(x.position), ' ', h('code', null, x.position), ' – ', where(x)))),
+      items.length < m.count ? h('p', { class: 'ew-help' }, t('sitetpl.missing_more', { count: m.count - items.length })) : null) : null);
+}
+
 /** The overview: a card per template with its schematic. */
 async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
   const canSite = hasPerm('core.settings.manage');
   const reload = () => ctx.open('overview');
   const [usage, ...sources] = await Promise.all([
-    canSite ? api.get<{ site: string; categories: Record<string, number> }>('admin/templates/usage') : Promise.resolve(null),
+    canSite ? api.get<TemplateUsage>('admin/templates/usage') : Promise.resolve(null),
     ...listTemplateCardSources().map((s) => s({ ...ctx, reload })),
   ]);
   const site = state.site.template;
@@ -186,6 +224,8 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
   // templates that build a page (the preview of the designer is none of them)
   const nameOf = (id: string) => sources.map((f) => f(id)).find((x) => x)?.name ?? templateLabel(id);
   const ids = pageTemplates().sort((a, b) => Number(b === site) - Number(a === site) || nameOf(a).localeCompare(nameOf(b), state.lang));
+  // the names of the blocks for the warnings about missing positions
+  const labels = usage && Object.keys(usage.missing ?? {}).length ? await blockLabels() : new Map<string, string>();
   // "Edit" only where the edit view has a tab for this person
   const editable = new Set((await Promise.all(ids.map(async (id) => ((await mayEdit(id)) ? id : '')))).filter(Boolean));
   const list = h('ul', { class: 'ew-tpl-cards' });
@@ -203,6 +243,7 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
           id === triedTemplate() ? h('span', { class: 'ew-badge' }, t('sitetpl.tried')) : null,
           cats ? h('span', { class: 'ew-badge' }, t('sitetpl.used_categories', { count: cats })) : null),
         h('p', { class: 'ew-muted' }, info.kind ?? t('sitetpl.kind_code'), ' · ', h('code', null, id)),
+        missingWarning(usage?.missing?.[id], labels),
         schematic(id, device, { name }),
         h('div', { class: 'ew-actions' },
           editable.has(id) ? button(t('common.edit'), () => ctx.edit(id), { variant: 'primary', ariaLabel: named(t('common.edit')) }) : null,
@@ -237,7 +278,14 @@ function positionsTab(panel: HTMLElement, ctx: TemplateTabContext): void {
  * templates, the tiles offered for dashboards (to move to the dashboard
  * settings). */
 async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
-  panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')),
+  // the blocks of this template at positions it does not have
+  let warning: HTMLElement | null = null;
+  if (hasPerm('core.settings.manage')) {
+    const usage = await api.get<TemplateUsage>('admin/templates/usage').catch(() => null);
+    const m = usage?.missing?.[ctx.template];
+    if (m?.count) warning = missingWarning(m, await blockLabels());
+  }
+  panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')), warning ?? '',
     await placementEditor('site', '', { schematic: true, templateId: ctx.template }),
     h('h2', null, t('sitetpl.placements_types')), await typeLayouts(ctx.template),
     h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.tiles_all_help')), await offeredTilesForm());

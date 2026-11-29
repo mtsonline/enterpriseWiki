@@ -3002,6 +3002,8 @@ test('the content area of a page in the designer: areas built like the frame, by
     await page.locator('.ewd-preview').getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
     assert.equal(await page.locator('.ewd-preview').getByRole('button', { name: /^(edit|bearbeiten)$/i }).getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('iframe.ewd-frame').getAttribute('src'), new RegExp(`/e/${el.id}/edit\\?ewd-preview=1$`));
+    // a block in the side column before the design loses it
+    await call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`, { placements: [{ block: 'core.element.watch', position: 'element-aside' }] });
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/templates/${tpl.key}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     assert.equal((await saved).status(), 200);
@@ -3021,9 +3023,18 @@ test('the content area of a page in the designer: areas built like the frame, by
     await page.locator('[data-page-block="body"]').waitFor();
     assert.equal(await page.locator('[data-position="element-aside"]').count(), 0, 'no side column on the page');
     assert.equal(await page.locator('[data-page-block="side"] [data-position="element-properties"]').count(), 1);
+    // the template warns about the block at the position it lost: on its card and in its placements
+    await page.goto(`${BASE}/admin/templates`);
+    await idle();
+    const card = page.locator(`li[data-template="${tpl.id}"]`);
+    await card.locator('.ew-notice--warn').waitFor();
+    await card.getByText(/^(which blocks\?|welche bausteine\?)$/i).click();
+    assert.match(await card.locator('.ew-notice--warn li').first().textContent(), /element-aside/);
+    await a11y('a template with a block at a position it does not have');
     // the placement offers only its positions
     await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=placements`);
     await idle();
+    await page.locator('.ew-notice--warn').first().waitFor();
     await page.locator('.ew-placement-view').getByRole('button', { name: /^(page|seite)$/i }).click();
     await page.locator('button.ew-sch-posbtn[data-schema-position="element-content"]').waitFor();
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-aside"]').count(), 0);
