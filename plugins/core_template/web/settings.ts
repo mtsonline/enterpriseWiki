@@ -17,20 +17,23 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 /** A design with the values that came after it was saved, as the server
  * fills them (design.go normalize): the colour of headings is the text
  * colour, the headings have their normal size. A stored design keeps its
- * look; the object given is not changed. */
+ * look; the object given is not changed. Fields of earlier forms that are
+ * gone (page_positions, before the layout of the page) are left out, so a
+ * design changed in the designer can be saved. */
 export function normalized(d: Design): Design {
   if (!d || typeof d !== 'object' || !d.tokens || typeof d.tokens !== 'object') return d;
   const k = d.tokens;
   const pal = (p: Palette): Palette => (p && typeof p === 'object' && !p.heading ? { ...p, heading: p.text } : p);
-  return { ...d, tokens: { ...pal(k), ...(k.dark ? { dark: pal(k.dark) } : {}), headings: k.headings || 'normal' } as typeof k,
-    page_positions: Array.isArray(d.page_positions) ? d.page_positions : [...PAGE_POSITIONS] };
+  const { page_positions: _gone, ...rest } = d as Design & { page_positions?: unknown };
+  return { ...rest, tokens: { ...pal(k), ...(k.dark ? { dark: pal(k.dark) } : {}), headings: k.headings || 'normal' } as typeof k };
 }
 
 /** All positions a template of data brings: those of its areas and those of
- * the pages it shows (the same list as the server, design.go Positions). */
+ * its element page (the same list as the server, design.go Positions). */
 export function designPositions(d: Design): string[] {
-  const n = normalized(d);
-  return [...n.rows.flatMap((r) => r.blocks.flatMap((b) => [...b.positions, ...(b.after ?? [])])), ...(n.page_positions ?? [])];
+  // without a layout of its own: the default of the core, with all of them
+  const page = Array.isArray(d.page?.rows) ? d.page.rows.flatMap((r) => r.blocks.flatMap((b) => b.positions)) : [...PAGE_POSITIONS];
+  return [...d.rows.flatMap((r) => r.blocks.flatMap((b) => [...b.positions, ...(b.after ?? [])])), ...page];
 }
 const FONT = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

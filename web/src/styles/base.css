@@ -389,6 +389,25 @@ legend { font-weight: 700; padding: 0 .25rem; }
    properties, required fields, control panel) are empty while it is read.
    An empty area takes no room: no gap, no line; a side column with nothing
    in it leaves its room to the content. */
+/* An element page: rows of areas, as the template lays them out
+   (core/pageLayout.ts). Areas side by side share a row; what has no room
+   goes to the next line and then takes the whole line (no scrolling to the
+   side). An area whose positions are all empty is gone, a row with nothing
+   in it too. Widths and heights come as custom properties (numbers only). */
+.ew-page-row { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+.ew-page-row:not(:has(> .ew-page-block > :not(.ew-pos:empty))) { display: none; }
+.ew-page-block { flex: var(--ew-pb-flex, 999 1 8rem); min-width: var(--ew-pb-min, 0px); min-height: var(--ew-pb-height, auto); }
+.ew-page-block:not(:has(> :not(.ew-pos:empty))) { display: none; }
+.ew-page-block.ew-page-block--column { display: flex; flex-direction: column; gap: 1rem; justify-content: flex-start; align-items: stretch; }
+.ew-page-block.ew-page-block--row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: flex-start; }
+.ew-page-block.ew-page-block--row.ew-page-align--center { justify-content: center; }
+.ew-page-block.ew-page-block--row.ew-page-align--end { justify-content: flex-end; }
+.ew-page-block.ew-page-block--row.ew-page-align--between { justify-content: space-between; }
+.ew-page-block.ew-page-block--column.ew-page-align--center { align-items: center; }
+.ew-page-block.ew-page-block--column.ew-page-align--end { align-items: flex-end; }
+.ew-page-block.ew-page-block--column.ew-page-align--between { justify-content: space-between; }
+.ew-page-block > .ew-pos { min-width: 0; }
+/* the category page (until it is an element of its own) */
 .ew-element-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .ew-element-main:has(> .ew-element-side > .ew-pos:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); }
 @media (max-width: 48rem) { .ew-element-main:has(> .ew-element-side > .ew-pos:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
@@ -590,7 +609,7 @@ th .ew-help { font-weight: 400; }
 
 /* position preview for administrators (?positions=1) */
 .ew-show-positions .ew-pos:empty { display: block !important; }
-.ew-show-positions .ew-element-side { display: flex !important; }
+.ew-show-positions .ew-element-side, .ew-show-positions .ew-page-block.ew-page-block--column, .ew-show-positions .ew-page-block.ew-page-block--row, .ew-show-positions .ew-page-row { display: flex !important; }
 .ew-show-positions .ew-pos { outline: 2px dashed var(--ew-pos-outline); outline-offset: -2px; min-height: 2.2rem; padding: .25rem; background: var(--ew-pos-bg); }
 .ew-show-positions .ew-pos::before { content: attr(data-label) " (" attr(data-position) ")"; display: block; flex-basis: 100%; font: 700 .75rem/1.4 var(--ew-font); color: var(--ew-pos-label); background: var(--ew-pos-label-bg); padding: 0 .3rem; margin-bottom: .2rem; }
 .ew-positions-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; background: var(--ew-pos-bar-bg); color: var(--ew-pos-bar-text); padding: .5rem 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }

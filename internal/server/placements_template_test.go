@@ -134,14 +134,22 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 		} `json:"template"`
 	}
 	admin.must("GET", "/api/v1/x/core.template/templates/"+tpl.Key, nil, &cur, 200)
-	cur.Template.Design["page_positions"] = []string{"element-header", "element-toolbar", "element-info", "element-format", "element-content", "element-properties", "element-fields", "element-footer", "element-controls"}
+	// the layout of its pages: everything but the side column
+	area := func(id string, positions ...string) map[string]any {
+		return map[string]any{"id": id, "positions": positions, "width": 0, "layout": "column", "align": "start"}
+	}
+	cur.Template.Design["page"] = map[string]any{"rows": []any{
+		map[string]any{"id": "head", "blocks": []any{area("head", "element-header", "element-toolbar", "element-info")}},
+		map[string]any{"id": "main", "blocks": []any{area("body", "element-format", "element-content", "element-fields"), area("side", "element-properties")}},
+		map[string]any{"id": "foot", "blocks": []any{area("foot", "element-footer", "element-controls")}},
+	}}
 	admin.must("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil, 200)
 	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-aside"}}, 400)
 	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-footer"}}, 200)
 	// without the positions every template brings, a design is refused
 	cur.Template.Version++
-	cur.Template.Design["page_positions"] = []string{"element-content"}
+	cur.Template.Design["page"] = map[string]any{"rows": []any{map[string]any{"id": "main", "blocks": []any{area("body", "element-content")}}}}
 	if code := admin.do("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil); code != 400 {
-		t.Fatalf("a design without the required page positions: %d", code)
+		t.Fatalf("a page layout without the required positions: %d", code)
 	}
 }

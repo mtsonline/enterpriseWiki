@@ -176,6 +176,8 @@ body.ewc-dark .ewd-logo-picture.ew-on-light { display: none; }
 /* the preview of the designer: empty positions show their name (the wiki leaves them out) */
 .ewd-in-preview .ew-pos:empty { display: block; min-height: 1.75rem; min-width: 4rem; outline: 1px dashed currentColor; outline-offset: -2px; opacity: .75; }
 .ewd-in-preview .ew-pos:empty::before { content: attr(data-label); font-size: .75rem; padding: .25rem; }
+/* the areas of a page with only empty positions stay too (the wiki leaves them out) */
+.ewd-in-preview .ew-page-row, .ewd-in-preview .ew-page-block { display: flex !important; }
 
 /* the widths of a row in the designer: drag the edge or use the arrow keys */
 .ewd-widthbar { display: flex; gap: 2px; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: 2px; }
@@ -183,6 +185,16 @@ body.ewc-dark .ewd-logo-picture.ew-on-light { display: none; }
 .ewd-widthbar-seg--content { background: var(--ew-bg); outline: 1px dashed var(--ew-border); }
 .ewd-widthbar-handle { position: absolute; inset-block: 0; inset-inline-end: 0; width: 1.5rem; cursor: ew-resize; background: var(--ew-primary); opacity: .35; touch-action: none; }
 .ewd-widthbar-handle:hover, .ewd-widthbar-handle:focus-visible { opacity: 1; }
+/* the least height of an area: drag the lower edge or use the arrow keys */
+.ewd-height { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+.ewd-heightbox { position: relative; width: 10rem; min-height: 2.5rem; background: var(--ew-bg-subtle); border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .25rem .5rem 1.75rem; font-size: .8rem; box-sizing: border-box; }
+.ewd-widthbar-handle.ewd-heighthandle { inset-block: auto 0; inset-inline: 0; width: auto; height: 1.5rem; cursor: ns-resize; }
+/* the positions of an area of the page */
+.ewd-page-positions { list-style: none; padding: 0; margin: 0 0 .75rem; display: grid; gap: .5rem; }
+.ewd-page-pos { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; border-bottom: 1px solid var(--ew-border); padding-bottom: .5rem; }
+.ewd-page-pos .ew-badge { margin-inline-start: .5rem; }
+.ewd-page-pos .ew-field { margin: 0; }
+.ewd-page-add { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 
 /* An area with nothing placed in it takes no room and is no empty landmark
    (an empty menu would otherwise push the tools of the header onto a second

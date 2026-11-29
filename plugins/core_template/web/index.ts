@@ -45,7 +45,7 @@ function addDesign(tpl: Tpl): void {
   // the page is built with the values of the settings of the template
   // (Templates → Settings; their defaults are the values of the design)
   registerTemplate({
-    id: tpl.id, className: cls, positions, schema: designSchema(d), layout: (ctx) => {
+    id: tpl.id, className: cls, positions, schema: designSchema(d), pageLayout: d.page, layout: (ctx) => {
       const eff = withSettings(d, ctx.settings);
       style.textContent = designCSS(eff, cls);
       return buildLayout(eff, ctx);

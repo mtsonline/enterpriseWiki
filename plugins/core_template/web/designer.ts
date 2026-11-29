@@ -5,7 +5,8 @@
 // is designed is what is shown (1:1). Every change is checked by the server
 // while designing (POST /check), with the same limits the engine uses.
 import {
-  REQUIRED_PAGE_POSITIONS, api, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
+  DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
+  type PageBlock, type PageLayout,
 } from '@ewiki/coreplugin';
 import type { Block, Design, Palette, Row, View, ViewName } from './engine';
 import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, normalized } from './engine';
@@ -34,6 +35,7 @@ export interface PreviewWindow extends Window {
   __ewdPreviewUpdate?: (d: Design) => void;
   __ewdMeasure?: () => Measure[];
   __ewdHeader?: () => { height: number; window: number } | null;
+  __ewdShown?: () => { category: number; element: number };
 }
 /** What the preview measured of one block in the view shown. */
 export interface Measure { id: string; shown: boolean; overflow: boolean; need: number; have: number; items: number; firstLine: number }
@@ -70,12 +72,31 @@ function freePosition(d: Design, base: string): string {
   }
 }
 
+/** Whether a position of a page is one every template brings. */
+const required = (p: string): boolean => (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(p);
+
+/** A new id of a row or an area of the page that is not used yet. */
+function freePageId(p: PageLayout, base: string, of: 'row' | 'block'): string {
+  const used = new Set(of === 'row' ? p.rows.map((r) => r.id) : p.rows.flatMap((r) => r.blocks.map((b) => b.id)));
+  for (let i = 1; ; i++) {
+    const id = `${base}-${i}`;
+    if (!used.has(id)) return id;
+  }
+}
+
+/** The positions of a page no area of the layout holds (the template does not bring them). */
+const unusedPositions = (p: PageLayout): string[] => {
+  const used = new Set(p.rows.flatMap((r) => r.blocks.flatMap((b) => b.positions)));
+  return PAGE_POSITIONS.filter((x) => !used.has(x));
+};
+
 /** Whether a parsed text has the shape the visual view can show (the server
  * checks all the rest). */
 function shapeOK(d: unknown): d is Design {
   const x = d as Design;
   return !!x && typeof x === 'object' && !!x.tokens && typeof x.tokens === 'object' && !!x.options && typeof x.options === 'object'
-    && Array.isArray(x.rows) && x.rows.every((r) => r && typeof r === 'object' && Array.isArray(r.blocks) && r.blocks.every((b) => b && typeof b === 'object' && Array.isArray(b.positions)));
+    && Array.isArray(x.rows) && x.rows.every((r) => r && typeof r === 'object' && Array.isArray(r.blocks) && r.blocks.every((b) => b && typeof b === 'object' && Array.isArray(b.positions)))
+    && (x.page === undefined || isPageLayout(x.page));
 }
 
 export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void): Promise<void> {
@@ -94,6 +115,11 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   /** the scheme of the preview (dark only when the design has dark colors) */
   let previewScheme: 'light' | 'dark' = 'light';
   let sel: { row: number; block: number | null } = { row: 0, block: null };
+  // what is chosen: a row or area of the frame (sel) or of the page (psel)
+  let part: 'frame' | 'page' = 'frame';
+  let psel: { row: number; block: number | null } = { row: 0, block: null };
+  // read or edit a page in the preview
+  let previewEdit = false;
   let previewPath = '/';
   let measures: Measure[] = [];
   let header: { height: number; window: number } | null = null;
@@ -238,6 +264,30 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
     hintsBox.replaceChildren(h('h3', null, t('template.d_hints', { view: t(`template.view_${view}`) })),
       out.length ? h('ul', null, ...out) : h('p', { class: 'ew-help' }, t('template.d_hints_none')));
   };
+  /** The page the frame shows now (the person may have followed links in
+   * it; its address may be a readable one): /e/ID or /c/ID when it shows a
+   * page or a category, else the address asked for. */
+  const shownPath = (): string => {
+    try {
+      // a frame still loading has no page yet: then the page asked for
+      const w = frame?.contentWindow as PreviewWindow | null | undefined;
+      const at = w?.location.protocol !== 'about:' ? w?.__ewdShown?.() : undefined;
+      if (at?.element) return `/e/${at.element}`;
+      if (at?.category) return `/c/${at.category}`;
+    } catch { /* another origin: not read */ }
+    return previewPath.split('?')[0];
+  };
+  /** The same page read or edited: a page (/e/ID) is edited at /e/ID/edit,
+   * in a category (/c/ID) a new page is begun (nothing is saved). null: the
+   * page shown is no page to edit. */
+  const pathFor = (path: string, edit: boolean): string | null => {
+    const e = /^\/e\/(\d+)(?:\/edit)?$/.exec(path);
+    if (e) return edit ? `/e/${e[1]}/edit` : `/e/${e[1]}`;
+    const c = /^\/c\/(\d+)(?:\/new)?$/.exec(path);
+    if (c) return edit ? `/c/${c[1]}/new` : `/c/${c[1]}`;
+    return edit ? null : path;
+  };
+  const previewNote = h('p', { class: 'ew-help', role: 'status', 'aria-live': 'polite' });
   const renderPreview = () => {
     const wrap = h('div', { class: 'ewd-frame-wrap' });
     frame = h('iframe', {
@@ -267,6 +317,16 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       // light or dark (only with dark colors; the preview follows at once)
       toggleGroup(t('template.d_preview_scheme'), (['light', 'dark'] as const).map((v) => ({ value: v, label: t(`template.d_scheme_${v}`) })), previewScheme, (v) => { previewScheme = v as 'light' | 'dark'; renderPreview(); }),
       h('p', { class: 'ew-help' }, t('template.d_preview_scheme_help')),
+      // the page read or edited: the areas of the editing are part of the one layout
+      toggleGroup(t('template.d_preview_state'), [{ value: 'read', label: t('template.d_preview_read') }, { value: 'edit', label: t('template.d_preview_edit') }], previewEdit ? 'edit' : 'read', (v) => {
+        const next = pathFor(shownPath(), v === 'edit');
+        if (!next) { previewNote.textContent = t('template.d_preview_edit_none'); return; }
+        previewNote.textContent = '';
+        previewEdit = v === 'edit';
+        previewPath = next;
+        renderPreview();
+      }),
+      previewNote,
       field(t('template.d_preview_page'), path, { help: t('template.d_preview_page_help') }),
       h('p', null, button(t('template.d_preview_window'), () => {
         // same origin, so the window reads the draft from here (and follows changes)
@@ -285,7 +345,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   };
   const renderVisual = () => {
     const focused = document.activeElement?.id;
-    visual.replaceChildren(structure(), properties(), design());
+    visual.replaceChildren(structure(), pageStructure(), properties(), design());
     if (focused) {
       const el = document.getElementById(focused);
       if (el && visual.contains(el)) el.focus({ preventScroll: true });
@@ -309,10 +369,10 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   const structure = (): HTMLElement => {
     const rows = draft.rows.map((r, ri) => {
       const rowName = t('template.d_row', { n: ri + 1, id: r.id });
-      const rowSel = sel.row === ri && sel.block === null;
+      const rowSel = part === 'frame' && sel.row === ri && sel.block === null;
       return h('li', { class: ['ewd-s-row', rowSel && 'ewd-selected'] },
         h('div', { class: 'ewd-s-head' },
-          button(rowName, () => { sel = { row: ri, block: null }; renderVisual(); }, { variant: rowSel ? 'primary' : 'subtle', pressed: rowSel, id: cid(`row-${ri}`) }),
+          button(rowName, () => { part = 'frame'; sel = { row: ri, block: null }; renderVisual(); }, { variant: rowSel ? 'primary' : 'subtle', pressed: rowSel, id: cid(`row-${ri}`) }),
           h('span', { class: 'ew-badge' }, t(`template.d_rowrole_${r.role}`)),
           h('span', { class: 'ewd-s-tools' },
             button('↑', () => change((d) => { [d.rows[ri - 1], d.rows[ri]] = [d.rows[ri], d.rows[ri - 1]]; sel = { row: ri - 1, block: null }; }), { variant: 'subtle', ariaLabel: t('template.d_row_up', { name: rowName }), disabled: ri === 0, id: cid(`row-${ri}-up`) }),
@@ -329,9 +389,9 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
             })(), { variant: 'subtle', ariaLabel: `${t('common.delete')}: ${rowName}`, id: cid(`row-${ri}-del`) }))),
         h('ul', { class: 'ewd-s-blocks' }, ...r.blocks.map((b, bi) => {
           const name = `${pick(b.label) || b.id} (${kindName(b.kind)})`;
-          const on = sel.row === ri && sel.block === bi;
+          const on = part === 'frame' && sel.row === ri && sel.block === bi;
           return h('li', { class: ['ewd-s-block', on && 'ewd-selected'] },
-            button(name, () => { sel = { row: ri, block: bi }; renderVisual(); }, { variant: on ? 'primary' : 'subtle', pressed: on, id: cid(`b-${ri}-${bi}`) }),
+            button(name, () => { part = 'frame'; sel = { row: ri, block: bi }; renderVisual(); }, { variant: on ? 'primary' : 'subtle', pressed: on, id: cid(`b-${ri}-${bi}`) }),
             button('←', () => change((d) => { const bs = d.rows[ri].blocks; [bs[bi - 1], bs[bi]] = [bs[bi], bs[bi - 1]]; sel = { row: ri, block: bi - 1 }; }), { variant: 'subtle', ariaLabel: t('template.d_block_left', { name }), disabled: bi === 0, id: cid(`b-${ri}-${bi}-l`) }),
             button('→', () => change((d) => { const bs = d.rows[ri].blocks; [bs[bi + 1], bs[bi]] = [bs[bi], bs[bi + 1]]; sel = { row: ri, block: bi + 1 }; }), { variant: 'subtle', ariaLabel: t('template.d_block_right', { name }), disabled: bi === r.blocks.length - 1, id: cid(`b-${ri}-${bi}-r`) }));
         })),
@@ -437,6 +497,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   };
 
   const properties = (): HTMLElement => {
+    if (part === 'page') return pageProperties();
     const r = draft.rows[sel.row];
     const body: HTMLElement[] = [];
     if (!r) {
@@ -477,6 +538,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
           b.kind === 'content' ? h('span') : num(`b${ri}-${bi}-width`, t('template.d_width'), b.width, 0, LIMITS.block_max_rem, (d, v) => { const x = d.rows[ri].blocks[bi]; x.width = v; if (v) delete x.fit; }, t('template.d_width_help_block', { min: Math.max((LIMITS.block_min_rem as Record<string, number>)[b.kind] ?? 0, pr), max: LIMITS.block_max_rem })),
           b.role === 'complementary' && b.kind !== 'content' ? chk(`b${ri}-${bi}-sticky`, t('template.d_sticky_col'), !!b.sticky, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.sticky = true; else delete x.sticky; }, t('template.d_sticky_col_help')) : h('span'),
           b.role === 'complementary' && b.kind !== 'content' ? chk(`b${ri}-${bi}-collapsible`, t('template.d_collapsible'), !!b.collapsible, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.collapsible = true; else delete x.collapsible; }, t('template.d_collapsible_help')) : h('span'),
+          heightField(`b${ri}-${bi}`, pick(b.label) || b.id, b.height ?? 0, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.height = v; else delete x.height; }),
           b.kind === 'content' ? h('span') : chk(`b${ri}-${bi}-fit`, t('template.d_fit'), !!b.fit, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) { x.fit = true; x.width = 0; } else delete x.fit; }, t('template.d_fit_help')),
           positionsField(ri, bi, b),
           b.kind === 'content' ? txt(`b${ri}-${bi}-after`, t('template.d_after'), (b.after ?? []).join(', '), (d, v) => { const x = d.rows[ri].blocks[bi]; const l = list(v); if (l.length) x.after = l; else delete x.after; }, t('template.d_after_help')) : h('span'),
@@ -499,6 +561,241 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       }
     }
     return h('section', { class: 'ewd-props', 'aria-labelledby': 'ewd-props-h' }, h('h2', { id: 'ewd-props-h' }, t('template.d_properties')), ...body);
+  };
+
+  // ------------------------------------------------------------ the page
+  // The content area of an element page, built like the frame: rows of
+  // areas with the positions of the page (decision of the project owner,
+  // 29.11.2026). Without a layout of its own a design shows the default of
+  // the core; the first change makes it the design's own.
+  const pageNow = (): PageLayout => draft.page ?? DEFAULT_PAGE_LAYOUT;
+  const changePage = (f: (p: PageLayout) => void) => change((d) => {
+    d.page ??= structuredClone(DEFAULT_PAGE_LAYOUT);
+    f(d.page);
+  });
+  /** The name of an area of the page: its id and its positions. */
+  const pageBlockName = (b: PageBlock) => t('template.d_page_area', { id: b.id, positions: b.positions.map((p) => positionLabel(p)).join(', ') || '–' });
+  /** The required positions in an area (it cannot be deleted while it holds one). */
+  const requiredIn = (b: PageBlock) => b.positions.filter(required);
+
+  const pageStructure = (): HTMLElement => {
+    const pg = pageNow();
+    const rows = pg.rows.map((r, ri) => {
+      const rowName = t('template.d_page_row', { n: ri + 1, id: r.id });
+      const rowSel = part === 'page' && psel.row === ri && psel.block === null;
+      const locked = r.blocks.some((b) => requiredIn(b).length > 0);
+      return h('li', { class: ['ewd-s-row', rowSel && 'ewd-selected'] },
+        h('div', { class: 'ewd-s-head' },
+          button(rowName, () => { part = 'page'; psel = { row: ri, block: null }; renderVisual(); }, { variant: rowSel ? 'primary' : 'subtle', pressed: rowSel, id: cid(`prow-${ri}`) }),
+          h('span', { class: 'ewd-s-tools' },
+            button('↑', () => changePage((p) => { [p.rows[ri - 1], p.rows[ri]] = [p.rows[ri], p.rows[ri - 1]]; psel = { row: ri - 1, block: null }; }), { variant: 'subtle', ariaLabel: t('template.d_row_up', { name: rowName }), disabled: ri === 0, id: cid(`prow-${ri}-up`) }),
+            button('↓', () => changePage((p) => { [p.rows[ri + 1], p.rows[ri]] = [p.rows[ri], p.rows[ri + 1]]; psel = { row: ri + 1, block: null }; }), { variant: 'subtle', ariaLabel: t('template.d_row_down', { name: rowName }), disabled: ri === pg.rows.length - 1, id: cid(`prow-${ri}-down`) }),
+            button(t('template.d_add_block'), () => changePage((p) => {
+              const free = unusedPositions(p);
+              p.rows[ri].blocks.push({ id: freePageId(p, 'area', 'block'), positions: free.slice(0, 1), width: 0, layout: 'column', align: 'start' });
+              part = 'page';
+              psel = { row: ri, block: p.rows[ri].blocks.length - 1 };
+            }), { variant: 'subtle', ariaLabel: t('template.d_add_block_to', { name: rowName }), id: cid(`prow-${ri}-add`), disabled: r.blocks.length >= LIMITS.max_blocks_per_row }),
+            button(t('common.delete'), () => void (async () => {
+              if (locked) { toast(t('template.d_page_keep_required'), 'error'); return; }
+              if (!(await confirmDialog(t('template.d_delete_row', { name: rowName }), t('common.delete'), true))) return;
+              changePage((p) => { p.rows.splice(ri, 1); psel = { row: Math.max(0, ri - 1), block: null }; });
+            })(), { variant: 'subtle', ariaLabel: `${t('common.delete')}: ${rowName}`, id: cid(`prow-${ri}-del`) }))),
+        h('ul', { class: 'ewd-s-blocks' }, ...r.blocks.map((b, bi) => {
+          const name = pageBlockName(b);
+          const on = part === 'page' && psel.row === ri && psel.block === bi;
+          return h('li', { class: ['ewd-s-block', on && 'ewd-selected'] },
+            button(name, () => { part = 'page'; psel = { row: ri, block: bi }; renderVisual(); }, { variant: on ? 'primary' : 'subtle', pressed: on, id: cid(`pb-${ri}-${bi}`) }),
+            button('←', () => changePage((p) => { const bs = p.rows[ri].blocks; [bs[bi - 1], bs[bi]] = [bs[bi], bs[bi - 1]]; psel = { row: ri, block: bi - 1 }; }), { variant: 'subtle', ariaLabel: t('template.d_block_left', { name }), disabled: bi === 0, id: cid(`pb-${ri}-${bi}-l`) }),
+            button('→', () => changePage((p) => { const bs = p.rows[ri].blocks; [bs[bi + 1], bs[bi]] = [bs[bi], bs[bi + 1]]; psel = { row: ri, block: bi + 1 }; }), { variant: 'subtle', ariaLabel: t('template.d_block_right', { name }), disabled: bi === r.blocks.length - 1, id: cid(`pb-${ri}-${bi}-r`) }));
+        })));
+    });
+    const unused = unusedPositions(pg);
+    return h('section', { class: 'ewd-structure ewd-page-structure', 'aria-labelledby': 'ewd-page-h' },
+      h('h2', { id: 'ewd-page-h' }, t('template.d_page')),
+      h('p', { class: 'ew-help' }, t('template.d_page_help')),
+      draft.page ? null : h('p', { class: 'ew-help' }, t('template.d_page_default')),
+      h('ol', { class: 'ewd-s-rows' }, ...rows),
+      h('p', { class: 'ew-help' }, unused.length ? t('template.d_page_unused', { list: unused.map((p) => positionLabel(p)).join(', ') }) : t('template.d_page_all_used')),
+      h('div', { class: 'ew-actions' },
+        button(t('template.d_add_row'), () => changePage((p) => {
+          const free = unusedPositions(p);
+          p.rows.push({ id: freePageId(p, 'row', 'row'), blocks: [{ id: freePageId(p, 'area', 'block'), positions: free.slice(0, 1), width: 0, layout: 'column', align: 'start' }] });
+          part = 'page';
+          psel = { row: p.rows.length - 1, block: 0 };
+        }), { id: cid('padd-row'), disabled: pg.rows.length >= LIMITS.max_page_rows }),
+        draft.page ? button(t('template.d_page_reset'), () => void (async () => {
+          if (!(await confirmDialog(t('template.d_page_reset_confirm'), t('template.d_page_reset'), true))) return;
+          change((d) => { delete d.page; psel = { row: 0, block: null }; });
+        })(), { variant: 'subtle', id: cid('preset') }) : null));
+  };
+
+  /** The positions of an area of the page: in order, moved within it or to
+   * another area, taken out (not the required ones) or added. */
+  const pagePositionsEditor = (ri: number, bi: number, b: PageBlock): HTMLElement => {
+    const pg = pageNow();
+    const others = pg.rows.flatMap((r, rj) => r.blocks.map((x, bj) => ({ rj, bj, x }))).filter((o) => !(o.rj === ri && o.bj === bi));
+    const legend = cid(`pb${ri}-${bi}-pos`);
+    const items = b.positions.map((pos, pi) => {
+      const label = positionLabel(pos);
+      const move = select([{ value: '', label: t('template.d_page_move_choose') }, ...others.map((o) => ({ value: `${o.rj}:${o.bj}`, label: pageBlockName(o.x) }))], '');
+      move.id = cid(`pb${ri}-${bi}-p-${pos}-move`);
+      move.addEventListener('change', () => {
+        if (!move.value) return;
+        const [rj, bj] = move.value.split(':').map(Number);
+        changePage((p) => {
+          p.rows[ri].blocks[bi].positions.splice(pi, 1);
+          p.rows[rj].blocks[bj].positions.push(pos);
+          psel = { row: rj, block: bj };
+        });
+      });
+      return h('li', { class: 'ewd-page-pos' },
+        h('span', null, label, required(pos) ? h('span', { class: 'ew-badge' }, t('template.d_page_required')) : null),
+        h('span', { class: 'ewd-s-tools' },
+          button('↑', () => changePage((p) => { const ps = p.rows[ri].blocks[bi].positions; [ps[pi - 1], ps[pi]] = [ps[pi], ps[pi - 1]]; }), { variant: 'subtle', ariaLabel: t('template.d_page_pos_up', { name: label }), disabled: pi === 0, id: cid(`pb${ri}-${bi}-p-${pos}-up`) }),
+          button('↓', () => changePage((p) => { const ps = p.rows[ri].blocks[bi].positions; [ps[pi + 1], ps[pi]] = [ps[pi], ps[pi + 1]]; }), { variant: 'subtle', ariaLabel: t('template.d_page_pos_down', { name: label }), disabled: pi === b.positions.length - 1, id: cid(`pb${ri}-${bi}-p-${pos}-down`) }),
+          others.length ? field(t('template.d_page_move', { name: label }), move) : null,
+          required(pos) ? null : button(t('template.d_page_pos_remove'), () => changePage((p) => { p.rows[ri].blocks[bi].positions.splice(pi, 1); }), { variant: 'subtle', ariaLabel: t('template.d_page_pos_remove_named', { name: label }), id: cid(`pb${ri}-${bi}-p-${pos}-rm`) })));
+    });
+    const unused = unusedPositions(pg);
+    const add = select(unused.map((p) => ({ value: p, label: positionLabel(p) })), unused[0] ?? '');
+    add.id = cid(`pb${ri}-${bi}-add`);
+    return h('fieldset', { class: 'ew-fieldset', 'aria-labelledby': legend }, h('legend', { id: legend }, t('template.d_positions')),
+      h('p', { class: 'ew-help' }, t('template.d_page_positions_help')),
+      b.positions.length ? h('ol', { class: 'ewd-page-positions' }, ...items) : h('p', { class: 'ew-form-alert' }, t('template.d_page_area_empty')),
+      unused.length ? h('div', { class: 'ewd-page-add' }, field(t('template.d_page_add'), add),
+        button(t('template.d_page_add_button'), () => changePage((p) => { if (add.value) p.rows[ri].blocks[bi].positions.push(add.value); }), { variant: 'subtle', id: cid(`pb${ri}-${bi}-add-btn`) })) : null);
+  };
+
+  /** The widths of the areas of a row of the page, by dragging the edge of
+   * an area or with the arrow keys on it (a slider each); against the width
+   * of the content of the template. */
+  const pageWidthBar = (ri: number): HTMLElement => {
+    const r = pageNow().rows[ri];
+    const total = Math.max(draft.tokens.content_width, 1);
+    const bar = h('div', { class: 'ewd-widthbar' });
+    for (const [bi, b] of r.blocks.entries()) {
+      const name = pageBlockName(b);
+      const min = LIMITS.page_block_min_rem;
+      let w = b.width || 0;
+      const seg = h('div', { class: ['ewd-widthbar-seg', b.positions.includes('element-content') && 'ewd-widthbar-seg--content'] }, h('span', null, b.id));
+      const size = () => { seg.style.flex = w > 0 ? `0 0 ${(w / total) * 100}%` : '1 1 0'; };
+      size();
+      bar.append(seg);
+      seg.append(sizeSlider({
+        id: cid(`pr${ri}-wb-${bi}`), name: t('template.d_width_of', { name }), value: w, min, max: LIMITS.block_max_rem, rest: t('template.d_width_rest'), axis: 'x',
+        pxPerRem: () => bar.clientWidth / total,
+        show: (v) => { w = v; size(); },
+        commit: (v) => changePage((p) => { const x = p.rows[ri].blocks[bi]; x.width = v; if (v) delete x.fit; }),
+      }));
+    }
+    return h('div', { class: 'ewd-widthbar-box' }, h('h4', null, t('template.d_widths')), h('p', { class: 'ew-help' }, t('template.d_page_widths_help')), bar);
+  };
+
+  /** A handle to change a size by dragging or with the keys (role slider,
+   * WCAG 2.5.7: dragging has a single-pointer and a keyboard alternative,
+   * the number field next to it). 0 is "none" (the rest of the row, as high
+   * as the content); a value is at least min. */
+  const sizeSlider = (o: { id: string; name: string; value: number; min: number; max: number; rest: string; axis: 'x' | 'y'; pxPerRem: () => number; show: (v: number) => void; commit: (v: number) => void }): HTMLElement => {
+    let v = o.value;
+    const text = () => (v ? `${v} rem` : o.rest);
+    const handle = h('div', { id: o.id, class: ['ewd-widthbar-handle', o.axis === 'y' && 'ewd-heighthandle'], role: 'slider', tabindex: '0', 'aria-label': o.name,
+      'aria-orientation': o.axis === 'y' ? 'vertical' : 'horizontal', 'aria-valuemin': '0', 'aria-valuemax': String(o.max), 'aria-valuenow': String(v), 'aria-valuetext': text() });
+    const set = (x: number) => {
+      // below the least value it is "none"
+      v = x < o.min ? (x <= 0 || x < v ? 0 : o.min) : Math.min(o.max, Math.round(x));
+      handle.setAttribute('aria-valuenow', String(v));
+      handle.setAttribute('aria-valuetext', text());
+      o.show(v);
+    };
+    handle.addEventListener('keydown', (ev) => {
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[ev.key];
+      if (step !== undefined) set(v === 0 && step > 0 ? o.min : v + step);
+      else if (ev.key === 'Home') set(0);
+      else if (ev.key === 'End') set(o.max);
+      else return;
+      ev.preventDefault();
+      o.commit(v);
+    });
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      handle.setPointerCapture(ev.pointerId);
+      const start = o.axis === 'y' ? ev.clientY : ev.clientX;
+      const from = v || o.min;
+      const per = Math.max(o.pxPerRem(), 1);
+      const move = (e: PointerEvent) => set(from + ((o.axis === 'y' ? e.clientY : e.clientX) - start) / per);
+      const up = () => { handle.removeEventListener('pointermove', move); o.commit(v); };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up, { once: true });
+    });
+    return handle;
+  };
+
+  /** The lowest height of an area: a number field and a box whose lower
+   * edge is dragged (or moved with the arrow keys). */
+  const heightField = (k: string, name: string, value: number, set: (d: Design, v: number) => void): HTMLElement => {
+    const [lo, hi] = LIMITS.height_rem;
+    const pxPerRem = 6;
+    const box = h('div', { class: 'ewd-heightbox' }, h('span', null, value ? `${value} rem` : t('template.d_height_auto')));
+    const sizeBox = (v: number) => { box.style.height = `${Math.max(v, lo) * pxPerRem}px`; (box.firstChild as HTMLElement).textContent = v ? `${v} rem` : t('template.d_height_auto'); };
+    sizeBox(value);
+    box.append(sizeSlider({ id: cid(`${k}-hs`), name: t('template.d_height_of', { name }), value, min: lo, max: hi, rest: t('template.d_height_auto'), axis: 'y',
+      pxPerRem: () => pxPerRem, show: sizeBox, commit: (v) => change((d) => set(d, v)) }));
+    return h('div', { class: 'ewd-height' },
+      num(`${k}-height`, t('template.d_height'), value, 0, hi, (d, v) => set(d, v <= 0 ? 0 : Math.max(lo, v)), t('template.d_height_help', { min: lo, max: hi })),
+      box);
+  };
+
+  const pageProperties = (): HTMLElement => {
+    const pg = pageNow();
+    const r = pg.rows[psel.row];
+    const body: (HTMLElement | null)[] = [];
+    const ri = psel.row;
+    if (!r) {
+      body.push(h('p', { class: 'ew-help' }, t('template.d_select')));
+    } else if (psel.block === null) {
+      body.push(h('h3', null, t('template.d_page_row', { n: ri + 1, id: r.id })),
+        h('p', { class: 'ew-help' }, t('template.d_page_row_help')),
+        txt(`pr${ri}-id`, t('template.d_id'), r.id, (d, v) => { d.page ??= structuredClone(DEFAULT_PAGE_LAYOUT); d.page.rows[ri].id = v; }, t('template.d_id_help')),
+        pageWidthBar(ri));
+    } else {
+      const bi = psel.block;
+      const b = r.blocks[bi];
+      if (!b) {
+        body.push(h('p', { class: 'ew-help' }, t('template.d_select')));
+      } else {
+        const at = (d: Design) => { d.page ??= structuredClone(DEFAULT_PAGE_LAYOUT); return d.page.rows[ri].blocks[bi]; };
+        const locked = requiredIn(b);
+        body.push(h('h3', null, pageBlockName(b)),
+          txt(`pb${ri}-${bi}-id`, t('template.d_id'), b.id, (d, v) => { at(d).id = v; }, t('template.d_id_help')),
+          pagePositionsEditor(ri, bi, b),
+          num(`pb${ri}-${bi}-width`, t('template.d_width'), b.width, 0, LIMITS.block_max_rem, (d, v) => { const x = at(d); x.width = v; if (v) delete x.fit; }, t('template.d_page_width_help', { min: LIMITS.page_block_min_rem, max: LIMITS.block_max_rem, content: LIMITS.page_content_min_rem })),
+          chk(`pb${ri}-${bi}-fit`, t('template.d_fit'), !!b.fit, (d, v) => { const x = at(d); if (v) { x.fit = true; x.width = 0; } else delete x.fit; }, t('template.d_fit_help')),
+          heightField(`pb${ri}-${bi}`, b.id, b.height ?? 0, (d, v) => { const x = at(d); if (v) x.height = v; else delete x.height; }),
+          sel1(`pb${ri}-${bi}-layout`, t('template.d_layout'), ['row', 'column'], b.layout, (o) => t(`template.d_layout_${o}`), (d, v) => { at(d).layout = v as PageBlock['layout']; }),
+          sel1(`pb${ri}-${bi}-align`, t('template.d_align'), ['start', 'center', 'end', 'between'], b.align, (o) => t(`template.d_align_${o}`), (d, v) => { at(d).align = v as PageBlock['align']; }),
+          locked.length ? h('p', { class: 'ew-help', id: cid(`pb${ri}-${bi}-locked`) }, t('template.d_page_locked', { list: locked.map((p) => positionLabel(p)).join(', ') })) : null,
+          h('div', { class: 'ew-actions' },
+            button(t('template.d_delete_block'), () => {
+              if (locked.length) { toast(t('template.d_page_keep_required'), 'error'); return; }
+              changePage((p) => {
+                p.rows[ri].blocks.splice(bi, 1);
+                if (!p.rows[ri].blocks.length) p.rows.splice(ri, 1);
+                psel = { row: Math.min(ri, p.rows.length - 1), block: null };
+              });
+            }, { variant: 'danger', id: cid(`pb${ri}-${bi}-del`), disabled: locked.length > 0, describedBy: locked.length ? cid(`pb${ri}-${bi}-locked`) : undefined }),
+            pg.rows.length > 1 ? sel1(`pb${ri}-${bi}-move`, t('template.d_move_to'), pg.rows.map((_, i) => String(i)), String(ri), (o) => t('template.d_page_row', { n: Number(o) + 1, id: pg.rows[Number(o)].id }), (d, v) => {
+              const to = Number(v);
+              if (to === ri || !d.page) return;
+              const [x] = d.page.rows[ri].blocks.splice(bi, 1);
+              d.page.rows[to].blocks.push(x);
+              const toAt = to > ri && !d.page.rows[ri].blocks.length ? to - 1 : to;
+              if (!d.page.rows[ri].blocks.length) d.page.rows.splice(ri, 1);
+              psel = { row: toAt, block: d.page.rows[toAt].blocks.length - 1 };
+            }) : null));
+      }
+    }
+    return h('section', { class: 'ewd-props', 'aria-labelledby': 'ewd-props-h' }, h('h2', { id: 'ewd-props-h' }, t('template.d_properties')), ...body.filter((x): x is HTMLElement => !!x));
   };
 
   const COLORS = PALETTE_KEYS;
@@ -560,34 +857,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       chk('boxed', t('template.d_boxed'), !!draft.options.boxed, (d, v) => { if (v) d.options.boxed = true; else delete d.options.boxed; }, t('template.d_boxed_help')),
       chk('print', t('template.d_print'), !!draft.options.print_plain, (d, v) => { if (v) d.options.print_plain = true; else delete d.options.print_plain; }, t('template.d_print_help')),
       chk('totop', t('template.d_totop'), draft.options.back_to_top, (d, v) => { d.options.back_to_top = v; }),
-      pagePositionsBox(),
       cssField());
-  };
-
-  // the positions of the pages this template brings, per kind of page; the
-  // ones every template brings are always on (nothing typed can get lost)
-  const pagePositionsBox = (): HTMLElement => {
-    const have = new Set(draft.page_positions ?? PAGE_POSITIONS);
-    const kinds = ['element'] as const;
-    return h('div', { class: 'ewd-page-positions' },
-      h('h3', null, t('template.d_page_positions')), h('p', { class: 'ew-help' }, t('template.d_page_positions_help')),
-      ...kinds.map((kind) => {
-        const legendId = cid(`pp-${kind}`);
-        return h('fieldset', { class: 'ew-fieldset', 'aria-labelledby': legendId }, h('legend', { id: legendId }, t(`template.d_page_${kind}`)),
-          ...PAGE_POSITIONS.filter((p) => p.startsWith(`${kind}-`)).map((p) => {
-            const always = (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(p);
-            const c = checkbox(positionLabel(p), always || have.has(p), { help: always ? t('template.d_page_always') : undefined });
-            c.input.id = cid(`pp-${p}`);
-            c.el.querySelector('label')?.setAttribute('for', c.input.id);
-            c.input.disabled = always;
-            c.input.addEventListener('change', () => change((d) => {
-              const next = new Set(d.page_positions ?? PAGE_POSITIONS);
-              if (c.input.checked) next.add(p); else next.delete(p);
-              d.page_positions = PAGE_POSITIONS.filter((x) => next.has(x));
-            }));
-            return c.el;
-          }));
-      }));
   };
 
   // the positions of a block; removing a standard position names the

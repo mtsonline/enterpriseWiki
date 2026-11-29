@@ -16,9 +16,9 @@ export type PositionKind = 'site' | 'element' | 'category' | 'dashboard';
  * room. */
 export const EDITING_POSITIONS = ['element-info', 'element-format', 'element-properties', 'element-fields', 'element-controls'] as const;
 
-/** The positions of an element page in the order of the default layout
- * (element-content: the main area with the content, the editor while
- * editing). */
+/** The positions of an element page (element-content: the main area with
+ * the content, the editor while editing); where they are is the layout of
+ * the template (core/pageLayout.ts). */
 export const ELEMENT_POSITIONS = ['element-header', 'element-toolbar', 'element-info', 'element-format', 'element-content',
   'element-properties', 'element-aside', 'element-fields', 'element-footer', 'element-controls'] as const;
 

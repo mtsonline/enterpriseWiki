@@ -2323,4 +2323,18 @@ var traps = []trap{
 		New:  "if pl.Position != \"\" && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsOnlyAtPositionsOfTheTemplate$",
 	},
+	{
+		ID: "template.page-required-positions", About: "a layout of a page without a required position (the editing could get lost) is refused",
+		File: "plugins/core_template/design.go",
+		Old:  "		if !seen[pos] {\n			add(\"page\", \"every template brings %v (%q is missing)\", coreplugin.RequiredPagePositions, pos)",
+		New:  "		if false && !seen[pos] {\n			add(\"page\", \"every template brings %v (%q is missing)\", coreplugin.RequiredPagePositions, pos)",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
+	},
+	{
+		ID: "template.page-position-twice", About: "a position of a page in two areas is refused",
+		File: "plugins/core_template/design.go",
+		Old:  "				case seen[pos]:\n					add(bw, \"the position %q is used twice\", pos)",
+		New:  "				case false && seen[pos]:\n					add(bw, \"the position %q is used twice\", pos)",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
+	},
 }

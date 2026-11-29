@@ -2,7 +2,7 @@
 // from a design. The designer and the wiki use exactly this code, so what is
 // designed is what is shown (1:1). The limits come from the same file the
 // server checks with (../limits.json).
-import { brandHeader, h, logosOf, state, t, type ImageSetting } from '@ewiki/coreplugin';
+import { brandHeader, h, logosOf, state, t, type ImageSetting, type PageLayout } from '@ewiki/coreplugin';
 import type { LayoutContext, Layout } from '@ewiki/coreplugin';
 import limitsFile from '../limits.json';
 
@@ -33,6 +33,8 @@ export interface Block {
   layout: 'row' | 'column'; align: 'start' | 'center' | 'end' | 'between';
   /** a side column that stays in view / can be hidden (desktop) */
   sticky?: boolean; collapsible?: boolean;
+  /** the lowest height in rem (0 or none: as high as its content) */
+  height?: number;
 }
 export interface View { stack: boolean; hidden?: string[]; drawer?: string[]; widths?: Record<string, number> }
 export interface Row {
@@ -41,9 +43,9 @@ export interface Row {
   /** a footer row whose blocks open and close on the phone */
   collapse_mobile?: boolean;
 }
-/** A template of data. page_positions: the positions of the pages it brings
- * (a design saved before has all of them, see normalized). */
-export interface Design { version: 1; tokens: Tokens; rows: Row[]; page_positions?: string[]; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
+/** A template of data. page: the layout of an element page in the content
+ * (none: the default layout of the core). */
+export interface Design { version: 1; tokens: Tokens; rows: Row[]; page?: PageLayout; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
 
 /** How a row looks in a view: as designed (manual) or by the rules (automatic). */
 export interface ViewState { stack: boolean; hidden: string[]; drawer: string[]; widths: Record<string, number>; auto: boolean }
@@ -153,6 +155,8 @@ export function designCSS(d: Design, cls: string): string {
       const flex = (w: number, view: ViewName) => (w > 0 ? `flex: 0 1 ${w}rem; min-width: min(${w}rem, 100%);`
         : b.fit ? `flex: 0 1 auto; min-width: min(${minRem(b, view)}rem, 100%);` : `flex: 1 1 0; min-width: min(${minRem(b, view)}rem, 100%);`);
       out.push(`${bs} { ${flex(b.width, 'desktop')} }`);
+      // the lowest height (it grows with its content, nothing is cut off)
+      if (Number(b.height) > 0) out.push(`${bs} { min-height: ${Number(b.height)}rem; }`);
       // behind a button also on the desktop (and so in every view)
       if (viewOf(d, r, 'desktop').drawer.includes(b.id)) out.push(...drawerRules(r, b, rs, bs));
       for (const [view, list] of [['tablet', tablet], ['mobile', mobile]] as const) {

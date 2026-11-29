@@ -29,7 +29,7 @@ import { pluginModules } from './generated/plugins';
 import { applyScheme, setTemplateScheme } from './core/scheme';
 import { schemeBlock } from './components/scheme';
 import { brandHeader, printBrand } from './components/brand';
-import { ELEMENT_POSITIONS, applyTemplateLook, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
+import { ELEMENT_POSITIONS, applyTemplateLook, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setPageTemplateSource, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
 import { tryBar } from './components/trytemplate';
 import { closedPage, maintenanceBar } from './components/maintenance';
 import { cookieBanner, cookieSettingsBlock, privacyGate } from './components/consent';
@@ -255,6 +255,10 @@ async function boot(): Promise<void> {
     if (focused instanceof HTMLElement && layout.main.contains(focused)) focused.focus({ preventScroll: true });
   };
   onBeforeRender(() => { ctx.template = ''; setSpace(null); });
+  // the page being built asks for the template of its category: its
+  // positions and the layout of an element page come from that one, before
+  // the frame of it is put around the page (useTemplate)
+  setPageTemplateSource(() => ctx.template);
   document.addEventListener('ewiki:template', () => { useTemplate(ctx.template || siteTemplate()); void refreshPositions(); });
   // accent color of the space (contrast checked on the server)
   const useAccent = () => {

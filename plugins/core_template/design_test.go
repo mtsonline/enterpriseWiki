@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -176,6 +177,36 @@ func TestDesignProblems(t *testing.T) {
 				d.Rows = append(d.Rows, r)
 			}
 		}, "1 to 20 rows"},
+		{"height of an area", func(d *Design) { d.Rows[0].Blocks[0].Height = 6 }, ""},
+		{"height too low", func(d *Design) { d.Rows[0].Blocks[0].Height = 1 }, "the height is 2 to 40 rem"},
+		{"layout of a page", func(d *Design) { d.Page = pageOK() }, ""},
+		{"page: the side column left out", func(d *Design) {
+			d.Page = pageOK()
+			d.Page.Rows[2].Blocks[1].Positions = []string{"element-properties"}
+		}, ""},
+		{"page: a required position missing", func(d *Design) {
+			d.Page = pageOK()
+			d.Page.Rows[4].Blocks[0].Positions = []string{"element-footer"}
+		}, `"element-controls" is missing`},
+		{"page: a position twice", func(d *Design) {
+			d.Page = pageOK()
+			d.Page.Rows[3].Blocks[0].Positions = append(d.Page.Rows[3].Blocks[0].Positions, "element-content")
+		}, `the position "element-content" is used twice`},
+		{"page: a position of the frame", func(d *Design) {
+			d.Page = pageOK()
+			d.Page.Rows[3].Blocks[0].Positions = append(d.Page.Rows[3].Blocks[0].Positions, "sidebar")
+		}, `"sidebar" is no position of a page`},
+		{"page: an empty area", func(d *Design) {
+			d.Page = pageOK()
+			d.Page.Rows[3].Blocks = append(d.Page.Rows[3].Blocks, PageBlock{ID: "empty", Layout: "column", Align: "start"})
+		}, "at least one position"},
+		{"page: too narrow", func(d *Design) { d.Page = pageOK(); d.Page.Rows[2].Blocks[1].Width = 4 }, "the width is 8 to 40 rem"},
+		{"page: width and fit", func(d *Design) { d.Page = pageOK(); d.Page.Rows[2].Blocks[1].Fit = true }, "no width of its own"},
+		{"page: a height", func(d *Design) { d.Page = pageOK(); d.Page.Rows[2].Blocks[1].Height = 12 }, ""},
+		{"page: too high", func(d *Design) { d.Page = pageOK(); d.Page.Rows[2].Blocks[1].Height = 41 }, "the height is 2 to 40 rem"},
+		{"page: ids twice", func(d *Design) { d.Page = pageOK(); d.Page.Rows[1].ID = "head" }, `the id "head" is used twice`},
+		{"page: unknown layout", func(d *Design) { d.Page = pageOK(); d.Page.Rows[0].Blocks[0].Layout = "grid" }, "layout: one of"},
+		{"page: no rows", func(d *Design) { d.Page = &Page{} }, "1 to 10 rows"},
 	}
 	for _, c := range cases {
 		got := problemsOf(t, c.change)
@@ -391,5 +422,39 @@ func TestDesignBeforeHeadings(t *testing.T) {
 	}
 	if d.Tokens.Heading != d.Tokens.Text || d.Tokens.Dark.Heading != d.Tokens.Dark.Text || d.Tokens.Headings != "normal" {
 		t.Fatalf("defaults: heading %q (text %q), dark %q (text %q), size %q", d.Tokens.Heading, d.Tokens.Text, d.Tokens.Dark.Heading, d.Tokens.Dark.Text, d.Tokens.Headings)
+	}
+}
+
+// pageOK is the default layout of an element page (web/src/core/pageLayout.ts).
+func pageOK() *Page {
+	a := func(id string, w int, layout, align string, positions ...string) PageBlock {
+		return PageBlock{ID: id, Positions: positions, Width: w, Layout: layout, Align: align}
+	}
+	return &Page{Rows: []PageRow{
+		{ID: "head", Blocks: []PageBlock{a("head", 0, "row", "between", "element-header", "element-toolbar")}},
+		{ID: "info", Blocks: []PageBlock{a("info", 0, "column", "start", "element-info")}},
+		{ID: "main", Blocks: []PageBlock{a("body", 0, "column", "start", "element-format", "element-content", "element-fields"), a("side", 20, "column", "start", "element-properties", "element-aside")}},
+		{ID: "foot", Blocks: []PageBlock{a("foot", 0, "column", "start", "element-footer")}},
+		{ID: "controls", Blocks: []PageBlock{a("controls", 0, "column", "start", "element-controls")}},
+	}}
+}
+
+// The positions of a design: those of its areas and those of its page;
+// without a layout of the page all positions of a page.
+func TestDesignPositionsOfThePage(t *testing.T) {
+	raw, _ := os.ReadFile("examples/wiki.json")
+	d, err := ParseDesign(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range limits.PagePositions {
+		if !slices.Contains(d.Positions(), p) {
+			t.Errorf("without a layout of the page: %q missing", p)
+		}
+	}
+	d.Page = pageOK()
+	d.Page.Rows[2].Blocks[1].Positions = []string{"element-properties"}
+	if slices.Contains(d.Positions(), "element-aside") || !slices.Contains(d.Positions(), "element-properties") {
+		t.Errorf("with a layout of the page: %v", d.Positions())
 	}
 }

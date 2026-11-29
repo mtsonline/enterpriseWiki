@@ -245,7 +245,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
       h('div', { class: 'ew-placement-view' }, h('span', { id: vid, class: 'ew-sch-devices-label' }, t('placement.view')),
         h('div', { role: 'group', 'aria-labelledby': vid, class: 'ew-actions' }, ...viewButtons)),
       deviceSwitch((d) => { device = d; draw(); }),
-      schematic(tplId, device, { main: pageSchema(view, deviceSize(device), (p) => positions.includes(p)), position: posButton }),
+      schematic(tplId, device, { main: pageSchema(view, deviceSize(device), (p) => positions.includes(p), tpl?.pageLayout), position: posButton }),
       chosen && g ? h('section', { class: 'ew-placement-pos', 'aria-labelledby': `${headingId}-pos` },
         h('h3', { id: `${headingId}-pos` }, `${positionLabel(chosen)} (${chosen})`), g.list, addAt(chosen) ?? '')
         : h('p', { class: 'ew-help' }, t('placement.choose_position')),
