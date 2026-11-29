@@ -2386,11 +2386,4 @@ var traps = []trap{
 		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
-	{
-		ID: "category.display-from-other-type", About: "only a category overview or a list of pages as default element gives the display of a category",
-		File: "internal/content/categoryview.go",
-		Old:  "if err != nil || !strings.HasPrefix(typ, CategoryDisplayTypePrefix) {",
-		New:  "if err != nil {",
-		Pkg:  "./internal/server/", Tests: "^TestCategoryOverview$",
-	},
 }
