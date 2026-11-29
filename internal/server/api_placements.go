@@ -46,6 +46,21 @@ func (s *Server) routesPlacements() {
 		q := r.URL.Query()
 		return s.app.Content.GetPlacements(r.Context(), r.PathValue("level"), q.Get("target"), q.Get("template"))
 	})
+	// POST /api/v1/placements/copy {from, to} – takes over the placements of
+	// one template for another that has none yet (on a switch of the
+	// template; positions the new one lacks are left out and counted);
+	// needs the permission to arrange the website
+	// action: core.placements.copy
+	s.handle("POST /api/v1/placements/copy", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.CopyPlacements(r.Context(), in.From, in.To)
+	})
 	// PUT /api/v1/placements/{level}?target=&template= – replaces them (the
 	// placements of the level for other templates stay)
 	// action: core.placements.set

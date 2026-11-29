@@ -262,3 +262,63 @@ func TestPlacementsAtMissingPositions(t *testing.T) {
 		t.Fatalf("status: %d placements at missing positions", st.Missing)
 	}
 }
+
+// Switching to a template without placements: those of the template before
+// are taken over at every level, without the positions the new one lacks,
+// never over placements it has, only with the permission for the website.
+func TestPlacementsTakenOver(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("PUT", "/api/v1/placements/site?template=theme.wiki", map[string]any{"placements": []map[string]any{
+		{"block": "core.search", "position": "footer", "sort": 10}, {"block": "core.tree", "position": "sidebar-bottom", "sort": 20}}}, nil, 200)
+	var cat struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Taken over"}}, &cat, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d&template=theme.wiki", cat.ID), map[string]any{"placements": []map[string]any{{"block": "core.lang", "position": "footer"}}}, nil, 200)
+	var usage struct {
+		Placements map[string]int `json:"placements"`
+	}
+	admin.must("GET", "/api/v1/admin/templates/usage", nil, &usage, 200)
+	if usage.Placements["theme.wiki"] != 3 || usage.Placements["theme.cms"] != 0 {
+		t.Fatalf("counts: %v", usage.Placements)
+	}
+	// someone without the permission for the website may not
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "takeover", "password": "Passw0rd!Passw0rd", "display_name": "Takeover"}, nil, 201)
+	editor := e.client()
+	editor.login("takeover", "Passw0rd!Passw0rd")
+	if code := editor.do("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "theme.cms"}, nil); code != 403 {
+		t.Fatalf("copy without permission: %d", code)
+	}
+	// the website template has no lower side column: that one stays behind
+	var r struct {
+		Copied  int `json:"copied"`
+		Skipped int `json:"skipped"`
+	}
+	admin.must("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "theme.cms"}, &r, 200)
+	if r.Copied != 2 || r.Skipped != 1 {
+		t.Fatalf("copy: %+v", r)
+	}
+	var lvl struct {
+		Placements []struct {
+			Block    string `json:"block"`
+			Position string `json:"position"`
+		} `json:"placements"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/placements/category?target=%d&template=theme.cms", cat.ID), nil, &lvl, 200)
+	if len(lvl.Placements) != 1 || lvl.Placements[0].Block != "core.lang" {
+		t.Fatalf("category level taken over: %+v", lvl)
+	}
+	// the old template keeps its own; a second copy would overwrite: refused
+	admin.must("GET", "/api/v1/admin/templates/usage", nil, &usage, 200)
+	if usage.Placements["theme.wiki"] != 3 || usage.Placements["theme.cms"] != 2 {
+		t.Fatalf("counts after the copy: %v", usage.Placements)
+	}
+	if code := admin.do("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "theme.cms"}, nil); code != 409 {
+		t.Fatalf("copy over placements: %d", code)
+	}
+	if code := admin.do("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "nobody.theme"}, nil); code != 400 {
+		t.Fatalf("copy to an unknown template: %d", code)
+	}
+}
