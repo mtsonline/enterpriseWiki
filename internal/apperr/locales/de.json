@@ -259,6 +259,7 @@
  "category not found": "Kategorie nicht gefunden",
  "category still contains restored elements": "Die Kategorie enthält noch wiederhergestellte Elemente",
  "category still contains restored subcategories": "Die Kategorie enthält noch wiederhergestellte Unterkategorien",
+ "category_page must be 1 or empty": "category_page muss 1 oder leer sein",
  "certificate not found": "Zertifikat nicht gefunden",
  "changing the labels needs the permission to manage this instance": "Die Beschriftungen ändern braucht das Recht, diese Instanz zu verwalten",
  "changing the permissions of this %s needs the permission %q": "Die Berechtigungen dieser %s ändern braucht das Recht %q",

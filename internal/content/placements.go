@@ -123,8 +123,11 @@ func (s *Service) knownOwner(plugin string) bool {
 // ancestors (from the top; only categories the caller may view), the
 // element shown (if the caller may view it) and – if personal placement is
 // switched on – the caller's own. The interface
-// applies them in this order to the blocks it knows.
-func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, categoryID, elementID int64) ([]PlacementLevel, error) {
+// applies them in this order to the blocks it knows. asCategory: the page
+// is that of the category (/c/ID: its default element, or nothing when it
+// has none), where the placements only for the page of a category apply;
+// the same element shown as itself (/e/ID) is a page in the category.
+func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, categoryID, elementID int64, asCategory bool) ([]PlacementLevel, error) {
 	type key struct{ level, target string }
 	want := []key{}
 	if templateID == "" {
@@ -193,9 +196,10 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 			return nil, err
 		}
 		// the scope of a placement for a category: only on the page of the
-		// category (its default element), not in the subcategories (then the
-		// levels above apply there)
-		if k.level == LevelCategory && ((pl.OnlyCategoryPage && (elementID == 0 || elementID != categoryPage)) || (pl.NoSubcategories && k.target != ownCategory)) {
+		// category (its default element shown as the page of the category,
+		// or the empty page), not in the subcategories (then the levels
+		// above apply there)
+		if k.level == LevelCategory && ((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory)) {
 			continue
 		}
 		byKey[k] = append(byKey[k], pl)

@@ -2379,4 +2379,18 @@ var traps = []trap{
 		New:  "where := `e.deleted_at IS NULL AND $4 = $4 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
+	{
+		ID: "placement.only-category-page-as-own-page", About: "a placement only for the page of a category does not show on its default element opened as a page of its own",
+		File: "internal/content/placements.go",
+		Old:  "(pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage)))",
+		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
+	},
+	{
+		ID: "category.display-from-other-type", About: "only a category overview or a list of pages as default element gives the display of a category",
+		File: "internal/content/categoryview.go",
+		Old:  "if err != nil || !strings.HasPrefix(typ, CategoryDisplayTypePrefix) {",
+		New:  "if err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryOverview$",
+	},
 }

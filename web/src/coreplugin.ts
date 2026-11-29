@@ -401,19 +401,23 @@ export interface PlaceableBlock { id: string; label: string; position: string; o
 
 let placementCategory = 0;
 let placementElement = 0;
+let placementAsCategory = false;
 let placementCache: { key: string; levels: Promise<PlacementLevel[]> } | null = null;
 
-/** Sets the category (and element) of the page shown: their placements
- * apply. */
-/** The category and the page shown now (0: none), as the placement uses them. */
-export function shownPage(): { category: number; element: number } {
-  return { category: placementCategory, element: placementElement };
+/** The category and the page shown now (0: none), as the placement uses
+ * them; asCategory: the page is that of the category (/c/ID). */
+export function shownPage(): { category: number; element: number; asCategory: boolean } {
+  return { category: placementCategory, element: placementElement, asCategory: placementAsCategory };
 }
 
-export function setPlacementContext(categoryId: number, elementId = 0): void {
-  if (placementCategory === categoryId && placementElement === elementId) return;
+/** Sets the category (and element) of the page shown: their placements
+ * apply. asCategory: the page of the category (its default element, or
+ * nothing), where the placements only for the page of a category apply. */
+export function setPlacementContext(categoryId: number, elementId = 0, asCategory = false): void {
+  if (placementCategory === categoryId && placementElement === elementId && placementAsCategory === asCategory) return;
   placementCategory = categoryId;
   placementElement = elementId;
+  placementAsCategory = asCategory;
   // the positions may already be filled for the previous page: fill them
   // again with the placements of this category (once per change; new
   // positions wait for it)
@@ -459,11 +463,12 @@ export function currentPlacementLevels(): Promise<PlacementLevel[]> {
 
 function placementLevels(): Promise<PlacementLevel[]> {
   const tpl = activeTemplate()?.id ?? '';
-  const key = `${tpl}|${placementCategory}|${placementElement}|${state.user?.id ?? 0}`;
+  const key = `${tpl}|${placementCategory}|${placementElement}|${placementAsCategory}|${state.user?.id ?? 0}`;
   if (placementCache?.key !== key) {
     const q = new URLSearchParams({ template: tpl });
     if (placementCategory) q.set('category', String(placementCategory));
     if (placementElement) q.set('element', String(placementElement));
+    if (placementAsCategory) q.set('category_page', '1');
     placementCache = { key, levels: api.get<PlacementLevel[]>(`placements?${q}`).catch(() => []) };
   }
   return placementCache.levels;

@@ -3320,7 +3320,6 @@
  "placement.view": "Page shown",
  "placement.view_site": "Website",
  "placement.view_element": "Page",
- "placement.view_editor": "Editor",
  "placement.view_dashboard": "Dashboard",
  "placement.blocks_count_one": "{count} block",
  "placement.blocks_count_other": "{count} blocks",

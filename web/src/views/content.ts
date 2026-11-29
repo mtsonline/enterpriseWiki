@@ -222,12 +222,12 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   showReadableURL(c.urls, c.url);
   const title = pick(c.titles, L(), D());
   if (el) {
-    setContext(c.id, c.path, el.permissions, c.effective_template, el.id);
+    setContext(c.id, c.path, el.permissions, c.effective_template, el.id, true);
     const article = elementPage(main, el, data, { category: cp, path: () => crumbs(data.breadcrumbs, { title }) });
     if (state.editMode) void draftsSection(c).then((d) => { if (d && article.isConnected) article.append(d); });
     return;
   }
-  setContext(c.id, c.path, c.permissions, c.effective_template);
+  setContext(c.id, c.path, c.permissions, c.effective_template, 0, true);
   const view = h('article', { class: 'ew-category ew-category--empty' }, h('h1', { class: 'sr-only' }, title));
   const editor = c.permissions?.includes('create') || c.permissions?.includes('manage');
   if (state.editMode && editor) {

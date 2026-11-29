@@ -48,7 +48,7 @@ func TestPlacementScope(t *testing.T) {
 		t.Errorf("stored: %v", flags)
 	}
 	// what applies where (blocks of the category level of the shown category or its parent)
-	applies := func(category, element int64) string {
+	applies := func(category, element int64, asCategory bool) string {
 		t.Helper()
 		var ls []struct {
 			Level      string `json:"level"`
@@ -59,6 +59,9 @@ func TestPlacementScope(t *testing.T) {
 		q := fmt.Sprintf("/api/v1/placements?category=%d", category)
 		if element > 0 {
 			q += fmt.Sprintf("&element=%d", element)
+		}
+		if asCategory {
+			q += "&category_page=1"
 		}
 		admin.must("GET", q, nil, &ls, 200)
 		var out []string
@@ -74,16 +77,21 @@ func TestPlacementScope(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		cat, el int64
+		asCat   bool
 		want    string
 	}{
-		"page of the category":      {cat.ID, home.ID, "core.favorites,core.lang,core.search,core.tree"},
-		"a page in it":              {cat.ID, pg.ID, "core.favorites,core.tree"},
-		"page of the subcategory":   {sub.ID, subHome.ID, "core.search,core.tree"},
-		"a page in the subcategory": {sub.ID, subPg.ID, "core.tree"},
-		// an empty category (no page shown): only what applies to all of it
-		"the category without a page": {cat.ID, 0, "core.favorites,core.tree"},
+		"page of the category":      {cat.ID, home.ID, true, "core.favorites,core.lang,core.search,core.tree"},
+		"a page in it":              {cat.ID, pg.ID, false, "core.favorites,core.tree"},
+		"page of the subcategory":   {sub.ID, subHome.ID, true, "core.search,core.tree"},
+		"a page in the subcategory": {sub.ID, subPg.ID, false, "core.tree"},
+		// the default element shown as itself (/e/ID) is a page in the category
+		"the default element as a page": {cat.ID, home.ID, false, "core.favorites,core.tree"},
+		// another page claimed as the page of the category: it is not
+		"another page as the category page": {cat.ID, pg.ID, true, "core.favorites,core.tree"},
+		// the empty page of a category
+		"the category without a page": {cat.ID, 0, true, "core.favorites,core.lang,core.search,core.tree"},
 	} {
-		if got := applies(c.cat, c.el); got != c.want {
+		if got := applies(c.cat, c.el, c.asCat); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
 	}

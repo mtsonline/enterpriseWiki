@@ -356,9 +356,10 @@ async function handbookNav(): Promise<HTMLElement | null> {
 
 /** Previous and next page of a handbook: at the end of a page of a category
  * whose display is "handbook", the pages in the order of the navigation
- * (read like a book, from the first page to the last). cat: on the page of
- * the category (the next page is the first one, unless its default element
- * is one of the pages). */
+ * (read like a book, from the first page to the last). A handbook is the
+ * display of a category overview, the page of the category and not one of
+ * the pages: it is the title page, before the first page. cat: on the page
+ * of the category. */
 async function handbookPager(cat?: Category): Promise<HTMLElement | null> {
   const id = cat?.id ?? pageCtx.categoryId;
   const el = cat ? (cat.default_element_id ?? 0) : pageCtx.elementId;
@@ -368,12 +369,15 @@ async function handbookPager(cat?: Category): Promise<HTMLElement | null> {
   if (o.display.view !== 'handbook') return null;
   const i = o.items.findIndex((x) => x.id === el);
   if (i < 0 && !cat) return null;
-  const prev = o.items[i - 1];
-  const next = o.items[i + 1];
+  type Way = { href: string; title: string };
+  const way = (x: Item | undefined): Way | null => (x ? { href: `/e/${x.id}`, title: itemTitle(x) } : null);
+  // before the first page: the page of the category
+  const prev = i === 0 && !cat ? { href: `/c/${id}`, title: pick(o.category_titles, L(), D()) } : way(o.items[i - 1]);
+  const next = way(o.items[i + 1]);
   if (!prev && !next) return null;
-  const link = (x: Item, cls: string, label: string) =>
-    h('a', { class: `ew-pagenav-link ${cls}`, href: `/e/${x.id}`, rel: cls === 'ew-pagenav-prev' ? 'prev' : 'next' },
-      h('span', { class: 'ew-pagenav-label' }, label), h('span', { class: 'ew-pagenav-title' }, itemTitle(x)));
+  const link = (x: Way, cls: string, label: string) =>
+    h('a', { class: `ew-pagenav-link ${cls}`, href: x.href, rel: cls === 'ew-pagenav-prev' ? 'prev' : 'next' },
+      h('span', { class: 'ew-pagenav-label' }, label), h('span', { class: 'ew-pagenav-title' }, x.title));
   return h('nav', { class: 'ew-pagenav', 'aria-label': t('category.pagenav') },
     prev ? link(prev, 'ew-pagenav-prev', t('category.pagenav_prev')) : h('span'),
     next ? link(next, 'ew-pagenav-next', t('category.pagenav_next')) : h('span'));

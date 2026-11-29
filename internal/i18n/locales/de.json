@@ -3320,7 +3320,6 @@
  "placement.view": "Gezeigte Seite",
  "placement.view_site": "Website",
  "placement.view_element": "Seite",
- "placement.view_editor": "Editor",
  "placement.view_dashboard": "Dashboard",
  "placement.blocks_count_one": "{count} Baustein",
  "placement.blocks_count_other": "{count} Bausteine",
