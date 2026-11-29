@@ -3425,14 +3425,16 @@ test('blog: posts, search and new post', async () => {
   await page.getByRole('searchbox', { name: /search the blog|im blog suchen/i }).fill('giraffes');
   await page.locator('.ewb-search button[type=submit]').click();
   await page.waitForFunction(() => document.querySelectorAll('.ewb-hit').length === 3);
-  // embedded (default element of a category): the blog shows its controls itself
+  // the page of a category (its default element) is the page of the blog:
+  // the controls are blocks of the page there too
   const front = await call('POST', '/api/v1/categories', { parent_id: cat, titles: { en: `Front ${run}` } });
   const shown = await call('POST', '/api/v1/elements', { category_id: front.id, type: 'content.blog', title: `Front blog ${run}`, body: { category_id: blogCat.id, per_page: 2 } });
   await call('PUT', `/api/v1/categories/${front.id}`, { default_element_id: shown.id });
   await page.goto(BASE + `/c/${front.id}`);
   await idle();
-  await page.locator('.ewb-toolbar .ewb-search').waitFor();
-  await page.locator('.ewb-toolbar').getByRole('button', { name: /^(new post|neuer beitrag)$/i }).click();
+  await page.locator('.ew-pos--element-header .ewb-search').waitFor();
+  assert.equal(await page.locator('.ewb-toolbar').count(), 0, 'no toolbar of its own on the page of the category');
+  await page.locator('.ew-pos--element-toolbar').getByRole('button', { name: /^(new post|neuer beitrag)$/i }).click();
   await page.waitForURL(/\/c\/\d+\/new\?type=core\.html&via=\d+&return=/);
 });
 
@@ -6027,9 +6029,10 @@ test('a hidden page: not listed for readers, marked for editors, reachable by it
   await dlg.locator('button[type=submit]').click();
   await page.getByRole('note').filter({ hasText: /this page is hidden|diese seite ist unsichtbar/i }).waitFor();
   assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).hidden, true);
-  await page.goto(`${BASE}/c/${cat}`);
+  // the editor sees it in a list of the pages of the category, marked
+  const list = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.category.pages', title: `Quiet list ${run}`, body: { category_id: 0, display: { view: 'list' } } });
+  await page.goto(`${BASE}/e/${list.id}`);
   await idle();
-  // the editor sees it in the category, marked
   const item = page.locator('.ew-list li', { hasText: `Quiet ${run}` });
   await item.getByText(/^(hidden|unsichtbar)$/i).waitFor();
   // readers: not listed (checked through the API of the category)
@@ -7664,6 +7667,8 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   const key = `S${run.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}`;
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Space ${run}`, de: `Bereich ${run}` } });
   await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: 'Inside', de: 'Innen' } });
+  // its page: a category overview (an archived space shows the note there)
+  await categoryPage(top.id, { view: 'list' });
   await page.goto(`${BASE}/c/${top.id}/settings?tab=space`);
   await idle();
   await page.getByLabel(/^(space key|bereichsschlüssel)/i).fill(key);
@@ -8398,7 +8403,8 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await a11y('category insights');
 
-    // order of the subcategories (edit mode)
+    // order of the subcategories (edit mode, in the category overview that is its page)
+    await categoryPage(top, { view: 'list' });
     await page.goto(`${BASE}/c/${top}`);
     await idle();
     const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
