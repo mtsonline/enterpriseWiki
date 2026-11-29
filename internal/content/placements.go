@@ -459,6 +459,15 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			return nil, apperr.BadRequest("placement %d: %q is hidden and placed at the same time", i+1, pl.Block)
 		}
 	}
+	// blocks go only to positions the template brings (the tiles of the own
+	// dashboard belong to no template)
+	if positions, ok := s.TemplatePositions(ctx, tpl); ok {
+		for i, pl := range in {
+			if pl.Position != "" && rowTemplate(level, tpl, pl) != "" && !slices.Contains(positions, pl.Position) {
+				return nil, apperr.BadRequest("placement %d: the template %q has no position %q", i+1, tpl, pl.Position)
+			}
+		}
+	}
 	if err := s.checkFeatured(ctx, in); err != nil {
 		return nil, err
 	}

@@ -19,6 +19,13 @@ export const EDITOR_POSITIONS = ['editor-header', 'editor-toolbar', 'editor-asid
 /** The positions of the own dashboard: the full width above, then three columns. */
 export const DASHBOARD_POSITIONS = ['dashboard-wide', 'dashboard-1', 'dashboard-2', 'dashboard-3'] as const;
 
+/** The positions of the pages every template brings: the content of a page
+ * and of a category, the management of a page and, on the editing page, the
+ * notices, the required properties and saving, so nothing typed can get
+ * lost, and a column of the own dashboard (the same list as
+ * coreplugin.RequiredPagePositions on the server). */
+export const REQUIRED_PAGE_POSITIONS = ['element-content', 'element-toolbar', 'category-content', 'editor-header', 'editor-footer', 'editor-statusbar', 'dashboard-1'] as const;
+
 export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof CATEGORY_POSITIONS)[number] | (typeof EDITOR_POSITIONS)[number] | (typeof DASHBOARD_POSITIONS)[number];
 
 /** The kind of a position (by its name). */

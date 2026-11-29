@@ -46,7 +46,9 @@ export interface Site {
   template: string;
   /** active website templates (for the template of a category) */
   /** color_scheme: the default scheme of a template whose colours follow light and dark ("" = light only) */
-  templates?: { id: string; name: string; names?: Record<string, string>; color_scheme?: string }[];
+  /** positions: those a template of code brings (its manifest); a template
+   * of data brings them in its design */
+  templates?: { id: string; name: string; names?: Record<string, string>; color_scheme?: string; positions?: string[] }[];
   home_category: number;
   home_element: number;
   /** default editor of text pages */

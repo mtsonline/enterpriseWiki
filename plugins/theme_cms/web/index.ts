@@ -95,8 +95,8 @@ export function register(): void {
     // cms-nav: automatic main navigation (top categories), header-nav: menus next to it
     // hero: full width below the header; content-top / content-bottom: around the page
     // sidebar: area below the content; footer-1 … footer-4: footer columns; footer: socket bar
+    // (the list, also with the positions of the pages: plugin.json template_positions)
     schema,
-    positions: ['top-bar', 'header-tools', 'cms-nav', 'header-nav', 'hero', 'content-top', 'content-bottom', 'sidebar', 'footer-1', 'footer-2', 'footer-3', 'footer-4', 'footer'],
     layout: (ctx) => {
       const main = h('main', { id: 'main', class: 'ewcms-main', tabindex: '-1' });
       const nav = h('nav', { id: 'ewcms-nav', class: 'ewcms-nav', 'aria-label': t('nav.main') }, ctx.position('cms-nav'), ctx.position('header-nav', 'div'));

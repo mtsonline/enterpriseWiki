@@ -11,12 +11,12 @@ import { state, onChange } from './core/state';
 import { onBeforeMount } from './core/router';
 import { t } from './core/i18n';
 import { api } from './core/api';
-import { CATEGORY_POSITIONS, DASHBOARD_POSITIONS, ELEMENT_POSITIONS, EDITOR_POSITIONS, kindOf, resolvePlacements, type PagePosition, type PlacementLevel, type PositionKind } from './core/placement';
+import { ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, resolvePlacements, type PagePosition, type PlacementLevel, type PositionKind } from './core/placement';
 import type { TemplateSchema } from './core/templateSchema';
 import { applyLook, type TemplateLook } from './core/templateLook';
 export { SCHEMA as BLOCK_OPTIONS_SCHEMA, optionDef, problems as optionProblems, maxColumns, contrast, readableOn, type BlockOptions, type OptionDef, type OptionGroup } from './core/blockoptions';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
-export { CATEGORY_POSITIONS, DASHBOARD_POSITIONS, ELEMENT_POSITIONS, EDITOR_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
+export { CATEGORY_POSITIONS, DASHBOARD_POSITIONS, ELEMENT_POSITIONS, EDITOR_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
 
 import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
@@ -175,10 +175,14 @@ export function resolveTemplate(id: string, fallback = 'theme.wiki'): ResolvedTe
   }
   const layout = chain.find((d) => d.layout)?.layout;
   if (!layout) return null;
+  // the positions a template of code brings come from its manifest (the
+  // server has them with those of the templates it extends); a template of
+  // data registers those of its design
+  const declared = state.site.templates?.find((x) => x.id === chain[0].id)?.positions;
   return {
     id: chain[0].id,
     classNames: chain.map((d) => d.className).filter((c): c is string => !!c).reverse(),
-    positions: [...new Set(chain.flatMap((d) => d.positions ?? []))],
+    positions: declared?.length ? [...declared] : [...new Set(chain.flatMap((d) => d.positions ?? []))],
     layout,
     schema: chain.find((d) => d.schema)?.schema,
   };
@@ -526,10 +530,23 @@ export async function placedFirst(root: HTMLElement, maxMs = 1500): Promise<void
   for (const e of els) beforeMount.delete(e);
 }
 
-/** The positions of a kind on the page shown. */
+/** The positions of a kind on the page shown: those the template brings
+ * (also the positions of the pages come from the template) and those every
+ * template brings. */
 function availOf(kind: PositionKind): readonly string[] {
-  return kind === 'element' ? ELEMENT_POSITIONS : kind === 'category' ? CATEGORY_POSITIONS : kind === 'editor' ? EDITOR_POSITIONS
-    : kind === 'dashboard' ? DASHBOARD_POSITIONS : (activeTemplate()?.positions ?? []);
+  return [...new Set([...REQUIRED_PAGE_POSITIONS, ...(activeTemplate()?.positions ?? [])])].filter((p) => kindOf(p) === kind);
+}
+
+/** Whether the template shown brings a position of a page (element-…,
+ * category-…, editor-…, dashboard-…): the page shows only those. */
+export function templateHasPosition(position: string): boolean {
+  return (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(position) || (activeTemplate()?.positions ?? []).includes(position);
+}
+
+/** The container of a position of a page, if the template shown brings it
+ * (null otherwise: the page leaves it out). */
+export function pagePosition(name: PagePosition, ctx: PageContext, filled?: () => void): HTMLElement | null {
+  return templateHasPosition(name) ? pagePositionContainer(name, ctx, filled) : null;
 }
 
 async function fill(el: HTMLElement, name: string): Promise<void> {

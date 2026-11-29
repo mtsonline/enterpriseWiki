@@ -26,3 +26,34 @@ func TestManifestValidate(t *testing.T) {
 		}
 	}
 }
+
+// The positions a template brings: names only, once, for templates only,
+// and always those of the pages that keep content, management and saving
+// reachable (a template that extends another has that one's).
+func TestManifestTemplatePositions(t *testing.T) {
+	all := append([]string{"header-tools", "footer"}, RequiredPagePositions...)
+	ok := Manifest{ID: "acme.theme", Name: "T", Version: "1", Kinds: []string{"template"}, TemplatePositions: all}
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	ext := Manifest{ID: "acme.theme2", Name: "T", Version: "1", Kinds: []string{"template"}, Extends: []string{"acme.theme"}, TemplatePositions: []string{"hero"}}
+	if err := ext.Validate(); err != nil {
+		t.Fatalf("a template that extends another: %v", err)
+	}
+	for _, bad := range [][]string{
+		{"header-tools", "footer"},           // without the positions every template brings
+		append([]string{"Footer"}, all...),   // not a position name
+		append([]string{"footer"}, all...),   // twice
+		append([]string{"<script>"}, all...), // not a position name
+		append([]string{"a/../b"}, all...),   // not a position name
+	} {
+		m := Manifest{ID: "acme.theme", Name: "T", Version: "1", Kinds: []string{"template"}, TemplatePositions: bad}
+		if m.Validate() == nil {
+			t.Errorf("accepted the positions %v", bad)
+		}
+	}
+	notTpl := Manifest{ID: "acme.kanban", Name: "K", Version: "1", Kinds: []string{"element"}, TemplatePositions: all}
+	if notTpl.Validate() == nil {
+		t.Error("positions of a plugin that is no template")
+	}
+}

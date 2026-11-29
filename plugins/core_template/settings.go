@@ -287,6 +287,26 @@ func (p *Plugin) TemplateSettings(ctx context.Context, id string) ([]tplsettings
 
 var _ content.TemplateSettingsSource = (*Plugin)(nil)
 
+// TemplatePositions implements content.TemplatePositionsSource: the
+// positions of the areas of a template of data and of the pages it brings.
+func (p *Plugin) TemplatePositions(ctx context.Context, id string) ([]string, bool) {
+	if !strings.HasPrefix(id, ID+"/") {
+		return nil, false
+	}
+	t, err := p.get(ctx, id, false)
+	if err != nil || len(t.Design) == 0 {
+		return nil, false
+	}
+	var d Design
+	if json.Unmarshal(t.Design, &d) != nil {
+		return nil, false
+	}
+	d.normalize()
+	return d.Positions(), true
+}
+
+var _ content.TemplatePositionsSource = (*Plugin)(nil)
+
 // copySettings is what a copy of the template id takes from its settings:
 // the design with the effective values as its tokens (they become the
 // defaults of the copy) and the stored values that are no token (the mark,

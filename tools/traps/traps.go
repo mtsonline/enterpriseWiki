@@ -2302,4 +2302,18 @@ var traps = []trap{
 		New:  "WHERE $3::text IS NOT NULL",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
 	},
+	{
+		ID: "placement.position-of-other-template", About: "blocks can be placed at a position the template does not bring",
+		File: "internal/content/placements.go",
+		Old:  "if pl.Position != \"\" && rowTemplate(level, tpl, pl) != \"\" && !slices.Contains(positions, pl.Position) {",
+		New:  "if pl.Position == \"-\" && !slices.Contains(positions, pl.Position) {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsOnlyAtPositionsOfTheTemplate$",
+	},
+	{
+		ID: "template.required-page-positions", About: "a template may leave out the positions that keep content, management and saving reachable",
+		File: "internal/coreplugin/coreplugin.go",
+		Old:  "if !slices.Contains(m.TemplatePositions, p) && !extendsTemplate(m) {",
+		New:  "if false && !slices.Contains(m.TemplatePositions, p) && !extendsTemplate(m) {",
+		Pkg:  "./internal/coreplugin/", Tests: "^TestManifestTemplatePositions$",
+	},
 }

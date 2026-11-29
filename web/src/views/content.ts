@@ -13,7 +13,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { CATEGORY_POSITIONS, ELEMENT_POSITIONS, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PagePosition } from '../coreplugin';
+import { CATEGORY_POSITIONS, ELEMENT_POSITIONS, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PagePosition } from '../coreplugin';
 import { forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -214,12 +214,13 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
     else if (!srTitle.isConnected) header.prepend(srTitle);
   };
   const cctx = { category: cp, path: () => crumbs(data.breadcrumbs, { title }) };
-  const pos = (name: (typeof CATEGORY_POSITIONS)[number]) => pagePositionContainer(name, cctx, heading);
+  // the positions of the page the template brings (the content always)
+  const pos = (name: (typeof CATEGORY_POSITIONS)[number]) => pagePosition(name, cctx, heading);
   view = h('article', { class: 'ew-category' },
     header = h('div', { class: 'ew-page-header' }, pos('category-header'), pos('category-toolbar')),
     classificationNotice(c),
     archivedNotice(c),
-    h('div', { class: 'ew-element-main' }, h('div', { class: 'ew-element-body' }, pos('category-content')), pos('category-aside')),
+    h('div', { class: 'ew-element-main' }, h('div', { class: 'ew-element-body' }, pagePositionContainer('category-content', cctx, heading)), pos('category-aside')),
     pos('category-footer'));
   const extensions = h('div', { class: 'ew-extensions' });
   view.append(extensions);
@@ -499,12 +500,13 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     if (article.querySelector('h1:not(.ew-sr-title)')) srTitle.remove();
     else if (!srTitle.isConnected) header.prepend(srTitle);
   };
-  const pos = (name: (typeof ELEMENT_POSITIONS)[number]) => pagePositionContainer(name, ectx, heading);
+  // the positions of the page the template brings (the content always)
+  const pos = (name: (typeof ELEMENT_POSITIONS)[number]) => pagePosition(name, ectx, heading);
   // the widget of the page (blog, FAQ …) may hand its controls to the page
   expectWidgetControls(el.id);
   const body = trustedHTML(el.html);
   parts.set('body', body);
-  const contentPos = pos('element-content');
+  const contentPos = pagePositionContainer('element-content', ectx, heading);
   contentPos.append(body);
   if (!widgetControlsClaimed(el.id)) settleWidgetControls(el.id);
   article = h('article', { class: 'ew-element', lang: el.shown_lang },
@@ -573,9 +575,11 @@ export function registerElementBlocks(): void {
 
 /** The layout of the page to edit or create an element: title and content
  * stay; all other parts are blocks at the positions of the editing page. */
-function editorLayout(head: Node[], main: Node[], content: { labelId: string; box: HTMLElement }, parts: Record<string, Node | null>): Node[] {
+function editorLayout(head: Node[], main: Node[], content: { labelId: string; box: HTMLElement }, parts: Record<string, Node | null>): (Node | null)[] {
   const ctx = { parts: new Map(Object.entries(parts)) };
-  const pos = (name: PagePosition) => pagePositionContainer(name, ctx);
+  // the positions of the editing page the template brings (those that keep
+  // notices, required properties and saving reachable always)
+  const pos = (name: PagePosition) => pagePosition(name, ctx);
   return [
     ...head,
     pos('editor-header'),

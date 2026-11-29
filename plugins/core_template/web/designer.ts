@@ -5,10 +5,10 @@
 // is designed is what is shown (1:1). Every change is checked by the server
 // while designing (POST /check), with the same limits the engine uses.
 import {
-  api, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
+  REQUIRED_PAGE_POSITIONS, api, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
 } from '@ewiki/coreplugin';
 import type { Block, Design, Palette, Row, View, ViewName } from './engine';
-import { LIMITS, PALETTE_KEYS, VIEWS, normalized } from './engine';
+import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, normalized } from './engine';
 import { checkPairs, darkFrom } from './contrast';
 import { cssProblems } from './room';
 import { cssSafe, forgetInViews, needRoom, positionsRoom, room, viewOf } from './room';
@@ -560,7 +560,34 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       chk('boxed', t('template.d_boxed'), !!draft.options.boxed, (d, v) => { if (v) d.options.boxed = true; else delete d.options.boxed; }, t('template.d_boxed_help')),
       chk('print', t('template.d_print'), !!draft.options.print_plain, (d, v) => { if (v) d.options.print_plain = true; else delete d.options.print_plain; }, t('template.d_print_help')),
       chk('totop', t('template.d_totop'), draft.options.back_to_top, (d, v) => { d.options.back_to_top = v; }),
+      pagePositionsBox(),
       cssField());
+  };
+
+  // the positions of the pages this template brings, per kind of page; the
+  // ones every template brings are always on (nothing typed can get lost)
+  const pagePositionsBox = (): HTMLElement => {
+    const have = new Set(draft.page_positions ?? PAGE_POSITIONS);
+    const kinds = ['element', 'category', 'editor', 'dashboard'] as const;
+    return h('div', { class: 'ewd-page-positions' },
+      h('h3', null, t('template.d_page_positions')), h('p', { class: 'ew-help' }, t('template.d_page_positions_help')),
+      ...kinds.map((kind) => {
+        const legendId = cid(`pp-${kind}`);
+        return h('fieldset', { class: 'ew-fieldset', 'aria-labelledby': legendId }, h('legend', { id: legendId }, t(`template.d_page_${kind}`)),
+          ...PAGE_POSITIONS.filter((p) => p.startsWith(`${kind}-`)).map((p) => {
+            const always = (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(p);
+            const c = checkbox(positionLabel(p), always || have.has(p), { help: always ? t('template.d_page_always') : undefined });
+            c.input.id = cid(`pp-${p}`);
+            c.el.querySelector('label')?.setAttribute('for', c.input.id);
+            c.input.disabled = always;
+            c.input.addEventListener('change', () => change((d) => {
+              const next = new Set(d.page_positions ?? PAGE_POSITIONS);
+              if (c.input.checked) next.add(p); else next.delete(p);
+              d.page_positions = PAGE_POSITIONS.filter((x) => next.has(x));
+            }));
+            return c.el;
+          }));
+      }));
   };
 
   // the positions of a block; removing a standard position names the
