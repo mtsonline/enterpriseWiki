@@ -59,7 +59,10 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) (any, error) {
 			frontend = append(frontend, p.ID)
 		}
 		if p.Active && slices.Contains(p.Kinds, coreplugin.KindTemplate) {
-			templates = append(templates, map[string]any{"id": p.ID, "name": p.Name, "color_scheme": tplsettings.Scheme(p.ColorScheme, c.TemplateSettings[p.ID])})
+			// the positions it brings (manifest, with those of the templates it
+			// extends); a template of data brings them in its design
+			positions, _ := s.app.Kernel.TemplatePositions(p.ID)
+			templates = append(templates, map[string]any{"id": p.ID, "name": p.Name, "color_scheme": tplsettings.Scheme(p.ColorScheme, c.TemplateSettings[p.ID]), "positions": nonNil(positions)})
 		}
 	}
 	// templates offered by plugins (templates of data, core.template/12); the

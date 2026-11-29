@@ -5,7 +5,7 @@
 // here and never stored. The engine writes CSS only from values of a safe
 // form (cssSafe), so a draft that is not checked yet cannot inject anything.
 import { applyScheme, h, hasPerm, registerTemplate, setPreviewTemplate, setTemplateScheme } from '@ewiki/coreplugin';
-import { buildLayout, classOf, cssSafe, designCSS, type Design } from './engine';
+import { buildLayout, classOf, cssSafe, designCSS, designPositions, type Design } from './engine';
 import type { Measure, PreviewWindow } from './designer';
 
 export const PREVIEW_ID = 'core.template/preview';
@@ -46,7 +46,7 @@ export function setupPreview(): void {
   const style = h('style', { id: 'ewd-style-preview' });
   style.textContent = designCSS(current, cls);
   document.head.append(style);
-  const positions = () => current.rows.flatMap((r) => r.blocks.flatMap((b) => [...b.positions, ...(b.after ?? [])]));
+  const positions = () => designPositions(current);
   registerTemplate({ id: PREVIEW_ID, className: cls, get positions() { return positions(); }, layout: (ctx) => buildLayout(current, ctx) });
   // light or dark as the designer shows it (not the choice of the person)
   delete document.documentElement.dataset.schemeChoice;

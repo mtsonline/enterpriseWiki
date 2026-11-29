@@ -18,7 +18,7 @@ export interface Palette {
   bg: string; bg_subtle: string; text: string; heading: string; text_muted: string; border: string; primary: string; on_primary: string;
   link: string; focus: string; header_bg: string; header_text: string; footer_bg: string; footer_text: string;
 }
-export { PALETTE_KEYS, withSettings, normalized } from './settings';
+export { PALETTE_KEYS, withSettings, normalized, designPositions, PAGE_POSITIONS } from './settings';
 import { normalized } from './settings';
 export interface Tokens extends Palette {
   /** the colors of the dark scheme; without it the template has light colors only */
@@ -41,7 +41,9 @@ export interface Row {
   /** a footer row whose blocks open and close on the phone */
   collapse_mobile?: boolean;
 }
-export interface Design { version: 1; tokens: Tokens; rows: Row[]; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
+/** A template of data. page_positions: the positions of the pages it brings
+ * (a design saved before has all of them, see normalized). */
+export interface Design { version: 1; tokens: Tokens; rows: Row[]; page_positions?: string[]; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
 
 /** How a row looks in a view: as designed (manual) or by the rules (automatic). */
 export interface ViewState { stack: boolean; hidden: string[]; drawer: string[]; widths: Record<string, number>; auto: boolean }

@@ -115,6 +115,37 @@ func (k *Kernel) Get(id string) (coreplugin.Plugin, bool) {
 	return p, ok
 }
 
+// TemplatePositions are the positions of the template plugin id with
+// those of the templates it extends; ok is false when id is no active
+// template or declares no positions.
+func (k *Kernel) TemplatePositions(id string) ([]string, bool) {
+	if !k.IsTemplate(id) {
+		return nil, false
+	}
+	var out []string
+	seen := map[string]bool{}
+	var visit func(id string)
+	visit = func(id string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		m := k.manifests[id]
+		for _, p := range m.TemplatePositions {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+		for _, dep := range m.Extends {
+			if slices.Contains(k.manifests[dep].Kinds, coreplugin.KindTemplate) {
+				visit(dep)
+			}
+		}
+	}
+	visit(id)
+	return out, len(out) > 0
+}
+
 // Manifest is the manifest of plugin id (read once when the kernel was made).
 func (k *Kernel) Manifest(id string) (coreplugin.Manifest, bool) {
 	m, ok := k.manifests[id]

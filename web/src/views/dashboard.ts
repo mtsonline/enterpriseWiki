@@ -15,7 +15,7 @@ import { setContext } from '../components/widgets';
 import { placementEditor } from '../components/placement';
 import { adminSections } from './admin';
 import {
-  DASHBOARD_POSITIONS, invalidatePlacements, pagePositionContainer, placeableBlocks, refreshPositions, registerSlot,
+  DASHBOARD_POSITIONS, invalidatePlacements, pagePositionContainer, templateHasPosition, placeableBlocks, refreshPositions, registerSlot,
   type Placement, type PlacementLevel, type PagePosition,
 } from '../coreplugin';
 import { type Watch } from '../components/watch';
@@ -30,9 +30,11 @@ export async function dashboardView({ main }: RouteCtx): Promise<void> {
   const empty = h('p', { class: 'ew-muted', hidden: true }, t('dashboard.empty'));
   const cols: HTMLElement[] = [];
   const check = () => { empty.hidden = cols.some((c) => c.childElementCount > 0); };
-  for (const p of DASHBOARD_POSITIONS) cols.push(pagePositionContainer(p, {}, () => { check(); if (dragging) prepareDrag(); }));
-  // the full width above, then the columns
-  const board = h('div', { class: 'ew-dashboard' }, cols[0], h('div', { class: 'ew-dashboard-cols' }, ...cols.slice(1)));
+  // the positions of the dashboard the template brings: the full width
+  // above, then the columns
+  for (const p of DASHBOARD_POSITIONS) if (templateHasPosition(p)) cols.push(pagePositionContainer(p, {}, () => { check(); if (dragging) prepareDrag(); }));
+  const wide = cols.find((c) => c.dataset.position === 'dashboard-wide') ?? null;
+  const board = h('div', { class: 'ew-dashboard' }, wide, h('div', { class: 'ew-dashboard-cols' }, ...cols.filter((c) => c !== wide)));
 
   // without the mouse: the arrangement dialog (selects, ↑ ↓)
   // (a tile is wide at the position "full width")

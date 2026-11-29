@@ -13,7 +13,8 @@
 import { brandHeader, h, logosOf, iconURL, MAIN, mediaMatches, poweredBy, registerTemplate, t, type SchemaArea, type SchemaRow, type TemplateSchema } from '@ewiki/coreplugin';
 import './style.css';
 
-export const POSITIONS = ['top-bar', 'header-nav', 'header-tools', 'sidebar', 'sidebar-bottom', 'content-top', 'content-bottom', 'footer'];
+// (the positions it brings, also those of the pages, are in plugin.json:
+// template_positions)
 
 /** Compact: phones in both orientations and tablets. */
 export const COMPACT = '(max-width: 1100px), (max-height: 520px)';
@@ -43,7 +44,6 @@ export function register(): void {
   registerTemplate({
     id: 'theme.wiki',
     className: 'ewc',
-    positions: POSITIONS,
     schema,
     layout: (ctx) => {
       const main = h('main', { id: 'main', class: 'ewc-main', tabindex: '-1' });

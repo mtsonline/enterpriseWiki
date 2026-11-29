@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -75,5 +76,66 @@ func TestPlacementsPerTemplate(t *testing.T) {
 	put("site", "", "../x", []map[string]any{}, 400)
 	if code := admin.do("GET", "/api/v1/placements/site?template=nobody.theme", nil, nil); code != 400 {
 		t.Fatalf("get with an unknown template: %d", code)
+	}
+}
+
+// TestPlacementsOnlyAtPositionsOfTheTemplate: blocks go only to positions
+// the template brings (code templates in their manifest, templates of data
+// in their design); /site names the positions of each template of code.
+func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	put := func(tpl string, pls []map[string]any, want int) {
+		t.Helper()
+		if code := admin.do("PUT", "/api/v1/placements/site?template="+tpl, map[string]any{"placements": pls}, nil); code != want {
+			t.Fatalf("put %s %v: %d, want %d", tpl, pls, code, want)
+		}
+	}
+	// the main navigation of the website template is not in the wiki template
+	put("theme.wiki", []map[string]any{{"block": "core.search", "position": "cms-nav"}}, 400)
+	put("theme.cms", []map[string]any{{"block": "core.search", "position": "cms-nav"}}, 200)
+	// a template that extends another has its positions
+	put("theme.cms.modern", []map[string]any{{"block": "core.search", "position": "cms-nav"}}, 200)
+	// positions of the pages belong to the template too; hidden is always allowed
+	put("theme.wiki", []map[string]any{{"block": "core.element.watch", "position": "element-aside"}, {"block": "core.lang", "position": ""}}, 200)
+	var site struct {
+		Templates []struct {
+			ID        string   `json:"id"`
+			Positions []string `json:"positions"`
+		} `json:"templates"`
+	}
+	admin.must("GET", "/api/v1/site", nil, &site, 200)
+	found := false
+	for _, x := range site.Templates {
+		if x.ID == "theme.cms.modern" {
+			found = slices.Contains(x.Positions, "cms-nav") && slices.Contains(x.Positions, "element-content")
+		}
+	}
+	if !found {
+		t.Fatalf("the positions of theme.cms.modern in /site: %+v", site.Templates)
+	}
+	// a template of data without the side column of its pages
+	var tpl struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	admin.must("POST", "/api/v1/x/core.template/templates", map[string]any{"names": map[string]string{"en": "No aside"}, "copy_of": "core.template/example-wiki"}, &tpl, 201)
+	var cur struct {
+		Template struct {
+			Version int            `json:"version"`
+			Design  map[string]any `json:"design"`
+		} `json:"template"`
+	}
+	admin.must("GET", "/api/v1/x/core.template/templates/"+tpl.Key, nil, &cur, 200)
+	cur.Template.Design["page_positions"] = []string{"element-header", "element-toolbar", "element-content", "element-footer", "category-content", "editor-header", "editor-footer", "editor-statusbar", "dashboard-1"}
+	admin.must("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil, 200)
+	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-aside"}}, 400)
+	put(tpl.ID, []map[string]any{{"block": "core.element.watch", "position": "element-footer"}}, 200)
+	// without the positions every template brings, a design is refused
+	cur.Template.Version++
+	cur.Template.Design["page_positions"] = []string{"element-content"}
+	if code := admin.do("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil); code != 400 {
+		t.Fatalf("a design without the required page positions: %d", code)
 	}
 }

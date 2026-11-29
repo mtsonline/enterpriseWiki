@@ -20,10 +20,14 @@ import (
 // and its CSS are built from it by the same code in the designer and in the
 // wiki (web/engine.ts), so what is designed is what is shown.
 type Design struct {
-	Version int     `json:"version"`
-	Tokens  Tokens  `json:"tokens"`
-	Rows    []Row   `json:"rows"`
-	Options Options `json:"options"`
+	Version int    `json:"version"`
+	Tokens  Tokens `json:"tokens"`
+	Rows    []Row  `json:"rows"`
+	// PagePositions: the positions of the pages this template brings
+	// (element-…, category-…, editor-…, dashboard-…; one of
+	// limits.page_positions each). A design saved before has all of them.
+	PagePositions []string `json:"page_positions"`
+	Options       Options  `json:"options"`
 	// CSS: own CSS of the template (only with ui.custom_css; see css.go)
 	CSS string `json:"css,omitempty"`
 }
@@ -228,6 +232,7 @@ type Limits struct {
 	ContrastPairs        []ContrastPair `json:"contrast_pairs"`
 	Fonts                []string       `json:"fonts"`
 	Headings             []string       `json:"headings"`
+	PagePositions        []string       `json:"page_positions"`
 	MaxBytes             int            `json:"max_bytes"`
 	CSS                  struct {
 		MaxBytes  int         `json:"max_bytes"`
@@ -312,6 +317,22 @@ func (d *Design) normalize() {
 	if d.Tokens.Headings == "" {
 		d.Tokens.Headings = limits.Headings[0]
 	}
+	if d.PagePositions == nil {
+		d.PagePositions = slices.Clone(limits.PagePositions)
+	}
+}
+
+// Positions are all positions the template brings: those of its areas
+// and those of the pages it shows.
+func (d *Design) Positions() []string {
+	var out []string
+	for _, r := range d.Rows {
+		for _, b := range r.Blocks {
+			out = append(out, b.Positions...)
+			out = append(out, b.After...)
+		}
+	}
+	return append(out, d.PagePositions...)
 }
 
 // Check checks a design against the limits; the first problem is returned
@@ -346,6 +367,19 @@ func (d *Design) Problems() []Problem {
 	}
 	if len(d.Rows) == 0 || len(d.Rows) > limits.MaxRows {
 		add("rows", "1 to %d rows", limits.MaxRows)
+	}
+	pageSeen := map[string]bool{}
+	for _, p := range d.PagePositions {
+		if !slices.Contains(limits.PagePositions, p) || pageSeen[p] {
+			add("page_positions", "%q: each one of %v, once", p, limits.PagePositions)
+		}
+		pageSeen[p] = true
+	}
+	for _, p := range coreplugin.RequiredPagePositions {
+		if !pageSeen[p] {
+			add("page_positions", "every template brings %v", coreplugin.RequiredPagePositions)
+			break
+		}
 	}
 	ids := map[string]bool{}
 	positions := map[string]bool{}

@@ -6,6 +6,8 @@ import type { Design, Palette } from './engine';
 import limitsFile from '../limits.json';
 
 const HEADINGS: string[] = limitsFile.headings;
+/** The positions of the pages a template of data can bring. */
+export const PAGE_POSITIONS: readonly string[] = limitsFile.page_positions;
 
 /** The colours of a palette (the keys of Palette, in the order of the form). */
 export const PALETTE_KEYS = ['bg', 'bg_subtle', 'text', 'heading', 'text_muted', 'border', 'primary', 'on_primary', 'link', 'focus', 'header_bg', 'header_text', 'footer_bg', 'footer_text'] as const;
@@ -20,7 +22,15 @@ export function normalized(d: Design): Design {
   if (!d || typeof d !== 'object' || !d.tokens || typeof d.tokens !== 'object') return d;
   const k = d.tokens;
   const pal = (p: Palette): Palette => (p && typeof p === 'object' && !p.heading ? { ...p, heading: p.text } : p);
-  return { ...d, tokens: { ...pal(k), ...(k.dark ? { dark: pal(k.dark) } : {}), headings: k.headings || 'normal' } as typeof k };
+  return { ...d, tokens: { ...pal(k), ...(k.dark ? { dark: pal(k.dark) } : {}), headings: k.headings || 'normal' } as typeof k,
+    page_positions: Array.isArray(d.page_positions) ? d.page_positions : [...PAGE_POSITIONS] };
+}
+
+/** All positions a template of data brings: those of its areas and those of
+ * the pages it shows (the same list as the server, design.go Positions). */
+export function designPositions(d: Design): string[] {
+  const n = normalized(d);
+  return [...n.rows.flatMap((r) => r.blocks.flatMap((b) => [...b.positions, ...(b.after ?? [])])), ...(n.page_positions ?? [])];
 }
 const FONT = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

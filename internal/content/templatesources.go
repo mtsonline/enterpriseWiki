@@ -42,6 +42,15 @@ type TemplateSettingsSource interface {
 	TemplateSettings(ctx context.Context, id string) (desc []tplsettings.Setting, check func(ctx context.Context, values map[string]any) error, ok bool)
 }
 
+// TemplatePositionsSource is a TemplateSource whose templates name the
+// positions they bring (their areas and the pages they show); blocks are
+// placed only there.
+type TemplatePositionsSource interface {
+	// TemplatePositions are the positions of the template id; ok is false
+	// when id is no template of the source.
+	TemplatePositions(ctx context.Context, id string) ([]string, bool)
+}
+
 type templateSource struct {
 	plugin string
 	src    TemplateSource
@@ -101,6 +110,26 @@ func (s *Service) TemplateSettings(ctx context.Context, id string) ([]tplsetting
 		}
 	}
 	return nil, nil, false
+}
+
+// TemplatePositions are the positions the template id brings: a template
+// plugin from its manifest (with the templates it extends), a template a
+// plugin offers from that plugin (see TemplatePositionsSource). ok is false
+// when they are not known (then any position name is accepted).
+func (s *Service) TemplatePositions(ctx context.Context, id string) ([]string, bool) {
+	if s.templatePositions != nil {
+		if out, ok := s.templatePositions(id); ok {
+			return out, true
+		}
+	}
+	for _, t := range s.templateSources() {
+		if strings.HasPrefix(id, t.plugin+"/") && s.enabled(t.plugin) {
+			if ps, ok := t.src.(TemplatePositionsSource); ok {
+				return ps.TemplatePositions(ctx, id)
+			}
+		}
+	}
+	return nil, false
 }
 
 // ExtraTemplates lists the templates offered by switched on plugins.

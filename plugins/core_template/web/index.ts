@@ -9,7 +9,7 @@ import {
   state, subjectsEditor, t, templateLabel, toast, type TemplateCardSource, type TemplateTabContext,
 } from '@ewiki/coreplugin';
 import './style.css';
-import { buildLayout, classOf, designCSS, withSettings, type Design } from './engine';
+import { buildLayout, classOf, designCSS, designPositions, withSettings, type Design } from './engine';
 import { designer } from './designer';
 import { setupPreview } from './preview';
 import { guessFace } from './fonts';
@@ -41,7 +41,7 @@ function addDesign(tpl: Tpl): void {
   const style = (document.getElementById(styleId) as HTMLStyleElement | null) ?? h('style', { id: styleId });
   style.textContent = designCSS(d, cls);
   if (!style.isConnected) document.head.append(style);
-  const positions = d.rows.flatMap((r) => r.blocks.flatMap((b) => [...b.positions, ...(b.after ?? [])]));
+  const positions = designPositions(d);
   // the page is built with the values of the settings of the template
   // (Templates → Settings; their defaults are the values of the design)
   registerTemplate({

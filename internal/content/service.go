@@ -40,9 +40,11 @@ type Service struct {
 	labelKeys func(plugin string) []string
 	// templateOK reports whether id is an active template plugin
 	templateOK func(id string) bool
-	hooks      []Hook
-	durable    []durableHook // see changes.go
-	actorCtx   func(ctx context.Context, uid int64) context.Context
+	// templatePositions are the positions of an active template plugin
+	templatePositions func(id string) ([]string, bool)
+	hooks             []Hook
+	durable           []durableHook // see changes.go
+	actorCtx          func(ctx context.Context, uid int64) context.Context
 
 	views     viewCounter
 	resolvers map[string]SourceResolver
@@ -62,6 +64,9 @@ func New(pool *pgxpool.Pool, a *acl.Service, bus *events.Bus, cfg *config.Store,
 
 // SetTemplateFunc wires the check for active template plugins.
 func (s *Service) SetTemplateFunc(f func(string) bool) { s.templateOK = f }
+
+// SetTemplatePositionsFunc wires the positions of template plugins.
+func (s *Service) SetTemplatePositionsFunc(f func(string) ([]string, bool)) { s.templatePositions = f }
 
 // SetEnabledFunc wires the plugin enabled check.
 func (s *Service) SetEnabledFunc(f func(string) bool) { s.enabled = f }

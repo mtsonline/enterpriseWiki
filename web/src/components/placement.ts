@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { activeTemplate, resolveTemplate, typeLabel, CATEGORY_POSITIONS, DASHBOARD_POSITIONS, EDITOR_POSITIONS, ELEMENT_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
+import { activeTemplate, resolveTemplate, typeLabel, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
 import { state } from '../core/state';
 import { kindOf as positions0Kind } from '../core/placement';
 import { button, checkbox, errorText, field, select } from './ui';
@@ -74,7 +74,9 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   const nameOf = (id: string) => blocks.find((b) => b.id === id)?.label ?? id;
   // the positions of the template, of a page and of the editing page (one
   // page: only its own)
-  const positions = [...(tpl?.positions ?? []), ...ELEMENT_POSITIONS, ...CATEGORY_POSITIONS, ...EDITOR_POSITIONS, ...DASHBOARD_POSITIONS]
+  // only the positions the template brings (also those of the pages) and
+  // those every template brings
+  const positions = [...new Set([...(tpl?.positions ?? []), ...REQUIRED_PAGE_POSITIONS])]
     .filter((p) => kindOK(positions0Kind(p)));
   const fitting = (b: PlaceableBlock) => positions.filter((p) => positionFits(b.kind, p));
   const posOptionsOf = (b: PlaceableBlock) => [...fitting(b).map((p) => ({ value: p, label: `${positionLabel(p)} (${p})` })),
@@ -219,7 +221,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
       h('div', { class: 'ew-placement-view' }, h('span', { id: vid, class: 'ew-sch-devices-label' }, t('placement.view')),
         h('div', { role: 'group', 'aria-labelledby': vid, class: 'ew-actions' }, ...viewButtons)),
       deviceSwitch((d) => { device = d; draw(); }),
-      schematic(tplId, device, { main: pageSchema(view, deviceSize(device)), position: posButton }),
+      schematic(tplId, device, { main: pageSchema(view, deviceSize(device), (p) => positions.includes(p)), position: posButton }),
       chosen && g ? h('section', { class: 'ew-placement-pos', 'aria-labelledby': `${headingId}-pos` },
         h('h3', { id: `${headingId}-pos` }, `${positionLabel(chosen)} (${chosen})`), g.list, addAt(chosen) ?? '')
         : h('p', { class: 'ew-help' }, t('placement.choose_position')),

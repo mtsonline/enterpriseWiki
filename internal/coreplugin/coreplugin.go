@@ -128,6 +128,12 @@ type Manifest struct {
 	// class of the element where the template defines its own variables
 	// (".ewcms-app").
 	TemplateLookRoot string `json:"template_look_root,omitempty"`
+	// TemplatePositions are the positions the template brings (for
+	// templates): those of its areas (header-tools, sidebar …) and those of
+	// the pages it shows (element-…, category-…, editor-…, dashboard-…).
+	// Blocks are placed only at these; a template that extends another
+	// has its positions too (see docs/en/developer/plugins.md#templates).
+	TemplatePositions []string `json:"template_positions,omitempty"`
 }
 
 // Plugin is implemented by every plugin.
@@ -541,8 +547,45 @@ func (m Manifest) Validate() error {
 	if err := tplsettings.CheckDescription(m.TemplateSettings); err != nil {
 		return fmt.Errorf("plugin %s: template_settings: %w", m.ID, err)
 	}
+	if len(m.TemplatePositions) > 0 && !slices.Contains(m.Kinds, KindTemplate) {
+		return fmt.Errorf("plugin %s: template_positions are only for templates", m.ID)
+	}
+	if len(m.TemplatePositions) > MaxTemplatePositions {
+		return fmt.Errorf("plugin %s: at most %d template_positions", m.ID, MaxTemplatePositions)
+	}
+	if len(m.TemplatePositions) > 0 {
+		for _, p := range RequiredPagePositions {
+			if !slices.Contains(m.TemplatePositions, p) && !extendsTemplate(m) {
+				return fmt.Errorf("plugin %s: template_positions must contain %v (every template brings them)", m.ID, RequiredPagePositions)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, p := range m.TemplatePositions {
+		if !PositionName.MatchString(p) || seen[p] {
+			return fmt.Errorf("plugin %s: template_positions: %q is no position name (a-z, 0-9, -) or named twice", m.ID, p)
+		}
+		seen[p] = true
+	}
 	return nil
 }
+
+// RequiredPagePositions are the positions of the pages every template
+// brings: the content of a page and of a category, the management of a page
+// and, on the editing page, the notices, the required properties and saving,
+// so nothing typed can get lost, and a column of the own dashboard (the same
+// list as REQUIRED_PAGE_POSITIONS in the interface).
+var RequiredPagePositions = []string{"element-content", "element-toolbar", "category-content", "editor-header", "editor-footer", "editor-statusbar", "dashboard-1"}
+
+// extendsTemplate: a template that extends another has that one's
+// positions too (checked with that one's manifest).
+func extendsTemplate(m Manifest) bool { return len(m.Extends) > 0 }
+
+// MaxTemplatePositions bounds the positions one template brings.
+const MaxTemplatePositions = 100
+
+// PositionName is the form of a position (the same as for placements).
+var PositionName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 // ParseManifest parses an embedded plugin.json and panics on error (use it
 // in Manifest() with //go:embed plugin.json).

@@ -2955,6 +2955,47 @@ test('placements belong to their template: each template keeps its own, switchin
   }
 });
 
+test('positions of the pages come from the template: a template of data without the side column of a page', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
+  const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `No aside ${run}` }, copy_of: 'core.template/example-wiki' });
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `No aside ${run}` } });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Narrow ${run}`, body: { format: 'markdown', source: 'Text.' } });
+  try {
+    // the designer: the positions every template brings are always on
+    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
+    await page.locator('.ewd-structure').waitFor();
+    const box = page.locator('.ewd-page-positions');
+    await box.scrollIntoViewIfNeeded();
+    const content = box.getByRole('group', { name: /^(page|seite)$/i }).getByLabel(/(page: content|seite: inhalt)/i);
+    assert.equal(await content.isDisabled(), true, 'the content of a page is always there');
+    await box.getByRole('group', { name: /^(page|seite)$/i }).getByLabel(/(page: side column|seite: seitenspalte)/i).uncheck();
+    await a11y('positions of the pages in the designer');
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/templates/${tpl.key}`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    assert.equal((await saved).status(), 200);
+    // the server refuses blocks there, the page has no such position
+    const logged = errors.length;
+    await assert.rejects(call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`, { placements: [{ block: 'core.element.watch', position: 'element-aside' }] }));
+    // the refusal above is expected (400): not counted as an error
+    errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl.id } });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    await page.locator('.ew-element-body').waitFor();
+    assert.equal(await page.locator('[data-position="element-aside"]').count(), 0, 'no side column on the page');
+    assert.ok(await page.locator('[data-position="element-content"]').count() > 0);
+    // the placement offers only its positions
+    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=placements`);
+    await idle();
+    await page.locator('.ew-placement-view').getByRole('button', { name: /^(page|seite)$/i }).click();
+    await page.locator('button.ew-sch-posbtn[data-schema-position="element-content"]').waitFor();
+    assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-aside"]').count(), 0);
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { ui: before });
+    await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
+  }
+});
+
 test('templates: placements of a template in the schematic', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
