@@ -4,6 +4,7 @@
 // draws them as boxes. The breakpoints are read from the same media queries
 // the template uses (mediaMatches), so schematic and page agree; a browser
 // test compares them for every template shipped.
+import { PAGE_BLOCK_MIN_REM, PAGE_CONTENT_MIN_REM, pageLayoutOf, type PageLayout } from './pageLayout';
 
 /** The devices of the schematic, with the size of their window in CSS pixels. */
 export const DEVICES = [
@@ -117,28 +118,21 @@ class Parser {
 export type PageView = 'site' | 'category' | 'element' | 'dashboard';
 
 /** The rows of a page inside the content of the template, for a size of
- * window: the positions of a category page, a page, the editor or the
- * dashboard. The columns stack where the core CSS stacks them (base.css).
- * has tells which positions of the page the template brings; the others
- * are left out, as the page leaves them out. */
-export function pageSchema(view: PageView, size: WindowSize, has: (position: string) => boolean = () => true): SchemaRow[] {
+ * window: the positions of a category page, a page (in the layout of the
+ * template, see pageLayoutOf) or the dashboard. The columns stack where
+ * the core CSS stacks them (base.css). has tells which positions of the
+ * page the template brings; the others are left out, as the page leaves
+ * them out. */
+export function pageSchema(view: PageView, size: WindowSize, has: (position: string) => boolean = () => true, layout?: PageLayout): SchemaRow[] {
   const row = (position: string): SchemaRow[] => (has(position) ? [{ role: 'none', areas: [{ kind: 'area', positions: [position] }] }] : []);
   const beside = (main: SchemaArea, aside: string, stackAt: string): SchemaRow =>
     ({ role: 'none', columns: mediaMatches(stackAt, size) || !has(aside) ? 1 : undefined, areas: has(aside) ? [main, { kind: 'area', positions: [aside] }] : [main] });
-  const side = (main: SchemaArea, asides: string[], stackAt: string): SchemaRow => {
-    const there = asides.filter(has);
-    return { role: 'none', columns: mediaMatches(stackAt, size) || !there.length ? 1 : undefined,
-      areas: there.length ? [main, { kind: 'area', positions: there }] : [main] };
-  };
   switch (view) {
     case 'category':
       return [...row('category-header'), ...row('category-toolbar'),
         beside({ kind: 'content', positions: ['category-content'], grow: 3 }, 'category-aside', '(max-width: 48rem)'), ...row('category-footer')];
     case 'element':
-      // read and edited: the areas of the editing are empty while it is read
-      return [...row('element-header'), ...row('element-toolbar'), ...row('element-info'),
-        side({ kind: 'content', positions: ['element-format', 'element-content', 'element-fields'].filter(has), grow: 3 }, ['element-properties', 'element-aside'], '(max-width: 48rem)'),
-        ...row('element-footer'), ...row('element-controls')];
+      return elementSchema(pageLayoutOf(layout, has), size);
     case 'dashboard': {
       const cols = ['dashboard-1', 'dashboard-2', 'dashboard-3'].filter(has);
       return [...row('dashboard-wide'), ...(cols.length ? [{ role: 'none' as const, columns: mediaMatches('(max-width: 60rem)', size) ? 1 : cols.length,
@@ -147,4 +141,26 @@ export function pageSchema(view: PageView, size: WindowSize, has: (position: str
     default:
       return [];
   }
+}
+
+/** The rows of an element page in its layout: the areas of a row side by
+ * side while their least widths fit next to each other in the window (less
+ * the margins of the page), else one below the other, as the CSS wraps
+ * them (base.css, .ew-page-row). */
+function elementSchema(layout: PageLayout, size: WindowSize): SchemaRow[] {
+  const room = size.width - 4 * REM;
+  const gap = 1.5 * REM;
+  return layout.rows.map((r) => {
+    const least = r.blocks.map((b) => (b.width > 0 ? b.width : b.positions.includes('element-content') ? PAGE_CONTENT_MIN_REM : b.fit ? 0 : PAGE_BLOCK_MIN_REM) * REM);
+    const need = least.reduce((a, x) => a + x, 0) + gap * (r.blocks.length - 1);
+    return {
+      role: 'none' as const,
+      columns: r.blocks.length > 1 && need > room ? 1 : undefined,
+      areas: r.blocks.map((b) => ({
+        kind: b.positions.includes('element-content') ? 'content' as const : 'area' as const,
+        positions: b.positions,
+        grow: b.positions.includes('element-content') ? 3 : b.width > 0 ? Math.max(0.5, b.width / 16) : 1,
+      })),
+    };
+  });
 }

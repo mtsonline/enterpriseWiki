@@ -4,7 +4,7 @@
 // window of the designer, which must be of the same origin; it is only shown
 // here and never stored. The engine writes CSS only from values of a safe
 // form (cssSafe), so a draft that is not checked yet cannot inject anything.
-import { applyScheme, h, hasPerm, registerTemplate, setPreviewTemplate, setTemplateScheme } from '@ewiki/coreplugin';
+import { applyScheme, h, hasPerm, registerTemplate, setPreviewTemplate, setTemplateScheme, shownPage } from '@ewiki/coreplugin';
 import { buildLayout, classOf, cssSafe, designCSS, designPositions, type Design } from './engine';
 import type { Measure, PreviewWindow } from './designer';
 
@@ -47,7 +47,7 @@ export function setupPreview(): void {
   style.textContent = designCSS(current, cls);
   document.head.append(style);
   const positions = () => designPositions(current);
-  registerTemplate({ id: PREVIEW_ID, className: cls, get positions() { return positions(); }, layout: (ctx) => buildLayout(current, ctx) });
+  registerTemplate({ id: PREVIEW_ID, className: cls, get positions() { return positions(); }, get pageLayout() { return current.page; }, layout: (ctx) => buildLayout(current, ctx) });
   // light or dark as the designer shows it (not the choice of the person)
   delete document.documentElement.dataset.schemeChoice;
   setTemplateScheme(PREVIEW_ID, previewScheme(current));
@@ -63,6 +63,8 @@ export function setupPreview(): void {
     window.dispatchEvent(new Event('ewiki:relayout'));
   };
   w.__ewdMeasure = () => measure();
+  // which page and category it shows (its address may be a readable one)
+  w.__ewdShown = () => shownPage();
   w.__ewdHeader = () => {
     // the closed height of a sticky header (open drawers do not count)
     const hd = document.querySelector<HTMLElement>('header.ewd-landmark.ewd-sticky');

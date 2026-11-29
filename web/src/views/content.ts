@@ -13,7 +13,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { CATEGORY_POSITIONS, ELEMENT_POSITIONS, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { CATEGORY_POSITIONS, activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -529,24 +529,31 @@ function infoNotes(...notes: (Node | null)[]): HTMLElement | null {
   return have.length ? h('div', { class: 'ew-page-notes' }, ...have) : null;
 }
 
-/** The layout of an element page, read or edited: the positions the
- * template brings, in the order of the default layout. The content is in
- * the page at once (widgets in it start right away; the filling of the
- * position only places blocks around it). Areas with nothing in them take no
- * room: while the page is read, the areas of the editing are empty. */
+/** The layout of an element page, read or edited: the rows and areas of
+ * the template (its own layout or the default of the core) with the
+ * positions it brings. The content is in the page at once (widgets in it
+ * start right away; the filling of the position only places blocks around
+ * it). Areas with nothing in them take no room: while the page is read, the
+ * areas of the editing are empty. header: the area of the title (where the
+ * page keeps a heading for screen readers when no title is placed). */
 function elementLayout(ctx: PageContext, content: Node, filled?: () => void): { nodes: (Node | null)[]; header: HTMLElement } {
-  const pos = (name: (typeof ELEMENT_POSITIONS)[number]) => pagePosition(name, ctx, filled);
-  const contentPos = pagePositionContainer('element-content', ctx, filled);
-  contentPos.append(content);
-  const header = h('div', { class: 'ew-page-header' }, pos('element-header'), pos('element-toolbar'));
-  return {
-    header,
-    nodes: [header, pos('element-info'),
-      h('div', { class: 'ew-element-main' },
-        h('div', { class: 'ew-element-body' }, pos('element-format'), contentPos, pos('element-fields')),
-        h('div', { class: 'ew-element-side' }, pos('element-properties'), pos('element-aside'))),
-      pos('element-footer'), pos('element-controls')],
-  };
+  const layout = activePageLayout();
+  let header: HTMLElement | null = null;
+  const rows = layout.rows.map((r) => h('div', { class: 'ew-page-row', 'data-page-row': r.id }, ...r.blocks.map((b) => {
+    const el = h('div', { class: ['ew-page-block', `ew-page-block--${b.layout === 'row' ? 'row' : 'column'}`, `ew-page-align--${b.align}`], 'data-page-block': b.id },
+      ...b.positions.map((p) => {
+        if (p !== 'element-content') return pagePositionContainer(p as PagePosition, ctx, filled);
+        const c = pagePositionContainer('element-content', ctx, filled);
+        c.append(content);
+        return c;
+      }));
+    for (const [k, v] of Object.entries(blockStyle(b))) el.style.setProperty(k, v);
+    if (b.positions.includes('element-header')) { el.classList.add('ew-page-header'); header = el; }
+    return el;
+  })));
+  // without the title area the heading for screen readers goes to the first area
+  header ??= rows[0]?.querySelector<HTMLElement>('.ew-page-block') ?? h('div');
+  return { header, nodes: rows };
 }
 
 /** The blocks of the core on element pages: title, management (edit mode),

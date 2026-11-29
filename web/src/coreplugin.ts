@@ -13,8 +13,10 @@ import { t } from './core/i18n';
 import { api } from './core/api';
 import { CORE_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, showsWhile, resolvePlacements, type PagePosition, type PlacementLevel, type PositionKind } from './core/placement';
 import type { TemplateSchema } from './core/templateSchema';
+import { pageLayoutOf, type PageLayout } from './core/pageLayout';
 import { applyLook, type TemplateLook } from './core/templateLook';
 export { SCHEMA as BLOCK_OPTIONS_SCHEMA, optionDef, problems as optionProblems, maxColumns, contrast, readableOn, type BlockOptions, type OptionDef, type OptionGroup } from './core/blockoptions';
+export { DEFAULT_PAGE_LAYOUT, PAGE_BLOCK_MIN_REM, PAGE_CONTENT_MIN_REM, blockStyle, isPageLayout, layoutPositions, pageLayoutOf, type PageBlock, type PageLayout, type PageRow } from './core/pageLayout';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
 export { CATEGORY_POSITIONS, CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
 
@@ -142,6 +144,10 @@ export interface TemplateDef {
   /** Where the positions are for a size of window (the schematic in
    * Administration → Templates). Inherited from the base template if omitted. */
   schema?: TemplateSchema;
+  /** The layout of an element page in the content (a template of data
+   * designs it). Inherited from the base template if omitted; without
+   * one the page has the default layout of the core. */
+  pageLayout?: PageLayout;
 }
 
 const templates = new Map<string, TemplateDef>();
@@ -161,6 +167,8 @@ export interface ResolvedTemplate {
   positions: string[];
   layout: (ctx: LayoutContext) => Layout;
   schema?: TemplateSchema;
+  /** the layout of an element page (undefined: the default of the core) */
+  pageLayout?: PageLayout;
 }
 
 /** Resolves a template with its inheritance chain. */
@@ -185,6 +193,7 @@ export function resolveTemplate(id: string, fallback = 'theme.wiki'): ResolvedTe
     positions: declared?.length ? [...declared] : [...new Set(chain.flatMap((d) => d.positions ?? []))],
     layout,
     schema: chain.find((d) => d.schema)?.schema,
+    pageLayout: chain.find((d) => d.pageLayout)?.pageLayout,
   };
 }
 
@@ -284,9 +293,24 @@ export function setTriedTemplate(id: string): void {
 /** The template of the site as this browser shows it: the one tried, else the setting. */
 export function siteTemplate(): string { return triedTemplate() || state.site.template; }
 
-/** The template in use on this page (with inherited positions): the one of the category, else the site template. */
+let pageTemplateOf: (() => string) | null = null;
+/** Tells the core which template the page being built asks for (the shell:
+ * the template of its category, '' for that of the site). */
+export function setPageTemplateSource(f: () => string): void { pageTemplateOf = f; }
+
+/** The template in use on this page (with inherited positions): the one of
+ * the category, else the site template; the preview of the designer shows
+ * its draft. Known while the page is built, before the shell puts the frame
+ * of that template around it (the same choice the shell makes). */
 export function activeTemplate(): ResolvedTemplate | null {
+  if (pageTemplateOf) return resolveTemplate(previewTpl || pageTemplateOf() || siteTemplate()) ?? resolveTemplate(siteTemplate());
   return resolveTemplate(shownTemplate || (state.site?.template ?? 'theme.wiki'));
+}
+
+/** The layout of an element page with the template of this page: its own
+ * or the default, with the positions it brings (see pageLayoutOf). */
+export function activePageLayout(): PageLayout {
+  return pageLayoutOf(activeTemplate()?.pageLayout, templateHasPosition);
 }
 
 /** Human readable name of a template position (core locale "position.<name>"). */
@@ -379,6 +403,11 @@ let placementCache: { key: string; levels: Promise<PlacementLevel[]> } | null = 
 
 /** Sets the category (and element) of the page shown: their placements
  * apply. */
+/** The category and the page shown now (0: none), as the placement uses them. */
+export function shownPage(): { category: number; element: number } {
+  return { category: placementCategory, element: placementElement };
+}
+
 export function setPlacementContext(categoryId: number, elementId = 0): void {
   if (placementCategory === categoryId && placementElement === elementId) return;
   placementCategory = categoryId;

@@ -2955,35 +2955,72 @@ test('placements belong to their template: each template keeps its own, switchin
   }
 });
 
-test('positions of the pages come from the template: a template of data without the side column of a page', async () => {
+test('the content area of a page in the designer: areas built like the frame, by keyboard; a category with this template shows it', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
   const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `No aside ${run}` }, copy_of: 'core.template/example-wiki' });
+  // the template of a category of its own (the page is built with it before the frame is)
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `No aside ${run}` } });
+  await call('PUT', `/api/v1/categories/${cat.id}`, { template: tpl.id });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Narrow ${run}`, body: { format: 'markdown', source: 'Text.' } });
   try {
-    // the designer: the positions every template brings are always on
     await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
-    await page.locator('.ewd-structure').waitFor();
-    const box = page.locator('.ewd-page-positions');
-    await box.scrollIntoViewIfNeeded();
-    const content = box.getByRole('group', { name: /^(page|seite)$/i }).getByLabel(/(page: content|seite: inhalt)/i);
-    assert.equal(await content.isDisabled(), true, 'the content of a page is always there');
-    await box.getByRole('group', { name: /^(page|seite)$/i }).getByLabel(/(page: side column|seite: seitenspalte)/i).uncheck();
-    await a11y('positions of the pages in the designer');
+    const area = page.locator('.ewd-page-structure');
+    await area.waitFor();
+    await area.scrollIntoViewIfNeeded();
+    // the area with the side column: its required position stays, the side column goes
+    await area.getByRole('button', { name: /^side:/ }).click();
+    const props = page.locator('.ewd-props');
+    await props.getByRole('button', { name: /^(remove|entfernen): (page|seite): (side column|seitenspalte)$/i }).click();
+    assert.equal(await props.getByRole('button', { name: /^(remove|entfernen): (page|seite): (properties|eigenschaften)$/i }).count(), 0, 'a required position cannot be removed');
+    assert.equal(await props.getByRole('button', { name: /^(delete area|bereich löschen)$/i }).isDisabled(), true, 'an area with a required position cannot be deleted');
+    // the width of the area with the keyboard (row) and its least height (handle)
+    await area.getByRole('button', { name: /^(row|zeile) 3 /i }).click();
+    const width = props.getByRole('slider', { name: /^(width of|breite von) side/i });
+    await width.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator('.ewd-props').getByRole('slider', { name: /^(width of|breite von) side/i }).getAttribute('aria-valuenow'), '18');
+    await area.getByRole('button', { name: /^side:/ }).click();
+    const height = page.locator('.ewd-props').getByRole('slider', { name: /^(height of|höhe von) side$/i });
+    await height.focus();
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator('.ewd-props').getByRole('slider', { name: /^(height of|höhe von) side$/i }).getAttribute('aria-valuenow'), '2');
+    // a new row: its area takes the position no area holds; taken out and
+    // added again; then the area deleted (the row with it)
+    await area.getByRole('button', { name: /^(add row|zeile hinzufügen)$/i }).click();
+    assert.equal(await area.getByRole('button', { name: /^area-1: (page|seite): (side column|seitenspalte)$/i }).count(), 1, 'the side column is in the new area');
+    await page.locator('.ewd-props').getByRole('button', { name: /^(remove|entfernen): (page|seite): (side column|seitenspalte)$/i }).click();
+    await page.locator('.ewd-props .ew-form-alert').waitFor();
+    await page.locator('.ewd-props').getByRole('button', { name: /^(add|hinzufügen)$/i }).click();
+    assert.equal(await area.getByRole('button', { name: /^area-1: (page|seite): (side column|seitenspalte)$/i }).count(), 1, 'added again');
+    await page.locator('.ewd-props').getByRole('button', { name: /^(delete area|bereich löschen)$/i }).click();
+    assert.equal(await area.getByRole('button', { name: /^area-1:/ }).count(), 0, 'the area is gone');
+    await a11y('the content area of a page in the designer');
+    // the preview: the page read and edited
+    await page.locator('.ewd-preview input').first().fill(`/e/${el.id}`);
+    await page.locator('.ewd-preview input').first().press('Tab');
+    await page.locator('.ewd-preview').getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
+    assert.equal(await page.locator('.ewd-preview').getByRole('button', { name: /^(edit|bearbeiten)$/i }).getAttribute('aria-pressed'), 'true');
+    assert.match(await page.locator('iframe.ewd-frame').getAttribute('src'), new RegExp(`/e/${el.id}/edit\\?ewd-preview=1$`));
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/templates/${tpl.key}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     assert.equal((await saved).status(), 200);
+    const design = (await call('GET', `/api/v1/x/core.template/templates/${tpl.key}`)).template.design;
+    const side = design.page.rows.flatMap((r) => r.blocks).find((b) => b.id === 'side');
+    assert.deepEqual(side.positions, ['element-properties']);
+    assert.equal(side.width, 18);
+    assert.equal(side.height, 2);
     // the server refuses blocks there, the page has no such position
     const logged = errors.length;
     await assert.rejects(call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`, { placements: [{ block: 'core.element.watch', position: 'element-aside' }] }));
     // the refusal above is expected (400): not counted as an error
     errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
-    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl.id } });
+    // the page in the category with this template: its layout, without the side column
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
-    await page.locator('.ew-element-body').waitFor();
+    await page.locator('[data-page-block="body"]').waitFor();
     assert.equal(await page.locator('[data-position="element-aside"]').count(), 0, 'no side column on the page');
-    assert.ok(await page.locator('[data-position="element-content"]').count() > 0);
+    assert.equal(await page.locator('[data-page-block="side"] [data-position="element-properties"]').count(), 1);
     // the placement offers only its positions
     await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=placements`);
     await idle();
@@ -2992,6 +3029,7 @@ test('positions of the pages come from the template: a template of data without 
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-aside"]').count(), 0);
   } finally {
     await call('PUT', '/api/v1/admin/settings', { ui: before });
+    await call('DELETE', `/api/v1/categories/${cat.id}`).catch(() => {});
     await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
   }
 });
@@ -3571,9 +3609,10 @@ test('one layout for reading and editing: empty areas take no room in every temp
     for (const p of document.querySelectorAll('main .ew-pos[data-position^="element-"]')) {
       if (!p.childElementCount && getComputedStyle(p).display !== 'none') bad.push(`${p.dataset.position} empty but shown`);
     }
-    for (const side of document.querySelectorAll('main .ew-element-side')) {
-      const used = [...side.children].some((c) => c.childElementCount);
-      if (!used && getComputedStyle(side).display !== 'none') bad.push('empty side column shown');
+    // an area, and a row, with nothing in them is gone (and leaves no gap)
+    for (const area of document.querySelectorAll('main .ew-page-block, main .ew-page-row')) {
+      const used = [...area.querySelectorAll('.ew-pos')].some((c) => c.childElementCount) || !!area.querySelector(':scope > :not(.ew-pos):not(.ew-page-block)');
+      if (!used && getComputedStyle(area).display !== 'none') bad.push(`empty ${area.dataset.pageBlock ? `area ${area.dataset.pageBlock}` : `row ${area.dataset.pageRow}`} shown`);
     }
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) bad.push('scrolls to the side');
     return bad;
@@ -3586,7 +3625,7 @@ test('one layout for reading and editing: empty areas take no room in every temp
         for (const path of [`/e/${el.id}`, `/e/${el.id}/edit`]) {
           await page.goto(`${BASE}${path}`);
           await idle();
-          await page.locator('.ew-element-body').first().waitFor();
+          await page.locator('[data-position="element-content"]').first().waitFor();
           if (path.endsWith('/edit')) await page.locator('.ew-pos--element-controls').getByRole('button', { name: /^(publish|veröffentlichen)$/i }).waitFor();
           assert.deepEqual(await check(), [], `${tpl}, ${width} px, ${path}`);
           if (width === 1280) await a11y(`${tpl}: ${path.endsWith('/edit') ? 'editing' : 'reading'} a page`);
@@ -8794,6 +8833,13 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     const mail = menu.getByRole('menuitem', { name: /^(send e-mail|e-mail senden)$/i });
     assert.equal(await mail.getAttribute('href'), `mailto:${name}@example.com`);
     await a11y('menu on a name');
+    // the check of accessibility scrolls the page to the top on a page longer
+    // than the window, and a scrolling page closes the menu at the name (as
+    // it should): open it again there
+    if (!(await menu.isVisible())) {
+      await who.click();
+      await menu.waitFor();
+    }
     // a box beside the name that scrolls (the page tree) leaves the menu open, the focus stays
     await page.evaluate(() => document.querySelector('#ewc-sidebar')?.dispatchEvent(new Event('scroll')));
     assert.equal(await menu.isVisible(), true, 'open after a scroll beside the name');

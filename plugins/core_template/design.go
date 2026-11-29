@@ -23,11 +23,11 @@ type Design struct {
 	Version int    `json:"version"`
 	Tokens  Tokens `json:"tokens"`
 	Rows    []Row  `json:"rows"`
-	// PagePositions: the positions of an element page this template brings,
-	// read and edited (one of limits.page_positions each). A design saved
-	// before has all of them.
-	PagePositions []string `json:"page_positions"`
-	Options       Options  `json:"options"`
+	// Page: the layout of an element page in the content (read and edited
+	// in this one layout); nil: the default layout of the core with all
+	// positions of a page (web/src/core/pageLayout.ts)
+	Page    *Page   `json:"page,omitempty"`
+	Options Options `json:"options"`
 	// CSS: own CSS of the template (only with ui.custom_css; see css.go)
 	CSS string `json:"css,omitempty"`
 }
@@ -146,6 +146,42 @@ type Block struct {
 	// Collapsible: a side column can be hidden with a button; the choice is
 	// kept in the browser (desktop); complementary only
 	Collapsible bool `json:"collapsible,omitempty"`
+	// Height: the lowest height in rem (0: as high as its content; it
+	// always grows with its content, so nothing is cut off)
+	Height int `json:"height,omitempty"`
+}
+
+// Page is the layout of an element page inside the content: rows of areas
+// with the positions of the page (decision of the project owner,
+// 29.11.2026: the content area is designed like the frame). Every position
+// of a page is in at most one area; the required ones are always there.
+type Page struct {
+	Rows []PageRow `json:"rows"`
+}
+
+// PageRow is a row of areas side by side; what has no room goes to the
+// next line (in every view, so nothing scrolls to the side).
+type PageRow struct {
+	ID     string      `json:"id"`
+	Blocks []PageBlock `json:"blocks"`
+}
+
+// PageBlock is an area of a page.
+type PageBlock struct {
+	ID string `json:"id"`
+	// Positions of the page (one of limits.page_positions each), in order
+	Positions []string `json:"positions"`
+	// Width in rem; 0 takes the rest of the row
+	Width int `json:"width"`
+	// Fit: as wide as its content; Width must be 0
+	Fit bool `json:"fit,omitempty"`
+	// Height: the lowest height in rem while it shows something (0: as high
+	// as its content); it grows with its content
+	Height int `json:"height,omitempty"`
+	// Layout of the positions inside: row (side by side) or column
+	Layout string `json:"layout"`
+	// Align of the positions inside: start, center, end or between
+	Align string `json:"align"`
 }
 
 // View changes a row for a view.
@@ -233,6 +269,10 @@ type Limits struct {
 	Fonts                []string       `json:"fonts"`
 	Headings             []string       `json:"headings"`
 	PagePositions        []string       `json:"page_positions"`
+	MaxPageRows          int            `json:"max_page_rows"`
+	PageBlockMinRem      int            `json:"page_block_min_rem"`
+	PageContentMinRem    int            `json:"page_content_min_rem"`
+	HeightRem            [2]int         `json:"height_rem"`
 	MaxBytes             int            `json:"max_bytes"`
 	CSS                  struct {
 		MaxBytes  int         `json:"max_bytes"`
@@ -317,13 +357,11 @@ func (d *Design) normalize() {
 	if d.Tokens.Headings == "" {
 		d.Tokens.Headings = limits.Headings[0]
 	}
-	if d.PagePositions == nil {
-		d.PagePositions = slices.Clone(limits.PagePositions)
-	}
 }
 
 // Positions are all positions the template brings: those of its areas
-// and those of the pages it shows.
+// and those of the element page (without a layout of its own: all of them,
+// as the default layout of the core has them).
 func (d *Design) Positions() []string {
 	var out []string
 	for _, r := range d.Rows {
@@ -332,7 +370,15 @@ func (d *Design) Positions() []string {
 			out = append(out, b.After...)
 		}
 	}
-	return append(out, d.PagePositions...)
+	if d.Page == nil {
+		return append(out, limits.PagePositions...)
+	}
+	for _, r := range d.Page.Rows {
+		for _, b := range r.Blocks {
+			out = append(out, b.Positions...)
+		}
+	}
+	return out
 }
 
 // Check checks a design against the limits; the first problem is returned
@@ -368,19 +414,7 @@ func (d *Design) Problems() []Problem {
 	if len(d.Rows) == 0 || len(d.Rows) > limits.MaxRows {
 		add("rows", "1 to %d rows", limits.MaxRows)
 	}
-	pageSeen := map[string]bool{}
-	for _, p := range d.PagePositions {
-		if !slices.Contains(limits.PagePositions, p) || pageSeen[p] {
-			add("page_positions", "%q: each one of %v, once", p, limits.PagePositions)
-		}
-		pageSeen[p] = true
-	}
-	for _, p := range coreplugin.RequiredPagePositions {
-		if !pageSeen[p] {
-			add("page_positions", "every template brings %v", coreplugin.RequiredPagePositions)
-			break
-		}
-	}
+	d.Page.problems(add)
 	ids := map[string]bool{}
 	positions := map[string]bool{}
 	nBlocks, contents, others := 0, 0, 0
@@ -449,6 +483,7 @@ func (d *Design) Problems() []Problem {
 					add(bw, "only the content has positions after it")
 				}
 			}
+			heightProblems(bw, b.Height, add)
 			if (b.Sticky || b.Collapsible) && (b.Kind == "content" || b.Role != "complementary") {
 				add(bw, "only a side column (role complementary) can be sticky or collapsible")
 			}
@@ -554,6 +589,81 @@ func (d *Design) Problems() []Problem {
 		}
 	}
 	return out
+}
+
+// heightProblems checks the lowest height of an area (0: none).
+func heightProblems(where string, h int, add func(where, format string, args ...any)) {
+	if h != 0 && (h < limits.HeightRem[0] || h > limits.HeightRem[1]) {
+		add(where, "the height is %d to %d rem (or 0: as high as its content)", limits.HeightRem[0], limits.HeightRem[1])
+	}
+}
+
+// problems checks the layout of an element page: rows of areas, every
+// position of a page at most once, the required ones always (so nothing
+// of the editing can get lost), widths and heights within the limits.
+// Without a layout (nil) the default of the core applies.
+func (p *Page) problems(add func(where, format string, args ...any)) {
+	if p == nil {
+		return
+	}
+	if len(p.Rows) == 0 || len(p.Rows) > limits.MaxPageRows {
+		add("page", "1 to %d rows", limits.MaxPageRows)
+	}
+	// rows and areas each have ids of their own (a row and its only area
+	// may have the same)
+	rowIDs, ids := map[string]bool{}, map[string]bool{}
+	seen := map[string]bool{}
+	for ri, r := range p.Rows {
+		where := fmt.Sprintf("page, row %d", ri+1)
+		if !idRe.MatchString(r.ID) {
+			add(where, "the id %q must be lowercase letters, digits and dashes, starting with a letter", r.ID)
+		} else if rowIDs[r.ID] {
+			add(where, "the id %q is used twice", r.ID)
+		}
+		rowIDs[r.ID] = true
+		if len(r.Blocks) == 0 || len(r.Blocks) > limits.MaxBlocksPerRow {
+			add(where, "1 to %d areas side by side", limits.MaxBlocksPerRow)
+		}
+		for bi, b := range r.Blocks {
+			bw := fmt.Sprintf("%s, area %d", where, bi+1)
+			if !idRe.MatchString(b.ID) {
+				add(bw, "the id %q must be lowercase letters, digits and dashes, starting with a letter", b.ID)
+			} else if ids[b.ID] {
+				add(bw, "the id %q is used twice", b.ID)
+			}
+			ids[b.ID] = true
+			if len(b.Positions) == 0 {
+				add(bw, "an area has at least one position")
+			}
+			for _, pos := range b.Positions {
+				switch {
+				case !slices.Contains(limits.PagePositions, pos):
+					add(bw, "%q is no position of a page (%v)", pos, limits.PagePositions)
+				case seen[pos]:
+					add(bw, "the position %q is used twice", pos)
+				}
+				seen[pos] = true
+			}
+			if b.Fit && b.Width != 0 {
+				add(bw, "an area as wide as its content has no width of its own (width 0)")
+			}
+			if b.Width != 0 && (b.Width < limits.PageBlockMinRem || b.Width > limits.BlockMaxRem) {
+				add(bw, "the width is %d to %d rem (or 0: the rest of the row)", limits.PageBlockMinRem, limits.BlockMaxRem)
+			}
+			heightProblems(bw, b.Height, add)
+			if !slices.Contains(layouts, b.Layout) {
+				add(bw, "layout: one of %v", layouts)
+			}
+			if !slices.Contains(aligns, b.Align) {
+				add(bw, "align: one of %v", aligns)
+			}
+		}
+	}
+	for _, pos := range coreplugin.RequiredPagePositions {
+		if !seen[pos] {
+			add("page", "every template brings %v (%q is missing)", coreplugin.RequiredPagePositions, pos)
+		}
+	}
 }
 
 // fitProblems checks that the blocks of a row have room side by side: on
