@@ -91,6 +91,7 @@ export function cssSafe(d: Design): boolean {
     for (const b of r.blocks) {
       if (!b || !ok(b.id) || !num(b.width) || !Array.isArray(b.positions) || !b.positions.every(ok)) return false;
       if (b.after !== undefined && !(Array.isArray(b.after) && b.after.every(ok))) return false;
+      if (b.height !== undefined && !num(b.height)) return false;
     }
     for (const v of [r.desktop, r.tablet, r.mobile]) {
       if (!v) continue;

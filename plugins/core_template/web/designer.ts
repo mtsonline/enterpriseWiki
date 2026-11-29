@@ -611,7 +611,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
         })));
     });
     const unused = unusedPositions(pg);
-    return h('section', { class: 'ewd-structure ewd-page-structure', 'aria-labelledby': 'ewd-page-h' },
+    return h('section', { class: 'ewd-page-structure', 'aria-labelledby': 'ewd-page-h' },
       h('h2', { id: 'ewd-page-h' }, t('template.d_page')),
       h('p', { class: 'ew-help' }, t('template.d_page_help')),
       draft.page ? null : h('p', { class: 'ew-help' }, t('template.d_page_default')),
@@ -699,7 +699,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   const sizeSlider = (o: { id: string; name: string; value: number; min: number; max: number; rest: string; axis: 'x' | 'y'; pxPerRem: () => number; show: (v: number) => void; commit: (v: number) => void }): HTMLElement => {
     let v = o.value;
     const text = () => (v ? `${v} rem` : o.rest);
-    const handle = h('div', { id: o.id, class: ['ewd-widthbar-handle', o.axis === 'y' && 'ewd-heighthandle'], role: 'slider', tabindex: '0', 'aria-label': o.name,
+    const handle = h('div', { id: o.id, class: o.axis === 'y' ? 'ewd-heighthandle' : 'ewd-widthbar-handle', role: 'slider', tabindex: '0', 'aria-label': o.name,
       'aria-orientation': o.axis === 'y' ? 'vertical' : 'horizontal', 'aria-valuemin': '0', 'aria-valuemax': String(o.max), 'aria-valuenow': String(v), 'aria-valuetext': text() });
     const set = (x: number) => {
       // below the least value it is "none"
