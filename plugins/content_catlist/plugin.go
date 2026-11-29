@@ -96,7 +96,7 @@ func (Type) ListsElements() bool { return true }
 
 // Labels implements content.ElementType.
 func (Type) Labels() map[string]string {
-	return map[string]string{"en": "Category overview", "de": "Kategorieübersicht"}
+	return map[string]string{"en": "Subcategories", "de": "Unterkategorien-Liste"}
 }
 
 // EmptyBody implements content.ElementType.

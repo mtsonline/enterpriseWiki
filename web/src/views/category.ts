@@ -396,6 +396,26 @@ async function overview(cp: CategoryPage): Promise<HTMLElement | null> {
     h('h2', { id: 'ew-pages-title' }, t('category.pages')), body, pager(o));
 }
 
+/** One page of an overview in its display, for an element that shows a
+ * category (content.category): the same views as the page of a category,
+ * the pager below; the subcategories for the tree. */
+export async function overviewView(o: CategoryOverview, category: Category, subs: Category[], edit = state.editMode): Promise<HTMLElement | null> {
+  const v = o.display.view;
+  if (!o.items.length && (v !== 'tree' || !subs.length)) return null;
+  const cp: CategoryPage = { category, elements: [], subs };
+  const body = v === 'cards' ? cardsView(o, false) : v === 'tiles' ? cardsView(o, true) : v === 'tree' ? treeView(o, subs)
+    : v === 'table' ? await tableView(o) : v === 'accordion' ? await accordionView(o) : v === 'tabs' ? await tabsView(o)
+      : v === 'all' ? await allView(o) : v === 'az' ? azView(o) : v === 'timeline' ? timelineView(o) : listView(o, cp, edit);
+  return h('div', { class: ['ew-overview', `ew-overview--${v}`] }, body, pager(o));
+}
+
+/** The subcategories of a category as cards (in the edit mode with the
+ * buttons to order them), for an element that shows the category. */
+export function subcategoriesView(category: Category, subs: Category[]): HTMLElement | null {
+  if (!subs.length || !subsRender) return null;
+  return subsRender({ category, elements: [], subs });
+}
+
 // ---------------------------------------------------------------- handbook
 
 /** The handbook navigation: the pages of the category (the current page

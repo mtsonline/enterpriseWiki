@@ -1,0 +1,12 @@
+{
+ "plugin.name.content.category": "Kategorieseiten",
+ "content.category.category": "Kategorie",
+ "content.category.category_own": "– Die Kategorie dieser Seite –",
+ "content.category.category_help": "Deren Seiten gezeigt werden. Lesende sehen nur die Seiten, die sie sehen dürfen.",
+ "content.category.display": "Darstellung",
+ "content.category.description": "Beschreibung und Schlagwörter der Kategorie zeigen",
+ "content.category.subcategories": "Die Unterkategorien zeigen",
+ "content.category.pages": "Seiten",
+ "content.category.empty": "Noch keine Seiten.",
+ "content.category.overview_parts": "Teile der Übersicht"
+}

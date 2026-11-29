@@ -18,7 +18,7 @@ export const HIDE_HELP_KEYS = [
   'blocktpl.save_help', 'bo.file_help', 'bo.help', 'cache.enabled_help', 'cache.per_process', 'category.arrange_help',
   'category.default_page_help', 'category.edit_more', 'category.hidden_help', 'category.template_help', 'class.help',
   'content.blog.category_help',
-  'content.blog.intro_help', 'content.blog.more_sources_help', 'content.catlist.category_help', 'content.catlist.depth_help',
+  'content.blog.intro_help', 'content.blog.more_sources_help', 'content.catlist.category_help', 'content.catlist.depth_help', 'content.category.category_help',
   'content.events.categories_help', 'content.events.description_help', 'content.events.list_days_help', 'content.events.more_sources_help',
   'content.events.note_help', 'content.events.reminders_help', 'content.faq.answer_help', 'content.faq.category_help',
   'content.faq.intro_help', 'content.faq.more_sources_help', 'content.notes.hint', 'content.propdb.intro_help', 'content.team.fields_help',

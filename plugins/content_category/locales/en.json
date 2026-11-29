@@ -1,0 +1,12 @@
+{
+ "plugin.name.content.category": "Category pages",
+ "content.category.category": "Category",
+ "content.category.category_own": "– The category of this page –",
+ "content.category.category_help": "Whose pages are shown. Readers see only the pages they may see.",
+ "content.category.display": "Display",
+ "content.category.description": "Show the description and tags of the category",
+ "content.category.subcategories": "Show the subcategories",
+ "content.category.pages": "Pages",
+ "content.category.empty": "No pages yet.",
+ "content.category.overview_parts": "Parts of the overview"
+}

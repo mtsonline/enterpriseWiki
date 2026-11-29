@@ -2372,4 +2372,11 @@ var traps = []trap{
 		New:  "	if from == to {",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsTakenOver$",
 	},
+	{
+		ID: "category.element-lists-itself", About: "an element that shows a category does not list itself",
+		File: "internal/content/categoryview.go",
+		Old:  "where := `e.deleted_at IS NULL AND e.id <> $4 AND",
+		New:  "where := `e.deleted_at IS NULL AND $4 = $4 AND",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
+	},
 }
