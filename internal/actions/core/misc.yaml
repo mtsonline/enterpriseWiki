@@ -64,8 +64,10 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Show the placements of one level (template and site need the settings permission, a category its manage permission, a page (instance) the permission to edit it or, for a blog, a FAQ …, to manage it; the own level personal placement)
-        de: Platzierungen einer Ebene anzeigen (Vorlage und Website brauchen das Einstellungs-Recht, eine Kategorie ihr Verwalten-Recht, eine Seite (instance) das Recht, sie zu bearbeiten, bei einem Blog, einer FAQ … sie zu verwalten; die eigene Ebene persönliche Platzierung)
+        en: Show the placements of one level for one template (without --template the one that applies there; template and site need the settings permission, a category its manage permission, a page (instance) the permission to edit it or, for a blog, a FAQ …, to manage it; the own level personal placement)
+        de: Platzierungen einer Ebene für ein Template anzeigen (ohne --template das dort geltende; Vorlage und Website brauchen das Einstellungs-Recht, eine Kategorie ihr Verwalten-Recht, eine Seite (instance) das Recht, sie zu bearbeiten, bei einem Blog, einer FAQ … sie zu verwalten; die eigene Ebene persönliche Platzierung)
+    query:
+      json: '{"type": "object", "properties": {"target": {"type": "string"}, "template": {"type": "string"}}}'
     signed_in: true
     cli: {command: [placement, show], args: [level]}
     ui: {entry: /admin/placement}
@@ -88,8 +90,10 @@ actions:
     success_status: 200
     summary:
       text:
-        en: "Replace the placements of one level (who may: see core.placements.get)"
-        de: "Platzierungen einer Ebene ersetzen (wer darf: siehe core.placements.get)"
+        en: "Replace the placements of one level for one template; those for other templates stay (who may: see core.placements.get)"
+        de: "Platzierungen einer Ebene für ein Template ersetzen; die für andere Templates bleiben (wer darf: siehe core.placements.get)"
+    query:
+      json: '{"type": "object", "properties": {"target": {"type": "string"}, "template": {"type": "string"}}}'
     signed_in: true
     safety: {changes: true}
     cli: {command: [placement, set], args: [level]}
@@ -117,6 +121,18 @@ actions:
         path_params_json: '{"level": "instance"}'
         query_json: '{"target": "${given.core.elements.create#default.id}"}'
         body_json: '{"placements": [{"block": "core.search", "position": "sidebar"}]}'
+        status: 400
+      - name: other_template
+        as: admin
+        path_params_json: '{"level": "site"}'
+        query_json: '{"template": "theme.cms"}'
+        body_json: '{"placements": [{"block": "core.search", "position": "cms-nav", "sort": 10}]}'
+        expect_json: '{"level": "site", "template": "theme.cms", "placements": [{"block": "core.search", "position": "cms-nav"}]}'
+      - name: unknown_template
+        as: admin
+        path_params_json: '{"level": "site"}'
+        query_json: '{"template": "nobody.theme"}'
+        body_json: '{"placements": []}'
         status: 400
       - name: unknown_block
         as: admin

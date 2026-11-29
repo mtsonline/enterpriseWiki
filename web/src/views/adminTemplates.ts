@@ -19,7 +19,7 @@ import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { navigate } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import { listTemplateCardSources, listTemplateTabs, listTemplates, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
+import { listTemplateCardSources, listTemplateTabs, listTemplates, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
 import { button, errorText } from '../components/ui';
 import { placementEditor, typeLayouts } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
@@ -58,6 +58,7 @@ async function editTabs(template: string): Promise<Tab[]> {
   const own: Tab[] = hasPerm('core.settings.manage') ? [
     { id: 'settings', label: t('sitetpl.tab_settings'), render: settingsTab },
     { id: 'positions', label: t('sitetpl.tab_positions'), render: positionsTab },
+    { id: 'placements', label: t('sitetpl.tab_placements'), render: placementsTab },
   ] : [];
   const extra = pluginTabs('template');
   const there = await Promise.all(extra.map(async (x) => { try { return !x.available || await x.available(template); } catch { return false; } }));
@@ -76,7 +77,7 @@ export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams)
   // earlier addresses of the settings and positions (?tab=settings&t=ID)
   // lead to the edit view of that template, or of the site's template
   const tab = query.get('tab') ?? '';
-  if (!edit && (tab === 'settings' || tab === 'positions')) {
+  if (!edit && (tab === 'settings' || tab === 'positions' || tab === 'placements')) {
     const tpl = query.get('t') ?? '';
     edit = ids.includes(tpl) ? tpl : state.site.template;
     history.replaceState(history.state, '', editAddress(edit, tab));
@@ -215,13 +216,29 @@ async function overview(panel: HTMLElement, ctx: TemplateTabContext): Promise<vo
     deviceSwitch(draw), list);
 }
 
-/** The tab "Positions and placements" of a template: its schematic with
- * the positions as buttons and what is placed there for the whole site.
- * Then what is the same for every template: the arrangement per type of
- * page and the tiles offered for dashboards. */
-async function positionsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
-  panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.positions_help')),
+/** The tab "Positions" of a template: how it is built, its areas and
+ * positions on each device. What is placed at the positions is the tab
+ * "Placements"; the two are kept apart (decision of the project owner,
+ * 29.11.2026). */
+function positionsTab(panel: HTMLElement, ctx: TemplateTabContext): void {
+  const box = h('div', { class: 'ew-tpl-structure' });
+  const draw = (device: Device) => box.replaceChildren(schematic(ctx.template, device));
+  draw(currentDevice());
+  const tpl = resolveTemplate(ctx.template, ctx.template);
+  panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.positions_help')), deviceSwitch(draw), box,
+    h('h2', null, t('sitetpl.positions_list')),
+    h('ul', { class: 'ew-tpl-positions' }, ...(tpl?.positions ?? []).map((p) => h('li', null, positionLabel(p), ' ', h('code', null, p)))));
+}
+
+/** The tab "Placements" of a template: what is placed at its positions on
+ * the whole website while this template is shown. Every template keeps its
+ * own placements; categories and pages can change them for themselves.
+ * Then the arrangement of each element type for this template and, for all
+ * templates, the tiles offered for dashboards (to move to the dashboard
+ * settings). */
+async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
+  panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')),
     await placementEditor('site', '', { schematic: true, templateId: ctx.template }),
-    h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.positions_all_help')),
-    await typeLayouts(), await offeredTilesForm());
+    h('h2', null, t('sitetpl.placements_types')), await typeLayouts(ctx.template),
+    h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.tiles_all_help')), await offeredTilesForm());
 }

@@ -2586,7 +2586,7 @@ test('menus, blocks and positions', async () => {
   // the blocks are offered in the placement of the administration
   // the old address of the placement leads to the positions of the site's template
   await page.goto(BASE + '/admin/placement');
-  await page.waitForURL((u) => u.pathname === '/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'positions');
+  await page.waitForURL((u) => u.pathname === '/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'placements');
   await page.locator('button.ew-sch-posbtn').first().waitFor();
   // position preview
   await page.goto(BASE + '/?positions=1');
@@ -2709,12 +2709,20 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     await page.getByRole('button', { name: /^(edit|bearbeiten): wiki \/ (documentation|dokumentation)$/i }).click();
     await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki');
     await page.getByRole('heading', { level: 1, name: /^(edit template|template bearbeiten): wiki \/ (documentation|dokumentation)$/i }).waitFor();
-    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen und platzierungen'] : ['settings', 'positions and placements']);
+    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen', 'platzierungen'] : ['settings', 'positions', 'placements']);
     assert.equal(await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).getAttribute('aria-selected'), 'true');
     await page.locator('.ew-tplset-form').waitFor();
     await a11y('the edit view of a template');
-    await page.getByRole('tab', { name: /^(positions and placements|positionen und platzierungen)$/i }).click();
+    // its positions: how it is built, nothing to place there
+    await page.getByRole('tab', { name: /^(positions|positionen)$/i }).click();
     await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki' && u.searchParams.get('tab') === 'positions');
+    await page.getByRole('heading', { name: /^(positions of this template|positionen dieses templates)$/i }).waitFor();
+    assert.equal(await page.locator('.ew-placement').count(), 0, 'no placement on the tab of the positions');
+    await a11y('the positions of a template');
+    // its placements: for this template
+    await page.getByRole('tab', { name: /^(placements|platzierungen)$/i }).click();
+    await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki' && u.searchParams.get('tab') === 'placements');
+    await page.locator('.ew-placement').first().waitFor();
     await page.getByRole('heading', { name: /^(for all templates|für alle templates)$/i }).waitFor();
     // "back" in the browser returns to the overview
     await page.goBack();
@@ -2726,7 +2734,7 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     const tpl = await (await created).json();
     key = tpl.key;
     await page.locator('.ewd-structure').waitFor();
-    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen und platzierungen', 'designer'] : ['settings', 'positions and placements', 'designer']);
+    assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen', 'platzierungen', 'designer'] : ['settings', 'positions', 'placements', 'designer']);
     assert.equal(await page.getByRole('tab', { name: /^designer$/i }).getAttribute('aria-selected'), 'true');
     assert.equal(new URL(page.url()).searchParams.get('edit'), tpl.id);
     // a change that is not saved: another tab and "All templates" ask first
@@ -2907,14 +2915,54 @@ test('templates of data: their design values are their settings, checked like th
   }
 });
 
-test('templates: positions and placements in the schematic', async () => {
+test('placements belong to their template: each template keeps its own, switching shows them, the other stay', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
+  const wiki = await call('GET', '/api/v1/placements/site?template=theme.wiki');
+  const cms = await call('GET', '/api/v1/placements/site?template=theme.cms');
+  const footerCount = async () => {
+    const b = page.locator('button.ew-sch-posbtn[data-schema-position="footer"]');
+    await b.waitFor();
+    return Number(/\d+/.exec(await b.locator('.ew-sch-count').textContent())[0]);
+  };
+  try {
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: 'theme.wiki' } });
+    await call('PUT', '/api/v1/placements/site?template=theme.wiki', { placements: [{ block: 'core.lang', position: '' }] });
+    await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: [{ block: 'core.lang', position: 'footer', sort: 1 }] });
+    // the tab of each template shows its own
+    await page.goto(`${BASE}/admin/templates?edit=theme.cms&tab=placements`);
+    await idle();
+    const inCms = await footerCount();
+    await page.goto(`${BASE}/admin/templates?edit=theme.wiki&tab=placements`);
+    await idle();
+    assert.equal(await footerCount(), inCms - 1, 'the language is in the footer of the website template only');
+    // a page shows the placements of its template
+    const langInFooter = () => page.locator('footer .ew-lang, footer [data-block="core.lang"]').count();
+    await page.goto(`${BASE}/`);
+    await idle();
+    assert.equal(await langInFooter(), 0, 'not with the wiki template');
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: 'theme.cms' } });
+    await page.goto(`${BASE}/`);
+    await idle();
+    assert.ok(await langInFooter() > 0, 'in the footer with the website template');
+    // back to the wiki: its placements are unchanged
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: 'theme.wiki' } });
+    const w = await call('GET', '/api/v1/placements/site?template=theme.wiki');
+    assert.deepEqual(w.placements.map((x) => [x.block, x.position]), [['core.lang', '']]);
+  } finally {
+    await call('PUT', '/api/v1/placements/site?template=theme.wiki', { placements: wiki.placements });
+    await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: cms.placements });
+    await call('PUT', '/api/v1/admin/settings', { ui: before });
+  }
+});
+
+test('templates: placements of a template in the schematic', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
     // the search, hidden on phones only
     await call('PUT', '/api/v1/placements/site', { placements: [{ block: 'core.search', position: 'footer', sort: 10, options: { hide: ['mobile'] } }] });
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
-    assert.equal(await page.getByRole('tab', { name: /^(positions and placements|positionen und platzierungen)$/i }).getAttribute('aria-selected'), 'true');
+    assert.equal(await page.getByRole('tab', { name: /^(placements|platzierungen)$/i }).getAttribute('aria-selected'), 'true');
     const footer = page.locator('button.ew-sch-posbtn[data-schema-position="footer"]');
     const count = async () => Number(/\d+/.exec(await footer.locator('.ew-sch-count').textContent())[0]);
     const n = await count();
@@ -3374,7 +3422,7 @@ test('placement: scope for a category – only on its page, without the subcateg
 test('placement: search in the footer for the site, no category tree in one category, the user menu stays', async () => {
   const cat = await m6Category();
   try {
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
     await page.getByRole('heading', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).waitFor();
     await openPosition('header-tools');
@@ -3402,7 +3450,7 @@ test('placement: search in the footer for the site, no category tree in one cate
     // a menu is a block of its own: placed a second time in the footer
     const menu = await call('POST', '/api/v1/x/core.menu/menus', { name: `Placed ${run}`, location: 'sidebar', items: [{ label: { en: 'Home', de: 'Start' }, type: 'url', url: '/' }] });
     try {
-      await page.goto(`${BASE}/admin/templates?tab=positions`);
+      await page.goto(`${BASE}/admin/templates?tab=placements`);
       await idle();
       await openPosition('sidebar');
       await page.getByRole('combobox', { name: new RegExp(`^(position of|position von) (menu|menü): placed ${run}$`, 'i') }).waitFor();
@@ -3431,7 +3479,7 @@ test('arrange one page: title hidden (kept for screen readers), share below the 
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Arranged ${run}`, body: { format: 'html', source: '<p>arranged</p>' } });
   try {
     // the site placement offers the positions of a page
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
     await openPosition('element-toolbar', /^(page|seite)$/i);
     await page.getByRole('heading', { name: /^(page: toolbar|seite: werkzeugleiste) \(element-toolbar\)$/i }).waitFor();
@@ -3589,7 +3637,7 @@ test('own dashboard: default tiles, arranged with the dialog and with the mouse,
     assert.ok(own.placements.some((p) => p.block === 'core.dash.notifications' && p.position === 'dashboard-3'), 'notifications in column 3');
     assert.ok(own.placements.some((p) => p.block === 'core.dash.recent' && p.position === 'dashboard-wide'), 'recent kept over the full width');
     // the administration offers fewer tiles: watched pages disappear
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
     const offered = page.getByRole('group', { name: /^(tiles for the own dashboard|kacheln für das eigene dashboard)$/i });
     await offered.getByRole('checkbox', { name: /^(watched pages|beobachtete seiten)$/i }).uncheck();
@@ -4176,6 +4224,10 @@ test('colour of headings: a setting of the wiki template; on a block with colour
     // the website templates and the template of data: the same on a dark title bar
     // (a block with a background of its own always has a text colour of its own)
     for (const tpl of ['theme.cms', 'theme.cms.modern', 'core.template/example-cms']) {
+      // every template has placements of its own: the same dark title bar for each
+      await call('PUT', `/api/v1/placements/category?target=${cat}&template=${encodeURIComponent(tpl)}`, { placements: [
+        { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' } },
+      ] });
       await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
       await show();
       assert.equal(await colorOf('.ew-titlebar h1'), 'rgb(255, 255, 255)', `${tpl}: the title on the dark bar`);
@@ -4195,7 +4247,7 @@ test('layout of an element type: the pages of one type get the title bar, others
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Typed ${run}` } })).id;
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Typed page ${run}`, body: { format: 'markdown', source: 'x' } });
   try {
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
     const sec = page.getByRole('region', { name: /^(pages by element type|seiten nach elementtyp)$/i });
     await sec.getByLabel(/^(element type|elementtyp)$/i).selectOption('core.html');
@@ -4459,7 +4511,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
 test('options of a placed block: background with checked contrast, hidden on the phone, spacing; the wiki shows it', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/admin/templates?tab=placements`);
     await idle();
     await openPosition('sidebar');
     await page.getByRole('button', { name: /^(options|optionen): (my favorites|meine favoriten)$/i }).first().click();
@@ -4486,7 +4538,7 @@ test('options of a placed block: background with checked contrast, hidden on the
     await a11y('options of a block');
     await dlg.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
     await page.getByRole('button', { name: /^(options \(set\)|optionen \(gesetzt\)): (my favorites|meine favoriten)$/i }).first().waitFor();
-    const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/placements/site') && r.request().method() === 'PUT');
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/v1/placements/site') && r.request().method() === 'PUT');
     await page.locator('.ew-placement').getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
     // the wiki: the block in its frame with the options
@@ -6325,7 +6377,8 @@ test('template: the header lies on a hero banner below it, solid again once it i
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Overlay ${run}` }, guest_visible: true });
   const blk = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.block', title: `Hero ${run}`,
     body: { format: 'markdown', source: `:::hero{title="Welcome okapi ${run}" background=dark}\nA website on the wiki.\n:::\n` } });
-  await call('PUT', `/api/v1/placements/category?target=${cat.id}`, { placements: [{ block: `core.blocks/${blk.id}`, position: 'hero', sort: 1 }] });
+  // the placements of the category for the template it will show
+  await call('PUT', `/api/v1/placements/category?target=${cat.id}&template=${encodeURIComponent(`core.template/${tpl.key}`)}`, { placements: [{ block: `core.blocks/${blk.id}`, position: 'hero', sort: 1 }] });
   const size = page.viewportSize();
   try {
     await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, template: `core.template/${tpl.key}` } });

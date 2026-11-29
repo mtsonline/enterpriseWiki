@@ -1178,6 +1178,7 @@
  "unknown subject": "Unbekanntes Subjekt",
  "unknown subject type %q": "Unbekannte Art von Subjekt %q",
  "unknown template %q": "Unbekanntes Template %q",
+ "the level template is the template %q itself": "Die Ebene „template“ ist das Template %q selbst",
  "unknown time zone %q": "Unbekannte Zeitzone %q",
  "unknown type %q": "Unbekannter Typ %q",
  "unknown watermark mode %q": "Unbekannter Wasserzeichen-Modus %q",
