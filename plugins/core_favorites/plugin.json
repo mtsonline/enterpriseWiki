@@ -8,5 +8,8 @@
   "frontend": true,
   "permissions": [
     {"key": "core.favorites.use", "scope": "global", "label": "Use favorites", "description": "Mark pages and categories as personal favorites.", "presets": ["authenticated"]}
+  ],
+  "element_parts": [
+    {"id": "core.favorites.star", "position": "element-toolbar"}
   ]
 }

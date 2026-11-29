@@ -29,7 +29,7 @@ import { pluginModules } from './generated/plugins';
 import { applyScheme, setTemplateScheme } from './core/scheme';
 import { schemeBlock } from './components/scheme';
 import { brandHeader, printBrand } from './components/brand';
-import { ELEMENT_POSITIONS, applyTemplateLook, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setPageTemplateSource, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
+import { ELEMENT_POSITIONS, applyTemplateLook, checkElementParts, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setPageTemplateSource, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
 import { tryBar } from './components/trytemplate';
 import { closedPage, maintenanceBar } from './components/maintenance';
 import { cookieBanner, cookieSettingsBlock, privacyGate } from './components/consent';
@@ -204,6 +204,8 @@ async function boot(): Promise<void> {
     }
   }
   if (waits.length) await Promise.race([Promise.allSettled(waits), new Promise((res) => { setTimeout(res, 4000); })]);
+  // every part of element pages registered is named in a manifest
+  checkElementParts();
   setupSettingsPreview();
   let tpl = resolveTemplate(previewTemplate() || siteTemplate()) ?? resolveTemplate('core.basic')!;
   // the settings of the template (logos, colours …) before the page is built

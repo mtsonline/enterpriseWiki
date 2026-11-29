@@ -16,5 +16,8 @@
         "manager"
       ]
     }
+  ],
+  "element_parts": [
+    {"id": "core.comments", "position": "element-footer"}
   ]
 }

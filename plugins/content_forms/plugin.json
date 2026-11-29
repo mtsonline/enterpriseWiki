@@ -69,5 +69,8 @@
       "label": "Size of a form submission",
       "help": "Upper bound for one submission with all its files (also for guests). Each form allows at most the files its fields accept; this limit caps every form."
     }
+  ],
+  "element_parts": [
+    {"id": "content.forms.submissions", "position": "element-footer"}
   ]
 }

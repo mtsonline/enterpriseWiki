@@ -52,5 +52,12 @@
     "content.faq.expand_all",
     "content.faq.collapse_all",
     "content.faq.no_matches"
+  ],
+  "element_parts": [
+    {"id": "content.faq.search", "position": "element-header", "type": "content.faq"},
+    {"id": "content.faq.expand", "position": "element-toolbar", "type": "content.faq"},
+    {"id": "content.faq.new-question", "position": "element-toolbar", "type": "content.faq"},
+    {"id": "content.faq.new-section", "position": "element-toolbar", "type": "content.faq"},
+    {"id": "content.faq.feed", "position": "element-toolbar", "type": "content.faq"}
   ]
 }

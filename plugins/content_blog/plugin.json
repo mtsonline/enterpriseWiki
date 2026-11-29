@@ -53,5 +53,11 @@
     "content.blog.empty",
     "content.blog.newer",
     "content.blog.older"
+  ],
+  "element_parts": [
+    {"id": "content.blog.search", "position": "element-header", "type": "content.blog"},
+    {"id": "content.blog.new-post", "position": "element-toolbar", "type": "content.blog"},
+    {"id": "content.blog.new-category", "position": "element-toolbar", "type": "content.blog"},
+    {"id": "content.blog.feed", "position": "element-toolbar", "type": "content.blog"}
   ]
 }

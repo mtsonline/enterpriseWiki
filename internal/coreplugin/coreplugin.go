@@ -134,6 +134,12 @@ type Manifest struct {
 	// Blocks are placed only at these; a template that extends another
 	// has its positions too (see docs/en/developer/plugins.md#templates).
 	TemplatePositions []string `json:"template_positions,omitempty"`
+	// ElementParts are the parts of element pages the plugin brings as
+	// blocks (the controls of its element type, a section under every
+	// page …) with the position where they stand by default; the server
+	// places them only at positions of an element page (see
+	// docs/en/developer/plugins.md#element-parts).
+	ElementParts []content.ElementPart `json:"element_parts,omitempty"`
 }
 
 // Plugin is implemented by every plugin.
@@ -559,6 +565,9 @@ func (m Manifest) Validate() error {
 				return fmt.Errorf("plugin %s: template_positions must contain %v (every template brings them)", m.ID, RequiredPagePositions)
 			}
 		}
+	}
+	if err := content.CheckElementParts(m.ID, m.ElementParts); err != nil {
+		return fmt.Errorf("plugin %s: %w", m.ID, err)
 	}
 	seen := map[string]bool{}
 	for _, p := range m.TemplatePositions {

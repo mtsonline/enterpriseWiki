@@ -25,5 +25,8 @@
       "label": "Blocks offered for placing",
       "help": "How many blocks the placement lists at most (those the person may see)."
     }
+  ],
+  "element_parts": [
+    {"id": "core.blocks.where", "position": "element-header"}
   ]
 }

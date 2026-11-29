@@ -87,6 +87,8 @@ export interface Site {
   default_language: string;
   plugins: string[] | null;
   element_types: ElementTypeInfo[];
+  /** the parts of element pages (core and enabled plugins) with their default position ('' : only where placed) */
+  element_parts?: { id: string; position: string; type?: string }[];
   auth_providers: { id: string; name: string; kind?: string }[];
   /** Sign-in page: passkeys in the user name field, automatic redirect to one provider, self-registration. */
   login?: { passkey_autofill: boolean; auto_redirect: string; registration?: boolean; password_reset?: boolean };
