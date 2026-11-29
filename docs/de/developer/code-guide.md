@@ -170,7 +170,8 @@ Alles außerhalb des Kerns ist ein Plugin. Die Beschreibung jedes Plugins steht 
 | [`auth_oidc`](../../../plugins/auth_oidc/) | `auth.oidc` | OpenID Connect (Keycloak, Entra ID, ...) |
 | [`auth_shib`](../../../plugins/auth_shib/) | `auth.shib` | Shibboleth / SAML 2.0 |
 | [`content_blog`](../../../plugins/content_blog/) | `content.blog` | Blog |
-| [`content_catlist`](../../../plugins/content_catlist/) | `content.catlist` | Category overview |
+| [`content_category`](../../../plugins/content_category/) | `content.category` | Kategorieübersicht und Kategorie-Seiten-Liste: Elemente, die eine Kategorie zeigen (Pflicht-Plugin; die Darstellungen des Kerns aus `web/src/views/category.ts`, die Felder der Darstellung in `web/src/components/categoryDisplay.ts`) |
+| [`content_catlist`](../../../plugins/content_catlist/) | `content.catlist` | Unterkategorien-Liste |
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |

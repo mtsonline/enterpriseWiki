@@ -566,6 +566,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/x/auth.oidc/check` |
 | `GET` | `/api/v1/x/auth.shib/metadata` |
 | `GET` | `/api/v1/x/content.blog/elements/{id}/posts` |
+| `GET` | `/api/v1/x/content.category/elements/{id}/overview` |
 | `GET` | `/api/v1/x/content.blog/elements/{id}/feed` |
 | `GET` | `/api/v1/x/content.events/calendars/{id}/events` |
 | `POST` | `/api/v1/x/content.events/calendars/{id}/events` |

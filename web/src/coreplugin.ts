@@ -16,6 +16,8 @@ import type { TemplateSchema } from './core/templateSchema';
 import { pageLayoutOf, type PageLayout } from './core/pageLayout';
 import { applyLook, type TemplateLook } from './core/templateLook';
 export { SCHEMA as BLOCK_OPTIONS_SCHEMA, optionDef, problems as optionProblems, maxColumns, contrast, readableOn, type BlockOptions, type OptionDef, type OptionGroup } from './core/blockoptions';
+export { overviewView, subcategoriesView } from './views/category';
+export { DISPLAY_VIEWS, displayEditor } from './components/categoryDisplay';
 export { DEFAULT_PAGE_LAYOUT, PAGE_BLOCK_MIN_REM, PAGE_CONTENT_MIN_REM, blockStyle, isPageLayout, layoutPositions, pageLayoutOf, type PageBlock, type PageLayout, type PageRow } from './core/pageLayout';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
 export { CATEGORY_POSITIONS, CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';

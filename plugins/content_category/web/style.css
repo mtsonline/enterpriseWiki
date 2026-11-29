@@ -1,0 +1,2 @@
+/* The elements that show a category use the views of the core (base.css). */
+.ewcat > * + * { margin-top: 1.5rem; }

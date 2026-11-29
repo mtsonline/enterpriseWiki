@@ -332,7 +332,9 @@ Elements and categories can get a **short URL**: pages through *Properties* (the
 
 ### Start page and category overview
 
-Under *Administration → Settings → Start page*, administrators choose what appears under `/`: the overview of the top categories, a category or an element. New installations show the welcome page. The element type **Category overview** is suitable for an overview of areas: one category or the top level, with 1–5 levels of sub-categories, as cards or list, if desired with descriptions and the pages of every category.
+Under *Administration → Settings → Start page*, administrators choose what appears under `/`: the overview of the top categories, a category or an element. New installations show the welcome page. The element type **Subcategories** is suitable for an overview of areas: one category or the top level, with 1–5 levels of sub-categories, as cards or list, if desired with descriptions and the pages of every category.
+
+The element types **Category overview** and **Pages of a category** show a category: the category of the page itself or a chosen one. The category overview shows the description and tags, the pages and the subcategories (each part can be switched off), the list only the pages. The display of the pages (list, cards, tiles, tree, handbook, table, accordion, tabs, A–Z, timeline, all one below the other) is chosen in the element itself, with order and number per page. Everybody sees only the pages they may see; the element itself is not in its list.
 
 ### Display of a category
 

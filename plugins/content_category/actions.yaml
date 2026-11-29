@@ -1,0 +1,19 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: content.category.overview
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/overview"
+    success_status: 200
+    summary:
+      text:
+        en: The category an element shows, one page of its pages in the display of the element and its subcategories (only what the reader may see)
+        de: Die Kategorie, die ein Element zeigt, eine Seite ihrer Seiten in der Darstellung des Elements und ihre Unterkategorien (nur, was die lesende Person sehen darf)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [category-element, overview], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#category_overview']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#category_overview.id}"}'

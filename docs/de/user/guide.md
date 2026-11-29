@@ -332,7 +332,9 @@ Elemente und Kategorien können eine **Kurz-URL** bekommen: Seiten über *Eigens
 
 ### Startseite und Kategorieübersicht
 
-Unter *Administration → Einstellungen → Startseite* wählen Administratoren, was unter `/` erscheint: die Übersicht der obersten Kategorien, eine Kategorie oder ein Element. Neue Installationen zeigen die Willkommensseite. Für eine Übersicht von Bereichen eignet sich der Elementtyp **Kategorieübersicht**: eine Kategorie oder die oberste Ebene, mit 1–5 Ebenen Unterkategorien, als Karten oder Liste, auf Wunsch mit Beschreibungen und den Seiten jeder Kategorie.
+Unter *Administration → Einstellungen → Startseite* wählen Administratoren, was unter `/` erscheint: die Übersicht der obersten Kategorien, eine Kategorie oder ein Element. Neue Installationen zeigen die Willkommensseite. Für eine Übersicht von Bereichen eignet sich der Elementtyp **Unterkategorien-Liste**: eine Kategorie oder die oberste Ebene, mit 1–5 Ebenen Unterkategorien, als Karten oder Liste, auf Wunsch mit Beschreibungen und den Seiten jeder Kategorie.
+
+Die Elementtypen **Kategorieübersicht** und **Kategorie-Seiten-Liste** zeigen eine Kategorie: die Kategorie der Seite selbst oder eine gewählte. Die Kategorieübersicht zeigt Beschreibung und Schlagwörter, die Seiten und die Unterkategorien (jeder Teil abwählbar), die Seiten-Liste nur die Seiten. Die Darstellung der Seiten (Liste, Karten, Kacheln, Baum, Handbuch, Tabelle, Akkordeon, Reiter, A–Z, Zeitleiste, alle untereinander) wählen Sie im Element selbst, mit Reihenfolge und Anzahl je Seite. Jede Person sieht nur die Seiten, die sie sehen darf; das Element selbst steht nicht in seiner Liste.
 
 ### Darstellung einer Kategorie
 

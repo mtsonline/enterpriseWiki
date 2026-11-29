@@ -3073,6 +3073,42 @@ test('switching to a template without placements offers to take over those of th
   }
 });
 
+test('elements that show a category: overview with description, pages and subcategories; list of pages; the display changed in the editor', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Zoo ${run}` }, descriptions: { en: 'All about the zoo.' }, tags: ['zoo'] });
+  await call('POST', '/api/v1/categories', { titles: { en: `Birds ${run}` }, parent_id: cat.id });
+  for (const title of ['Okapi', 'Lynx', 'Otter']) await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `${title} ${run}`, body: { format: 'markdown', source: `About the ${title}.` } });
+  const ov = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.category.overview', title: `Zoo overview ${run}`,
+    body: { category_id: 0, display: { view: 'cards', sort: 'title' }, description: true, subcategories: true } });
+  await page.goto(`${BASE}/e/${ov.id}`);
+  await idle();
+  const widget = page.locator('.ewcat');
+  await widget.getByText('All about the zoo.').waitFor();
+  await widget.locator('.ew-overview--cards').waitFor();
+  assert.equal(await widget.locator('.ew-overview--cards li').count(), 3, 'the three pages, not the overview itself');
+  assert.deepEqual(await widget.locator('.ew-overview--cards h3').allTextContents(), [`Lynx ${run}`, `Okapi ${run}`, `Otter ${run}`], 'by title');
+  await widget.getByRole('link', { name: `Birds ${run}` }).waitFor();
+  await a11y('an element that shows a category');
+  // the display is the element's: a table, chosen in the editor
+  await page.goto(`${BASE}/e/${ov.id}/edit`);
+  await idle();
+  await page.getByLabel(/^(kind|art)$/i).selectOption('table');
+  await page.getByLabel(/^(show the subcategories|die unterkategorien zeigen)$/i).uncheck();
+  await a11y('the editor of an element that shows a category');
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/elements/${ov.id}` && r.request().method() === 'PUT');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  assert.equal((await saved).status(), 200);
+  await page.goto(`${BASE}/e/${ov.id}`);
+  await idle();
+  await page.locator('.ewcat .ew-overview--table table').waitFor();
+  assert.equal(await page.locator('.ewcat').getByRole('link', { name: `Birds ${run}` }).count(), 0, 'no subcategories any more');
+  // a list of pages: the pages only
+  const list = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.category.pages', title: `Zoo pages ${run}`, body: { category_id: 0, display: { view: 'list' } } });
+  await page.goto(`${BASE}/e/${list.id}`);
+  await idle();
+  await page.locator('.ewcat .ew-overview--list').waitFor();
+  assert.equal(await page.locator('.ewcat').getByText('All about the zoo.').count(), 0, 'no description');
+});
+
 test('templates: placements of a template in the schematic', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
