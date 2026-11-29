@@ -170,8 +170,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`auth_oidc`](../../../plugins/auth_oidc/) | `auth.oidc` | OpenID Connect (Keycloak, Entra ID, ...) |
 | [`auth_shib`](../../../plugins/auth_shib/) | `auth.shib` | Shibboleth / SAML 2.0 |
 | [`content_blog`](../../../plugins/content_blog/) | `content.blog` | Blog |
-| [`content_category`](../../../plugins/content_category/) | `content.category` | category overview and list of pages: elements that show a category (required plugin; the displays of the core from `web/src/views/category.ts`, the fields of the display in `web/src/components/categoryDisplay.ts`) |
-| [`content_catlist`](../../../plugins/content_catlist/) | `content.catlist` | subcategories list |
+| [`content_category`](../../../plugins/content_category/) | `content.category` | category overview, list of pages and subcategories list (`subcategories.go`): elements that show a category (required plugin; the displays of the core from `web/src/views/category.ts`, the fields of the display in `web/src/components/categoryDisplay.ts`) |
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |

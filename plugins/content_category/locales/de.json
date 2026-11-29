@@ -8,5 +8,21 @@
  "content.category.subcategories": "Die Unterkategorien zeigen",
  "content.category.pages": "Seiten",
  "content.category.empty": "Noch keine Seiten.",
- "content.category.overview_parts": "Teile der Übersicht"
+ "content.category.overview_parts": "Teile der Übersicht",
+ "content.category.subs_top_level": "– Oberste Ebene (alle Bereiche) –",
+ "content.category.subs_category": "Kategorie",
+ "content.category.subs_category_help": "Ihre Unterkategorien werden aufgelistet. Ohne Auswahl: die obersten Kategorien.",
+ "content.category.subs_source": "Inhalt",
+ "content.category.subs_depth": "Ebenen",
+ "content.category.subs_depth_help": "Wie viele Ebenen von Unterkategorien gezeigt werden.",
+ "content.category.subs_display": "Darstellung",
+ "content.category.subs_layout": "Layout",
+ "content.category.subs_layout_cards": "Karten",
+ "content.category.subs_layout_list": "Liste",
+ "content.category.subs_descriptions": "Beschreibungen anzeigen",
+ "content.category.subs_elements": "Seiten der Kategorien auflisten",
+ "content.category.subs_max_elements": "Höchstens Seiten je Kategorie",
+ "content.category.subs_intro": "Einleitung",
+ "content.category.subs_format": "Format",
+ "content.category.subs_intro_text": "Text über der Übersicht"
 }

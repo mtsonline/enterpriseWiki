@@ -1,52 +1,25 @@
-// Package content_catlist provides the "Category overview" element type: the
-// subcategories of a category (or the top level) as cards or a list,
-// optionally with their elements – for start pages and section overviews.
-package content_catlist
+package content_category
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"html"
-	"io/fs"
 	"slices"
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
-	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 )
 
-//go:embed plugin.json
-var manifest []byte
+// SubcategoriesType: the subcategories of a category, as cards or a list
+// (it was the plugin content.catlist; decision of the project owner,
+// 29.11.2026: all elements that show a category in one plugin)
+const SubcategoriesType = "content.category.subcategories"
 
-//go:embed locales/*.json
-var locales embed.FS
-
-// TypeID is the element type.
-const TypeID = "content.catlist"
-
-// Plugin is the plugin.
-type Plugin struct{}
-
-func init() { coreplugin.Register(&Plugin{}) }
-
-// Manifest implements coreplugin.Plugin.
-func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifest(manifest) }
-
-// Locales implements coreplugin.LocalesPlugin.
-func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s }
-
-// Setup registers the element type.
-func (p *Plugin) Setup(hs *coreplugin.Host) error {
-	hs.RegisterElementType(Type{})
-	return nil
-}
-
-// Config is the body.
-type Config struct {
+// SubsConfig is the body of the subcategories list.
+type SubsConfig struct {
 	Intro        core_html.Body `json:"intro"`
 	CategoryID   int64          `json:"category_id"` // 0 = top level
 	Depth        int            `json:"depth"`       // levels of subcategories (1–5)
@@ -56,8 +29,8 @@ type Config struct {
 	MaxElements  int            `json:"max_elements"`
 }
 
-func decode(raw []byte) (*Config, error) {
-	c := &Config{}
+func decodeSubs(raw []byte) (*SubsConfig, error) {
+	c := &SubsConfig{}
 	if err := json.Unmarshal(raw, c); err != nil {
 		return nil, apperr.BadRequest("invalid settings: %v", err)
 	}
@@ -85,28 +58,31 @@ func decode(raw []byte) (*Config, error) {
 	return c, nil
 }
 
-// Type implements content.ElementType.
-type Type struct{}
+// SubsType is the subcategories list: the subcategories of a category (or
+// of the top level) as cards or a list, with 1–5 levels, optionally with
+// their descriptions and pages – e.g. a start page or the overview of a
+// section. Only the categories and pages the reader may see.
+type SubsType struct{}
 
 // TypeID implements content.ElementType.
-func (Type) TypeID() string { return TypeID }
+func (SubsType) TypeID() string { return SubcategoriesType }
 
 // ListsElements implements content.Listing (left out of lists of several sources).
-func (Type) ListsElements() bool { return true }
+func (SubsType) ListsElements() bool { return true }
 
 // Labels implements content.ElementType.
-func (Type) Labels() map[string]string {
+func (SubsType) Labels() map[string]string {
 	return map[string]string{"en": "Subcategories", "de": "Unterkategorien-Liste"}
 }
 
 // EmptyBody implements content.ElementType.
-func (Type) EmptyBody() json.RawMessage {
+func (SubsType) EmptyBody() json.RawMessage {
 	return json.RawMessage(`{"intro":{"format":"markdown","source":""},"category_id":0,"depth":1,"layout":"cards","descriptions":true,"elements":false,"max_elements":5}`)
 }
 
 // Normalize implements content.ElementType.
-func (Type) Normalize(raw json.RawMessage) (json.RawMessage, error) {
-	c, err := decode(raw)
+func (SubsType) Normalize(raw json.RawMessage) (json.RawMessage, error) {
+	c, err := decodeSubs(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -114,8 +90,8 @@ func (Type) Normalize(raw json.RawMessage) (json.RawMessage, error) {
 }
 
 // Text implements content.ElementType.
-func (Type) Text(raw json.RawMessage) string {
-	var c Config
+func (SubsType) Text(raw json.RawMessage) string {
+	var c SubsConfig
 	_ = json.Unmarshal(raw, &c)
 	return c.Intro.Source
 }
@@ -139,11 +115,11 @@ func href(kind string, id int64, short string) string {
 	return fmt.Sprintf("/%s/%d", kind, id)
 }
 
-var empty = map[string]string{"en": "No categories.", "de": "Keine Kategorien."}
+var noSubcategories = map[string]string{"en": "No categories.", "de": "Keine Kategorien."}
 
 // Render implements content.ElementType (permissions of the viewer apply).
-func (Type) Render(ctx context.Context, rc content.RenderContext, raw json.RawMessage) (string, error) {
-	c, err := decode(raw)
+func (SubsType) Render(ctx context.Context, rc content.RenderContext, raw json.RawMessage) (string, error) {
+	c, err := decodeSubs(raw)
 	if err != nil {
 		return "", err
 	}
@@ -163,8 +139,8 @@ func (Type) Render(ctx context.Context, rc content.RenderContext, raw json.RawMe
 		}
 		if len(cats) == 0 {
 			if depth == 1 {
-				m := empty["en"]
-				if v, ok := empty[rc.Lang]; ok {
+				m := noSubcategories["en"]
+				if v, ok := noSubcategories[rc.Lang]; ok {
 					m = v
 				}
 				b.WriteString(`<p class="ewo-empty">` + esc(m) + `</p>`)

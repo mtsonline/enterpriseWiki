@@ -77,7 +77,7 @@ Open / suggestions:
 
 ## Improvements v7.4.1
 
-Administration → Elements (search, filter, edit, move, delete all elements); element selection with search across all categories (category only as a filter), filterable category selection; "New element" only asks for type and title, blog/FAQ create a category without a source; short URLs (`/calendar`) for elements and categories; selectable start page (overview, category, element) and element type `content.catlist` (category overview).
+Administration → Elements (search, filter, edit, move, delete all elements); element selection with search across all categories (category only as a filter), filterable category selection; "New element" only asks for type and title, blog/FAQ create a category without a source; short URLs (`/calendar`) for elements and categories; selectable start page (overview, category, element) and element type subcategories list (today in the plugin `content.category`).
 
 ## Improvements v7.4.2
 
