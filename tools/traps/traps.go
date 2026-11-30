@@ -2372,4 +2372,11 @@ var traps = []trap{
 		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
+	{
+		ID: "blocks.not-the-page-of-a-category", About: "a block, the first element of a category, becomes the page of the category",
+		File: "internal/content/elements.go",
+		Old:  "\t\tif !s.unlisted(in.Type) {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
+		New:  "\t\tif true {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
+		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
+	},
 }

@@ -511,9 +511,12 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := s.storeFields(ctx, tx, id, fields); err != nil {
 			return err
 		}
-		// Make the first element the category default.
-		if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=$2 WHERE id=$1 AND default_element_id IS NULL`, in.CategoryID, id); err != nil {
-			return err
+		// Make the first element the category default (the page of the
+		// category); a block, never listed, is shown only where it is placed.
+		if !s.unlisted(in.Type) {
+			if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=$2 WHERE id=$1 AND default_element_id IS NULL`, in.CategoryID, id); err != nil {
+				return err
+			}
 		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
 			return err
