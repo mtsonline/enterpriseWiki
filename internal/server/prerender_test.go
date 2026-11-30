@@ -36,13 +36,19 @@ func TestPrerenderForGuests(t *testing.T) {
 	}
 	var more elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "core.html", "title": "Contact", "body": htmlBody("<p>Call us</p>")}, &more, 201)
-	// short URL, category with german title (first element as its content), no hidden subcategories
+	// short URL; a category without default element: its name (german), its pages listed
 	body, _ = e.guestPage("/hours", "")
 	if !strings.Contains(body, "Opening hours") {
 		t.Error("short URL not prerendered")
 	}
 	body, _ = e.guestPage(fmt.Sprintf("/c/%d", pub.ID), "de")
-	if !strings.Contains(body, "<h1>Öffentlich</h1>") || !strings.Contains(body, "Monday to Friday") || !strings.Contains(body, fmt.Sprintf(`<a href="/e/%d">Contact</a>`, more.ID)) || strings.Contains(body, "Board") {
+	if !strings.Contains(body, "<h1>Öffentlich</h1>") || strings.Contains(body, "Monday to Friday") {
+		t.Errorf("category page without default element:\n%s", body)
+	}
+	// its first default element in the content: its title and content (no hidden subcategories)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/start-page/%d", pub.ID, page.ID), map[string]any{"shown": true}, nil, 200)
+	body, _ = e.guestPage(fmt.Sprintf("/c/%d", pub.ID), "de")
+	if !strings.Contains(body, "<h1>Opening hours &lt;&amp;&gt;</h1>") || !strings.Contains(body, "Monday to Friday") || !strings.Contains(body, fmt.Sprintf(`<a href="/e/%d">Contact</a>`, more.ID)) || strings.Contains(body, "Board") {
 		t.Errorf("category page:\n%s", body)
 	}
 	// hidden pages and other routes are not prerendered

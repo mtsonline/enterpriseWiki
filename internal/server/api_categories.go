@@ -200,6 +200,39 @@ func (s *Server) routesCategories() {
 		}
 		return s.app.Content.SetCategorySettings(r.Context(), id, in)
 	})
+	// GET /api/v1/categories/{id}/start-page → the default elements in the
+	// content of the start page (those the caller may view, in order) and
+	// whether the caller may change them
+	// action: core.categories.startpage.get
+	s.handle("GET /api/v1/categories/{id}/start-page", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.StartPage(r.Context(), id)
+	})
+	// PUT /api/v1/categories/{id}/start-page/{element} {"shown": bool} – the
+	// box "Show on the category start page": places the element in the
+	// content of the category (only for the category itself) or removes
+	// exactly that placement (Manage on the category)
+	// action: core.categories.startpage.set
+	s.handle("PUT /api/v1/categories/{id}/start-page/{element}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		el, err := h.PathID(r, "element")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Shown *bool `json:"shown"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.SetStartPage(r.Context(), id, el, in.Shown)
+	})
 	// action: core.categories.update
 	s.handle("PUT /api/v1/categories/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

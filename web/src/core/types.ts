@@ -107,7 +107,6 @@ export interface Category {
   titles: LangMap;
   descriptions: LangMap;
   tags: string[];
-  default_element_id: number | null;
   feed: 'off' | 'on' | 'recursive';
   short_url: string;
   created_at: string;
@@ -279,7 +278,6 @@ export interface ElementSummary {
   updated_by: string;
   /** only when the viewer may open the person (menu on the name) */
   updated_by_id?: number;
-  is_default: boolean;
   short_url: string;
   short_only?: boolean;
   preview_image: string;

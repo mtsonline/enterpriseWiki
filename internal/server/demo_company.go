@@ -233,7 +233,7 @@ func companyIntranet(d *demoRun, r *demoRefs) {
 				`<p>`+tr("Clara looks after holidays, onboarding and everything about your contract.", "Clara kümmert sich um Urlaub, Einarbeitung und alles rund um Ihren Vertrag.")+`</p>`) +
 			macro("counter", map[string]string{"value": "214", "label": tr("tickets solved this month", "gelöste Tickets in diesem Monat")}, "")
 	}, map[string]any{"position": 0})
-	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.company), map[string]any{"default_element_id": r.intranet}, nil)
+	d.startPage(r.company, r.intranet)
 }
 
 func eURLor(id int64, alt string) string {
@@ -282,7 +282,7 @@ func companyNews(d *demoRun, r *demoRefs) {
 				}
 			}
 			d.call(http.MethodPut, fmt.Sprintf("/api/v1/elements/%d/labels", r.blog), map[string]any{"values": values}, nil)
-			d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.news), map[string]any{"default_element_id": r.blog}, nil)
+			d.startPage(r.news, r.blog)
 		}
 	})
 	// comments with a mention, a reaction and a favourite of the administrator
@@ -311,7 +311,7 @@ func companyEvents(d *demoRun, r *demoRefs) {
 		if d.err != nil {
 			return
 		}
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.events), map[string]any{"default_element_id": cal}, nil)
+		d.startPage(r.events, cal)
 		day := time.Now().AddDate(0, 0, 7).Truncate(24 * time.Hour).Add(9 * time.Hour)
 		ev := func(body map[string]any) {
 			d.create("event", fmt.Sprintf("/api/v1/x/content.events/calendars/%d/events", cal), body)
@@ -345,7 +345,7 @@ func companyTeams(d *demoRun, r *demoRefs) {
 						"Die Teamseite entsteht aus Gruppen und den Profilen der Personen. Ändert jemand sein Profil, zeigt die Seite es sofort.", "people"))}
 		}), map[string]any{"position": 0})
 		if r.teamPage != 0 {
-			d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.teams), map[string]any{"default_element_id": r.teamPage}, nil)
+			d.startPage(r.teams, r.teamPage)
 		}
 	})
 	d.optional("decisions", func() {
@@ -444,10 +444,11 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 	contact := d.pageF(r.handbook, "Contact", "Kontakt", func(tr trf) string {
 		return `<p>` + tr("Questions about the handbook? Write to ", "Fragen zum Handbuch? Schreiben Sie an ") + `<a href="mailto:handbuch@enterpriseit.local">handbuch@enterpriseit.local</a>.</p>`
 	}, map[string]any{"position": 5})
-	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.handbook), map[string]any{"default_element_id": first}, nil)
+	d.startPage(r.handbook, first)
 	d.display(r.handbook, map[string]any{"view": "handbook"})
 	d.optional("category-display", func() {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category_page?target=%d", r.handbook), map[string]any{"placements": []map[string]any{
+		// the contact page in the side column of the start page (the placement of the category, only for itself)
+		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.handbook), map[string]any{"placements": []map[string]any{
 			{"block": fmt.Sprintf("core.category.element/%d", contact), "position": "element-aside", "sort": 10}}}, nil)
 	})
 }
@@ -496,7 +497,7 @@ func companyFAQ(d *demoRun, r *demoRefs) {
 					"Jede Unterkategorie ist ein Abschnitt, jede Seite eine Frage. Tippen Sie ins Suchfeld: Die Fragen filtern sich beim Tippen.", "faq"))}
 		}), map[string]any{"position": 0})
 		if r.faqEl != 0 {
-			d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.faq), map[string]any{"default_element_id": r.faqEl}, nil)
+			d.startPage(r.faq, r.faqEl)
 		}
 	})
 }
@@ -748,7 +749,7 @@ func companyFlows(d *demoRun, r *demoRefs) {
 			r.hint(tr, "A workflow has a start form and steps: tasks for people, approvals, messages, calendar entries. Who decides finds the task under My tasks.",
 				"Ein Workflow hat ein Startformular und Schritte: Aufgaben für Personen, Freigaben, Nachrichten, Kalendereinträge. Wer entscheidet, findet die Aufgabe unter Meine Aufgaben.", "workflows")
 	}, map[string]any{"position": -1})
-	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.forms), map[string]any{"default_element_id": overview}, nil)
+	d.startPage(r.forms, overview)
 }
 
 func companyDocs(d *demoRun, r *demoRefs) {

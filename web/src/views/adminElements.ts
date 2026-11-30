@@ -14,7 +14,7 @@ import { typeLabel } from '../coreplugin';
 
 interface Found {
   id: number; title: string; type: string; category_id: number; category_path: string[]; short_url: string; short_only?: boolean; preview_image: string; tags: string[];
-  updated_at: string; updated_by: string; is_default: boolean;
+  updated_at: string; updated_by: string;
 }
 
 const PAGE = 50;
@@ -43,7 +43,7 @@ export async function elementsAdmin(panel: HTMLElement): Promise<void> {
     mount(results, data.items.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table ew-table--compact' }, h('caption', { class: 'sr-only' }, t('admin.elements')),
       h('thead', null, h('tr', null, ...[t('common.title'), t('element.type'), t('picker.category'), t('shorturl.label'), t('elements.updated'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', null, ...data.items.map((x) => h('tr', null,
-        h('th', { scope: 'row' }, h('a', { href: hrefOf('e', x.id, x.short_url) }, x.title || `#${x.id}`), x.is_default ? h('span', { class: 'ew-badge' }, ' ', t('elements.default')) : null),
+        h('th', { scope: 'row' }, h('a', { href: hrefOf('e', x.id, x.short_url) }, x.title || `#${x.id}`)),
         h('td', null, typeLabel(x.type)),
         h('td', null, h('a', { href: `/c/${x.category_id}` }, x.category_path.join(' › '))),
         h('td', null, x.short_url ? h('code', null, `/${x.short_url}`) : '–'),

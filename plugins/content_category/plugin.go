@@ -175,6 +175,17 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		if lang == "" {
 			lang = shown
 		}
+		// on the start page of its category (start=1) the overview leaves out
+		// what the start page shows in full already (as the automatic
+		// overview did before 30.11.2026)
+		exclude := []int64{id}
+		if r.URL.Query().Get("start") == "1" {
+			sp, err := hs.Content.StartPage(ctx, cat)
+			if err != nil {
+				return nil, err
+			}
+			exclude = append(exclude, sp.Elements...)
+		}
 		if c.CategoryID != 0 {
 			cat = c.CategoryID
 		}
@@ -190,7 +201,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			}
 			d = *st.Effective.Display
 		}
-		ov, err := hs.Content.CategoryOverviewWith(ctx, cat, lang, h.QueryInt(r, "page", 1), d, id)
+		ov, err := hs.Content.CategoryOverviewWith(ctx, cat, lang, h.QueryInt(r, "page", 1), d, exclude)
 		if err != nil {
 			return nil, err
 		}

@@ -15,7 +15,7 @@ Eine sichere und flexible Alternative für herkömmliche Enterprise-Wikis und CM
 
 | Bereich | Enthalten |
 |---|---|
-| Inhalte | Kategorien mit unbegrenzter Tiefe (stabile IDs, Gliederungsnummern 1.2.3), Standardseite je Kategorie, Elemente als Plugin-Typen, verschieben, duplizieren, sortieren, Papierkorb |
+| Inhalte | Kategorien mit unbegrenzter Tiefe (stabile IDs, Gliederungsnummern 1.2.3), Startseite je Kategorie mit Standard-Elementen, Elemente als Plugin-Typen, verschieben, duplizieren, sortieren, Papierkorb |
 | Seiten | Elementtyp `core.html`: WYSIWYG-Editor oder Markdown, Bilder mit Pflicht-Alternativtext, serverseitige HTML-Bereinigung (XSS-Schutz), Vorschau |
 | Dateien | Elementtyp `core.attachment`: PDF, Office, Bilder, Video. Vorschau im Browser, jede neue Datei ist eine Version, PDF- und Textinhalt in der Volltextsuche, inhaltsadressierte Ablage (SHA-256) |
 | Versionierung | Jede Änderung ist eine unveränderliche Version, Wiederherstellen einzelner Versionen, Zurücksetzen ganzer Kategorien (mit/ohne Unterkategorien) auf einen Zeitpunkt, Audit-Protokoll, konfigurierbare Aufbewahrung |

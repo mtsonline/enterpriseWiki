@@ -14,6 +14,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -69,9 +70,6 @@ const (
 	LevelSite     = "site"
 	LevelCategory = "category"
 	LevelInstance = "instance"
-	// LevelCategoryPage arranges the page of one category (not inherited by
-	// the subcategories): its blocks and featured pages
-	LevelCategoryPage = "category_page"
 	// LevelType arranges the pages of one element type (a blog post, an
 	// event, a person …): only the element positions, between site and
 	// category
@@ -79,9 +77,11 @@ const (
 	LevelUser = "user"
 )
 
-// FeaturedBlockPrefix starts the block of a featured page of a category
-// ("core.category.element/<element id>"): the page shown in full on the
-// category page.
+// FeaturedBlockPrefix starts the block of a default element of a category
+// ("core.category.element/<element id>"): an element of the category shown
+// in full on its start page. It is placed on the category for the category
+// itself only (decision of the project owner, 30.11.2026); the first one in
+// the content gives the start page its title.
 const FeaturedBlockPrefix = "core.category.element/"
 
 // ElementBlockPrefix starts the block of an element of the type block
@@ -162,8 +162,6 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 			for _, id := range c.Path {
 				want = append(want, key{LevelCategory, strconv.FormatInt(id, 10)})
 			}
-			// the page of this category (on element pages its positions do not exist)
-			want = append(want, key{LevelCategoryPage, strconv.FormatInt(categoryID, 10)})
 		}
 	}
 	if shownElement {
@@ -252,15 +250,6 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 			return err
 		}
 		return s.require(ctx, id, acl.Manage)
-	case LevelCategoryPage:
-		id, err := strconv.ParseInt(target, 10, 64)
-		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != target {
-			return apperr.BadRequest("target must be a category id")
-		}
-		if _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {
-			return err
-		}
-		return s.require(ctx, id, acl.Manage)
 	case LevelType:
 		if s.Type(target) == nil {
 			return apperr.BadRequest("unknown element type %q", target)
@@ -278,7 +267,7 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 		}
 		return nil // without personal placement only the dashboard (SetPlacements)
 	}
-	return apperr.BadRequest("level must be template, site, type, category, category_page, instance or user")
+	return apperr.BadRequest("level must be template, site, type, category, instance or user")
 }
 
 // requireArrange checks who may arrange one element page: for elements of a
@@ -325,8 +314,13 @@ func (s *Service) GetPlacements(ctx context.Context, level, target, template str
 // caller checked the permission); the own level adds the tiles of the
 // dashboard, which have no template.
 func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (*PlacementLevel, error) {
+	return placementsOfTx(ctx, s.pool, level, target, tpl)
+}
+
+// placementsOfTx is placementsOf within a transaction.
+func placementsOfTx(ctx context.Context, q db.Querier, level, target, tpl string) (*PlacementLevel, error) {
 	out := &PlacementLevel{Level: level, Target: target, Template: tpl, Placements: []Placement{}}
-	rows, err := s.pool.Query(ctx, `SELECT block, position, sort, required, options, include_pages, include_subcategories, updated_at FROM placements
+	rows, err := q.Query(ctx, `SELECT block, position, sort, required, options, include_pages, include_subcategories, updated_at FROM placements
 		WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))
 		ORDER BY sort, id`, level, target, tpl)
 	if err != nil {
@@ -382,7 +376,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		return nil, apperr.BadRequest("at most %d placements per level (expert setting %s)", max, limits.PlacementRows)
 	}
 	var required map[string]bool
-	if level == LevelType || level == LevelCategory || level == LevelCategoryPage || level == LevelInstance || level == LevelUser {
+	if level == LevelType || level == LevelCategory || level == LevelInstance || level == LevelUser {
 		var err error
 		if required, err = s.requiredBlocks(ctx, tpl); err != nil {
 			return nil, err
@@ -418,15 +412,19 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		if level == LevelType && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
 			return nil, apperr.BadRequest("placement %d: the layout of an element type places blocks only at the positions of a page (%s…)", i+1, ElementPositionPrefix)
 		}
-		if level == LevelCategoryPage && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
-			return nil, apperr.BadRequest("placement %d: one category page places blocks only at the positions of the page (%s…)", i+1, ElementPositionPrefix)
-		}
 		if strings.HasPrefix(pl.Block, FeaturedBlockPrefix) {
-			if level != LevelCategoryPage {
-				return nil, apperr.BadRequest("placement %d: featured pages belong to the page of one category (level %s)", i+1, LevelCategoryPage)
+			if level != LevelCategory {
+				return nil, apperr.BadRequest("placement %d: default elements belong to one category (level %s)", i+1, LevelCategory)
 			}
 			if _, err := strconv.ParseInt(strings.TrimPrefix(pl.Block, FeaturedBlockPrefix), 10, 64); err != nil {
 				return nil, apperr.BadRequest("placement %d: %q names no page", i+1, pl.Block)
+			}
+			// only for the category itself, at the positions of a page
+			if pl.IncludePages || pl.IncludeSubcategories {
+				return nil, apperr.BadRequest("placement %d: a default element is shown only on the start page of its category", i+1)
+			}
+			if pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
+				return nil, apperr.BadRequest("placement %d: a default element goes only to the positions of a page (%s…)", i+1, ElementPositionPrefix)
 			}
 		}
 		dash := strings.HasPrefix(pl.Position, DashboardPositionPrefix)
@@ -478,7 +476,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			}
 		}
 	}
-	if err := s.checkFeatured(ctx, in); err != nil {
+	if err := s.checkFeatured(ctx, target, in); err != nil {
 		return nil, err
 	}
 	before, err := s.placementsOf(ctx, level, target, tpl)
@@ -546,7 +544,7 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 	site := s.cfg.Get().UI.Template
 	var cat int64
 	switch level {
-	case LevelCategory, LevelCategoryPage:
+	case LevelCategory:
 		cat, _ = strconv.ParseInt(target, 10, 64)
 	case LevelInstance:
 		id, _ := strconv.ParseInt(target, 10, 64)
@@ -573,10 +571,12 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 // (plugin-id.name, optionally /instance).
 func ValidBlockID(id string) bool { return blockRe.MatchString(id) }
 
-// checkFeatured checks the featured pages of a category page: each must be
-// a page the caller may view (all at once). Readers see a featured page only
-// when they may view it too (it is loaded with their permissions).
-func (s *Service) checkFeatured(ctx context.Context, in []Placement) error {
+// checkFeatured checks the default elements of a category: each must be an
+// element of this category (a page of another category comes through an
+// element of its own, decision of the project owner, 30.11.2026) that the
+// caller may view (all at once). Readers see a default element only when
+// they may view it too (it is loaded with their permissions).
+func (s *Service) checkFeatured(ctx context.Context, target string, in []Placement) error {
 	ids := []int64{}
 	for _, pl := range in {
 		if strings.HasPrefix(pl.Block, FeaturedBlockPrefix) && pl.Position != "" {
@@ -599,7 +599,23 @@ func (s *Service) checkFeatured(ctx context.Context, in []Placement) error {
 			return apperr.BadRequest("featured page %d: not found", id)
 		}
 	}
+	// acl: checked above (VisibleElements); only the category is compared
+	var others int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements WHERE id = ANY($1) AND category_id::text <> $2`, ids, target).Scan(&others); err != nil {
+		return err
+	}
+	if others > 0 {
+		return apperr.BadRequest("a default element must be an element of this category")
+	}
 	return nil
+}
+
+// removeFeaturedTx removes the placements of an element as a default
+// element (on the start page of its category), in the transaction that
+// moves it to another category or puts it into the trash.
+func removeFeaturedTx(ctx context.Context, tx db.Querier, elementID int64) error {
+	_, err := tx.Exec(ctx, `DELETE FROM placements WHERE block = $1`, FeaturedBlockPrefix+strconv.FormatInt(elementID, 10))
+	return err
 }
 
 // optionsJSON is the options of a placement as stored ({} when none).

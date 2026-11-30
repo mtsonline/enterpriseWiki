@@ -58,14 +58,12 @@ func TestBlockElements(t *testing.T) {
 		t.Fatalf("a block made listed: %d", code)
 	}
 	// the first element of the category, but not its page (a category shows its default element)
-	var cv struct {
-		Category struct {
-			DefaultElementID *int64 `json:"default_element_id"`
-		} `json:"category"`
+	var sp struct {
+		Elements []int64 `json:"elements"`
 	}
-	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d", c.ID), nil, &cv, 200)
-	if cv.Category.DefaultElementID != nil {
-		t.Fatalf("a block became the page of its category: %d", *cv.Category.DefaultElementID)
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/start-page", c.ID), nil, &sp, 200)
+	if len(sp.Elements) != 0 {
+		t.Fatalf("a block became the page of its category: %v", sp.Elements)
 	}
 	var found struct {
 		Results []struct {

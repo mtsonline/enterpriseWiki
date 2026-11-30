@@ -60,8 +60,9 @@ var CoreElementParts = []ElementPart{
 	// (core.category.action/<id>)
 	{ID: "core.category.element", Position: "element-content"},
 	{ID: "core.category.action", Position: "element-toolbar"},
-	{ID: "core.category.overview", Position: "element-content"},
-	{ID: "core.category.subcategories", Position: "element-content"},
+	// in the edit mode its pages and subcategories (no automatic overview:
+	// decision of the project owner, 30.11.2026)
+	{ID: "core.category.contents", Position: "element-content"},
 	{ID: "core.category.pagenav", Position: "element-content"},
 	{ID: "core.editor.title", Position: "element-header"},
 	{ID: "core.editor.format", Position: "element-format"},

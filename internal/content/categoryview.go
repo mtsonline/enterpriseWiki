@@ -15,9 +15,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
-// CategoryDisplay is how a category page shows its pages (the block
-// core.category.overview). It is inherited as a whole by the subcategories
-// until one chooses its own.
+// CategoryDisplay is how the pages of a category are shown: set in the
+// category, used by the elements that show a category (content.category)
+// unless they choose their own. It is inherited as a whole by the
+// subcategories until one chooses its own.
 type CategoryDisplay struct {
 	// View: list (title, excerpt, date), cards (with preview picture), tiles
 	// (large pictures), tree (subcategories to open) or handbook (a
@@ -167,14 +168,15 @@ func (s *Service) CategoryOverview(ctx context.Context, id int64, lang string, p
 		}
 		d.View = override
 	}
-	return s.CategoryOverviewWith(ctx, id, lang, page, d, 0)
+	return s.CategoryOverviewWith(ctx, id, lang, page, d, nil)
 }
 
 // CategoryOverviewWith returns one page of the overview of a category in
 // the display given (checked; an element that shows the pages of a
-// category brings its own), without the page exclude (that element
-// itself; 0: none). Only pages the caller may view.
-func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang string, page int, d CategoryDisplay, exclude int64) (*Overview, error) {
+// category brings its own), without the pages exclude (that element
+// itself, on a start page also what it shows in full). Only pages the
+// caller may view.
+func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang string, page int, d CategoryDisplay, exclude []int64) (*Overview, error) {
 	if err := s.require(ctx, id, acl.View); err != nil {
 		return nil, err
 	}
@@ -212,11 +214,14 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 	if err != nil {
 		return nil, err
 	}
+	if exclude == nil {
+		exclude = []int64{}
+	}
 	args := []any{id, editors, d.Subcategories && d.View != "tree", exclude}
 	// the category itself, with subcategories those below that are neither
 	// hidden nor archived (on every level up to the category); the filter
 	// also checks the permissions of every subcategory
-	where := `e.deleted_at IS NULL AND e.id <> $4 AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
+	where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
 		OR $3 AND NOT e.hidden AND e.category_id IN (
 			SELECT c.id FROM categories c, categories top WHERE top.id = $1 AND c.path <@ top.path AND c.id <> top.id
 			AND NOT EXISTS (SELECT 1 FROM categories a WHERE a.path @> c.path AND a.path <@ top.path AND a.id <> top.id

@@ -42,7 +42,7 @@ scripts/              build, install, update, SSH-Login
 
 | Tabelle | Inhalt |
 |---|---|
-| `categories` | stabile `id`, `parent_id`, `path` (ltree aus Vorfahren-IDs, z. B. `1.7.42`), `position`, mehrsprachige `titles`/`descriptions` (JSONB), `tags`, `default_element_id`, Papierkorb-Felder |
+| `categories` | stabile `id`, `parent_id`, `path` (ltree aus Vorfahren-IDs, z. B. `1.7.42`), `position`, mehrsprachige `titles`/`descriptions` (JSONB), `tags`, Papierkorb-Felder (die Standard-Elemente sind Platzierungen) |
 | `elements` | `category_id`, `type` (Plugin-Elementtyp), `original_lang`, Titel-Cache je Sprache, `tags`, Papierkorb-Felder |
 | `element_revisions` | unveränderliche Versionen je Element **und Sprache** (`rev`). Übersetzungen speichern `source_rev` (auf welcher Original-Version sie beruhen) und daraus ergibt sich der Status *aktuell/veraltet* |
 | `search_docs` | Volltextindex (tsvector: Titel A, Tags B, Inhalt C) je Element und Sprache |

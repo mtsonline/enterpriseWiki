@@ -51,19 +51,18 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
       h('ul', null, ...ids.map((tb) => h('li', null, h('a', { href: `/c/${c.id}/settings?tab=${tb}`, 'aria-current': tb === tab ? 'page' : undefined }, tabLabel(tb)))))),
     panel);
   if (tab === 'general') general(panel, c, data.elements);
-  if (tab === 'appearance' && can('manage')) {
-    await appearanceSettings(panel, c, data.breadcrumbs);
-    // the page of this category: its blocks and featured pages (not inherited)
-    setShownCategory({ category: c, elements: data.elements, subs: [] });
-    invalidatePlacements();
-    panel.append(h('section', { class: 'ew-section', 'aria-labelledby': 'ew-catpage-h' },
-      h('h2', { id: 'ew-catpage-h' }, t('category.arrange')), h('p', { class: 'ew-help' }, t('category.arrange_help')),
-      await placementEditor('category_page', String(c.id), { heading: false, onSaved: forgetFeatured })));
-  }
+  if (tab === 'appearance' && can('manage')) await appearanceSettings(panel, c, data.breadcrumbs);
   if (tab === 'space' && isSpace) await spaceSettings(panel, c);
   if (tab === 'insights' && can('manage')) await insightsPanel(panel, c);
   // where the building blocks appear in this category and below
-  if (tab === 'placement' && can('manage')) panel.append(await placementEditor('category', String(c.id), { schematic: true }));
+  if (tab === 'placement' && can('manage')) {
+    // the start page of this category (its default elements are offered)
+    // and, on request, its pages and subcategories
+    setShownCategory({ category: c, elements: data.elements, subs: [] });
+    invalidatePlacements();
+    panel.append(h('p', { class: 'ew-help' }, t('category.arrange_help')),
+      await placementEditor('category', String(c.id), { schematic: true, onSaved: forgetFeatured }));
+  }
   if (tab === 'permissions') await permissions(panel, c);
   if (tab === 'history') await history(panel, c);
   const x = extra.find((e) => e.id === tab);
@@ -85,7 +84,6 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
   const short = shortURLInput(c.short_url);
   const only = shortOnlyBox(!!c.short_only);
   const hidden = checkbox(t('category.hidden'), !!c.hidden, { help: t('category.hidden_help') });
-  const def = select([{ value: '0', label: t('category.no_default') }, ...elements.map((e) => ({ value: String(e.id), label: pick(e.titles, state.lang, e.original_lang) }))], String(c.default_element_id ?? 0));
   const feed = select(['off', 'on', 'recursive'].map((v) => ({ value: v, label: t(`feed.setting_${v}`) })), c.feed ?? 'off');
   // classification: as above or a level (only a stricter one than above has an effect)
   const eff = c.effective_classification ?? 0;
@@ -109,7 +107,8 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
   const form = h('form', { class: 'ew-form', novalidate: true }, alert, titles.el, descs.el,
     field(t('common.tags'), tags, { help: t('common.tags_help') }),
     field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el, hidden.el,
-    field(t('category.default_page'), def, { help: t('category.default_page_help') }),
+    // the start page: its default elements are placements (decision of the project owner, 30.11.2026)
+    h('p', { class: 'ew-help' }, t('category.start_page_help'), ' ', h('a', { href: `/c/${c.id}/settings?tab=placement` }, t('category.tab.placement'))),
     field(t('feed.setting'), feed, { help: t('feed.setting_help') }),
     field(t('category.template'), tpl, { help: t('category.template_help') }),
     tools.el,
@@ -121,7 +120,7 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
     ev.preventDefault();
     alert.textContent = '';
     try {
-      const saved = await api.put<Category>(`categories/${c.id}`, { titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, hidden: hidden.input.checked, default_element_id: Number(def.value), feed: feed.value, template: tpl.value, editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value });
+      const saved = await api.put<Category>(`categories/${c.id}`, { titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, hidden: hidden.input.checked, feed: feed.value, template: tpl.value, editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value });
       invalidateTree();
       c.template = saved.template;
       ctx.template = saved.effective_template ?? '';

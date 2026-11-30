@@ -91,7 +91,7 @@ func buildTour(d *demoRun, r *demoRefs) {
 		n++
 	}
 	if len(r.stations) > 0 {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.tour), map[string]any{"default_element_id": r.stations[0]}, nil)
+		d.startPage(r.tour, r.stations[0])
 	}
 	d.display(r.tour, map[string]any{"view": "handbook"})
 }

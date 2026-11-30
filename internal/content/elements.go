@@ -40,7 +40,6 @@ type Element struct {
 	UpdatedByID *int64 `json:"updated_by_id,omitempty"`
 	updatedByID *int64
 	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
-	IsDefault   bool       `json:"is_default"`
 	ShortURL    string     `json:"short_url"`
 	ShortOnly   bool       `json:"short_only"` // only the short URL (no readable paths)
 	// PreviewImage is shown in link previews (Open Graph); "" = first image of the page.
@@ -93,13 +92,13 @@ type ElementView struct {
 
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
 	COALESCE((SELECT u.display_name FROM users u WHERE u.id = e.updated_by), ''),
-	e.deleted_at, EXISTS (SELECT 1 FROM categories c WHERE c.id = e.category_id AND c.default_element_id = e.id), COALESCE(e.short_url, ''), e.preview_image, e.created_by, e.short_only, e.owner_instance, e.hidden,
+	e.deleted_at, COALESCE(e.short_url, ''), e.preview_image, e.created_by, e.short_only, e.owner_instance, e.hidden,
 	e.own_rights_only, e.classification, EXISTS (SELECT 1 FROM element_rules er WHERE er.element_id = e.id), e.updated_by`
 
 func scanElement(r pgx.CollectableRow) (Element, error) {
 	var e Element
 	err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Position, &e.OriginalLang, &e.Titles, &e.Tags, &e.CreatedAt, &e.UpdatedAt,
-		&e.UpdatedBy, &e.DeletedAt, &e.IsDefault, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.OwnRightsOnly, &e.Classification, &e.OwnRules, &e.updatedByID)
+		&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.OwnRightsOnly, &e.Classification, &e.OwnRules, &e.updatedByID)
 	return e, err
 }
 
@@ -511,13 +510,6 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := s.storeFields(ctx, tx, id, fields); err != nil {
 			return err
 		}
-		// Make the first element the category default (the page of the
-		// category); a block, never listed, is shown only where it is placed.
-		if !s.unlisted(in.Type) {
-			if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=$2 WHERE id=$1 AND default_element_id IS NULL`, in.CategoryID, id); err != nil {
-				return err
-			}
-		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
 			return err
 		}
@@ -839,7 +831,8 @@ func (s *Service) moveElementTx(ctx context.Context, tx pgx.Tx, id, categoryID i
 		position=COALESCE($3, (SELECT COALESCE(max(position)+1,0) FROM elements WHERE category_id=$2)), updated_at=now() WHERE id=$1`, id, categoryID, position); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=NULL WHERE default_element_id=$1`, id); err != nil {
+	// a default element belongs to the start page of its own category
+	if err := removeFeaturedTx(ctx, tx, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE search_docs SET category_id=$2 WHERE element_id=$1`, id, categoryID); err != nil {
@@ -927,7 +920,7 @@ func (s *Service) DeleteElement(ctx context.Context, id int64) error {
 		if _, err := tx.Exec(ctx, `UPDATE elements SET deleted_at=now(), deleted_by=$2, trash_root=true WHERE id=$1`, id, nullID(ctx)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=NULL WHERE default_element_id=$1`, id); err != nil {
+		if err := removeFeaturedTx(ctx, tx, id); err != nil {
 			return err
 		}
 		return s.andNote(ctx, tx, &noted, "delete", "element", id, audit.Log(ctx, tx, "element.trash", "element", id, map[string]any{"titles": e.Titles}, nil))

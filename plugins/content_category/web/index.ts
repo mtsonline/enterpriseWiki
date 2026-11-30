@@ -60,7 +60,9 @@ async function widget(root: HTMLElement): Promise<void> {
   if (!id) return;
   const page = Number(new URLSearchParams(location.search).get('p') ?? '1') || 1;
   let s: Shown;
-  try { s = await api.get<Shown>(`${BASE}/elements/${id}/overview${qs({ lang: L(), page })}`); } catch { return; }
+  // on the start page of a category: without what it shows in full already
+  const start = root.closest('[data-start-page]') ? 1 : undefined;
+  try { s = await api.get<Shown>(`${BASE}/elements/${id}/overview${qs({ lang: L(), page, start })}`); } catch { return; }
   const overview = s.type === 'content.category.overview';
   const pages = await overviewView(s.overview, s.category, s.subcategories);
   const hid = `ewcat-${id}-pages`;

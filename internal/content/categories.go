@@ -24,16 +24,15 @@ import (
 
 // Category is a node of the content tree.
 type Category struct {
-	ID               int64             `json:"id"`
-	ParentID         *int64            `json:"parent_id"`
-	Path             []int64           `json:"path"`   // ancestor ids incl. self
-	Number           string            `json:"number"` // human readable position, e.g. "1.2.3"
-	Position         int               `json:"position"`
-	Slug             string            `json:"slug"`
-	Titles           map[string]string `json:"titles"`
-	Descriptions     map[string]string `json:"descriptions"`
-	Tags             []string          `json:"tags"`
-	DefaultElementID *int64            `json:"default_element_id"`
+	ID           int64             `json:"id"`
+	ParentID     *int64            `json:"parent_id"`
+	Path         []int64           `json:"path"`   // ancestor ids incl. self
+	Number       string            `json:"number"` // human readable position, e.g. "1.2.3"
+	Position     int               `json:"position"`
+	Slug         string            `json:"slug"`
+	Titles       map[string]string `json:"titles"`
+	Descriptions map[string]string `json:"descriptions"`
+	Tags         []string          `json:"tags"`
 	// Feed: off | on (elements of this category) | recursive (with subcategories)
 	Feed      string `json:"feed"`
 	ShortURL  string `json:"short_url"`
@@ -80,7 +79,7 @@ type Category struct {
 }
 
 // acl: the element count is internal – a number only (no titles); the trash and delete dialogs need all elements
-const catCols = `c.id, c.parent_id, c.path::text, c.position, c.slug, c.titles, c.descriptions, c.tags, c.default_element_id, c.feed, COALESCE(c.short_url, ''),
+const catCols = `c.id, c.parent_id, c.path::text, c.position, c.slug, c.titles, c.descriptions, c.tags, c.feed, COALESCE(c.short_url, ''),
 	c.created_at, c.updated_at, c.deleted_at,
 	EXISTS (SELECT 1 FROM categories x WHERE x.parent_id=c.id AND x.deleted_at IS NULL),
 	(SELECT count(*) FROM elements e WHERE e.category_id=c.id AND e.deleted_at IS NULL),
@@ -93,7 +92,7 @@ const catCols = `c.id, c.parent_id, c.path::text, c.position, c.slug, c.titles, 
 func scanCategory(r pgx.CollectableRow) (Category, error) {
 	var c Category
 	var path string
-	err := r.Scan(&c.ID, &c.ParentID, &path, &c.Position, &c.Slug, &c.Titles, &c.Descriptions, &c.Tags, &c.DefaultElementID, &c.Feed, &c.ShortURL,
+	err := r.Scan(&c.ID, &c.ParentID, &path, &c.Position, &c.Slug, &c.Titles, &c.Descriptions, &c.Tags, &c.Feed, &c.ShortURL,
 		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.HasChildren, &c.ElementCount, &c.OriginalLang, &c.TextRev, &c.TranslationRevs, &c.ShortOnly, &c.Hidden, &c.Template, &c.SpaceKey, &c.ArchivedAt, &c.Archived, &c.Classification, &c.EffectiveClassification, &c.Watermark, &c.Downloads, &c.EffectiveTemplate,
 		&c.EditorTools, &c.EffectiveEditorTools)
 	c.Path = parsePath(path)
@@ -319,13 +318,12 @@ func (s *Service) Breadcrumbs(ctx context.Context, c *Category) ([]Category, err
 
 // CategoryInput is used to create or update a category.
 type CategoryInput struct {
-	ParentID         *int64            `json:"parent_id"`
-	Titles           map[string]string `json:"titles"`
-	Descriptions     map[string]string `json:"descriptions"`
-	Tags             []string          `json:"tags"`
-	Slug             *string           `json:"slug"`
-	Position         *int              `json:"position"`
-	DefaultElementID *int64            `json:"default_element_id"`
+	ParentID     *int64            `json:"parent_id"`
+	Titles       map[string]string `json:"titles"`
+	Descriptions map[string]string `json:"descriptions"`
+	Tags         []string          `json:"tags"`
+	Slug         *string           `json:"slug"`
+	Position     *int              `json:"position"`
 	// Feed switches the Atom/RSS feed of the category: off, on, recursive.
 	// ShortURL is an additional address such as /kalender ("" removes it).
 	ShortURL *string `json:"short_url"`
@@ -480,7 +478,7 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 				return err
 			}
 		}
-		if err := audit.Log(ctx, tx, "category.create", "category", id, nil, snapshotOf(titles, descs, tags, slug, in.ParentID, pos, nil)); err != nil {
+		if err := audit.Log(ctx, tx, "category.create", "category", id, nil, snapshotOf(titles, descs, tags, slug, in.ParentID, pos)); err != nil {
 			return err
 		}
 		var err error
@@ -517,11 +515,12 @@ func (s *Service) checkTemplate(ctx context.Context, t *string) error {
 	return nil
 }
 
-func snapshotOf(titles, descs map[string]string, tags []string, slug string, parent *int64, pos int, def *int64) map[string]any {
-	return map[string]any{"titles": titles, "descriptions": descs, "tags": tags, "slug": slug, "parent_id": parent, "position": pos, "default_element_id": def}
+func snapshotOf(titles, descs map[string]string, tags []string, slug string, parent *int64, pos int) map[string]any {
+	return map[string]any{"titles": titles, "descriptions": descs, "tags": tags, "slug": slug, "parent_id": parent, "position": pos}
 }
 
-// UpdateCategory changes texts, tags, slug, position and default element.
+// UpdateCategory changes texts, tags, slug, position and the feed (the
+// default elements are placements: SetStartPage, SetPlacements).
 func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput) (*Category, error) {
 	if err := s.require(ctx, id, acl.Manage); err != nil {
 		return nil, err
@@ -550,7 +549,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput
 	if err != nil {
 		return nil, err
 	}
-	titles, descs, tags, slug, pos, def, feed := before.Titles, before.Descriptions, before.Tags, before.Slug, before.Position, before.DefaultElementID, before.Feed
+	titles, descs, tags, slug, pos, feed := before.Titles, before.Descriptions, before.Tags, before.Slug, before.Position, before.Feed
 	if in.Feed != nil {
 		switch *in.Feed {
 		case "off", "on", "recursive":
@@ -580,18 +579,6 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput
 	if in.Position != nil {
 		pos = *in.Position
 	}
-	if in.DefaultElementID != nil {
-		if *in.DefaultElementID == 0 {
-			def = nil
-		} else {
-			var cat int64
-			// acl: internal – checks the element belongs to the category; showing it checks the element
-			if err := s.pool.QueryRow(ctx, `SELECT category_id FROM elements WHERE id=$1 AND deleted_at IS NULL`, *in.DefaultElementID).Scan(&cat); err != nil || cat != id {
-				return nil, apperr.BadRequest("default element must be an element of this category")
-			}
-			def = in.DefaultElementID
-		}
-	}
 	orig := before.OriginalLang
 	if orig == "" {
 		orig = s.originalOf(before.Titles, "")
@@ -619,9 +606,9 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput
 	classChanged := false
 	var noted int64
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE categories SET titles=$2, descriptions=$3, tags=$4, slug=$5, position=$6, default_element_id=$7, feed=$8,
-			original_lang=$9, text_rev=$10, translation_revs=$11, updated_at=now()
-			WHERE id=$1`, id, titles, descs, tags, slug, pos, def, feed, orig, rev, revs); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE categories SET titles=$2, descriptions=$3, tags=$4, slug=$5, position=$6, feed=$7,
+			original_lang=$8, text_rev=$9, translation_revs=$10, updated_at=now()
+			WHERE id=$1`, id, titles, descs, tags, slug, pos, feed, orig, rev, revs); err != nil {
 			return err
 		}
 		if in.ShortURL != nil {
@@ -710,8 +697,8 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput
 			}
 		}
 		if err := audit.Log(ctx, tx, "category.update", "category", id,
-			snapshotOf(before.Titles, before.Descriptions, before.Tags, before.Slug, before.ParentID, before.Position, before.DefaultElementID),
-			snapshotOf(titles, descs, tags, slug, before.ParentID, pos, def)); err != nil {
+			snapshotOf(before.Titles, before.Descriptions, before.Tags, before.Slug, before.ParentID, before.Position),
+			snapshotOf(titles, descs, tags, slug, before.ParentID, pos)); err != nil {
 			return err
 		}
 		var err error

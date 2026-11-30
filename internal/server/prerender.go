@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
@@ -233,20 +234,28 @@ func (s *Server) prerenderCategory(ctx context.Context, p *Prerendered, id int64
 	def := s.app.Content.DefaultLanguage()
 	p.Type, p.Title = "category", pickTitle(c.Titles, lang, def)
 	desc := pickTitle(c.Descriptions, lang, def)
+	// the first default element in the content (one the reader may view):
+	// its title is the title of the start page (decision of the project
+	// owner, 30.11.2026)
+	var first *content.ElementView
+	if sp, err := s.app.Content.StartPage(ctx, id); err == nil && len(sp.Elements) > 0 {
+		if v, err := s.app.Content.GetElement(ctx, sp.Elements[0], lang, false); err == nil {
+			first = v
+			p.Title = v.Title
+		}
+	}
 	var b strings.Builder
 	b.WriteString(`<article><h1>` + html.EscapeString(p.Title) + `</h1>`)
 	if desc != "" {
 		b.WriteString(`<p>` + html.EscapeString(desc) + `</p>`)
 	}
 	var skip int64
-	if c.DefaultElementID != nil {
-		if v, err := s.app.Content.GetElement(ctx, *c.DefaultElementID, lang, false); err == nil {
-			skip = v.ID
-			b.WriteString(v.HTML)
-			p.Image = firstNonEmpty(v.PreviewImage, firstImage(v.HTML))
-			if desc == "" {
-				desc = plainSummary(v.HTML, 160)
-			}
+	if first != nil {
+		skip = first.ID
+		b.WriteString(first.HTML)
+		p.Image = firstNonEmpty(first.PreviewImage, firstImage(first.HTML))
+		if desc == "" {
+			desc = plainSummary(first.HTML, 160)
 		}
 	}
 	p.Description = plainSummary(html.EscapeString(desc), 160)

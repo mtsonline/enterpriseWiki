@@ -7,8 +7,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: The category an element shows, one page of its pages in the display of the element (or, with inherit_display, the one set in the category) and its subcategories (only what the reader may see)
-        de: Die Kategorie, die ein Element zeigt, eine Seite ihrer Seiten in der Darstellung des Elements (oder, mit inherit_display, der in der Kategorie eingestellten) und ihre Unterkategorien (nur, was die lesende Person sehen darf)
+        en: The category an element shows, one page of its pages in the display of the element (or, with inherit_display, the one set in the category) and its subcategories (only what the reader may see; with start=1, as on the start page of its category, without what the start page shows in full)
+        de: Die Kategorie, die ein Element zeigt, eine Seite ihrer Seiten in der Darstellung des Elements (oder, mit inherit_display, der in der Kategorie eingestellten) und ihre Unterkategorien (nur, was die lesende Person sehen darf; mit start=1, wie auf der Startseite ihrer Kategorie, ohne das, was die Startseite schon vollständig zeigt)
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
     cli: {command: [category-element, overview], args: [id]}
     ui: {entry: /e/:id}
