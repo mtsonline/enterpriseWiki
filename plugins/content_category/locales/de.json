@@ -24,5 +24,6 @@
  "content.category.subs_max_elements": "Höchstens Seiten je Kategorie",
  "content.category.subs_intro": "Einleitung",
  "content.category.subs_format": "Format",
- "content.category.subs_intro_text": "Text über der Übersicht"
+ "content.category.subs_intro_text": "Text über der Übersicht",
+ "content.category.inherit_display": "Wie in der Kategorie eingestellt"
 }

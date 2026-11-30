@@ -1,13 +1,13 @@
 // Resolution of the placement of building blocks (pure: no page, no DOM).
 import type { BlockOptions } from './blockoptions';
 
-/** Kinds of positions: those of the template (site), those of an element
- * page (element-…: reading and editing it) and the columns of the own
- * dashboard (dashboard-…). A block names the kind it fits. The template
- * brings the positions of the site and of an element page; those of the
- * dashboard are the core's (the dashboard belongs to the people, decision
- * of the project owner, 29.11.2026). A category shows its default element:
- * it has no positions of its own. */
+/** Kinds of positions: those of the template (site), those of a page
+ * (element-…: an element page, read and edited, and the page of a
+ * category, built in the same layout; decision of the project owner,
+ * 30.11.2026) and the columns of the own dashboard (dashboard-…). A block
+ * names the kind it fits. The template brings the positions of the site
+ * and of a page; those of the dashboard are the core's (the dashboard
+ * belongs to the people, decision of the project owner, 29.11.2026). */
 export type PositionKind = 'site' | 'element' | 'dashboard';
 
 /** The areas of an element page that hold the editing (info bar,
@@ -25,7 +25,8 @@ export const ELEMENT_POSITIONS = ['element-header', 'element-toolbar', 'element-
 /** The positions of the own dashboard: the full width above, then three columns. */
 export const DASHBOARD_POSITIONS = ['dashboard-wide', 'dashboard-1', 'dashboard-2', 'dashboard-3'] as const;
 
-/** The positions of the core, which no template brings: those of the dashboard. */
+/** The positions of the core, which no template brings: those of the
+ * dashboard. */
 export const CORE_POSITIONS: readonly string[] = [...DASHBOARD_POSITIONS];
 
 /** The positions every template brings: the content of a page, its
@@ -52,8 +53,8 @@ export function kindOf(position: string): PositionKind {
 }
 
 /** One placement of a building block (see content.Placement on the server). */
-export interface Placement { block: string; position: string; sort: number; required?: boolean; options?: BlockOptions; only_category_page?: boolean; no_subcategories?: boolean }
-export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
+export interface Placement { block: string; position: string; sort: number; required?: boolean; options?: BlockOptions; include_pages?: boolean; include_subcategories?: boolean }
+export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
 
 /** Where a block appears, with the options of that placement. */
 export interface ResolvedPlacement { position: string; sort: number; options?: BlockOptions }
@@ -70,7 +71,8 @@ export function positionFits(kind: PositionKind, position: string): boolean {
  * block replaces its positions from above, unless a level above made it
  * required; an empty position hides it. A position that does not fit the
  * kind of the block is ignored; the level of one page (instance) arranges
- * only element blocks; the own level (user) without personal placement
+ * only element blocks, that of one category page (category_page) only
+ * blocks of a page; the own level (user) without personal placement
  * (opts.personal false) only tiles of the dashboard. */
 export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault[], opts: { personal?: boolean } = {}): Map<string, ResolvedPlacement[]> {
   const out = new Map<string, ResolvedPlacement[]>();
@@ -87,6 +89,7 @@ export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault
       if (locked.has(block) || !out.has(block)) continue; // unknown blocks (plugin off, instance deleted) rest
       const k = kind.get(block)!;
       if ((l.level === 'instance' || l.level === 'type') && k !== 'element') continue;
+      if (l.level === 'category_page' && k !== 'element') continue;
       // the own level arranges the own dashboard always, the rest only with personal placement
       if (l.level === 'user' && k !== 'dashboard' && opts.personal === false) continue;
       out.set(block, ps.filter((p) => p.position && positionFits(k, p.position)).map((p) => (p.options && Object.keys(p.options).length ? { position: p.position, sort: p.sort, options: p.options } : { position: p.position, sort: p.sort })));

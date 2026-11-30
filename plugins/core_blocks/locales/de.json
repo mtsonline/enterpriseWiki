@@ -13,6 +13,7 @@
  "core.blocks.scope_site": "ganze Website",
  "core.blocks.scope_type": "Seiten vom Typ {type}",
  "core.blocks.scope_page": "Seite {name}",
+ "core.blocks.scope_category_page": "Seite der Kategorie {name}",
  "core.blocks.scope_category": "Kategorie {name} mit Unterkategorien",
  "core.blocks.scope_category_only": "Kategorie {name} ohne Unterkategorien",
  "core.blocks.scope_only_page": "(nur auf der Seite der Kategorie)",

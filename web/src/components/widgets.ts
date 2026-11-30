@@ -21,10 +21,10 @@ export const ctx = {
   template: '',
 };
 
-export function setContext(categoryId: number, path: number[], perms: string[] | null, template = '', elementId = 0, asCategory = false): void {
+export function setContext(categoryId: number, path: number[], perms: string[] | null, template = '', elementId = 0): void {
   ctx.categoryId = categoryId;
   ctx.elementId = elementId;
-  setPlacementContext(categoryId, elementId, asCategory);
+  setPlacementContext(categoryId, elementId);
   ctx.path = path;
   ctx.perms = perms ?? [];
   ctx.template = template;

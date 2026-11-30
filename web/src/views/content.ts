@@ -13,8 +13,8 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
-import { registerCategoryParts, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
@@ -183,13 +183,6 @@ function crumbs(bc: Category[], last?: { title: string; href?: string }): HTMLEl
   return breadcrumbs([{ title: t('nav.home'), href: '/' }, ...items]);
 }
 
-/** The page of a category (/c/ID): its default element (decision of the
- * project owner, 29.11.2026), with the path of the category and, in the
- * edit mode, the management of the category beside the tools of the page.
- * Without a default element (or one the reader may not see) the page is
- * empty, also without title and path; only screen readers get the title
- * (the page needs a name, WCAG 2.4.2). In the edit mode a note says so,
- * with the management and the drafts of the category. */
 export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   const id = Number(params.id);
   let data: CategoryResponse;
@@ -202,92 +195,59 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
     return;
   }
   const c = data.category;
-  let el: ElementView | null = null;
-  if (c.default_element_id) {
-    try {
-      el = await api.get<ElementView>(`elements/${c.default_element_id}${qs({ lang: L(), mp: new URLSearchParams(location.search).get('mp') })}`);
-    } catch (e) {
-      // a default element the reader may not see (or gone): the page is empty
-      if (!(e instanceof ApiError && (e.status === 403 || e.status === 404))) {
-        setContext(0, [], []);
-        errorPage(main, e, { type: 'category', id });
-        return;
-      }
-    }
-  }
+  // the featured pages of this page are blocks: known before the positions fill
   const cp: CategoryPage = { category: c, elements: data.elements, subs };
   setShownCategory(cp);
+  forgetFeatured();
   invalidatePlacements();
+  setContext(c.id, c.path, c.permissions, c.effective_template);
   setSpace(data.space ?? null);
   showReadableURL(c.urls, c.url);
   const title = pick(c.titles, L(), D());
-  if (el) {
-    setContext(c.id, c.path, el.permissions, c.effective_template, el.id, true);
-    const article = elementPage(main, el, data, { category: cp, path: () => crumbs(data.breadcrumbs, { title }) });
-    if (state.editMode) void draftsSection(c).then((d) => { if (d && article.isConnected) article.append(d); });
-    return;
-  }
-  setContext(c.id, c.path, c.permissions, c.effective_template, 0, true);
-  const view = h('article', { class: 'ew-category ew-category--empty' }, h('h1', { class: 'sr-only' }, title));
-  const editor = c.permissions?.includes('create') || c.permissions?.includes('manage');
-  if (state.editMode && editor) {
-    view.append(h('div', { class: 'ew-notice ew-notice--info', role: 'note' },
-      h('p', null, t('category.empty_page_note', { title })), categoryManage(cp) ?? '', createOverviewButton(c) ?? ''));
-    if (data.elements.length) {
-      view.append(h('section', { class: 'ew-section', 'aria-labelledby': 'ew-catpages-title' },
-        h('h2', { id: 'ew-catpages-title' }, t('category.pages')),
-        h('ul', { class: 'ew-plain-list' }, ...data.elements.map((x) => h('li', null, h('a', { href: `/e/${x.id}` }, pick(x.titles, L(), x.original_lang) || t('element.untitled')))))));
-    }
-  }
+  // the title is a block: placed nowhere, the page keeps a heading for screen readers
+  const srTitle = h('h1', { class: 'sr-only ew-sr-title' }, title);
+  let view: HTMLElement | null = null;
+  let header: HTMLElement | null = null;
+  const heading = () => {
+    if (!view || !header) return;
+    if (view.querySelector('h1:not(.ew-sr-title)')) srTitle.remove();
+    else if (!srTitle.isConnected) header.prepend(srTitle);
+  };
+  // the page of a category is built like an element page, at the positions
+  // of a page the template brings (decision of the project owner,
+  // 30.11.2026); its notes go to the info bar
+  const parts = new Map<string, Node | null>([['notices', infoNotes(classificationNotice(c), archivedNotice(c))]]);
+  const cctx: PageContext = { category: cp, parts, path: () => crumbs(data.breadcrumbs, { title }) };
+  const layout = elementLayout(cctx, document.createDocumentFragment(), heading);
+  header = layout.header;
+  view = h('article', { class: 'ew-category' }, ...layout.nodes);
+  const extensions = h('div', { class: 'ew-extensions' });
+  view.append(extensions);
   mount(main, view);
-  if (state.editMode && editor) void draftsSection(c).then((d) => { if (d && view.isConnected) view.append(d); });
+  void renderCategoryExtensions(extensions, c);
+  // drafts of new elements and unpublished changes (editors)
+  if (state.user && (can('create') || can('edit'))) {
+    void api.get<Draft[]>(`drafts${qs({ category: c.id })}`).then((ds) => {
+      if (!ds.length) return;
+      view.append(h('section', { class: 'ew-section ew-drafts', 'aria-labelledby': 'ew-drafts-title' },
+        h('h2', { id: 'ew-drafts-title' }, t('draft.list_title')),
+        h('ul', { class: 'ew-plain-list' }, ...ds.map((d) => h('li', null,
+          h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/d/${d.id}/edit` }, d.title || t('element.untitled')),
+          ' ', h('span', { class: 'ew-badge' }, d.element_id ? t('draft.changes') : t('draft.new')),
+          d.publish_at ? h('span', { class: 'ew-badge ew-badge--info' }, ' ', t('draft.scheduled_for', { date: fmtDate(d.publish_at, state.lang) })) : null,
+          h('span', { class: 'ew-meta' }, ' ', ...tParts('draft.updated', { user: personName(d.updated_by || d.created_by, d.updated_by_id), date: fmtDate(d.updated_at, state.lang) })))))));
+    }).catch(() => undefined);
+  }
 }
 
-/** The button that gives an empty category a category overview as its page
- * (for those who may create pages in it and manage it, when the type is on). */
-function createOverviewButton(c: Category): HTMLElement | null {
-  const type = 'content.category.overview';
-  if (!state.site.element_types.some((x) => x.id === type) || !c.permissions?.includes('create') || !c.permissions?.includes('manage')) return null;
-  return button(t('category.create_overview'), async () => {
-    try {
-      const el = await api.post<ElementSummary>('elements', {
-        category_id: c.id, type, lang: L(), title: pick(c.titles, L(), D()),
-        body: { category_id: 0, display: { view: 'list', excerpt: true }, description: true, subcategories: true },
-      });
-      await api.put(`categories/${c.id}`, { default_element_id: el.id });
-      toast(t('category.overview_created'));
-      navigate(location.pathname + location.search, { replace: true });
-    } catch (e) {
-      toast(errorText(e));
-    }
-  }, { variant: 'primary' });
-}
-
-/** The drafts of new elements and unpublished changes in a category (editors). */
-async function draftsSection(c: Category): Promise<HTMLElement | null> {
-  if (!state.user || !(c.permissions?.includes('create') || c.permissions?.includes('edit'))) return null;
-  let ds: Draft[];
-  try { ds = await api.get<Draft[]>(`drafts${qs({ category: c.id })}`); } catch { return null; }
-  if (!ds.length) return null;
-  return h('section', { class: 'ew-section ew-drafts', 'aria-labelledby': 'ew-drafts-title' },
-    h('h2', { id: 'ew-drafts-title' }, t('draft.list_title')),
-    h('ul', { class: 'ew-plain-list' }, ...ds.map((d) => h('li', null,
-      h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/d/${d.id}/edit` }, d.title || t('element.untitled')),
-      ' ', h('span', { class: 'ew-badge' }, d.element_id ? t('draft.changes') : t('draft.new')),
-      d.publish_at ? h('span', { class: 'ew-badge ew-badge--info' }, ' ', t('draft.scheduled_for', { date: fmtDate(d.publish_at, state.lang) })) : null,
-      h('span', { class: 'ew-meta' }, ' ', ...tParts('draft.updated', { user: personName(d.updated_by || d.created_by, d.updated_by_id), date: fmtDate(d.updated_at, state.lang) }))))));
-}
-
-/** The buttons to manage a category (edit mode, its page): for editors the
- * new element, for managers the category itself. Checked with the rights
- * on the category (the page shown may have rights of its own). */
+/** The buttons to manage a category (edit mode): for editors the new
+ * element, for managers the category itself and the arrangement of its page. */
 function categoryManage(cp: CategoryPage): HTMLElement | null {
   if (!state.editMode) return null;
   const c = cp.category;
-  const may = (p: string) => !!c.permissions?.includes(p);
   const actions: HTMLElement[] = [];
-  if (may('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
-  if (may('manage')) {
+  if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
+  if (can('manage')) {
     actions.push(button(t('category.new_sub'), () => newCategoryDialog(c.id), { variant: 'secondary' }));
     actions.push(button(t('category.edit'), () => editCategoryDialog(c), { variant: 'secondary' }));
     if (state.site.languages.length > 1) {
@@ -295,21 +255,37 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
         () => categoryTranslationsDialog(c), { variant: 'secondary', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }));
     }
     actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
+    actions.push(button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'secondary' }));
     actions.push(button(t('common.move'), () => moveCategoryDialog(c), { variant: 'secondary' }));
     actions.push(button(t('common.delete'), () => void deleteCategory(c), { variant: 'danger' }));
     actions.push(button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'secondary' }));
   }
-  return actions.length ? h('div', { class: 'ew-actions', role: 'group', 'aria-label': t('category.manage_named', { title: pick(c.titles, L(), D()) }) }, ...actions) : null;
+  return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }
 
-/** The parts of the page of a category (views/category.ts) with the parts
- * of this file, and how the subcategories are shown. */
+/** Arranging the page of one category: its blocks and featured pages. */
+function arrangeCategoryDialog(c: Category): void {
+  void (async () => {
+    let handle: { close: () => void } | null = null;
+    const editor = await placementEditor('category_page', String(c.id), {
+      heading: false, onSaved: () => { handle?.close(); forgetFeatured(); navigate(location.pathname + location.search, { replace: true }); },
+    });
+    handle = openDialog(t('category.arrange_title', { title: pick(c.titles, L(), D()) }), [h('p', { class: 'ew-help' }, t('category.arrange_help')), editor], [], { wide: true });
+  })();
+}
+
+/** The blocks of category pages (views/category.ts) with the parts of this file. */
 export function registerCategoryPageBlocks(): void {
-  registerCategoryParts(categoryManage,
+  registerCategoryBlocks(categoryManage,
+    (cp) => [pick(cp.category.descriptions, L(), D()) ? h('p', { class: 'ew-lead' }, pick(cp.category.descriptions, L(), D())) : null, tagList(cp.category.tags)],
+    // the title: that of the first default element in the content, else the
+    // name of the category (decision of the project owner, 30.11.2026)
+    async (cp) => h('h1', null, state.editMode ? h('span', { class: 'ew-num' }, `${cp.category.number} `) : null,
+      (await firstDefaultElement())?.title ?? pick(cp.category.titles, L(), D())),
     (cp) => watchButton('category', cp.category.id, pick(cp.category.titles, L(), D())),
     (cp) => (cp.category.feed && cp.category.feed !== 'off' ? feedButton(`/api/v1/feeds/categories/${cp.category.id}`, pick(cp.category.titles, L(), D())) : null));
   setSubcategoriesRender((cp) => {
-    const edit = state.editMode && !!cp.category.permissions?.includes('manage');
+    const edit = state.editMode && can('manage');
     return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-subs-title' },
       h('h2', { id: 'ew-subs-title' }, t('category.subcategories')),
       h('ul', { class: 'ew-cards' }, ...cp.subs.map((s, i) => h('li', { class: 'ew-card' },
@@ -506,27 +482,16 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     errorPage(main, e, { type: 'element', id });
     return;
   }
-  setShownCategory(null);
   setContext(el.category_id, cat.category.path, el.permissions, cat.category.effective_template, el.id);
   setSpace(cat.space ?? null);
   showReadableURL(el.urls, el.url);
-  elementPage(main, el, cat);
-  // link of an access request (?rights=1): open the rights of the page
-  if (new URLSearchParams(location.search).get('rights') === '1' && el.permissions?.includes('grant')) {
-    void elementRightsDialog(el.id, el.title, () => navigate(`/e/${el.id}`, { replace: true }));
-  }
-}
-
-/** Shows an element page (its own or, with asCategory, as the page of its
- * category) in the layout of the template; returns the article. */
-function elementPage(main: HTMLElement, el: ElementView, cat: CategoryResponse, asCategory?: Pick<PageContext, 'category' | 'path'>): HTMLElement {
   const edit = state.editMode;
   // page views are counted per page and day only (no people)
   if (!edit) void api.post(`elements/${el.id}/view`).catch(() => undefined);
   const target = { type: 'element' as const, id: el.id, title: el.title, categoryId: el.category_id, elementType: el.type };
   // the content is the block core.element.body (once per page)
   const parts = new Map<string, Node | null>();
-  const ectx: PageContext = { target, view: el, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }), ...asCategory };
+  const ectx = { target, view: el, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }) };
   // the title is a block: placed nowhere, the page keeps a heading for
   // screen readers
   const srTitle = h('h1', { class: 'sr-only ew-sr-title' }, el.title);
@@ -552,9 +517,12 @@ function elementPage(main: HTMLElement, el: ElementView, cat: CategoryResponse, 
   if (!widgetControlsClaimed(el.id)) settleWidgetControls(el.id);
   const layout = elementLayout(ectx, body, heading);
   header = layout.header;
-  article = h('article', { class: ['ew-element', asCategory && 'ew-category'], lang: el.shown_lang }, ...layout.nodes);
+  article = h('article', { class: 'ew-element', lang: el.shown_lang }, ...layout.nodes);
   mount(main, article);
-  return article;
+  // link of an access request (?rights=1): open the rights of the page
+  if (new URLSearchParams(location.search).get('rights') === '1' && el.permissions?.includes('grant')) {
+    void elementRightsDialog(el.id, el.title, () => navigate(`/e/${el.id}`, { replace: true }));
+  }
 }
 
 /** The notes of a page for its info bar (null without any). */
@@ -596,7 +564,7 @@ export function registerElementBlocks(): void {
   // the path and the title; the title bar holds both (with a background
   // per category through its options) and stands in for them when placed
   registerSlot({ id: 'core.element.path', kind: 'element', position: 'element-header', order: 5, label: () => t('block.core.element.path'),
-    replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => c?.path?.() ?? null });
+    replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => (c?.view ? c.path?.() ?? null : null) });
   registerSlot({ id: 'core.element.title', kind: 'element', position: 'element-header', order: 10, label: () => t('block.core.element.title'),
     replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => (c?.view ? h('h1', null, c.view.title) : null) });
   // the preview picture of the page (e.g. at the top of a blog post in the

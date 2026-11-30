@@ -29,20 +29,16 @@ var ElementPositions = []string{"element-header", "element-toolbar", "element-in
 	"element-properties", "element-aside", "element-fields", "element-footer", "element-controls"}
 
 // CoreElementParts are the parts of element pages the core brings: the
-// path, title and picture of the page, its management and watching, the
-// management, watching and feed of the category (only on the page of a
-// category, its default element), the rights and texts of an instance,
-// content, notes, information and page navigation, and the parts of the
-// editing (web/src/views/content.ts, web/src/views/category.ts).
+// path, title and picture of the page, its management, watching, the
+// rights and texts of an instance, content,
+// notes, information and page navigation, and the parts of the editing
+// (web/src/views/content.ts, web/src/views/category.ts).
 var CoreElementParts = []ElementPart{
 	{ID: "core.element.path", Position: "element-header"},
 	{ID: "core.element.title", Position: "element-header"},
 	{ID: "core.element.image"},
 	{ID: "core.element.titlebar"},
 	{ID: "core.element.manage", Position: "element-toolbar"},
-	{ID: "core.category.manage", Position: "element-toolbar"},
-	{ID: "core.category.watch", Position: "element-toolbar"},
-	{ID: "core.category.feed", Position: "element-toolbar"},
 	{ID: "core.element.watch", Position: "element-toolbar"},
 	{ID: "core.instance-rights", Position: "element-toolbar"},
 	{ID: "core.instance-labels", Position: "element-toolbar"},
@@ -50,6 +46,23 @@ var CoreElementParts = []ElementPart{
 	{ID: "core.element.notices", Position: "element-info"},
 	{ID: "core.element.info", Position: "element-footer"},
 	{ID: "core.element.pagenav", Position: "element-footer"},
+	// the page of a category is built like an element page (decision of
+	// the project owner, 30.11.2026): its parts, shown only there
+	// (web/src/views/category.ts)
+	{ID: "core.category.path", Position: "element-header"},
+	{ID: "core.category.title", Position: "element-header"},
+	{ID: "core.category.titlebar"},
+	{ID: "core.category.manage", Position: "element-toolbar"},
+	{ID: "core.category.watch", Position: "element-toolbar"},
+	{ID: "core.category.feed", Position: "element-toolbar"},
+	{ID: "core.category.info", Position: "element-content"},
+	// its default elements (core.category.element/<id>) and its page actions
+	// (core.category.action/<id>)
+	{ID: "core.category.element", Position: "element-content"},
+	{ID: "core.category.action", Position: "element-toolbar"},
+	{ID: "core.category.overview", Position: "element-content"},
+	{ID: "core.category.subcategories", Position: "element-content"},
+	{ID: "core.category.pagenav", Position: "element-content"},
 	{ID: "core.editor.title", Position: "element-header"},
 	{ID: "core.editor.format", Position: "element-format"},
 	{ID: "core.editor.tags", Position: "element-fields"},

@@ -410,14 +410,14 @@ func companyTeams(d *demoRun, r *demoRefs) {
 }
 
 func companyHandbook(d *demoRun, r *demoRefs) {
-	d.pageF(r.handbook, "Your first week", "Ihre erste Woche", func(tr trf) string {
+	first := d.pageF(r.handbook, "Your first week", "Ihre erste Woche", func(tr trf) string {
 		return `<p>` + tr("Welcome to Enterprise IT Services! This handbook leads you through everything you need. The chapters are in the navigation on the side.",
 			"Willkommen bei Enterprise IT Services! Dieses Handbuch führt Sie durch alles, was Sie brauchen. Die Kapitel stehen in der Navigation an der Seite.") + `</p>` +
 			`<h2>` + tr("Your first day", "Ihr erster Tag") + `</h2><ol><li>` + tr("Collect your key at the reception.", "Holen Sie Ihren Schlüssel am Empfang ab.") + `</li><li>` +
 			tr("Sign in to the intranet and set up a passkey.", "Melden Sie sich im Intranet an und richten Sie einen Passkey ein.") + `</li><li>` +
 			tr("Have lunch with your mentor.", "Gehen Sie mit Ihrer Mentorin oder Ihrem Mentor essen.") + `</li></ol>` +
-			r.hint(tr, "This category is shown as a handbook: its pages are the chapters in the side column, and at the end of each page the next one follows.",
-				"Diese Kategorie wird als Handbuch angezeigt: Ihre Seiten sind die Kapitel in der Seitenspalte, und am Ende jeder Seite folgt die nächste.", "display")
+			r.hint(tr, "This category is shown as a handbook: its pages are the chapters in the side column, the contact stands beside the first page.",
+				"Diese Kategorie wird als Handbuch angezeigt: Ihre Seiten sind die Kapitel in der Seitenspalte, der Kontakt steht neben der ersten Seite.", "display")
 	}, map[string]any{"position": 0})
 	d.pageF(r.handbook, "Working hours and holidays", "Arbeitszeit und Urlaub", func(tr trf) string {
 		link := eURLor(r.holidayFlow, cURL(r.forms))
@@ -441,11 +441,15 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 					tr("Solve", "Lösen")+`</h3><p>`+tr("Write down every step in the ticket.", "Jeden Schritt im Ticket festhalten.")+`</p><hr><h3>`+tr("Close", "Abschließen")+`</h3><p>`+
 					tr("Ask the customer whether everything works.", "Nachfragen, ob alles funktioniert.")+`</p>`)
 	}, map[string]any{"position": 3})
-	d.pageF(r.handbook, "Contact", "Kontakt", func(tr trf) string {
+	contact := d.pageF(r.handbook, "Contact", "Kontakt", func(tr trf) string {
 		return `<p>` + tr("Questions about the handbook? Write to ", "Fragen zum Handbuch? Schreiben Sie an ") + `<a href="mailto:handbuch@enterpriseit.local">handbuch@enterpriseit.local</a>.</p>`
 	}, map[string]any{"position": 5})
-	// its page: a category overview as a handbook (see categoryPages)
+	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.handbook), map[string]any{"default_element_id": first}, nil)
 	d.display(r.handbook, map[string]any{"view": "handbook"})
+	d.optional("category-display", func() {
+		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category_page?target=%d", r.handbook), map[string]any{"placements": []map[string]any{
+			{"block": fmt.Sprintf("core.category.element/%d", contact), "position": "element-aside", "sort": 10}}}, nil)
+	})
 }
 
 func companyFAQ(d *demoRun, r *demoRefs) {

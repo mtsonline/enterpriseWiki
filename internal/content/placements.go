@@ -40,11 +40,12 @@ type Placement struct {
 	// values of blockoptions.json; the CSS is built from them)
 	Options map[string]any `json:"options,omitempty"`
 	// Scope of a placement for a category (level category only): by default
-	// it applies on the page of the category, on all its pages and in all
-	// subcategories. OnlyCategoryPage limits it to the page of the category
-	// (not the pages in it); NoSubcategories leaves the subcategories out.
-	OnlyCategoryPage bool `json:"only_category_page,omitempty"`
-	NoSubcategories  bool `json:"no_subcategories,omitempty"`
+	// it applies only to the category itself, its page (decision of the
+	// project owner, 30.11.2026). IncludePages adds the pages in it,
+	// IncludeSubcategories the subcategories (their page, and their pages
+	// with IncludePages).
+	IncludePages         bool `json:"include_pages,omitempty"`
+	IncludeSubcategories bool `json:"include_subcategories,omitempty"`
 }
 
 // DashboardPositionPrefix starts the positions of the dashboard (dashboard-wide
@@ -68,12 +69,20 @@ const (
 	LevelSite     = "site"
 	LevelCategory = "category"
 	LevelInstance = "instance"
+	// LevelCategoryPage arranges the page of one category (not inherited by
+	// the subcategories): its blocks and featured pages
+	LevelCategoryPage = "category_page"
 	// LevelType arranges the pages of one element type (a blog post, an
 	// event, a person …): only the element positions, between site and
 	// category
 	LevelType = "type"
 	LevelUser = "user"
 )
+
+// FeaturedBlockPrefix starts the block of a featured page of a category
+// ("core.category.element/<element id>"): the page shown in full on the
+// category page.
+const FeaturedBlockPrefix = "core.category.element/"
 
 // ElementBlockPrefix starts the block of an element of the type block
 // ("core.blocks/<element id>", plugin core.blocks): its placements go when
@@ -123,11 +132,8 @@ func (s *Service) knownOwner(plugin string) bool {
 // ancestors (from the top; only categories the caller may view), the
 // element shown (if the caller may view it) and – if personal placement is
 // switched on – the caller's own. The interface
-// applies them in this order to the blocks it knows. asCategory: the page
-// is that of the category (/c/ID: its default element, or nothing when it
-// has none), where the placements only for the page of a category apply;
-// the same element shown as itself (/e/ID) is a page in the category.
-func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, categoryID, elementID int64, asCategory bool) ([]PlacementLevel, error) {
+// applies them in this order to the blocks it knows.
+func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, categoryID, elementID int64) ([]PlacementLevel, error) {
 	type key struct{ level, target string }
 	want := []key{}
 	if templateID == "" {
@@ -150,18 +156,14 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 		}
 	}
 	var ownCategory string
-	// the element that is the page of the category (0: none)
-	var categoryPage int64
 	if categoryID > 0 {
 		ownCategory = strconv.FormatInt(categoryID, 10)
 		if c, err := s.loadCategory(ctx, s.pool, categoryID, false); err == nil && s.acl.Can(ctx, identity.From(ctx), categoryID, acl.View) {
 			for _, id := range c.Path {
 				want = append(want, key{LevelCategory, strconv.FormatInt(id, 10)})
 			}
-			// the page of the category is its default element
-			if c.DefaultElementID != nil {
-				categoryPage = *c.DefaultElementID
-			}
+			// the page of this category (on element pages its positions do not exist)
+			want = append(want, key{LevelCategoryPage, strconv.FormatInt(categoryID, 10)})
 		}
 	}
 	if shownElement {
@@ -180,7 +182,7 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 	}
 	// only the placements for this template (the level template names it
 	// as its target) and the tiles of the own dashboard
-	rows, err := s.pool.Query(ctx, `SELECT p.level, p.target, p.block, p.position, p.sort, p.required, p.options, p.only_category_page, p.no_subcategories
+	rows, err := s.pool.Query(ctx, `SELECT p.level, p.target, p.block, p.position, p.sort, p.required, p.options, p.include_pages, p.include_subcategories
 		FROM placements p JOIN unnest($1::text[], $2::text[]) AS w(level, target) ON w.level = p.level AND w.target = p.target
 		WHERE p.level = 'template' OR p.template = $3 OR (p.level = 'user' AND p.template = '' AND p.position LIKE 'dashboard-%')
 		ORDER BY p.sort, p.id`, levels, targets, templateID)
@@ -191,15 +193,14 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 	for rows.Next() {
 		var k key
 		var pl Placement
-		if err := rows.Scan(&k.level, &k.target, &pl.Block, &pl.Position, &pl.Sort, &pl.Required, &pl.Options, &pl.OnlyCategoryPage, &pl.NoSubcategories); err != nil {
+		if err := rows.Scan(&k.level, &k.target, &pl.Block, &pl.Position, &pl.Sort, &pl.Required, &pl.Options, &pl.IncludePages, &pl.IncludeSubcategories); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		// the scope of a placement for a category: only on the page of the
-		// category (its default element shown as the page of the category,
-		// or the empty page), not in the subcategories (then the levels
-		// above apply there)
-		if k.level == LevelCategory && ((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory)) {
+		// the scope of a placement for a category: its page; the pages in it
+		// and the subcategories only when included (else the levels above
+		// apply there)
+		if k.level == LevelCategory && ((elementID > 0 && !pl.IncludePages) || (k.target != ownCategory && !pl.IncludeSubcategories)) {
 			continue
 		}
 		byKey[k] = append(byKey[k], pl)
@@ -251,6 +252,15 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 			return err
 		}
 		return s.require(ctx, id, acl.Manage)
+	case LevelCategoryPage:
+		id, err := strconv.ParseInt(target, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != target {
+			return apperr.BadRequest("target must be a category id")
+		}
+		if _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {
+			return err
+		}
+		return s.require(ctx, id, acl.Manage)
 	case LevelType:
 		if s.Type(target) == nil {
 			return apperr.BadRequest("unknown element type %q", target)
@@ -268,7 +278,7 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 		}
 		return nil // without personal placement only the dashboard (SetPlacements)
 	}
-	return apperr.BadRequest("level must be template, site, type, category, instance or user")
+	return apperr.BadRequest("level must be template, site, type, category, category_page, instance or user")
 }
 
 // requireArrange checks who may arrange one element page: for elements of a
@@ -316,7 +326,7 @@ func (s *Service) GetPlacements(ctx context.Context, level, target, template str
 // dashboard, which have no template.
 func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (*PlacementLevel, error) {
 	out := &PlacementLevel{Level: level, Target: target, Template: tpl, Placements: []Placement{}}
-	rows, err := s.pool.Query(ctx, `SELECT block, position, sort, required, options, only_category_page, no_subcategories, updated_at FROM placements
+	rows, err := s.pool.Query(ctx, `SELECT block, position, sort, required, options, include_pages, include_subcategories, updated_at FROM placements
 		WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))
 		ORDER BY sort, id`, level, target, tpl)
 	if err != nil {
@@ -326,7 +336,7 @@ func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (
 	for rows.Next() {
 		var pl Placement
 		var at time.Time
-		if err := rows.Scan(&pl.Block, &pl.Position, &pl.Sort, &pl.Required, &pl.Options, &pl.OnlyCategoryPage, &pl.NoSubcategories, &at); err != nil {
+		if err := rows.Scan(&pl.Block, &pl.Position, &pl.Sort, &pl.Required, &pl.Options, &pl.IncludePages, &pl.IncludeSubcategories, &at); err != nil {
 			return nil, err
 		}
 		if out.UpdatedAt == nil || at.After(*out.UpdatedAt) {
@@ -372,7 +382,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		return nil, apperr.BadRequest("at most %d placements per level (expert setting %s)", max, limits.PlacementRows)
 	}
 	var required map[string]bool
-	if level == LevelType || level == LevelCategory || level == LevelInstance || level == LevelUser {
+	if level == LevelType || level == LevelCategory || level == LevelCategoryPage || level == LevelInstance || level == LevelUser {
 		var err error
 		if required, err = s.requiredBlocks(ctx, tpl); err != nil {
 			return nil, err
@@ -408,6 +418,17 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		if level == LevelType && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
 			return nil, apperr.BadRequest("placement %d: the layout of an element type places blocks only at the positions of a page (%s…)", i+1, ElementPositionPrefix)
 		}
+		if level == LevelCategoryPage && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
+			return nil, apperr.BadRequest("placement %d: one category page places blocks only at the positions of the page (%s…)", i+1, ElementPositionPrefix)
+		}
+		if strings.HasPrefix(pl.Block, FeaturedBlockPrefix) {
+			if level != LevelCategoryPage {
+				return nil, apperr.BadRequest("placement %d: featured pages belong to the page of one category (level %s)", i+1, LevelCategoryPage)
+			}
+			if _, err := strconv.ParseInt(strings.TrimPrefix(pl.Block, FeaturedBlockPrefix), 10, 64); err != nil {
+				return nil, apperr.BadRequest("placement %d: %q names no page", i+1, pl.Block)
+			}
+		}
 		dash := strings.HasPrefix(pl.Position, DashboardPositionPrefix)
 		if level == LevelUser && !ui.PersonalPlacement && pl.Position != "" && !dash {
 			return nil, apperr.BadRequest("placement %d: personal placement is switched off (ui.personal_placement): only the own dashboard (%s…)", i+1, DashboardPositionPrefix)
@@ -421,7 +442,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		if pl.Required && level != LevelTemplate && level != LevelSite {
 			return nil, apperr.BadRequest("placement %d: only the template and the site make blocks required", i+1)
 		}
-		if (pl.OnlyCategoryPage || pl.NoSubcategories) && level != LevelCategory {
+		if (pl.IncludePages || pl.IncludeSubcategories) && level != LevelCategory {
 			return nil, apperr.BadRequest("placement %d: only a placement for a category has a scope (its pages, its subcategories)", i+1)
 		}
 		if err := CheckBlockOptions(pl.Options); err != nil {
@@ -457,6 +478,9 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			}
 		}
 	}
+	if err := s.checkFeatured(ctx, in); err != nil {
+		return nil, err
+	}
 	before, err := s.placementsOf(ctx, level, target, tpl)
 	if err != nil {
 		return nil, err
@@ -472,8 +496,8 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			return err
 		}
 		for _, pl := range in {
-			if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, options, only_category_page, no_subcategories, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-				level, target, rowTemplate(level, tpl, pl), pl.Block, pl.Position, pl.Sort, pl.Required, optionsJSON(pl.Options), pl.OnlyCategoryPage, pl.NoSubcategories, nullID(ctx)); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, options, include_pages, include_subcategories, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+				level, target, rowTemplate(level, tpl, pl), pl.Block, pl.Position, pl.Sort, pl.Required, optionsJSON(pl.Options), pl.IncludePages, pl.IncludeSubcategories, nullID(ctx)); err != nil {
 				return err
 			}
 		}
@@ -487,7 +511,8 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 
 // CorePosition: a position of the core that no template brings – those of
 // the own dashboard (the dashboard belongs to the people). Blocks may
-// always be placed there.
+// always be placed there. The page of a category has the positions of a
+// page the template brings (decision of the project owner, 30.11.2026).
 func CorePosition(p string) bool {
 	return strings.HasPrefix(p, DashboardPositionPrefix)
 }
@@ -521,7 +546,7 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 	site := s.cfg.Get().UI.Template
 	var cat int64
 	switch level {
-	case LevelCategory:
+	case LevelCategory, LevelCategoryPage:
 		cat, _ = strconv.ParseInt(target, 10, 64)
 	case LevelInstance:
 		id, _ := strconv.ParseInt(target, 10, 64)
@@ -547,6 +572,35 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 // ValidBlockID reports whether id has the form of a block id
 // (plugin-id.name, optionally /instance).
 func ValidBlockID(id string) bool { return blockRe.MatchString(id) }
+
+// checkFeatured checks the featured pages of a category page: each must be
+// a page the caller may view (all at once). Readers see a featured page only
+// when they may view it too (it is loaded with their permissions).
+func (s *Service) checkFeatured(ctx context.Context, in []Placement) error {
+	ids := []int64{}
+	for _, pl := range in {
+		if strings.HasPrefix(pl.Block, FeaturedBlockPrefix) && pl.Position != "" {
+			id, _ := strconv.ParseInt(strings.TrimPrefix(pl.Block, FeaturedBlockPrefix), 10, 64)
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if max := limits.Value(s.cfg.Get(), limits.CategoryFeatured); int64(len(ids)) > max {
+		return apperr.BadRequest("at most %d featured pages (expert setting %s)", max, limits.CategoryFeatured)
+	}
+	vis, err := s.VisibleElements(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !vis[id] {
+			return apperr.BadRequest("featured page %d: not found", id)
+		}
+	}
+	return nil
+}
 
 // optionsJSON is the options of a placement as stored ({} when none).
 func optionsJSON(o map[string]any) []byte {

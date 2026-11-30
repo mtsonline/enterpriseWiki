@@ -20,24 +20,24 @@ func (s *Service) PlacedSiteWide(ctx context.Context, block string) (bool, error
 
 // BlockPlacement is one placement of a block (where it is shown).
 type BlockPlacement struct {
-	Level            string `json:"level"`
-	Target           string `json:"target"`
-	Position         string `json:"position"`
-	OnlyCategoryPage bool   `json:"only_category_page"`
-	NoSubcategories  bool   `json:"no_subcategories"`
+	Level                string `json:"level"`
+	Target               string `json:"target"`
+	Position             string `json:"position"`
+	IncludePages         bool   `json:"include_pages"`
+	IncludeSubcategories bool   `json:"include_subcategories"`
 }
 
 // PlacementsOfBlock lists where a block is placed (not the personal
 // arrangements of people). The caller checks that the block may be edited.
 func (s *Service) PlacementsOfBlock(ctx context.Context, block string) ([]BlockPlacement, error) {
-	rows, err := s.pool.Query(ctx, `SELECT level, target, position, only_category_page, no_subcategories FROM placements
+	rows, err := s.pool.Query(ctx, `SELECT level, target, position, include_pages, include_subcategories FROM placements
 		WHERE block=$1 AND level<>'user' ORDER BY level, target, position`, block)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BlockPlacement, error) {
 		var x BlockPlacement
-		return x, r.Scan(&x.Level, &x.Target, &x.Position, &x.OnlyCategoryPage, &x.NoSubcategories)
+		return x, r.Scan(&x.Level, &x.Target, &x.Position, &x.IncludePages, &x.IncludeSubcategories)
 	})
 }
 

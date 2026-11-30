@@ -114,18 +114,22 @@ class Parser {
 }
 
 /** The kinds of pages shown in the content of a template (the views of the
- * schematic of the placements). */
-export type PageView = 'site' | 'element' | 'dashboard';
+ * schematic of the placements). The page of a category has the positions
+ * of a page (decision of the project owner, 30.11.2026); its view shows
+ * the parts of the category there instead of those of a page. */
+export type PageView = 'site' | 'category' | 'element' | 'dashboard';
 
 /** The rows of a page inside the content of the template, for a size of
- * window: the positions of a page (in the layout of the template, see
- * pageLayoutOf; a category shows its default element) or the dashboard. The columns stack where
+ * window: the positions of a page (an element page or the page of a
+ * category, both built the same; in the layout of the
+ * template, see pageLayoutOf) or the dashboard. The columns stack where
  * the core CSS stacks them (base.css). has tells which positions of the
  * page the template brings; the others are left out, as the page leaves
  * them out. */
 export function pageSchema(view: PageView, size: WindowSize, has: (position: string) => boolean = () => true, layout?: PageLayout): SchemaRow[] {
   const row = (position: string): SchemaRow[] => (has(position) ? [{ role: 'none', areas: [{ kind: 'area', positions: [position] }] }] : []);
   switch (view) {
+    case 'category':
     case 'element':
       return elementSchema(pageLayoutOf(layout, has), size);
     case 'dashboard': {

@@ -10,7 +10,7 @@ import './style.css';
 
 const BASE = 'x/content.category';
 
-interface Body { category_id: number; display: CategoryDisplay; description?: boolean; subcategories?: boolean }
+interface Body { category_id: number; display: CategoryDisplay; inherit_display?: boolean; description?: boolean; subcategories?: boolean }
 interface Shown { type: string; config: Body; category: Category; overview: CategoryOverview; subcategories: Category[] }
 
 const L = () => state.lang;
@@ -24,14 +24,18 @@ function createEditor(kind: 'overview' | 'pages') {
     void categorySelect({ selected: b.category_id, perm: 'view', noneLabel: t('content.category.category_own') })
       .then((cs) => { cats = cs; catBox.append(cs.field(t('content.category.category'), { help: t('content.category.category_help') })); });
     const display = displayEditor(b.category_id, b.display);
+    // as set in the category (with its inheritance), or a display of its own
+    const inherit = checkbox(t('content.category.inherit_display'), b.inherit_display ?? false);
+    const own = h('div', { hidden: inherit.input.checked }, display.el);
+    inherit.input.addEventListener('change', () => { own.hidden = inherit.input.checked; });
     const desc = checkbox(t('content.category.description'), b.description ?? true);
     const subs = checkbox(t('content.category.subcategories'), b.subcategories ?? true);
     mount(container, h('div', { class: 'ewcat-editor' }, catBox,
-      h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('content.category.display')), display.el),
+      h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('content.category.display')), inherit.el, own),
       kind === 'overview' ? h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('content.category.overview_parts')), desc.el, subs.el) : null));
     return {
       getBody: (): Body => ({
-        category_id: cats?.value() ?? b.category_id, display: display.get(),
+        category_id: cats?.value() ?? b.category_id, display: display.get(), inherit_display: inherit.input.checked,
         ...(kind === 'overview' ? { description: desc.input.checked, subcategories: subs.input.checked } : {}),
       }),
     };
@@ -61,12 +65,10 @@ async function widget(root: HTMLElement): Promise<void> {
   const pages = await overviewView(s.overview, s.category, s.subcategories);
   const hid = `ewcat-${id}-pages`;
   const subs = overview && s.config.subcategories && s.overview.display.view !== 'tree' ? subcategoriesView(s.category, s.subcategories) : null;
-  // a handbook shows its pages in the navigation of the side column (while read)
-  const handbook = s.overview.display.view === 'handbook' && !state.editMode;
   root.replaceChildren(
     overview && s.config.description ? info(s.category) ?? '' : '',
     pages ? h('section', { class: 'ew-section', 'aria-labelledby': hid }, h('h2', { id: hid }, t('content.category.pages')), pages)
-      : (!subs && !handbook ? h('p', { class: 'ew-muted' }, t('content.category.empty')) : ''),
+      : (!subs ? h('p', { class: 'ew-muted' }, t('content.category.empty')) : ''),
     subs ?? '');
 }
 

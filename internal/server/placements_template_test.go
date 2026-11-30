@@ -103,7 +103,8 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 	put("theme.wiki", []map[string]any{{"block": "core.editor.format", "position": "element-properties"}}, 200)
 	// those of the dashboard are the core's: always there
 	put("theme.wiki", []map[string]any{{"block": "core.dash.recent", "position": "dashboard-1"}}, 200)
-	// the former positions of a category page are gone (a category shows its page)
+	// a category page has the positions of a page (decision of the project
+	// owner, 30.11.2026): no positions of its own
 	put("theme.wiki", []map[string]any{{"block": "core.tree", "position": "category-aside"}}, 400)
 	// the positions of the former editing page are gone
 	put("theme.wiki", []map[string]any{{"block": "core.editor.format", "position": "editor-toolbar"}}, 400)

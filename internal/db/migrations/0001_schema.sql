@@ -538,7 +538,7 @@ CREATE INDEX element_rules_element ON element_rules(element_id);
 -- the template shows its placements, those of the other stay.
 CREATE TABLE placements (
     id         bigserial PRIMARY KEY,
-    level      text NOT NULL CHECK (level IN ('template','site','type','category','instance','user')),
+    level      text NOT NULL CHECK (level IN ('template','site','type','category','category_page','instance','user')),
     target     text NOT NULL DEFAULT '',   -- template id, '' (site), category, element or user id
     -- the template these placements are for (level template: its target;
     -- '' only for the tiles of the own dashboard, which have no template)
@@ -548,10 +548,11 @@ CREATE TABLE placements (
     sort       int NOT NULL DEFAULT 0,
     required   boolean NOT NULL DEFAULT false, -- lower levels cannot move or remove it (template and site)
     options    jsonb NOT NULL DEFAULT '{}', -- look and showing of the placed block (blockoptions.json, checked)
-    -- scope of a placement for a category (level category only): only the
-    -- page of the category (not the pages in it), without the subcategories
-    only_category_page boolean NOT NULL DEFAULT false,
-    no_subcategories   boolean NOT NULL DEFAULT false,
+    -- scope of a placement for a category (level category only): by default
+    -- only the category itself (its page); also the pages in it and the
+    -- subcategories when included
+    include_pages         boolean NOT NULL DEFAULT false,
+    include_subcategories boolean NOT NULL DEFAULT false,
     updated_by bigint REFERENCES users(id) ON DELETE SET NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );

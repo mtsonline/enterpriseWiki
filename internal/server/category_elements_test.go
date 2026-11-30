@@ -31,7 +31,8 @@ func TestCategoryElements(t *testing.T) {
 		} `json:"category"`
 		Overview struct {
 			Display struct {
-				View string `json:"view"`
+				View  string `json:"view"`
+				Cover bool   `json:"cover"`
 			} `json:"display"`
 			Items []struct {
 				ID int64 `json:"id"`
@@ -83,6 +84,52 @@ func TestCategoryElements(t *testing.T) {
 	}
 	if code := guest.do("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", other.ID), nil, nil); code != 401 && code != 403 && code != 404 {
 		t.Fatalf("a guest sees a category closed to them: %d", code)
+	}
+	// as set in the category (decision of the project owner, 30.11.2026):
+	// the default of a new element; the display set on the category above
+	// applies in its subcategory, and follows a change of the setting
+	var empty struct {
+		ID   int64          `json:"id"`
+		Body map[string]any `json:"body"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "content.category.overview", "title": "New"}, &empty, 201)
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", empty.ID), nil, &empty, 200)
+	if empty.Body["inherit_display"] != true {
+		t.Fatalf("a new overview does not take the display of the category: %v", empty.Body)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", open.ID), map[string]any{"display": map[string]any{"view": "tiles"}}, nil, 200)
+	var inh elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "content.category.overview", "title": "Inherited",
+		"body": map[string]any{"category_id": 0, "display": map[string]any{"view": "cards"}, "inherit_display": true}}, &inh, 201)
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
+	if s.Overview.Display.View != "tiles" {
+		t.Fatalf("inherited display: %q, want the one of the category above", s.Overview.Display.View)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "az"}}, nil, 200)
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
+	if s.Overview.Display.View != "az" {
+		t.Fatalf("display after a change of the category: %q", s.Overview.Display.View)
+	}
+	// the title page belongs to a handbook only
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "list", "cover": true}}, nil, 200)
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
+	if s.Overview.Display.View != "list" || s.Overview.Display.Cover {
+		t.Fatalf("title page of a list: %+v", s.Overview.Display)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "handbook", "cover": true}}, nil, 200)
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
+	if s.Overview.Display.View != "handbook" || !s.Overview.Display.Cover {
+		t.Fatalf("title page of a handbook: %+v", s.Overview.Display)
+	}
+	// an element with a display of its own keeps it
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", ov.ID), nil, &s, 200)
+	if s.Overview.Display.View != "cards" {
+		t.Fatalf("own display: %q", s.Overview.Display.View)
 	}
 	// the subcategories list (formerly content.catlist): rendered by the
 	// server, only the categories the reader may see

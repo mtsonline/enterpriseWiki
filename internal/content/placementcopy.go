@@ -101,8 +101,8 @@ func (s *Service) CopyPlacements(ctx context.Context, from, to string) (*Placeme
 			return err
 		}
 		// one statement copies them all; those at positions the new template lacks stay behind
-		if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, options, only_category_page, no_subcategories, updated_by)
-			SELECT level, target, $2, block, position, sort, required, options, only_category_page, no_subcategories, $4
+		if _, err := tx.Exec(ctx, `INSERT INTO placements(level, target, template, block, position, sort, required, options, include_pages, include_subcategories, updated_by)
+			SELECT level, target, $2, block, position, sort, required, options, include_pages, include_subcategories, $4
 			FROM placements WHERE template = $1 AND level <> $3 AND NOT (position = ANY($5::text[]))`, from, to, LevelTemplate, nullID(ctx), missing); err != nil {
 			return err
 		}

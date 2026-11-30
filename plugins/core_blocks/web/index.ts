@@ -12,7 +12,7 @@ const PREFIX = 'core.blocks/';
 
 interface Listed { id: number; title: string; category_id: number }
 interface Shown { id: number; type: string; title: string; html: string; shown_lang: string }
-interface Placement { level: string; target: string; position: string; only_category_page: boolean; no_subcategories: boolean }
+interface Placement { level: string; target: string; position: string; include_pages: boolean; include_subcategories: boolean }
 
 // the blocks the person may see (for the placement), cached 30 s
 let listCache: { key: string; at: number; list: Promise<Listed[]> } | null = null;
@@ -86,8 +86,9 @@ async function describe(p: Placement): Promise<string> {
   const where = p.level === 'site' || p.level === 'template' ? t('core.blocks.scope_site')
     : p.level === 'type' ? t('core.blocks.scope_type', { type: p.target })
       : p.level === 'instance' ? t('core.blocks.scope_page', { name: await nameOf('elements', p.target) })
-        : t(p.no_subcategories ? 'core.blocks.scope_category_only' : 'core.blocks.scope_category', { name: await nameOf('categories', p.target) });
-  const extra = p.level === 'category' && p.only_category_page ? ` ${t('core.blocks.scope_only_page')}` : '';
+        : p.level === 'category_page' ? t('core.blocks.scope_category_page', { name: await nameOf('categories', p.target) })
+          : t(p.include_subcategories ? 'core.blocks.scope_category' : 'core.blocks.scope_category_only', { name: await nameOf('categories', p.target) });
+  const extra = p.level === 'category' && !p.include_pages ? ` ${t('core.blocks.scope_only_page')}` : '';
   return `${p.position ? positionLabel(p.position) : t('core.blocks.hidden_here')} – ${where}${extra}`;
 }
 
@@ -97,8 +98,9 @@ function placeDialog(blockId: number, categoryId: number, done: () => void): voi
   const scopes = [{ value: 'category', label: t('core.blocks.place_category') }];
   if (hasPerm('core.settings.manage')) scopes.push({ value: 'site', label: t('core.blocks.place_site') });
   const scope = select(scopes, 'category');
-  const pages = checkbox(t('placement.scope_pages'), true);
-  const subs = checkbox(t('placement.scope_sub'), true);
+  // by default only the category itself (decision of the project owner, 30.11.2026)
+  const pages = checkbox(t('placement.scope_pages'), false);
+  const subs = checkbox(t('placement.scope_sub'), false);
   const note = h('p', { class: 'ew-help' }, t('core.blocks.not_listed'));
   const sync = () => { pages.el.hidden = subs.el.hidden = scope.value !== 'category'; };
   scope.addEventListener('change', sync);
@@ -112,7 +114,7 @@ function placeDialog(blockId: number, categoryId: number, done: () => void): voi
     const q = `?${params}`;
     const cur = await api.get<{ placements: Record<string, unknown>[] }>(`placements/${level}${q}`);
     const list = (cur.placements ?? []).map((x) => ({ ...x }));
-    list.push({ block: `${PREFIX}${blockId}`, position: pos.value, sort: 50, ...(level === 'category' ? { only_category_page: !pages.input.checked, no_subcategories: !subs.input.checked } : {}) });
+    list.push({ block: `${PREFIX}${blockId}`, position: pos.value, sort: 50, ...(level === 'category' ? { include_pages: pages.input.checked, include_subcategories: subs.input.checked } : {}) });
     await api.put(`placements/${level}${q}`, { placements: list });
     invalidatePlacements();
     await refreshPositions();

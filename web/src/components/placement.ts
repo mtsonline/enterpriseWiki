@@ -1,6 +1,7 @@
 // Placement of the building blocks of the interface (search, notifications,
 // category tree, blocks of plugins …) at the positions of the template, for
-// one level: the site, a category (and its subcategories), one page
+// one level: the site, a category (and its subcategories), the page of one
+// category (category_page: only the positions of that page), one page
 // (instance: only the positions of the page) or the own person. Operated
 // with buttons and selects only (no dragging, WCAG 2.5.7).
 import { api } from '../core/api';
@@ -16,8 +17,9 @@ import { hiddenAt, type BlockOptions } from '../core/blockoptions';
 import { deviceSize, pageSchema, type Device, type PageView } from '../core/templateSchema';
 import { currentDevice, deviceSwitch, schematic } from './templateSchema';
 
-// onlyPage, noSub: the scope of a placement for a category
-interface Row { block: string; position: string; required: boolean; options?: BlockOptions; onlyPage?: boolean; noSub?: boolean }
+// pages, subs: the scope of a placement for a category (by default only
+// the category itself; decision of the project owner, 30.11.2026)
+interface Row { block: string; position: string; required: boolean; options?: BlockOptions; pages?: boolean; subs?: boolean }
 
 /** placementEditor edits the placements of one level. Rows of the level
  * replace the placements from above for the same block; blocks without a
@@ -35,9 +37,9 @@ export interface PlacementEditorOptions {
   schematic?: boolean;
 }
 
-export async function placementEditor(level: 'site' | 'type' | 'category' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
+export async function placementEditor(level: 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
   // the own level without personal placement: only the own dashboard
-  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : undefined);
+  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : level === 'category_page' ? ['element'] : undefined);
   const kindOK = (k: PositionKind) => !kinds || kinds.includes(k);
   const tplId = opts.templateId ?? activeTemplate()?.id ?? '';
   const tpl = resolveTemplate(tplId, tplId);
@@ -57,7 +59,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     current = await api.get<PlacementLevel>(levelURL());
     // what the levels above say (to show the inherited state)
     const q = new URLSearchParams({ template: tplId });
-    if (level === 'category') q.set('category', target);
+    if (level === 'category' || level === 'category_page') q.set('category', target);
     if (level === 'instance') {
       if (opts.category) q.set('category', String(opts.category));
       q.set('element', target);
@@ -74,7 +76,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   // the positions of the template, of a page and of the editing page (one
   // page: only its own)
   // only the positions the template brings (also those of an element page),
-  // those every template brings and those of the core (dashboard)
+  // those every template brings and those of the core (category page, dashboard)
   const positions = [...new Set([...(tpl?.positions ?? []), ...REQUIRED_PAGE_POSITIONS, ...CORE_POSITIONS])]
     .filter((p) => kindOK(positions0Kind(p)));
   const fitting = (b: PlaceableBlock) => positions.filter((p) => positionFits(b.kind, p));
@@ -82,7 +84,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     ...(b.always ? [] : [{ value: '', label: t('placement.hidden') }])];
   // own rows per block; blocks without rows are inherited
   const own = new Map<string, Row[]>();
-  for (const p of current.placements) own.set(p.block, [...(own.get(p.block) ?? []), { block: p.block, position: p.position, required: !!p.required, options: p.options && Object.keys(p.options).length ? p.options : undefined, onlyPage: !!p.only_category_page, noSub: !!p.no_subcategories }]);
+  for (const p of current.placements) own.set(p.block, [...(own.get(p.block) ?? []), { block: p.block, position: p.position, required: !!p.required, options: p.options && Object.keys(p.options).length ? p.options : undefined, pages: !!p.include_pages, subs: !!p.include_subcategories }]);
   // order within a position: by sort of the level, else of above
   const order = new Map<string, number>();
   current.placements.forEach((p) => order.set(`${p.block}@${p.position}`, p.sort));
@@ -97,14 +99,14 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     const key = `${b.id}@${pos}`;
     const row = () => { takeOver(b.id); return own.get(b.id)!.find((x) => x.position === pos)!; };
     const mine = own.get(b.id)?.find((x) => x.position === pos);
-    const pages = checkbox(t('placement.scope_pages'), !mine?.onlyPage);
-    const sub = checkbox(t('placement.scope_sub'), !mine?.noSub);
+    const pages = checkbox(t('placement.scope_pages'), !!mine?.pages);
+    const sub = checkbox(t('placement.scope_sub'), !!mine?.subs);
     pages.input.setAttribute('aria-label', `${t('placement.scope_pages')}: ${b.label}`);
     sub.input.setAttribute('aria-label', `${t('placement.scope_sub')}: ${b.label}`);
     pages.input.dataset.key = `${key}:pages`;
     sub.input.dataset.key = `${key}:sub`;
-    pages.input.addEventListener('change', () => { row().onlyPage = !pages.input.checked; status.textContent = t(pages.input.checked ? 'placement.scope_pages_on' : 'placement.scope_pages_off', { block: b.label }); draw(`${key}:pages`); });
-    sub.input.addEventListener('change', () => { row().noSub = !sub.input.checked; status.textContent = t(sub.input.checked ? 'placement.scope_sub_on' : 'placement.scope_sub_off', { block: b.label }); draw(`${key}:sub`); });
+    pages.input.addEventListener('change', () => { row().pages = pages.input.checked; status.textContent = t(pages.input.checked ? 'placement.scope_pages_on' : 'placement.scope_pages_off', { block: b.label }); draw(`${key}:pages`); });
+    sub.input.addEventListener('change', () => { row().subs = sub.input.checked; status.textContent = t(sub.input.checked ? 'placement.scope_sub_on' : 'placement.scope_sub_off', { block: b.label }); draw(`${key}:sub`); });
     return h('div', { class: 'ew-placement-scope' }, pages.el, sub.el);
   };
   // "show while editing": always shown for a block of a page; the parts of
@@ -132,9 +134,22 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   let view: PageView = 'site';
   let device: Device = currentDevice();
   let selected = '';
+  /** Whether a block belongs to the page shown in the schematic: the page
+   * of a category and an element page share their positions; the parts of
+   * the category (core.category.*) show only in the view of the category
+   * page, the other parts of a page only in the view of a page. */
+  const inView = (b: { id: string; kind?: PositionKind }): boolean => {
+    if (b.kind !== 'element') return true;
+    // arranging the page of one category: only its parts
+    if (level === 'category_page') return b.id.startsWith('core.category.');
+    if (!opts.schematic) return true;
+    if (view === 'category') return b.id.startsWith('core.category.');
+    if (view === 'element') return !b.id.startsWith('core.category.');
+    return true;
+  };
   /** The blocks at one position, in their order, with their buttons. */
   const groupFor = (pos: string): { count: number; list: HTMLElement } => {
-    const here = blocks.filter((b) => effective(b.id).some((x) => x.position === pos))
+    const here = blocks.filter((b) => inView(b) && effective(b.id).some((x) => x.position === pos))
       .sort((a, b) => (effective(a.id).find((x) => x.position === pos)!.sort) - (effective(b.id).find((x) => x.position === pos)!.sort));
     const items = here.map((b, i) => {
       const inherited = !own.has(b.id);
@@ -205,7 +220,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   };
   /** Adds a block at one more position (a block can be shown in several places). */
   const addAt = (pos: string): HTMLElement | null => {
-    const fit = blocks.filter((b) => positionFits(b.kind, pos) && !effective(b.id).some((x) => x.position === pos));
+    const fit = blocks.filter((b) => inView(b) && positionFits(b.kind, pos) && !effective(b.id).some((x) => x.position === pos));
     if (!fit.length) return null;
     const sel = select(fit.map((b) => ({ value: b.id, label: b.label })));
     return h('div', { class: 'ew-placement-addat' }, field(t('placement.add_at', { position: positionLabel(pos) }), sel), button(t('placement.add_button'), () => {
@@ -221,7 +236,9 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
-    const views = (['site', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
+    const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v === 'category' ? 'element' : v));
+    // the page of one category: only the view of a category page
+    if (level === 'category_page') views.splice(0, views.length, 'category');
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });
@@ -303,7 +320,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   const save = button(t('common.save'), async () => {
     const out: Placement[] = [];
     for (const [b, rows] of own) for (const r of rows) out.push({ block: b, position: r.position, sort: order.get(`${b}@${r.position}`) ?? 50, required: r.required || undefined, options: r.position && r.options ? r.options : undefined,
-      only_category_page: level === 'category' && r.onlyPage ? true : undefined, no_subcategories: level === 'category' && r.noSub ? true : undefined });
+      include_pages: level === 'category' && r.pages ? true : undefined, include_subcategories: level === 'category' && r.subs ? true : undefined });
     try {
       await api.put(levelURL(), { placements: out });
       invalidatePlacements();

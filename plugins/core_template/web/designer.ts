@@ -35,7 +35,7 @@ export interface PreviewWindow extends Window {
   __ewdPreviewUpdate?: (d: Design) => void;
   __ewdMeasure?: () => Measure[];
   __ewdHeader?: () => { height: number; window: number } | null;
-  __ewdShown?: () => { category: number; element: number; asCategory?: boolean };
+  __ewdShown?: () => { category: number; element: number };
 }
 /** What the preview measured of one block in the view shown. */
 export interface Measure { id: string; shown: boolean; overflow: boolean; need: number; have: number; items: number; firstLine: number }
@@ -277,7 +277,6 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       // a frame still loading has no page yet: then the page asked for
       const w = frame?.contentWindow as PreviewWindow | null | undefined;
       const at = w?.location.protocol !== 'about:' ? w?.__ewdShown?.() : undefined;
-      if (at?.asCategory && at.category) return `/c/${at.category}`;
       if (at?.element) return `/e/${at.element}`;
       if (at?.category) return `/c/${at.category}`;
     } catch { /* another origin: not read */ }
