@@ -70,6 +70,20 @@ func TestCategoryElements(t *testing.T) {
 			t.Fatal("the overview lists itself")
 		}
 	}
+	// on the start page (start=1) it leaves out what the start page shows in
+	// full: the list of pages placed there by the box
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/start-page/%d", open.ID, pages.ID), map[string]any{"shown": true}, nil, 200)
+	s = shown{}
+	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en&start=1", ov.ID), nil, &s, 200)
+	if s.Overview.Total != 4 {
+		t.Fatalf("overview on the start page: %d, want 4 (without the list of pages)", s.Overview.Total)
+	}
+	for _, x := range s.Overview.Items {
+		if x.ID == pages.ID || x.ID == ov.ID {
+			t.Fatalf("on the start page twice: %d", x.ID)
+		}
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/start-page/%d", open.ID, pages.ID), map[string]any{"shown": false}, nil, 200)
 	// a list of pages has no subcategories
 	s = shown{}
 	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", pages.ID), nil, &s, 200)

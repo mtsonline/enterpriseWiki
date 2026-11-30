@@ -3204,7 +3204,7 @@ test('templates: placements of a template in the schematic', async () => {
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-header"]').count(), 0);
     // the page of a category has the positions of a page; each view lists only its own parts there
     // (decision of the project owner, 30.11.2026)
-    for (const [name, mine, other] of [[/^(category page|kategorieseite)$/i, 'core.category.title', 'core.element.title'], [/^(page|seite)$/i, 'core.element.title', 'core.category.title']]) {
+    for (const [name, mine, other] of [[/^(category start page|kategorie-startseite)$/i, 'core.category.title', 'core.element.title'], [/^(page|seite)$/i, 'core.element.title', 'core.category.title']]) {
       await page.locator('.ew-placement-view').getByRole('button', { name }).click();
       await page.locator('button.ew-sch-posbtn[data-schema-position="element-header"]').click();
       const at = page.locator('.ew-placement-pos');
@@ -4015,7 +4015,7 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   await page.locator('.ew-overview--cards').getByRole('link', { name: `Second ${run}` }).waitFor();
   // its title is that of the first default element in the content, which shows no heading of its own
   // (decision of the project owner, 30.11.2026)
-  await page.locator('.ew-pos--element-content .ew-default-element', { hasText: `First ${run} text` }).waitFor();
+  await page.locator(`.ew-pos--element-content .ew-default-element[aria-label="First ${run}"]`, { hasText: `First ${run} text` }).waitFor();
   // (in the edit mode with the number of the category in front)
   assert.match(await page.locator('main h1:not(.sr-only)').textContent(), new RegExp(`(^|\\s)First ${run}$`));
   assert.equal(await page.locator('.ew-default-element').getByRole('heading', { name: `First ${run}` }).count(), 0);
@@ -4074,6 +4074,48 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
   assert.ok(one.id > 0 && deep.id > 0);
+});
+
+test('start page of a category: the box in the properties of a page places it, its state comes from the placement', async () => {
+  const c = await call('POST', '/api/v1/categories', { titles: { en: `Start ${run}` } });
+  const mk = (title) => call('POST', '/api/v1/elements', { category_id: c.id, type: 'core.html', title, body: { format: 'markdown', source: `${title} text` } });
+  const hello = await mk(`Hello ${run}`);
+  // no page is on the start page by itself
+  assert.deepEqual((await call('GET', `/api/v1/categories/${c.id}/start-page`)).elements, []);
+  const props = async () => {
+    await page.goto(`${BASE}/e/${hello.id}`);
+    await idle();
+    const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+    if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+    await page.getByRole('button', { name: /^(properties|eigenschaften)$/i }).click();
+    const dlg = page.locator('dialog[open]');
+    await dlg.waitFor();
+    return { dlg, box: dlg.getByRole('checkbox', { name: /^(show on the category start page|auf der kategorie-startseite anzeigen)/i }) };
+  };
+  let { dlg, box } = await props();
+  assert.equal(await box.isChecked(), false);
+  await box.check();
+  await a11y('properties of a page with the start page box');
+  const set = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${c.id}/start-page/${hello.id}`) && r.request().method() === 'PUT');
+  await dlg.locator('button[type=submit]').click();
+  assert.equal((await set).status(), 200);
+  await page.goto(`${BASE}/c/${c.id}`);
+  await idle();
+  await page.locator(`.ew-pos--element-content .ew-default-element[aria-label="Hello ${run}"]`).waitFor();
+  // ticked again when opened; unticked, it leaves the start page
+  ({ dlg, box } = await props());
+  assert.equal(await box.isChecked(), true);
+  await box.uncheck();
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  assert.deepEqual((await call('GET', `/api/v1/categories/${c.id}/start-page`)).elements, []);
+  // placed by hand in the content: ticked as well
+  await call('PUT', `/api/v1/placements/category?target=${c.id}`, { placements: [{ block: `core.category.element/${hello.id}`, position: 'element-content', sort: 10 }] });
+  ({ dlg, box } = await props());
+  assert.equal(await box.isChecked(), true);
+  await dlg.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
 test('category display: table with a property column, accordion, tabs with the keyboard, A–Z, timeline, all one below the other', async () => {

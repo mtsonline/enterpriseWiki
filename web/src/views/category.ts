@@ -8,6 +8,7 @@
 // a block of the site (side column) on the category page and on its pages.
 import { api, qs } from '../core/api';
 import { h, fmtDate, trustedHTML, uid } from '../core/dom';
+import { hydrate } from '../core/widgets';
 import { pick, t } from '../core/i18n';
 import { navigate } from '../core/router';
 import { state } from '../core/state';
@@ -114,6 +115,18 @@ export function firstDefaultElement(): Promise<ElementView | undefined> {
   return firstLoad.view;
 }
 
+/** The content of a default element, marked as shown on a start page
+ * (data-start-page) before its widgets start: an overview there leaves out
+ * what the start page shows in full already. */
+function startPageContent(html: string): HTMLElement {
+  const div = document.createElement('div');
+  div.className = 'ew-content';
+  div.dataset.startPage = '1';
+  div.innerHTML = html;
+  hydrate(div);
+  return div;
+}
+
 /** A default element shown in full; the first one in the content has no
  * heading of its own (its title is the heading of the page). */
 function featured(el: ElementView, first: boolean, edit: boolean): HTMLElement {
@@ -124,7 +137,7 @@ function featured(el: ElementView, first: boolean, edit: boolean): HTMLElement {
     elEdit ? h('div', { class: 'ew-actions', role: 'group', 'aria-label': t('element.page_actions', { title: el.title }) },
       h('a', { href: `/e/${el.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_page')),
       h('a', { href: `/e/${el.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history'))) : null,
-    trustedHTML(el.html),
+    startPageContent(el.html),
     h('p', { class: 'ew-meta' },
       h('a', { href: `/e/${el.id}` }, t('element.open_page')), ' · ',
       t('element.updated', { date: fmtDate(el.updated_at, L()) })));
