@@ -349,7 +349,7 @@ export function templateLabel(id: string): string {
 /** The page a block of an element page or of the editing page is rendered
  * for: the element (if there is one) and the parts of the editing page
  * (editor blocks; each part exists once and keeps its state). */
-export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** the page is being edited: the areas of the editing show their parts, the other blocks only with the option "show while editing" */ editing?: boolean; /** a category page: its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
+export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; /** a reference shown (page from another category): view is the original, ref the element of this category */ ref?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** the page is being edited: the areas of the editing show their parts, the other blocks only with the option "show while editing" */ editing?: boolean; /** a category page: its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
 
 /** The context of an element page. */
 export interface ElementContext extends PageContext { target: PageTarget; view: import('./core/types').ElementView }

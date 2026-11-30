@@ -130,13 +130,18 @@ function startPageContent(html: string): HTMLElement {
 /** A default element shown in full; the first one in the content has no
  * heading of its own (its title is the heading of the page). */
 function featured(el: ElementView, first: boolean, edit: boolean): HTMLElement {
-  const elEdit = edit && el.permissions?.includes('edit');
+  // a page from another category: editing and history belong to the original
+  // (with the permissions there; back to this start page after saving)
+  const src = el.source;
+  const elEdit = edit && (src ? src.permissions.includes('edit') : el.permissions?.includes('edit'));
+  const target = src?.id ?? el.id;
+  const back = src && shown ? `&back=/c/${shown.category.id}` : '';
   const id = uid('feat');
   return h('section', { class: ['ew-default-element', elEdit && 'ew-default-element--edit'], ...(first ? { 'aria-label': el.title } : { 'aria-labelledby': id }) },
     first ? null : h('h2', { id }, el.title),
     elEdit ? h('div', { class: 'ew-actions', role: 'group', 'aria-label': t('element.page_actions', { title: el.title }) },
-      h('a', { href: `/e/${el.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_page')),
-      h('a', { href: `/e/${el.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history'))) : null,
+      h('a', { href: `/e/${target}/edit?lang=${L()}${back}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_page')),
+      h('a', { href: `/e/${target}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history'))) : null,
     startPageContent(el.html),
     h('p', { class: 'ew-meta' },
       h('a', { href: `/e/${el.id}` }, t('element.open_page')), ' · ',

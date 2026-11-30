@@ -3,7 +3,8 @@
 // its default element, there is no page of a category of its own): the
 // category overview – description and tags, the pages in one of the
 // displays of the core, the subcategories –, the list of its pages and the
-// list of its subcategories (subcategories.go). The
+// list of its subcategories (subcategories.go), and a page from another
+// category, which always shows the original (reference.go). The
 // display belongs to the element; the pages and subcategories are those
 // the reader may see.
 package content_category
@@ -148,6 +149,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	p.host = hs
 	hs.RegisterElementType(Type{OverviewType})
 	hs.RegisterElementType(Type{PagesType})
+	hs.RegisterElementType(RefType{})
 	hs.RegisterElementType(SubsType{})
 	// GET /elements/{id}/overview?page=&lang= → the category of the element
 	// (its own or the one chosen), one page of its pages in the display of

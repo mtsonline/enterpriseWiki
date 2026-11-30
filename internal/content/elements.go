@@ -74,6 +74,9 @@ type LangStatus struct {
 // ElementView is an element rendered in one language.
 type ElementView struct {
 	Element
+	// Source: the page a reference shows (see Reference); its actions
+	// (edit, comments, reactions …) belong to that page
+	Source       *ElementSource    `json:"source,omitempty"`
 	Lang         string            `json:"lang"`       // language requested
 	ShownLang    string            `json:"shown_lang"` // language actually shown
 	Fallback     bool              `json:"fallback"`
@@ -259,6 +262,23 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 	t := s.Type(e.Type)
 	v.TypeActive = t != nil
 	depth, _ := ctx.Value(renderDepthKey{}).(int)
+	if ref, ok := t.(Reference); ok && depth < MaxRenderDepth {
+		if src := s.referenced(ctx, ref, body, lang, depth); src != nil {
+			// the page it shows: content, title and source, with the
+			// permissions of the viewer; its own permissions stay (the
+			// reference is managed in its category)
+			v.HTML, v.Title, v.Source = src.HTML, src.Title, &ElementSource{ID: src.ID, CategoryID: src.CategoryID, Type: src.Type, Permissions: src.Permissions, URL: src.URL}
+			if withBody && perms&acl.Edit != 0 {
+				v.Body = body
+			}
+			v.URLs = s.Paths(ctx, "element", e.ID)
+			v.URL = v.URLs[v.Lang]
+			if v.URL == "" {
+				v.URL = v.URLs[s.DefaultLanguage()]
+			}
+			return v, nil
+		}
+	}
 	ctx = s.withIncludeBudget(ctx)
 	switch {
 	case t != nil && depth >= MaxRenderDepth:
@@ -499,7 +519,7 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := bindSecrets(ctx, tx, t, id, body); err != nil {
 			return err
 		}
-		if err := s.index(ctx, tx, id, in.CategoryID, in.Lang, title, t.Text(body), tags); err != nil {
+		if err := s.index(ctx, tx, id, in.Type, in.CategoryID, in.Lang, title, t.Text(body), tags); err != nil {
 			return err
 		}
 		if short != "" {
@@ -531,7 +551,13 @@ const tsvExpr = `setweight(to_tsvector('simple', $4::text), 'A') || setweight(to
 // on a page must not become markup in the result list.
 var searchMarks = strings.NewReplacer("⟦", "[", "⟧", "]", "\x01", " ", "\x02", " ")
 
-func (s *Service) index(ctx context.Context, q db.Querier, id, cat int64, lang, title, text string, tags []string) error {
+func (s *Service) index(ctx context.Context, q db.Querier, id int64, typ string, cat int64, lang, title, text string, tags []string) error {
+	// a reference to another page is not searched: the search finds the
+	// original (decision of the project owner, 30.11.2026)
+	if _, ok := s.Type(typ).(Reference); ok {
+		_, err := q.Exec(ctx, `DELETE FROM search_docs WHERE element_id=$1`, id)
+		return err
+	}
 	if len(text) > 1<<20 {
 		// cut at the limit without splitting a character
 		text = strings.ToValidUTF8(text[:1<<20], "")
@@ -674,7 +700,7 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			id, in.Lang, title, uid); err != nil {
 			return err
 		}
-		if err := s.index(ctx, tx, id, e.CategoryID, in.Lang, title, t.Text(body), e.Tags); err != nil {
+		if err := s.index(ctx, tx, id, e.Type, e.CategoryID, in.Lang, title, t.Text(body), e.Tags); err != nil {
 			return err
 		}
 		if err := s.storeFields(ctx, tx, id, fields); err != nil {
@@ -1094,7 +1120,7 @@ func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang st
 	if t := s.Type(e.Type); t != nil {
 		text = t.Text(body)
 	}
-	if err := s.index(ctx, tx, e.ID, e.CategoryID, lang, title, text, e.Tags); err != nil {
+	if err := s.index(ctx, tx, e.ID, e.Type, e.CategoryID, lang, title, text, e.Tags); err != nil {
 		return false, err
 	}
 	return true, audit.Log(ctx, tx, "element.restore", "element", e.ID, map[string]any{"lang": lang, "rev": cur}, map[string]any{"lang": lang, "rev": cur + 1, "restored_from": rev})
@@ -1215,4 +1241,33 @@ func (s *Service) VisibleElements(ctx context.Context, ids []int64) (map[int64]b
 		}
 	}
 	return out, rows.Err()
+}
+
+// ElementSource is the page a reference shows: what the interface needs to
+// act on it (its id, category, type, the permissions of the viewer there
+// and its address).
+type ElementSource struct {
+	ID          int64    `json:"id"`
+	CategoryID  int64    `json:"category_id"`
+	Type        string   `json:"type"`
+	Permissions []string `json:"permissions"`
+	URL         string   `json:"url"`
+}
+
+// referenced loads the page a reference shows, with the permissions of the
+// viewer: nil when the body names none, when the viewer may not view it or
+// when it is a reference itself (no chains).
+func (s *Service) referenced(ctx context.Context, ref Reference, body json.RawMessage, lang string, depth int) *ElementView {
+	id := ref.Source(body)
+	if id <= 0 {
+		return nil
+	}
+	src, err := s.GetElement(context.WithValue(ctx, renderDepthKey{}, depth+1), id, lang, false)
+	if err != nil || src.Source != nil {
+		return nil
+	}
+	if _, chain := s.Type(src.Type).(Reference); chain {
+		return nil
+	}
+	return src
 }

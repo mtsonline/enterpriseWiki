@@ -4118,6 +4118,41 @@ test('start page of a category: the box in the properties of a page places it, i
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
+test('page from another category: shows the original, editing goes to the original and comes back, on the start page', async () => {
+  const a = await call('POST', '/api/v1/categories', { titles: { en: `Source ${run}` } });
+  const b = await call('POST', '/api/v1/categories', { titles: { en: `Shown ${run}` } });
+  const src = await call('POST', '/api/v1/elements', { category_id: a.id, type: 'core.html', title: `Holidays ${run}`, body: { format: 'html', source: '<p>Ask the desk</p>' } });
+  const ref = await call('POST', '/api/v1/elements', { category_id: b.id, type: 'content.category.page', title: `Holidays here ${run}`, body: { element_id: src.id } });
+  await page.goto(`${BASE}/e/${ref.id}`);
+  await idle();
+  // the original: its title and content, a note with the way to it; the path is that of this category
+  await page.locator('main h1', { hasText: `Holidays ${run}` }).waitFor();
+  await page.locator('.ew-content', { hasText: 'Ask the desk' }).first().waitFor();
+  assert.equal(await page.getByRole('link', { name: /^(show the original page|originale seite anzeigen)$/i }).getAttribute('href') !== null, true);
+  await page.locator('.ew-breadcrumbs a', { hasText: `Shown ${run}` }).waitFor();
+  await a11y('page from another category');
+  // editing goes to the original and comes back here
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  const orig = page.getByRole('link', { name: /^(edit the original|original bearbeiten)$/i });
+  assert.ok((await orig.getAttribute('href')).startsWith(`/e/${src.id}/edit`), 'edits the original');
+  await orig.click();
+  await idle();
+  await page.locator('.ewe-prose').fill('Ask the desk today');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => u.pathname === `/e/${ref.id}`);
+  await idle();
+  await page.locator('.ew-content', { hasText: 'Ask the desk today' }).first().waitFor();
+  // on the start page of its category like a page
+  await call('PUT', `/api/v1/categories/${b.id}/start-page/${ref.id}`, { shown: true });
+  await page.goto(`${BASE}/c/${b.id}`);
+  await idle();
+  await page.locator('.ew-default-element', { hasText: 'Ask the desk today' }).waitFor();
+  assert.ok((await page.locator('.ew-default-element').getByRole('link', { name: /^(edit page|seite bearbeiten)$/i }).getAttribute('href')).startsWith(`/e/${src.id}/edit`));
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
 test('category display: table with a property column, accordion, tabs with the keyboard, A–Z, timeline, all one below the other', async () => {
   const c = await call('POST', '/api/v1/categories', { titles: { en: `Views ${run}` } });
   const mk = (title) => call('POST', '/api/v1/elements', { category_id: c.id, type: 'core.html', title, body: { format: 'markdown', source: `Body of ${title}` } });

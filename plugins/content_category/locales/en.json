@@ -1,4 +1,6 @@
 {
+ "content.category.ref_help": "The page appears here, always up to date. Who may not view it sees nothing here.",
+ "content.category.ref_source": "Page shown",
  "plugin.name.content.category": "Category pages",
  "content.category.category": "Category",
  "content.category.category_own": "– The category of this page –",

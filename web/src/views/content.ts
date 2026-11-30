@@ -483,16 +483,26 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     errorPage(main, e, { type: 'element', id });
     return;
   }
-  setContext(el.category_id, cat.category.path, el.permissions, cat.category.effective_template, el.id);
+  // a page from another category: the page shows the original (its title,
+  // content, translations and actions, with the permissions of the reader)
+  // in the place of the reference, which keeps its category, path and
+  // layout (decision of the project owner, 30.11.2026)
+  const ref = el.source ? el : undefined;
+  if (el.source) {
+    try {
+      el = await api.get<ElementView>(`elements/${el.source.id}${qs({ lang: L() })}`);
+    } catch { /* gone meanwhile: the reference shows its note */ }
+  }
+  setContext(ref?.category_id ?? el.category_id, cat.category.path, el.permissions, cat.category.effective_template, ref?.id ?? el.id);
   setSpace(cat.space ?? null);
-  showReadableURL(el.urls, el.url);
+  showReadableURL((ref ?? el).urls, (ref ?? el).url);
   const edit = state.editMode;
   // page views are counted per page and day only (no people)
-  if (!edit) void api.post(`elements/${el.id}/view`).catch(() => undefined);
+  if (!edit) void api.post(`elements/${(ref ?? el).id}/view`).catch(() => undefined);
   const target = { type: 'element' as const, id: el.id, title: el.title, categoryId: el.category_id, elementType: el.type };
   // the content is the block core.element.body (once per page)
   const parts = new Map<string, Node | null>();
-  const ectx = { target, view: el, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }) };
+  const ectx = { target, view: el, ref, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }) };
   // the title is a block: placed nowhere, the page keeps a heading for
   // screen readers
   const srTitle = h('h1', { class: 'sr-only ew-sr-title' }, el.title);
@@ -512,6 +522,8 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     classificationNotice({ ...cat.category, effective_classification: Math.max(cat.category.effective_classification ?? 0, el.classification ?? 0) }),
     archivedNotice(cat.category),
     el.hidden && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.hidden_note')) : null,
+    ref && ref.id !== el.id ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.ref_note'), ' ',
+      h('a', { href: el.url || `/e/${el.id}`, class: 'ew-btn ew-btn--secondary ew-btn--small' }, t('element.open_original'))) : null,
     elementRightsNote(el),
     fallbackNotice(el),
     edit ? translationPanel(el) : null));
@@ -521,8 +533,9 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
   article = h('article', { class: 'ew-element', lang: el.shown_lang }, ...layout.nodes);
   mount(main, article);
   // link of an access request (?rights=1): open the rights of the page
-  if (new URLSearchParams(location.search).get('rights') === '1' && el.permissions?.includes('grant')) {
-    void elementRightsDialog(el.id, el.title, () => navigate(`/e/${el.id}`, { replace: true }));
+  const r = ref ?? el;
+  if (new URLSearchParams(location.search).get('rights') === '1' && r.permissions?.includes('grant')) {
+    void elementRightsDialog(r.id, r.title, () => navigate(`/e/${r.id}`, { replace: true }));
   }
 }
 
@@ -581,7 +594,7 @@ export function registerElementBlocks(): void {
   registerSlot({ id: 'core.element.titlebar', kind: 'element', position: '', order: 8, label: () => t('block.core.element.titlebar'),
     render: (_p, _k, c) => (c?.view ? h('div', { class: 'ew-titlebar' }, c.path?.() ?? null, h('h1', null, c.view.title)) : null) });
   registerSlot({ id: 'core.element.manage', kind: 'element', position: 'element-toolbar', order: 10, always: true, label: () => t('block.core.element.manage'),
-    render: (_p, _k, c) => (c?.view ? manageActions(c.view) : null) });
+    render: (_p, _k, c) => (c?.ref && c.view ? refActions(c.ref, c.view) : c?.view ? manageActions(c.view) : null) });
   registerSlot({ id: 'core.element.watch', kind: 'element', position: 'element-toolbar', order: 20, label: () => t('block.core.element.watch'),
     render: (_p, _k, c) => (c?.view ? watchButton('element', c.view.id, c.view.title) : null) });
   // the content of the page: in the main area (blocks can go before or after it)
@@ -661,6 +674,33 @@ function manageActions(el: ElementView): HTMLElement | null {
   if (arrange) actions.push(arrange);
   if (can('delete')) actions.push(button(t('common.delete'), () => void deleteElement(el), { variant: 'danger' }));
   return h('span', { class: 'ew-actions-part' }, ...actions);
+}
+
+/** The buttons of a page from another category (edit mode only): editing
+ * and the history belong to the original (with the permissions there; back
+ * here after saving), the rest to the reference in this category (which
+ * page it shows, its properties with the box for the start page, moving,
+ * deleting, its layout). */
+function refActions(ref: ElementView, orig: ElementView): HTMLElement | null {
+  if (!state.editMode) return null;
+  const mine = (p: string) => !!ref.permissions?.includes(p);
+  const actions: HTMLElement[] = [];
+  if (ref.id !== orig.id) {
+    if (orig.permissions?.includes('edit')) actions.push(h('a', { href: `/e/${orig.id}/edit${qs({ lang: L(), back: `/e/${ref.id}` })}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_original')));
+    actions.push(h('a', { href: `/e/${orig.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history')));
+  }
+  if (mine('edit')) {
+    actions.push(h('a', { href: `/e/${ref.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--secondary' }, t('element.ref_change')));
+    actions.push(button(t('element.properties'), () => void tagsDialog(ref), { variant: 'secondary' }));
+  }
+  if (mine('delete')) actions.push(button(t('common.move'), () => moveElementDialog(ref), { variant: 'secondary' }));
+  const arrange = arrangeButton(ref);
+  if (arrange && mine('edit')) actions.push(arrange);
+  if (ref.permissions?.includes('grant')) {
+    actions.push(button(t('erights.button'), () => void elementRightsDialog(ref.id, ref.title, () => navigate(location.pathname + location.search, { replace: true })), { variant: 'secondary' }));
+  }
+  if (mine('delete')) actions.push(button(t('common.delete'), () => void deleteElement(ref), { variant: 'danger' }));
+  return actions.length ? h('span', { class: 'ew-actions-part' }, ...actions) : null;
 }
 
 /** "Arrange page": the placement of this one page (instance level), for
@@ -897,7 +937,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       original,
       comment: field(t('element.comment'), comment, { help: t('element.comment_help') }),
       actions: editorActions({
-      cancelHref: `/e/${id}`, publishLabel: t('publish.now_button'),
+      cancelHref: backTo(id), publishLabel: t('publish.now_button'),
       onDraft: () => { if (valid()) void run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }); },
       // a preview with changes keeps them as a draft first: nothing is lost
       onPreview: () => {
@@ -916,7 +956,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
           const res = await publishVia(draftId, current(), c);
           editor.destroy?.();
           if (!res.scheduled) toast(t('common.saved'));
-          navigate(`/e/${id}`, { force: true });
+          navigate(backTo(id), { force: true });
         });
       },
       }),
@@ -951,9 +991,17 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       if (draftId) await api.del(`drafts/${draftId}`).catch(() => undefined); // published directly: the draft is obsolete
       editor.destroy?.();
       toast(t('common.saved'));
-      navigate(`/e/${id}`, { force: true });
+      navigate(backTo(id), { force: true });
     });
   });
+}
+
+/** Where the editor of a page goes back to: the page, or – edited from a
+ * page from another category (?back=) – that page or the start page of its
+ * category; only such local addresses (no way to other sites). */
+function backTo(id: number): string {
+  const back = new URLSearchParams(location.search).get('back') ?? '';
+  return /^\/(e|c)\/[1-9][0-9]{0,18}$/.test(back) ? back : `/e/${id}`;
 }
 
 export async function newElementView(rc: RouteCtx): Promise<void> {

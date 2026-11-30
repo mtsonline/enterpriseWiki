@@ -170,7 +170,7 @@ Alles außerhalb des Kerns ist ein Plugin. Die Beschreibung jedes Plugins steht 
 | [`auth_oidc`](../../../plugins/auth_oidc/) | `auth.oidc` | OpenID Connect (Keycloak, Entra ID, ...) |
 | [`auth_shib`](../../../plugins/auth_shib/) | `auth.shib` | Shibboleth / SAML 2.0 |
 | [`content_blog`](../../../plugins/content_blog/) | `content.blog` | Blog |
-| [`content_category`](../../../plugins/content_category/) | `content.category` | Kategorieübersicht, Kategorie-Seiten-Liste und Unterkategorien-Liste (`subcategories.go`): Elemente, die eine Kategorie zeigen (Pflicht-Plugin; die Darstellungen des Kerns aus `web/src/views/category.ts`, die Felder der Darstellung in `web/src/components/categoryDisplay.ts`) |
+| [`content_category`](../../../plugins/content_category/) | `content.category` | Kategorieübersicht, Kategorie-Seiten-Liste, Unterkategorien-Liste (`subcategories.go`) und Seite aus anderer Kategorie ([`reference.go`](../../../plugins/content_category/reference.go): zeigt immer das Original, der Kern lädt es mit den Rechten der lesenden Person, `content.Reference`): Elemente, die eine Kategorie zeigen (Pflicht-Plugin; die Darstellungen des Kerns aus `web/src/views/category.ts`, die Felder der Darstellung in `web/src/components/categoryDisplay.ts`) |
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |
