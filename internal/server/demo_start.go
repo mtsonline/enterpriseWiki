@@ -268,10 +268,10 @@ func demoOutside(d *demoRun, r *demoRefs) {
 	})
 	r.where = append(r.where, whereNote{
 		en: whereText("en", "Handbook", "the pages of the category as navigation (display <em>Handbook</em>) and the page <em>Contact</em> beside the first page",
-			"Category: side column (<code>category-aside</code>), only on the page of the category <em>Handbook</em>",
+			"Page: side column (<code>element-aside</code>), only on the page of the category <em>Handbook</em>",
 			"Edit mode → <em>Handbook</em> → Category settings → <em>Display and content</em> and <em>Placement</em>"),
 		de: whereText("de", "Handbuch", "die Seiten der Kategorie als Navigation (Darstellung <em>Handbuch</em>) und die Seite <em>Kontakt</em> neben der ersten Seite",
-			"Kategorie: Seitenspalte (<code>category-aside</code>), nur auf der Seite der Kategorie <em>Handbuch</em>",
+			"Seite: Seitenspalte (<code>element-aside</code>), nur auf der Seite der Kategorie <em>Handbuch</em>",
 			"Bearbeitungsmodus → <em>Handbuch</em> → Kategorie-Einstellungen → <em>Darstellung und Inhalte</em> und <em>Platzierung</em>"),
 	})
 }

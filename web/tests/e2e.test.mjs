@@ -3798,10 +3798,10 @@ test('editing page: one layout with the page; tags and the formatting bar in the
     assert.equal(await page.locator('.ew-pos--element-toolbar').getByRole('button', { name: /^(watch|beobachten)/i }).count(), 0, 'watching only while reading');
     // the category arranges its page; hiding a part of the editing is not possible (it comes back)
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
-      { block: 'core.editor.tags', position: 'element-properties', sort: 1 },
-      { block: 'core.editor.format', position: 'element-properties', sort: 2 },
-      { block: 'core.editor.actions', position: '' },
-      { block: 'core.element.watch', position: 'element-toolbar', sort: 20, options: { on_edit: true } },
+      { block: 'core.editor.tags', position: 'element-properties', sort: 1, include_pages: true },
+      { block: 'core.editor.format', position: 'element-properties', sort: 2, include_pages: true },
+      { block: 'core.editor.actions', position: '', include_pages: true },
+      { block: 'core.element.watch', position: 'element-toolbar', sort: 20, options: { on_edit: true }, include_pages: true },
     ] });
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await idle();
@@ -3986,7 +3986,12 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   await idle();
   // (the first page is the default page of the category: shown in full above, not in the overview)
   await page.locator('.ew-overview--cards').getByRole('link', { name: `Second ${run}` }).waitFor();
-  await page.locator('.ew-pos--category-content .ew-default-element').getByRole('heading', { name: `First ${run}` }).waitFor();
+  // its title is that of the first default element in the content, which shows no heading of its own
+  // (decision of the project owner, 30.11.2026)
+  await page.locator('.ew-pos--element-content .ew-default-element', { hasText: `First ${run} text` }).waitFor();
+  // (in the edit mode with the number of the category in front)
+  assert.match(await page.locator('main h1:not(.sr-only)').textContent(), new RegExp(`(^|\\s)First ${run}$`));
+  assert.equal(await page.locator('.ew-default-element').getByRole('heading', { name: `First ${run}` }).count(), 0);
   await a11y('category page with cards');
   // the tree: the chapter opens with its pages
   await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'tree' } });
@@ -4005,6 +4010,16 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   await nav.getByRole('link', { name: `First ${run}` }).waitFor();
   assert.equal(await nav.getByRole('link', { name: `Second ${run}` }).getAttribute('aria-current'), 'page');
   await a11y('page with the handbook navigation');
+  // without the title page the first page has no way back; with it, back to the page of the category
+  const pagenav = page.getByRole('navigation', { name: /^(previous and next page|vorherige und nächste seite)$/i });
+  await page.goto(`${BASE}/e/${one.id}`);
+  await idle();
+  await pagenav.getByRole('link', { name: new RegExp(`Second ${run}`) }).waitFor();
+  assert.equal(await pagenav.locator('a[rel=prev]').count(), 0);
+  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'handbook', cover: true } });
+  await page.goto(`${BASE}/e/${one.id}`);
+  await idle();
+  assert.equal(await pagenav.locator('a[rel=prev]').getAttribute('href'), `/c/${top.id}`);
   // arranging the category page: the second page is featured in the side column
   await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'list' } });
   await page.goto(`${BASE}/c/${top.id}`);
@@ -4015,7 +4030,7 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   const dlg = page.locator('dialog[open]');
   const add = dlg.getByRole('group', { name: /^(show a building block|baustein anzeigen)$/i });
   await add.getByLabel(/^(building block|baustein)$/i).selectOption(`core.category.element/${two.id}`);
-  await add.getByLabel(/^(position)$/i).selectOption('category-aside');
+  await add.getByLabel(/^(position)$/i).selectOption('element-aside');
   await add.getByRole('button').click();
   await a11y('arranging a category page');
   const saved = page.waitForResponse((r) => r.url().includes(`/api/v1/placements/category_page`) && r.request().method() === 'PUT');
@@ -4024,7 +4039,7 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   const batch = page.waitForResponse((r) => r.url().includes('/api/v1/elements/batch'));
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   assert.equal((await batch).status(), 200);
-  await page.locator('.ew-pos--category-aside').getByRole('heading', { name: `Second ${run}` }).waitFor();
+  await page.locator('.ew-pos--element-aside').getByRole('heading', { name: `Second ${run}` }).waitFor();
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
   assert.ok(one.id > 0 && deep.id > 0);
@@ -4449,8 +4464,8 @@ test('title bar: path and title in one band with a background per category, inhe
     // the title bar for the area: element and category pages, with a background
     const opts = { bg_color: '#102040', text_color: '#ffffff', padding_top: 4 };
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
-      { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: opts },
-      { block: 'core.category.titlebar', position: 'category-header', sort: 5, options: opts },
+      { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: opts, include_pages: true, include_subcategories: true },
+      { block: 'core.category.titlebar', position: 'element-header', sort: 5, options: opts, include_subcategories: true },
     ] });
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
@@ -4464,10 +4479,11 @@ test('title bar: path and title in one band with a background per category, inhe
     const frame = page.locator('.ew-bo', { has: bar });
     assert.equal(await frame.evaluate((f) => getComputedStyle(f).backgroundColor), 'rgb(16, 32, 64)');
     await a11y('title bar of a page');
-    // the subcategory page inherits it
+    // the subcategory page inherits it (its title: that of its first default element, the page)
     await page.goto(`${BASE}/c/${sub}`);
     await idle();
-    await page.locator('.ew-titlebar h1', { hasText: `Team ${run}` }).waitFor();
+    await page.locator('.ew-titlebar h1', { hasText: `Welcome ${run}` }).waitFor();
+    assert.equal(await page.locator('.ew-titlebar .ew-breadcrumbs a', { hasText: `Area ${run}` }).count(), 1);
     assert.equal(await page.locator('main h1:not(.sr-only)').count(), 1);
     await a11y('title bar of a category');
   } finally {
@@ -4487,7 +4503,7 @@ test('colour of headings: a setting of the wiki template; on a block with colour
     await call('PUT', '/api/v1/scheme', { scheme: 'light' });
     await call('PUT', url, { values: { heading: '#0b5cad' } });
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
-      { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' } },
+      { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' }, include_pages: true },
     ] });
     await show();
     assert.equal(await colorOf(`main h2:has-text("Part ${run}")`), 'rgb(11, 92, 173)', 'the headings of the content');
@@ -4498,7 +4514,7 @@ test('colour of headings: a setting of the wiki template; on a block with colour
     for (const tpl of ['theme.cms', 'theme.cms.modern', 'core.template/example-cms']) {
       // every template has placements of its own: the same dark title bar for each
       await call('PUT', `/api/v1/placements/category?target=${cat}&template=${encodeURIComponent(tpl)}`, { placements: [
-        { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' } },
+        { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: { bg_color: '#102040', text_color: '#ffffff' }, include_pages: true },
       ] });
       await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
       await show();
@@ -6718,7 +6734,7 @@ test('template: the path switched off for a template in the placement (pages and
     await idle();
     assert.equal(await page.locator('.ew-breadcrumbs').count(), 0, 'no path on a category page');
     // one category shows it again
-    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [{ block: 'core.element.path', position: 'element-header', sort: 5 }] });
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [{ block: 'core.element.path', position: 'element-header', sort: 5, include_pages: true }] });
     await page.goto(`${BASE}/e/${pg.id}`);
     await idle();
     await page.locator('.ew-breadcrumbs').waitFor();
@@ -6754,7 +6770,7 @@ test('theme blocks B: own text for "page not found", reading progress', async ()
   const s = (await call('GET', '/api/v1/admin/settings')).config;
   await call('PUT', '/api/v1/admin/settings', { ui: { ...s.ui, not_found_element: 0 } });
   // reading progress placed above the content of a category with a long page
-  await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [{ block: 'core.readprogress', position: 'content-top', sort: 1 }] });
+  await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [{ block: 'core.readprogress', position: 'content-top', sort: 1, include_pages: true }] });
   const long = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Long ${run}`, body: { format: 'html', source: Array.from({ length: 80 }, (_, i) => `<p>Paragraph ${i} of a long page.</p>`).join('') } });
   await page.goto(`${BASE}/e/${long.id}`);
   await idle();
