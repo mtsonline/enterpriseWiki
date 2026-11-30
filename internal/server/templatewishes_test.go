@@ -113,6 +113,22 @@ func TestTemplateWishes(t *testing.T) {
 		t.Fatalf("placements: %v", p)
 	}
 
+	// its placement removed, the menu still there: placed again, not made again
+	var lv struct {
+		Placements []map[string]any `json:"placements"`
+	}
+	admin.must("GET", "/api/v1/placements/site?template=theme.cms", nil, &lv, 200)
+	keep := []map[string]any{}
+	for _, p := range lv.Placements {
+		if p["block"] != menu {
+			keep = append(keep, p)
+		}
+	}
+	admin.must("PUT", "/api/v1/placements/site?template=theme.cms", map[string]any{"placements": keep}, nil, 200)
+	if a = apply(c.ID); len(a.Created) != 0 || len(a.Placed) != 1 || a.Placed[0] != menu {
+		t.Fatalf("placed again: %+v", a)
+	}
+
 	// the menu deleted: the wish is open again and a new menu is made
 	admin.must("DELETE", "/api/v1/x/core.menu/menus/"+strings.TrimPrefix(menu, "core.menu/"), nil, nil, 204)
 	if w := states(); w["footer-links"].State != "todo" {
