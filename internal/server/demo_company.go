@@ -451,6 +451,14 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.handbook), map[string]any{"placements": []map[string]any{
 			{"block": fmt.Sprintf("core.category.element/%d", contact), "position": "element-aside", "sort": 10}}}, nil)
 	})
+	// the contact page also among the teams: a page from another category
+	// (always the original, its comments and reactions are those of the original)
+	d.optional("page-from-another-category", func() {
+		if r.teams == 0 || contact == 0 {
+			return
+		}
+		d.element(r.teams, "content.category.page", d.tr("Contact for the handbook", "Kontakt zum Handbuch"), d.same(map[string]any{"element_id": contact}), nil)
+	})
 }
 
 func companyFAQ(d *demoRun, r *demoRefs) {

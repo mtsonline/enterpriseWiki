@@ -300,6 +300,9 @@ export interface LangStatus {
 }
 
 export interface ElementView extends ElementSummary {
+  /** a reference (page from another category): the page it shows, whose
+   * actions (edit, comments, reactions …) the page shows */
+  source?: { id: number; category_id: number; type: string; permissions: string[]; url: string };
   /** readable path (/wiki/…) in the requested language */
   url?: string;
   /** readable path per language */

@@ -1,4 +1,6 @@
 {
+ "content.category.ref_help": "Die Seite erscheint hier immer aktuell. Wer sie nicht sehen darf, sieht hier nichts.",
+ "content.category.ref_source": "Gezeigte Seite",
  "plugin.name.content.category": "Kategorieseiten",
  "content.category.category": "Kategorie",
  "content.category.category_own": "– Die Kategorie dieser Seite –",

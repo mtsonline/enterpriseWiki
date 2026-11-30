@@ -902,6 +902,10 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.category.overview", "title": "Overview ${unique}", "body": {"category_id": 0, "display": {"view": "cards"}, "description": true, "subcategories": true}}'
         status: 201
+      - name: page_from_another_category
+        given: ['core.elements.create#default', 'core.categories.create#second']
+        body_json: '{"category_id": ${given.core.categories.create#second.id}, "type": "content.category.page", "title": "Shown ${unique}", "body": {"element_id": ${given.core.elements.create#default.id}}}'
+        status: 201
       - name: faq
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.faq", "title": "Faq ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "feed": true}}'

@@ -78,6 +78,17 @@ type Unlisted interface {
 	Unlisted() bool
 }
 
+// Reference is implemented by element types that show another element, a
+// page from another category (decision of the project owner, 30.11.2026):
+// the view of such an element is the page it shows (content, title and
+// actions), loaded with the permissions of the viewer; nothing is shown
+// to those who may not view it. A reference is not searched (the search
+// finds the original) and never shows another reference.
+type Reference interface {
+	// Source is the element the body names (0: none).
+	Source(body json.RawMessage) int64
+}
+
 // unlisted reports whether elements of the type are always hidden.
 // Unlisted reports whether elements of a type are never listed (blocks,
 // shown only where they are placed).

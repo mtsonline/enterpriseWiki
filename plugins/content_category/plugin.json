@@ -2,7 +2,7 @@
   "id": "content.category",
   "name": "Category pages",
   "version": "1.0.0",
-  "description": "Element types that show a category: the category overview (description, pages in one of eleven displays, subcategories) and the list of its pages. A category shows its default element; these are the elements made for it.",
+  "description": "Element types that show a category: the category overview (description, pages in one of eleven displays, subcategories), the list of its pages and of its subcategories, and a page from another category (always the original). A category shows its default elements; these are the elements made for it.",
   "author": "Enterprise Wiki",
   "kinds": ["element"],
   "required": true,

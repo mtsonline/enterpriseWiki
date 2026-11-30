@@ -369,6 +369,7 @@ Store secrets in own tables with `host.Secrets.Seal(value, secrets.AAD("table", 
 - The package `internal/feed` writes Atom and RSS (`feed.Write` with ETag and 304) and builds entries from lists (`feed.FromListing`). Personal feed links: `host.Auth.FeedContext(r)` evaluates `?token=` (only use it for feed and calendar routes).
 - `internal/catlist` bundles what category-based element types need (configuration with category and introduction, permissions in the area, routes for creating entries and sub-categories, feed). Examples are `plugins/content_blog` and `plugins/content_faq`.
 - An element type can implement `content.Preparer` (`Prepare(ctx, svc, categoryID, lang, title, body)`) to complete content before the check with the permissions of the caller. Blog and FAQ create the source category this way if none was chosen (`catlist.PrepareSource`).
+- An element type can implement `content.Reference` (`Source(body) int64`): it then shows another page. The core loads it with the permissions of the reader and gives title and content of the original, with `source` in the view of the element; the buttons of the page act on the original. References are not in the search index and never show another reference (example: `content.category.page`).
 - If an element type stores data outside of its versions (e.g. events of a calendar), it reports changes with `host.Content.Touch(ctx, elementID)`. Then watchers are informed and the guest cache is cleared. Changes through the API (POST/PUT/DELETE) clear the cache anyway.
 
 ### Sign-in methods

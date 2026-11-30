@@ -3,7 +3,7 @@
 // the widgets that load the overview with the permissions of the reader
 // and show it in the views of the core.
 import {
-  api, categorySelect, checkbox, displayEditor, field, h, mount, overviewView, pick, qs, registerEditor, registerWidget, select, state, subcategoriesView, t, textArea, textInput,
+  api, categorySelect, checkbox, displayEditor, elementSelect, field, h, mount, overviewView, pick, qs, registerEditor, registerWidget, select, state, subcategoriesView, t, textArea, textInput,
   type Category, type CategoryDisplay, type CategoryOverview, type EditorInstance,
 } from '@ewiki/coreplugin';
 import './style.css';
@@ -103,7 +103,19 @@ function createSubsEditor(container: HTMLElement, raw: unknown): EditorInstance 
   };
 }
 
+/** The editor of a page from another category: the page it shows (any
+ * page the person may view; the server refuses references and blocks). */
+function createRefEditor(container: HTMLElement, raw: unknown): EditorInstance {
+  let id = Number((raw as { element_id?: number } | null)?.element_id) || 0;
+  const box = h('div');
+  mount(container, h('div', { class: 'ewo-editor' }, h('fieldset', null, h('legend', null, t('content.category.ref_source')),
+    h('p', { class: 'ew-help' }, t('content.category.ref_help')), box)));
+  void elementSelect({ selected: id, onChange: (v) => { id = v; } }).then((s) => box.append(s.el));
+  return { getBody: () => ({ element_id: id }) };
+}
+
 export function register(): void {
+  registerEditor('content.category.page', createRefEditor);
   registerEditor('content.category.overview', createEditor('overview'));
   registerEditor('content.category.pages', createEditor('pages'));
   registerEditor('content.category.subcategories', createSubsEditor);

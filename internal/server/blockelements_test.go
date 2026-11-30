@@ -65,14 +65,16 @@ func TestBlockElements(t *testing.T) {
 	if len(sp.Elements) != 0 {
 		t.Fatalf("a block became the page of its category: %v", sp.Elements)
 	}
+	// (the search answers with "elements"; this check read "results" before
+	// and so found nothing to compare)
 	var found struct {
-		Results []struct {
-			ID int64 `json:"id"`
-		} `json:"results"`
+		Elements []struct {
+			ElementID int64 `json:"element_id"`
+		} `json:"elements"`
 	}
 	admin.must("GET", "/api/v1/search?q=Phone", nil, &found, 200)
-	for _, r := range found.Results {
-		if r.ID == b.ID {
+	for _, r := range found.Elements {
+		if r.ElementID == b.ID {
 			t.Fatalf("a block in the search: %+v", found)
 		}
 	}

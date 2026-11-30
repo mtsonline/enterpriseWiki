@@ -2457,4 +2457,32 @@ var traps = []trap{
 		New:  "\t// a default element belongs to the start page of its own category\n\tif err := error(nil); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryStartPage$",
 	},
+	{
+		ID: "reference.without-permission", About: "a page from another category shows the original to someone who may not view it",
+		File: "internal/content/elements.go",
+		Old:  "\tsrc, err := s.GetElement(context.WithValue(ctx, renderDepthKey{}, depth+1), id, lang, false)",
+		New:  "\tsrc, err := s.GetElement(identity.With(context.WithValue(ctx, renderDepthKey{}, depth+1), identity.CLI()), id, lang, false)",
+		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
+	},
+	{
+		ID: "reference.prepare-unchecked", About: "a page from another category may show a page the person saving may not view",
+		File: "plugins/content_category/reference.go",
+		Old:  "\tsrc, err := svc.GetElement(ctx, c.ElementID, \"\", false)\n\tif err != nil {\n\t\treturn nil, apperr.BadRequest(\"the page to show was not found\")\n\t}",
+		New:  "\tsrc, err := svc.GetElement(ctx, c.ElementID, \"\", false)\n\tif err != nil {\n\t\treturn json.Marshal(c)\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
+	},
+	{
+		ID: "reference.chain", About: "a page from another category shows another reference or a block",
+		File: "plugins/content_category/reference.go",
+		Old:  "if _, ref := svc.Type(src.Type).(content.Reference); ref || svc.Unlisted(src.Type) {",
+		New:  "if _, ref := svc.Type(src.Type).(content.Reference); ref && false {",
+		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
+	},
+	{
+		ID: "reference.searched", About: "a page from another category is found by the search",
+		File: "internal/content/elements.go",
+		Old:  "\tif _, ok := s.Type(typ).(Reference); ok {\n\t\t// acl: internal",
+		New:  "\tif _, ok := s.Type(typ).(Reference); ok && false {\n\t\t// acl: internal",
+		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
+	},
 }
