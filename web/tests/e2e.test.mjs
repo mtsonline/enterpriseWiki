@@ -176,12 +176,14 @@ test('login', async () => {
 test('create a subcategory: the current category is preselected as parent', async () => {
   await page.goto(BASE + '/');
   await idle();
-  await page.locator('.ew-tree a').first().click();
+  // (the name of the category: the heading may be the title of its first default element)
+  const first = page.locator('.ew-tree a').first();
+  const currentTitle = (await first.innerText()).replace(/^[\d.]+\s*/, '').trim();
+  await first.click();
   await idle();
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') await edit.click();
   await idle();
-  const currentTitle = (await page.locator('main h1').innerText()).replace(/^[\d.]+\s*/, '').trim();
   await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.waitFor();
