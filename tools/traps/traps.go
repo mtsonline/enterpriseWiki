@@ -2379,4 +2379,25 @@ var traps = []trap{
 		New:  "\t\tif true {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
 		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
 	},
+	{
+		ID: "template.wishes-overwrite", About: "creating the default blocks of a template overwrites the placements of the site",
+		File: "internal/content/templatewishes.go",
+		Old:  "list := slices.Clone(site.Placements)",
+		New:  "list := []Placement{}",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
+	{
+		ID: "template.wishes-twice", About: "an instance wished for by a template is created again on every run",
+		File: "internal/content/templatewishes.go",
+		Old:  "\t\t\tblock = st.Placed\n",
+		New:  "\t\t\tblock = \"\"\n",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
+	{
+		ID: "template.wishes-plugin-off", About: "a wish of a plugin that is switched off is created anyway",
+		File: "internal/content/templatewishes.go",
+		Old:  "\tcase !enabled:\n\t\tst.State = WishPluginOff",
+		New:  "\tcase false:\n\t\tst.State = WishPluginOff",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
 }

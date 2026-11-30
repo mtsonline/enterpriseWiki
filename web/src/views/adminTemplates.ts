@@ -13,14 +13,15 @@
 // buttons on the cards. The tab chosen is part of the address (?tab=…), so
 // a link opens the same tab again; going from one view to the other is a
 // step in the history, so "back" returns to the overview.
-import { api } from '../core/api';
+import { api, qs } from '../core/api';
 import { h, uid } from '../core/dom';
-import { t } from '../core/i18n';
+import { pick, t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { navigate } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import { listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
+import { slotLabel, listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
 import { button, confirmDialog, errorText } from '../components/ui';
+import { categorySelect } from '../components/pickers';
 import { placementEditor, typeLayouts } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
 import { settingsTab } from './templateSettings';
@@ -282,6 +283,56 @@ function positionsTab(panel: HTMLElement, ctx: TemplateTabContext): void {
     h('ul', { class: 'ew-tpl-positions' }, ...(tpl?.positions ?? []).map((p) => h('li', null, positionLabel(p), ' ', h('code', null, p)))));
 }
 
+/** A wish of a template (GET /api/v1/admin/templates/wishes). */
+interface TemplateWish {
+  id?: string; block?: string; instance?: string; names?: Record<string, string>; position: string;
+  plugin: string; state: 'done' | 'todo' | 'plugin_missing' | 'plugin_off' | 'position_missing'; needs_category?: boolean; placed?: string;
+}
+
+/** The default blocks a template wishes for (blocks without content and
+ * empty instances at its positions) with their state, and the button
+ * "Create default blocks": it creates and places what is missing on the
+ * level site of this template, nothing is overwritten (decisions of the
+ * project owner, 29.11.2026). A plugin that is missing or off is named
+ * with a warning; who may manage plugins finds the way there. */
+async function wishesSection(template: string, done: () => void): Promise<HTMLElement | null> {
+  if (!hasPerm('core.settings.manage')) return null;
+  let wishes: TemplateWish[];
+  try { wishes = await api.get<TemplateWish[]>(`admin/templates/wishes${qs({ template })}`); } catch { return null; }
+  if (!wishes.length) return null;
+  const labels = await blockLabels();
+  const nameOf = (w: TemplateWish) => (w.instance
+    ? t('sitetpl.wish_instance', { kind: slotLabel(w.instance) ?? w.instance, name: pick(w.names ?? {}, state.lang, state.site.default_language) })
+    : labels.get(w.block ?? '') ?? slotLabel(w.block ?? '') ?? w.block ?? '');
+  const hid = uid('wishes');
+  const item = (w: TemplateWish) => h('li', { class: 'ew-tpl-wish' },
+    h('span', null, nameOf(w)), ' – ', positionLabel(w.position), ' ', h('code', null, w.position), ' ',
+    h('span', { class: ['ew-badge', w.state === 'done' ? 'ew-badge--ok' : w.state === 'todo' ? 'ew-badge--info' : 'ew-badge--warn'] }, t(`sitetpl.wish_${w.state}`, { plugin: w.plugin })),
+    (w.state === 'plugin_off' || w.state === 'plugin_missing') && hasPerm('core.plugins.manage')
+      ? [' ', h('a', { href: '/admin/plugins' }, t('sitetpl.wish_to_plugins'))] : null);
+  const open = wishes.filter((w) => w.state === 'todo');
+  const needsCategory = open.some((w) => w.needs_category && !w.placed);
+  const cat = needsCategory ? await categorySelect({ perm: 'create' }) : null;
+  const create = button(t('sitetpl.wishes_create'), async () => {
+    const what = open.map((w) => `${nameOf(w)} (${positionLabel(w.position)})`).join(', ');
+    if (!(await confirmDialog(t('sitetpl.wishes_confirm', { what }), t('sitetpl.wishes_create')))) return;
+    try {
+      const r = await api.post<{ created: string[]; placed: string[]; skipped: TemplateWish[] }>('admin/templates/wishes', { template, category_id: cat?.value() ?? 0 });
+      toast(t('sitetpl.wishes_done', { created: r.created.length, placed: r.placed.length, skipped: r.skipped.length }));
+      done();
+    } catch (e) {
+      toast(errorText(e));
+    }
+  }, { variant: 'primary' });
+  create.toggleAttribute('disabled', !open.length);
+  return h('section', { class: 'ew-section ew-tpl-wishes', 'aria-labelledby': hid },
+    h('h2', { id: hid }, t('sitetpl.wishes')),
+    h('p', { class: 'ew-help' }, t('sitetpl.wishes_help')),
+    h('ul', { class: 'ew-plain-list' }, ...wishes.map(item)),
+    cat ? cat.field(t('sitetpl.wishes_category'), { help: t('sitetpl.wishes_category_help') }) : '',
+    open.length ? create : h('p', { class: 'ew-help' }, t('sitetpl.wishes_all_done')));
+}
+
 /** The tab "Placements" of a template: what is placed at its positions on
  * the whole website while this template is shown. Every template keeps its
  * own placements; categories and pages can change them for themselves.
@@ -297,6 +348,7 @@ async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promi
     if (m?.count) warning = missingWarning(m, await blockLabels());
   }
   panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')), warning ?? '',
+    await wishesSection(ctx.template, () => void placementsTab(panel, ctx)) ?? '',
     await placementEditor('site', '', { schematic: true, templateId: ctx.template }),
     h('h2', null, t('sitetpl.placements_types')), await typeLayouts(ctx.template),
     h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.tiles_all_help')), await offeredTilesForm());
