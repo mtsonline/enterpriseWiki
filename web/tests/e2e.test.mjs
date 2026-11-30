@@ -3576,8 +3576,8 @@ test('placement: scope for a category – by default only the category itself, p
     await page.getByRole('combobox', { name: /^(position of search|position von suche)$/i }).selectOption('footer');
     // the schematic follows the block to the footer
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="footer"]').getAttribute('aria-pressed'), 'true');
-    const pages = page.getByRole('checkbox', { name: /^(on all pages of the category|auf allen seiten der kategorie): (search|suche)$/i });
-    const subs = page.getByRole('checkbox', { name: /^(include subcategories|unterkategorien einbeziehen): (search|suche)$/i });
+    const pages = page.getByRole('checkbox', { name: /^(also on the pages of this category|auch auf den seiten dieser kategorie): (search|suche)$/i });
+    const subs = page.getByRole('checkbox', { name: /^(also in the subcategories|auch in den unterkategorien): (search|suche)$/i });
     assert.ok(!(await pages.isChecked()) && !(await subs.isChecked()), 'by default only the category itself');
     await subs.check();
     await subs.uncheck();
@@ -3608,8 +3608,8 @@ test('placement: scope for a category – by default only the category itself, p
     await page.getByRole('combobox', { name: /^(position of search|position von suche)$/i }).selectOption('');
     const hidden = page.getByRole('region', { name: /^(hidden in this category|in dieser kategorie ausgeblendet)$/i });
     await hidden.getByText(/^(search|suche)$/i).waitFor();
-    const hsubs = hidden.getByRole('checkbox', { name: /^(include subcategories|unterkategorien einbeziehen): (search|suche)$/i });
-    const hpages = hidden.getByRole('checkbox', { name: /^(on all pages of the category|auf allen seiten der kategorie): (search|suche)$/i });
+    const hsubs = hidden.getByRole('checkbox', { name: /^(also in the subcategories|auch in den unterkategorien): (search|suche)$/i });
+    const hpages = hidden.getByRole('checkbox', { name: /^(also on the pages of this category|auch auf den seiten dieser kategorie): (search|suche)$/i });
     assert.ok(!(await hsubs.isChecked()) && !(await hpages.isChecked()), 'hidden only in the category itself by default');
     await hpages.check();
     await page.locator('[aria-live=polite]', { hasText: /pages|seiten/i }).waitFor({ state: 'attached' });
