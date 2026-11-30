@@ -2542,4 +2542,11 @@ var traps = []trap{
 		New:  "\treturn p, func(error) error { return nil }(perm.Require(ctx, \"core.elements.admin\"))",
 		Pkg:  "./internal/server/", Tests: "^TestInventory$",
 	},
+	{
+		ID: "inventory.types-instance-unchecked", About: "the list of types counts the placement of a hidden menu as visible",
+		File: "internal/content/inventory.go",
+		Old:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p",
+		New:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[]) AND FALSE) FROM placements p",
+		Pkg:  "./internal/server/", Tests: "^TestInventory$",
+	},
 }
