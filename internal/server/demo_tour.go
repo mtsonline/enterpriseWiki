@@ -90,9 +90,7 @@ func buildTour(d *demoRun, r *demoRefs) {
 		}
 		n++
 	}
-	if len(r.stations) > 0 {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.tour), map[string]any{"default_element_id": r.stations[0]}, nil)
-	}
+	// its page: a category overview as a handbook (see categoryPages)
 	d.display(r.tour, map[string]any{"view": "handbook"})
 }
 
@@ -352,12 +350,12 @@ func main() {
 				intro: tr("A category shows its pages the way that suits them: as a list, cards, tiles, a tree, a table, a handbook or all on one page.",
 					"Eine Kategorie zeigt ihre Seiten so, wie es zu ihnen passt: als Liste, Karten, Kacheln, Baum, Tabelle, Handbuch oder alles auf einer Seite."),
 				how: []string{
-					tr("Switch on <em>Edit</em> and open the category.", "Schalten Sie <em>Bearbeiten</em> ein und öffnen Sie die Kategorie."),
-					tr("<em>Category settings → Display and content</em>: choose the display.", "<em>Kategorie-Einstellungen → Darstellung und Inhalte</em>: die Darstellung wählen."),
-					tr("Under <em>Placement</em> a page of the category can stand beside the others.", "Unter <em>Platzierung</em> kann eine Seite der Kategorie neben den anderen stehen."),
+					tr("A category shows its page: a page of the type <em>Category overview</em> or <em>Pages of a category</em>, chosen as the default page of the category.", "Eine Kategorie zeigt ihre Seite: eine Seite vom Typ <em>Kategorieübersicht</em> oder <em>Kategorie-Seiten-Liste</em>, als Standardseite der Kategorie gewählt."),
+					tr("Edit that page: under <em>Display</em> choose how it shows the pages.", "Bearbeiten Sie diese Seite: Unter <em>Darstellung</em> wählen Sie, wie sie die Seiten zeigt."),
+					tr("Without a default page a category is empty; in the edit mode a note says so.", "Ohne Standardseite ist eine Kategorie leer; im Bearbeitungsmodus sagt ein Hinweis das."),
 				},
 				result: `<p>` + tr("Examples in the company:", "Beispiele in der Firma:") + `</p><ul>` +
-					ex(r.handbook, "Handbook", "Handbuch", "chapters in the side column, the contact beside them.", "Kapitel in der Seitenspalte, der Kontakt daneben.") +
+					ex(r.handbook, "Handbook", "Handbuch", "chapters in the side column, page by page.", "Kapitel in der Seitenspalte, Seite für Seite.") +
 					ex(r.onboarding, "Onboarding", "Einarbeitung", "pages as cards with the beginning of the text.", "Seiten als Karten mit dem Anfang des Textes.") +
 					ex(r.rooms, "Rooms", "Räume", "a sortable table with the seats as a column.", "eine sortierbare Tabelle mit den Plätzen als Spalte.") +
 					ex(r.travel, "How to find us", "Anfahrt", "short pages one below the other.", "kurze Seiten untereinander.") + `</ul>` +

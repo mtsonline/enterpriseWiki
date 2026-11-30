@@ -11,9 +11,10 @@ import (
 
 // routesPlacements: where the building blocks of the interface appear.
 func (s *Server) routesPlacements() {
-	// GET /api/v1/placements?template=&category=&element= – the levels that
-	// apply to a page (template, site, category and its ancestors, the
-	// element, own if allowed)
+	// GET /api/v1/placements?template=&category=&element=&category_page=1 –
+	// the levels that apply to a page (template, site, category and its
+	// ancestors, the element, own if allowed); category_page=1: the page of
+	// the category (its default element at /c/ID)
 	// action: core.placements.resolve
 	s.handle("GET /api/v1/placements", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
@@ -31,7 +32,15 @@ func (s *Server) routesPlacements() {
 				return nil, apperr.BadRequest("element must be an element id")
 			}
 		}
-		return s.app.Content.ResolvedPlacements(r.Context(), q.Get("template"), cat, el)
+		var asCategory bool
+		switch q.Get("category_page") {
+		case "":
+		case "1":
+			asCategory = true
+		default:
+			return nil, apperr.BadRequest("category_page must be 1 or empty")
+		}
+		return s.app.Content.ResolvedPlacements(r.Context(), q.Get("template"), cat, el, asCategory)
 	})
 	// GET /api/v1/block-options – the options of placed blocks (the schema
 	// the server checks with and the interface builds its form and CSS from)

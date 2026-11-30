@@ -229,20 +229,6 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestCategoryOverview$",
 	},
 	{
-		ID: "category.page-manage", About: "the page of a category can be arranged without the permission to manage it",
-		File: "internal/content/placements.go",
-		Old:  "\t\tif err != nil || id <= 0 || strconv.FormatInt(id, 10) != target {\n\t\t\treturn apperr.BadRequest(\"target must be a category id\")\n\t\t}\n\t\tif _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn s.require(ctx, id, acl.Manage)\n\tcase LevelType:",
-		New:  "\t\tif err != nil || id <= 0 || strconv.FormatInt(id, 10) != target {\n\t\t\treturn apperr.BadRequest(\"target must be a category id\")\n\t\t}\n\t\tif _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {\n\t\t\treturn err\n\t\t}\n\t\treturn s.require(ctx, id, acl.Edit)\n\tcase LevelType:",
-		Pkg:  "./internal/server/", Tests: "^TestCategoryPagePlacement$",
-	},
-	{
-		ID: "category.featured-visible", About: "a manager features a page he may not view",
-		File: "internal/content/placements.go",
-		Old:  "		if !vis[id] {",
-		New:  "		if false && !vis[id] {",
-		Pkg:  "./internal/server/", Tests: "^TestCategoryPagePlacement$",
-	},
-	{
 		ID: "category.full-limit", About: "whole pages of an overview are not limited (accordion, tabs, all)",
 		File: "internal/content/categoryview.go",
 		Old:  "size = min(size, int(limits.Value(s.cfg.Get(), limits.CategoryFull)))",
@@ -1046,15 +1032,15 @@ var traps = []trap{
 	{
 		ID: "placement.scope-pages-ignored", About: "a placement for a category page only still shows on the pages in it",
 		File: "internal/content/placements.go",
-		Old:  "((pl.OnlyCategoryPage && elementID > 0) || (pl.NoSubcategories && k.target != ownCategory))",
-		New:  "(pl.NoSubcategories && k.target != ownCategory)",
+		Old:  "((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory))",
+		New:  "((pl.OnlyCategoryPage && asCategory && categoryPage < 0) || (pl.NoSubcategories && k.target != ownCategory))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
 	{
 		ID: "placement.scope-sub-ignored", About: "a placement without subcategories still applies in them",
 		File: "internal/content/placements.go",
-		Old:  "((pl.OnlyCategoryPage && elementID > 0) || (pl.NoSubcategories && k.target != ownCategory))",
-		New:  "((pl.OnlyCategoryPage && elementID > 0) || (pl.NoSubcategories && k.target != ownCategory && false))",
+		Old:  "((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory))",
+		New:  "((pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage))) || (pl.NoSubcategories && k.target != ownCategory && false))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
 	{
@@ -1242,8 +1228,8 @@ var traps = []trap{
 	{
 		ID: "blocks.refs", About: "the placements of a block deleted for good stay",
 		File: "internal/content/refs.go",
-		Old:  "\t\tOR block = ANY(SELECT $4 || x::text FROM unnest($2::bigint[]) x)`",
-		New:  "\t\tOR $4 = ''`",
+		Old:  "OR block = ANY(SELECT $3 || x::text FROM unnest($2::bigint[]) x)`",
+		New:  "OR $3 = ''`",
 		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
 	},
 	{
@@ -2378,5 +2364,12 @@ var traps = []trap{
 		Old:  "where := `e.deleted_at IS NULL AND e.id <> $4 AND",
 		New:  "where := `e.deleted_at IS NULL AND $4 = $4 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
+	},
+	{
+		ID: "placement.only-category-page-as-own-page", About: "a placement only for the page of a category does not show on its default element opened as a page of its own",
+		File: "internal/content/placements.go",
+		Old:  "(pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage)))",
+		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
 }

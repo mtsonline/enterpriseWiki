@@ -1,7 +1,6 @@
 // Placement of the building blocks of the interface (search, notifications,
 // category tree, blocks of plugins …) at the positions of the template, for
-// one level: the site, a category (and its subcategories), the page of one
-// category (category_page: only the positions of that page), one page
+// one level: the site, a category (and its subcategories), one page
 // (instance: only the positions of the page) or the own person. Operated
 // with buttons and selects only (no dragging, WCAG 2.5.7).
 import { api } from '../core/api';
@@ -36,9 +35,9 @@ export interface PlacementEditorOptions {
   schematic?: boolean;
 }
 
-export async function placementEditor(level: 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
+export async function placementEditor(level: 'site' | 'type' | 'category' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
   // the own level without personal placement: only the own dashboard
-  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : level === 'category_page' ? ['category'] : undefined);
+  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : undefined);
   const kindOK = (k: PositionKind) => !kinds || kinds.includes(k);
   const tplId = opts.templateId ?? activeTemplate()?.id ?? '';
   const tpl = resolveTemplate(tplId, tplId);
@@ -58,7 +57,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     current = await api.get<PlacementLevel>(levelURL());
     // what the levels above say (to show the inherited state)
     const q = new URLSearchParams({ template: tplId });
-    if (level === 'category' || level === 'category_page') q.set('category', target);
+    if (level === 'category') q.set('category', target);
     if (level === 'instance') {
       if (opts.category) q.set('category', String(opts.category));
       q.set('element', target);
@@ -75,7 +74,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   // the positions of the template, of a page and of the editing page (one
   // page: only its own)
   // only the positions the template brings (also those of an element page),
-  // those every template brings and those of the core (category page, dashboard)
+  // those every template brings and those of the core (dashboard)
   const positions = [...new Set([...(tpl?.positions ?? []), ...REQUIRED_PAGE_POSITIONS, ...CORE_POSITIONS])]
     .filter((p) => kindOK(positions0Kind(p)));
   const fitting = (b: PlaceableBlock) => positions.filter((p) => positionFits(b.kind, p));
@@ -222,7 +221,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
-    const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
+    const views = (['site', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });

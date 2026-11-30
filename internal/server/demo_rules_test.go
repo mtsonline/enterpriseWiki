@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -196,20 +197,28 @@ func checkDemoRules(t *testing.T, e *env, admin *client) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM categories WHERE titles->>'en' = 'Tour of the features'`).Scan(&tour); err != nil {
 		t.Fatal(err)
 	}
-	var set struct {
-		Own struct {
+	// its page is a category overview as a handbook (previous and next page)
+	var tc struct {
+		Category struct {
+			DefaultElementID int64 `json:"default_element_id"`
+		} `json:"category"`
+	}
+	admin.must("GET", "/api/v1/categories/"+strconv.FormatInt(tour, 10), nil, &tc, 200)
+	var page struct {
+		Type     string `json:"type"`
+		Overview struct {
 			Display struct {
 				View string `json:"view"`
 			} `json:"display"`
-		} `json:"own"`
+		} `json:"overview"`
 	}
-	admin.must("GET", "/api/v1/categories/"+strconv.FormatInt(tour, 10)+"/settings", nil, &set, 200)
-	if set.Own.Display.View != "handbook" {
-		t.Errorf("the tour is shown as %q, want handbook (previous and next page)", set.Own.Display.View)
+	admin.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview", tc.Category.DefaultElementID), nil, &page, 200)
+	if page.Type != "content.category.overview" || page.Overview.Display.View != "handbook" {
+		t.Errorf("the tour is shown by %q as %q, want a category overview as handbook (previous and next page)", page.Type, page.Overview.Display.View)
 	}
 	var stations []demoView
 	for _, id := range ids {
-		if v := views["en"][id]; v.CategoryID == tour {
+		if v := views["en"][id]; v.CategoryID == tour && v.Type == "core.html" {
 			stations = append(stations, v)
 		}
 	}

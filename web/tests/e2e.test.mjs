@@ -181,7 +181,8 @@ test('create a subcategory: the current category is preselected as parent', asyn
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') await edit.click();
   await idle();
-  const currentTitle = (await page.locator('main h1').innerText()).replace(/^[\d.]+\s*/, '').trim();
+  // (the page of the category is its default element: its title is that of the page)
+  const currentTitle = (await call('GET', '/api/v1/categories?parent=0'))[0].titles.en;
   await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.waitFor();
@@ -2523,21 +2524,30 @@ test('comments on a page', async () => {
   await a11y('comments');
 });
 
-test('edit category texts and the default page from the category view', async () => {
+test('the page of a category is its default element: the category and the page are managed there', async () => {
   await page.goto(BASE + '/');
   await idle();
   await page.locator('.ew-tree a').first().click();
   await idle();
+  // the first category of the tree (the welcome space)
+  const id = (await call('GET', '/api/v1/categories?parent=0'))[0].id;
+  const cat = (await call('GET', `/api/v1/categories/${id}`)).category;
+  assert.ok(cat.default_element_id, 'the welcome space has its welcome page as default element');
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(edit category|kategorie bearbeiten)$/i }).click();
+  // the tools of the page and the management of the category, side by side
+  await page.locator('.ew-pos--element-toolbar').getByRole('link', { name: /^(edit|bearbeiten)$/i }).waitFor();
+  const manage = page.getByRole('group', { name: /^(manage the category|kategorie .* verwalten)/i });
+  await manage.getByRole('button', { name: /^(edit category|kategorie bearbeiten)$/i }).click();
   const dlg = page.locator('dialog[open]');
   await dlg.waitFor();
   await dlg.getByLabel(/^(tags)/i).fill(`start, e2e${run}`);
   await a11y('edit category dialog');
   await dlg.locator('button[type=submit]').click();
-  await page.waitForSelector(`.ew-tags a[href*="e2e${run}"]`);
-  assert.ok(await page.locator('.ew-default-element').getByRole('link', { name: /^(edit page|seite bearbeiten)$/i }).count() === 1, 'edit button for the default page');
+  await dlg.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.ok((await call('GET', `/api/v1/categories/${id}`)).category.tags.includes(`e2e${run}`), 'tags saved');
+  await a11y('page of a category in edit mode');
 });
 
 test('menus, blocks and positions', async () => {
@@ -3415,14 +3425,16 @@ test('blog: posts, search and new post', async () => {
   await page.getByRole('searchbox', { name: /search the blog|im blog suchen/i }).fill('giraffes');
   await page.locator('.ewb-search button[type=submit]').click();
   await page.waitForFunction(() => document.querySelectorAll('.ewb-hit').length === 3);
-  // embedded (default element of a category): the blog shows its controls itself
+  // the page of a category (its default element) is the page of the blog:
+  // the controls are blocks of the page there too
   const front = await call('POST', '/api/v1/categories', { parent_id: cat, titles: { en: `Front ${run}` } });
   const shown = await call('POST', '/api/v1/elements', { category_id: front.id, type: 'content.blog', title: `Front blog ${run}`, body: { category_id: blogCat.id, per_page: 2 } });
   await call('PUT', `/api/v1/categories/${front.id}`, { default_element_id: shown.id });
   await page.goto(BASE + `/c/${front.id}`);
   await idle();
-  await page.locator('.ewb-toolbar .ewb-search').waitFor();
-  await page.locator('.ewb-toolbar').getByRole('button', { name: /^(new post|neuer beitrag)$/i }).click();
+  await page.locator('.ew-pos--element-header .ewb-search').waitFor();
+  assert.equal(await page.locator('.ewb-toolbar').count(), 0, 'no toolbar of its own on the page of the category');
+  await page.locator('.ew-pos--element-toolbar').getByRole('button', { name: /^(new post|neuer beitrag)$/i }).click();
   await page.waitForURL(/\/c\/\d+\/new\?type=core\.html&via=\d+&return=/);
 });
 
@@ -3896,35 +3908,54 @@ test('dashboard as the start page: set in the settings, tiles of the plugins, th
   }
 });
 
-test('category display: cards set in the settings, handbook navigation, tree, featured page arranged on the page', async () => {
+/** Gives a category a category overview in a display as its page (its
+ * default element); returns the overview. */
+const categoryPage = async (categoryId, display, title = `Overview ${run}`) => {
+  const ov = await call('POST', '/api/v1/elements', { category_id: categoryId, type: 'content.category.overview', title,
+    body: { category_id: 0, display, description: true, subcategories: true } });
+  await call('PUT', `/api/v1/categories/${categoryId}`, { default_element_id: ov.id });
+  return ov;
+};
+
+/** Changes the display of a category overview. */
+const setDisplay = (ov, display, title = `Overview ${run}`) => call('PUT', `/api/v1/elements/${ov.id}`, { lang: 'en', title,
+  body: { category_id: 0, display, description: true, subcategories: true } });
+
+test('the page of a category: a category overview as cards, tree and handbook (navigation and next page); empty without a default element', async () => {
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Manual ${run}` } });
   const sub = await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Chapter ${run}` } });
   const mk = (c, title) => call('POST', '/api/v1/elements', { category_id: c, type: 'core.html', title, body: { format: 'markdown', source: `${title} text` } });
   const one = await mk(top.id, `First ${run}`);
   const two = await mk(top.id, `Second ${run}`);
   const deep = await mk(sub.id, `Deep ${run}`);
-  // the display is chosen in the settings (tab "Appearance and content")
-  await page.goto(`${BASE}/c/${top.id}/settings?tab=appearance`);
-  await idle();
-  const fs = page.getByRole('group', { name: /^(display of the pages|darstellung der seiten)$/i });
-  await fs.getByLabel(/^(display|darstellung)$/i).selectOption('own');
-  await fs.getByLabel(/^(kind|art)$/i).selectOption('cards');
-  await a11y('category display settings');
-  const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${top.id}/settings`) && r.request().method() === 'PUT');
-  await page.locator('form.ew-form button[type=submit]').first().click();
-  assert.equal((await put).status(), 200);
-  assert.equal((await call('GET', `/api/v1/categories/${top.id}/settings`)).own.display.view, 'cards');
-  // the category page shows cards; the subcategory inherits them
-  const ov = page.waitForResponse((r) => r.url().includes(`/api/v1/categories/${top.id}/overview`));
+  // without a default element the page is empty: no title, no path (only for screen readers)
+  await call('PUT', `/api/v1/categories/${top.id}`, { default_element_id: 0 });
   await page.goto(`${BASE}/c/${top.id}`);
-  assert.equal((await ov).status(), 200);
   await idle();
-  // (the first page is the default page of the category: shown in full above, not in the overview)
-  await page.locator('.ew-overview--cards').getByRole('link', { name: `Second ${run}` }).waitFor();
-  await page.locator('.ew-pos--category-content .ew-default-element').getByRole('heading', { name: `First ${run}` }).waitFor();
+  assert.equal(await page.locator('main h1').evaluate((x) => x.classList.contains('sr-only')), true, 'the title only for screen readers');
+  assert.equal(await page.locator('main .ew-breadcrumbs').count(), 0, 'no path');
+  await a11y('empty category page');
+  // the edit mode says so and offers the management and a category overview
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.locator('main .ew-notice[role=note]').getByText(/no default page|keine standardseite/i).waitFor();
+  await page.getByRole('button', { name: /^(create a category overview|kategorieübersicht anlegen)$/i }).waitFor();
+  await a11y('empty category page in the edit mode');
+  await edit.click();
+  await idle();
+  // the category overview as its page: cards (all its pages, not the overview itself)
+  const ov = await categoryPage(top.id, { view: 'cards' });
+  const shown = page.waitForResponse((r) => r.url().includes(`/api/v1/x/content.category/elements/${ov.id}/overview`));
+  await page.goto(`${BASE}/c/${top.id}`);
+  assert.equal((await shown).status(), 200);
+  await idle();
+  const cards = page.locator('.ewcat .ew-overview--cards');
+  await cards.getByRole('link', { name: `Second ${run}` }).waitFor();
+  await cards.getByRole('link', { name: `First ${run}` }).waitFor();
+  assert.equal(await cards.locator('li').count(), 2, 'the pages, not the overview itself');
   await a11y('category page with cards');
   // the tree: the chapter opens with its pages
-  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'tree' } });
+  await setDisplay(ov, { view: 'tree' });
   await page.goto(`${BASE}/c/${top.id}`);
   await idle();
   const toggle = page.locator('.ew-overview--tree').getByRole('button', { name: `Chapter ${run}` });
@@ -3932,69 +3963,60 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   await page.locator('.ew-overview--tree').getByRole('link', { name: `Deep ${run}` }).waitFor();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   await a11y('category page with a tree');
-  // the handbook: the pages as navigation in the side column, also on a page
-  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'handbook' } });
-  await page.goto(`${BASE}/e/${two.id}`);
+  // the handbook: the pages as navigation in the side column; on the page
+  // of the category no list, the way leads to the first page
+  await setDisplay(ov, { view: 'handbook' });
+  await page.goto(`${BASE}/c/${top.id}`);
   await idle();
   const nav = page.getByRole('navigation', { name: `Manual ${run}` });
   await nav.getByRole('link', { name: `First ${run}` }).waitFor();
-  assert.equal(await nav.getByRole('link', { name: `Second ${run}` }).getAttribute('aria-current'), 'page');
-  await a11y('page with the handbook navigation');
-  // arranging the category page: the second page is featured in the side column
-  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'list' } });
-  await page.goto(`${BASE}/c/${top.id}`);
+  assert.equal(await nav.getByRole('link', { name: `Manual ${run}` }).getAttribute('aria-current'), 'page');
+  assert.equal(await page.locator('.ewcat .ew-overview').count(), 0, 'no list of the pages in the handbook');
+  await page.locator('.ew-pagenav-next').getByText(`First ${run}`).waitFor();
+  await page.goto(`${BASE}/e/${two.id}`);
   await idle();
-  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
-  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(arrange category page|kategorieseite anordnen)$/i }).click();
-  const dlg = page.locator('dialog[open]');
-  const add = dlg.getByRole('group', { name: /^(show a building block|baustein anzeigen)$/i });
-  await add.getByLabel(/^(building block|baustein)$/i).selectOption(`core.category.element/${two.id}`);
-  await add.getByLabel(/^(position)$/i).selectOption('category-aside');
-  await add.getByRole('button').click();
-  await a11y('arranging a category page');
-  const saved = page.waitForResponse((r) => r.url().includes(`/api/v1/placements/category_page`) && r.request().method() === 'PUT');
-  await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
-  assert.equal((await saved).status(), 200);
-  const batch = page.waitForResponse((r) => r.url().includes('/api/v1/elements/batch'));
-  await page.locator('dialog[open]').waitFor({ state: 'detached' });
-  assert.equal((await batch).status(), 200);
-  await page.locator('.ew-pos--category-aside').getByRole('heading', { name: `Second ${run}` }).waitFor();
-  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
-  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  await nav.getByRole('link', { name: `First ${run}` }).waitFor();
+  assert.equal(await nav.getByRole('link', { name: `Second ${run}` }).getAttribute('aria-current'), 'page');
+  await page.locator('.ew-pagenav-prev').getByText(`First ${run}`).waitFor();
+  await a11y('page with the handbook navigation');
+  // before the first page: the page of the category (the title page)
+  await page.goto(`${BASE}/e/${one.id}`);
+  await idle();
+  assert.equal(await page.locator('.ew-pagenav-prev').getAttribute('href'), `/c/${top.id}`);
   assert.ok(one.id > 0 && deep.id > 0);
 });
 
 test('category display: table with a property column, accordion, tabs with the keyboard, A–Z, timeline, all one below the other', async () => {
   const c = await call('POST', '/api/v1/categories', { titles: { en: `Views ${run}` } });
   const mk = (title) => call('POST', '/api/v1/elements', { category_id: c.id, type: 'core.html', title, body: { format: 'markdown', source: `Body of ${title}` } });
-  const intro = await mk(`Intro ${run}`); // the default page: shown in full above the overview
   const apple = await mk(`Apple ${run}`);
   const zebra = await mk(`Zebra ${run}`);
   const pear = await mk(`Pear ${run}`);
   for (const [el, room] of [[apple, 'B 12'], [zebra, 'A 1'], [pear, 'C 7']]) {
     await call('PUT', `/api/v1/x/core.properties/elements/${el.id}`, { values: { room }, free: { room: { type: 'text', label: 'Room' } } });
   }
+  // the page of the category: a category overview
+  const page0 = await categoryPage(c.id, { view: 'list' });
+  const overviewOf = () => page.waitForResponse((r) => r.url().includes(`/api/v1/x/content.category/elements/${page0.id}/overview`));
   const show = async (display) => {
-    await call('PUT', `/api/v1/categories/${c.id}/settings`, { display });
-    const ov = page.waitForResponse((r) => r.url().includes(`/api/v1/categories/${c.id}/overview`));
+    await setDisplay(page0, display);
+    const ov = overviewOf();
     await page.goto(`${BASE}/c/${c.id}`);
     assert.equal((await ov).status(), 200);
     await idle();
   };
-  // the table: the column is chosen in the settings among those offered
-  await page.goto(`${BASE}/c/${c.id}/settings?tab=appearance`);
+  // the table: the column is chosen in the editor of the overview among those offered
+  await page.goto(`${BASE}/e/${page0.id}/edit`);
   await idle();
-  const fs = page.getByRole('group', { name: /^(display of the pages|darstellung der seiten)$/i });
-  await fs.getByLabel(/^(display|darstellung)$/i).selectOption('own');
-  await fs.getByLabel(/^(kind|art)$/i).selectOption('table');
-  await fs.getByRole('checkbox', { name: 'Room' }).check();
-  const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${c.id}/settings`) && r.request().method() === 'PUT');
-  await page.locator('form.ew-form button[type=submit]').first().click();
+  await page.getByLabel(/^(kind|art)$/i).selectOption('table');
+  await page.getByRole('checkbox', { name: 'Room' }).check();
+  const put = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/elements/${page0.id}` && r.request().method() === 'PUT');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   assert.equal((await put).status(), 200);
-  assert.deepEqual((await call('GET', `/api/v1/categories/${c.id}/settings`)).own.display.columns, ['room']);
+  const stored = await call('GET', `/api/v1/x/content.category/elements/${page0.id}/overview`);
+  assert.deepEqual(stored.config.display.columns, ['room']);
   const q = page.waitForResponse((r) => r.url().includes('/api/v1/x/core.properties/query'));
-  const ov = page.waitForResponse((r) => r.url().includes(`/api/v1/categories/${c.id}/overview`));
+  const ov = overviewOf();
   await page.goto(`${BASE}/c/${c.id}`);
   assert.equal((await ov).status(), 200);
   assert.equal((await q).status(), 200);
@@ -4053,7 +4075,6 @@ test('category display: table with a property column, accordion, tabs with the k
   } finally {
     if (size) await page.setViewportSize(size);
   }
-  assert.ok(intro.id > 0);
 });
 
 test('layout blocks: a section with options from the macro dialog, an icon box with the icon picker, grid, tabs with the keyboard, accordion; desktop and phone', async () => {
@@ -4385,7 +4406,6 @@ test('title bar: path and title in one band with a background per category, inhe
     const opts = { bg_color: '#102040', text_color: '#ffffff', padding_top: 4 };
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
       { block: 'core.element.titlebar', position: 'element-header', sort: 5, options: opts },
-      { block: 'core.category.titlebar', position: 'category-header', sort: 5, options: opts },
     ] });
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
@@ -4399,11 +4419,13 @@ test('title bar: path and title in one band with a background per category, inhe
     const frame = page.locator('.ew-bo', { has: bar });
     assert.equal(await frame.evaluate((f) => getComputedStyle(f).backgroundColor), 'rgb(16, 32, 64)');
     await a11y('title bar of a page');
-    // the subcategory page inherits it
+    // the page of the category (its default element, the first page): the
+    // same band, with the path of the category
     await page.goto(`${BASE}/c/${sub}`);
     await idle();
-    await page.locator('.ew-titlebar h1', { hasText: `Team ${run}` }).waitFor();
+    await page.locator('.ew-titlebar h1', { hasText: `Welcome ${run}` }).waitFor();
     assert.equal(await page.locator('main h1:not(.sr-only)').count(), 1);
+    assert.equal(await page.locator('.ew-titlebar .ew-breadcrumbs [aria-current]').textContent(), `Team ${run}`);
     await a11y('title bar of a category');
   } finally {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
@@ -6007,9 +6029,10 @@ test('a hidden page: not listed for readers, marked for editors, reachable by it
   await dlg.locator('button[type=submit]').click();
   await page.getByRole('note').filter({ hasText: /this page is hidden|diese seite ist unsichtbar/i }).waitFor();
   assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).hidden, true);
-  await page.goto(`${BASE}/c/${cat}`);
+  // the editor sees it in a list of the pages of the category, marked
+  const list = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.category.pages', title: `Quiet list ${run}`, body: { category_id: 0, display: { view: 'list' } } });
+  await page.goto(`${BASE}/e/${list.id}`);
   await idle();
-  // the editor sees it in the category, marked
   const item = page.locator('.ew-list li', { hasText: `Quiet ${run}` });
   await item.getByText(/^(hidden|unsichtbar)$/i).waitFor();
   // readers: not listed (checked through the API of the category)
@@ -6644,7 +6667,7 @@ test('template: the path switched off for a template in the placement (pages and
     await page.goto(`${BASE}/e/${pg.id}`);
     await idle();
     await page.locator('main .ew-breadcrumbs').waitFor();
-    await call('PUT', `/api/v1/placements/template?target=${encodeURIComponent(tpl)}`, { placements: [{ block: 'core.element.path', position: '' }, { block: 'core.category.path', position: '' }] });
+    await call('PUT', `/api/v1/placements/template?target=${encodeURIComponent(tpl)}`, { placements: [{ block: 'core.element.path', position: '' }] });
     await page.goto(`${BASE}/e/${pg.id}`);
     await idle();
     await page.getByRole('heading', { level: 1, name: `Path ${run}` }).waitFor();
@@ -7449,6 +7472,14 @@ test('demo content: create, browse accessibly, remove', async () => {
   await page.goto(`${BASE}/e/${db.id}`);
   await idle();
   await a11y('demo property database');
+  // … and the reports of the projects (their filters ask for the values in use)
+  const reports = (await call('GET', `/api/v1/elements?q=${encodeURIComponent('Reports: projects')}&type=core.html&lang=en&limit=5`)).items.find((x) => /^Reports: projects$/.test(x.title ?? x.titles?.en ?? ''));
+  assert.ok(reports, 'the demo has the reports of the projects');
+  const values = page.waitForResponse((r) => r.url().includes('/api/v1/x/core.properties/values') && r.ok());
+  await page.goto(`${BASE}/e/${reports.id}`);
+  await values;
+  await idle();
+  await a11y('demo reports of the projects');
   for (const p of [...editors].slice(0, 25)) {
     await page.goto(BASE + p);
     await idle();
@@ -7505,7 +7536,8 @@ test('demo content: create, browse accessibly, remove', async () => {
   await idle();
   let stations = 1;
   let explained = false;
-  assert.equal(await page.locator('.ew-pagenav-prev').count(), 0, 'the first station has no previous one');
+  // the page of the tour (its overview as a handbook) has no previous page; every station has one
+  assert.equal(await page.locator('.ew-pagenav-prev').count(), 0, 'the page of the tour has no previous one');
   for (;;) {
     if (await page.locator('main').getByText(/content-top/).count()) explained = true;
     const next = page.locator('.ew-pagenav-next');
@@ -7643,6 +7675,8 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   const key = `S${run.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}`;
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Space ${run}`, de: `Bereich ${run}` } });
   await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: 'Inside', de: 'Innen' } });
+  // its page: a category overview (an archived space shows the note there)
+  await categoryPage(top.id, { view: 'list' });
   await page.goto(`${BASE}/c/${top.id}/settings?tab=space`);
   await idle();
   await page.getByLabel(/^(space key|bereichsschlüssel)/i).fill(key);
@@ -8377,7 +8411,8 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await a11y('category insights');
 
-    // order of the subcategories (edit mode)
+    // order of the subcategories (edit mode, in the category overview that is its page)
+    await categoryPage(top, { view: 'list' });
     await page.goto(`${BASE}/c/${top}`);
     await idle();
     const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');

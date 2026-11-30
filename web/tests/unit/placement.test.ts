@@ -61,19 +61,9 @@ test('reading or editing: the parts of the editing only while editing, other blo
   assert.equal(showsWhile({}, { on_edit: 'yes' }, true), false, 'only a checked true');
 });
 
-test('one category page arranges only category blocks, at category positions', () => {
-  const bl: BlockDefault[] = [
-    { id: 'core.category.title', position: 'category-header', order: 10, kind: 'category' },
-    { id: 'core.search', position: 'header-tools', order: 10, kind: 'site' },
-  ];
-  const r = resolvePlacements([
-    { level: 'category_page', target: '4', placements: [
-      { block: 'core.category.title', position: 'category-aside', sort: 5 },
-      { block: 'core.search', position: 'footer', sort: 1 },
-    ] },
-  ], bl);
-  assert.deepEqual(r.get('core.category.title'), [{ position: 'category-aside', sort: 5 }]);
-  assert.deepEqual(r.get('core.search'), [{ position: 'header-tools', sort: 10 }]);
-  assert.equal(kindOf('category-content'), 'category');
+test('the kinds of positions: a category has none of its own', () => {
   assert.equal(kindOf('element-content'), 'element');
+  assert.equal(kindOf('dashboard-1'), 'dashboard');
+  // a former position of a category page is an ordinary name of the template
+  assert.equal(kindOf('category-content'), 'site');
 });

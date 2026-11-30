@@ -538,7 +538,7 @@ CREATE INDEX element_rules_element ON element_rules(element_id);
 -- the template shows its placements, those of the other stay.
 CREATE TABLE placements (
     id         bigserial PRIMARY KEY,
-    level      text NOT NULL CHECK (level IN ('template','site','type','category','category_page','instance','user')),
+    level      text NOT NULL CHECK (level IN ('template','site','type','category','instance','user')),
     target     text NOT NULL DEFAULT '',   -- template id, '' (site), category, element or user id
     -- the template these placements are for (level template: its target;
     -- '' only for the tiles of the own dashboard, which have no template)

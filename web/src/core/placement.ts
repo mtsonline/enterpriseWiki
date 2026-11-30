@@ -2,13 +2,13 @@
 import type { BlockOptions } from './blockoptions';
 
 /** Kinds of positions: those of the template (site), those of an element
- * page (element-…: reading and editing it), of a category page
- * (category-…) and the columns of the own dashboard (dashboard-…). A block
- * names the kind it fits. The template brings the positions of the site
- * and of an element page; those of a category page and of the dashboard
- * are the core's (the dashboard belongs to the people, decision of the
- * project owner, 29.11.2026). */
-export type PositionKind = 'site' | 'element' | 'category' | 'dashboard';
+ * page (element-…: reading and editing it) and the columns of the own
+ * dashboard (dashboard-…). A block names the kind it fits. The template
+ * brings the positions of the site and of an element page; those of the
+ * dashboard are the core's (the dashboard belongs to the people, decision
+ * of the project owner, 29.11.2026). A category shows its default element:
+ * it has no positions of its own. */
+export type PositionKind = 'site' | 'element' | 'dashboard';
 
 /** The areas of an element page that hold the editing (info bar,
  * formatting bar, properties, required fields, control panel): every
@@ -22,15 +22,11 @@ export const EDITING_POSITIONS = ['element-info', 'element-format', 'element-pro
 export const ELEMENT_POSITIONS = ['element-header', 'element-toolbar', 'element-info', 'element-format', 'element-content',
   'element-properties', 'element-aside', 'element-fields', 'element-footer', 'element-controls'] as const;
 
-/** The positions of a category page (category-content: the main area). */
-export const CATEGORY_POSITIONS = ['category-header', 'category-toolbar', 'category-content', 'category-aside', 'category-footer'] as const;
-
 /** The positions of the own dashboard: the full width above, then three columns. */
 export const DASHBOARD_POSITIONS = ['dashboard-wide', 'dashboard-1', 'dashboard-2', 'dashboard-3'] as const;
 
-/** The positions of the core, which no template brings: those of a category
- * page and of the dashboard. */
-export const CORE_POSITIONS: readonly string[] = [...CATEGORY_POSITIONS, ...DASHBOARD_POSITIONS];
+/** The positions of the core, which no template brings: those of the dashboard. */
+export const CORE_POSITIONS: readonly string[] = [...DASHBOARD_POSITIONS];
 
 /** The positions every template brings: the content of a page, its
  * toolbar (with "Edit") and the areas of the editing, so nothing typed can
@@ -38,7 +34,7 @@ export const CORE_POSITIONS: readonly string[] = [...CATEGORY_POSITIONS, ...DASH
  * server). */
 export const REQUIRED_PAGE_POSITIONS = ['element-content', 'element-toolbar', ...EDITING_POSITIONS] as const;
 
-export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof CATEGORY_POSITIONS)[number] | (typeof DASHBOARD_POSITIONS)[number];
+export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof DASHBOARD_POSITIONS)[number];
 
 /** Whether an element block shows while the page is read or edited: the
  * parts of the editing ("only") while it is edited, the info bar ("also")
@@ -52,12 +48,12 @@ export function showsWhile(block: { editing?: 'only' | 'also' }, options: BlockO
 
 /** The kind of a position (by its name). */
 export function kindOf(position: string): PositionKind {
-  return position.startsWith('element-') ? 'element' : position.startsWith('category-') ? 'category' : position.startsWith('dashboard-') ? 'dashboard' : 'site';
+  return position.startsWith('element-') ? 'element' : position.startsWith('dashboard-') ? 'dashboard' : 'site';
 }
 
 /** One placement of a building block (see content.Placement on the server). */
 export interface Placement { block: string; position: string; sort: number; required?: boolean; options?: BlockOptions; only_category_page?: boolean; no_subcategories?: boolean }
-export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
+export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
 
 /** Where a block appears, with the options of that placement. */
 export interface ResolvedPlacement { position: string; sort: number; options?: BlockOptions }
@@ -74,8 +70,7 @@ export function positionFits(kind: PositionKind, position: string): boolean {
  * block replaces its positions from above, unless a level above made it
  * required; an empty position hides it. A position that does not fit the
  * kind of the block is ignored; the level of one page (instance) arranges
- * only element blocks, that of one category page (category_page) only
- * category blocks; the own level (user) without personal placement
+ * only element blocks; the own level (user) without personal placement
  * (opts.personal false) only tiles of the dashboard. */
 export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault[], opts: { personal?: boolean } = {}): Map<string, ResolvedPlacement[]> {
   const out = new Map<string, ResolvedPlacement[]>();
@@ -92,7 +87,6 @@ export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault
       if (locked.has(block) || !out.has(block)) continue; // unknown blocks (plugin off, instance deleted) rest
       const k = kind.get(block)!;
       if ((l.level === 'instance' || l.level === 'type') && k !== 'element') continue;
-      if (l.level === 'category_page' && k !== 'category') continue;
       // the own level arranges the own dashboard always, the rest only with personal placement
       if (l.level === 'user' && k !== 'dashboard' && opts.personal === false) continue;
       out.set(block, ps.filter((p) => p.position && positionFits(k, p.position)).map((p) => (p.options && Object.keys(p.options).length ? { position: p.position, sort: p.sort, options: p.options } : { position: p.position, sort: p.sort })));

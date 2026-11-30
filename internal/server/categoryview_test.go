@@ -7,9 +7,10 @@ import (
 
 type overviewResp struct {
 	Display struct {
-		View          string `json:"view"`
-		Sort          string `json:"sort"`
-		Subcategories bool   `json:"subcategories"`
+		View          string   `json:"view"`
+		Sort          string   `json:"sort"`
+		Subcategories bool     `json:"subcategories"`
+		Columns       []string `json:"columns"`
 	} `json:"display"`
 	CategoryTitles map[string]string `json:"category_titles"`
 	Items          []struct {
@@ -32,7 +33,7 @@ func (o overviewResp) ids() []int64 {
 }
 
 // TestCategoryOverview covers the overview of a category page: the display
-// (inherited until a subcategory chooses its own, checked), only pages the
+// (that of the category overview chosen as its page, checked), only pages the
 // reader may view, hidden pages for editors only, subcategories without
 // hidden, archived or invisible ones, the order, paging and excerpts.
 func TestCategoryOverview(t *testing.T) {
@@ -90,26 +91,23 @@ func TestCategoryOverview(t *testing.T) {
 	if ids := get(admin, top.ID, "").ids(); fmt.Sprint(ids) != fmt.Sprint([]int64{b, a, quiet}) {
 		t.Fatalf("editor: %v", ids)
 	}
-	// an own display: by title, with subcategories (not hidden, archived or invisible ones)
+	// the display is that of the default element of the category when it
+	// shows the category (a category overview); it lists the other pages
+	pages := map[int64]int64{}
 	setDisplay := func(c *client, id int64, d map[string]any, want int) {
 		t.Helper()
-		var st struct {
-			Own map[string]any `json:"own"`
+		body := map[string]any{"category_id": 0, "display": d, "description": true, "subcategories": true}
+		if pages[id] == 0 {
+			var el elem
+			admin.must("POST", "/api/v1/elements", map[string]any{"category_id": id, "type": "content.category.overview", "title": "Overview", "body": body}, &el, 201)
+			admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", id), map[string]any{"default_element_id": el.ID}, nil, 200)
+			pages[id] = el.ID
 		}
-		admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", id), nil, &st, 200)
-		body := map[string]any{}
-		for k, v := range st.Own {
-			body[k] = v
-		}
-		body["display"] = d
-		if d == nil {
-			delete(body, "display")
-		}
-		if code := c.do("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", id), body, nil); code != want {
+		if code := c.do("PUT", fmt.Sprintf("/api/v1/elements/%d", pages[id]), map[string]any{"lang": "en", "title": "Overview", "body": body}, nil); code != want {
 			t.Fatalf("display %v: %d, want %d", d, code, want)
 		}
 	}
-	setDisplay(ola, top.ID, map[string]any{"view": "cards"}, 403) // needs Manage
+	setDisplay(ola, top.ID, map[string]any{"view": "cards"}, 403) // needs Edit
 	for _, bad := range []map[string]any{{"view": "bubbles"}, {"view": "list", "sort": "random"}, {"view": "list", "page_size": 5000}} {
 		setDisplay(admin, top.ID, bad, 400)
 	}
@@ -126,18 +124,18 @@ func TestCategoryOverview(t *testing.T) {
 	if ids := get(admin, top.ID, "").ids(); !contains(ids, inSecret) || contains(get(ola, top.ID, "").ids(), inSecret) {
 		t.Fatalf("invisible subcategory: admin %v", ids)
 	}
-	// inherited by the subcategory, until it chooses its own
-	if d := get(ola, sub.ID, "").Display; d.View != "cards" || d.Sort != "title" {
-		t.Fatalf("inherited: %+v", d)
+	// not inherited: the subcategory has its own page, or the list
+	if d := get(ola, sub.ID, "").Display; d.View != "list" || d.Sort != "manual" {
+		t.Fatalf("subcategory without a page: %+v", d)
 	}
 	setDisplay(admin, sub.ID, map[string]any{"view": "handbook"}, 200)
 	if d := get(ola, sub.ID, "").Display; d.View != "handbook" || d.Sort != "manual" {
 		t.Fatalf("own below: %+v", d)
 	}
-	// saving the other settings without the display: as above again
-	setDisplay(admin, sub.ID, nil, 200)
-	if d := get(ola, sub.ID, "").Display; d.View != "cards" {
-		t.Fatalf("back to inherited: %+v", d)
+	// a default element that does not show the category: the list again
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", sub.ID), map[string]any{"default_element_id": inSub}, nil, 200)
+	if d := get(ola, sub.ID, "").Display; d.View != "list" {
+		t.Fatalf("plain default page: %+v", d)
 	}
 	// paging
 	setDisplay(admin, top.ID, map[string]any{"view": "list", "sort": "title", "page_size": 1}, 200)
@@ -174,16 +172,8 @@ func TestCategoryOverview(t *testing.T) {
 		setDisplay(admin, top.ID, bad, 400)
 	}
 	setDisplay(admin, top.ID, map[string]any{"view": "table", "columns": []string{"status", "status", "owner"}}, 200)
-	var st struct {
-		Own struct {
-			Display struct {
-				Columns []string `json:"columns"`
-			} `json:"display"`
-		} `json:"own"`
-	}
-	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", top.ID), nil, &st, 200)
-	if fmt.Sprint(st.Own.Display.Columns) != "[status owner]" {
-		t.Fatalf("columns: %v", st.Own.Display.Columns)
+	if c := get(ola, top.ID, "").Display.Columns; fmt.Sprint(c) != "[status owner]" {
+		t.Fatalf("columns: %v", c)
 	}
 	// a view for one block (the tree has no pages of subcategories)
 	if code := ola.do("GET", fmt.Sprintf("/api/v1/categories/%d/overview?view=bubbles", top.ID), nil, nil); code != 400 {
@@ -198,11 +188,10 @@ func TestCategoryOverview(t *testing.T) {
 	}
 }
 
-// TestCategoryPagePlacement covers the arrangement of one category page:
-// who may change it, only its positions, featured pages (only there, only
-// visible pages, at most the limit), the batch of featured pages and the
-// cleanup when a page is deleted for good.
-func TestCategoryPagePlacement(t *testing.T) {
+// TestElementBatch covers the batch of pages (used by the blocks that show
+// pages): in the order asked for, invisible ones left out, at most
+// core.categories.full at once.
+func TestElementBatch(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
 	admin.login("admin", adminPW)
@@ -213,8 +202,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "kai", "password": "Kai-Passw0rd!xy"}, &u, 201)
-	// kai edits the team pages but does not manage the category
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": true}, nil, 201)
 	kai := e.client()
 	kai.login("kai", "Kai-Passw0rd!xy")
 	mk := func(cid int64, title string) int64 {
@@ -223,50 +211,6 @@ func TestCategoryPagePlacement(t *testing.T) {
 		return el.ID
 	}
 	welcome, contact, board := mk(c.ID, "Welcome"), mk(c.ID, "Contact"), mk(other.ID, "Board minutes")
-	path := fmt.Sprintf("/api/v1/placements/category_page?target=%d", c.ID)
-	pl := func(block, pos string) map[string]any {
-		return map[string]any{"block": block, "position": pos, "sort": 10}
-	}
-	put := func(cl *client, pls []map[string]any, want int) {
-		t.Helper()
-		if code := cl.do("PUT", path, map[string]any{"placements": pls}, nil); code != want {
-			t.Fatalf("set %v: %d, want %d", pls, code, want)
-		}
-	}
-	put(kai, []map[string]any{pl("core.category.title", "category-aside")}, 403)
-	put(admin, []map[string]any{pl("core.category.title", "sidebar")}, 400) // only positions of the category page
-	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content"), pl(fmt.Sprintf("core.category.element/%d", contact), "category-aside")}, 200)
-	// featured pages: not on other levels, only pages of the wiki that exist
-	if code := admin.do("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID), map[string]any{"placements": []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content")}}, nil); code != 400 {
-		t.Fatalf("featured page on the inherited level: %d", code)
-	}
-	put(admin, []map[string]any{pl("core.category.element/999999", "category-content")}, 400)
-	// the manager of the team may not feature pages he cannot see
-	var mgr struct {
-		ID int64 `json:"id"`
-	}
-	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "mo", "password": "Mo-Passw0rd!xyz"}, &mgr, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "permissions": 31, "inherit": true}, nil, 201)
-	mo := e.client()
-	mo.login("mo", "Mo-Passw0rd!xyz")
-	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "category-content")}, 400)
-	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content")}, 200)
-
-	// the level applies on the page of this category only
-	var levels []struct {
-		Level  string `json:"level"`
-		Target string `json:"target"`
-	}
-	kai.must("GET", fmt.Sprintf("/api/v1/placements?category=%d", c.ID), nil, &levels, 200)
-	found := false
-	for _, l := range levels {
-		found = found || (l.Level == "category_page" && l.Target == fmt.Sprint(c.ID))
-	}
-	if !found {
-		t.Fatalf("category page level not resolved: %+v", levels)
-	}
-
-	// the batch: in the order asked for, invisible ones left out, at most the limit
 	var batch struct {
 		Items []elem `json:"items"`
 	}
@@ -277,27 +221,9 @@ func TestCategoryPagePlacement(t *testing.T) {
 	if code := kai.do("GET", "/api/v1/elements/batch?ids=1,x", nil, nil); code != 400 {
 		t.Fatalf("bad ids: %d", code)
 	}
-	many := "1"
-	for i := 2; i <= 31; i++ {
-		many += fmt.Sprintf(",%d", i)
-	}
-	if code := kai.do("GET", "/api/v1/elements/batch?ids="+many, nil, nil); code != 400 {
-		t.Fatalf("too many ids: %d", code)
-	}
-
-	// deleted for good: its placements as featured page go too
-	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", welcome), nil, nil, 204)
-	admin.must("DELETE", fmt.Sprintf("/api/v1/trash/element/%d", welcome), nil, nil, 204)
-	var lv struct {
-		Placements []struct {
-			Block string `json:"block"`
-		} `json:"placements"`
-	}
-	admin.must("GET", path, nil, &lv, 200)
-	for _, p := range lv.Placements {
-		if p.Block == fmt.Sprintf("core.category.element/%d", welcome) {
-			t.Fatalf("placement of a page deleted for good remains: %+v", lv)
-		}
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.categories.full": 2}}, nil, 200)
+	if code := kai.do("GET", fmt.Sprintf("/api/v1/elements/batch?ids=%d,%d,%d", contact, board, welcome), nil, nil); code != 400 {
+		t.Fatalf("more ids than core.categories.full: %d", code)
 	}
 }
 

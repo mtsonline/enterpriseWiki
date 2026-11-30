@@ -61,10 +61,12 @@ async function widget(root: HTMLElement): Promise<void> {
   const pages = await overviewView(s.overview, s.category, s.subcategories);
   const hid = `ewcat-${id}-pages`;
   const subs = overview && s.config.subcategories && s.overview.display.view !== 'tree' ? subcategoriesView(s.category, s.subcategories) : null;
+  // a handbook shows its pages in the navigation of the side column (while read)
+  const handbook = s.overview.display.view === 'handbook' && !state.editMode;
   root.replaceChildren(
     overview && s.config.description ? info(s.category) ?? '' : '',
     pages ? h('section', { class: 'ew-section', 'aria-labelledby': hid }, h('h2', { id: hid }, t('content.category.pages')), pages)
-      : (!subs ? h('p', { class: 'ew-muted' }, t('content.category.empty')) : ''),
+      : (!subs && !handbook ? h('p', { class: 'ew-muted' }, t('content.category.empty')) : ''),
     subs ?? '');
 }
 

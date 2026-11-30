@@ -2,7 +2,7 @@
 // hook reactionBar). Toggle buttons per emoji (aria-pressed) with the names
 // of the people, a picker with common emojis (arrow keys move, Escape
 // closes) and a field for any other emoji.
-import { api, button, errorText, field, h, openDialog, personName, registerAdminPage, registerCategoryExtension, registerElementExtension, registerReactions, state, t, textInput, toast, uid, pick } from '@ewiki/coreplugin';
+import { api, button, errorText, field, h, openDialog, personName, registerAdminPage, registerElementExtension, registerReactions, state, t, textInput, toast, uid } from '@ewiki/coreplugin';
 import './style.css';
 
 const BASE = 'x/core.reactions';
@@ -199,6 +199,5 @@ export function register(): void {
     render: (type, id, title) => bar(type, id, title),
   });
   registerElementExtension({ id: 'core.reactions', order: 10, label: () => t('core.reactions.label'), render: (el) => h('div', { class: 'ewre-section' }, bar('element', el.id, el.title)) });
-  registerCategoryExtension({ id: 'core.reactions', order: 10, render: (c) => h('div', { class: 'ewre-section' }, bar('category', c.id, pick(c.titles, state.lang, state.site.default_language))) });
   registerAdminPage({ id: 'reactions', area: 'content', label: () => t('core.reactions.admin'), permission: 'core.reactions.manage', render: adminPage });
 }
