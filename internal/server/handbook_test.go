@@ -78,6 +78,16 @@ func TestHandbook(t *testing.T) {
 	if c.Title != "Manual" || c.Cover {
 		t.Fatalf("contents: %+v", c)
 	}
+	// an editor sees hidden pages in the category, but not in the handbook
+	var ac struct {
+		Chapters []chapter `json:"chapters"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/content.handbook/elements/%d/chapters?lang=en", book), nil, &ac, 200)
+	for _, ch := range ac.Chapters {
+		if ch.ID == hidden {
+			t.Fatalf("a hidden page is a chapter for an editor: %+v", ac.Chapters)
+		}
+	}
 
 	// a chapter through its handbook only
 	var v struct {
