@@ -42,6 +42,14 @@ type TemplateSettingsSource interface {
 	TemplateSettings(ctx context.Context, id string) (desc []tplsettings.Setting, check func(ctx context.Context, values map[string]any) error, ok bool)
 }
 
+// TemplateWishesSource is a TemplateSource whose templates wish for default
+// blocks at their positions (see TemplateWish).
+type TemplateWishesSource interface {
+	// TemplateWishes are the default blocks the template id wishes for;
+	// ok is false when id is no template of the source.
+	TemplateWishes(ctx context.Context, id string) ([]TemplateWish, bool)
+}
+
 // TemplatePositionsSource is a TemplateSource whose templates name the
 // positions they bring (their areas and the pages they show); blocks are
 // placed only there.

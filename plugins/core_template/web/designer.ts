@@ -5,11 +5,11 @@
 // is designed is what is shown (1:1). Every change is checked by the server
 // while designing (POST /check), with the same limits the engine uses.
 import {
-  DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, state, t, textArea, textInput, toast, uiLang, uid,
+  DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, slotLabel, state, t, textArea, textInput, toast, uiLang, uid,
   type PageBlock, type PageLayout,
 } from '@ewiki/coreplugin';
-import type { Block, Design, Palette, Row, View, ViewName } from './engine';
-import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, normalized } from './engine';
+import type { Block, Design, Palette, Row, View, ViewName, Wish } from './engine';
+import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, designPositions, normalized } from './engine';
 import { checkPairs, darkFrom } from './contrast';
 import { cssProblems } from './room';
 import { cssSafe, forgetInViews, needRoom, positionsRoom, room, viewOf } from './room';
@@ -100,10 +100,15 @@ function shapeOK(d: unknown): d is Design {
 }
 
 export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void): Promise<void> {
-  const [{ template: tpl, used_by: used }, ownFonts] = await Promise.all([
+  const [{ template: tpl, used_by: used }, ownFonts, placeable] = await Promise.all([
     api.get<{ template: Tpl; used_by: string[] }>(`${BASE}/templates/${key}`),
     api.get<{ token: string; name: string }[]>(`${BASE}/fonts`),
+    placeableBlocks().catch(() => []),
   ]);
+  // the blocks without content a template may wish for (those of the site,
+  // not instances) and the kinds of empty instances
+  const wishBlocks = placeable.filter((b) => b.kind === 'site' && !b.key && !b.slot.instances).map((b) => ({ value: b.id, label: b.label }));
+  const KINDS = ['core.menu', 'core.carousel', 'core.blocks'];
   let version = tpl.version;
   // a design saved before the colour and size of headings gets their defaults
   let draft = clone(normalized(tpl.design!));
@@ -346,7 +351,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   };
   const renderVisual = () => {
     const focused = document.activeElement?.id;
-    visual.replaceChildren(structure(), pageStructure(), properties(), design());
+    visual.replaceChildren(structure(), pageStructure(), properties(), design(), wishes());
     if (focused) {
       const el = document.getElementById(focused);
       if (el && visual.contains(el)) el.focus({ preventScroll: true });
@@ -928,6 +933,69 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       seg.append(handle);
     }
     return h('div', { class: 'ewd-widthbar-box' }, h('h4', null, t('template.d_widths')), h('p', { class: 'ew-help' }, t('template.d_widths_help')), bar);
+  };
+
+  /** The default blocks the template wishes for (Templates → Placements →
+   * Default blocks creates them): a block without content or an empty
+   * menu, carousel or content block, each at a position of the design; no
+   * content. */
+  const wishes = (): HTMLElement => {
+    const list = draft.wishes ?? [];
+    const positions = [...new Set(designPositions(draft))].map((p) => ({ value: p, label: `${positionLabel(p)} (${p})` }));
+    const kinds = [{ value: '', label: t('template.d_wish_block') }, ...KINDS.map((k) => ({ value: k, label: slotLabel(k) ?? k }))];
+    const freeWishId = (d: Design, kind: string) => {
+      const base = kind.split('.').pop() ?? 'item';
+      let n = 1;
+      while ((d.wishes ?? []).some((w) => w.id === `${base}-${n}`)) n++;
+      return `${base}-${n}`;
+    };
+    const item = (w: Wish, i: number): HTMLElement => {
+      const lid = cid(`wish${i}`);
+      const kind = select(kinds, w.instance ?? '');
+      kind.id = cid(`wish${i}-kind`);
+      kind.addEventListener('change', () => change((d) => {
+        const x = d.wishes![i];
+        if (kind.value) {
+          d.wishes![i] = { id: x.id ?? freeWishId(d, kind.value), instance: kind.value, names: x.names ?? { [uiLang()]: slotLabel(kind.value) ?? kind.value }, position: x.position };
+        } else {
+          d.wishes![i] = { block: wishBlocks[0]?.value ?? 'core.search', position: x.position };
+        }
+      }));
+      const pos = select(positions, w.position);
+      pos.id = cid(`wish${i}-pos`);
+      pos.addEventListener('change', () => change((d) => { d.wishes![i].position = pos.value; }));
+      const parts: (HTMLElement | null)[] = [field(t('template.d_wish_kind'), kind)];
+      if (w.instance) {
+        for (const l of state.site.languages) {
+          const name = textInput({ value: w.names?.[l] ?? '', maxlength: 100 });
+          name.id = cid(`wish${i}-name-${l}`);
+          name.addEventListener('change', () => change((d) => {
+            const names = { ...(d.wishes![i].names ?? {}) };
+            if (name.value.trim()) names[l] = name.value.trim(); else delete names[l];
+            d.wishes![i].names = names;
+          }));
+          parts.push(field(t('template.d_wish_name', { lang: l }), name));
+        }
+      } else {
+        const block = select(wishBlocks.some((b) => b.value === w.block) ? wishBlocks : [...wishBlocks, { value: w.block ?? '', label: w.block ?? '' }], w.block ?? '');
+        block.id = cid(`wish${i}-block`);
+        block.addEventListener('change', () => change((d) => { d.wishes![i].block = block.value; }));
+        parts.push(field(t('template.d_wish_blockname'), block));
+      }
+      parts.push(field(t('template.d_wish_position'), pos));
+      const name = w.instance ? `${slotLabel(w.instance) ?? w.instance}: ${(w.names?.[uiLang()] ?? w.names?.[state.site.default_language] ?? Object.values(w.names ?? {})[0] ?? '')}` : (wishBlocks.find((b) => b.value === w.block)?.label ?? w.block ?? '');
+      parts.push(button(t('template.d_wish_remove'), () => change((d) => { d.wishes!.splice(i, 1); if (!d.wishes!.length) delete d.wishes; }),
+        { variant: 'subtle', ariaLabel: t('template.d_wish_remove_named', { name }) }));
+      return h('fieldset', { class: 'ew-fieldset ewd-wish', 'aria-labelledby': lid }, h('legend', { id: lid }, name), ...parts);
+    };
+    const add = button(t('template.d_wish_add'), () => change((d) => {
+      d.wishes = [...(d.wishes ?? []), { block: wishBlocks.find((b) => !(d.wishes ?? []).some((w) => w.block === b.value))?.value ?? wishBlocks[0]?.value ?? 'core.search', position: positions[0]?.value ?? 'element-content' }];
+    }), { variant: 'secondary' });
+    add.disabled = list.length >= 30;
+    return h('section', { class: 'ewd-wishes', 'aria-labelledby': 'ewd-wishes-h' },
+      h('h2', { id: 'ewd-wishes-h' }, t('template.d_wishes')),
+      h('p', { class: 'ew-help' }, t('template.d_wishes_help')),
+      ...list.map(item), add);
   };
 
   // own CSS: only while the administration allows it; checked like on the server

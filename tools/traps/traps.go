@@ -2400,4 +2400,11 @@ var traps = []trap{
 		New:  "\tcase false:\n\t\tst.State = WishPluginOff",
 		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
 	},
+	{
+		ID: "template.wishes-data-unchecked", About: "a template of data wishes for a block at a position its design does not have",
+		File: "plugins/core_template/design.go",
+		Old:  "if err := content.CheckTemplateWishes(ID, d.Positions(), d.Wishes); err != nil {",
+		New:  "if err := content.CheckTemplateWishes(ID, d.Positions(), d.Wishes); false && err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
 }

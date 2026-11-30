@@ -162,4 +162,39 @@ func TestTemplateWishes(t *testing.T) {
 	if code := admin.do("GET", "/api/v1/admin/templates/wishes?template=theme.nothing", nil, nil); code != 404 {
 		t.Fatalf("unknown template: %d", code)
 	}
+
+	// a template of data wishes for blocks in its design (checked there)
+	var tpl struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	admin.must("POST", "/api/v1/x/core.template/templates", map[string]any{"names": map[string]string{"en": "Wishing"}, "copy_of": "core.template/example-wiki"}, &tpl, 201)
+	var none []wish
+	admin.must("GET", "/api/v1/admin/templates/wishes?template="+tpl.ID, nil, &none, 200)
+	if len(none) != 0 {
+		t.Fatalf("a copy wishes for: %+v", none)
+	}
+	var cur struct {
+		Template struct {
+			Version int            `json:"version"`
+			Design  map[string]any `json:"design"`
+		} `json:"template"`
+	}
+	admin.must("GET", "/api/v1/x/core.template/templates/"+tpl.Key, nil, &cur, 200)
+	cur.Template.Design["wishes"] = []map[string]any{{"block": "core.search", "position": "nowhere-here"}}
+	if code := admin.do("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil); code != 400 {
+		t.Fatalf("a wish at a position the design does not have: %d", code)
+	}
+	cur.Template.Design["wishes"] = []map[string]any{{"id": "side-menu", "instance": "core.menu", "names": map[string]string{"en": "Side"}, "position": "sidebar"}}
+	admin.must("PUT", "/api/v1/x/core.template/templates/"+tpl.Key, map[string]any{"version": cur.Template.Version, "design": cur.Template.Design}, nil, 200)
+	var dw []wish
+	admin.must("GET", "/api/v1/admin/templates/wishes?template="+tpl.ID, nil, &dw, 200)
+	if len(dw) != 1 || dw[0].ID != "side-menu" || dw[0].State != "todo" {
+		t.Fatalf("wishes of a template of data: %+v", dw)
+	}
+	var da applied
+	admin.must("POST", "/api/v1/admin/templates/wishes", map[string]any{"template": tpl.ID}, &da, 200)
+	if len(da.Created) != 1 || len(da.Placed) != 1 {
+		t.Fatalf("a template of data: %+v", da)
+	}
 }

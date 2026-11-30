@@ -45,7 +45,12 @@ export interface Row {
 }
 /** A template of data. page: the layout of an element page in the content
  * (none: the default layout of the core). */
-export interface Design { version: 1; tokens: Tokens; rows: Row[]; page?: PageLayout; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
+/** A default block the template wishes for at one of its positions: a
+ * block without content or an empty instance (menu, carousel, content
+ * block) with its names; checked on the server (content.TemplateWish). */
+export interface Wish { id?: string; block?: string; instance?: string; names?: Record<string, string>; position: string }
+
+export interface Design { version: 1; tokens: Tokens; rows: Row[]; page?: PageLayout; wishes?: Wish[]; options: { back_to_top: boolean; sticky_header: boolean; header_shrink?: boolean; header_hide?: boolean; header_overlay?: boolean; print_plain?: boolean; boxed?: boolean; color_scheme?: 'system' | 'light' | 'dark' }; css?: string }
 
 /** How a row looks in a view: as designed (manual) or by the rules (automatic). */
 export interface ViewState { stack: boolean; hidden: string[]; drawer: string[]; widths: Record<string, number>; auto: boolean }

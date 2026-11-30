@@ -307,6 +307,28 @@ func (p *Plugin) TemplatePositions(ctx context.Context, id string) ([]string, bo
 
 var _ content.TemplatePositionsSource = (*Plugin)(nil)
 
+// TemplateWishes implements content.TemplateWishesSource: the default
+// blocks a template of data wishes for (its design).
+func (p *Plugin) TemplateWishes(ctx context.Context, id string) ([]content.TemplateWish, bool) {
+	if !strings.HasPrefix(id, ID+"/") {
+		return nil, false
+	}
+	t, err := p.get(ctx, id, false)
+	if err != nil || len(t.Design) == 0 {
+		return nil, false
+	}
+	var d Design
+	if json.Unmarshal(t.Design, &d) != nil {
+		return nil, false
+	}
+	if d.Wishes == nil {
+		return []content.TemplateWish{}, true
+	}
+	return d.Wishes, true
+}
+
+var _ content.TemplateWishesSource = (*Plugin)(nil)
+
 // copySettings is what a copy of the template id takes from its settings:
 // the design with the effective values as its tokens (they become the
 // defaults of the copy) and the stored values that are no token (the mark,

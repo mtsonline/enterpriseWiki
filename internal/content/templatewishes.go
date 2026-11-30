@@ -195,11 +195,21 @@ func (s *Service) TemplateWishes(ctx context.Context, template string) ([]WishSt
 }
 
 // wishesOf: the wishes of a template plugin (with those of the templates
-// it extends); a template of data wishes for nothing (yet).
+// it extends) or of a template a plugin offers (a template of data: its
+// design).
 func (s *Service) wishesOf(ctx context.Context, template string) ([]TemplateWish, error) {
 	if s.templateWishes != nil {
 		if w, ok := s.templateWishes(template); ok {
 			return w, nil
+		}
+	}
+	for _, t := range s.templateSources() {
+		if strings.HasPrefix(template, t.plugin+"/") && s.enabled(t.plugin) {
+			if ws, ok := t.src.(TemplateWishesSource); ok {
+				if w, ok := ws.TemplateWishes(ctx, template); ok {
+					return w, nil
+				}
+			}
 		}
 	}
 	if s.TemplateOK(ctx, template) {

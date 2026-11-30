@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 )
 
@@ -30,6 +31,10 @@ type Design struct {
 	Options Options `json:"options"`
 	// CSS: own CSS of the template (only with ui.custom_css; see css.go)
 	CSS string `json:"css,omitempty"`
+	// Wishes: the default blocks the template wishes for at its positions
+	// (blocks without content, empty instances; as template_wishes of a
+	// template plugin, see content.TemplateWish)
+	Wishes []content.TemplateWish `json:"wishes,omitempty"`
 }
 
 // OwnFontRe is the form of an uploaded font in the tokens (own-ID; that it
@@ -589,6 +594,10 @@ func (d *Design) Problems() []Problem {
 				seen[name] = true
 			}
 		}
+	}
+	// the default blocks it wishes for: at its own positions, no content
+	if err := content.CheckTemplateWishes(ID, d.Positions(), d.Wishes); err != nil {
+		add("wishes", "%s", err.Error())
 	}
 	return out
 }
