@@ -55,6 +55,11 @@ type Config struct {
 	// Display: how the pages are shown (the displays of the core, checked
 	// by content.CleanDisplay)
 	Display content.CategoryDisplay `json:"display"`
+	// InheritDisplay: the display set in the category (with its
+	// inheritance) instead of Display; the default of a new element
+	// (decision of the project owner, 30.11.2026). Elements without the
+	// field keep their own display.
+	InheritDisplay bool `json:"inherit_display,omitempty"`
 	// Description and Subcategories (overview only): the description and
 	// tags of the category above the pages, its subcategories below them
 	Description   bool `json:"description,omitempty"`
@@ -100,7 +105,7 @@ func (t Type) Labels() map[string]string {
 // EmptyBody implements content.ElementType: the category of the page, as
 // a list with excerpts (the former default of a category page).
 func (t Type) EmptyBody() json.RawMessage {
-	c := Config{Display: content.DefaultDisplay(), Description: t.id == OverviewType, Subcategories: t.id == OverviewType}
+	c := Config{Display: content.DefaultDisplay(), InheritDisplay: true, Description: t.id == OverviewType, Subcategories: t.id == OverviewType}
 	b, _ := json.Marshal(c)
 	return b
 }
@@ -177,7 +182,15 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		ov, err := hs.Content.CategoryOverviewWith(ctx, cat, lang, h.QueryInt(r, "page", 1), c.Display, id)
+		d := c.Display
+		if c.InheritDisplay {
+			st, err := hs.Content.GetCategorySettings(ctx, cat)
+			if err != nil {
+				return nil, err
+			}
+			d = *st.Effective.Display
+		}
+		ov, err := hs.Content.CategoryOverviewWith(ctx, cat, lang, h.QueryInt(r, "page", 1), d, id)
 		if err != nil {
 			return nil, err
 		}

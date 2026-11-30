@@ -24,5 +24,6 @@
  "content.category.subs_max_elements": "At most pages per category",
  "content.category.subs_intro": "Introduction",
  "content.category.subs_format": "Format",
- "content.category.subs_intro_text": "Text above the overview"
+ "content.category.subs_intro_text": "Text above the overview",
+ "content.category.inherit_display": "As set in the category"
 }
