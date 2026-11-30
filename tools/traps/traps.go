@@ -2539,7 +2539,7 @@ var traps = []trap{
 		ID: "inventory.no-permission", About: "the content overview opens without its permission",
 		File: "internal/content/inventory.go",
 		Old:  "\treturn p, perm.Require(ctx, \"core.elements.admin\")",
-		New:  "\treturn p, nil",
+		New:  "\treturn p, func(error) error { return nil }(perm.Require(ctx, \"core.elements.admin\"))",
 		Pkg:  "./internal/server/", Tests: "^TestInventory$",
 	},
 }

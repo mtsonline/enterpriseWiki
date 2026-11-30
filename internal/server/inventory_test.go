@@ -41,6 +41,9 @@ func TestInventory(t *testing.T) {
 	admin.must("POST", "/api/v1/x/core.menu/menus", map[string]any{"name": "Inv menu", "location": "sidebar", "items": []any{}}, &menu, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d&template=theme.wiki", secret.ID), map[string]any{"placements": []map[string]any{
 		{"block": "core.search", "position": "header-tools", "sort": 3}, {"block": fmt.Sprintf("core.menu/%d", menu.ID), "position": "sidebar", "sort": 4}}}, nil, 200)
+	// and on the whole site, a level ria sees: the menu stays hidden from her
+	admin.must("PUT", "/api/v1/placements/site?template=theme.wiki", map[string]any{"placements": []map[string]any{
+		{"block": fmt.Sprintf("core.menu/%d", menu.ID), "position": "sidebar", "sort": 4}}}, nil, 200)
 
 	// the welcome page on the start page of Open: a use of core.html
 	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/start-page/%d", open.ID, welcome), map[string]any{"shown": true}, nil, 200)
@@ -179,7 +182,7 @@ func TestInventory(t *testing.T) {
 			}
 		}
 	}
-	if found != 2 {
+	if found != 3 {
 		t.Fatalf("the menu and its placement for the admin: %+v", m.Items)
 	}
 	if rm := uses(ria, "core.menu", ""); rm.Total != 0 || rm.Hidden != m.Total+m.Hidden || len(rm.Items) != 0 {
