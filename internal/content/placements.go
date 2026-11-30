@@ -24,9 +24,9 @@ import (
 // the category tree, a button of a plugin …) at a position of the template.
 // An empty position hides the block at this level. The placements of a
 // level replace those of the levels above for the same block: template,
-// site, element type (only the element positions), category (inherited by subcategories), category page (one category,
-// only the category positions), instance (one element: only the element
-// positions), user. Every placement belongs to one template: switching the
+// site, element type (only the element positions), category (by default
+// the category itself, optionally its pages and subcategories), instance
+// (one element: only the element positions), user. Every placement belongs to one template: switching the
 // template shows its placements, those of the other stay (decision of the
 // project owner, 29.11.2026). Only the tiles of the own dashboard have no
 // template.
