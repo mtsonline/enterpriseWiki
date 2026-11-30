@@ -17,8 +17,9 @@ import { hiddenAt, type BlockOptions } from '../core/blockoptions';
 import { deviceSize, pageSchema, type Device, type PageView } from '../core/templateSchema';
 import { currentDevice, deviceSwitch, schematic } from './templateSchema';
 
-// onlyPage, noSub: the scope of a placement for a category
-interface Row { block: string; position: string; required: boolean; options?: BlockOptions; onlyPage?: boolean; noSub?: boolean }
+// pages, subs: the scope of a placement for a category (by default only
+// the category itself; decision of the project owner, 30.11.2026)
+interface Row { block: string; position: string; required: boolean; options?: BlockOptions; pages?: boolean; subs?: boolean }
 
 /** placementEditor edits the placements of one level. Rows of the level
  * replace the placements from above for the same block; blocks without a
@@ -83,7 +84,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     ...(b.always ? [] : [{ value: '', label: t('placement.hidden') }])];
   // own rows per block; blocks without rows are inherited
   const own = new Map<string, Row[]>();
-  for (const p of current.placements) own.set(p.block, [...(own.get(p.block) ?? []), { block: p.block, position: p.position, required: !!p.required, options: p.options && Object.keys(p.options).length ? p.options : undefined, onlyPage: !!p.only_category_page, noSub: !!p.no_subcategories }]);
+  for (const p of current.placements) own.set(p.block, [...(own.get(p.block) ?? []), { block: p.block, position: p.position, required: !!p.required, options: p.options && Object.keys(p.options).length ? p.options : undefined, pages: !!p.include_pages, subs: !!p.include_subcategories }]);
   // order within a position: by sort of the level, else of above
   const order = new Map<string, number>();
   current.placements.forEach((p) => order.set(`${p.block}@${p.position}`, p.sort));
@@ -98,14 +99,14 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     const key = `${b.id}@${pos}`;
     const row = () => { takeOver(b.id); return own.get(b.id)!.find((x) => x.position === pos)!; };
     const mine = own.get(b.id)?.find((x) => x.position === pos);
-    const pages = checkbox(t('placement.scope_pages'), !mine?.onlyPage);
-    const sub = checkbox(t('placement.scope_sub'), !mine?.noSub);
+    const pages = checkbox(t('placement.scope_pages'), !!mine?.pages);
+    const sub = checkbox(t('placement.scope_sub'), !!mine?.subs);
     pages.input.setAttribute('aria-label', `${t('placement.scope_pages')}: ${b.label}`);
     sub.input.setAttribute('aria-label', `${t('placement.scope_sub')}: ${b.label}`);
     pages.input.dataset.key = `${key}:pages`;
     sub.input.dataset.key = `${key}:sub`;
-    pages.input.addEventListener('change', () => { row().onlyPage = !pages.input.checked; status.textContent = t(pages.input.checked ? 'placement.scope_pages_on' : 'placement.scope_pages_off', { block: b.label }); draw(`${key}:pages`); });
-    sub.input.addEventListener('change', () => { row().noSub = !sub.input.checked; status.textContent = t(sub.input.checked ? 'placement.scope_sub_on' : 'placement.scope_sub_off', { block: b.label }); draw(`${key}:sub`); });
+    pages.input.addEventListener('change', () => { row().pages = pages.input.checked; status.textContent = t(pages.input.checked ? 'placement.scope_pages_on' : 'placement.scope_pages_off', { block: b.label }); draw(`${key}:pages`); });
+    sub.input.addEventListener('change', () => { row().subs = sub.input.checked; status.textContent = t(sub.input.checked ? 'placement.scope_sub_on' : 'placement.scope_sub_off', { block: b.label }); draw(`${key}:sub`); });
     return h('div', { class: 'ew-placement-scope' }, pages.el, sub.el);
   };
   // "show while editing": always shown for a block of a page; the parts of
@@ -304,7 +305,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   const save = button(t('common.save'), async () => {
     const out: Placement[] = [];
     for (const [b, rows] of own) for (const r of rows) out.push({ block: b, position: r.position, sort: order.get(`${b}@${r.position}`) ?? 50, required: r.required || undefined, options: r.position && r.options ? r.options : undefined,
-      only_category_page: level === 'category' && r.onlyPage ? true : undefined, no_subcategories: level === 'category' && r.noSub ? true : undefined });
+      include_pages: level === 'category' && r.pages ? true : undefined, include_subcategories: level === 'category' && r.subs ? true : undefined });
     try {
       await api.put(levelURL(), { placements: out });
       invalidatePlacements();

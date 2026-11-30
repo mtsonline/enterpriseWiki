@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// TestPlacementScope: a placement for a category applies by default on its
-// page, the pages in it and the subcategories; only_category_page leaves
-// out the pages in it, no_subcategories the subcategories. Only the level
-// category takes a scope; the scope is kept and returned for editing.
+// TestPlacementScope: a placement for a category applies by default only to
+// the category itself (its page; decision of the project owner, 30.11.2026);
+// include_pages adds the pages in it, include_subcategories the
+// subcategories (their pages with both). Only the level category takes a
+// scope; the scope is kept and returned for editing.
 func TestPlacementScope(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -25,10 +26,10 @@ func TestPlacementScope(t *testing.T) {
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "In it", "body": htmlBody("<p>x</p>")}, &pg, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "title": "In the sub", "body": htmlBody("<p>x</p>")}, &subPg, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", cat.ID), map[string]any{"placements": []map[string]any{
-		{"block": "core.search", "position": "content-top", "sort": 1, "only_category_page": true},
-		{"block": "core.favorites", "position": "content-top", "sort": 2, "no_subcategories": true},
-		{"block": "core.tree", "position": "content-bottom", "sort": 3},
-		{"block": "core.lang", "position": "", "only_category_page": true, "no_subcategories": true},
+		{"block": "core.search", "position": "content-top", "sort": 1, "include_pages": true},
+		{"block": "core.favorites", "position": "content-top", "sort": 2, "include_subcategories": true},
+		{"block": "core.tree", "position": "content-bottom", "sort": 3, "include_pages": true, "include_subcategories": true},
+		{"block": "core.lang", "position": ""},
 	}}, nil, 200)
 	// kept for editing
 	var got struct {
@@ -37,9 +38,9 @@ func TestPlacementScope(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/placements/category?target=%d", cat.ID), nil, &got, 200)
 	flags := map[string]string{}
 	for _, p := range got.Placements {
-		flags[p["block"].(string)] = fmt.Sprint(p["only_category_page"] == true, p["no_subcategories"] == true)
+		flags[p["block"].(string)] = fmt.Sprint(p["include_pages"] == true, p["include_subcategories"] == true)
 	}
-	if flags["core.search"] != "true false" || flags["core.favorites"] != "false true" || flags["core.tree"] != "false false" || flags["core.lang"] != "true true" {
+	if flags["core.search"] != "true false" || flags["core.favorites"] != "false true" || flags["core.tree"] != "true true" || flags["core.lang"] != "false false" {
 		t.Errorf("stored: %v", flags)
 	}
 	// what applies where (blocks of the category level of the shown category or its parent)
@@ -72,8 +73,8 @@ func TestPlacementScope(t *testing.T) {
 		want    string
 	}{
 		"page of the category":      {cat.ID, 0, "core.favorites,core.lang,core.search,core.tree"},
-		"a page in it":              {cat.ID, pg.ID, "core.favorites,core.tree"},
-		"page of the subcategory":   {sub.ID, 0, "core.search,core.tree"},
+		"a page in it":              {cat.ID, pg.ID, "core.search,core.tree"},
+		"page of the subcategory":   {sub.ID, 0, "core.favorites,core.tree"},
 		"a page in the subcategory": {sub.ID, subPg.ID, "core.tree"},
 	} {
 		if got := applies(c.cat, c.el); got != c.want {
@@ -84,7 +85,7 @@ func TestPlacementScope(t *testing.T) {
 	for lv, pos := range map[string]string{"site": "header-tools", fmt.Sprintf("category_page?target=%d", cat.ID): "category-content"} {
 		pl := map[string]any{"block": "core.search", "position": pos}
 		admin.must("PUT", "/api/v1/placements/"+lv, map[string]any{"placements": []map[string]any{pl}}, nil, 200)
-		pl["no_subcategories"] = true
+		pl["include_subcategories"] = true
 		if code := admin.do("PUT", "/api/v1/placements/"+lv, map[string]any{"placements": []map[string]any{pl}}, nil); code != 400 {
 			t.Errorf("scope at %s: %d", lv, code)
 		}

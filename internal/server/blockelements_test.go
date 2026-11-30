@@ -108,17 +108,17 @@ func TestBlockElements(t *testing.T) {
 	// placed for the category: the editors of the category change it
 	block := fmt.Sprintf("core.blocks/%d", b.ID)
 	admin.must("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID), map[string]any{"placements": []map[string]any{
-		{"block": block, "position": "sidebar", "sort": 10, "no_subcategories": true}}}, nil, 200)
+		{"block": block, "position": "sidebar", "sort": 10, "include_pages": true}}}, nil, 200)
 	ed.must("PUT", fmt.Sprintf("/api/v1/elements/%d", b.ID), map[string]any{"lang": "en", "title": "Contact", "body": body("<p>Phone 456</p>")}, nil, 200)
 	type placement struct {
-		Level           string `json:"level"`
-		Target          string `json:"target"`
-		Position        string `json:"position"`
-		NoSubcategories bool   `json:"no_subcategories"`
+		Level        string `json:"level"`
+		Target       string `json:"target"`
+		Position     string `json:"position"`
+		IncludePages bool   `json:"include_pages"`
 	}
 	var pl []placement
 	ed.must("GET", fmt.Sprintf("/api/v1/x/core.blocks/blocks/%d/placements", b.ID), nil, &pl, 200)
-	if len(pl) != 1 || pl[0].Level != "category" || pl[0].Target != fmt.Sprint(c.ID) || pl[0].Position != "sidebar" || !pl[0].NoSubcategories {
+	if len(pl) != 1 || pl[0].Level != "category" || pl[0].Target != fmt.Sprint(c.ID) || pl[0].Position != "sidebar" || !pl[0].IncludePages {
 		t.Fatalf("placements of the block: %+v", pl)
 	}
 	// where a block is shown is for those who may edit it

@@ -230,7 +230,7 @@ func TestDemo(t *testing.T) {
 		}
 		var placed int
 		_ = e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM placements p JOIN categories c ON p.level='category' AND p.target=c.id::text
-			WHERE c.titles->>'en'='Enterprise IT Services' AND p.block LIKE 'core.carousel/%' AND p.position='content-top' AND p.no_subcategories`).Scan(&placed)
+			WHERE c.titles->>'en'='Enterprise IT Services' AND p.block LIKE 'core.carousel/%' AND p.position='content-top' AND p.include_pages AND NOT p.include_subcategories`).Scan(&placed)
 		if placed != 1 {
 			t.Errorf("demo carousel placed %d times for the company", placed)
 		}

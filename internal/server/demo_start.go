@@ -107,7 +107,8 @@ func landingPage(d *demoRun, r *demoRefs) {
 	// no personal lists (tasks, favourites) on the page for visitors
 	d.optional("start page blocks", func() {
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", start), map[string]any{"placements": []map[string]any{
-			{"block": "core.tree", "position": ""}, {"block": "core.favorites", "position": ""}, {"block": "workflow.process.tasks", "position": ""}}}, nil)
+			{"block": "core.tree", "position": "", "include_pages": true, "include_subcategories": true}, {"block": "core.favorites", "position": "", "include_pages": true, "include_subcategories": true},
+			{"block": "workflow.process.tasks", "position": "", "include_pages": true, "include_subcategories": true}}}, nil)
 	})
 	// a page for visitors: no path, title (it stays for screen readers),
 	// page details, buttons, reactions or comments
@@ -204,10 +205,10 @@ func demoOutside(d *demoRun, r *demoRefs) {
 				`<br>+43 00 234 56 70<br><a href="mailto:empfang@enterpriseit.local">empfang@enterpriseit.local</a></p>`)
 		}), map[string]any{"position": 99})
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.company), map[string]any{"placements": []map[string]any{
-			{"block": fmt.Sprintf("core.blocks/%d", r.contactBlock), "position": "sidebar", "sort": 90}}}, nil)
+			{"block": fmt.Sprintf("core.blocks/%d", r.contactBlock), "position": "sidebar", "sort": 90, "include_pages": true, "include_subcategories": true}}}, nil)
 		// light and dark: not placed by default; in the demo in the footer
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.root), map[string]any{"placements": []map[string]any{
-			{"block": "core.scheme", "position": "footer", "sort": 95}}}, nil)
+			{"block": "core.scheme", "position": "footer", "sort": 95, "include_pages": true, "include_subcategories": true}}}, nil)
 		r.where = append(r.where, whereNote{
 			en: whereText("en", "Block “Reception”", "an element of the type <em>Block</em> with the opening hours and the contact of the reception",
 				"Side column (<code>sidebar</code>), below the tree of categories, on every page of the example company",
@@ -251,9 +252,9 @@ func demoOutside(d *demoRun, r *demoRefs) {
 				"text": text[d.lang()], "link": cURL(r.news), "image": "/api/v1/media/" + r.pics[(i+2)%3] + "/view", "image_alt": alt[d.lang()],
 				"translations": translations}, nil)
 		}
-		placed := []map[string]any{{"block": fmt.Sprintf("core.carousel/%d", r.carousel), "position": "content-top", "sort": 5, "no_subcategories": true}}
+		placed := []map[string]any{{"block": fmt.Sprintf("core.carousel/%d", r.carousel), "position": "content-top", "sort": 5, "include_pages": true}}
 		if r.contactBlock != 0 { // (the placements of a level are put as a whole)
-			placed = append(placed, map[string]any{"block": fmt.Sprintf("core.blocks/%d", r.contactBlock), "position": "sidebar", "sort": 90})
+			placed = append(placed, map[string]any{"block": fmt.Sprintf("core.blocks/%d", r.contactBlock), "position": "sidebar", "sort": 90, "include_pages": true, "include_subcategories": true})
 		}
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.company), map[string]any{"placements": placed}, nil)
 		r.where = append(r.where, whereNote{

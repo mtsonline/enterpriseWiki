@@ -3565,7 +3565,7 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   } finally { await ctx2.close(); }
 });
 
-test('placement: scope for a category – only on its page, without the subcategories', async () => {
+test('placement: scope for a category – by default only the category itself, pages and subcategories when chosen', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Scope ${run}` } })).id;
   const sub = (await call('POST', '/api/v1/categories', { titles: { en: `Scope sub ${run}` }, parent_id: cat })).id;
   const inIt = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `In scope ${run}`, body: { format: 'markdown', source: 'x' } });
@@ -3578,8 +3578,8 @@ test('placement: scope for a category – only on its page, without the subcateg
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="footer"]').getAttribute('aria-pressed'), 'true');
     const pages = page.getByRole('checkbox', { name: /^(on all pages of the category|auf allen seiten der kategorie): (search|suche)$/i });
     const subs = page.getByRole('checkbox', { name: /^(include subcategories|unterkategorien einbeziehen): (search|suche)$/i });
-    assert.ok(await pages.isChecked() && await subs.isChecked(), 'by default everywhere');
-    await pages.uncheck();
+    assert.ok(!(await pages.isChecked()) && !(await subs.isChecked()), 'by default only the category itself');
+    await subs.check();
     await subs.uncheck();
     await page.locator('[aria-live=polite]', { hasText: /subcategories|unterkategorien/i }).waitFor({ state: 'attached' });
     assert.ok(!(await pages.isChecked()) && !(await subs.isChecked()), 'both unchecked after redrawing');
@@ -3587,7 +3587,7 @@ test('placement: scope for a category – only on its page, without the subcateg
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
     const stored = (await call('GET', `/api/v1/placements/category?target=${cat}`)).placements.find((p) => p.block === 'core.search');
-    assert.ok(stored.only_category_page && stored.no_subcategories, 'stored with its scope');
+    assert.ok(!stored.include_pages && !stored.include_subcategories, 'stored with its scope');
     // the page of the category: search in the footer
     await page.goto(`${BASE}/c/${cat}`);
     await idle();
@@ -3599,8 +3599,8 @@ test('placement: scope for a category – only on its page, without the subcateg
       await page.locator('.ew-pos--header-tools form[role=search]').waitFor();
       assert.equal(await page.locator('.ew-pos--footer form[role=search]').count(), 0, `no search in the footer: ${url}`);
     }
-    // a block hidden in the category gets the same scope: hidden here, but
-    // not in the subcategories
+    // a block hidden in the category gets the same scope: hidden here and on
+    // its pages, but not in the subcategories
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
     await page.goto(`${BASE}/c/${cat}/settings?tab=placement`);
     await idle();
@@ -3609,14 +3609,15 @@ test('placement: scope for a category – only on its page, without the subcateg
     const hidden = page.getByRole('region', { name: /^(hidden in this category|in dieser kategorie ausgeblendet)$/i });
     await hidden.getByText(/^(search|suche)$/i).waitFor();
     const hsubs = hidden.getByRole('checkbox', { name: /^(include subcategories|unterkategorien einbeziehen): (search|suche)$/i });
-    assert.ok(await hsubs.isChecked(), 'hidden in the subcategories by default');
-    await hsubs.uncheck();
-    await page.locator('[aria-live=polite]', { hasText: /subcategories|unterkategorien/i }).waitFor({ state: 'attached' });
+    const hpages = hidden.getByRole('checkbox', { name: /^(on all pages of the category|auf allen seiten der kategorie): (search|suche)$/i });
+    assert.ok(!(await hsubs.isChecked()) && !(await hpages.isChecked()), 'hidden only in the category itself by default');
+    await hpages.check();
+    await page.locator('[aria-live=polite]', { hasText: /pages|seiten/i }).waitFor({ state: 'attached' });
     await a11y('scope of a hidden block');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
     const hiddenRow = (await call('GET', `/api/v1/placements/category?target=${cat}`)).placements.find((p) => p.block === 'core.search');
-    assert.ok(hiddenRow && hiddenRow.position === '' && hiddenRow.no_subcategories && !hiddenRow.only_category_page, 'stored hidden, without the subcategories');
+    assert.ok(hiddenRow && hiddenRow.position === '' && hiddenRow.include_pages && !hiddenRow.include_subcategories, 'stored hidden, with its pages, without the subcategories');
     await page.goto(`${BASE}/c/${cat}`);
     await idle();
     await page.locator('main').waitFor();
