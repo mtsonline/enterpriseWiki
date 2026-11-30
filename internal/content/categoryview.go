@@ -2,11 +2,9 @@ package content
 
 import (
 	"context"
-	"encoding/json"
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,9 +15,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
-// CategoryDisplay is how an element that shows a category shows its pages
-// (content.category). The display of a category is that of its default
-// element when it is such an element (see CategoryOverview).
+// CategoryDisplay is how a category page shows its pages (the block
+// core.category.overview). It is inherited as a whole by the subcategories
+// until one chooses its own.
 type CategoryDisplay struct {
 	// View: list (title, excerpt, date), cards (with preview picture), tiles
 	// (large pictures), tree (subcategories to open) or handbook (a
@@ -62,8 +60,8 @@ var columnRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,63}$`)
 // DisplaySorts are the orders of the overview of a category.
 var DisplaySorts = []string{"manual", "title", "updated", "created"}
 
-// DefaultDisplay is the display of a category whose default element shows
-// no category: the list.
+// DefaultDisplay is the display when no category above chose one: the list
+// as before.
 func DefaultDisplay() CategoryDisplay {
 	return CategoryDisplay{View: "list", Sort: "manual", Excerpt: true, Date: "updated"}
 }
@@ -152,50 +150,18 @@ func (s *Service) CategoryOverview(ctx context.Context, id int64, lang string, p
 	if err := s.require(ctx, id, acl.View); err != nil {
 		return nil, err
 	}
-	d, self, err := s.categoryDisplay(ctx, id)
+	st, err := s.effectiveSettings(ctx, s.pool, id)
 	if err != nil {
 		return nil, err
 	}
+	d := *st.Effective.Display
 	if override != "" {
 		if !slices.Contains(DisplayViews, override) {
 			return nil, apperr.BadRequest("view: one of %v", DisplayViews)
 		}
 		d.View = override
 	}
-	return s.CategoryOverviewWith(ctx, id, lang, page, d, self)
-}
-
-// CategoryDisplayTypePrefix starts the element types that show a category
-// with a display of their own (plugin content.category: the overview and
-// the list of pages; their body has "display").
-const CategoryDisplayTypePrefix = "content.category."
-
-// categoryDisplay is the display of a category: that of its default
-// element when it shows the category's pages (an overview or a list of
-// pages the caller may view; self is that element, which is not one of
-// the pages), else the list. The handbook navigation and the pager of a
-// handbook follow it.
-func (s *Service) categoryDisplay(ctx context.Context, id int64) (d CategoryDisplay, self int64, err error) {
-	cat, err := s.loadCategory(ctx, s.pool, id, false)
-	if err != nil {
-		return CategoryDisplay{}, 0, err
-	}
-	if cat.DefaultElementID == nil {
-		return DefaultDisplay(), 0, nil
-	}
-	// a default element the caller may not see, or of another type: the list
-	typ, body, _, _, err := s.ElementBody(ctx, *cat.DefaultElementID, "")
-	if err != nil || !strings.HasPrefix(typ, CategoryDisplayTypePrefix) {
-		return DefaultDisplay(), 0, nil
-	}
-	var b struct {
-		Display *CategoryDisplay `json:"display"`
-	}
-	if json.Unmarshal(body, &b) != nil || b.Display == nil {
-		return DefaultDisplay(), *cat.DefaultElementID, nil
-	}
-	d, err = cleanDisplay(*b.Display)
-	return d, *cat.DefaultElementID, err
+	return s.CategoryOverviewWith(ctx, id, lang, page, d, 0)
 }
 
 // CategoryOverviewWith returns one page of the overview of a category in

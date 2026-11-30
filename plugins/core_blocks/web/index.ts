@@ -86,7 +86,8 @@ async function describe(p: Placement): Promise<string> {
   const where = p.level === 'site' || p.level === 'template' ? t('core.blocks.scope_site')
     : p.level === 'type' ? t('core.blocks.scope_type', { type: p.target })
       : p.level === 'instance' ? t('core.blocks.scope_page', { name: await nameOf('elements', p.target) })
-        : t(p.no_subcategories ? 'core.blocks.scope_category_only' : 'core.blocks.scope_category', { name: await nameOf('categories', p.target) });
+        : p.level === 'category_page' ? t('core.blocks.scope_category_page', { name: await nameOf('categories', p.target) })
+          : t(p.no_subcategories ? 'core.blocks.scope_category_only' : 'core.blocks.scope_category', { name: await nameOf('categories', p.target) });
   const extra = p.level === 'category' && p.only_category_page ? ` ${t('core.blocks.scope_only_page')}` : '';
   return `${p.position ? positionLabel(p.position) : t('core.blocks.hidden_here')} – ${where}${extra}`;
 }

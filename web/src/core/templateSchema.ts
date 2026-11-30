@@ -115,17 +115,22 @@ class Parser {
 
 /** The kinds of pages shown in the content of a template (the views of the
  * schematic of the placements). */
-export type PageView = 'site' | 'element' | 'dashboard';
+export type PageView = 'site' | 'category' | 'element' | 'dashboard';
 
 /** The rows of a page inside the content of the template, for a size of
- * window: the positions of a page (in the layout of the template, see
- * pageLayoutOf; a category shows its default element) or the dashboard. The columns stack where
+ * window: the positions of a category page, a page (in the layout of the
+ * template, see pageLayoutOf) or the dashboard. The columns stack where
  * the core CSS stacks them (base.css). has tells which positions of the
  * page the template brings; the others are left out, as the page leaves
  * them out. */
 export function pageSchema(view: PageView, size: WindowSize, has: (position: string) => boolean = () => true, layout?: PageLayout): SchemaRow[] {
   const row = (position: string): SchemaRow[] => (has(position) ? [{ role: 'none', areas: [{ kind: 'area', positions: [position] }] }] : []);
+  const beside = (main: SchemaArea, aside: string, stackAt: string): SchemaRow =>
+    ({ role: 'none', columns: mediaMatches(stackAt, size) || !has(aside) ? 1 : undefined, areas: has(aside) ? [main, { kind: 'area', positions: [aside] }] : [main] });
   switch (view) {
+    case 'category':
+      return [...row('category-header'), ...row('category-toolbar'),
+        beside({ kind: 'content', positions: ['category-content'], grow: 3 }, 'category-aside', '(max-width: 48rem)'), ...row('category-footer')];
     case 'element':
       return elementSchema(pageLayoutOf(layout, has), size);
     case 'dashboard': {

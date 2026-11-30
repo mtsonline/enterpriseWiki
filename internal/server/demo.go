@@ -147,11 +147,6 @@ type demoRun struct {
 	err     error
 	status  int      // HTTP status of the failed call
 	skipped []string // optional parts that were not possible
-	// the categories of the demo and the display chosen for some: each
-	// gets a category overview as its page unless it has one (see
-	// categoryPages)
-	cats     []int64
-	displays map[int64]map[string]any
 }
 
 // optional runs a part of the demo that depends on plugins, settings or
@@ -274,7 +269,6 @@ func (s *Server) createDemo(ctx context.Context) ([]string, error) {
 	d.langs = append([]string{cfg.I18n.DefaultLanguage}, slices.DeleteFunc(slices.Clone(cfg.I18n.Languages), func(l string) bool { return l == cfg.I18n.DefaultLanguage })...)
 	start := time.Now().Add(-time.Second)
 	buildDemo(d)
-	d.categoryPages()
 	// files the demo uploaded (removed together with the demo)
 	if d.err == nil {
 		rows, err := s.app.DB.Query(ctx, `SELECT hash FROM files WHERE created_by=$1 AND created_at >= $2`, p.UserID, start)

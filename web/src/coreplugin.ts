@@ -20,7 +20,7 @@ export { overviewView, subcategoriesView } from './views/category';
 export { DISPLAY_VIEWS, displayEditor } from './components/categoryDisplay';
 export { DEFAULT_PAGE_LAYOUT, PAGE_BLOCK_MIN_REM, PAGE_CONTENT_MIN_REM, blockStyle, isPageLayout, layoutPositions, pageLayoutOf, type PageBlock, type PageLayout, type PageRow } from './core/pageLayout';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
-export { CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
+export { CATEGORY_POSITIONS, CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
 
 import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
@@ -349,7 +349,7 @@ export function templateLabel(id: string): string {
 /** The page a block of an element page or of the editing page is rendered
  * for: the element (if there is one) and the parts of the editing page
  * (editor blocks; each part exists once and keeps its state). */
-export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** the page is being edited: the areas of the editing show their parts, the other blocks only with the option "show while editing" */ editing?: boolean; /** the page of a category (its default element shown at /c/ID): its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
+export interface PageContext { target?: PageTarget; view?: import('./core/types').ElementView; parts?: Map<string, Node | null>; /** the page is being edited: the areas of the editing show their parts, the other blocks only with the option "show while editing" */ editing?: boolean; /** a category page: its data (views/category.ts) */ category?: unknown; /** the path (breadcrumbs) of the page, a new node each call */ path?: () => HTMLElement }
 
 /** The context of an element page. */
 export interface ElementContext extends PageContext { target: PageTarget; view: import('./core/types').ElementView }
@@ -368,8 +368,8 @@ export interface SlotDef {
   /** The block is never lost: placed nowhere (of its kind), it goes to the
    * first position (the user menu, the management of an element page). */
   always?: boolean;
-  /** The block exists once per page (the content of a page): only its
-   * first placement applies. */
+  /** The block exists once per page (the content of a page, a featured
+   * page): only its first placement applies. */
   single?: boolean;
   /** When an element block shows: "only" while the page is edited (the
    * parts of the editing: formatting bar, required fields, saving …),
@@ -401,23 +401,19 @@ export interface PlaceableBlock { id: string; label: string; position: string; o
 
 let placementCategory = 0;
 let placementElement = 0;
-let placementAsCategory = false;
 let placementCache: { key: string; levels: Promise<PlacementLevel[]> } | null = null;
 
-/** The category and the page shown now (0: none), as the placement uses
- * them; asCategory: the page is that of the category (/c/ID). */
-export function shownPage(): { category: number; element: number; asCategory: boolean } {
-  return { category: placementCategory, element: placementElement, asCategory: placementAsCategory };
+/** Sets the category (and element) of the page shown: their placements
+ * apply. */
+/** The category and the page shown now (0: none), as the placement uses them. */
+export function shownPage(): { category: number; element: number } {
+  return { category: placementCategory, element: placementElement };
 }
 
-/** Sets the category (and element) of the page shown: their placements
- * apply. asCategory: the page of the category (its default element, or
- * nothing), where the placements only for the page of a category apply. */
-export function setPlacementContext(categoryId: number, elementId = 0, asCategory = false): void {
-  if (placementCategory === categoryId && placementElement === elementId && placementAsCategory === asCategory) return;
+export function setPlacementContext(categoryId: number, elementId = 0): void {
+  if (placementCategory === categoryId && placementElement === elementId) return;
   placementCategory = categoryId;
   placementElement = elementId;
-  placementAsCategory = asCategory;
   // the positions may already be filled for the previous page: fill them
   // again with the placements of this category (once per change; new
   // positions wait for it)
@@ -463,12 +459,11 @@ export function currentPlacementLevels(): Promise<PlacementLevel[]> {
 
 function placementLevels(): Promise<PlacementLevel[]> {
   const tpl = activeTemplate()?.id ?? '';
-  const key = `${tpl}|${placementCategory}|${placementElement}|${placementAsCategory}|${state.user?.id ?? 0}`;
+  const key = `${tpl}|${placementCategory}|${placementElement}|${state.user?.id ?? 0}`;
   if (placementCache?.key !== key) {
     const q = new URLSearchParams({ template: tpl });
     if (placementCategory) q.set('category', String(placementCategory));
     if (placementElement) q.set('element', String(placementElement));
-    if (placementAsCategory) q.set('category_page', '1');
     placementCache = { key, levels: api.get<PlacementLevel[]>(`placements?${q}`).catch(() => []) };
   }
   return placementCache.levels;
@@ -606,7 +601,7 @@ function availOf(kind: PositionKind): readonly string[] {
 }
 
 /** Whether the template shown brings a position of a page (element-…,
- * dashboard-…): the page shows only those. */
+ * category-…, editor-…, dashboard-…): the page shows only those. */
 export function templateHasPosition(position: string): boolean {
   return (REQUIRED_PAGE_POSITIONS as readonly string[]).includes(position) || CORE_POSITIONS.includes(position) || (activeTemplate()?.positions ?? []).includes(position);
 }
@@ -737,8 +732,8 @@ export function pagePositionContainer(name: PagePosition, ctx: PageContext, fill
   el.dataset.position = name;
   el.dataset.label = positionLabel(name);
   // a group of buttons, a side column: named only when there is something in it
-  const toolbar = name === 'element-toolbar';
-  const role = toolbar ? 'group' : name === 'element-aside' || name === 'element-properties' ? 'complementary' : '';
+  const toolbar = name === 'element-toolbar' || name === 'category-toolbar';
+  const role = toolbar ? 'group' : name === 'element-aside' || name === 'category-aside' || name === 'element-properties' ? 'complementary' : '';
   const label = toolbar ? t('common.actions') : positionLabel(name);
   elementCtx.set(el, {
     ctx, filled: () => {
@@ -992,6 +987,35 @@ export async function renderElementExtensions(container: HTMLElement, el: import
   }
 }
 
+// ---------------------------------------------------------------- category extensions
+
+export interface CategoryExtension {
+  id: string;
+  order?: number;
+  /** Rendered below the content of a category page (e.g. reactions). */
+  render: (c: import('./core/types').Category) => Node | null | Promise<Node | null>;
+}
+
+const categoryExtensions: CategoryExtension[] = [];
+
+/** Adds a section below every category page. */
+export function registerCategoryExtension(x: CategoryExtension): void {
+  categoryExtensions.push(x);
+  categoryExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+}
+
+/** Renders all category extensions into container. */
+export async function renderCategoryExtensions(container: HTMLElement, c: import('./core/types').Category): Promise<void> {
+  for (const x of categoryExtensions) {
+    try {
+      const n = await x.render(c);
+      if (n && container.isConnected) container.append(n);
+    } catch (e) {
+      console.error(`category extension ${x.id} failed`, e);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- category settings tabs
 
 /** A tab of the category settings (e.g. properties, appearance). visible
@@ -1158,8 +1182,8 @@ export function listEditFields(): EditField[] {
 /** PageTarget is the page an action is for; elementType only for elements. */
 export interface PageTarget { type: 'element' | 'category'; id: number; title: string; categoryId: number; elementType?: string }
 
-/** PageAction adds a button to the actions of element pages (e.g.
- * "Share"); render returns null when it does not apply. */
+/** PageAction adds a button to the actions of element and category pages
+ * (e.g. "Share"); render returns null when it does not apply. */
 export interface PageAction {
   id: string;
   order?: number;
@@ -1170,8 +1194,10 @@ export interface PageAction {
 
 const pageActions: PageAction[] = [];
 
-/** Registers a page action: an element block (id of the action, default
- * position element-toolbar) that can be moved, hidden or repeated. */
+/** Registers a page action. On element pages it is an element block (id of
+ * the action, default position element-toolbar) that can be moved, hidden
+ * or repeated; on category pages it is the category block
+ * core.category.action/<id with "_" for ".">. */
 export function registerPageAction(a: PageAction): void {
   pageActions.push(a);
   pageActions.sort((x, y) => (x.order ?? 50) - (y.order ?? 50));

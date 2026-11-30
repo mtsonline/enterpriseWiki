@@ -266,11 +266,11 @@ func demoOutside(d *demoRun, r *demoRefs) {
 		})
 	})
 	r.where = append(r.where, whereNote{
-		en: whereText("en", "Handbook", "the pages of the category as navigation (display <em>Handbook</em> of its overview)",
-			"Side column of the website (<code>sidebar</code>), on the page of the category <em>Handbook</em> and on its pages",
-			"Edit mode → <em>Handbook</em> → edit its page <em>Overview</em> → <em>Display</em>"),
-		de: whereText("de", "Handbuch", "die Seiten der Kategorie als Navigation (Darstellung <em>Handbuch</em> ihrer Übersicht)",
-			"Seitenspalte der Website (<code>sidebar</code>), auf der Seite der Kategorie <em>Handbuch</em> und auf ihren Seiten",
-			"Bearbeitungsmodus → <em>Handbuch</em> → ihre Seite <em>Übersicht</em> bearbeiten → <em>Darstellung</em>"),
+		en: whereText("en", "Handbook", "the pages of the category as navigation (display <em>Handbook</em>) and the page <em>Contact</em> beside the first page",
+			"Category: side column (<code>category-aside</code>), only on the page of the category <em>Handbook</em>",
+			"Edit mode → <em>Handbook</em> → Category settings → <em>Display and content</em> and <em>Placement</em>"),
+		de: whereText("de", "Handbuch", "die Seiten der Kategorie als Navigation (Darstellung <em>Handbuch</em>) und die Seite <em>Kontakt</em> neben der ersten Seite",
+			"Kategorie: Seitenspalte (<code>category-aside</code>), nur auf der Seite der Kategorie <em>Handbuch</em>",
+			"Bearbeitungsmodus → <em>Handbuch</em> → Kategorie-Einstellungen → <em>Darstellung und Inhalte</em> und <em>Platzierung</em>"),
 	})
 }

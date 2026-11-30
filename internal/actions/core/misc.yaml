@@ -36,10 +36,6 @@ actions:
         given: ['core.placements.set#category']
         as: admin
         query_json: '{"category": "${given.core.categories.create#default.id}"}'
-      - name: category-page
-        given: ['core.placements.set#category']
-        as: admin
-        query_json: '{"category": "${given.core.categories.create#default.id}", "category_page": "1"}'
       - name: element
         given: ['core.placements.set#instance']
         as: admin

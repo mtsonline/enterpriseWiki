@@ -34,6 +34,7 @@ const (
 	PlacementRows      = "core.placements.rows"
 	ElementRules       = "core.elements.rules"
 	CategoryPageSize   = "core.categories.page_size"
+	CategoryFeatured   = "core.categories.featured"
 	CategoryFull       = "core.categories.full"
 	IncludesPerPage    = "core.content.includes_per_page"
 	NotifyPopups       = "core.notify.popups"
@@ -103,6 +104,8 @@ func init() {
 			Label: "Placements per level", Help: "How many placements of building blocks one level (template, site, category, instance or person) may have."},
 		Def{Key: CategoryPageSize, Group: "database", Unit: "count", Default: 100, Min: 10, Max: 1000,
 			Label: "Pages per page of a category overview", Help: "How many pages the overview of a category shows at most at once; more are paged. A category may choose fewer."},
+		Def{Key: CategoryFeatured, Group: "database", Unit: "count", Default: 20, Min: 1, Max: 200,
+			Label: "Featured pages of a category", Help: "How many pages a category page shows in full (featured pages) at most."},
 		Def{Key: CategoryFull, Group: "database", Unit: "count", Default: 30, Min: 1, Max: 200,
 			Label: "Whole pages per page of a category overview", Help: "How many pages the views accordion, tabs and all on one page show in full at once; more are paged."},
 		Def{Key: IncludesPerPage, Group: "database", Unit: "count", Default: 50, Min: 1, Max: 500,

@@ -2366,13 +2366,6 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
 	{
-		ID: "placement.only-category-page-as-own-page", About: "a placement only for the page of a category does not show on its default element opened as a page of its own",
-		File: "internal/content/placements.go",
-		Old:  "(pl.OnlyCategoryPage && !(asCategory && (elementID == 0 || elementID == categoryPage)))",
-		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
-		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
-	},
-	{
 		ID: "blocks.not-the-page-of-a-category", About: "a block, the first element of a category, becomes the page of the category",
 		File: "internal/content/elements.go",
 		Old:  "\t\tif !s.unlisted(in.Type) {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",

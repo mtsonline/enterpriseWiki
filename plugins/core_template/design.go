@@ -306,9 +306,7 @@ var (
 	langRe  = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`)
 )
 
-// reservedPositions start the positions the pages create themselves (those
-// of a category page are gone, a category shows its default element; the
-// prefix stays reserved so no area takes the name of a former position).
+// reservedPositions start the positions the pages create themselves.
 var reservedPositions = []string{"element-", "category-", "dashboard-"}
 
 var (
