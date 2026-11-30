@@ -327,5 +327,15 @@
  "template.d_preview_state": "Seite in der Vorschau",
  "template.d_preview_read": "Lesen",
  "template.d_preview_edit": "Bearbeiten",
- "template.d_preview_edit_none": "Öffnen Sie in der Vorschau eine Seite oder eine Kategorie, um die Bearbeitung zu sehen."
+ "template.d_preview_edit_none": "Öffnen Sie in der Vorschau eine Seite oder eine Kategorie, um die Bearbeitung zu sehen.",
+ "template.d_wishes": "Standard-Bausteine",
+ "template.d_wishes_help": "Bausteine, die sich dieses Template an seinen Positionen wünscht: Bausteine ohne Inhalt (etwa die Suche) sowie leere Menüs, Karussells oder Inhaltsblöcke, nie Inhalte. Unter Templates → Platzierungen legt „Standard-Bausteine anlegen“ sie an und platziert sie.",
+ "template.d_wish_block": "Baustein ohne Inhalt",
+ "template.d_wish_kind": "Art",
+ "template.d_wish_blockname": "Baustein",
+ "template.d_wish_name": "Name ({lang})",
+ "template.d_wish_position": "Position",
+ "template.d_wish_add": "Standard-Baustein hinzufügen",
+ "template.d_wish_remove": "Entfernen",
+ "template.d_wish_remove_named": "Standard-Baustein {name} entfernen"
 }

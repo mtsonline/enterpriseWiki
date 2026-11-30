@@ -327,5 +327,15 @@
  "template.d_preview_state": "Page in the preview",
  "template.d_preview_read": "Read",
  "template.d_preview_edit": "Edit",
- "template.d_preview_edit_none": "Open a page or a category in the preview to see the editing."
+ "template.d_preview_edit_none": "Open a page or a category in the preview to see the editing.",
+ "template.d_wishes": "Default blocks",
+ "template.d_wishes_help": "Blocks this template wishes for at its positions: blocks without content (such as the search) and empty menus, carousels or content blocks, never content. Under Templates → Placements, “Create default blocks” creates and places them.",
+ "template.d_wish_block": "Block without content",
+ "template.d_wish_kind": "Kind",
+ "template.d_wish_blockname": "Block",
+ "template.d_wish_name": "Name ({lang})",
+ "template.d_wish_position": "Position",
+ "template.d_wish_add": "Add a default block",
+ "template.d_wish_remove": "Remove",
+ "template.d_wish_remove_named": "Remove the default block {name}"
 }

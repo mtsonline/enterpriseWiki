@@ -2965,6 +2965,30 @@ test('default blocks of a template: the wishes with their state, created and pla
   }
 });
 
+test('default blocks of a template of data: wished for in the designer, saved with the design', async () => {
+  const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Wishing ${run}` }, copy_of: 'core.template/example-wiki' });
+  try {
+    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
+    const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
+    await box.waitFor();
+    await box.getByRole('button', { name: /^(add a default block|standard-baustein hinzufügen)$/i }).click();
+    const wish = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i }).locator('fieldset.ewd-wish').first();
+    await wish.getByLabel(/^(kind|art)$/i).selectOption('core.menu');
+    const again = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i }).locator('fieldset.ewd-wish').first();
+    await again.getByLabel(/^name \(en\)$/i).fill(`Side ${run}`);
+    await again.getByLabel(/^name \(en\)$/i).press('Tab');
+    await page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i }).locator('fieldset.ewd-wish').first().getByLabel(/^position$/i).selectOption('sidebar');
+    await a11y('default blocks in the designer');
+    const saved = page.waitForResponse((r) => r.url().includes(`/api/v1/x/core.template/templates/${tpl.key}`) && r.request().method() === 'PUT');
+    await page.locator('.ewd-designer > .ew-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    assert.equal((await saved).status(), 200);
+    const ws = await call('GET', `/api/v1/admin/templates/wishes?template=${encodeURIComponent(tpl.id)}`);
+    assert.deepEqual(ws.map((w) => [w.instance, w.names?.en, w.position, w.state]), [['core.menu', `Side ${run}`, 'sidebar', 'todo']]);
+  } finally {
+    await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
+  }
+});
+
 test('placements belong to their template: each template keeps its own, switching shows them, the other stay', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
   const wiki = await call('GET', '/api/v1/placements/site?template=theme.wiki');
