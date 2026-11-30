@@ -140,6 +140,52 @@ actions:
       - name: refused
         as: outsider
         status: 403
+  - id: core.templates.wishes
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/templates/wishes
+    success_status: 200
+    summary:
+      text:
+        en: Show the default blocks a template wishes for at its positions, with their state
+        de: Die Standard-Bausteine anzeigen, die sich ein Template an seinen Positionen wünscht, mit ihrem Zustand
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [templates, wishes]}
+    ui: {entry: /admin/templates}
+    examples:
+      - name: default
+        as: member
+        query_json: '{"template": "theme.cms"}'
+      - name: refused
+        as: outsider
+        query_json: '{"template": "theme.cms"}'
+        status: 403
+      - name: unknown
+        as: member
+        query_json: '{"template": "theme.nothing"}'
+        status: 404
+  - id: core.templates.wishes.apply
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/templates/wishes
+    success_status: 200
+    summary:
+      text:
+        en: Create the default blocks of a template (empty instances, placements on the level site of the template; nothing is overwritten)
+        de: Die Standard-Bausteine eines Templates anlegen (leere Instanzen, Platzierungen auf der Ebene Website des Templates; nichts wird überschrieben)
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [templates, wishes-apply]}
+    ui: {entry: /admin/templates}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: admin
+        body_json: '{"template": "theme.cms", "category_id": ${given.core.categories.create#default.id}}'
+      - name: refused
+        as: outsider
+        body_json: '{"template": "theme.cms"}'
+        status: 403
   - id: core.templates.settings.get
     category: CATEGORY_ACTION
     method: GET

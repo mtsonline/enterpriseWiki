@@ -45,9 +45,15 @@ type Service struct {
 	// elementParts are the parts of element pages that exist now (core
 	// and enabled plugins)
 	elementParts func() []ElementPart
-	hooks        []Hook
-	durable      []durableHook // see changes.go
-	actorCtx     func(ctx context.Context, uid int64) context.Context
+	// templateWishes are the wishes of template plugins; blockPlugin the
+	// plugin a block belongs to (see SetTemplateWishesFunc)
+	templateWishes func(template string) ([]TemplateWish, bool)
+	blockPlugin    func(block string) (id string, installed, enabled bool)
+	// kinds of empty instances (see RegisterInstanceKind)
+	kinds    instanceKindRegistry
+	hooks    []Hook
+	durable  []durableHook // see changes.go
+	actorCtx func(ctx context.Context, uid int64) context.Context
 
 	views     viewCounter
 	resolvers map[string]SourceResolver

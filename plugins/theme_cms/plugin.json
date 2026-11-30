@@ -35,6 +35,11 @@
     "element-footer",
     "element-controls"
   ],
+  "template_wishes": [
+    {"block": "core.search", "position": "header-tools"},
+    {"id": "footer-links", "instance": "core.menu", "names": {"en": "Footer links", "de": "Links im Fuß"}, "position": "footer-2"},
+    {"id": "footer-text", "instance": "core.blocks", "names": {"en": "Footer text", "de": "Text im Fuß"}, "position": "footer-1"}
+  ],
   "template_settings": [
     {
       "key": "primary_color",

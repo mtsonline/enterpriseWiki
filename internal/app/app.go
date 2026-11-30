@@ -398,6 +398,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.SetTemplateFunc(a.Kernel.IsTemplate)
 	a.Content.SetTemplatePositionsFunc(a.Kernel.TemplatePositions)
 	a.Content.SetElementPartsFunc(a.Kernel.ElementParts)
+	a.Content.SetTemplateWishesFunc(a.Kernel.TemplateWishes, a.Kernel.BlockPlugin)
 	a.Media.Enabled = a.Kernel.Enabled
 	a.Media.LoadPrincipal = a.Auth.LoadPrincipal
 	if err := a.I18n.Register("core", i18n.CoreLocales()); err != nil {

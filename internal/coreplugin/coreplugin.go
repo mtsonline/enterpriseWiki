@@ -140,6 +140,11 @@ type Manifest struct {
 	// places them only at positions of an element page (see
 	// docs/en/developer/plugins.md#element-parts).
 	ElementParts []content.ElementPart `json:"element_parts,omitempty"`
+	// TemplateWishes are the blocks without content and the empty
+	// instances (menu, carousel, content block) a template wishes for at
+	// its positions; "Create default blocks" in its placements fulfils
+	// them (see docs/en/developer/plugins.md#template-wishes).
+	TemplateWishes []content.TemplateWish `json:"template_wishes,omitempty"`
 }
 
 // Plugin is implemented by every plugin.
@@ -567,6 +572,18 @@ func (m Manifest) Validate() error {
 		}
 	}
 	if err := content.CheckElementParts(m.ID, m.ElementParts); err != nil {
+		return fmt.Errorf("plugin %s: %w", m.ID, err)
+	}
+	if len(m.TemplateWishes) > 0 && !slices.Contains(m.Kinds, KindTemplate) {
+		return fmt.Errorf("plugin %s: template_wishes are only for templates", m.ID)
+	}
+	// the positions of a template that extends another are checked when
+	// the wishes are placed (that one's manifest brings them)
+	var wishPositions []string
+	if !extendsTemplate(m) {
+		wishPositions = m.TemplatePositions
+	}
+	if err := content.CheckTemplateWishes(m.ID, wishPositions, m.TemplateWishes); err != nil {
 		return fmt.Errorf("plugin %s: %w", m.ID, err)
 	}
 	seen := map[string]bool{}
