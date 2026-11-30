@@ -3,6 +3,7 @@ import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
 import { contentAdmin } from './adminContent';
+import { testTablesAdmin } from './adminTestTables';
 import { webhooksAdmin } from './adminWebhooks';
 import { licenseSeal } from '../components/brand';
 import { licenseAdmin, licenseNotice, type LicenseStatus } from './adminLicense';
@@ -39,7 +40,7 @@ import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDeta
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo', 'testtables'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
@@ -54,7 +55,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   overview: 'overview',
   mfa: 'auth', scim: 'auth',
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
-  templates: 'appearance', languages: 'appearance',
+  templates: 'appearance', languages: 'appearance', testtables: 'appearance',
   elements: 'content', data: 'content', demo: 'content',
   webhooks: 'integrations', mail: 'integrations',
   audit: 'security', consent: 'security',
@@ -69,7 +70,7 @@ export function adminSections(): { id: string; label: string; area: AdminArea }[
     if (s === 'languages') return canTranslateAny();
     if (s === 'templates') return mayOpenTemplates();
     if (s === 'sites') return isInstanceAdmin();
-    if (s === 'overview' || s === 'demo' || s === 'maintenance') return isAdmin();
+    if (s === 'overview' || s === 'demo' || s === 'maintenance' || s === 'testtables') return isAdmin();
     // license and plugin installation concern the whole instance
     if (s === 'scim') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
     if (s === 'license' || s === 'updates') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
@@ -227,6 +228,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'sites': await sitesAdmin(panel); break;
       case 'maintenance': await maintenanceAdmin(panel); break;
       case 'demo': await demoAdmin(panel); break;
+      case 'testtables': testTablesAdmin(panel); break;
       default: {
         const p = listAdminPages().find((x) => x.id === section);
         if (p) await p.render(panel);
