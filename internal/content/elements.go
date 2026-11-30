@@ -555,6 +555,7 @@ func (s *Service) index(ctx context.Context, q db.Querier, id int64, typ string,
 	// a reference to another page is not searched: the search finds the
 	// original (decision of the project owner, 30.11.2026)
 	if _, ok := s.Type(typ).(Reference); ok {
+		// acl: internal – the index of the element being saved
 		_, err := q.Exec(ctx, `DELETE FROM search_docs WHERE element_id=$1`, id)
 		return err
 	}

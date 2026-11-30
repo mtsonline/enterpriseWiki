@@ -2481,8 +2481,8 @@ var traps = []trap{
 	{
 		ID: "reference.searched", About: "a page from another category is found by the search",
 		File: "internal/content/elements.go",
-		Old:  "\tif _, ok := s.Type(typ).(Reference); ok {\n\t\t_, err := q.Exec(ctx, `DELETE FROM search_docs WHERE element_id=$1`, id)",
-		New:  "\tif _, ok := s.Type(typ).(Reference); ok && false {\n\t\t_, err := q.Exec(ctx, `DELETE FROM search_docs WHERE element_id=$1`, id)",
+		Old:  "\tif _, ok := s.Type(typ).(Reference); ok {\n\t\t// acl: internal",
+		New:  "\tif _, ok := s.Type(typ).(Reference); ok && false {\n\t\t// acl: internal",
 		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
 	},
 }
