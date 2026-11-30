@@ -4,7 +4,7 @@
 # Versions are pinned (Renovate keeps them current).
 ARG CADDY_VERSION=2.11.9
 FROM caddy:${CADDY_VERSION}-builder AS builder
-ARG BOUNCER_VERSION=v0.15.0
+ARG BOUNCER_VERSION=v0.15.1
 # no file capability on the binary (XCADDY_SETCAP): the proxy runs with all
 # capabilities dropped and no-new-privileges, where a binary with file
 # capabilities cannot start; ports below 1024 need none inside containers
