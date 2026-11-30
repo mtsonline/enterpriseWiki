@@ -96,6 +96,31 @@ type Listed struct {
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
 	host.RegisterElementType(&Type{p: p})
+	// an empty content block for the wishes of templates: an element in a
+	// category the caller may create pages in (its title the name)
+	host.Content.RegisterInstanceKind(content.InstanceKind{ID: "core.blocks", Plugin: host.Manifest.ID, NeedsCategory: true,
+		Create: func(ctx context.Context, in content.InstanceRequest) (string, error) {
+			lang := host.Config.Get().I18n.DefaultLanguage
+			el, err := host.Content.CreateElement(ctx, content.ElementInput{CategoryID: in.CategoryID, Type: TypeID, Lang: lang,
+				Title: in.Name, Body: json.RawMessage(`{"format":"html","source":""}`)})
+			if err != nil {
+				return "", err
+			}
+			for l, n := range in.Names {
+				if l == lang || !slices.Contains(host.Config.Get().I18n.Languages, l) {
+					continue
+				}
+				if _, err := host.Content.SaveElement(ctx, el.ID, content.SaveInput{Lang: l, Title: n, Body: json.RawMessage(`{"format":"html","source":""}`)}); err != nil {
+					return "", err
+				}
+			}
+			return fmt.Sprint(el.ID), nil
+		},
+		Exists: func(ctx context.Context, key string) bool {
+			var ok bool
+			// acl: internal – whether a block created for a wish is still there (not in the trash)
+			return host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elements WHERE id::text=$1 AND type=$2 AND deleted_at IS NULL)`, key, TypeID).Scan(&ok) == nil && ok
+		}})
 	// GET /blocks?lang=de lists the blocks the caller may see (id, title,
 	// category): the blocks the placement offers. At most the expert
 	// setting of the list limit.

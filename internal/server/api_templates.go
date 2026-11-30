@@ -49,6 +49,29 @@ func (s *Server) routesTemplates() {
 		return map[string]any{"site": s.app.Config.Get().UI.Template, "categories": counts, "missing": missing, "placements": placements}, nil
 	})
 
+	// GET /admin/templates/wishes?template=ID → the wishes of a template
+	// (blocks without content and empty instances at its positions) with
+	// their state: done, todo, plugin_missing, plugin_off, position_missing.
+	// action: core.templates.wishes
+	s.handle("GET /api/v1/admin/templates/wishes", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.app.Content.TemplateWishes(r.Context(), r.URL.Query().Get("template"))
+	})
+	// POST /admin/templates/wishes {template, category_id} → "Create
+	// default blocks": creates the empty instances that are missing
+	// (content blocks in category_id) and places what is not placed yet on
+	// the level site of the template; nothing is overwritten.
+	// action: core.templates.wishes.apply
+	s.handle("POST /api/v1/admin/templates/wishes", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Template   string `json:"template"`
+			CategoryID int64  `json:"category_id"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.ApplyTemplateWishes(r.Context(), in.Template, in.CategoryID)
+	})
+
 	// GET /admin/templates/{id}/settings → the description of the settings
 	// of a template, the values stored (changed from the defaults) and the
 	// effective values.

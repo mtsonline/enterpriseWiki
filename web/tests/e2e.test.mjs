@@ -2925,6 +2925,46 @@ test('templates of data: their design values are their settings, checked like th
   }
 });
 
+test('default blocks of a template: the wishes with their state, created and placed once, nothing overwritten', async () => {
+  const cms = await call('GET', '/api/v1/placements/site?template=theme.cms');
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Site parts ${run}` } });
+  let applied = null;
+  try {
+    await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: [{ block: 'core.lang', position: 'footer', sort: 1 }] });
+    await page.goto(`${BASE}/admin/templates?edit=theme.cms&tab=placements`);
+    await idle();
+    const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
+    await box.getByText(/footer links|links im fuß/i).waitFor();
+    assert.ok(await box.getByText(/^(to create|wird angelegt)$/i).count() >= 2, 'the wishes are open');
+    await box.locator('select').selectOption(String(cat.id));
+    await a11y('default blocks of a template');
+    await box.getByRole('button', { name: /^(create default blocks|standard-bausteine anlegen)$/i }).click();
+    const dlg = page.locator('dialog[open]');
+    await dlg.getByText(/footer text|text im fuß/i).waitFor();
+    const res = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/templates/wishes') && r.request().method() === 'POST');
+    await dlg.getByRole('button', { name: /^(create default blocks|standard-bausteine anlegen)$/i }).click();
+    const r = await res;
+    assert.equal(r.status(), 200);
+    applied = await r.json();
+    assert.equal(applied.created.length, 2, 'the menu and the content block');
+    await page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i }).getByText(/^(all default blocks are there\.|alle standard-bausteine sind da\.)$/i).waitFor();
+    // placed for the website template; its own placement stays
+    const after = (await call('GET', '/api/v1/placements/site?template=theme.cms')).placements.map((x) => `${x.block}@${x.position}`);
+    for (const want of ['core.lang@footer', 'core.search@header-tools', `${applied.created.find((b) => b.startsWith('core.menu/'))}@footer-2`, `${applied.created.find((b) => b.startsWith('core.blocks/'))}@footer-1`]) {
+      assert.ok(after.includes(want), `placed: ${want} in ${after}`);
+    }
+    // the content block is not the page of its category
+    assert.equal((await call('GET', `/api/v1/categories/${cat.id}`)).category.default_element_id ?? null, null);
+  } finally {
+    await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: cms.placements });
+    for (const b of applied?.created ?? []) {
+      const [kind, id] = b.split('/');
+      if (kind === 'core.menu') await call('DELETE', `/api/v1/x/core.menu/menus/${id}`).catch(() => {});
+      if (kind === 'core.blocks') await call('DELETE', `/api/v1/elements/${id}`).catch(() => {});
+    }
+  }
+});
+
 test('placements belong to their template: each template keeps its own, switching shows them, the other stay', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
   const wiki = await call('GET', '/api/v1/placements/site?template=theme.wiki');

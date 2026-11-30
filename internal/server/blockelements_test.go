@@ -57,6 +57,16 @@ func TestBlockElements(t *testing.T) {
 	if code := ed.do("PATCH", fmt.Sprintf("/api/v1/elements/%d", b.ID), map[string]any{"hidden": false}, nil); code != 400 {
 		t.Fatalf("a block made listed: %d", code)
 	}
+	// the first element of the category, but not its page (a category shows its default element)
+	var cv struct {
+		Category struct {
+			DefaultElementID *int64 `json:"default_element_id"`
+		} `json:"category"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d", c.ID), nil, &cv, 200)
+	if cv.Category.DefaultElementID != nil {
+		t.Fatalf("a block became the page of its category: %d", *cv.Category.DefaultElementID)
+	}
 	var found struct {
 		Results []struct {
 			ID int64 `json:"id"`

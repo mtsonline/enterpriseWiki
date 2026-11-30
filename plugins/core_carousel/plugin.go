@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -228,6 +229,28 @@ func safeLink(s string) bool {
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
+	// an empty carousel for the wishes of templates (without slides)
+	host.Content.RegisterInstanceKind(content.InstanceKind{ID: "core.carousel", Plugin: host.Manifest.ID,
+		Create: func(ctx context.Context, in content.InstanceRequest) (string, error) {
+			if err := manage(ctx); err != nil {
+				return "", err
+			}
+			c := Carousel{Name: in.Name, Position: in.Position, Feeds: []string{}, Enabled: true}
+			if err := c.validate(); err != nil {
+				return "", err
+			}
+			if err := host.DB.QueryRow(ctx, `INSERT INTO plugin_carousels(name, position, audience, autoplay, max_slides, feeds, feed_items, enabled, position_order, sources)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, c.Name, c.Position, c.Audience, c.Autoplay, c.MaxSlides, c.Feeds, c.FeedItems, c.Enabled, c.Order, c.Sources).Scan(&c.ID); err != nil {
+				return "", err
+			}
+			_ = audit.Log(ctx, host.DB, "carousel.save", "carousel", c.ID, nil, c)
+			return strconv.FormatInt(c.ID, 10), nil
+		},
+		Exists: func(ctx context.Context, key string) bool {
+			var ok bool
+			// acl: internal – whether a carousel created for a wish is still there
+			return host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_carousels WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+		}})
 	host.Content.RegisterPublishOption(host.Manifest.ID, publishOption{p})
 	host.RegisterWorker("feeds", 10*time.Minute, p.fetchAll)
 

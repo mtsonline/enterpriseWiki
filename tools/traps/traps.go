@@ -2372,4 +2372,32 @@ var traps = []trap{
 		New:  "(pl.OnlyCategoryPage && !(elementID == 0 || elementID == categoryPage))",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementScope$",
 	},
+	{
+		ID: "blocks.not-the-page-of-a-category", About: "a block, the first element of a category, becomes the page of the category",
+		File: "internal/content/elements.go",
+		Old:  "\t\tif !s.unlisted(in.Type) {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
+		New:  "\t\tif true {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
+		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
+	},
+	{
+		ID: "template.wishes-overwrite", About: "creating the default blocks of a template overwrites the placements of the site",
+		File: "internal/content/templatewishes.go",
+		Old:  "list := slices.Clone(site.Placements)",
+		New:  "list := site.Placements[:0:0]",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
+	{
+		ID: "template.wishes-twice", About: "an instance wished for by a template is created again on every run",
+		File: "internal/content/templatewishes.go",
+		Old:  "\t\t\tblock = st.Placed\n",
+		New:  "\t\t\tblock = \"\"\n",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
+	{
+		ID: "template.wishes-plugin-off", About: "a wish of a plugin that is switched off is created anyway",
+		File: "internal/content/templatewishes.go",
+		Old:  "\tcase !enabled:\n\t\tst.State = WishPluginOff",
+		New:  "\tcase false:\n\t\tst.State = WishPluginOff",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
+	},
 }

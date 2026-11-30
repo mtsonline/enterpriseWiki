@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -145,6 +146,65 @@ func (k *Kernel) TemplatePositions(id string) ([]string, bool) {
 	}
 	visit(id)
 	return out, len(out) > 0
+}
+
+// TemplateWishes are the wishes of a template plugin (manifest
+// template_wishes) with those of the templates it extends (its own first;
+// a block or an instance id once).
+func (k *Kernel) TemplateWishes(id string) ([]content.TemplateWish, bool) {
+	if !k.IsTemplate(id) {
+		return nil, false
+	}
+	out := []content.TemplateWish{}
+	seen := map[string]bool{}
+	done := map[string]bool{}
+	var visit func(id string)
+	visit = func(id string) {
+		if done[id] {
+			return
+		}
+		done[id] = true
+		m := k.manifests[id]
+		for _, w := range m.TemplateWishes {
+			key := w.Block
+			if w.Instance != "" {
+				key = "#" + w.ID
+			}
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, w)
+			}
+		}
+		for _, dep := range m.Extends {
+			if slices.Contains(k.manifests[dep].Kinds, coreplugin.KindTemplate) {
+				visit(dep)
+			}
+		}
+	}
+	visit(id)
+	return out, true
+}
+
+// BlockPlugin is the plugin a block (or a kind of instance) belongs to: the
+// installed plugin with the longest id that is the block or begins it
+// (core.menu for core.menu.sub); "core" for other blocks of the core;
+// else the plugin its name suggests, not installed.
+func (k *Kernel) BlockPlugin(block string) (id string, installed, enabled bool) {
+	for mid := range k.manifests {
+		if (block == mid || strings.HasPrefix(block, mid+".")) && len(mid) > len(id) {
+			id = mid
+		}
+	}
+	if id != "" {
+		return id, true, k.Enabled(id)
+	}
+	if strings.HasPrefix(block, "core.") {
+		return "core", true, true
+	}
+	if i := strings.LastIndexByte(block, '.'); i > 0 {
+		return block[:i], false, false
+	}
+	return block, false, false
 }
 
 // ElementParts are the parts of element pages that exist now: those of

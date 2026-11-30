@@ -558,6 +558,16 @@ CREATE TABLE placements (
 CREATE INDEX placements_target ON placements(level, target, template);
 CREATE INDEX placements_block ON placements(block);
 
+-- the empty instances created for the wishes of templates ("Create default
+-- blocks"): one per wish of a template, so a second run creates none twice
+CREATE TABLE template_wish_instances (
+    template   text NOT NULL,
+    wish       text NOT NULL,
+    block      text NOT NULL,   -- the block of the instance (core.menu/12)
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (template, wish)
+);
+
 -- who may view a page is part of external search indexes (viewers): a
 -- changed rule sends the pages of the category and everything below again
 CREATE FUNCTION search_changes_acl() RETURNS trigger LANGUAGE plpgsql AS $$

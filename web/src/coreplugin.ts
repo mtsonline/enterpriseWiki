@@ -475,6 +475,13 @@ function placementLevels(): Promise<PlacementLevel[]> {
 }
 
 const slots: SlotDef[] = [];
+
+/** The name of a registered block (also of a block with instances, such
+ * as the menus), or undefined. */
+export function slotLabel(id: string): string | undefined {
+  const s = slots.find((x) => x.id === id);
+  return s ? (s.label?.() ?? s.id) : undefined;
+}
 const positionEls = new Map<string, Set<HTMLElement>>();
 
 /** Registers a widget for a template position (e.g. "header", "sidebar", "footer"). */

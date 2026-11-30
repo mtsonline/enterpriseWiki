@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -417,6 +418,28 @@ func list(ctx context.Context, q querier, location string) ([]Menu, error) {
 
 // Setup registers the API.
 func (p *Plugin) Setup(hs *coreplugin.Host) error {
+	// an empty menu for the wishes of templates (without items)
+	hs.Content.RegisterInstanceKind(content.InstanceKind{ID: "core.menu", Plugin: hs.Manifest.ID,
+		Create: func(ctx context.Context, in content.InstanceRequest) (string, error) {
+			if err := perm.Require(ctx, "core.menu.edit"); err != nil {
+				return "", err
+			}
+			if !locRe.MatchString(in.Position) {
+				return "", apperr.BadRequest("invalid location %q", in.Position)
+			}
+			var id int64
+			if err := hs.DB.QueryRow(ctx, `INSERT INTO plugin_menus(name, location, position, items, style) VALUES ($1,$2,0,'[]','') RETURNING id`,
+				in.Name, in.Position).Scan(&id); err != nil {
+				return "", err
+			}
+			_ = audit.Log(ctx, hs.DB, "menu.save", "menu", id, nil, map[string]any{"name": in.Name, "location": in.Position, "via": "template wish"})
+			return strconv.FormatInt(id, 10), nil
+		},
+		Exists: func(ctx context.Context, key string) bool {
+			var ok bool
+			// acl: internal – whether a menu created for a wish is still there
+			return hs.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_menus WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+		}})
 	// Public: placed menus (of one location), resolved for the caller:
 	// permissions applied, labels and links filled, submenus expanded.
 	// all=1 (admins): every menu as stored, including submenu-only menus.
