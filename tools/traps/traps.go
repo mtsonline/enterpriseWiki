@@ -2383,7 +2383,7 @@ var traps = []trap{
 		ID: "template.wishes-overwrite", About: "creating the default blocks of a template overwrites the placements of the site",
 		File: "internal/content/templatewishes.go",
 		Old:  "list := slices.Clone(site.Placements)",
-		New:  "list := []Placement{}",
+		New:  "list := site.Placements[:0:0]",
 		Pkg:  "./internal/server/", Tests: "^TestTemplateWishes$",
 	},
 	{
