@@ -21,8 +21,9 @@ import (
 // subcategories until one chooses its own.
 type CategoryDisplay struct {
 	// View: list (title, excerpt, date), cards (with preview picture), tiles
-	// (large pictures), tree (subcategories to open) or handbook (a
-	// navigation in the side column, also on the pages of the category)
+	// (large pictures), tree (subcategories to open) and the others of
+	// DisplayViews (the handbook is an element type of its own,
+	// content.handbook; decision of the project owner, 30.11.2026)
 	View string `json:"view"`
 	// Sort: manual (the order of the category), title, updated (newest
 	// first) or created (newest first)
@@ -40,17 +41,13 @@ type CategoryDisplay struct {
 	Columns []string `json:"columns,omitempty"`
 	// Date: the date of the timeline, updated or created
 	Date string `json:"date,omitempty"`
-	// Cover (handbook only): the page of the category is the title page
-	// before the first page; off by default (decision of the project
-	// owner, 30.11.2026)
-	Cover bool `json:"cover,omitempty"`
 }
 
 // DisplayViews are the views of the overview of a category: list, cards,
-// tiles, tree, handbook, table (sortable, with columns of plugins),
+// tiles, tree, table (sortable, with columns of plugins),
 // accordion and tabs (the pages to open), az (index by the first letter),
 // timeline (by date) and all (the pages in full one below the other).
-var DisplayViews = []string{"list", "cards", "tiles", "tree", "handbook", "table", "accordion", "tabs", "az", "timeline", "all"}
+var DisplayViews = []string{"list", "cards", "tiles", "tree", "table", "accordion", "tabs", "az", "timeline", "all"}
 
 // FullViews show the whole content of their pages: at most
 // core.categories.full per page.
@@ -112,8 +109,6 @@ func cleanDisplay(d CategoryDisplay) (CategoryDisplay, error) {
 		}
 	}
 	d.Columns = cols
-	// a title page belongs to a handbook only
-	d.Cover = d.Cover && d.View == "handbook"
 	return d, nil
 }
 

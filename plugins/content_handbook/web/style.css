@@ -1,0 +1,12 @@
+/* The handbook: its table of contents (title page and navigation). */
+.ewhb-intro { margin-bottom: 1rem; }
+.ewhb-toc { list-style: none; padding: 0; margin: .5rem 0 0; }
+.ewhb-item { margin: .15rem 0; }
+.ewhb-level-1 { padding-left: 1rem; }
+.ewhb-level-2 { padding-left: 2rem; }
+.ewhb-level-3, .ewhb-level-4 { padding-left: 3rem; }
+.ewhb-section .ewhb-heading { font-weight: 600; display: block; margin-top: .5rem; }
+.ewhb-toc a[aria-current="page"] { font-weight: 600; }
+.ewhb-nav-title { font-weight: 600; margin: 0 0 .25rem; }
+.ewhb-sources { padding-left: 1.25rem; }
+.ewhb-source { margin-bottom: 1rem; }

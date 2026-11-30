@@ -9,7 +9,7 @@ import { checkbox, field, select, textInput } from './ui';
 import { listOverviewColumns } from '../coreplugin';
 
 /** The displays of the overview (the same list as content.DisplayViews). */
-export const DISPLAY_VIEWS = ['list', 'cards', 'tiles', 'tree', 'handbook', 'table', 'accordion', 'tabs', 'az', 'timeline', 'all'] as const;
+export const DISPLAY_VIEWS = ['list', 'cards', 'tiles', 'tree', 'table', 'accordion', 'tabs', 'az', 'timeline', 'all'] as const;
 
 /** The fields of a display (categoryId: whose further columns are offered). */
 export function displayEditor(categoryId: number, base: CategoryDisplay): { el: HTMLElement; get: () => CategoryDisplay } {
@@ -44,15 +44,12 @@ export function displayEditor(categoryId: number, base: CategoryDisplay): { el: 
   size.max = '1000';
   const subs = checkbox(t('display.subcategories'), base.subcategories, { help: t('display.subcategories_help') });
   const excerpt = checkbox(t('display.excerpt'), base.excerpt);
-  // the handbook: the page of the category as its title page (off by default)
-  const cover = checkbox(t('display.cover'), base.cover ?? false, { help: t('display.cover_help') });
   const el = h('div', { class: 'ew-subfield' },
     field(t('display.view'), view, { help: t('display.view_help') }), field(t('display.sort'), sort),
-    field(t('display.page_size'), size, { help: t('display.page_size_help') }), subs.el, excerpt.el, cover.el, dateField, colField);
+    field(t('display.page_size'), size, { help: t('display.page_size_help') }), subs.el, excerpt.el, dateField, colField);
   const sync = () => {
     dateField.hidden = view.value !== 'timeline';
     colField.hidden = view.value !== 'table';
-    cover.el.hidden = view.value !== 'handbook';
     // the index goes by title and the timeline by its date: no order to choose
     sort.disabled = view.value === 'az' || view.value === 'timeline';
   };
@@ -64,7 +61,6 @@ export function displayEditor(categoryId: number, base: CategoryDisplay): { el: 
       view: view.value as CategoryDisplay['view'], sort: sort.value as CategoryDisplay['sort'], page_size: Number(size.value) || 0,
       subcategories: subs.input.checked, excerpt: excerpt.input.checked, date: date.value as 'updated' | 'created',
       // until the offered columns are loaded, the chosen ones stay
-      ...(view.value === 'handbook' && cover.input.checked ? { cover: true } : {}),
       columns: colBoxes.length ? colBoxes.filter((c) => c.input.checked).map((c) => c.key) : [...chosen],
     }),
   };

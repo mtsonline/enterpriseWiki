@@ -171,6 +171,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`auth_shib`](../../../plugins/auth_shib/) | `auth.shib` | Shibboleth / SAML 2.0 |
 | [`content_blog`](../../../plugins/content_blog/) | `content.blog` | Blog |
 | [`content_category`](../../../plugins/content_category/) | `content.category` | category overview, list of pages, subcategories list (`subcategories.go`) and page from another category ([`reference.go`](../../../plugins/content_category/reference.go): always shows the original, which the core loads with the permissions of the reader, `content.Reference`): elements that show a category (required plugin; the displays of the core from `web/src/views/category.ts`, the fields of the display in `web/src/components/categoryDisplay.ts`) |
+| [`content_handbook`](../../../plugins/content_handbook/) | `content.handbook` | Handbook: pages of sources (categories with or without subcategories, single pages) as chapters, read in the handbook (`?chapter=`); table of contents with the permissions of the reader, navigation and previous/next as parts of the page, the chapter shown in the place of the handbook through `registerShownPage` |
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |

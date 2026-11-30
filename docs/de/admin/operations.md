@@ -294,7 +294,7 @@ Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** eine
 - **Beispiel-Firma** („Enterprise IT Services“, ein erfundener IT-Dienstleister): ein Intranet, wie es eine Firma nutzt –
   Startseite mit Schnellzugriffen, Neuigkeiten (Blog mit Kommentar, @Erwähnung und Reaktion), Termine mit Anmeldung
   und Serie, Teams (Teamseite, Entscheidungsprotokoll, Aufgaben im Text, Kalender der Teams, gemeinsame Notizen),
-  Handbuch (Darstellung *Handbuch*), Wissensdatenbank (FAQ mit Sofortsuche), Formulare und Abläufe (Urlaubsantrag
+  Handbuch (Elementtyp *Handbuch*), Wissensdatenbank (FAQ mit Sofortsuche), Formulare und Abläufe (Urlaubsantrag
   mit Entscheidung der Teamleitung und Eintrag im Kalender, interne Bewerbung mit Lebenslauf, Vorprüfung durch das
   Personal, Entscheidung der Teamleitung und der Antwort als Pop-up im Wiki, Geräteantrag, Einarbeitung, Ideenbox mit öffentlichen
   Ergebnissen, Kontaktformular, weitere Workflows mit Auslösern), Projekte (Eigenschaften, Projekt-Datenbank,
@@ -306,8 +306,8 @@ Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** eine
   Demo zu den Gruppen „Demo: Verwaltung“ und „Demo: Teamleitung“.
 - **Rundgang durch die Funktionen**: eine Station je Funktion, jede eine Seite mit immer demselben Aufbau – was es
   ist, *So geht's* (die Schritte), *So sieht es aus* (das Ergebnis live auf der Seite), *Wofür Sie es nutzen* und
-  bei Bedarf *Gut zu wissen*. Die Kategorie hat die Darstellung *Handbuch*: alle Stationen stehen in der
-  Seitenspalte, am Ende jeder Seite führen *Zurück* und *Weiter* zur vorigen und nächsten Station. Die Station
+  bei Bedarf *Gut zu wissen*. Ein *Handbuch* auf der Startseite der Kategorie zeigt die Stationen als Kapitel: alle
+  stehen in seiner Navigation, am Ende jeder Station führen *Zurück* und *Weiter* zur vorigen und nächsten. Die Station
   *Menüs, Platzierung und Karussell* sagt für jeden Teil außerhalb der Seiten (Menü, Baustein „Empfang“, Hell und
   dunkel, Karussell, Handbuch), was er zeigt, wo er platziert ist und wo man ihn ändert.
 

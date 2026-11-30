@@ -1,11 +1,11 @@
 // The blocks of a category page: title, management, watching, page
-// actions, description, featured pages (its default elements), the overview
-// of the pages in the display of the category (list, cards, tiles, tree,
-// handbook) and the subcategories. A category page is built in the layout
-// of an element page: its blocks stand at the positions of a page
-// (element-…) the template brings (decision of the project owner,
-// 30.11.2026) and show only on a category page. The handbook navigation is
-// a block of the site (side column) on the category page and on its pages.
+// actions, description, its default elements and, in the edit mode, its
+// pages and subcategories; and the views of the pages of a category (list,
+// cards, tiles, tree, table …) for the elements that show a category. A
+// category page is built in the layout of an element page: its blocks
+// stand at the positions of a page (element-…) the template brings
+// (decision of the project owner, 30.11.2026) and show only on a category
+// page.
 import { api, qs } from '../core/api';
 import { h, fmtDate, trustedHTML, uid } from '../core/dom';
 import { hydrate } from '../core/widgets';
@@ -14,7 +14,6 @@ import { navigate } from '../core/router';
 import { state } from '../core/state';
 import type { Category, CategoryOverview, ElementSummary, ElementView } from '../core/types';
 import { button } from '../components/ui';
-import { ctx as pageCtx } from '../components/widgets';
 import { announce } from '../core/announce';
 import { currentPlacementLevels, listOverviewColumns, pageActionList, placedKeys, registerSlot, typeLabel, type PageContext } from '../coreplugin';
 
@@ -406,7 +405,7 @@ function timelineView(o: CategoryOverview): HTMLElement {
 }
 
 /** The overview of a category, asked once for the blocks of one page view
- * (overview, subcategories, handbook). */
+ * (its pages in the edit mode). */
 let overviewMemo: { key: string; at: number; o: Promise<CategoryOverview> } | null = null;
 function loadOverview(id: number, page = 1): Promise<CategoryOverview> {
   const key = `${id}|${page}|${L()}|${state.editMode}`;
@@ -458,71 +457,6 @@ export function subcategoriesView(category: Category, subs: Category[]): HTMLEle
   return subsRender({ category, elements: [], subs });
 }
 
-// ---------------------------------------------------------------- handbook
-
-/** The handbook navigation: the pages of the category (the current page
- * marked), when its display is "handbook". */
-async function handbookNav(): Promise<HTMLElement | null> {
-  const id = pageCtx.categoryId;
-  if (!id) return null;
-  let o: CategoryOverview;
-  // on the category page: the page of the overview shown
-  try { o = await loadOverview(id, pageCtx.elementId === 0 ? currentPage() : 1); } catch { return null; }
-  if (o.display.view !== 'handbook') return null;
-  // (the address may be a readable path: the page shown is known by its id)
-  const shownEl = pageCtx.elementId;
-  const title = pick(o.category_titles, L(), D());
-  const hid = uid('hb');
-  return h('nav', { class: 'ew-handbook', 'aria-labelledby': hid },
-    h('h2', { id: hid, class: 'ew-handbook-title' }, h('a', { href: `/c/${id}`, 'aria-current': shownEl === 0 ? 'page' : undefined }, title)),
-    h('ol', { class: 'ew-handbook-list' }, ...o.items.map((x) => h('li', null,
-      h('a', { href: `/e/${x.id}`, 'aria-current': shownEl === x.id ? 'page' : undefined }, itemTitle(x))))),
-    o.pages > 1 ? h('p', null, h('a', { href: `/c/${id}` }, t('category.all_pages', { n: o.total }))) : null);
-}
-
-/** Previous and next page of a handbook: at the end of a page of a category
- * whose display is "handbook", the pages in the order of the navigation
- * (read like a book, from the first page to the last). With the title page
- * (display.cover, off by default; decision of the project owner,
- * 30.11.2026) the page of the category comes before the first page:
- * "Next" there leads to the first page, "Previous" on the first page back
- * to it. Without it the first page has no "Previous"; on the page of the
- * category the way goes on from its first default element when that is a
- * page of the handbook. */
-async function handbookPager(cat?: Category): Promise<HTMLElement | null> {
-  const id = cat?.id ?? pageCtx.categoryId;
-  if (!id || (!cat && !pageCtx.elementId)) return null;
-  let o: CategoryOverview;
-  try { o = await loadOverview(id, 1); } catch { return null; }
-  if (o.display.view !== 'handbook') return null;
-  interface Step { href: string; title: string }
-  const step = (x?: Item): Step | undefined => (x ? { href: `/e/${x.id}`, title: itemTitle(x) } : undefined);
-  const cover = !!o.display.cover;
-  let prev: Step | undefined;
-  let next: Step | undefined;
-  if (cat) {
-    // the page of the category: the page of the handbook it shows in full
-    const el = (await firstDefaultElement())?.id ?? 0;
-    const i = o.items.findIndex((x) => x.id === el);
-    if (cover) next = step(o.items.find((x) => x.id !== el));
-    else if (i >= 0) [prev, next] = [step(o.items[i - 1]), step(o.items[i + 1])];
-  } else {
-    const i = o.items.findIndex((x) => x.id === pageCtx.elementId);
-    if (i < 0) return null;
-    prev = i === 0 && cover ? { href: `/c/${id}`, title: pick(o.category_titles, L(), D()) } : step(o.items[i - 1]);
-    next = step(o.items[i + 1]);
-  }
-  if (!prev && !next) return null;
-  const link = (x: Step, cls: string, label: string) =>
-    h('a', { class: `ew-pagenav-link ${cls}`, href: x.href, rel: cls === 'ew-pagenav-prev' ? 'prev' : 'next' },
-      h('span', { class: 'ew-pagenav-label' }, label), h('span', { class: 'ew-pagenav-title' }, x.title));
-  return h('nav', { class: 'ew-pagenav', 'aria-label': t('category.pagenav') },
-    prev ? link(prev, 'ew-pagenav-prev', t('category.pagenav_prev')) : h('span'),
-    next ? link(next, 'ew-pagenav-next', t('category.pagenav_next')) : h('span'));
-}
-
-// ---------------------------------------------------------------- blocks
-
 /** registerCategoryBlocks registers the blocks of category pages; manage
  * renders the buttons to manage the category (edit mode). */
 export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement | null, info: (cp: CategoryPage) => (HTMLElement | null)[],
@@ -543,8 +477,6 @@ export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement
   });
   // in the edit mode: its pages and subcategories (always there for editing)
   reg('core.category.contents', 'element-content', 30, (x) => contents(x).catch(() => null), true);
-  // the way through a handbook: from its page to the next one
-  reg('core.category.pagenav', 'element-content', 45, (x) => handbookPager(x.category).catch(() => null));
   // every page action (favourite, share …) is a block of its own here too
   registerSlot({
     id: 'core.category.action', kind: 'element', position: '*', order: 100,
@@ -570,10 +502,6 @@ export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement
       return v ? featured(v, first?.id === v.id, state.editMode) : null;
     },
   });
-  // the handbook: a navigation in the side column (category page and its pages)
-  registerSlot({ id: 'core.category.nav', position: 'sidebar', order: 5, label: () => t('block.core.category.nav'), render: () => handbookNav() });
-  // … and the way to the previous and the next page, at the end of a page
-  registerSlot({ id: 'core.element.pagenav', kind: 'element', position: 'element-footer', order: 5, label: () => t('block.core.element.pagenav'), render: () => handbookPager() });
 }
 
 let subsRender: ((cp: CategoryPage) => HTMLElement | null) | null = null;

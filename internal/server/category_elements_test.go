@@ -31,8 +31,7 @@ func TestCategoryElements(t *testing.T) {
 		} `json:"category"`
 		Overview struct {
 			Display struct {
-				View  string `json:"view"`
-				Cover bool   `json:"cover"`
+				View string `json:"view"`
 			} `json:"display"`
 			Items []struct {
 				ID int64 `json:"id"`
@@ -126,18 +125,9 @@ func TestCategoryElements(t *testing.T) {
 	if s.Overview.Display.View != "az" {
 		t.Fatalf("display after a change of the category: %q", s.Overview.Display.View)
 	}
-	// the title page belongs to a handbook only
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "list", "cover": true}}, nil, 200)
-	s = shown{}
-	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
-	if s.Overview.Display.View != "list" || s.Overview.Display.Cover {
-		t.Fatalf("title page of a list: %+v", s.Overview.Display)
-	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "handbook", "cover": true}}, nil, 200)
-	s = shown{}
-	guest.must("GET", fmt.Sprintf("/api/v1/x/content.category/elements/%d/overview?lang=en", inh.ID), nil, &s, 200)
-	if s.Overview.Display.View != "handbook" || !s.Overview.Display.Cover {
-		t.Fatalf("title page of a handbook: %+v", s.Overview.Display)
+	// the handbook is an element type of its own (content.handbook), no display
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"display": map[string]any{"view": "handbook"}}, nil); code != 400 {
+		t.Fatalf("display handbook: %d", code)
 	}
 	// an element with a display of its own keeps it
 	s = shown{}

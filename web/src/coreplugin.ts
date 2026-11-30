@@ -1196,6 +1196,27 @@ export function listEditFields(): EditField[] {
 
 // ---------------------------------------------------------------- page actions
 
+/** A page an element shows in its place (a chapter of a handbook): view is
+ * that page (loaded with the permissions of the reader), trail the step
+ * between the category and it in the path (the handbook). */
+export interface ShownPage { view: import('./core/types').ElementView; trail?: { title: string; href: string } }
+
+const shownPages = new Map<string, (el: import('./core/types').ElementView, query: URLSearchParams) => Promise<ShownPage | null>>();
+
+/** registerShownPage lets an element type show another page in its place,
+ * like a page from another category: the page shows that page (title,
+ * content and actions on it) in the path and layout of the element, whose
+ * own buttons stay (edit mode). null: the element itself. */
+export function registerShownPage(type: string, fn: (el: import('./core/types').ElementView, query: URLSearchParams) => Promise<ShownPage | null>): void {
+  shownPages.set(type, fn);
+}
+
+/** The page an element shows in its place (null: itself). */
+export async function pageShownBy(el: import('./core/types').ElementView, query: URLSearchParams): Promise<ShownPage | null> {
+  const fn = shownPages.get(el.type);
+  return fn ? fn(el, query) : null;
+}
+
 /** PageTarget is the page an action is for; elementType only for elements. */
 export interface PageTarget { type: 'element' | 'category'; id: number; title: string; categoryId: number; elementType?: string }
 

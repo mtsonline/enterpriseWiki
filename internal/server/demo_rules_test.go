@@ -196,20 +196,17 @@ func checkDemoRules(t *testing.T, e *env, admin *client) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM categories WHERE titles->>'en' = 'Tour of the features'`).Scan(&tour); err != nil {
 		t.Fatal(err)
 	}
-	var set struct {
-		Own struct {
-			Display struct {
-				View string `json:"view"`
-			} `json:"display"`
-		} `json:"own"`
+	// … read in a handbook (content.handbook) on the start page of the tour
+	var sp struct {
+		Elements []int64 `json:"elements"`
 	}
-	admin.must("GET", "/api/v1/categories/"+strconv.FormatInt(tour, 10)+"/settings", nil, &set, 200)
-	if set.Own.Display.View != "handbook" {
-		t.Errorf("the tour is shown as %q, want handbook (previous and next page)", set.Own.Display.View)
+	admin.must("GET", "/api/v1/categories/"+strconv.FormatInt(tour, 10)+"/start-page", nil, &sp, 200)
+	if len(sp.Elements) != 1 || views["en"][sp.Elements[0]].Type != "content.handbook" {
+		t.Errorf("the start page of the tour: %v, want its handbook", sp.Elements)
 	}
 	var stations []demoView
 	for _, id := range ids {
-		if v := views["en"][id]; v.CategoryID == tour {
+		if v := views["en"][id]; v.CategoryID == tour && v.Type != "content.handbook" {
 			stations = append(stations, v)
 		}
 	}

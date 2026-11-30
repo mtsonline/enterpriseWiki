@@ -2408,13 +2408,7 @@ var traps = []trap{
 		New:  "Display: content.DefaultDisplay(), InheritDisplay: false,",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
-	{
-		ID: "category.cover-outside-handbook", About: "a title page is kept for a display that is no handbook",
-		File: "internal/content/categoryview.go",
-		Old:  "d.Cover = d.Cover && d.View == \"handbook\"",
-		New:  "d.Cover = d.Cover || d.View == \"\"",
-		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
-	},
+
 	{
 		ID: "startpage.twice", About: "the box places an element on the start page a second time",
 		File: "internal/content/startpage.go",
@@ -2484,5 +2478,33 @@ var traps = []trap{
 		Old:  "\tif _, ok := s.Type(typ).(Reference); ok {\n\t\t// acl: internal",
 		New:  "\tif _, ok := s.Type(typ).(Reference); ok && false {\n\t\t// acl: internal",
 		Pkg:  "./internal/server/", Tests: "^TestPageFromAnotherCategory$",
+	},
+	{
+		ID: "handbook.source-unchecked", About: "a handbook may take a category the person saving may not view as a source",
+		File: "plugins/content_handbook/plugin.go",
+		Old:  "\t\t\t\tif _, err := svc.GetCategory(ctx, s.ID); err != nil {",
+		New:  "\t\t\t\tif _, err := svc.GetCategory(ctx, 0); err == nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestHandbook$",
+	},
+	{
+		ID: "handbook.hidden-chapter", About: "a hidden page appears as a chapter of a handbook",
+		File: "plugins/content_handbook/plugin.go",
+		Old:  "\t\tif seen[e.ID] || e.Hidden || !chapterType(svc, e.Type) {",
+		New:  "\t\tif seen[e.ID] || !chapterType(svc, e.Type) {",
+		Pkg:  "./internal/server/", Tests: "^TestHandbook$",
+	},
+	{
+		ID: "handbook.reference-chapter", About: "a page from another category or a handbook appears as a chapter of a handbook",
+		File: "plugins/content_handbook/plugin.go",
+		Old:  "\t_, ref := svc.Type(typ).(content.Reference)\n\treturn !ref",
+		New:  "\t_, ref := svc.Type(typ).(content.Reference)\n\treturn !ref || ref",
+		Pkg:  "./internal/server/", Tests: "^TestHandbook$",
+	},
+	{
+		ID: "handbook.any-chapter", About: "the chapter route of a handbook shows any page, not only its chapters",
+		File: "plugins/content_handbook/plugin.go",
+		Old:  "\t\tif !slices.ContainsFunc(c.Chapters, func(x Chapter) bool { return !x.Section && x.ID == ch }) {",
+		New:  "\t\tif !slices.ContainsFunc(c.Chapters, func(x Chapter) bool { return !x.Section && x.ID == ch }) && ch < 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestHandbook$",
 	},
 }

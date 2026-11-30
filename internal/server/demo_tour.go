@@ -3,8 +3,8 @@ package server
 // Area 2 of the demo: the tour. Like a guided tour through a museum: one
 // station per page, always built the same way – what it is, how it is done,
 // what it looks like (the live result right on the page), what it is good
-// for – and the stations in a row (category displayed as a handbook: all
-// stations in the side column, previous and next at the end of the page).
+// for – and the stations in a row (a handbook: all stations in its
+// navigation, previous and next at the end of the page).
 
 import (
 	"fmt"
@@ -64,6 +64,10 @@ func renderStation(lang string, s stationText) string {
 // page of the category (the overview of all stations).
 func buildTour(d *demoRun, r *demoRefs) {
 	r.station = map[string]int64{}
+	// the handbook first: the links to the stations lead into it
+	r.tourBook = d.handbook(r.tour, "Tour of the features", "Rundgang durch die Funktionen",
+		"One station per feature – what it is, how it is done, what it looks like and what it is good for.",
+		"Eine Station je Funktion – was es ist, wie es geht, wie es aussieht und wofür es gut ist.")
 	list := tourStations(d, r)
 	n := 0
 	for _, s := range list {
@@ -90,10 +94,9 @@ func buildTour(d *demoRun, r *demoRefs) {
 		}
 		n++
 	}
-	if len(r.stations) > 0 {
+	if len(r.stations) > 0 && r.tourBook == 0 {
 		d.startPage(r.tour, r.stations[0])
 	}
-	d.display(r.tour, map[string]any{"view": "handbook"})
 }
 
 // hasType reports whether an element type is active (its plugin is on).
@@ -349,11 +352,12 @@ func main() {
 				return `<li>` + link(cURL(cat), tr(en, de)) + ` – ` + tr(textEN, textDE) + `</li>`
 			}
 			return stationText{
-				intro: tr("A category shows its pages the way that suits them: as a list, cards, tiles, a tree, a table, a handbook or all on one page.",
-					"Eine Kategorie zeigt ihre Seiten so, wie es zu ihnen passt: als Liste, Karten, Kacheln, Baum, Tabelle, Handbuch oder alles auf einer Seite."),
+				intro: tr("A category shows its pages the way that suits them: as a list, cards, tiles, a tree, a table or all on one page – or as a handbook.",
+					"Eine Kategorie zeigt ihre Seiten so, wie es zu ihnen passt: als Liste, Karten, Kacheln, Baum, Tabelle oder alles auf einer Seite – oder als Handbuch."),
 				how: []string{
 					tr("Switch on <em>Edit</em> and open the category.", "Schalten Sie <em>Bearbeiten</em> ein und öffnen Sie die Kategorie."),
 					tr("<em>Category settings → Display and content</em>: choose the display.", "<em>Kategorie-Einstellungen → Darstellung und Inhalte</em>: die Darstellung wählen."),
+					tr("For a handbook: <em>New page</em> → <em>Handbook</em>, with the categories and pages that are its chapters.", "Für ein Handbuch: <em>Neue Seite</em> → <em>Handbuch</em>, mit den Kategorien und Seiten, die seine Kapitel sind."),
 					tr("Under <em>Placement</em> a page of the category can stand beside the others.", "Unter <em>Platzierung</em> kann eine Seite der Kategorie neben den anderen stehen."),
 				},
 				result: `<p>` + tr("Examples in the company:", "Beispiele in der Firma:") + `</p><ul>` +

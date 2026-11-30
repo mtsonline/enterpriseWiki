@@ -130,8 +130,8 @@ func TestCategoryOverview(t *testing.T) {
 	if d := get(ola, sub.ID, "").Display; d.View != "cards" || d.Sort != "title" {
 		t.Fatalf("inherited: %+v", d)
 	}
-	setDisplay(admin, sub.ID, map[string]any{"view": "handbook"}, 200)
-	if d := get(ola, sub.ID, "").Display; d.View != "handbook" || d.Sort != "manual" {
+	setDisplay(admin, sub.ID, map[string]any{"view": "tree"}, 200)
+	if d := get(ola, sub.ID, "").Display; d.View != "tree" || d.Sort != "manual" {
 		t.Fatalf("own below: %+v", d)
 	}
 	// saving the other settings without the display: as above again

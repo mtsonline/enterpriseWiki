@@ -1,0 +1,25 @@
+{
+  "id": "content.handbook",
+  "name": "Handbook",
+  "version": "1.0.0",
+  "description": "Element type Handbook: pages of categories (with or without their subcategories) and single pages as chapters, read in the handbook with a navigation and the way to the previous and next chapter. It always shows the originals, with the permissions of the reader; their actions belong to the originals.",
+  "author": "Enterprise Wiki",
+  "kinds": ["element"],
+  "frontend": true,
+  "element_parts": [
+    {"id": "content.handbook.nav", "position": "element-aside", "type": "content.handbook"},
+    {"id": "content.handbook.pager", "position": "element-footer", "type": "content.handbook"}
+  ],
+  "limits": [
+    {
+      "key": "content.handbook.chapters",
+      "group": "database",
+      "unit": "count",
+      "default": 500,
+      "min": 10,
+      "max": 5000,
+      "label": "Chapters of a handbook",
+      "help": "How many chapters one handbook shows at most."
+    }
+  ]
+}
