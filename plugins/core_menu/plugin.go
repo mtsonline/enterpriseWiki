@@ -439,6 +439,28 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			var ok bool
 			// acl: internal – whether a menu created for a wish is still there
 			return hs.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_menus WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+		},
+		// the menus for Administration → Content: names only for those who
+		// edit them
+		List: func(ctx context.Context, max int) ([]content.KindInstance, error) {
+			see := perm.Has(ctx, "core.menu.edit")
+			// acl: names only with core.menu.edit, otherwise only counted
+			rows, err := hs.DB.Query(ctx, `SELECT id, name, location FROM plugin_menus ORDER BY id LIMIT $1`, max)
+			if err != nil {
+				return nil, err
+			}
+			return pgx.CollectRows(rows, func(r pgx.CollectableRow) (content.KindInstance, error) {
+				var id int64
+				var x content.KindInstance
+				err := r.Scan(&id, &x.Name, &x.Place)
+				x.Key, x.Visible = strconv.FormatInt(id, 10), see
+				if see {
+					x.Href = "/admin/menus"
+				} else {
+					x.Name, x.Place = "", ""
+				}
+				return x, err
+			})
 		}})
 	// Public: placed menus (of one location), resolved for the caller:
 	// permissions applied, labels and links filled, submenus expanded.

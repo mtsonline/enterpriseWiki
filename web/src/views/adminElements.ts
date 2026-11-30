@@ -19,7 +19,7 @@ interface Found {
 
 const PAGE = 50;
 
-export async function elementsAdmin(panel: HTMLElement): Promise<void> {
+export async function elementsAdmin(panel: HTMLElement, opts: { heading?: boolean } = {}): Promise<void> {
   const q = textInput({ type: 'search', placeholder: t('picker.search_placeholder') });
   const type = select([{ value: '', label: t('elements.all_types') }, ...state.site.element_types.map((x) => ({ value: x.id, label: typeLabel(x.id) }))]);
   const sort = select(['updated', 'title', 'created', 'type'].map((v) => ({ value: v, label: t(`elements.sort_${v}`) })), 'updated');
@@ -84,7 +84,9 @@ export async function elementsAdmin(panel: HTMLElement): Promise<void> {
   q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => { offset = 0; void load(); }, 250); });
   type.addEventListener('change', () => { offset = 0; void load(); });
   sort.addEventListener('change', () => { offset = 0; void load(); });
-  mount(panel, pageHeader(t('admin.elements'), button(t('picker.new_element'), () => newElement(cats.value(), () => void load()), { variant: 'primary' })),
+  const create = button(t('picker.new_element'), () => newElement(cats.value(), () => void load()), { variant: 'primary' });
+  // as a tab of Administration → Content: a heading of the second level
+  mount(panel, opts.heading === false ? h('div', { class: 'ew-page-header' }, h('h2', null, t('inventory.tab_all')), h('div', { class: 'ew-actions' }, create)) : pageHeader(t('admin.elements'), create),
     h('p', null, t('elements.help')),
     h('div', { class: 'ew-filters', role: 'search' }, field(t('picker.search'), q), field(t('element.type'), type), cats.field(t('picker.in_category')), field(t('elements.sort'), sort)),
     status, results);

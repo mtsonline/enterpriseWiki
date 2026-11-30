@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { activeTemplate, resolveTemplate, typeLabel, CORE_POSITIONS, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
+import { activeTemplate, resolveTemplate, CORE_POSITIONS, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
 import { state } from '../core/state';
 import { kindOf as positions0Kind } from '../core/placement';
 import { button, checkbox, errorText, field, select } from './ui';
@@ -336,21 +336,3 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   return box;
 }
 
-/** The layouts of the element types (administration of the placement): the
- * pages of one type (blog post, event, person …) get their own arrangement
- * of the page positions, between the site and the categories. */
-export async function typeLayouts(templateId?: string): Promise<HTMLElement> {
-  const hid = uid('tl');
-  const box = h('div');
-  const types = state.site.element_types ?? [];
-  const sel = select([{ value: '', label: t('placement.type_choose') }, ...types.map((x) => ({ value: x.id, label: typeLabel(x.id) }))], '');
-  sel.addEventListener('change', async () => {
-    box.replaceChildren();
-    if (!sel.value) return;
-    box.append(await placementEditor('type', sel.value, { heading: false, templateId }));
-  });
-  return h('section', { class: 'ew-section', 'aria-labelledby': hid },
-    h('h2', { id: hid }, t('placement.types')),
-    h('p', { class: 'ew-help' }, t('placement.types_help')),
-    field(t('placement.type'), sel), box);
-}

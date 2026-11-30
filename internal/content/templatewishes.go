@@ -113,6 +113,10 @@ type InstanceKind struct {
 	NeedsCategory bool
 	Create        func(ctx context.Context, in InstanceRequest) (key string, err error)
 	Exists        func(ctx context.Context, key string) bool
+	// List: all instances for the inventory (Administration → Content),
+	// each marked whether the caller may see it; nil for kinds whose
+	// instances are elements (they are listed as elements). At most max.
+	List func(ctx context.Context, max int) ([]KindInstance, error)
 }
 
 // instanceKindRegistry holds the kinds of one site (each site has its own
@@ -131,6 +135,18 @@ func (s *Service) RegisterInstanceKind(k InstanceKind) {
 		s.kinds.m = map[string]InstanceKind{}
 	}
 	s.kinds.m[k.ID] = k
+}
+
+// instanceKindIDs are the ids of the registered kinds.
+func (s *Service) instanceKindIDs() []string {
+	s.kinds.mu.Lock()
+	defer s.kinds.mu.Unlock()
+	ids := make([]string, 0, len(s.kinds.m))
+	for id := range s.kinds.m {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func (s *Service) instanceKind(id string) (InstanceKind, bool) {

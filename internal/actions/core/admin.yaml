@@ -140,6 +140,49 @@ actions:
       - name: refused
         as: outsider
         status: 403
+  - id: core.content.types
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/content
+    success_status: 200
+    summary:
+      text:
+        en: List the types in use (element types, menus, carousels, blocks) with the number of their uses you may see and of the others
+        de: Die genutzten Typen auflisten (Elementtypen, Menüs, Karussells, Bausteine), mit der Zahl ihrer Verwendungen, die Sie sehen dürfen, und der übrigen
+    permission: {key: core.elements.admin, scope: SCOPE_GLOBAL}
+    cli: {command: [content, types]}
+    ui: {entry: /admin/elements}
+    examples:
+      - name: default
+        as: member
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.content.uses
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/content/{type}
+    success_status: 200
+    summary:
+      text:
+        en: List the uses of one type with name and place (elements, instances, placements; only what you may see, the others counted)
+        de: Die Verwendungen eines Typs mit Namen und Ort auflisten (Elemente, Instanzen, Platzierungen; nur, was Sie sehen dürfen, die übrigen gezählt)
+    permission: {key: core.elements.admin, scope: SCOPE_GLOBAL}
+    cli: {command: [content, uses], args: [type]}
+    ui: {entry: /admin/elements}
+    examples:
+      - name: default
+        as: member
+        path_params_json: '{"type": "core.html"}'
+        query_json: '{"template": "theme.wiki", "sort": "place"}'
+      - name: refused
+        as: outsider
+        path_params_json: '{"type": "core.html"}'
+        status: 403
+      - name: invalid
+        as: member
+        path_params_json: '{"type": "No Type"}'
+        status: 400
   - id: core.templates.wishes
     category: CATEGORY_ACTION
     method: GET

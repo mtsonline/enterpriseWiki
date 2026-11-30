@@ -2,7 +2,7 @@
 import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
-import { elementsAdmin } from './adminElements';
+import { contentAdmin } from './adminContent';
 import { webhooksAdmin } from './adminWebhooks';
 import { licenseSeal } from '../components/brand';
 import { licenseAdmin, licenseNotice, type LicenseStatus } from './adminLicense';
@@ -213,7 +213,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'updates': await updates(panel, false); break;
       case 'settings': await settings(panel); break;
       case 'mail': await mailAdmin(panel, query); break;
-      case 'elements': await elementsAdmin(panel); break;
+      case 'elements': await contentAdmin(panel, query); break;
       case 'webhooks': await webhooksAdmin(panel); break;
       case 'cache': await cacheAdmin(panel); break;
       case 'templates': await templatesAdmin(panel, query); break;

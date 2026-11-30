@@ -1192,6 +1192,8 @@
  "unknown subject": "Unbekanntes Subjekt",
  "unknown subject type %q": "Unbekannte Art von Subjekt %q",
  "unknown template %q": "Unbekanntes Template %q",
+ "invalid type %q": "Ungültiger Typ %q",
+ "invalid template %q": "Ungültiges Template %q",
  "placement %d: the template %q has no position %q": "Platzierung %d: Das Template %q hat keine Position %q",
  "placement %d: %q is a part of an element page; it goes only to the positions of a page (%s…)": "Platzierung %d: %q ist ein Teil einer Elementseite und gehört nur an Positionen einer Seite (%s…)",
  "placement %d: %q belongs to the pages of %q": "Platzierung %d: %q gehört zu den Seiten von %q",

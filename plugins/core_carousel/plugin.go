@@ -250,6 +250,28 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			var ok bool
 			// acl: internal – whether a carousel created for a wish is still there
 			return host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_carousels WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+		},
+		// the carousels for Administration → Content: names only for those
+		// who manage them
+		List: func(ctx context.Context, max int) ([]content.KindInstance, error) {
+			see := perm.Has(ctx, "core.carousel.manage")
+			// acl: names only with core.carousel.manage, otherwise only counted
+			rows, err := host.DB.Query(ctx, `SELECT id, name, position FROM plugin_carousels ORDER BY id LIMIT $1`, max)
+			if err != nil {
+				return nil, err
+			}
+			return pgx.CollectRows(rows, func(r pgx.CollectableRow) (content.KindInstance, error) {
+				var id int64
+				var x content.KindInstance
+				err := r.Scan(&id, &x.Name, &x.Place)
+				x.Key, x.Visible = strconv.FormatInt(id, 10), see
+				if see {
+					x.Href = "/admin/carousels"
+				} else {
+					x.Name, x.Place = "", ""
+				}
+				return x, err
+			})
 		}})
 	host.Content.RegisterPublishOption(host.Manifest.ID, publishOption{p})
 	host.RegisterWorker("feeds", 10*time.Minute, p.fetchAll)
