@@ -153,6 +153,26 @@ func (s *Service) InventoryTypes(ctx context.Context) ([]InventoryType, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the instances of the kinds with a list (a menu that is not placed is
+	// in use too); the placements of those the caller may not see are
+	// hidden as well
+	kinds := map[string][]KindInstance{}
+	hiddenBlocks := []string{} // never NULL: "x = ANY(NULL)" is NULL
+	for _, k := range s.instanceKindIDs() {
+		list, ok, err := s.kindInstances(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		kinds[k] = list
+		for _, x := range list {
+			if !x.Visible {
+				hiddenBlocks = append(hiddenBlocks, k+"/"+x.Key)
+			}
+		}
+	}
 	var args []any
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
 	ef := f.SQLWith("e", arg)
@@ -166,7 +186,7 @@ func (s *Service) InventoryTypes(ctx context.Context) ([]InventoryType, error) {
 		SELECT e.type, 'element', (`+ef+`) AND `+vis+` FROM placements p
 			JOIN elements e ON e.id = substring(p.block from `+elementBlockRe+`)::bigint AND e.deleted_at IS NULL
 		UNION ALL
-		SELECT split_part(p.block, '/', 1), 'block', `+vis+` FROM placements p WHERE substring(p.block from `+elementBlockRe+`) IS NULL
+		SELECT split_part(p.block, '/', 1), 'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p WHERE substring(p.block from `+elementBlockRe+`) IS NULL
 	) u GROUP BY typ, kind`, args...)
 	if err != nil {
 		return nil, err
@@ -199,14 +219,9 @@ func (s *Service) InventoryTypes(ctx context.Context) ([]InventoryType, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// the instances of the kinds with a list (a menu that is not placed is
-	// in use too)
 	for _, k := range s.instanceKindIDs() {
-		list, ok, err := s.kindInstances(ctx, k)
-		if err != nil {
-			return nil, err
-		}
-		if !ok || len(list) == 0 {
+		list := kinds[k]
+		if len(list) == 0 {
 			continue
 		}
 		uses, hidden := 0, 0
