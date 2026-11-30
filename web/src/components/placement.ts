@@ -134,9 +134,22 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   let view: PageView = 'site';
   let device: Device = currentDevice();
   let selected = '';
+  /** Whether a block belongs to the page shown in the schematic: the page
+   * of a category and an element page share their positions; the parts of
+   * the category (core.category.*) show only in the view of the category
+   * page, the other parts of a page only in the view of a page. */
+  const inView = (b: { id: string; kind?: PositionKind }): boolean => {
+    if (b.kind !== 'element') return true;
+    // arranging the page of one category: only its parts
+    if (level === 'category_page') return b.id.startsWith('core.category.');
+    if (!opts.schematic) return true;
+    if (view === 'category') return b.id.startsWith('core.category.');
+    if (view === 'element') return !b.id.startsWith('core.category.');
+    return true;
+  };
   /** The blocks at one position, in their order, with their buttons. */
   const groupFor = (pos: string): { count: number; list: HTMLElement } => {
-    const here = blocks.filter((b) => effective(b.id).some((x) => x.position === pos))
+    const here = blocks.filter((b) => inView(b) && effective(b.id).some((x) => x.position === pos))
       .sort((a, b) => (effective(a.id).find((x) => x.position === pos)!.sort) - (effective(b.id).find((x) => x.position === pos)!.sort));
     const items = here.map((b, i) => {
       const inherited = !own.has(b.id);
@@ -207,7 +220,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   };
   /** Adds a block at one more position (a block can be shown in several places). */
   const addAt = (pos: string): HTMLElement | null => {
-    const fit = blocks.filter((b) => positionFits(b.kind, pos) && !effective(b.id).some((x) => x.position === pos));
+    const fit = blocks.filter((b) => inView(b) && positionFits(b.kind, pos) && !effective(b.id).some((x) => x.position === pos));
     if (!fit.length) return null;
     const sel = select(fit.map((b) => ({ value: b.id, label: b.label })));
     return h('div', { class: 'ew-placement-addat' }, field(t('placement.add_at', { position: positionLabel(pos) }), sel), button(t('placement.add_button'), () => {
@@ -223,7 +236,9 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
-    const views = (['site', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
+    const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v === 'category' ? 'element' : v));
+    // the page of one category: only the view of a category page
+    if (level === 'category_page') views.splice(0, views.length, 'category');
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });

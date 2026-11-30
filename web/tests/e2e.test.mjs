@@ -3200,6 +3200,15 @@ test('templates: placements of a template in the schematic', async () => {
     await page.locator('.ew-placement-view').getByRole('button', { name: /^(dashboard)$/i }).click();
     await page.locator('button.ew-sch-posbtn[data-schema-position="dashboard-wide"]').waitFor();
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-header"]').count(), 0);
+    // the page of a category has the positions of a page; each view lists only its own parts there
+    // (decision of the project owner, 30.11.2026)
+    for (const [name, mine, other] of [[/^(category page|kategorieseite)$/i, 'core.category.title', 'core.element.title'], [/^(page|seite)$/i, 'core.element.title', 'core.category.title']]) {
+      await page.locator('.ew-placement-view').getByRole('button', { name }).click();
+      await page.locator('button.ew-sch-posbtn[data-schema-position="element-header"]').click();
+      const at = page.locator('.ew-placement-pos');
+      await at.locator('select[data-key="' + mine + '@element-header:where"]').waitFor();
+      assert.equal(await at.locator('select[data-key="' + other + '@element-header:where"]').count(), 0, `${mine} without ${other}`);
+    }
     // add a block at the footer, a second one there; then save
     await page.locator('button.ew-sch-posbtn[data-schema-position="footer"]').click();
     const add = page.getByRole('combobox', { name: /^(block to add at footer|baustein für fußbereich)$/i });

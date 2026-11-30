@@ -114,8 +114,10 @@ class Parser {
 }
 
 /** The kinds of pages shown in the content of a template (the views of the
- * schematic of the placements). */
-export type PageView = 'site' | 'element' | 'dashboard';
+ * schematic of the placements). The page of a category has the positions
+ * of a page (decision of the project owner, 30.11.2026); its view shows
+ * the parts of the category there instead of those of a page. */
+export type PageView = 'site' | 'category' | 'element' | 'dashboard';
 
 /** The rows of a page inside the content of the template, for a size of
  * window: the positions of a page (an element page or the page of a
@@ -127,6 +129,7 @@ export type PageView = 'site' | 'element' | 'dashboard';
 export function pageSchema(view: PageView, size: WindowSize, has: (position: string) => boolean = () => true, layout?: PageLayout): SchemaRow[] {
   const row = (position: string): SchemaRow[] => (has(position) ? [{ role: 'none', areas: [{ kind: 'area', positions: [position] }] }] : []);
   switch (view) {
+    case 'category':
     case 'element':
       return elementSchema(pageLayoutOf(layout, has), size);
     case 'dashboard': {
