@@ -3984,7 +3984,7 @@ async function startPageWithOverview(cat, first) {
   return ov;
 }
 
-test('category display: cards set in the settings, handbook navigation, tree, featured page arranged on the page', async () => {
+test('category display: cards set in the settings, tree, featured page arranged on the page', async () => {
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Manual ${run}` } });
   const sub = await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Chapter ${run}` } });
   const mk = (c, title) => call('POST', '/api/v1/elements', { category_id: c, type: 'core.html', title, body: { format: 'markdown', source: `${title} text` } });
@@ -4029,24 +4029,6 @@ test('category display: cards set in the settings, handbook navigation, tree, fe
   await page.locator('.ew-overview--tree').getByRole('link', { name: `Deep ${run}` }).waitFor();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   await a11y('category page with a tree');
-  // the handbook: the pages as navigation in the side column, also on a page
-  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'handbook' } });
-  await page.goto(`${BASE}/e/${two.id}`);
-  await idle();
-  const nav = page.getByRole('navigation', { name: `Manual ${run}` });
-  await nav.getByRole('link', { name: `First ${run}` }).waitFor();
-  assert.equal(await nav.getByRole('link', { name: `Second ${run}` }).getAttribute('aria-current'), 'page');
-  await a11y('page with the handbook navigation');
-  // without the title page the first page has no way back; with it, back to the page of the category
-  const pagenav = page.getByRole('navigation', { name: /^(previous and next page|vorherige und nächste seite)$/i });
-  await page.goto(`${BASE}/e/${one.id}`);
-  await idle();
-  await pagenav.getByRole('link', { name: new RegExp(`Second ${run}`) }).waitFor();
-  assert.equal(await pagenav.locator('a[rel=prev]').count(), 0);
-  await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'handbook', cover: true } });
-  await page.goto(`${BASE}/e/${one.id}`);
-  await idle();
-  assert.equal(await pagenav.locator('a[rel=prev]').getAttribute('href'), `/c/${top.id}`);
   // arranging the category page: the second page is featured in the side column
   await call('PUT', `/api/v1/categories/${top.id}/settings`, { display: { view: 'list' } });
   await page.goto(`${BASE}/c/${top.id}`);
@@ -4151,6 +4133,62 @@ test('page from another category: shows the original, editing goes to the origin
   assert.ok((await page.locator('.ew-default-element').getByRole('link', { name: /^(edit page|seite bearbeiten)$/i }).getAttribute('href')).startsWith(`/e/${src.id}/edit`));
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
+test('handbook: chapters from categories and pages, read in the handbook with navigation, previous and next, title page, editing goes to the original', async () => {
+  const top = await call('POST', '/api/v1/categories', { titles: { en: `Guide ${run}` } });
+  const sub = await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Part ${run}` } });
+  const other = await call('POST', '/api/v1/categories', { titles: { en: `Loose ${run}` } });
+  const mk = (c, title) => call('POST', '/api/v1/elements', { category_id: c, type: 'core.html', title, body: { format: 'html', source: `<p>${title} text</p>` } });
+  const one = await mk(top.id, `Start ${run}`);
+  const deep = await mk(sub.id, `Deep ${run}`);
+  const loose = await mk(other.id, `Loose page ${run}`);
+  // the own category with its subcategories, a single page, a title page
+  const book = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'content.handbook', title: `Book ${run}`,
+    body: { intro: { format: 'markdown', source: 'Read this first.' }, sources: [{ kind: 'category', id: 0, subcategories: true }, { kind: 'page', id: loose.id }], cover: true } });
+  await page.goto(`${BASE}/e/${book.id}/edit`);
+  await idle();
+  await page.locator('.ewhb-sources li').nth(1).waitFor();
+  await a11y('editor of a handbook');
+  await page.goto(`${BASE}/e/${book.id}`);
+  await idle();
+  // the title page: intro and contents (with the heading of the subcategory)
+  await page.locator('.ewhb-intro', { hasText: 'Read this first.' }).waitFor();
+  const contents = page.locator('main .ewhb-contents');
+  assert.deepEqual((await contents.locator('.ewhb-toc li').allTextContents()).map((x) => x.trim()), [`Start ${run}`, `Part ${run}`, `Deep ${run}`, `Loose page ${run}`]);
+  await a11y('title page of a handbook');
+  // next leads to the first chapter, read in the handbook
+  const pagenav = page.getByRole('navigation', { name: /^(previous and next chapter|voriges und nächstes kapitel)$/i });
+  await pagenav.getByRole('link', { name: new RegExp(`Start ${run}`) }).click();
+  await page.waitForURL((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(one.id));
+  await idle();
+  await page.locator('.ew-content', { hasText: `Start ${run} text` }).first().waitFor();
+  // the navigation marks the chapter; the path leads through the handbook; previous to the title page
+  const nav = page.locator('nav.ewhb-nav');
+  assert.equal(await nav.getByRole('link', { name: `Start ${run}` }).getAttribute('aria-current'), 'page');
+  await page.locator('.ew-breadcrumbs a', { hasText: `Book ${run}` }).waitFor();
+  assert.equal(await pagenav.locator('a[rel=prev]').getAttribute('href'), `/e/${book.id}`);
+  await a11y('chapter of a handbook');
+  // a page of another category is a chapter too, read here
+  await nav.getByRole('link', { name: `Loose page ${run}` }).click();
+  await idle();
+  await page.locator('.ew-content', { hasText: `Loose page ${run} text` }).first().waitFor();
+  assert.equal(await pagenav.locator('a[rel=next]').count(), 0, 'the last chapter');
+  // editing a chapter goes to the original and comes back to the chapter
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  const orig = page.getByRole('link', { name: /^(edit the original|original bearbeiten)$/i });
+  assert.ok((await orig.getAttribute('href')).startsWith(`/e/${loose.id}/edit`));
+  await orig.click();
+  await idle();
+  await page.locator('.ewe-prose').fill(`Loose page ${run} changed`);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(loose.id));
+  await idle();
+  await page.locator('.ew-content', { hasText: `Loose page ${run} changed` }).first().waitFor();
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  assert.ok(deep.id > 0);
 });
 
 test('category display: table with a property column, accordion, tabs with the keyboard, A–Z, timeline, all one below the other', async () => {
@@ -7692,6 +7730,9 @@ test('demo content: create, browse accessibly, remove', async () => {
   await page.goto(`${BASE}/demo`);
   await idle();
   await page.locator('main .ewl-iconbox a[href^="/c/"]').nth(1).click();
+  await idle();
+  // the start page of the tour is its handbook: its contents lead to the first station
+  await page.locator('.ewhb-toc a').first().click();
   await idle();
   let stations = 1;
   let explained = false;

@@ -293,7 +293,7 @@ Under *Administration → Demo* (administrators only) **Create demo** creates a 
 
 - **Example company** ("Enterprise IT Services", a fictional IT service company): an intranet the way a company uses it – start
   page with quick links, news (blog with a comment, @mention and reaction), events with registration and a series,
-  teams (team page, decision log, tasks in the text, calendar of the teams, shared notes), handbook (display
+  teams (team page, decision log, tasks in the text, calendar of the teams, shared notes), handbook (element type
   *Handbook*), knowledge base (FAQ with instant search), forms and workflows (holiday request decided by the team
   lead and entered in the calendar, internal job application with a CV, pre-check by HR, decision of the team
   lead and the answer as a pop-up in the wiki, device request, onboarding, idea box with public results, contact form, further
@@ -305,8 +305,8 @@ Under *Administration → Demo* (administrators only) **Create demo** creates a 
   demo belongs to the groups "Demo: Verwaltung" and "Demo: Teamleitung" as long as the demo exists.
 - **Tour of the features**: one station per feature, each a page that is always built the same way – what it is,
   *How it is done* (the steps), *What it looks like* (the result live on the page), *What it is good for* and, if
-  needed, *Good to know*. The category has the display *Handbook*: all stations are in the side column, and
-  *Previous* and *Next* at the end of every page lead to the station before and after. The station *Menus,
+  needed, *Good to know*. A *Handbook* on the start page of the category shows the stations as chapters: all are in
+  its navigation, and *Previous* and *Next* at the end of every station lead to the station before and after. The station *Menus,
   placement and carousel* says for every part outside the pages (menu, block "Reception", light and dark, carousel,
   handbook) what it shows, where it is placed and where to change it.
 

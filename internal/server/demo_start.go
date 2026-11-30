@@ -132,7 +132,7 @@ func landingPage(d *demoRun, r *demoRefs) {
 
 func stationOr(r *demoRefs, key, alt string) string {
 	if id := r.station[key]; id != 0 {
-		return eURL(id)
+		return r.stationURL(id)
 	}
 	return alt
 }

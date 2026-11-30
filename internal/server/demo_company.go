@@ -16,7 +16,7 @@ import (
 func (r *demoRefs) hint(tr trf, en, de, station string) string {
 	body := `<p>` + tr(en, de)
 	if id := r.station[station]; id != 0 {
-		body += ` <a href="` + eURL(id) + `">` + tr("How it is done: the tour explains it", "Wie das geht, zeigt der Rundgang") + `</a>.`
+		body += ` <a href="` + r.stationURL(id) + `">` + tr("How it is done: the tour explains it", "Wie das geht, zeigt der Rundgang") + `</a>.`
 	}
 	return macro("panel", map[string]string{"type": "tip", "title": tr("How this works", "So funktioniert das")}, body+`</p>`)
 }
@@ -26,7 +26,7 @@ func (r *demoRefs) hint(tr trf, en, de, station string) string {
 func (r *demoRefs) hintText(tr trf, en, de, station string) string {
 	body := `<p><strong>` + tr("How this works:", "So funktioniert das:") + `</strong> ` + tr(en, de)
 	if id := r.station[station]; id != 0 {
-		body += ` <a href="` + eURL(id) + `">` + tr("How it is done: the tour explains it", "Wie das geht, zeigt der Rundgang") + `</a>.`
+		body += ` <a href="` + r.stationURL(id) + `">` + tr("How it is done: the tour explains it", "Wie das geht, zeigt der Rundgang") + `</a>.`
 	}
 	return body + `</p>`
 }
@@ -416,8 +416,8 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 			`<h2>` + tr("Your first day", "Ihr erster Tag") + `</h2><ol><li>` + tr("Collect your key at the reception.", "Holen Sie Ihren Schlüssel am Empfang ab.") + `</li><li>` +
 			tr("Sign in to the intranet and set up a passkey.", "Melden Sie sich im Intranet an und richten Sie einen Passkey ein.") + `</li><li>` +
 			tr("Have lunch with your mentor.", "Gehen Sie mit Ihrer Mentorin oder Ihrem Mentor essen.") + `</li></ol>` +
-			r.hint(tr, "This category is shown as a handbook: its pages are the chapters in the side column, the contact stands beside the first page.",
-				"Diese Kategorie wird als Handbuch angezeigt: Ihre Seiten sind die Kapitel in der Seitenspalte, der Kontakt steht neben der ersten Seite.", "display")
+			r.hint(tr, "A handbook shows the pages of this category as chapters: with the navigation at the side and the way to the next chapter. The contact stands beside the start page.",
+				"Ein Handbuch zeigt die Seiten dieser Kategorie als Kapitel: mit der Navigation an der Seite und dem Weg zum nächsten Kapitel. Der Kontakt steht neben der Startseite.", "display")
 	}, map[string]any{"position": 0})
 	d.pageF(r.handbook, "Working hours and holidays", "Arbeitszeit und Urlaub", func(tr trf) string {
 		link := eURLor(r.holidayFlow, cURL(r.forms))
@@ -444,8 +444,10 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 	contact := d.pageF(r.handbook, "Contact", "Kontakt", func(tr trf) string {
 		return `<p>` + tr("Questions about the handbook? Write to ", "Fragen zum Handbuch? Schreiben Sie an ") + `<a href="mailto:handbuch@enterpriseit.local">handbuch@enterpriseit.local</a>.</p>`
 	}, map[string]any{"position": 5})
-	d.startPage(r.handbook, first)
-	d.display(r.handbook, map[string]any{"view": "handbook"})
+	// a handbook with the pages of the category as chapters, on its start page
+	if d.handbook(r.handbook, "Handbook", "Handbuch", "Everything for the daily work, chapter by chapter.", "Alles für die tägliche Arbeit, Kapitel für Kapitel.") == 0 {
+		d.startPage(r.handbook, first)
+	}
 	d.optional("category-display", func() {
 		// the contact page in the side column of the start page (the placement of the category, only for itself)
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", r.handbook), map[string]any{"placements": []map[string]any{

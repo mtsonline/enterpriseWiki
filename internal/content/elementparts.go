@@ -45,7 +45,6 @@ var CoreElementParts = []ElementPart{
 	{ID: "core.element.body", Position: "element-content"},
 	{ID: "core.element.notices", Position: "element-info"},
 	{ID: "core.element.info", Position: "element-footer"},
-	{ID: "core.element.pagenav", Position: "element-footer"},
 	// the page of a category is built like an element page (decision of
 	// the project owner, 30.11.2026): its parts, shown only there
 	// (web/src/views/category.ts)
@@ -63,7 +62,6 @@ var CoreElementParts = []ElementPart{
 	// in the edit mode its pages and subcategories (no automatic overview:
 	// decision of the project owner, 30.11.2026)
 	{ID: "core.category.contents", Position: "element-content"},
-	{ID: "core.category.pagenav", Position: "element-content"},
 	{ID: "core.editor.title", Position: "element-header"},
 	{ID: "core.editor.format", Position: "element-format"},
 	{ID: "core.editor.tags", Position: "element-fields"},

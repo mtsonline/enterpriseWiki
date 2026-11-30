@@ -1,0 +1,42 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: content.handbook.chapters
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/chapters"
+    success_status: 200
+    summary:
+      text:
+        en: The table of contents of a handbook (the chapters the reader may read, in order, with the headings of subcategories)
+        de: Das Inhaltsverzeichnis eines Handbuchs (die Kapitel, die die lesende Person lesen darf, in ihrer Reihenfolge, mit den Überschriften der Unterkategorien)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [handbook, chapters], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#handbook']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#handbook.id}"}'
+        expect_json: '{"cover": true}'
+  - id: content.handbook.chapter
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/chapters/{chapter}"
+    success_status: 200
+    summary:
+      text:
+        en: One chapter of a handbook (the original page, only if it is one of its chapters for the reader)
+        de: Ein Kapitel eines Handbuchs (die originale Seite, nur wenn sie für die lesende Person eines seiner Kapitel ist)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [handbook, chapter], args: [id, chapter]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#handbook']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#handbook.id}", "chapter": "${given.core.elements.create#default.id}"}'
+      - name: not_a_chapter
+        given: ['core.elements.create#handbook']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#handbook.id}", "chapter": "${given.core.elements.create#handbook.id}"}'
+        status: 404

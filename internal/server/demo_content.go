@@ -250,9 +250,28 @@ func (d *demoRun) perLang(build func(tr trf) any) map[string]any {
 // setting puts the display settings of a category.
 func (d *demoRun) display(cat int64, display map[string]any) {
 	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", cat), map[string]any{"display": display}, nil)
-	if d.err == nil && display["view"] == "handbook" {
-		d.pages.handbook[cat] = true
-	}
+}
+
+// handbook creates a handbook in a category with the pages of the category
+// as chapters (content.handbook; the handbook is the start page of the
+// category). 0 when the plugin is off.
+func (d *demoRun) handbook(cat int64, en, de, introEN, introDE string) int64 {
+	var id int64
+	d.optional("handbook", func() {
+		bodies := map[string]any{}
+		for l, intro := range d.tr(introEN, introDE) {
+			bodies[l] = map[string]any{"intro": map[string]string{"format": "markdown", "source": intro}, "sources": []map[string]any{{"kind": "category", "id": 0}}}
+		}
+		id = d.element(cat, "content.handbook", d.tr(en, de), bodies, map[string]any{"position": -1})
+		if id != 0 {
+			// not listed among its own chapters
+			d.call(http.MethodPatch, fmt.Sprintf("/api/v1/elements/%d", id), map[string]any{"hidden": true}, nil)
+			d.pages.init()
+			d.pages.handbook[cat] = true
+			d.startPage(cat, id)
+		}
+	})
+	return id
 }
 
 // demoRefs: what the parts of the demo create and the others link to (0 =
@@ -286,6 +305,7 @@ type demoRefs struct {
 	tour     int64 // category
 	stations []int64
 	station  map[string]int64 // key → page
+	tourBook int64            // the handbook of the tour: the stations are read in it
 
 	teamCalendar int64
 
@@ -437,6 +457,16 @@ func (r *demoRefs) img(i int, alt string) string {
 }
 
 func eURL(id int64) string { return "/e/" + strconv.FormatInt(id, 10) }
+
+// stationURL is the address of a station: as a chapter of the handbook of
+// the tour (with its navigation and the way to the next station), or the
+// page itself without the handbook.
+func (r *demoRefs) stationURL(id int64) string {
+	if r.tourBook == 0 {
+		return eURL(id)
+	}
+	return eURL(r.tourBook) + "?chapter=" + strconv.FormatInt(id, 10)
+}
 func cURL(id int64) string { return "/c/" + strconv.FormatInt(id, 10) }
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 

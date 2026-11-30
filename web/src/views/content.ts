@@ -13,7 +13,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -177,8 +177,9 @@ interface CategoryResponse {
   space?: SpaceInfo | null;
 }
 
-function crumbs(bc: Category[], last?: { title: string; href?: string }): HTMLElement {
+function crumbs(bc: Category[], last?: { title: string; href?: string }, between?: { title: string; href: string }): HTMLElement {
   const items: { title: string; href?: string }[] = bc.map((c) => ({ title: pick(c.titles, L(), D()), href: `/c/${c.id}` }));
+  if (between) items.push(between);
   if (last) items.push(last);
   return breadcrumbs([{ title: t('nav.home'), href: '/' }, ...items]);
 }
@@ -487,11 +488,23 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
   // content, translations and actions, with the permissions of the reader)
   // in the place of the reference, which keeps its category, path and
   // layout (decision of the project owner, 30.11.2026)
-  const ref = el.source ? el : undefined;
+  // An element type may show other pages in its place the same way: a
+  // handbook shows its chapters (registerShownPage); the trail is the step
+  // between the category and the page shown (the handbook in the path).
+  let ref: ElementView | undefined;
+  let trail: { title: string; href: string } | undefined;
   if (el.source) {
+    ref = el;
     try {
       el = await api.get<ElementView>(`elements/${el.source.id}${qs({ lang: L() })}`);
     } catch { /* gone meanwhile: the reference shows its note */ }
+  } else {
+    const shown = await pageShownBy(el, new URLSearchParams(location.search)).catch(() => null);
+    if (shown && shown.view.id !== el.id) {
+      ref = el;
+      trail = shown.trail;
+      el = shown.view;
+    }
   }
   setContext(ref?.category_id ?? el.category_id, cat.category.path, el.permissions, cat.category.effective_template, ref?.id ?? el.id);
   setSpace(cat.space ?? null);
@@ -502,7 +515,7 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
   const target = { type: 'element' as const, id: el.id, title: el.title, categoryId: el.category_id, elementType: el.type };
   // the content is the block core.element.body (once per page)
   const parts = new Map<string, Node | null>();
-  const ectx = { target, view: el, ref, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }) };
+  const ectx = { target, view: el, ref, parts, path: () => crumbs([...cat.breadcrumbs, cat.category], { title: el.title }, trail) };
   // the title is a block: placed nowhere, the page keeps a heading for
   // screen readers
   const srTitle = h('h1', { class: 'sr-only ew-sr-title' }, el.title);
@@ -686,11 +699,12 @@ function refActions(ref: ElementView, orig: ElementView): HTMLElement | null {
   const mine = (p: string) => !!ref.permissions?.includes(p);
   const actions: HTMLElement[] = [];
   if (ref.id !== orig.id) {
-    if (orig.permissions?.includes('edit')) actions.push(h('a', { href: `/e/${orig.id}/edit${qs({ lang: L(), back: `/e/${ref.id}` })}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_original')));
+    if (orig.permissions?.includes('edit')) actions.push(h('a', { href: `/e/${orig.id}/edit${qs({ lang: L(), back: ref.source ? `/e/${ref.id}` : `/e/${ref.id}?chapter=${orig.id}` })}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_original')));
     actions.push(h('a', { href: `/e/${orig.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history')));
   }
   if (mine('edit')) {
-    actions.push(h('a', { href: `/e/${ref.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--secondary' }, t('element.ref_change')));
+    // a reference: which page it shows; a handbook (its chapters shown here): the handbook itself
+    actions.push(h('a', { href: `/e/${ref.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--secondary' }, ref.source ? t('element.ref_change') : t('element.edit_named', { title: ref.title })));
     actions.push(button(t('element.properties'), () => void tagsDialog(ref), { variant: 'secondary' }));
   }
   if (mine('delete')) actions.push(button(t('common.move'), () => moveElementDialog(ref), { variant: 'secondary' }));
@@ -997,11 +1011,12 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
 }
 
 /** Where the editor of a page goes back to: the page, or – edited from a
- * page from another category (?back=) – that page or the start page of its
- * category; only such local addresses (no way to other sites). */
+ * page from another category or a handbook (?back=) – that page, the start
+ * page of its category or the chapter of the handbook; only such local
+ * addresses (no way to other sites). */
 function backTo(id: number): string {
   const back = new URLSearchParams(location.search).get('back') ?? '';
-  return /^\/(e|c)\/[1-9][0-9]{0,18}$/.test(back) ? back : `/e/${id}`;
+  return /^\/(e|c)\/[1-9][0-9]{0,18}(\?chapter=[1-9][0-9]{0,18})?$/.test(back) ? back : `/e/${id}`;
 }
 
 export async function newElementView(rc: RouteCtx): Promise<void> {

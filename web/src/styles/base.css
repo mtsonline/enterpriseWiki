@@ -878,11 +878,7 @@ html { scroll-padding-top: calc(var(--ew-sticky-top, var(--ew-header-h)) + .5rem
 .ew-tree-view .ew-tree-toggle::before { content: "▸"; display: inline-block; width: 1em; }
 .ew-tree-view .ew-tree-toggle[aria-expanded="true"]::before { content: "▾"; }
 .ew-tree-page { padding: 0.2rem 0 0.2rem 1.25rem; }
-.ew-handbook-title { font-size: 1rem; margin: 0 0 0.5rem; }
-.ew-handbook-list { list-style: none; padding: 0; margin: 0 0 1rem; }
-.ew-handbook-list a { display: block; padding: 0.3rem 0.5rem; border-radius: 4px; }
-.ew-handbook a[aria-current="page"] { font-weight: 700; background: var(--ew-bg-subtle); border-left: 4px solid currentColor; }
-/* previous and next page of a handbook: two boxes, one below the other on a phone */
+/* previous and next (the chapters of a handbook, content.handbook): two boxes, one below the other on a phone */
 .ew-pagenav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; margin: 2rem 0 1rem; }
 .ew-pagenav-link { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 1rem; border: 1px solid var(--ew-border); border-radius: 8px; text-decoration: none; }
 .ew-pagenav-link:hover .ew-pagenav-title, .ew-pagenav-link:focus-visible .ew-pagenav-title { text-decoration: underline; }

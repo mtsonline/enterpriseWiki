@@ -14,6 +14,7 @@ var officialPlugins = []string{
 	"content.events",
 	"content.faq",
 	"content.forms",
+	"content.handbook",
 	"content.notes",
 	"content.propdb",
 	"content.team",
