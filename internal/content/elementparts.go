@@ -46,6 +46,23 @@ var CoreElementParts = []ElementPart{
 	{ID: "core.element.notices", Position: "element-info"},
 	{ID: "core.element.info", Position: "element-footer"},
 	{ID: "core.element.pagenav", Position: "element-footer"},
+	// the page of a category is built like an element page (decision of
+	// the project owner, 30.11.2026): its parts, shown only there
+	// (web/src/views/category.ts)
+	{ID: "core.category.path", Position: "element-header"},
+	{ID: "core.category.title", Position: "element-header"},
+	{ID: "core.category.titlebar"},
+	{ID: "core.category.manage", Position: "element-toolbar"},
+	{ID: "core.category.watch", Position: "element-toolbar"},
+	{ID: "core.category.feed", Position: "element-toolbar"},
+	{ID: "core.category.info", Position: "element-content"},
+	// its default elements (core.category.element/<id>) and its page actions
+	// (core.category.action/<id>)
+	{ID: "core.category.element", Position: "element-content"},
+	{ID: "core.category.action", Position: "element-toolbar"},
+	{ID: "core.category.overview", Position: "element-content"},
+	{ID: "core.category.subcategories", Position: "element-content"},
+	{ID: "core.category.pagenav", Position: "element-content"},
 	{ID: "core.editor.title", Position: "element-header"},
 	{ID: "core.editor.format", Position: "element-format"},
 	{ID: "core.editor.tags", Position: "element-fields"},

@@ -13,8 +13,8 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { CATEGORY_POSITIONS, activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePosition, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
-import { forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
@@ -213,15 +213,14 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
     if (view.querySelector('h1:not(.ew-sr-title)')) srTitle.remove();
     else if (!srTitle.isConnected) header.prepend(srTitle);
   };
-  const cctx = { category: cp, path: () => crumbs(data.breadcrumbs, { title }) };
-  // the positions of the page the template brings (the content always)
-  const pos = (name: (typeof CATEGORY_POSITIONS)[number]) => pagePosition(name, cctx, heading);
-  view = h('article', { class: 'ew-category' },
-    header = h('div', { class: 'ew-page-header' }, pos('category-header'), pos('category-toolbar')),
-    classificationNotice(c),
-    archivedNotice(c),
-    h('div', { class: 'ew-element-main' }, h('div', { class: 'ew-element-body' }, pagePositionContainer('category-content', cctx, heading)), pos('category-aside')),
-    pos('category-footer'));
+  // the page of a category is built like an element page, at the positions
+  // of a page the template brings (decision of the project owner,
+  // 30.11.2026); its notes go to the info bar
+  const parts = new Map<string, Node | null>([['notices', infoNotes(classificationNotice(c), archivedNotice(c))]]);
+  const cctx: PageContext = { category: cp, parts, path: () => crumbs(data.breadcrumbs, { title }) };
+  const layout = elementLayout(cctx, document.createDocumentFragment(), heading);
+  header = layout.header;
+  view = h('article', { class: 'ew-category' }, ...layout.nodes);
   const extensions = h('div', { class: 'ew-extensions' });
   view.append(extensions);
   mount(main, view);
@@ -279,7 +278,10 @@ function arrangeCategoryDialog(c: Category): void {
 export function registerCategoryPageBlocks(): void {
   registerCategoryBlocks(categoryManage,
     (cp) => [pick(cp.category.descriptions, L(), D()) ? h('p', { class: 'ew-lead' }, pick(cp.category.descriptions, L(), D())) : null, tagList(cp.category.tags)],
-    (cp) => h('h1', null, state.editMode ? h('span', { class: 'ew-num' }, `${cp.category.number} `) : null, pick(cp.category.titles, L(), D())),
+    // the title: that of the first default element in the content, else the
+    // name of the category (decision of the project owner, 30.11.2026)
+    async (cp) => h('h1', null, state.editMode ? h('span', { class: 'ew-num' }, `${cp.category.number} `) : null,
+      (await firstDefaultElement())?.title ?? pick(cp.category.titles, L(), D())),
     (cp) => watchButton('category', cp.category.id, pick(cp.category.titles, L(), D())),
     (cp) => (cp.category.feed && cp.category.feed !== 'off' ? feedButton(`/api/v1/feeds/categories/${cp.category.id}`, pick(cp.category.titles, L(), D())) : null));
   setSubcategoriesRender((cp) => {
@@ -562,7 +564,7 @@ export function registerElementBlocks(): void {
   // the path and the title; the title bar holds both (with a background
   // per category through its options) and stands in for them when placed
   registerSlot({ id: 'core.element.path', kind: 'element', position: 'element-header', order: 5, label: () => t('block.core.element.path'),
-    replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => c?.path?.() ?? null });
+    replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => (c?.view ? c.path?.() ?? null : null) });
   registerSlot({ id: 'core.element.title', kind: 'element', position: 'element-header', order: 10, label: () => t('block.core.element.title'),
     replacedBy: ['core.element.titlebar'], render: (_p, _k, c) => (c?.view ? h('h1', null, c.view.title) : null) });
   // the preview picture of the page (e.g. at the top of a blog post in the

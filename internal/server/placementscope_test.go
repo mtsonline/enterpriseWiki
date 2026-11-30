@@ -82,7 +82,7 @@ func TestPlacementScope(t *testing.T) {
 		}
 	}
 	// only the level category has a scope
-	for lv, pos := range map[string]string{"site": "header-tools", fmt.Sprintf("category_page?target=%d", cat.ID): "category-content"} {
+	for lv, pos := range map[string]string{"site": "header-tools", fmt.Sprintf("category_page?target=%d", cat.ID): "element-content"} {
 		pl := map[string]any{"block": "core.search", "position": pos}
 		admin.must("PUT", "/api/v1/placements/"+lv, map[string]any{"placements": []map[string]any{pl}}, nil, 200)
 		pl["include_subcategories"] = true

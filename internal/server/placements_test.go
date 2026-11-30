@@ -56,7 +56,8 @@ func TestPlacements(t *testing.T) {
 	set(pia, "category", fmt.Sprint(secret.ID), []map[string]any{}, 404)
 	set(admin, "category", tgt, []map[string]any{{"block": "core.user", "position": ""}}, 400)
 	set(admin, "category", tgt, []map[string]any{{"block": "core.tree", "position": "", "required": true}}, 400)
-	set(admin, "category", tgt, []map[string]any{{"block": "core.tree", "position": ""}}, 200)
+	// (for the subcategories too: by default it applies only to the category itself)
+	set(admin, "category", tgt, []map[string]any{{"block": "core.tree", "position": "", "include_subcategories": true}}, 200)
 	set(admin, "category", fmt.Sprint(secret.ID), []map[string]any{{"block": "core.lang", "position": ""}}, 200)
 	// the own level: the own dashboard always, the rest only with personal
 	// placement switched on; only the own

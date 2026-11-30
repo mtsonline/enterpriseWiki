@@ -79,12 +79,6 @@ const (
 	LevelUser = "user"
 )
 
-// CategoryPositionPrefix starts the positions of a category page
-// (category-header, category-toolbar, category-content, category-aside,
-// category-footer); the level of one category page places blocks only
-// there.
-const CategoryPositionPrefix = "category-"
-
 // FeaturedBlockPrefix starts the block of a featured page of a category
 // ("core.category.element/<element id>"): the page shown in full on the
 // category page.
@@ -424,8 +418,8 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		if level == LevelType && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
 			return nil, apperr.BadRequest("placement %d: the layout of an element type places blocks only at the positions of a page (%s…)", i+1, ElementPositionPrefix)
 		}
-		if level == LevelCategoryPage && pl.Position != "" && !strings.HasPrefix(pl.Position, CategoryPositionPrefix) {
-			return nil, apperr.BadRequest("placement %d: one category page places blocks only at the positions of the page (%s…)", i+1, CategoryPositionPrefix)
+		if level == LevelCategoryPage && pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
+			return nil, apperr.BadRequest("placement %d: one category page places blocks only at the positions of the page (%s…)", i+1, ElementPositionPrefix)
 		}
 		if strings.HasPrefix(pl.Block, FeaturedBlockPrefix) {
 			if level != LevelCategoryPage {
@@ -516,10 +510,11 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 }
 
 // CorePosition: a position of the core that no template brings – those of
-// a category page and of the own dashboard (the dashboard belongs to the
-// people). Blocks may always be placed there.
+// the own dashboard (the dashboard belongs to the people). Blocks may
+// always be placed there. The page of a category has the positions of a
+// page the template brings (decision of the project owner, 30.11.2026).
 func CorePosition(p string) bool {
-	return strings.HasPrefix(p, "category-") || strings.HasPrefix(p, DashboardPositionPrefix)
+	return strings.HasPrefix(p, DashboardPositionPrefix)
 }
 
 // rowTemplate is the template a stored placement belongs to: the tiles of

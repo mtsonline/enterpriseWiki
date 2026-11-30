@@ -233,14 +233,14 @@ func TestCategoryPagePlacement(t *testing.T) {
 			t.Fatalf("set %v: %d, want %d", pls, code, want)
 		}
 	}
-	put(kai, []map[string]any{pl("core.category.title", "category-aside")}, 403)
-	put(admin, []map[string]any{pl("core.category.title", "sidebar")}, 400) // only positions of the category page
-	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content"), pl(fmt.Sprintf("core.category.element/%d", contact), "category-aside")}, 200)
+	put(kai, []map[string]any{pl("core.category.title", "element-aside")}, 403)
+	put(admin, []map[string]any{pl("core.category.title", "sidebar")}, 400) // only positions of a page
+	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content"), pl(fmt.Sprintf("core.category.element/%d", contact), "element-aside")}, 200)
 	// featured pages: not on other levels, only pages of the wiki that exist
-	if code := admin.do("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID), map[string]any{"placements": []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content")}}, nil); code != 400 {
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID), map[string]any{"placements": []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")}}, nil); code != 400 {
 		t.Fatalf("featured page on the inherited level: %d", code)
 	}
-	put(admin, []map[string]any{pl("core.category.element/999999", "category-content")}, 400)
+	put(admin, []map[string]any{pl("core.category.element/999999", "element-content")}, 400)
 	// the manager of the team may not feature pages he cannot see
 	var mgr struct {
 		ID int64 `json:"id"`
@@ -249,8 +249,8 @@ func TestCategoryPagePlacement(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "permissions": 31, "inherit": true}, nil, 201)
 	mo := e.client()
 	mo.login("mo", "Mo-Passw0rd!xyz")
-	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "category-content")}, 400)
-	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "category-content")}, 200)
+	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "element-content")}, 400)
+	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")}, 200)
 
 	// the level applies on the page of this category only
 	var levels []struct {

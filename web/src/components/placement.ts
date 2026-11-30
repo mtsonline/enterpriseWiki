@@ -39,7 +39,7 @@ export interface PlacementEditorOptions {
 
 export async function placementEditor(level: 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
   // the own level without personal placement: only the own dashboard
-  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : level === 'category_page' ? ['category'] : undefined);
+  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : level === 'category_page' ? ['element'] : undefined);
   const kindOK = (k: PositionKind) => !kinds || kinds.includes(k);
   const tplId = opts.templateId ?? activeTemplate()?.id ?? '';
   const tpl = resolveTemplate(tplId, tplId);
@@ -223,7 +223,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
-    const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
+    const views = (['site', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v));
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });

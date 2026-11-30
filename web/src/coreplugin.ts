@@ -20,7 +20,7 @@ export { overviewView, subcategoriesView } from './views/category';
 export { DISPLAY_VIEWS, displayEditor } from './components/categoryDisplay';
 export { DEFAULT_PAGE_LAYOUT, PAGE_BLOCK_MIN_REM, PAGE_CONTENT_MIN_REM, blockStyle, isPageLayout, layoutPositions, pageLayoutOf, type PageBlock, type PageLayout, type PageRow } from './core/pageLayout';
 export { DEVICES, MAIN, deviceSize, mediaMatches, type Device, type SchemaArea, type SchemaRow, type TemplateSchema, type WindowSize } from './core/templateSchema';
-export { CATEGORY_POSITIONS, CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
+export { CORE_POSITIONS, DASHBOARD_POSITIONS, EDITING_POSITIONS, ELEMENT_POSITIONS, REQUIRED_PAGE_POSITIONS, kindOf, positionFits, resolvePlacements, type PagePosition, type Placement, type PlacementLevel, type PositionKind } from './core/placement';
 
 import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
@@ -608,6 +608,23 @@ export function templateHasPosition(position: string): boolean {
 
 /** The container of a position of a page, if the template shown brings it
  * (null otherwise: the page leaves it out). */
+/** The keys of the instances of a block placed at a position of the page
+ * shown, in their order (as the position shows them; e.g. the first default
+ * element in the content of a category page gives the page its title). */
+export async function placedKeys(slotId: string, position: string): Promise<string[]> {
+  const blocks = await placeableBlocks();
+  const placed = resolvePlacements(await placementLevels(), blocks, { personal: !!state.site.personal_placement });
+  const out: { key: string; sort: number }[] = [];
+  for (const b of blocks) {
+    if (b.slot.id !== slotId || !b.key) continue;
+    const ps = placed.get(b.id) ?? [];
+    for (const p of b.slot.single ? ps.slice(0, 1) : ps) {
+      if (p.position === position && shownNow(p.options, Date.now(), !!state.user, state.lang)) out.push({ key: b.key, sort: p.sort });
+    }
+  }
+  return out.sort((a, b) => a.sort - b.sort).map((x) => x.key);
+}
+
 export function pagePosition(name: PagePosition, ctx: PageContext, filled?: () => void): HTMLElement | null {
   return templateHasPosition(name) ? pagePositionContainer(name, ctx, filled) : null;
 }
@@ -732,8 +749,8 @@ export function pagePositionContainer(name: PagePosition, ctx: PageContext, fill
   el.dataset.position = name;
   el.dataset.label = positionLabel(name);
   // a group of buttons, a side column: named only when there is something in it
-  const toolbar = name === 'element-toolbar' || name === 'category-toolbar';
-  const role = toolbar ? 'group' : name === 'element-aside' || name === 'category-aside' || name === 'element-properties' ? 'complementary' : '';
+  const toolbar = name === 'element-toolbar';
+  const role = toolbar ? 'group' : name === 'element-aside' || name === 'element-properties' ? 'complementary' : '';
   const label = toolbar ? t('common.actions') : positionLabel(name);
   elementCtx.set(el, {
     ctx, filled: () => {

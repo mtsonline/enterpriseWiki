@@ -448,7 +448,7 @@ func companyHandbook(d *demoRun, r *demoRefs) {
 	d.display(r.handbook, map[string]any{"view": "handbook"})
 	d.optional("category-display", func() {
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category_page?target=%d", r.handbook), map[string]any{"placements": []map[string]any{
-			{"block": fmt.Sprintf("core.category.element/%d", contact), "position": "category-aside", "sort": 10}}}, nil)
+			{"block": fmt.Sprintf("core.category.element/%d", contact), "position": "element-aside", "sort": 10}}}, nil)
 	})
 }
 

@@ -1,9 +1,11 @@
 // The blocks of a category page: title, management, watching, page
-// actions, description, featured pages, the overview of the pages in the
-// display of the category (list, cards, tiles, tree, handbook) and the
-// subcategories, at the positions of the category page (category-…). The
-// handbook navigation is a block of the site (side column) on the category
-// page and on its pages.
+// actions, description, featured pages (its default elements), the overview
+// of the pages in the display of the category (list, cards, tiles, tree,
+// handbook) and the subcategories. A category page is built in the layout
+// of an element page: its blocks stand at the positions of a page
+// (element-…) the template brings (decision of the project owner,
+// 30.11.2026) and show only on a category page. The handbook navigation is
+// a block of the site (side column) on the category page and on its pages.
 import { api, qs } from '../core/api';
 import { h, fmtDate, trustedHTML, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
@@ -13,7 +15,7 @@ import type { Category, CategoryOverview, ElementSummary, ElementView } from '..
 import { button } from '../components/ui';
 import { ctx as pageCtx } from '../components/widgets';
 import { announce } from '../core/announce';
-import { currentPlacementLevels, listOverviewColumns, pageActionList, registerSlot, typeLabel, type PageContext } from '../coreplugin';
+import { currentPlacementLevels, listOverviewColumns, pageActionList, placedKeys, registerSlot, typeLabel, type PageContext } from '../coreplugin';
 
 const L = () => state.lang;
 const D = () => state.site.default_language;
@@ -51,7 +53,7 @@ async function featuredInstances(): Promise<{ key: string; label: string; positi
   return [...keys].map((key) => ({
     key, label: t('block.core.category.element', { title: titleOf.get(key) ?? `#${key}` }),
     // the default page of the category: in the content (as before), the others not placed
-    position: key === String(c.default_element_id) ? 'category-content' : '', order: 20,
+    position: key === String(c.default_element_id) ? 'element-content' : '', order: 20,
   }));
 }
 
@@ -88,13 +90,38 @@ async function single(id: number): Promise<ElementView | undefined> {
 /** Forgets the loaded featured pages (after arranging the page). */
 export function forgetFeatured(): void {
   featuredLoad = null;
+  firstLoad = null;
 }
 
-function featured(el: ElementView, title: string, edit: boolean): HTMLElement {
+/** The first default element in the content of the category page shown
+ * (one the reader may see): its title is the title of the page instead of
+ * the name of the category (decision of the project owner, 30.11.2026). */
+let firstLoad: { key: string; view: Promise<ElementView | undefined> } | null = null;
+export function firstDefaultElement(): Promise<ElementView | undefined> {
+  if (!shown) return Promise.resolve(undefined);
+  const key = `${shown.category.id}|${L()}`;
+  if (!firstLoad || firstLoad.key !== key) {
+    firstLoad = {
+      key,
+      view: (async () => {
+        for (const k of await placedKeys(FEATURED, 'element-content')) {
+          const v = await featuredView(Number(k));
+          if (v) return v;
+        }
+        return undefined;
+      })().catch(() => undefined),
+    };
+  }
+  return firstLoad.view;
+}
+
+/** A default element shown in full; the first one in the content has no
+ * heading of its own (its title is the heading of the page). */
+function featured(el: ElementView, first: boolean, edit: boolean): HTMLElement {
   const elEdit = edit && el.permissions?.includes('edit');
   const id = uid('feat');
-  return h('section', { class: ['ew-default-element', elEdit && 'ew-default-element--edit'], 'aria-labelledby': id },
-    h('h2', { id, class: el.title === title && !elEdit ? 'sr-only' : undefined }, el.title),
+  return h('section', { class: ['ew-default-element', elEdit && 'ew-default-element--edit'], ...(first ? { 'aria-label': el.title } : { 'aria-labelledby': id }) },
+    first ? null : h('h2', { id }, el.title),
     elEdit ? h('div', { class: 'ew-actions', role: 'group', 'aria-label': t('element.page_actions', { title: el.title }) },
       h('a', { href: `/e/${el.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--primary' }, t('element.edit_page')),
       h('a', { href: `/e/${el.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history'))) : null,
@@ -467,30 +494,30 @@ async function handbookPager(cat?: Category): Promise<HTMLElement | null> {
 /** registerCategoryBlocks registers the blocks of category pages; manage
  * renders the buttons to manage the category (edit mode). */
 export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement | null, info: (cp: CategoryPage) => (HTMLElement | null)[],
-  title: (cp: CategoryPage) => HTMLElement, watch: (cp: CategoryPage) => HTMLElement | null, feed: (cp: CategoryPage) => HTMLElement | null): void {
+  title: (cp: CategoryPage) => Promise<HTMLElement>, watch: (cp: CategoryPage) => HTMLElement | null, feed: (cp: CategoryPage) => HTMLElement | null): void {
   const cp = (c?: PageContext) => (c?.category as CategoryPage | undefined) ?? null;
   const reg = (id: string, position: string, order: number, render: (x: CategoryPage, c?: PageContext) => Node | null | Promise<Node | null>, always = false, replacedBy?: string[]) =>
-    registerSlot({ id, kind: 'category', position, order, always, replacedBy, label: () => t(`block.${id}`), render: (_p, _k, c) => { const x = cp(c); return x ? render(x, c) : null; } });
+    registerSlot({ id, kind: 'element', position, order, always, replacedBy, label: () => t(`block.${id}`), render: (_p, _k, c) => { const x = cp(c); return x ? render(x, c) : null; } });
   // the path and the title; the title bar holds both and stands in for them when placed
-  reg('core.category.path', 'category-header', 5, (_x, c) => c?.path?.() ?? null, false, ['core.category.titlebar']);
-  reg('core.category.title', 'category-header', 10, title, false, ['core.category.titlebar']);
-  reg('core.category.titlebar', '', 8, (x, c) => h('div', { class: 'ew-titlebar' }, c?.path?.() ?? null, title(x)));
-  reg('core.category.manage', 'category-toolbar', 10, manage, true);
-  reg('core.category.watch', 'category-toolbar', 20, watch);
-  reg('core.category.feed', 'category-toolbar', 30, feed);
-  reg('core.category.info', 'category-content', 10, (x) => {
+  reg('core.category.path', 'element-header', 5, (_x, c) => c?.path?.() ?? null, false, ['core.category.titlebar']);
+  reg('core.category.title', 'element-header', 10, title, false, ['core.category.titlebar']);
+  reg('core.category.titlebar', '', 8, async (x, c) => h('div', { class: 'ew-titlebar' }, c?.path?.() ?? null, await title(x)));
+  reg('core.category.manage', 'element-toolbar', 10, manage, true);
+  reg('core.category.watch', 'element-toolbar', 20, watch);
+  reg('core.category.feed', 'element-toolbar', 30, feed);
+  reg('core.category.info', 'element-content', 10, (x) => {
     const parts = info(x).filter((n): n is HTMLElement => !!n);
     return parts.length ? h('div', { class: 'ew-category-info' }, ...parts) : null;
   });
-  reg('core.category.overview', 'category-content', 30, (x) => overview(x).catch(() => null));
-  reg('core.category.subcategories', 'category-content', 40, (x) => subcategories(x));
+  reg('core.category.overview', 'element-content', 30, (x) => overview(x).catch(() => null));
+  reg('core.category.subcategories', 'element-content', 40, (x) => subcategories(x));
   // the way through a handbook: from its page to the next one
-  reg('core.category.pagenav', 'category-content', 45, (x) => handbookPager(x.category).catch(() => null));
+  reg('core.category.pagenav', 'element-content', 45, (x) => handbookPager(x.category).catch(() => null));
   // every page action (favourite, share …) is a block of its own here too
   registerSlot({
-    id: 'core.category.action', kind: 'category', position: '*', order: 100,
+    id: 'core.category.action', kind: 'element', position: '*', order: 100,
     label: () => t('block.core.category.action', { name: '' }),
-    instances: async () => pageActionList().map((a, i) => ({ key: a.id.replace(/[^a-z0-9_-]/g, '_'), label: t('block.core.category.action', { name: a.label?.() ?? a.id }), position: 'category-toolbar', order: 100 + (a.order ?? 50) + i / 100 })),
+    instances: async () => pageActionList().map((a, i) => ({ key: a.id.replace(/[^a-z0-9_-]/g, '_'), label: t('block.core.category.action', { name: a.label?.() ?? a.id }), position: 'element-toolbar', order: 100 + (a.order ?? 50) + i / 100 })),
     render: (_p, key, c) => {
       const x = cp(c);
       const a = pageActionList().find((y) => y.id.replace(/[^a-z0-9_-]/g, '_') === key);
@@ -501,14 +528,14 @@ export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement
   });
   // featured pages: each page shown in full is a block of its own
   registerSlot({
-    id: FEATURED, kind: 'category', position: '*', order: 20, single: true,
+    id: FEATURED, kind: 'element', position: '*', order: 20, single: true,
     label: () => t('block.core.category.element', { title: '' }),
     instances: featuredInstances,
     render: async (_p, key, c) => {
       const x = cp(c);
       if (!x || !key) return null;
-      const v = await featuredView(Number(key));
-      return v ? featured(v, pick(x.category.titles, L(), D()), state.editMode) : null;
+      const [v, first] = await Promise.all([featuredView(Number(key)), firstDefaultElement()]);
+      return v ? featured(v, first?.id === v.id, state.editMode) : null;
     },
   });
   // the handbook: a navigation in the side column (category page and its pages)
