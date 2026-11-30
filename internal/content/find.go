@@ -89,36 +89,16 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 		return nil, 0, err
 	}
 	// category paths
-	ids := map[int64]bool{}
+	ids := make([]int64, 0, len(list))
 	for _, f := range list {
-		ids[f.CategoryID] = true
+		ids = append(ids, f.CategoryID)
 	}
-	if len(ids) > 0 {
-		arr := make([]int64, 0, len(ids))
-		for id := range ids {
-			arr = append(arr, id)
-		}
-		prow, err := s.pool.Query(ctx, `SELECT c.id, ARRAY(SELECT a.titles FROM categories a WHERE a.path @> c.path ORDER BY nlevel(a.path))
-			FROM categories c WHERE c.id = ANY($1)`, arr)
-		if err != nil {
-			return nil, 0, err
-		}
-		paths := map[int64][]string{}
-		for prow.Next() {
-			var id int64
-			var ts []map[string]string
-			if err := prow.Scan(&id, &ts); err != nil {
-				prow.Close()
-				return nil, 0, err
-			}
-			for _, t := range ts {
-				paths[id] = append(paths[id], firstText(t, o.Lang, s.DefaultLanguage()))
-			}
-		}
-		prow.Close()
-		for i := range list {
-			list[i].CategoryPath = paths[list[i].CategoryID]
-		}
+	paths, err := s.categoryPaths(ctx, ids, o.Lang)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range list {
+		list[i].CategoryPath = paths[list[i].CategoryID]
 	}
 	return list, total, nil
 }

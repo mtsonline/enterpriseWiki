@@ -48,7 +48,7 @@ func init() {
 		Def{Key: "core.i18n.manage", Scope: Global, Label: "Manage languages and translate the user interface",
 			Description: "Add and remove languages, translate the user interface into all languages, import and export translations."},
 		Def{Key: "core.trash.manage", Scope: Global, Label: "Empty the trash", Description: "Permanently delete objects in the trash."},
-		Def{Key: "core.elements.admin", Scope: Global, Label: "Element overview", Description: "List all elements with their short URLs and tags in the administration."},
+		Def{Key: "core.elements.admin", Scope: Global, Label: "Element overview", Description: "List all elements with their short URLs and tags and the types in use with their uses in the administration."},
 		Def{Key: "core.watches.assign", Scope: Global, Label: "Assign watches", Description: "Make users, groups and roles watch categories and elements (mandatory or optional).",
 			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
 		Def{Key: "core.templates.global", Scope: Global, Label: "Save templates for everybody"},

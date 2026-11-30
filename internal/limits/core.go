@@ -32,6 +32,7 @@ const (
 	RollbackChanges    = "core.rollback.structure_changes"
 	WatchQuietSeconds  = "core.watch.quiet_seconds"
 	PlacementRows      = "core.placements.rows"
+	InventoryInstances = "core.content.inventory_instances"
 	ElementRules       = "core.elements.rules"
 	CategoryPageSize   = "core.categories.page_size"
 	CategoryFeatured   = "core.categories.featured"
@@ -102,6 +103,8 @@ func init() {
 			Label: "Changes undone by a rollback of the structure", Help: "Most moves and orders since the chosen point in time that one rollback of a category with its structure undoes; more are refused (choose a later point in time)."},
 		Def{Key: PlacementRows, Group: "database", Unit: "count", Default: 300, Min: 20, Max: 5000,
 			Label: "Placements per level", Help: "How many placements of building blocks one level (template, site, category, instance or person) may have."},
+		Def{Key: InventoryInstances, Group: "database", Unit: "count", Default: 1000, Min: 50, Max: 100000,
+			Label: "Instances of a kind in the content overview", Help: "How many menus, carousels or other instances of one kind Administration → Content lists at most."},
 		Def{Key: CategoryPageSize, Group: "database", Unit: "count", Default: 100, Min: 10, Max: 1000,
 			Label: "Pages per page of a category overview", Help: "How many pages the overview of a category shows at most at once; more are paged. A category may choose fewer."},
 		Def{Key: CategoryFeatured, Group: "database", Unit: "count", Default: 20, Min: 1, Max: 200,

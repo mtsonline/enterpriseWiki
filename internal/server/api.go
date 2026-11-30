@@ -114,6 +114,7 @@ func (s *Server) routes() {
 	s.routesProfile()
 	s.routesCache()
 	s.routesLookup()
+	s.routesInventory()
 	s.routesPrerender()
 	s.routesWebhooks()
 	s.routesSites()

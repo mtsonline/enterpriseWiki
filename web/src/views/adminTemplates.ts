@@ -22,7 +22,7 @@ import { hasPerm, state } from '../core/state';
 import { slotLabel, listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
 import { button, confirmDialog, errorText } from '../components/ui';
 import { categorySelect } from '../components/pickers';
-import { placementEditor, typeLayouts } from '../components/placement';
+import { placementEditor } from '../components/placement';
 import { offeredTilesForm } from './dashboard';
 import { settingsTab } from './templateSettings';
 import { currentDevice, deviceSwitch, schematic } from '../components/templateSchema';
@@ -336,8 +336,8 @@ async function wishesSection(template: string, done: () => void): Promise<HTMLEl
 /** The tab "Placements" of a template: what is placed at its positions on
  * the whole website while this template is shown. Every template keeps its
  * own placements; categories and pages can change them for themselves.
- * Then the arrangement of each element type for this template and, for all
- * templates, the tiles offered for dashboards (to move to the dashboard
+ * Then a link to the arrangement of each element type (Administration →
+ * Content) and, for all templates, the tiles offered for dashboards (to move to the dashboard
  * settings). */
 async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
   // the blocks of this template at positions it does not have
@@ -350,6 +350,7 @@ async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promi
   panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')), warning ?? '',
     await wishesSection(ctx.template, () => void placementsTab(panel, ctx)) ?? '',
     await placementEditor('site', '', { schematic: true, templateId: ctx.template }),
-    h('h2', null, t('sitetpl.placements_types')), await typeLayouts(ctx.template),
+    // the arrangement of each element type is in its view under Administration → Content (decision 16 of 30.11.2026)
+    h('h2', null, t('sitetpl.placements_types')), h('p', { class: 'ew-help' }, t('sitetpl.placements_types_moved'), ' ', h('a', { href: '/admin/elements' }, t('sitetpl.placements_types_link'))),
     h('h2', null, t('sitetpl.positions_all')), h('p', { class: 'ew-help' }, t('sitetpl.tiles_all_help')), await offeredTilesForm());
 }

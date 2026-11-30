@@ -4682,10 +4682,10 @@ test('layout of an element type: the pages of one type get the title bar, others
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Typed ${run}` } })).id;
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Typed page ${run}`, body: { format: 'markdown', source: 'x' } });
   try {
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    // in the view of the type under Administration → Content, for the active template
+    await page.goto(`${BASE}/admin/elements?type=core.html`);
     await idle();
-    const sec = page.getByRole('region', { name: /^(pages by element type|seiten nach elementtyp)$/i });
-    await sec.getByLabel(/^(element type|elementtyp)$/i).selectOption('core.html');
+    const sec = page.getByRole('region', { name: /^(arrangement of the pages of this type|anordnung der seiten dieses typs)$/i });
     const add = sec.getByRole('group', { name: /^(show a building block|baustein anzeigen)$/i });
     await add.getByLabel(/^(building block|baustein)$/i).selectOption('core.element.titlebar');
     await add.getByLabel(/^(position)$/i).selectOption('element-header');
@@ -7249,7 +7249,7 @@ test('short URL and the elements administration', async () => {
   page.on('request', onReq);
   page.on('response', onRes);
   try {
-    await page.goto(BASE + '/admin/elements');
+    await page.goto(BASE + '/admin/elements?tab=all');
     await idle();
     await page.getByRole('searchbox', { name: /search element|element suchen/i }).fill(`Shorty ${run}`);
     await page.waitForFunction((n) => document.querySelectorAll('.ew-admin-results tbody tr').length === 1 && document.querySelector('.ew-admin-results tbody')?.textContent?.includes(n), `Shorty ${run}`);
@@ -7279,6 +7279,39 @@ test('short URL and the elements administration', async () => {
   // preview image for link previews (set in the properties dialog above)
   const saved = await call('GET', `/api/v1/elements/${el.id}`);
   assert.equal(saved.preview_image, '/brand/mark.webp');
+});
+
+test('content by type: every type in use once, its uses with name and place, filtered by template, the arrangement of its pages', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Stock ${run}` } });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Stocked ${run}`, body: { format: 'html', source: '<p>x</p>' } });
+  await call('PUT', `/api/v1/categories/${cat.id}/start-page/${el.id}`, { shown: true });
+  await page.goto(BASE + '/admin/elements');
+  await idle();
+  const tab = page.getByRole('tab', { name: /^(by type|nach typ)$/i });
+  assert.equal(await tab.getAttribute('aria-selected'), 'true');
+  await page.getByRole('searchbox', { name: /^(filter types|typen filtern)$/i }).fill('core.html');
+  const row = page.locator('tbody tr', { has: page.locator('code', { hasText: /^core\.html$/ }) });
+  await row.waitFor();
+  await a11y('content by type');
+  await row.locator('th a').click();
+  await page.waitForURL((u) => u.searchParams.get('type') === 'core.html');
+  await idle();
+  // the page as element and as placement on the start page of its category
+  await page.getByRole('searchbox', { name: /^(search name or place|name oder ort suchen)$/i }).fill(`Stocked ${run}`);
+  const uses = page.locator('.ew-admin-results tbody tr');
+  await page.waitForFunction(() => document.querySelectorAll('.ew-admin-results tbody tr').length === 2);
+  assert.equal(await uses.locator('th a', { hasText: `Stocked ${run}` }).count(), 2);
+  assert.equal(await uses.locator('td a', { hasText: `Stock ${run}` }).count(), 2);
+  // the arrangement of the pages of the type, for the active template
+  await page.getByRole('heading', { name: /^(arrangement of the pages of this type|anordnung der seiten dieses typs)$/i }).waitFor();
+  await a11y('uses of a type');
+  // another template: the placement of the start page belongs to the active one
+  const tpl = page.getByLabel(/^template$/i);
+  const other = await tpl.evaluate((s) => [...s.options].map((o) => o.value).find((v) => v && v !== s.value));
+  await tpl.selectOption(other);
+  await page.waitForFunction(() => document.querySelectorAll('.ew-admin-results tbody tr').length === 1);
+  await page.getByRole('tab', { name: /^(all elements|alle elemente)$/i }).click();
+  await page.getByRole('searchbox', { name: /search element|element suchen/i }).waitFor();
 });
 
 test('guest cache administration', async () => {
