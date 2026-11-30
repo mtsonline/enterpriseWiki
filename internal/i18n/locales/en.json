@@ -2586,6 +2586,8 @@
  "display.subcategories": "Also the pages of the subcategories",
  "display.subcategories_help": "Without hidden and archived subcategories.",
  "display.excerpt": "Show the beginning of the text",
+ "display.cover": "Category page as title page",
+ "display.cover_help": "The page of the category comes before the first page: “Next” there leads to the first page, “Previous” on the first page leads back to it.",
  "limit.core.categories.page_size": "Pages per page of a category overview",
  "limit.core.categories.page_size.help": "How many pages the overview of a category shows at most at once; more are paged. A category may choose fewer.",
  "limit.core.categories.featured": "Featured pages of a category",

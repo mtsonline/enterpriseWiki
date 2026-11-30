@@ -154,6 +154,8 @@ export interface CategoryDisplay {
   columns?: string[];
   /** the date of the timeline */
   date?: 'updated' | 'created';
+  /** the handbook: the page of the category is the title page before the first page */
+  cover?: boolean;
   sort: 'manual' | 'title' | 'updated' | 'created';
   /** pages per page (0 = the expert setting) */
   page_size: number;

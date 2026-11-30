@@ -39,6 +39,10 @@ type CategoryDisplay struct {
 	Columns []string `json:"columns,omitempty"`
 	// Date: the date of the timeline, updated or created
 	Date string `json:"date,omitempty"`
+	// Cover (handbook only): the page of the category is the title page
+	// before the first page; off by default (decision of the project
+	// owner, 30.11.2026)
+	Cover bool `json:"cover,omitempty"`
 }
 
 // DisplayViews are the views of the overview of a category: list, cards,
@@ -107,6 +111,8 @@ func cleanDisplay(d CategoryDisplay) (CategoryDisplay, error) {
 		}
 	}
 	d.Columns = cols
+	// a title page belongs to a handbook only
+	d.Cover = d.Cover && d.View == "handbook"
 	return d, nil
 }
 

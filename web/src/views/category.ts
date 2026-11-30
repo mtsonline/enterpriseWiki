@@ -467,23 +467,40 @@ async function handbookNav(): Promise<HTMLElement | null> {
 
 /** Previous and next page of a handbook: at the end of a page of a category
  * whose display is "handbook", the pages in the order of the navigation
- * (read like a book, from the first page to the last). */
+ * (read like a book, from the first page to the last). With the title page
+ * (display.cover, off by default; decision of the project owner,
+ * 30.11.2026) the page of the category comes before the first page:
+ * "Next" there leads to the first page, "Previous" on the first page back
+ * to it. Without it the first page has no "Previous"; on the page of the
+ * category the way goes on from its first default element when that is a
+ * page of the handbook. */
 async function handbookPager(cat?: Category): Promise<HTMLElement | null> {
-  // on the page of the category: its first page is shown there (or none)
   const id = cat?.id ?? pageCtx.categoryId;
-  const el = cat ? (cat.default_element_id ?? 0) : pageCtx.elementId;
-  if (!id || (!cat && !el)) return null;
+  if (!id || (!cat && !pageCtx.elementId)) return null;
   let o: CategoryOverview;
-  try { o = await loadOverview(id, cat ? currentPage() : 1); } catch { return null; }
+  try { o = await loadOverview(id, 1); } catch { return null; }
   if (o.display.view !== 'handbook') return null;
-  const i = o.items.findIndex((x) => x.id === el);
-  if (i < 0 && !cat) return null;
-  const prev = o.items[i - 1];
-  const next = o.items[i + 1];
+  interface Step { href: string; title: string }
+  const step = (x?: Item): Step | undefined => (x ? { href: `/e/${x.id}`, title: itemTitle(x) } : undefined);
+  const cover = !!o.display.cover;
+  let prev: Step | undefined;
+  let next: Step | undefined;
+  if (cat) {
+    // the page of the category: the page of the handbook it shows in full
+    const el = (await firstDefaultElement())?.id ?? 0;
+    const i = o.items.findIndex((x) => x.id === el);
+    if (cover) next = step(o.items.find((x) => x.id !== el));
+    else if (i >= 0) [prev, next] = [step(o.items[i - 1]), step(o.items[i + 1])];
+  } else {
+    const i = o.items.findIndex((x) => x.id === pageCtx.elementId);
+    if (i < 0) return null;
+    prev = i === 0 && cover ? { href: `/c/${id}`, title: pick(o.category_titles, L(), D()) } : step(o.items[i - 1]);
+    next = step(o.items[i + 1]);
+  }
   if (!prev && !next) return null;
-  const link = (x: Item, cls: string, label: string) =>
-    h('a', { class: `ew-pagenav-link ${cls}`, href: `/e/${x.id}`, rel: cls === 'ew-pagenav-prev' ? 'prev' : 'next' },
-      h('span', { class: 'ew-pagenav-label' }, label), h('span', { class: 'ew-pagenav-title' }, itemTitle(x)));
+  const link = (x: Step, cls: string, label: string) =>
+    h('a', { class: `ew-pagenav-link ${cls}`, href: x.href, rel: cls === 'ew-pagenav-prev' ? 'prev' : 'next' },
+      h('span', { class: 'ew-pagenav-label' }, label), h('span', { class: 'ew-pagenav-title' }, x.title));
   return h('nav', { class: 'ew-pagenav', 'aria-label': t('category.pagenav') },
     prev ? link(prev, 'ew-pagenav-prev', t('category.pagenav_prev')) : h('span'),
     next ? link(next, 'ew-pagenav-next', t('category.pagenav_next')) : h('span'));

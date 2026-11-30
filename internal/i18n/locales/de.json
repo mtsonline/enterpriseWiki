@@ -2586,6 +2586,8 @@
  "display.subcategories": "Auch die Seiten der Unterkategorien",
  "display.subcategories_help": "Ohne unsichtbare und archivierte Unterkategorien.",
  "display.excerpt": "Anfang des Textes zeigen",
+ "display.cover": "Kategorieseite als Titelblatt",
+ "display.cover_help": "Die Seite der Kategorie steht vor der ersten Seite: Dort führt „Weiter“ zur ersten Seite, von der ersten Seite führt „Zurück“ zu ihr.",
  "limit.core.categories.page_size": "Seiten je Seite der Kategorie-Übersicht",
  "limit.core.categories.page_size.help": "Wie viele Seiten die Übersicht einer Kategorie höchstens auf einmal zeigt; weitere werden geblättert. Eine Kategorie kann weniger wählen.",
  "limit.core.categories.featured": "Hervorgehobene Seiten einer Kategorie",
