@@ -2361,8 +2361,8 @@ var traps = []trap{
 	{
 		ID: "category.element-lists-itself", About: "an element that shows a category does not list itself",
 		File: "internal/content/categoryview.go",
-		Old:  "where := `e.deleted_at IS NULL AND e.id <> $4 AND",
-		New:  "where := `e.deleted_at IS NULL AND $4 = $4 AND",
+		Old:  "where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND",
+		New:  "where := `e.deleted_at IS NULL AND cardinality($4::bigint[]) >= 0 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
 
