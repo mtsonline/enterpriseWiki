@@ -4682,10 +4682,10 @@ test('layout of an element type: the pages of one type get the title bar, others
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Typed ${run}` } })).id;
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Typed page ${run}`, body: { format: 'markdown', source: 'x' } });
   try {
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    // in the view of the type under Administration → Content, for the active template
+    await page.goto(`${BASE}/admin/elements?type=core.html`);
     await idle();
-    const sec = page.getByRole('region', { name: /^(pages by element type|seiten nach elementtyp)$/i });
-    await sec.getByLabel(/^(element type|elementtyp)$/i).selectOption('core.html');
+    const sec = page.getByRole('region', { name: /^(arrangement of the pages of this type|anordnung der seiten dieses typs)$/i });
     const add = sec.getByRole('group', { name: /^(show a building block|baustein anzeigen)$/i });
     await add.getByLabel(/^(building block|baustein)$/i).selectOption('core.element.titlebar');
     await add.getByLabel(/^(position)$/i).selectOption('element-header');

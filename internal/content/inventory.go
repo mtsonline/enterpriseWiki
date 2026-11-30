@@ -115,6 +115,7 @@ func invVis(f acl.ElementFilter, uid int64, arg func(any) string) string {
 		}
 		cats = "p.target = ANY(" + arg(ids) + "::text[])"
 	}
+	// acl: the element page of a placement only with the permission to view it (ElementFilter)
 	return `(CASE p.level WHEN 'category' THEN ` + cats + `
 		WHEN 'instance' THEN EXISTS (SELECT 1 FROM elements x WHERE x.id::text = p.target AND x.deleted_at IS NULL AND ` + f.SQLWith("x", arg) + `)
 		WHEN 'user' THEN p.target = ` + arg(strconv.FormatInt(uid, 10)) + `
@@ -289,8 +290,10 @@ func (s *Service) InventoryUses(ctx context.Context, typ string, o InventoryOpti
 	title := `COALESCE(NULLIF(e.titles->>` + L + `, ''), e.titles->>e.original_lang, '')`
 	// the place of a placement as text (for searching and sorting): the
 	// category or element page it is on, else the level
+	// acl: the place is only shown for uses the caller may see (invVis)
 	place := `COALESCE((SELECT COALESCE(NULLIF(c.titles->>` + L + `, ''), c.titles->>c.original_lang, '') FROM categories c WHERE p.level = 'category' AND c.id::text = p.target),
 		(SELECT COALESCE(NULLIF(x.titles->>` + L + `, ''), x.titles->>x.original_lang, '') FROM elements x WHERE p.level = 'instance' AND x.id::text = p.target), p.level)`
+	// acl: filtered by row (v: ElementFilter, invVis); only rows with v are listed
 	uses := `
 		SELECT 'element' AS kind, e.id AS eid, e.category_id AS cid, '' AS inst, '' AS href, '' AS iplace, '' AS block, '' AS level, '' AS target,
 			'' AS template, '' AS position, ` + title + ` AS name,
