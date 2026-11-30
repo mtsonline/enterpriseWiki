@@ -36,24 +36,24 @@ export function setShownCategory(c: CategoryPage | null): void {
 
 const FEATURED = 'core.category.element';
 
-/** Featured pages of the page shown: the default page of the category (in
- * the content), the pages placed on the category page and the other pages
- * of the category (not placed: offered in the arrangement). */
+/** Default elements of the category shown: those placed on it and the
+ * other elements of the category (not placed: offered in the placement).
+ * They are placed on the category itself (the box "Show on the category
+ * start page" or the placement; decision of the project owner, 30.11.2026). */
 async function featuredInstances(): Promise<{ key: string; label: string; position: string; order?: number }[]> {
   if (!shown) return [];
   const c = shown.category;
   const titleOf = new Map(shown.elements.map((e) => [String(e.id), pick(e.titles, L(), e.original_lang)]));
   const keys = new Set<string>();
-  if (c.default_element_id) keys.add(String(c.default_element_id));
   for (const l of await currentPlacementLevels()) {
-    if (l.level !== 'category_page' || l.target !== String(c.id)) continue;
+    if (l.level !== 'category' || l.target !== String(c.id)) continue;
     for (const p of l.placements) if (p.block.startsWith(`${FEATURED}/`)) keys.add(p.block.slice(FEATURED.length + 1));
   }
   for (const e of shown.elements.slice(0, 200)) keys.add(String(e.id));
   return [...keys].map((key) => ({
     key, label: t('block.core.category.element', { title: titleOf.get(key) ?? `#${key}` }),
-    // the default page of the category: in the content (as before), the others not placed
-    position: key === String(c.default_element_id) ? 'element-content' : '', order: 20,
+    // shown only where placed
+    position: '', order: 20,
   }));
 }
 
@@ -66,9 +66,8 @@ function featuredView(id: number): Promise<ElementView | undefined> {
     featuredLoad = {
       key, asked,
       views: (async () => {
-        if (shown?.category.default_element_id) asked.add(shown.category.default_element_id);
         for (const l of await currentPlacementLevels()) {
-          if (l.level !== 'category_page') continue;
+          if (l.level !== 'category' || l.target !== String(shown?.category.id)) continue;
           for (const p of l.placements) if (p.position && p.block.startsWith(`${FEATURED}/`)) asked.add(Number(p.block.slice(FEATURED.length + 1)));
         }
         if (!asked.size) return new Map<number, ElementView>();
@@ -158,13 +157,13 @@ function pager(o: CategoryOverview): HTMLElement | null {
     o.page < o.pages ? button(t('common.next'), () => go(o.page + 1), { variant: 'secondary' }) : null);
 }
 
-function listView(o: CategoryOverview, cp: CategoryPage, edit: boolean): HTMLElement {
+function listView(o: CategoryOverview, cp: CategoryPage, edit: boolean, start?: Set<string>): HTMLElement {
   const canEdit = edit && !!cp.category.permissions?.includes('edit');
   return h('ul', { class: 'ew-list ew-overview-list' }, ...o.items.map((x) => h('li', null,
     h('a', { href: `/e/${x.id}` }, itemTitle(x)),
     canEdit ? [' ', h('a', { href: `/e/${x.id}/edit?lang=${L()}`, class: 'ew-inline-action', 'aria-label': t('element.edit_named', { title: itemTitle(x) }) }, t('common.edit'))] : null,
     edit ? [' ', h('span', { class: 'ew-badge' }, typeLabel(x.type))] : null,
-    edit && x.id === cp.category.default_element_id ? h('span', { class: 'ew-badge ew-badge--info' }, t('element.default')) : null,
+    start?.has(String(x.id)) ? h('span', { class: 'ew-badge ew-badge--info' }, t('element.on_start_page')) : null,
     x.hidden ? h('span', { class: 'ew-badge ew-badge--warn' }, t('element.hidden_badge')) : null,
     h('span', { class: 'ew-meta' }, ` · ${fmtDate(x.updated_at, L())}`),
     x.excerpt ? h('p', { class: 'ew-excerpt' }, x.excerpt) : null)));
@@ -403,24 +402,22 @@ function loadOverview(id: number, page = 1): Promise<CategoryOverview> {
 
 const currentPage = () => Number(new URLSearchParams(location.search).get('p') ?? '1') || 1;
 
-async function overview(cp: CategoryPage): Promise<HTMLElement | null> {
-  const o = await loadOverview(cp.category.id, currentPage());
-  const edit = state.editMode;
-  const v = o.display.view;
-  // the handbook shows its pages in the navigation of the side column
-  if (v === 'handbook' && !edit) return null;
-  if (!o.items.length && (v !== 'tree' || !cp.subs.length)) {
-    const nothing = !cp.category.default_element_id && !cp.subs.length;
-    return nothing ? h('p', { class: 'ew-muted' }, cp.category.permissions?.includes('create') ? t('category.empty_editor') : t('category.empty')) : null;
-  }
-  // without the edit mode the default page is shown in full already
-  const o2 = edit ? o : { ...o, items: o.items.filter((x) => x.id !== cp.category.default_element_id) };
-  if (!o2.items.length && v !== 'tree') return null;
-  const body = v === 'cards' ? cardsView(o2, false) : v === 'tiles' ? cardsView(o2, true) : v === 'tree' ? treeView(o2, cp.subs)
-    : v === 'table' ? await tableView(o2) : v === 'accordion' ? await accordionView(o2) : v === 'tabs' ? await tabsView(o2)
-      : v === 'all' ? await allView(o2) : v === 'az' ? azView(o2) : v === 'timeline' ? timelineView(o2) : listView(o2, cp, edit);
-  return h('section', { class: ['ew-section', 'ew-overview', `ew-overview--${v}`], 'aria-labelledby': 'ew-pages-title' },
-    h('h2', { id: 'ew-pages-title' }, t('category.pages')), body, pager(o));
+/** The contents of a category in the edit mode (decision of the project
+ * owner, 30.11.2026): its pages, those on the start page marked, and its
+ * subcategories with the buttons to order them. Without the edit mode the
+ * start page shows only what is placed there (no automatic overview). */
+async function contents(cp: CategoryPage): Promise<HTMLElement | null> {
+  if (!state.editMode) return null;
+  const [o, start] = await Promise.all([loadOverview(cp.category.id, currentPage()), placedKeys(FEATURED, 'element-content')]);
+  const pages = o.items.length
+    ? h('section', { class: 'ew-section ew-overview ew-overview--list', 'aria-labelledby': 'ew-pages-title' },
+      h('h2', { id: 'ew-pages-title' }, t('category.pages')), listView(o, cp, true, new Set(start)), pager(o))
+    : null;
+  const subs = cp.subs.length && subsRender ? subsRender(cp) : null;
+  return h('div', { class: 'ew-category-contents' },
+    start.length ? null : h('p', { class: 'ew-help' }, t('category.start_page_empty')),
+    pages, subs,
+    !pages && !subs ? h('p', { class: 'ew-muted' }, cp.category.permissions?.includes('create') ? t('category.empty_editor') : t('category.empty')) : null);
 }
 
 /** One page of an overview in its display, for an element that shows a
@@ -526,8 +523,8 @@ export function registerCategoryBlocks(manage: (cp: CategoryPage) => HTMLElement
     const parts = info(x).filter((n): n is HTMLElement => !!n);
     return parts.length ? h('div', { class: 'ew-category-info' }, ...parts) : null;
   });
-  reg('core.category.overview', 'element-content', 30, (x) => overview(x).catch(() => null));
-  reg('core.category.subcategories', 'element-content', 40, (x) => subcategories(x));
+  // in the edit mode: its pages and subcategories (always there for editing)
+  reg('core.category.contents', 'element-content', 30, (x) => contents(x).catch(() => null), true);
   // the way through a handbook: from its page to the next one
   reg('core.category.pagenav', 'element-content', 45, (x) => handbookPager(x.category).catch(() => null));
   // every page action (favourite, share …) is a block of its own here too
@@ -567,14 +564,4 @@ let subsRender: ((cp: CategoryPage) => HTMLElement | null) | null = null;
  * the buttons to order them in the edit mode). */
 export function setSubcategoriesRender(f: (cp: CategoryPage) => HTMLElement | null): void {
   subsRender = f;
-}
-
-async function subcategories(cp: CategoryPage): Promise<HTMLElement | null> {
-  if (!cp.subs.length || !subsRender) return null;
-  // the tree shows the subcategories itself
-  try {
-    const o = await loadOverview(cp.category.id, currentPage());
-    if (o.display.view === 'tree' && !state.editMode) return null;
-  } catch { /* shown as cards */ }
-  return subsRender(cp);
 }

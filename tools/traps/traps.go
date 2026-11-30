@@ -2365,13 +2365,7 @@ var traps = []trap{
 		New:  "where := `e.deleted_at IS NULL AND $4 = $4 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
-	{
-		ID: "blocks.not-the-page-of-a-category", About: "a block, the first element of a category, becomes the page of the category",
-		File: "internal/content/elements.go",
-		Old:  "\t\tif !s.unlisted(in.Type) {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
-		New:  "\t\tif true {\n\t\t\tif _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id",
-		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
-	},
+
 	{
 		ID: "template.wishes-overwrite", About: "creating the default blocks of a template overwrites the placements of the site",
 		File: "internal/content/templatewishes.go",
@@ -2420,5 +2414,47 @@ var traps = []trap{
 		Old:  "d.Cover = d.Cover && d.View == \"handbook\"",
 		New:  "d.Cover = d.Cover || d.View == \"\"",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
+	},
+	{
+		ID: "startpage.twice", About: "the box places an element on the start page a second time",
+		File: "internal/content/startpage.go",
+		Old:  "case shown && placed, !shown && !placed:",
+		New:  "case !shown && !placed:",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryStartPage$",
+	},
+	{
+		ID: "startpage.other-positions", About: "unticking the box removes the placements of the element at other positions too",
+		File: "internal/content/startpage.go",
+		Old:  "AND block = $3 AND position = $4`, target, tpl, block, StartPagePosition)",
+		New:  "AND block = $3 AND $4 <> ''`, target, tpl, block, StartPagePosition)",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryStartPage$",
+	},
+	{
+		ID: "startpage.without-manage", About: "who only edits the pages changes the start page of the category",
+		File: "internal/content/startpage.go",
+		Old:  "\tif err := s.requirePlacementLevel(ctx, LevelCategory, target); err != nil {\n\t\treturn nil, err\n\t}\n\tif shownIn == nil {",
+		New:  "\tif err := s.require(ctx, categoryID, acl.View); err != nil {\n\t\treturn nil, err\n\t}\n\tif shownIn == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryStartPage$",
+	},
+	{
+		ID: "featured.other-category", About: "a page of another category becomes a default element",
+		File: "internal/content/placements.go",
+		Old:  "WHERE id = ANY($1) AND category_id::text <> $2`",
+		New:  "WHERE id = ANY($1) AND category_id::text <> $2 AND false`",
+		Pkg:  "./internal/server/", Tests: "^(TestCategoryStartPage|TestCategoryPagePlacement)$",
+	},
+	{
+		ID: "featured.scope", About: "a default element applies on the pages or in the subcategories of its category",
+		File: "internal/content/placements.go",
+		Old:  "\t\t\tif pl.IncludePages || pl.IncludeSubcategories {\n\t\t\t\treturn nil, apperr.BadRequest(\"placement %d: a default element is shown only",
+		New:  "\t\t\tif (pl.IncludePages || pl.IncludeSubcategories) && false {\n\t\t\t\treturn nil, apperr.BadRequest(\"placement %d: a default element is shown only",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryPagePlacement$",
+	},
+	{
+		ID: "featured.stays-after-move", About: "a page moved to another category stays on the start page of the old one",
+		File: "internal/content/elements.go",
+		Old:  "\t// a default element belongs to the start page of its own category\n\tif err := removeFeaturedTx(ctx, tx, id); err != nil {",
+		New:  "\t// a default element belongs to the start page of its own category\n\tif err := error(nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryStartPage$",
 	},
 }

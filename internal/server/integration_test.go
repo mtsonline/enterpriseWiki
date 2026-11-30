@@ -480,7 +480,8 @@ func TestAPI(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/duplicate", page.ID), map[string]any{"category_id": dup.ID}, &dupEl, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/move", dupEl.ID), map[string]any{"category_id": sub.ID}, nil, 200)
 	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", dupEl.ID), map[string]any{"tags": []string{"moved"}}, nil, 200)
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", sub.ID), map[string]any{"default_element_id": page.ID, "titles": map[string]string{"en": "Internal", "de": "Intern"}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", sub.ID), map[string]any{"titles": map[string]string{"en": "Internal", "de": "Intern"}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/start-page/%d", sub.ID, page.ID), map[string]any{"shown": true}, nil, 200)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, nil, 204)
 	if got := admin.do("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, nil); got != 404 {
 		t.Fatalf("element of trashed category visible: %d", got)

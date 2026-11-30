@@ -15,9 +15,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
-// CategoryDisplay is how a category page shows its pages (the block
-// core.category.overview). It is inherited as a whole by the subcategories
-// until one chooses its own.
+// CategoryDisplay is how the pages of a category are shown: set in the
+// category, used by the elements that show a category (content.category)
+// unless they choose their own. It is inherited as a whole by the
+// subcategories until one chooses its own.
 type CategoryDisplay struct {
 	// View: list (title, excerpt, date), cards (with preview picture), tiles
 	// (large pictures), tree (subcategories to open) or handbook (a

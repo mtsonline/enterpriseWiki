@@ -1,8 +1,8 @@
 // Placement of the building blocks of the interface (search, notifications,
 // category tree, blocks of plugins …) at the positions of the template, for
-// one level: the site, a category (and its subcategories), the page of one
-// category (category_page: only the positions of that page), one page
-// (instance: only the positions of the page) or the own person. Operated
+// one level: the site, a category (its start page, on request its pages and
+// subcategories), one page (instance: only the positions of the page) or
+// the own person. Operated
 // with buttons and selects only (no dragging, WCAG 2.5.7).
 import { api } from '../core/api';
 import { h, uid } from '../core/dom';
@@ -16,6 +16,9 @@ import { optionsDialog } from './blockoptions';
 import { hiddenAt, type BlockOptions } from '../core/blockoptions';
 import { deviceSize, pageSchema, type Device, type PageView } from '../core/templateSchema';
 import { currentDevice, deviceSwitch, schematic } from './templateSchema';
+
+/** The default elements of a category (core.category.element/<id>). */
+const FEATURED = 'core.category.element';
 
 // pages, subs: the scope of a placement for a category (by default only
 // the category itself; decision of the project owner, 30.11.2026)
@@ -37,9 +40,9 @@ export interface PlacementEditorOptions {
   schematic?: boolean;
 }
 
-export async function placementEditor(level: 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
+export async function placementEditor(level: 'site' | 'type' | 'category' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
   // the own level without personal placement: only the own dashboard
-  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : level === 'category_page' ? ['element'] : undefined);
+  const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : undefined);
   const kindOK = (k: PositionKind) => !kinds || kinds.includes(k);
   const tplId = opts.templateId ?? activeTemplate()?.id ?? '';
   const tpl = resolveTemplate(tplId, tplId);
@@ -59,7 +62,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     current = await api.get<PlacementLevel>(levelURL());
     // what the levels above say (to show the inherited state)
     const q = new URLSearchParams({ template: tplId });
-    if (level === 'category' || level === 'category_page') q.set('category', target);
+    if (level === 'category') q.set('category', target);
     if (level === 'instance') {
       if (opts.category) q.set('category', String(opts.category));
       q.set('element', target);
@@ -96,6 +99,8 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
   // the scope of a placement for a category (also of a block hidden
   // there): on all its pages, in its subcategories
   const scopeOf = (b: PlaceableBlock, pos: string): HTMLElement => {
+    // a default element: only on the start page of its category
+    if (b.id.startsWith(`${FEATURED}/`)) return h('p', { class: 'ew-placement-scope ew-help' }, t('placement.scope_start_page'));
     const key = `${b.id}@${pos}`;
     const row = () => { takeOver(b.id); return own.get(b.id)!.find((x) => x.position === pos)!; };
     const mine = own.get(b.id)?.find((x) => x.position === pos);
@@ -131,7 +136,8 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
     return c.el;
   };
   // schematic: the view shown in the content, the device and the position chosen
-  let view: PageView = 'site';
+  // a category: first its start page
+  let view: PageView = level === 'category' ? 'category' : 'site';
   let device: Device = currentDevice();
   let selected = '';
   /** Whether a block belongs to the page shown in the schematic: the page
@@ -139,10 +145,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
    * the category (core.category.*) show only in the view of the category
    * page, the other parts of a page only in the view of a page. */
   const inView = (b: { id: string; kind?: PositionKind }): boolean => {
-    if (b.kind !== 'element') return true;
-    // arranging the page of one category: only its parts
-    if (level === 'category_page') return b.id.startsWith('core.category.');
-    if (!opts.schematic) return true;
+    if (b.kind !== 'element' || !opts.schematic) return true;
     if (view === 'category') return b.id.startsWith('core.category.');
     if (view === 'element') return !b.id.startsWith('core.category.');
     return true;
@@ -237,8 +240,6 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'cat
    * it what is at the position chosen. */
   const schematicView = (): HTMLElement[] => {
     const views = (['site', 'category', 'element', 'dashboard'] as PageView[]).filter((v) => kindOK(v === 'category' ? 'element' : v));
-    // the page of one category: only the view of a category page
-    if (level === 'category_page') views.splice(0, views.length, 'category');
     if (!views.includes(view)) view = views[0];
     const viewButtons = views.map((v) => {
       const b = button(t(`placement.view_${v}`), () => { view = v; draw(`view:${v}`); }, { variant: 'secondary' });

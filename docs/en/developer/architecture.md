@@ -42,7 +42,7 @@ scripts/              build, install, update, SSH login
 
 | Table | Content |
 |---|---|
-| `categories` | stable `id`, `parent_id`, `path` (ltree of ancestor IDs, e.g. `1.7.42`), `position`, multilingual `titles`/`descriptions` (JSONB), `tags`, `default_element_id`, trash fields |
+| `categories` | stable `id`, `parent_id`, `path` (ltree of ancestor IDs, e.g. `1.7.42`), `position`, multilingual `titles`/`descriptions` (JSONB), `tags`, trash fields (the default elements are placements) |
 | `elements` | `category_id`, `type` (plugin element type), `original_lang`, title cache per language, `tags`, trash fields |
 | `element_revisions` | immutable versions per element **and language** (`rev`). Translations store `source_rev` (which original version they are based on); this gives the status *current/outdated* |
 | `search_docs` | full-text index (tsvector: title A, tags B, content C) per element and language |

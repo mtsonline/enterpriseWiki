@@ -147,6 +147,8 @@ type demoRun struct {
 	err     error
 	status  int      // HTTP status of the failed call
 	skipped []string // optional parts that were not possible
+	// the start pages of the categories (see demoStartPages)
+	pages demoPages
 }
 
 // optional runs a part of the demo that depends on plugins, settings or

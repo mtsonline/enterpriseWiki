@@ -61,20 +61,21 @@ test('reading or editing: the parts of the editing only while editing, other blo
   assert.equal(showsWhile({}, { on_edit: 'yes' }, true), false, 'only a checked true');
 });
 
-test('one category page arranges only the parts of a page, at the positions of a page', () => {
-  // a category page has the positions of a page (decision of the project owner, 30.11.2026)
+test('a category arranges its start page at the positions of a page', () => {
+  // a category page has the positions of a page (decision of the project owner, 30.11.2026);
+  // a position that does not fit the kind of a block is ignored
   const bl: BlockDefault[] = [
     { id: 'core.category.title', position: 'element-header', order: 10, kind: 'element' },
     { id: 'core.search', position: 'header-tools', order: 10, kind: 'site' },
   ];
   const r = resolvePlacements([
-    { level: 'category_page', target: '4', placements: [
+    { level: 'category', target: '4', placements: [
       { block: 'core.category.title', position: 'element-aside', sort: 5 },
-      { block: 'core.search', position: 'footer', sort: 1 },
+      { block: 'core.search', position: 'element-content', sort: 1 },
     ] },
   ], bl);
   assert.deepEqual(r.get('core.category.title'), [{ position: 'element-aside', sort: 5 }]);
-  assert.deepEqual(r.get('core.search'), [{ position: 'header-tools', sort: 10 }]);
+  assert.deepEqual(r.get('core.search'), []);
   assert.equal(kindOf('element-content'), 'element');
   assert.equal(kindOf('dashboard-1'), 'dashboard');
 });

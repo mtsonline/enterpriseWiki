@@ -15,7 +15,7 @@ A secure and flexible alternative to traditional enterprise wikis and CMS system
 
 | Area | Included |
 |---|---|
-| Content | Categories with unlimited depth (stable IDs, outline numbers 1.2.3), default page per category, elements as plugin types, move, duplicate, sort, trash |
+| Content | Categories with unlimited depth (stable IDs, outline numbers 1.2.3), start page per category with default elements, elements as plugin types, move, duplicate, sort, trash |
 | Pages | Element type `core.html`: WYSIWYG editor or Markdown, images with required alternative text, server-side HTML sanitisation (XSS protection), preview |
 | Files | Element type `core.attachment`: PDF, office, images, video. Preview in the browser, every new file is a version, PDF and text content in the full-text search, content-addressed storage (SHA-256) |
 | Versioning | Every change is an immutable version, restoring single versions, resetting whole categories (with/without sub-categories) to a point in time, audit log, configurable retention |

@@ -263,12 +263,13 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }
 
-/** Arranging the page of one category: its blocks and featured pages. */
+/** The placement of a category (its start page first; on request also its
+ * pages and subcategories), the same as in its settings. */
 function arrangeCategoryDialog(c: Category): void {
   void (async () => {
     let handle: { close: () => void } | null = null;
-    const editor = await placementEditor('category_page', String(c.id), {
-      heading: false, onSaved: () => { handle?.close(); forgetFeatured(); navigate(location.pathname + location.search, { replace: true }); },
+    const editor = await placementEditor('category', String(c.id), {
+      heading: false, schematic: true, onSaved: () => { handle?.close(); forgetFeatured(); navigate(location.pathname + location.search, { replace: true }); },
     });
     handle = openDialog(t('category.arrange_title', { title: pick(c.titles, L(), D()) }), [h('p', { class: 'ew-help' }, t('category.arrange_help')), editor], [], { wide: true });
   })();
@@ -650,8 +651,7 @@ function manageActions(el: ElementView): HTMLElement | null {
   const actions: HTMLElement[] = [];
   if (can('edit')) actions.push(h('a', { href: `/e/${el.id}/edit?lang=${L()}`, class: 'ew-btn ew-btn--primary' }, t('common.edit')));
   actions.push(h('a', { href: `/e/${el.id}/history`, class: 'ew-btn ew-btn--secondary' }, t('element.history')));
-  if (can('edit')) actions.push(button(t('element.properties'), () => tagsDialog(el), { variant: 'secondary' }));
-  if (can('edit') && !el.is_default) actions.push(button(t('element.make_default'), () => void makeDefault(el), { variant: 'secondary' }));
+  if (can('edit')) actions.push(button(t('element.properties'), () => void tagsDialog(el), { variant: 'secondary' }));
   if (can('delete')) actions.push(button(t('common.move'), () => moveElementDialog(el), { variant: 'secondary' }));
   actions.push(button(t('common.duplicate'), () => void duplicateElement(el), { variant: 'secondary' }));
   if (el.permissions?.includes('grant')) {
@@ -693,29 +693,44 @@ function elementInfo(el: ElementView): HTMLElement {
       h('a', { href: `/e/${el.id}/history` }, t('element.history'))));
 }
 
-function tagsDialog(el: ElementView): void {
+async function tagsDialog(el: ElementView): Promise<void> {
   // properties of an element: tags and short URL (element pages and the default page of a category)
   const input = tagInput(el.tags.join(', '));
   const short = shortURLInput(el.short_url);
   const only = shortOnlyBox(!!el.short_only);
   const img = previewImageInput(el.preview_image ?? '', { candidates: imagesOf(el.html) });
   const hidden = checkbox(t('element.hidden'), !!el.hidden, { help: t('element.hidden_help') });
+  const start = await startPageBox(el);
   formDialog(t('element.properties'), [field(t('common.tags'), input, { help: t('common.tags_help') }),
-    field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el, hidden.el, img.el], t('common.save'), async () => {
+    field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el, hidden.el, start?.el ?? null, img.el].filter((x): x is HTMLElement => !!x), t('common.save'), async () => {
     await api.patch(`elements/${el.id}`, { tags: splitTags(input.value), short_url: short.value, short_only: only.input.checked, preview_image: img.value(), hidden: hidden.input.checked });
+    await start?.save();
     toast(t('common.saved'));
     navigate(location.pathname, { replace: true });
   });
 }
 
-async function makeDefault(el: ElementView): Promise<void> {
-  try {
-    await api.put(`categories/${el.category_id}`, { default_element_id: el.id });
-    toast(t('element.default_set'));
-    navigate(location.pathname, { replace: true });
-  } catch (e) {
-    toast(errorText(e), 'error');
-  }
+/** The box "Show on the category start page" (decision of the project
+ * owner, 30.11.2026): a shortcut for placing the element in the content of
+ * its category, for the category itself only. Its state is read from the
+ * placements of the category each time (an element placed there by hand is
+ * ticked, so it is never placed twice); only those who may manage the
+ * category see it. */
+async function startPageBox(el: ElementView): Promise<{ el: HTMLElement; save: () => Promise<void> } | null> {
+  let sp: { elements: number[]; manage: boolean };
+  try { sp = await api.get(`categories/${el.category_id}/start-page`); } catch { return null; }
+  if (!sp.manage) return null;
+  const was = sp.elements.includes(el.id);
+  const box = checkbox(t('element.start_page'), was, { help: t('element.start_page_help') });
+  return {
+    el: box.el,
+    save: async () => {
+      if (box.input.checked === was) return;
+      await api.put(`categories/${el.category_id}/start-page/${el.id}`, { shown: box.input.checked });
+      forgetFeatured();
+      invalidatePlacements();
+    },
+  };
 }
 
 function moveElementDialog(el: ElementView): void {

@@ -96,13 +96,11 @@ func TestTemplateWishes(t *testing.T) {
 	if len(a.Created) != 1 || !strings.HasPrefix(a.Created[0], "core.blocks/") || len(a.Placed) != 1 {
 		t.Fatalf("second run: %+v", a)
 	}
-	var cv struct {
-		Category struct {
-			DefaultElementID *int64 `json:"default_element_id"`
-		} `json:"category"`
+	var sp struct {
+		Elements []int64 `json:"elements"`
 	}
-	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d", c.ID), nil, &cv, 200)
-	if cv.Category.DefaultElementID != nil {
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/start-page", c.ID), nil, &sp, 200)
+	if len(sp.Elements) != 0 {
 		t.Fatal("the content block became the page of its category")
 	}
 	// nothing twice

@@ -5,7 +5,7 @@ Die Umsetzung erfolgt in Meilensteinen. Jeder Meilenstein ist lauffähig und dur
 ## Meilenstein 1 – Kern (fertig, v7.0)
 
 - Plugin-System (Go und Frontend), Aktivieren/Deaktivieren zur Laufzeit, Installation aus GitHub, Git oder Ordner, Neubau und Neustart aus der Oberfläche, Vererbung von Plugins
-- Kategorien (unbegrenzte Tiefe, stabile IDs), Elemente, Standardseite, Verschieben, Duplizieren, Sortieren, Papierkorb
+- Kategorien (unbegrenzte Tiefe, stabile IDs), Elemente, Startseite mit Standard-Elementen, Verschieben, Duplizieren, Sortieren, Papierkorb
 - Elementtyp `core.html` (WYSIWYG/Markdown) und Beispiel `example.notice`
 - Versionierung aller Inhalte, Wiederherstellen, Zurücksetzen auf einen Zeitpunkt (einzeln oder je Ebene, wahlweise mit Struktur: Verschiebungen, Reihenfolge, neue Kategorien), Audit-Protokoll, Aufbewahrungsregeln
 - Mehrsprachigkeit von Inhalten (mit Übersetzungsstatus) und Oberfläche (Übersetzungseditor mit Fortschritt)

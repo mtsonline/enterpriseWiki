@@ -79,6 +79,12 @@ type Unlisted interface {
 }
 
 // unlisted reports whether elements of the type are always hidden.
+// Unlisted reports whether elements of a type are never listed (blocks,
+// shown only where they are placed).
+func (s *Service) Unlisted(typ string) bool {
+	return s.unlisted(typ)
+}
+
 func (s *Service) unlisted(typ string) bool {
 	u, ok := s.Type(typ).(Unlisted)
 	return ok && u.Unlisted()

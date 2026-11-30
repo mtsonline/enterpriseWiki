@@ -198,10 +198,11 @@ func TestCategoryOverview(t *testing.T) {
 	}
 }
 
-// TestCategoryPagePlacement covers the arrangement of one category page:
-// who may change it, only its positions, featured pages (only there, only
-// visible pages, at most the limit), the batch of featured pages and the
-// cleanup when a page is deleted for good.
+// TestCategoryPagePlacement covers the start page of a category in the
+// placement of the category: who may change it, its default elements (only
+// on the category, only for the category itself, at the positions of a
+// page, only visible elements of the category), the batch of default
+// elements and the cleanup when a page is deleted.
 func TestCategoryPagePlacement(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -223,7 +224,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 		return el.ID
 	}
 	welcome, contact, board := mk(c.ID, "Welcome"), mk(c.ID, "Contact"), mk(other.ID, "Board minutes")
-	path := fmt.Sprintf("/api/v1/placements/category_page?target=%d", c.ID)
+	path := fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID)
 	pl := func(block, pos string) map[string]any {
 		return map[string]any{"block": block, "position": pos, "sort": 10}
 	}
@@ -234,13 +235,22 @@ func TestCategoryPagePlacement(t *testing.T) {
 		}
 	}
 	put(kai, []map[string]any{pl("core.category.title", "element-aside")}, 403)
-	put(admin, []map[string]any{pl("core.category.title", "sidebar")}, 400) // only positions of a page
+	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "sidebar")}, 400) // only positions of a page
 	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content"), pl(fmt.Sprintf("core.category.element/%d", contact), "element-aside")}, 200)
-	// featured pages: not on other levels, only pages of the wiki that exist
-	if code := admin.do("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d", c.ID), map[string]any{"placements": []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")}}, nil); code != 400 {
-		t.Fatalf("featured page on the inherited level: %d", code)
+	// default elements: not on other levels, only for the category itself,
+	// only elements of the category that exist (a page of another category
+	// comes through an element of its own; decision of the project owner,
+	// 30.11.2026)
+	if code := admin.do("PUT", "/api/v1/placements/site", map[string]any{"placements": []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")}}, nil); code != 400 {
+		t.Fatalf("default element on the site: %d", code)
+	}
+	for _, scope := range []string{"include_pages", "include_subcategories"} {
+		x := pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")
+		x[scope] = true
+		put(admin, []map[string]any{x}, 400)
 	}
 	put(admin, []map[string]any{pl("core.category.element/999999", "element-content")}, 400)
+	put(admin, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "element-content")}, 400)
 	// the manager of the team may not feature pages he cannot see
 	var mgr struct {
 		ID int64 `json:"id"`
@@ -252,7 +262,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "element-content")}, 400)
 	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", welcome), "element-content")}, 200)
 
-	// the level applies on the page of this category only
+	// the level of the category applies on its page
 	var levels []struct {
 		Level  string `json:"level"`
 		Target string `json:"target"`
@@ -260,7 +270,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 	kai.must("GET", fmt.Sprintf("/api/v1/placements?category=%d", c.ID), nil, &levels, 200)
 	found := false
 	for _, l := range levels {
-		found = found || (l.Level == "category_page" && l.Target == fmt.Sprint(c.ID))
+		found = found || (l.Level == "category" && l.Target == fmt.Sprint(c.ID))
 	}
 	if !found {
 		t.Fatalf("category page level not resolved: %+v", levels)

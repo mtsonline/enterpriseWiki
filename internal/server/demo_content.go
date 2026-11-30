@@ -57,7 +57,12 @@ func (d *demoRun) category(parent int64, en, de, descEN, descDE string, extra ma
 	for k, v := range extra {
 		body[k] = v
 	}
-	return d.create("category", "/api/v1/categories", body)
+	id := d.create("category", "/api/v1/categories", body)
+	if id > 0 {
+		hidden, _ := body["hidden"].(bool)
+		d.pages.category(id, parent, hidden)
+	}
+	return id
 }
 
 // element creates an element and adds the translations of the other languages.
@@ -68,6 +73,9 @@ func (d *demoRun) element(cat int64, typ string, titles map[string]string, bodie
 		in[k] = v
 	}
 	id := d.create("element", "/api/v1/elements", in)
+	if id > 0 && !d.s.app.Content.Unlisted(typ) {
+		d.pages.element(cat, id)
+	}
 	for _, o := range d.langs[1:] {
 		if d.err != nil || id == 0 {
 			break
@@ -242,6 +250,9 @@ func (d *demoRun) perLang(build func(tr trf) any) map[string]any {
 // setting puts the display settings of a category.
 func (d *demoRun) display(cat int64, display map[string]any) {
 	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", cat), map[string]any{"display": display}, nil)
+	if d.err == nil && display["view"] == "handbook" {
+		d.pages.handbook[cat] = true
+	}
 }
 
 // demoRefs: what the parts of the demo create and the others link to (0 =
@@ -317,6 +328,7 @@ func buildDemo(d *demoRun) {
 	buildCompany(d, r)
 	demoHome(d, r)
 	landingPage(d, r)
+	demoStartPages(d)
 	// the demo is a space: key DEMO (/s/DEMO), own navigation with shortcuts
 	d.optional("space", func() {
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/space", r.root), map[string]any{"key": "DEMO", "own_tree": true, "accent": "#5f2aa3",

@@ -55,6 +55,12 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 			return err
 		}
 	}
+	shown := true
+	// … and on the start page of its category (the box "Show on the category
+	// start page"; no page becomes a default element by itself)
+	if _, err := a.Content.SetStartPage(ctx, c.ID, el.ID, &shown); err != nil {
+		return err
+	}
 	// the welcome page is the start page of new installations
 	if a.Config.Get().UI.HomeElement == 0 && a.Config.Get().UI.HomeCategory == 0 {
 		return a.Config.Update(func(c *config.Config) error { c.UI.HomeElement = el.ID; return nil })

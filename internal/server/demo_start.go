@@ -99,7 +99,7 @@ func landingPage(d *demoRun, r *demoRefs) {
 	if d.err != nil || id == 0 {
 		return
 	}
-	d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", start), map[string]any{"default_element_id": id}, nil)
+	d.startPage(start, id)
 	// the look of a website (template of the category)
 	d.optional("category-template", func() {
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", start), map[string]any{"template": "theme.cms.modern"}, nil)
@@ -158,7 +158,7 @@ func demoHome(d *demoRun, r *demoRefs) {
 				`<p>`+tr("Under Administration → Demo the whole demo disappears again with one click – also pages you added inside it.", "Unter Administration → Demo verschwindet die ganze Demo mit einem Klick wieder – auch Seiten, die Sie darin ergänzt haben.")+`</p>`)
 	}, map[string]any{"short_url": "demo" + r.suffix, "position": 0})
 	if r.home != 0 {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", r.root), map[string]any{"default_element_id": r.home}, nil)
+		d.startPage(r.root, r.home)
 	}
 }
 

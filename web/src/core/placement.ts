@@ -54,7 +54,7 @@ export function kindOf(position: string): PositionKind {
 
 /** One placement of a building block (see content.Placement on the server). */
 export interface Placement { block: string; position: string; sort: number; required?: boolean; options?: BlockOptions; include_pages?: boolean; include_subcategories?: boolean }
-export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'category_page' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
+export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'category' | 'instance' | 'user'; target: string; /** the template the placements are for */ template?: string; placements: Placement[] }
 
 /** Where a block appears, with the options of that placement. */
 export interface ResolvedPlacement { position: string; sort: number; options?: BlockOptions }
@@ -71,8 +71,7 @@ export function positionFits(kind: PositionKind, position: string): boolean {
  * block replaces its positions from above, unless a level above made it
  * required; an empty position hides it. A position that does not fit the
  * kind of the block is ignored; the level of one page (instance) arranges
- * only element blocks, that of one category page (category_page) only
- * blocks of a page; the own level (user) without personal placement
+ * only element blocks; the own level (user) without personal placement
  * (opts.personal false) only tiles of the dashboard. */
 export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault[], opts: { personal?: boolean } = {}): Map<string, ResolvedPlacement[]> {
   const out = new Map<string, ResolvedPlacement[]>();
@@ -89,7 +88,6 @@ export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault
       if (locked.has(block) || !out.has(block)) continue; // unknown blocks (plugin off, instance deleted) rest
       const k = kind.get(block)!;
       if ((l.level === 'instance' || l.level === 'type') && k !== 'element') continue;
-      if (l.level === 'category_page' && k !== 'element') continue;
       // the own level arranges the own dashboard always, the rest only with personal placement
       if (l.level === 'user' && k !== 'dashboard' && opts.personal === false) continue;
       out.set(block, ps.filter((p) => p.position && positionFits(k, p.position)).map((p) => (p.options && Object.keys(p.options).length ? { position: p.position, sort: p.sort, options: p.options } : { position: p.position, sort: p.sort })));

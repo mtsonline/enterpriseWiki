@@ -212,9 +212,6 @@ func (s *Service) purge(ctx context.Context, typ string, id int64) error {
 			if liveElems > 0 {
 				return apperr.Conflict("category still contains restored elements")
 			}
-			if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=NULL WHERE path <@ $1::ltree`, path); err != nil {
-				return err
-			}
 			var cats, elems []int64
 			rows, err := tx.Query(ctx, `SELECT id FROM categories WHERE path <@ $1::ltree`, path)
 			if err != nil {
@@ -378,7 +375,7 @@ func (s *Service) RollbackCategory(ctx context.Context, id int64, in RollbackInp
 					if _, err := tx.Exec(ctx, `UPDATE elements SET deleted_at=now(), deleted_by=$2, trash_root=true WHERE id=$1`, e.ID, nullID(ctx)); err != nil {
 						return err
 					}
-					if _, err := tx.Exec(ctx, `UPDATE categories SET default_element_id=NULL WHERE default_element_id=$1`, e.ID); err != nil {
+					if err := removeFeaturedTx(ctx, tx, e.ID); err != nil {
 						return err
 					}
 					res.Trashed++

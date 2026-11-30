@@ -116,7 +116,6 @@ CREATE TABLE categories (
     titles             jsonb NOT NULL DEFAULT '{}', -- {"en": "...", "de": "..."}
     descriptions       jsonb NOT NULL DEFAULT '{}',
     tags               text[] NOT NULL DEFAULT '{}',
-    default_element_id bigint,
     created_by         bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
@@ -216,9 +215,6 @@ CREATE TABLE url_aliases (
     PRIMARY KEY (scope, parent_id, slug)
 );
 CREATE INDEX url_aliases_target ON url_aliases(target_type, target_id);
-
-ALTER TABLE categories ADD CONSTRAINT categories_default_element
-    FOREIGN KEY (default_element_id) REFERENCES elements(id) ON DELETE SET NULL;
 
 -- Every save creates a new immutable revision per language.
 CREATE TABLE element_revisions (
