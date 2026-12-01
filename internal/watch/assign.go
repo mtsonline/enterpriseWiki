@@ -142,7 +142,8 @@ func (s *Service) SaveAssignment(ctx context.Context, id int64, in AssignmentInp
 	table := map[string]string{"user": "users", "group": "groups", "role": "roles"}[in.SubjectType]
 	var ok bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, in.SubjectID).Scan(&ok); err != nil || !ok {
-		return nil, apperr.BadRequest("%s %d does not exist", in.SubjectType, in.SubjectID)
+		// the same answer as for a subject the caller may not see (route)
+		return nil, apperr.BadRequest("%s %v does not exist or you may not choose it", in.SubjectType, in.SubjectID)
 	}
 	ttable := map[string]string{"category": "categories", "element": "elements"}[in.TargetType]
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+ttable+` WHERE id=$1 AND deleted_at IS NULL)`, in.TargetID).Scan(&ok); err != nil || !ok {

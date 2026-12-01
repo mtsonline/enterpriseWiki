@@ -562,9 +562,9 @@ actions:
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         expect_json: '{"rules": []}'
       - name: with_rule
-        given: ['core.elements.acl.add#default']
+        given: ['core.elements.acl.add#preset']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
-        expect_json: '{"rules": [{"subject_type": "user", "permissions": 1}]}'
+        expect_json: '{"rules": [{"subject_type": "user", "permissions": 11}]}'
   - id: core.elements.acl.set
     category: CATEGORY_ACTION
     method: PUT
@@ -609,7 +609,7 @@ actions:
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
       - name: has_rules
-        given: ['core.elements.acl.add#default']
+        given: ['core.elements.acl.add#preset']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         status: 400
   - id: core.elements.acl.add
@@ -627,11 +627,19 @@ actions:
     ui: {entry: /e/:id}
     examples:
       - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"subject_type": "authenticated", "permissions": 1}'
+        expect_json: '{"subject_type": "authenticated", "permissions": 1}'
+      - name: not_in_view
+        # a person the member may not list (no group in common): the same
+        # answer as for a person who does not exist
         given: ['core.elements.create#default', 'core.users.create#default']
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"subject_type": "user", "subject_id": ${given.core.users.create#default.id}, "permissions": 1}'
-        expect_json: '{"subject_type": "user", "permissions": 1}'
+        status: 400
       - name: preset
         given: ['core.elements.create#default', 'core.users.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
@@ -662,16 +670,42 @@ actions:
     ui: {entry: /e/:id}
     examples:
       - name: default
-        given: ['core.elements.acl.add#default']
+        given: ['core.elements.acl.add#preset']
         as: admin
-        path_params_json: '{"id": "${given.core.elements.acl.add#default.id}"}'
+        path_params_json: '{"id": "${given.core.elements.acl.add#preset.id}"}'
         body_json: '{"permissions": 3}'
         expect_json: '{"permissions": 3}'
       - name: without_grant
-        given: ['core.elements.acl.add#default']
+        given: ['core.elements.acl.add#preset']
         as: other
-        path_params_json: '{"id": "${given.core.elements.acl.add#default.id}"}'
+        path_params_json: '{"id": "${given.core.elements.acl.add#preset.id}"}'
         body_json: '{"permissions": 3}'
+        status: 404
+  - id: core.elements.acl.transfer
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/element-acl/{id}/transfer
+    success_status: 200
+    summary:
+      text:
+        en: Transfer management of a page – give a rule of the page with the same permissions to another person, group or role (needs the permission to give rights on the page; nobody locks themselves out)
+        de: Verwaltungsrechte einer Seite übertragen – eine Regel der Seite mit denselben Rechten einer anderen Person, Gruppe oder Rolle geben (braucht das Recht, Rechte auf die Seite zu vergeben; niemand sperrt sich selbst aus)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [element, acl, transfer], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.acl.add#preset']
+        as: admin
+        path_params_json: '{"id": "${given.core.elements.acl.add#preset.id}"}'
+        body_json: '{"subject_type": "user", "subject_id": ${other.id}}'
+        expect_json: '{"subject_type": "user"}'
+      - name: without_grant
+        given: ['core.elements.acl.add#preset']
+        as: other
+        path_params_json: '{"id": "${given.core.elements.acl.add#preset.id}"}'
+        body_json: '{"subject_type": "authenticated"}'
         status: 404
   - id: core.elements.acl.remove
     category: CATEGORY_ACTION
@@ -688,9 +722,9 @@ actions:
     ui: {entry: /e/:id}
     examples:
       - name: default
-        given: ['core.elements.acl.add#default']
+        given: ['core.elements.acl.add#preset']
         as: admin
-        path_params_json: '{"id": "${given.core.elements.acl.add#default.id}"}'
+        path_params_json: '{"id": "${given.core.elements.acl.add#preset.id}"}'
   - id: core.categories.acl.update
     category: CATEGORY_ACTION
     method: PUT
@@ -710,6 +744,32 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.categories.acl.add#default.id}"}'
         body_json: '{"subject_type": "authenticated", "permissions": 3}'
+  - id: core.categories.acl.transfer
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/acl/{id}/transfer
+    success_status: 200
+    summary:
+      text:
+        en: Transfer management – give a rule of a category with the same permissions to another person, group or role (needs manage on the category; only to people, groups and roles you may list)
+        de: Verwaltungsrechte übertragen – eine Regel einer Kategorie mit denselben Rechten einer anderen Person, Gruppe oder Rolle geben (braucht Verwalten der Kategorie; nur an Personen, Gruppen und Rollen, die man auflisten darf)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, acl, transfer], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.acl.add#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.acl.add#default.id}"}'
+        body_json: '{"subject_type": "user", "subject_id": ${other.id}}'
+        expect_json: '{"subject_type": "user"}'
+      - name: same_subject
+        given: ['core.categories.acl.add#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.acl.add#default.id}"}'
+        body_json: '{"subject_type": "authenticated"}'
+        status: 400
   - id: core.categories.acl.remove
     category: CATEGORY_ACTION
     method: DELETE
@@ -1141,7 +1201,7 @@ actions:
         body_json: '{"category_id": ${given.core.categories.create#default.id}}'
         status: 201
       - name: own_rules_with_rights
-        given: ['core.elements.acl.add#default', 'core.elements.acl.set#default']
+        given: ['core.elements.acl.add#preset', 'core.elements.acl.set#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"with_rights": true}'
         expect_json: '{"own_rules": true, "classification": 2}'

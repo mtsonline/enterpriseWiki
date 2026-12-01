@@ -3,6 +3,8 @@ package server_test
 import (
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +96,29 @@ func TestInstanceRights(t *testing.T) {
 	set(bob, []map[string]any{{"subject_type": "authenticated", "actions": []string{"content.faq.edit"}}}, 400)
 	set(bob, []map[string]any{{"subject_type": "user", "subject_id": 999999, "actions": []string{"content.blog.contribute"}}}, 400)
 	set(bob, []map[string]any{{"subject_type": "guest", "actions": []string{"content.blog.contribute"}}}, 400)
+	// bob shares no group with anybody: Ann, who has a rule already, stays
+	// when he saves the list; Cat, who has none, he cannot choose, with the
+	// same answer as for somebody who does not exist
+	set(bob, []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
+		{"subject_type": "user", "subject_id": users["ann"], "actions": []string{"content.blog.edit"}}}, 200)
+	refusal := func(id int64) string {
+		t.Helper()
+		rules := []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
+			{"subject_type": "user", "subject_id": id, "actions": []string{"content.blog.contribute"}}}
+		code, e := bob.rawJSON("PUT", rightsPath, map[string]any{"rules": rules})
+		if code != 400 {
+			t.Fatalf("a rule for user %d: %d, want 400", id, code)
+		}
+		errObj, _ := e["error"].(map[string]any)
+		msg, _ := errObj["message"].(string)
+		if !strings.Contains(msg, "does not exist or you may not choose it") {
+			t.Fatalf("refusal for %d: %q", id, msg)
+		}
+		return strings.Replace(msg, strconv.FormatInt(id, 10), "N", 1)
+	}
+	if a, b := refusal(users["cat"]), refusal(999999); a != b {
+		t.Fatalf("the refusals tell an invisible and a missing person apart: %q, %q", a, b)
+	}
 	set(bob, []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
 		{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.edit"}}}, 400) // one rule per subject
 	set(bob, []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},

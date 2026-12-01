@@ -353,6 +353,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/categories/{id}/space` |
 | `POST` | `/api/v1/categories/import` |
 | `PUT` | `/api/v1/acl/{id}` |
+| `POST` | `/api/v1/acl/{id}/transfer` |
 | `GET` | `/api/v1/categories/{id}/settings` |
 | `PUT` | `/api/v1/categories/{id}/settings` |
 | `GET` | `/api/v1/categories/{id}/start-page` |
@@ -367,6 +368,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/elements/{id}/acl` |
 | `POST` | `/api/v1/elements/{id}/acl/adopt` |
 | `PUT` | `/api/v1/element-acl/{id}` |
+| `POST` | `/api/v1/element-acl/{id}/transfer` |
 | `DELETE` | `/api/v1/element-acl/{id}` |
 | `GET` | `/api/v1/placements` |
 | `POST` | `/api/v1/placements/copy` |

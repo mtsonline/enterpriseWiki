@@ -353,6 +353,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `PUT` | `/api/v1/categories/{id}/space` |
 | `POST` | `/api/v1/categories/import` |
 | `PUT` | `/api/v1/acl/{id}` |
+| `POST` | `/api/v1/acl/{id}/transfer` |
 | `GET` | `/api/v1/categories/{id}/settings` |
 | `PUT` | `/api/v1/categories/{id}/settings` |
 | `GET` | `/api/v1/categories/{id}/start-page` |
@@ -367,6 +368,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/elements/{id}/acl` |
 | `POST` | `/api/v1/elements/{id}/acl/adopt` |
 | `PUT` | `/api/v1/element-acl/{id}` |
+| `POST` | `/api/v1/element-acl/{id}/transfer` |
 | `DELETE` | `/api/v1/element-acl/{id}` |
 | `GET` | `/api/v1/placements` |
 | `POST` | `/api/v1/placements/copy` |

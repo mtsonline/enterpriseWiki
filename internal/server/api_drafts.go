@@ -8,6 +8,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/watch"
 )
 
@@ -176,6 +177,15 @@ func (s *Server) routesWatchAssignments() {
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
+		// the permission first, then whom the watch is for (only people,
+		// groups and roles the caller may list)
+		if err := perm.Require(r.Context(), "core.watches.assign"); err != nil {
+			return nil, err
+		}
+		sid := in.SubjectID
+		if err := s.subjectVisible(r.Context(), in.SubjectType, &sid); err != nil {
+			return nil, err
+		}
 		a, err := s.app.Watch.SaveAssignment(r.Context(), 0, in)
 		return h.Created{V: a}, err
 	})
@@ -187,6 +197,15 @@ func (s *Server) routesWatchAssignments() {
 		}
 		var in watch.AssignmentInput
 		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		// the permission first, then whom the watch is for (only people,
+		// groups and roles the caller may list)
+		if err := perm.Require(r.Context(), "core.watches.assign"); err != nil {
+			return nil, err
+		}
+		sid := in.SubjectID
+		if err := s.subjectVisible(r.Context(), in.SubjectType, &sid); err != nil {
 			return nil, err
 		}
 		return s.app.Watch.SaveAssignment(r.Context(), id, in)

@@ -6,7 +6,8 @@ import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import type { Group, Role } from '../core/types';
 import { type Choice, choiceList } from './choicelist';
-import { button, field, select } from './ui';
+import { toast } from '../core/announce';
+import { button, field, formDialog, select } from './ui';
 
 export interface Subject { type: 'user' | 'group' | 'role' | 'authenticated' | 'guest'; id?: number }
 
@@ -94,3 +95,47 @@ export async function subjectsEditor(legend: string, help: string, initial: Subj
     value: () => rows.map((r) => r.value()).filter((x): x is Subject => x !== null),
   };
 }
+
+/** One person, group or role, or all signed-in people (guests optional): a
+ * type and, for people, groups and roles, whom. The lists show only what
+ * the caller may see (the server checks it again). */
+export async function subjectChooser(opts: { guest?: boolean; initial?: Subject['type'] } = {}): Promise<{ el: HTMLElement; value: () => { subject_type: string; subject_id: number | null } | null }> {
+  const { groups, roles } = await groupsAndRoles();
+  const kinds = (['user', 'group', 'role', 'authenticated', ...(opts.guest ? ['guest'] : [])] as const);
+  const type = select(kinds.map((x) => ({ value: x, label: t(`acl.${x}`) })), opts.initial ?? 'user');
+  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+  const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })));
+  const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
+  const wrap = h('div');
+  const show = () => wrap.replaceChildren(
+    type.value === 'group' ? field(t('acl.group'), groupSel) : type.value === 'role' ? field(t('acl.role'), roleSel)
+      : type.value === 'user' ? user.el : h('span'));
+  type.addEventListener('change', show);
+  show();
+  return {
+    el: h('div', { class: 'ew-subject-chooser' }, field(t('acl.subject_type'), type), wrap),
+    value: () => {
+      switch (type.value) {
+        case 'group': return groupSel.value ? { subject_type: 'group', subject_id: Number(groupSel.value) } : null;
+        case 'role': return roleSel.value ? { subject_type: 'role', subject_id: Number(roleSel.value) } : null;
+        case 'user': { const id = user.value()[0]; return id ? { subject_type: 'user', subject_id: id } : null; }
+        default: return { subject_type: type.value, subject_id: null };
+      }
+    },
+  };
+}
+
+/** "Transfer management": a rule of a category or of a page goes with the
+ * same permissions to another person, group or role. */
+export async function transferRuleDialog(of: 'category' | 'page', ruleId: number, subjectName: string, done: () => void): Promise<void> {
+  const who = await subjectChooser();
+  formDialog(t('acl.transfer_title', { subject: subjectName }), [h('p', { class: 'ew-help' }, t('acl.transfer_help')), who.el], t('acl.transfer'), async () => {
+    const to = who.value();
+    if (!to) throw new Error(t('acl.user_not_found'));
+    if (of === 'page') await api.post(`element-acl/${ruleId}/transfer`, to);
+    else await api.post(`acl/${ruleId}/transfer`, to);
+    toast(t('acl.transferred'));
+    done();
+  });
+}
+

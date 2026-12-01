@@ -44,12 +44,17 @@ func TestRightsModel(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Top"}}, &top, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": top.ID, "titles": map[string]string{"en": "Sub"}}, &sub, 201)
 
+	// everybody shares a group, so each may choose the others in rules
+	// (core.users.list_own)
+	var staff obj
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Staff"}, &staff, 201)
 	users := map[string]int64{}
 	clients := map[string]*client{}
 	for _, n := range []string{"lea", "bob", "cid", "dan"} {
 		var u obj
 		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "email": n + "@example.com"}, &u, 201)
 		users[n] = u.ID
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"groups": []int64{staff.ID}}, nil, 200)
 		clients[n] = e.client()
 		clients[n].login(n, "Passw0rd!Passw0rd")
 	}
