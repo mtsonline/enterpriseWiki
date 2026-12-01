@@ -190,7 +190,7 @@ Important:
 - **Always check permissions yourself**: `identity.From(ctx)` delivers the caller (nil = guest), `host.ACL.Can(...)` the category permissions, `coreplugin.RequireAdmin(r)` checks administrators. The services in `host.Content` already check permissions themselves.
 - Handlers return `(value, error)`. The value is sent as JSON, `apperr` errors are sent with the matching status. With `h.NoContent{}` and `h.Created{V: x}` you control the status 204 and 201.
 - Migrations are named `NNNN_name.sql` and run once per database in a transaction. Until the first release of the wiki, changes are written directly into the existing files (there are no old states); from then on a published migration is never changed, changes go into a new file (rules in `CLAUDE.md`). Prefix table names (`plugin_acme_…`).
-- Settings: `host.Settings()` delivers the section `plugin_settings.<id>` from `config.yaml`.
+- Settings: `host.Settings()` delivers the section `plugin_settings.<id>` from `config.yaml`. A core plugin with its own rules for its settings implements `coreplugin.SettingsChecker` (`CheckSettings(c, old, new)`): an error refuses the change before it is saved (example: the carousel refuses *Allow feeds on internal addresses* while `config.yaml` blocks them).
 - For changes to content write to the log with `audit.Log(...)`.
 
 ### Instances and state
@@ -422,7 +422,7 @@ export function register(): void {
 }
 ```
 
-- Settings pages: `pluginSettingsForm('acme.kanban', [{ key: 'url', label: t('…') }, …])` creates an accessible form that stores into `config.yaml` (types `text`, `secret`, `bool`, `number`, `list`, `map`, `select`, `textarea`, `image` – upload, the SHA-256 hash is stored, delivered under `/api/v1/files/{hash}` –, `color` – `#rrggbb`). `MAPPING_FIELDS()` adds the group and role mapping.
+- Settings pages: `pluginSettingsForm('acme.kanban', [{ key: 'url', label: t('…') }, …])` creates an accessible form that stores into `config.yaml` (types `text`, `secret`, `bool`, `number`, `list`, `map`, `select`, `textarea`, `image` – upload, the SHA-256 hash is stored, delivered under `/api/v1/files/{hash}` –, `color` – `#rrggbb`). A `bool` field with `disabled: true` cannot be switched on (greyed out; one that is on stays usable to switch it off). `MAPPING_FIELDS()` adds the group and role mapping.
 - **Discard outdated answers:** if you start a request on every input (search, person search), protect the display with `newest()`: create `const fresh = newest();` once, call `const current = fresh();` in the load function and `if (!current()) return;` after the `await`. Otherwise an older, slower answer can overwrite the result of a newer one.
 - Uploading files: `uploadFile(file)` delivers `{hash, name, mime, size}`.
 - Choosing categories and elements with "Create new": `categorySelect({ selected, perm, noneLabel, allowCreate, onChange })` (`.field(label)` delivers the labelled field), `elementSelect({ selected, allowCreate, type, onChange })` (search across all categories), `newCategory(parent, done)`, `newElement(category, done)`.

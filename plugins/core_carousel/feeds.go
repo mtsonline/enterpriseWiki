@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/feedfetch"
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
 )
@@ -28,6 +30,20 @@ func (p *Plugin) fetchAll(ctx context.Context) error {
 		if err := p.fetchCarousel(ctx, c); err != nil {
 			p.host.Log.Warn("carousel feeds", "carousel", c.ID, "err", err)
 		}
+	}
+	return nil
+}
+
+// CheckSettings implements coreplugin.SettingsChecker: "Allow feeds on
+// internal addresses" can only be switched on while config.yaml allows
+// internal addresses (feeds.allow_private), the first of the two stages.
+// A setting that is on already stays on (it has no effect while the
+// configuration blocks; switching it off is always possible).
+func (p *Plugin) CheckSettings(c *config.Config, old, new map[string]any) error {
+	was, _ := old["allow_private"].(bool)
+	now, _ := new["allow_private"].(bool)
+	if now && !was && !c.Feeds.AllowPrivate {
+		return apperr.BadRequest("feeds on internal addresses can only be allowed once feeds.allow_private is set in config.yaml")
 	}
 	return nil
 }

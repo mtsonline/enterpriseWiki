@@ -165,6 +165,14 @@ type MigrationsPlugin interface {
 	Migrations() fs.FS
 }
 
+// SettingsChecker is a plugin that checks its settings before they are
+// saved, beyond the types of the manifest: old are the stored settings, new
+// those to be saved and c the configuration they go into. An error refuses
+// the whole change (shown to the person as it is).
+type SettingsChecker interface {
+	CheckSettings(c *config.Config, old, new map[string]any) error
+}
+
 // LocalesPlugin provides UI strings (<lang>.json at the FS root).
 type LocalesPlugin interface {
 	Locales() fs.FS
