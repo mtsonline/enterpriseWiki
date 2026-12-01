@@ -28,8 +28,8 @@ import (
 // the category itself, optionally its pages and subcategories), instance
 // (one element: only the element positions), user. Every placement belongs to one template: switching the
 // template shows its placements, those of the other stay (decision of the
-// project owner, 29.11.2026). Only the tiles of the own dashboard have no
-// template.
+// project owner, 29.11.2026). Only the tiles of the dashboard (those of the
+// site and of the own dashboard) have no template.
 type Placement struct {
 	Block    string `json:"block"`
 	Position string `json:"position"`
@@ -179,10 +179,10 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 		levels[i], targets[i] = k.level, k.target
 	}
 	// only the placements for this template (the level template names it
-	// as its target) and the tiles of the own dashboard
+	// as its target) and the tiles of the dashboard (site and own)
 	rows, err := s.pool.Query(ctx, `SELECT p.level, p.target, p.block, p.position, p.sort, p.required, p.options, p.include_pages, p.include_subcategories
 		FROM placements p JOIN unnest($1::text[], $2::text[]) AS w(level, target) ON w.level = p.level AND w.target = p.target
-		WHERE p.level = 'template' OR p.template = $3 OR (p.level = 'user' AND p.template = '' AND p.position LIKE 'dashboard-%')
+		WHERE p.level = 'template' OR p.template = $3 OR (p.level IN ('site', 'user') AND p.template = '' AND p.position LIKE 'dashboard-%')
 		ORDER BY p.sort, p.id`, levels, targets, templateID)
 	if err != nil {
 		return nil, err
@@ -311,8 +311,8 @@ func (s *Service) GetPlacements(ctx context.Context, level, target, template str
 }
 
 // placementsOf reads the placements of one level for one template (the
-// caller checked the permission); the own level adds the tiles of the
-// dashboard, which have no template.
+// caller checked the permission); the levels site and own add the tiles of
+// the dashboard, which have no template.
 func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (*PlacementLevel, error) {
 	return placementsOfTx(ctx, s.pool, level, target, tpl)
 }
@@ -321,7 +321,7 @@ func (s *Service) placementsOf(ctx context.Context, level, target, tpl string) (
 func placementsOfTx(ctx context.Context, q db.Querier, level, target, tpl string) (*PlacementLevel, error) {
 	out := &PlacementLevel{Level: level, Target: target, Template: tpl, Placements: []Placement{}}
 	rows, err := q.Query(ctx, `SELECT block, position, sort, required, options, include_pages, include_subcategories, updated_at FROM placements
-		WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))
+		WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level IN ('site', 'user') AND template='' AND position LIKE 'dashboard-%'))
 		ORDER BY sort, id`, level, target, tpl)
 	if err != nil {
 		return nil, err
@@ -489,8 +489,8 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 			return err
 		}
 		// the rows read with placementsOf: those of this template (and the
-		// own dashboard tiles); the other templates keep theirs
-		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))`, level, target, tpl); err != nil {
+		// dashboard tiles of the site or the own); the other templates keep theirs
+		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level IN ('site', 'user') AND template='' AND position LIKE 'dashboard-%'))`, level, target, tpl); err != nil {
 			return err
 		}
 		for _, pl := range in {
@@ -516,9 +516,12 @@ func CorePosition(p string) bool {
 }
 
 // rowTemplate is the template a stored placement belongs to: the tiles of
-// the own dashboard to none (the dashboard has no positions of a template).
+// the dashboard – the defaults and required tiles of the site and those of
+// the own dashboard – to none (the dashboard has no positions of a
+// template; decision 17 of the project owner, 30.11.2026: its settings are
+// under Appearance → Dashboard, the same for every template).
 func rowTemplate(level, tpl string, pl Placement) string {
-	if level == LevelUser && strings.HasPrefix(pl.Position, DashboardPositionPrefix) {
+	if (level == LevelUser || level == LevelSite) && strings.HasPrefix(pl.Position, DashboardPositionPrefix) {
 		return ""
 	}
 	return tpl

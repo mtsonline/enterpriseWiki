@@ -479,7 +479,7 @@ Unter *Benutzermenü → Mein Dashboard* (`/dashboard`) sehen Sie Kacheln auf ei
 
 - **Mit der Maus:** *Mit der Maus verschieben* einschalten und eine Kachel an eine andere Stelle ziehen. Die Anordnung wird sofort gespeichert.
 - **Mit der Tastatur:** *Kacheln anordnen* öffnet eine Liste. Darin wählen Sie für jede Kachel die Position (*ganze Breite* oder *Spalte 1–3*) oder *Nicht anzeigen* und ändern die Reihenfolge mit ↑ ↓. Eine Kachel wird breit, wenn sie an der Position *ganze Breite* steht.
-- Ihr Dashboard ordnen Sie immer selbst an, auch wenn die persönliche Anordnung der übrigen Oberfläche ausgeschaltet ist. Die Verwaltung legt die Vorgabe und Pflicht-Kacheln fest, die Sie nicht verschieben können, und wählt, welche Kacheln angeboten werden. Auf kleinen Bildschirmen stehen die Spalten untereinander.
+- Ihr Dashboard ordnen Sie immer selbst an, auch wenn die persönliche Anordnung der übrigen Oberfläche ausgeschaltet ist. Die Verwaltung legt die Vorgabe und Pflicht-Kacheln fest, die Sie nicht verschieben können, und wählt, welche Kacheln angeboten werden (*Administration → Darstellung → Dashboard*, für jedes Template gleich). Auf kleinen Bildschirmen stehen die Spalten untereinander.
 - Wenn die Verwaltung das Dashboard zur Startseite macht, landen Sie nach der Anmeldung und unter `/` dort. Die Startseite des Wikis bleibt unter `/start` erreichbar (Link *Zur Startseite des Wikis* auf dem Dashboard).
 
 ## Platzierung
