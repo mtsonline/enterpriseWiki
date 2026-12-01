@@ -1,9 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -121,5 +123,40 @@ func TestDotEnv(t *testing.T) {
 	}
 	if os.Getenv("EW_X") != "1" || os.Getenv("EW_Y") != "two words" {
 		t.Fatal("dotenv not loaded")
+	}
+}
+
+// TestConcurrentUpdatesKeepEveryChange: changes made at the same time all
+// end up in the file (a later write must not drop an earlier change).
+func TestConcurrentUpdatesKeepEveryChange(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	st, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 20
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := st.Update(func(c *Config) error {
+				c.Plugins.TrustedSources = append(c.Plugins.TrustedSources, TrustedSource{Prefix: fmt.Sprintf("https://git.example.com/team-%02d", i)})
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := len(st.Get().Plugins.TrustedSources); got != n {
+		t.Fatalf("%d of %d changes kept", got, n)
+	}
+	again, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(again.Get().Plugins.TrustedSources); got != n {
+		t.Fatalf("file: %d of %d changes kept", got, n)
 	}
 }

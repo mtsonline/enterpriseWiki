@@ -2586,4 +2586,12 @@ var traps = []trap{
 		New:  "FROM users u WHERE u.id = ANY($1) AND ($2 AND NOT u.disabled)`, ids, withDisabled)",
 		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
+	// ---------------------------------------------------------------- configuration
+	{
+		ID: "config.update-unlocked", About: "two changes of the configuration at the same time: the later one drops the earlier (a removed trusted source comes back)",
+		File: "internal/config/config.go",
+		Old:  "\ts.writeMu.Lock()\n\tdefer s.writeMu.Unlock()\n\tc := s.Raw()",
+		New:  "\tc := s.Raw()",
+		Pkg:  "./internal/config/", Tests: "^TestConcurrentUpdatesKeepEveryChange$",
+	},
 }
