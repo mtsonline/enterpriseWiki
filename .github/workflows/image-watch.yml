@@ -64,9 +64,11 @@ jobs:
         if: steps.scan.outputs.found == 'true'
         run: |
           set -euo pipefail
+          # at most 120 rows in the issue (its body has a limit); all of them in the run log
+          rows() { head -n 120 "$1"; n=$(wc -l < "$1"); if [ "$n" -gt 120 ]; then echo "… $((n - 120)) more in the run log"; fi; }
           run="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
-          fp=$(cut -d'|' -f2,4,5 findings.md | sort -u | sha256sum | cut -c1-16)
-          table=$'| image | severity | vulnerability | package | installed | fixed in | title |\n|---|---|---|---|---|---|---|\n'"$(head -n 150 findings.md)"$'\n'"$( [ "$(wc -l < findings.md)" -gt 150 ] && echo "… $(( $(wc -l < findings.md) - 150 )) more in the run log" )"
+          fp=$(cut -d'|' -f2,4,5,8 findings.md | sort -u | sha256sum | cut -c1-16)
+          table=$'| image | severity | vulnerability | package | installed | fixed in | where | title |\n|---|---|---|---|---|---|---|---|\n'"$(rows findings.md)"
           issue=$(gh api "repos/$REPO/issues?state=open&labels=$LABEL&per_page=1" --jq '.[0].number // empty')
           rebuild=true
           if [ -z "$issue" ]; then
@@ -122,6 +124,8 @@ jobs:
       - name: scan the new images and close or comment on the issue
         run: |
           set -euo pipefail
+          # at most 120 rows in the issue (its body has a limit); all of them in the run log
+          rows() { head -n 120 "$1"; n=$(wc -l < "$1"); if [ "$n" -gt 120 ]; then echo "… $((n - 120)) more in the run log"; fi; }
           run="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
           if [ "$REBUILD" != success ]; then
             gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="The rebuild did not succeed ($REBUILD), so the findings are still in the published images. See $run – the next run tries again." >/dev/null
@@ -141,7 +145,7 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="The scan of the rebuilt images failed ($rc); the issue stays open. $run" >/dev/null
             exit "$rc"
           fi
-          table=$'| image | severity | vulnerability | package | installed | fixed in | title |\n|---|---|---|---|---|---|---|\n'"$(head -n 150 left.md)"$'\n'"$( [ "$(wc -l < left.md)" -gt 150 ] && echo "… $(( $(wc -l < left.md) - 150 )) more in the run log" )"
+          table=$'| image | severity | vulnerability | package | installed | fixed in | where | title |\n|---|---|---|---|---|---|---|---|\n'"$(rows left.md)"
           why="The rebuild took the newest packages of the pinned Alpine release, but these findings are still there. Usual reasons: the fix is only in a newer Alpine release or a newer base image (Renovate updates those), or it is in a component we build ourselves (Go toolchain, Node.js, a Go or npm module) – then it needs an update in the repository. The issue stays open; the next runs check again."
           gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="Still there after the rebuild ($(date -u '+%F %H:%M UTC')): $run"$'\n\n'"$table"$'\n\n'"$why" >/dev/null
           exit 1
