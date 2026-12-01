@@ -121,6 +121,17 @@ npm-Pakete, Docker-Basis-Images, GitHub Actions):
    einem anderen Grund als der 3-Tage-Regel für neue npm-Versionen, oder grüne CI, aber seit mehr als 2 Tagen offen.
    Das Issue wird täglich aktualisiert und geschlossen, wenn nichts mehr hängt. Anders als ein roter Check im
    Pull Request eines Bots erreicht ein Issue alle, die das Repository beobachten.
+7. Die Prüfung **Image watch** (`.github/workflows/image-watch.yml`, alle 3 Stunden; lokal
+   `scripts/image-scan.sh IMAGE…`) durchsucht die veröffentlichten Images `:latest` und `:full` mit Trivy nach
+   bekannten Schwachstellen **jeder Schwere, für die es schon eine Korrektur gibt**. Bei einem Fund öffnet sie sofort
+   das Issue „Image vulnerabilities“ (Label `image-vulnerability`) mit der Liste, baut dann beide Images aus `main`
+   mit den neuesten Alpine-Paketen neu und prüft sie erneut. Ist nichts mehr übrig, schließt sie das Issue mit einem
+   Kommentar; sonst bleibt das Issue offen, mit den übrigen Funden und dem wahrscheinlichen Grund (Korrektur erst in
+   einer neueren Alpine-Version oder einem neueren Basisimage, oder in einem Bestandteil, der ein Update im
+   Repository braucht). Für dieselben Funde wird frühestens nach 24 Stunden erneut gebaut, für neue sofort. Geprüft
+   werden die amd64-Images. Jedes veröffentlichte Image bekommt die neuesten Alpine-Pakete (`apk upgrade`,
+   Build-Argument `PACKAGES_REFRESH`, nie aus dem Build-Cache). Installationen holen die korrigierten Images mit
+   `docker compose pull` und `docker compose up -d`.
 
 **PostgreSQL-Hauptversionen:** Renovate hebt die *empfohlene* Version an (`docker-compose*.yml`, `.env.example`,
 Hinweis in der Administration), die CI testet sie und das Upgrade von den älteren Versionen. Bestehende Installationen
