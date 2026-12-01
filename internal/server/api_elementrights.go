@@ -48,6 +48,9 @@ func (s *Server) routesElementRights() {
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
+		if err := s.subjectByName(r.Context(), in.SubjectType, &in.SubjectID, in.SubjectName); err != nil {
+			return nil, err
+		}
 		rule, err := s.app.Content.AddElementRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})
@@ -61,6 +64,9 @@ func (s *Server) routesElementRights() {
 		}
 		var to content.Subject
 		if err := h.Decode(r, &to); err != nil {
+			return nil, err
+		}
+		if err := s.subjectByName(r.Context(), to.SubjectType, &to.SubjectID, to.SubjectName); err != nil {
 			return nil, err
 		}
 		return s.app.Content.TransferElementRule(r.Context(), id, to)

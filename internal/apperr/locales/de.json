@@ -1312,5 +1312,9 @@
  "the category Website cannot be copied": "Die Kategorie Website lässt sich nicht kopieren",
  "the category Website cannot be deleted": "Die Kategorie Website lässt sich nicht löschen",
  "the category Website cannot be moved": "Die Kategorie Website lässt sich nicht verschieben",
- "the category Website stays hidden from the tree": "Die Kategorie Website bleibt außerhalb des Baums"
+ "the category Website stays hidden from the tree": "Die Kategorie Website bleibt außerhalb des Baums",
+ "give subject_id or subject_name, not both": "Geben Sie subject_id oder subject_name an, nicht beides",
+ "only users, groups and roles have names to look up": "Nur Personen, Gruppen und Rollen lassen sich über den Namen finden",
+ "subject_name is only for users, groups and roles": "subject_name gibt es nur für Personen, Gruppen und Rollen",
+ "the name %q fits more than one %s: give the id instead": "Der Name %q passt auf mehrere (%s): Geben Sie stattdessen die ID an"
 }

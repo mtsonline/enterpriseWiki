@@ -270,6 +270,8 @@ ewiki watch add category 12 --mode content --as anna   # anna beobachtet Kategor
 ewiki watch add category 12 --frequency daily --as anna    # tägliche Zusammenfassung statt sofortiger E-Mails
 ewiki watch assign add group 4 category 12 --mandatory --frequency weekly --note "Pflicht für das Team"
 ewiki perm overview group 4             # direkte und wirksame Rechte der Gruppe 4 je Kategorie
+ewiki perm overview user lea@example.com   # Namen statt IDs: Benutzername, Wiki-Benutzername, bestätigte E-Mail, Gruppen- oder Rollenname
+ewiki watch assign add group "Team Nord" category 12
 ewiki perm defaults set core.share.use core.mentions.use   # Standardrechte aller Angemeldeten
 ewiki audit search --actor anna --from 2026-11-01 --area acl   # Rechteänderungen von anna seit 1.11.
 ewiki audit export --format csv --area auth > anmeldungen.csv

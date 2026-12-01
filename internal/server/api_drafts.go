@@ -182,9 +182,19 @@ func (s *Server) routesWatchAssignments() {
 		if err := perm.Require(r.Context(), "core.watches.assign"); err != nil {
 			return nil, err
 		}
-		sid := in.SubjectID
-		if err := s.subjectVisible(r.Context(), in.SubjectType, &sid); err != nil {
+		var sid *int64
+		if in.SubjectID != 0 {
+			v := in.SubjectID
+			sid = &v
+		}
+		if err := s.subjectByName(r.Context(), in.SubjectType, &sid, in.SubjectName); err != nil {
 			return nil, err
+		}
+		if err := s.subjectVisible(r.Context(), in.SubjectType, sid); err != nil {
+			return nil, err
+		}
+		if sid != nil {
+			in.SubjectID = *sid
 		}
 		a, err := s.app.Watch.SaveAssignment(r.Context(), 0, in)
 		return h.Created{V: a}, err
@@ -204,9 +214,19 @@ func (s *Server) routesWatchAssignments() {
 		if err := perm.Require(r.Context(), "core.watches.assign"); err != nil {
 			return nil, err
 		}
-		sid := in.SubjectID
-		if err := s.subjectVisible(r.Context(), in.SubjectType, &sid); err != nil {
+		var sid *int64
+		if in.SubjectID != 0 {
+			v := in.SubjectID
+			sid = &v
+		}
+		if err := s.subjectByName(r.Context(), in.SubjectType, &sid, in.SubjectName); err != nil {
 			return nil, err
+		}
+		if err := s.subjectVisible(r.Context(), in.SubjectType, sid); err != nil {
+			return nil, err
+		}
+		if sid != nil {
+			in.SubjectID = *sid
 		}
 		return s.app.Watch.SaveAssignment(r.Context(), id, in)
 	})

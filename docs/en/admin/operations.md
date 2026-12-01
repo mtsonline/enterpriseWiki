@@ -269,6 +269,8 @@ ewiki watch add category 12 --mode content --as anna   # anna watches category 1
 ewiki watch add category 12 --frequency daily --as anna    # daily summary instead of immediate e-mails
 ewiki watch assign add group 4 category 12 --mandatory --frequency weekly --note "Required for the team"
 ewiki perm overview group 4             # direct and effective permissions of group 4 per category
+ewiki perm overview user lea@example.com   # names instead of ids: user name, wiki user name, confirmed e-mail, group or role name
+ewiki watch assign add group "Team North" category 12
 ewiki perm defaults set core.share.use core.mentions.use   # default permissions of all signed-in people
 ewiki audit search --actor anna --from 2026-11-01 --area acl   # permission changes by anna since 1 Nov
 ewiki audit export --format csv --area auth > signins.csv

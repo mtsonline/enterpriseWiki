@@ -34,6 +34,15 @@ func (s *Server) routesInstances() {
 		if in.Rules == nil {
 			return nil, apperr.BadRequest("rules is required (an empty list removes all rules)")
 		}
+		// names (subject_name): one look-up each, at most MaxInstanceRules
+		if len(in.Rules) > content.MaxInstanceRules {
+			return nil, apperr.BadRequest("at most %d rules per instance", content.MaxInstanceRules)
+		}
+		for i := range in.Rules {
+			if err := s.subjectByName(r.Context(), in.Rules[i].SubjectType, &in.Rules[i].SubjectID, in.Rules[i].SubjectName); err != nil {
+				return nil, err
+			}
+		}
 		return s.app.Content.SetInstanceRights(r.Context(), id, in.Rules)
 	})
 	// GET /api/v1/elements/{id}/labels – the texts the instance may change

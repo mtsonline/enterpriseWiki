@@ -2753,4 +2753,33 @@ var traps = []trap{
 		New:  "\t\tif err := notSite(-1, errSiteShown); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
+	// ---------------------------------------------------------------- names instead of ids (01.12.2026)
+	{
+		ID: "names.unconfirmed-address", About: "a name finds a person by an unconfirmed e-mail address (someone else's address added to one's own account)",
+		File: "internal/auth/resolve.go",
+		Old:  "e.user_id = u.id AND e.is_primary AND e.verified AND e.email = lower($1)",
+		New:  "e.user_id = u.id AND e.email = lower($1)",
+		Pkg:  "./internal/server/", Tests: "^TestSubjectNames$",
+	},
+	{
+		ID: "names.outside-view", About: "a name finds people the caller may not list",
+		File: "internal/auth/resolve.go",
+		Old:  "ORDER BY u.id LIMIT 3`, name, scope == ListAll, p.ID())",
+		New:  "ORDER BY u.id LIMIT 3`, name, true, p.ID())",
+		Pkg:  "./internal/server/", Tests: "^TestSubjectNames$",
+	},
+	{
+		ID: "names.hidden-address", About: "a name finds a person by an e-mail address the caller may not see",
+		File: "internal/auth/resolve.go",
+		Old:  "\t\tif m.byName || s.EmailVisible(ctx, m.id, m.hidden != nil && *m.hidden) {",
+		New:  "\t\tif true {",
+		Pkg:  "./internal/server/", Tests: "^TestSubjectNames$",
+	},
+	{
+		ID: "names.cli-unconfirmed", About: "the command line names an account by an unconfirmed e-mail address",
+		File: "internal/cli/inproc.go",
+		Old:  "`SELECT user_id FROM user_emails WHERE email=lower($1) AND verified LIMIT 2`",
+		New:  "`SELECT user_id FROM user_emails WHERE email=lower($1) LIMIT 2`",
+		Pkg:  "./internal/server/", Tests: "^TestSubjectNames$",
+	},
 }

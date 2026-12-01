@@ -327,6 +327,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 
 ### Categories & permissions
 
+**Names instead of ids:** wherever a rule, a transfer, an assigned watch or the permission overview names a person, group or role by `subject_id`, `subject_name` may be given instead: the user name (`lea`, or with its sign-in provider `lea@local`), the wiki user name, the confirmed main e-mail address where you may see it, or the name of a group or role (upper and lower case do not matter). Only people, groups and roles you may list are found; any other name gets the same answer as a name nobody has. A name that fits more than one is refused: give the id then.
+
 | Method | Path |
 |---|---|
 | `GET` | `/api/v1/categories` |

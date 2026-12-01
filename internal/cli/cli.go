@@ -100,13 +100,13 @@ Watches (e-mail on changes)
             [--no-recursive] --as USER
   watch remove WATCH_ID --as USER
   watch assign list | remove ID
-  watch assign add user|group|role SUBJECT_ID category|element TARGET_ID
+  watch assign add user|group|role SUBJECT category|element TARGET_ID
             [--mode link|content] [--frequency instant|daily|weekly] [--no-recursive]
             [--mandatory] [--note TEXT]       centrally assigned watches
 
 Permissions, audit log, drafts, notifications
   perm list                     all permissions (core and plugins)
-  perm overview user|group|role|authenticated|guest [ID]
+  perm overview user|group|role|authenticated|guest [ID|NAME]
                                 direct and effective permissions per category
   perm defaults set KEY...      global permissions of every signed-in user
   audit search [--q T] [--area A] [--action A] [--actor N] [--ip IP] [--from T] [--to T]
