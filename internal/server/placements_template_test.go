@@ -71,6 +71,29 @@ func TestPlacementsPerTemplate(t *testing.T) {
 	if c := get("user", "1", "theme.cms"); len(c.Placements) != 1 || c.Placements[0].Position != "dashboard-1" {
 		t.Fatalf("the own dashboard with another template: %+v", c)
 	}
+	// the default and required tiles of the site (Appearance → Dashboard,
+	// decision 17): also the same with every template, next to the
+	// placements of each template
+	put("site", "", "theme.wiki", []map[string]any{{"block": "core.search", "position": "footer"}, {"block": "core.dash.recent", "position": "dashboard-wide", "required": true}}, 200)
+	if c := get("site", "", "theme.cms"); len(c.Placements) != 2 {
+		t.Fatalf("the site's dashboard tiles with another template: %+v", c)
+	}
+	var shown []level
+	admin.must("GET", "/api/v1/placements?template=theme.cms", nil, &shown, 200)
+	found := false
+	for _, l := range shown {
+		for _, p := range l.Placements {
+			found = found || (p.Block == "core.dash.recent" && p.Position == "dashboard-wide")
+		}
+	}
+	if !found {
+		t.Fatalf("the required tile of the site does not apply with the website template: %+v", shown)
+	}
+	var tpl string
+	_ = e.app.DB.QueryRow(t.Context(), `SELECT template FROM placements WHERE level='site' AND position='dashboard-wide'`).Scan(&tpl)
+	if tpl != "" {
+		t.Fatalf("the site's dashboard tile is stored for the template %q", tpl)
+	}
 	// unknown templates are refused
 	put("site", "", "nobody.theme", []map[string]any{}, 400)
 	put("site", "", "../x", []map[string]any{}, 400)

@@ -2771,7 +2771,9 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     await page.getByRole('tab', { name: /^(placements|platzierungen)$/i }).click();
     await page.waitForURL((u) => u.searchParams.get('edit') === 'theme.wiki' && u.searchParams.get('tab') === 'placements');
     await page.locator('.ew-placement').first().waitFor();
-    await page.getByRole('heading', { name: /^(for all templates|für alle templates)$/i }).waitFor();
+    // the dashboard is the same for every template: a link to its own page
+    await page.getByRole('heading', { name: /^dashboard$/i }).waitFor();
+    assert.equal(await page.getByRole('group', { name: /^(tiles for the own dashboard|kacheln für das eigene dashboard)$/i }).count(), 0, 'the offered tiles are under Appearance → Dashboard');
     // "back" in the browser returns to the overview
     await page.goBack();
     await page.waitForURL((u) => !u.searchParams.has('edit'));
@@ -3244,10 +3246,9 @@ test('templates: placements of a template in the schematic', async () => {
     assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="header-tools"]').getAttribute('data-state'), 'behind');
     await a11y('positions and placements on a phone');
     await page.locator('.ew-sch-devices button[data-device="desktop"]').click();
-    // the content shows the positions of the page chosen
-    await page.locator('.ew-placement-view').getByRole('button', { name: /^(dashboard)$/i }).click();
-    await page.locator('button.ew-sch-posbtn[data-schema-position="dashboard-wide"]').waitFor();
-    assert.equal(await page.locator('button.ew-sch-posbtn[data-schema-position="element-header"]').count(), 0);
+    // the dashboard is the same for every template: arranged under Appearance → Dashboard,
+    // not among the pages of a template (decision 17)
+    assert.equal(await page.locator('.ew-placement-view').getByRole('button', { name: /^(dashboard)$/i }).count(), 0, 'no dashboard in the placements of a template');
     // the page of a category has the positions of a page; each view lists only its own parts there
     // (decision of the project owner, 30.11.2026)
     for (const [name, mine, other] of [[/^(category start page|kategorie-startseite)$/i, 'core.category.title', 'core.element.title'], [/^(page|seite)$/i, 'core.element.title', 'core.category.title']]) {
@@ -3966,8 +3967,10 @@ test('own dashboard: default tiles, arranged with the dialog and with the mouse,
     assert.ok(own.placements.some((p) => p.block === 'core.dash.notifications' && p.position === 'dashboard-3'), 'notifications in column 3');
     assert.ok(own.placements.some((p) => p.block === 'core.dash.recent' && p.position === 'dashboard-wide'), 'recent kept over the full width');
     // the administration offers fewer tiles: watched pages disappear
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    // (Administration → Appearance → Dashboard, the same for every template)
+    await page.goto(`${BASE}/admin/dashboard`);
     await idle();
+    await a11y('administration: dashboard');
     const offered = page.getByRole('group', { name: /^(tiles for the own dashboard|kacheln für das eigene dashboard)$/i });
     await offered.getByRole('checkbox', { name: /^(watched pages|beobachtete seiten)$/i }).uncheck();
     await offered.getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -3982,14 +3985,18 @@ test('own dashboard: default tiles, arranged with the dialog and with the mouse,
   }
 });
 
-test('dashboard as the start page: set in the settings, tiles of the plugins, the state of the wiki', async () => {
+test('dashboard as the start page: set under Appearance → Dashboard, tiles of the plugins, the state of the wiki', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config;
   try {
+    // the settings page points there
     await page.goto(`${BASE}/admin/settings`);
+    await idle();
+    await page.getByRole('link', { name: /^dashboard$/i }).first().click();
+    await page.waitForURL(/\/admin\/dashboard$/);
     await idle();
     await page.getByRole('checkbox', { name: /^(own dashboard as the start page|eigenes dashboard als startseite)$/i }).check();
     const put = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/settings') && r.request().method() === 'PUT');
-    await page.locator('form.ew-form button[type=submit]').first().click();
+    await page.getByRole('region', { name: /^(start page|startseite)$/i }).getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await put).status(), 200);
     assert.equal((await call('GET', '/api/v1/admin/settings')).config.ui.dashboard_home, true, 'saved');
     // the start page is the own dashboard now

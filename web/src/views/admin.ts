@@ -3,6 +3,7 @@ import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
 import { contentAdmin } from './adminContent';
+import { dashboardAdmin } from './adminDashboard';
 import { testTablesAdmin } from './adminTestTables';
 import { webhooksAdmin } from './adminWebhooks';
 import { licenseSeal } from '../components/brand';
@@ -40,12 +41,12 @@ import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDeta
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo', 'testtables'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo', 'testtables'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
   users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
-  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage',
+  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
   audit: 'core.audit.view', watches: 'core.watches.assign', license: 'core.license.manage',
 };
@@ -55,7 +56,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   overview: 'overview',
   mfa: 'auth', scim: 'auth',
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
-  templates: 'appearance', languages: 'appearance', testtables: 'appearance',
+  templates: 'appearance', dashboard: 'appearance', languages: 'appearance', testtables: 'appearance',
   elements: 'content', data: 'content', demo: 'content',
   webhooks: 'integrations', mail: 'integrations',
   audit: 'security', consent: 'security',
@@ -228,6 +229,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'sites': await sitesAdmin(panel); break;
       case 'maintenance': await maintenanceAdmin(panel); break;
       case 'demo': await demoAdmin(panel); break;
+      case 'dashboard': await dashboardAdmin(panel); break;
       case 'testtables': testTablesAdmin(panel); break;
       default: {
         const p = listAdminPages().find((x) => x.id === section);
@@ -706,7 +708,8 @@ async function settings(panel: HTMLElement): Promise<void> {
   };
   const nfPage = await errPage('not_found', c.ui.not_found_element ?? 0);
   const fbPage = await errPage('forbidden', c.ui.forbidden_element ?? 0);
-  const dashHome = checkbox(t('settings.dashboard_home'), !!c.ui.dashboard_home, { help: t('settings.dashboard_home_help') });
+  // the dashboard as the start page is set under Appearance → Dashboard (decision 17)
+  const dashHome = h('p', { class: 'ew-help' }, t('settings.dashboard_home_moved'), ' ', h('a', { href: '/admin/dashboard' }, t('admin.dashboard')));
   const personalBox = checkbox(t('settings.personal_placement'), !!c.ui.personal_placement, { help: t('settings.personal_placement_help') });
   const cssBox = checkbox(t('settings.custom_css'), !!c.ui.custom_css, { help: t('settings.custom_css_help') });
   const toolsField = editorToolsField(c.ui.editor_tools, { inherit: false });
@@ -780,7 +783,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
   const fs = (legend: string, ...kids: HTMLElement[]) => h('fieldset', null, h('legend', null, legend), ...kids);
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,
-    fs(t('settings.site'), field(t('settings.site_name'), siteName, { required: true }), field(t('settings.template'), tpl, { help: t('settings.template_help') }), field(t('settings.home'), homeMode, { help: t('settings.home_help') }), fHomeCat, fHomeEl, dashHome.el, nfPage.el, fbPage.el,
+    fs(t('settings.site'), field(t('settings.site_name'), siteName, { required: true }), field(t('settings.template'), tpl, { help: t('settings.template_help') }), field(t('settings.home'), homeMode, { help: t('settings.home_help') }), fHomeCat, fHomeEl, dashHome, nfPage.el, fbPage.el,
       field(t('settings.default_language'), defLang, { help: t('settings.languages_help') }), prerender.el, readable.el, field(t('settings.editor'), editorSel, { help: t('settings.editor_help') }), collabBox.el, toolsField.el, personalBox.el, cssBox.el, sitePreview.el, field(t('settings.guest_view_path'), guestPath, { help: t('settings.guest_view_help') }), guestView),
     fs(t('settings.auth'), field(t('settings.auth_order'), order, { help: t('settings.auth_order_help') }), field(t('settings.session_ttl'), sessionTTL, { help: t('settings.duration_help') }),
       field(t('settings.session_idle'), sessionIdle, { help: t('settings.session_idle_help') }),
@@ -809,7 +812,7 @@ async function settings(panel: HTMLElement): Promise<void> {
     try {
       await api.put('admin/settings', {
         // each section complete: fields this form does not show are kept
-        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), dashboard_home: dashHome.input.checked, not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, home_category: homeMode.value === 'category' ? homeCat.value() : 0, home_element: homeMode.value === 'element' ? homeEl.value() : 0, prerender: prerender.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
+        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, home_category: homeMode.value === 'category' ? homeCat.value() : 0, home_element: homeMode.value === 'element' ? homeEl.value() : 0, prerender: prerender.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
           readability: { mode: rhMode.value, sentence_words: Number(rhWords.value) || 0, word_letters: Number(rhLetters.value) || 0 } },
         i18n: { default_language: defLang.value, languages: c.i18n.languages },
         auth: { ...c.auth, order: order.value.split(',').map((x) => x.trim()).filter(Boolean), session_ttl: sessionTTL.value, session_idle: sessionIdle.value.trim(),

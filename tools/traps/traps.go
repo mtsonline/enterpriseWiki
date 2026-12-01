@@ -2277,14 +2277,14 @@ var traps = []trap{
 	{
 		ID: "placement.other-templates-lost", About: "saving the placements of one template removes those of the other templates",
 		File: "internal/content/placements.go",
-		Old:  "`DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level='user' AND template='' AND position LIKE 'dashboard-%'))`",
+		Old:  "`DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level IN ('site', 'user') AND template='' AND position LIKE 'dashboard-%'))`",
 		New:  "`DELETE FROM placements WHERE level=$1 AND target=$2 AND $3::text IS NOT NULL`",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
 	},
 	{
 		ID: "placement.any-template", About: "a page shows the placements made for another template",
 		File: "internal/content/placements.go",
-		Old:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level = 'user' AND p.template = '' AND p.position LIKE 'dashboard-%')",
+		Old:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level IN ('site', 'user') AND p.template = '' AND p.position LIKE 'dashboard-%')",
 		New:  "WHERE $3::text IS NOT NULL",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
 	},
@@ -2686,5 +2686,20 @@ var traps = []trap{
 		Old:  "\tif now && !was && !c.Feeds.AllowPrivate {",
 		New:  "\tif (now || was) && !c.Feeds.AllowPrivate {",
 		Pkg:  "./internal/server/", Tests: "^TestCarouselPrivateFeedsNeedBothStages$",
+	},
+	// ---------------------------------------------------------------- dashboard settings (decision 17)
+	{
+		ID: "dashboard.site-tiles-per-template", About: "the default and required dashboard tiles of the site belong to one template (they change with the template)",
+		File: "internal/content/placements.go",
+		Old:  "\tif (level == LevelUser || level == LevelSite) && strings.HasPrefix(pl.Position, DashboardPositionPrefix) {",
+		New:  "\tif level == LevelUser && strings.HasPrefix(pl.Position, DashboardPositionPrefix) {",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
+	},
+	{
+		ID: "dashboard.site-tiles-not-read", About: "the dashboard tiles of the site, stored without a template, are not applied",
+		File: "internal/content/placements.go",
+		Old:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level IN ('site', 'user') AND p.template = '' AND p.position LIKE 'dashboard-%')",
+		New:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level IN ('user') AND p.template = '' AND p.position LIKE 'dashboard-%')",
+		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
 	},
 }
