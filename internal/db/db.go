@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -49,9 +51,22 @@ func OpenSite(ctx context.Context, url string, maxConns int, site string) (*pgxp
 	return OpenSchema(ctx, url, maxConns, SiteSchema(site))
 }
 
+// OpenSiteInZone is OpenSite with the time zone of the wiki: zone gives its
+// IANA name for each new connection (empty: the time zone of the server).
+func OpenSiteInZone(ctx context.Context, url string, maxConns int, site string, zone func() string) (*pgxpool.Pool, error) {
+	if !ValidSiteName(site) {
+		return nil, fmt.Errorf("invalid site name %q", site)
+	}
+	return openSchema(ctx, url, maxConns, SiteSchema(site), zone)
+}
+
 // OpenSchema creates a connection pool whose search path starts with schema
 // (empty: shared schema only).
 func OpenSchema(ctx context.Context, url string, maxConns int, schema string) (*pgxpool.Pool, error) {
+	return openSchema(ctx, url, maxConns, schema, nil)
+}
+
+func openSchema(ctx context.Context, url string, maxConns int, schema string, zone func() string) (*pgxpool.Pool, error) {
 	if url == "" {
 		return nil, errors.New("database url is empty (set database.url or EWIKI_DATABASE_URL)")
 	}
@@ -67,6 +82,28 @@ func OpenSchema(ctx context.Context, url string, maxConns int, schema string) (*
 	// is ended by the server, so a pool can never stay blocked (S-01)
 	if _, ok := cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"]; !ok {
 		cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "60000"
+	}
+	// the database counts days in the time zone of the wiki (current_date,
+	// casts to date): a deputy from today, a due date or a period ends on the
+	// same day as everything the wiki shows, also when the database runs in
+	// another time zone (often UTC); a time zone in the URL wins. A change of
+	// the time zone reaches new connections (the pool renews them).
+	if !hasParam(cfg.ConnConfig.RuntimeParams, "timezone") {
+		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			name := ""
+			if zone != nil {
+				name = zone()
+			}
+			if name == "" {
+				name = LocalZone()
+			}
+			if name != "" {
+				// a name the database does not know keeps its own time zone (a
+				// failed statement outside a transaction leaves the connection usable)
+				_, _ = c.Exec(ctx, `SELECT set_config('TimeZone', $1, false)`, name)
+			}
+			return nil
+		}
 	}
 	if schema != "" {
 		cfg.ConnConfig.RuntimeParams["search_path"] = schema + ", " + SharedSchema
@@ -487,4 +524,50 @@ func CountActiveAccounts(ctx context.Context, q Querier) (int, error) {
 		total += n
 	}
 	return total, nil
+}
+
+// LocalZone is the IANA name of the time zone the server runs in, as Go
+// determines it: TZ (empty means UTC), otherwise the link /etc/localtime.
+// Empty when it has no such name; the database then keeps its own.
+func LocalZone() string {
+	if tz, ok := os.LookupEnv("TZ"); ok {
+		tz = strings.TrimPrefix(tz, ":")
+		if tz == "" {
+			return "UTC"
+		}
+		if filepath.IsAbs(tz) {
+			return zoneOfPath(tz)
+		}
+		if _, err := time.LoadLocation(tz); err != nil {
+			return ""
+		}
+		return tz
+	}
+	if p, err := os.Readlink("/etc/localtime"); err == nil {
+		return zoneOfPath(p)
+	}
+	return ""
+}
+
+// zoneOfPath gives the zone name of a file of the zone database
+// (…/zoneinfo/Europe/Vienna → Europe/Vienna).
+func zoneOfPath(p string) string {
+	_, name, ok := strings.Cut(filepath.ToSlash(p), "zoneinfo/")
+	if !ok {
+		return ""
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
+	return name
+}
+
+// hasParam reports whether the run-time parameters set name (any case).
+func hasParam(params map[string]string, name string) bool {
+	for k := range params {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
 }
