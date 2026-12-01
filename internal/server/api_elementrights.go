@@ -51,6 +51,20 @@ func (s *Server) routesElementRights() {
 		rule, err := s.app.Content.AddElementRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})
+	// POST /api/v1/element-acl/{id}/transfer: as /api/v1/acl/{id}/transfer
+	// for a rule of a page
+	// action: core.elements.acl.transfer
+	s.handle("POST /api/v1/element-acl/{id}/transfer", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var to content.Subject
+		if err := h.Decode(r, &to); err != nil {
+			return nil, err
+		}
+		return s.app.Content.TransferElementRule(r.Context(), id, to)
+	})
 	// action: core.elements.acl.update
 	s.handle("PUT /api/v1/element-acl/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

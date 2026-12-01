@@ -384,6 +384,80 @@ func (s *Service) checkGrant(ctx context.Context, categoryID int64, in *RuleInpu
 	return nil
 }
 
+// SubjectUnavailable is the one answer for a person, group or role that does
+// not exist and for one the caller may not see (ref: its id or the name
+// given): the two must not be told apart, or anyone could probe for people
+// outside their view through the API or the CLI.
+func SubjectUnavailable(kind string, ref any) error {
+	return apperr.BadRequest("%s %v does not exist or you may not choose it", kind, ref)
+}
+
+// subjectExists checks that person, group or role id (kind "user", "group"
+// or "role") exists.
+func (s *Service) subjectExists(ctx context.Context, kind string, id int64) error {
+	table := map[string]string{"user": "users", "group": "groups", "role": "roles"}[kind]
+	if table == "" {
+		return apperr.BadRequest("subject_type must be user, group or role")
+	}
+	var ok bool
+	// table comes from the map above, never from the request
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, id).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return SubjectUnavailable(kind, id)
+	}
+	return nil
+}
+
+// subjectChoosable checks that a new rule may be for person, group or role
+// id: one the caller may list (SetSubjectCheck) and that exists, with the
+// same answer for both refusals. It runs after the checks of the caller's
+// own permissions, so that someone without them hears that first. Changing
+// an existing rule does not ask it again: whoever has a rule keeps it, also
+// when the one who changes it cannot list them.
+func (s *Service) subjectChoosable(ctx context.Context, kind string, id int64) error {
+	if r, ok := ctx.Value(requesterKey{}).(int64); ok && kind == "user" && r == id {
+		return s.subjectExists(ctx, kind, id)
+	}
+	if s.subjectInView != nil && !s.subjectInView(ctx, kind, id) {
+		return SubjectUnavailable(kind, id)
+	}
+	return s.subjectExists(ctx, kind, id)
+}
+
+type requesterKey struct{}
+
+// ForRequester marks ctx for granting an access request: the person who
+// asked (uid) may get the rule although the one who answers cannot list
+// them – they made themselves known by asking. Nobody else is affected.
+func ForRequester(ctx context.Context, uid int64) context.Context {
+	return context.WithValue(ctx, requesterKey{}, uid)
+}
+
+// checkSubject checks whom a new rule of a category is for: a user, group
+// or role the caller may choose (subjectChoosable), all signed-in people or
+// guests (view only).
+func (s *Service) checkSubject(ctx context.Context, in *RuleInput) error {
+	switch in.SubjectType {
+	case "guest", "authenticated":
+		in.SubjectID = nil
+	case "user", "group", "role":
+		if in.SubjectID == nil {
+			return apperr.BadRequest("subject_id is required")
+		}
+		if err := s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID); err != nil {
+			return err
+		}
+	default:
+		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
+	}
+	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
+		return apperr.BadRequest("guests can only be granted view permission")
+	}
+	return nil
+}
+
 // AddRule adds a permission rule to a category (requires manage). Users
 // cannot grant more than they have themselves (except admins).
 func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (*acl.Rule, error) {
@@ -393,23 +467,8 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 	if err := s.checkGrant(ctx, categoryID, &in); err != nil {
 		return nil, err
 	}
-	switch in.SubjectType {
-	case "guest", "authenticated":
-		in.SubjectID = nil
-	case "user", "group", "role":
-		if in.SubjectID == nil {
-			return nil, apperr.BadRequest("subject_id is required")
-		}
-		table := map[string]string{"user": "users", "group": "groups", "role": "roles"}[in.SubjectType]
-		var ok bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, *in.SubjectID).Scan(&ok); err != nil || !ok {
-			return nil, apperr.BadRequest("%s %d does not exist", in.SubjectType, *in.SubjectID)
-		}
-	default:
-		return nil, apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
-	}
-	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-		return nil, apperr.BadRequest("guests can only be granted view permission")
+	if err := s.checkSubject(ctx, &in); err != nil {
+		return nil, err
 	}
 	// the first rule of a category replaces the inherited ones: whoever adds
 	// it keeps managing it only through a manager above or a rule of their own

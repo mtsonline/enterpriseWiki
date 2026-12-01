@@ -12,7 +12,7 @@ import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/pe
 import { type AuditEntry, type Category, type ElementSummary, type Group, type SpaceInfo, type Role, type Rule } from '../core/types';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, select, textInput } from '../components/ui';
-import { userPicker } from '../components/subjects';
+import { transferRuleDialog, userPicker } from '../components/subjects';
 import { breadcrumbs, can, ctx, invalidateTree, setContext, setSpace } from '../components/widgets';
 import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
@@ -197,7 +197,10 @@ async function permissions(panel: HTMLElement, c: Category): Promise<void> {
         r.limited ? h('p', { class: 'ew-help ew-rule-limited' }, r.effective ? t('acl.limited', { perms: summary(r.effective, r.effective_actions ?? [], defs), grantor: grantor(r) })
           : t('acl.limited_none', { grantor: grantor(r) })) : null),
       h('td', null, grantor(r)),
-      own ? h('td', { class: 'ew-actions' }, button(t('common.edit'), () => void editRuleDialog(r, subject(r)), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }), button(t('common.remove'), async () => {
+      own ? h('td', { class: 'ew-actions' }, button(t('common.edit'), () => void editRuleDialog(r, subject(r)), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }),
+        // a rule that lets someone manage can go to someone else
+        r.permissions & 16 ? button(t('acl.transfer'), () => void transferRuleDialog('category', r.id, subject(r), () => navigate(location.pathname + location.search, { replace: true })), { variant: 'link', ariaLabel: t('acl.transfer_rule', { subject: subject(r) }) }) : null,
+        button(t('common.remove'), async () => {
         if (!(await confirmDialog(t('acl.remove_confirm', { subject: subject(r) }), t('common.remove'), true))) return;
         try {
           await api.del(`acl/${r.id}`);

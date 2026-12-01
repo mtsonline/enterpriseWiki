@@ -26,12 +26,17 @@ func TestElementRights(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board"}}, &cat, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Elsewhere"}}, &other, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", cat.ID), map[string]any{"feed": "on"}, nil, 200)
+	// everybody shares a group, so each may choose the others in rules
+	// (core.users.list_own)
+	var staff obj
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Staff"}, &staff, 201)
 	users := map[string]int64{}
 	clients := map[string]*client{}
 	for _, n := range []string{"rea", "edi", "man", "gra"} {
 		var u obj
 		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "email": n + "@example.com"}, &u, 201)
 		users[n] = u.ID
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"groups": []int64{staff.ID}}, nil, 200)
 	}
 	rule := func(c int64, who string, perms int) {
 		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": users[who], "permissions": perms}, nil, 201)

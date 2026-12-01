@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -766,6 +767,33 @@ func (s *Service) SubjectsVisible(ctx context.Context, users, groups, roles []in
 		return apperr.Forbidden("you may only choose users of your own groups")
 	}
 	return nil
+}
+
+// ErrNotInView means that a person, group or role is not among those the
+// caller may list. Callers answer it like a subject that does not exist, so
+// that nothing is told about people outside the caller's view.
+var ErrNotInView = errors.New("subject not in view")
+
+// SubjectInView checks one user, group or role (kind "user", "group" or
+// "role") against the lists the caller may see (SubjectsVisible): nil,
+// ErrNotInView, or another error (not signed in, database).
+func (s *Service) SubjectInView(ctx context.Context, kind string, id int64) error {
+	ids := []int64{id}
+	var err error
+	switch kind {
+	case "user":
+		err = s.SubjectsVisible(ctx, ids, nil, nil)
+	case "group":
+		err = s.SubjectsVisible(ctx, nil, ids, nil)
+	case "role":
+		err = s.SubjectsVisible(ctx, nil, nil, ids)
+	default:
+		return nil
+	}
+	if status, _, _ := apperr.Status(err); err != nil && status == http.StatusForbidden {
+		return ErrNotInView
+	}
+	return err
 }
 
 // SaveGroup creates (id==0) or updates a group (admin only).

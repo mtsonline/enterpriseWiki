@@ -11,7 +11,7 @@ import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
 import { button, confirmDialog, errorText, field, formDialog, openDialog, select } from './ui';
 import { loadCatalog, ruleEditor, summary } from './permissions';
-import { userPicker } from './subjects';
+import { transferRuleDialog, userPicker } from './subjects';
 
 interface ElementRule {
   id: number; subject_type: 'user' | 'group' | 'role' | 'guest' | 'authenticated'; subject_id: number | null; permissions: number; actions: string[];
@@ -91,6 +91,8 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
     h('td', null, grantor(r)),
     h('td', { class: 'ew-actions' },
       button(t('common.edit'), () => void editRule(r), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }),
+      // a rule that lets someone give rights can go to someone else
+      r.permissions & 32 ? button(t('acl.transfer'), () => void transferRuleDialog('page', r.id, subject(r), reopen), { variant: 'link', ariaLabel: t('acl.transfer_rule', { subject: subject(r) }) }) : null,
       button(t('common.remove'), async () => {
         if (!(await confirmDialog(t('acl.remove_confirm', { subject: subject(r) }), t('common.remove'), true))) return;
         try {
