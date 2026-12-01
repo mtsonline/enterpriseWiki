@@ -80,12 +80,14 @@ jobs:
       - name: every trap still fits the code (tools/traps)
         if: ${{ matrix.shard == 0 }}
         run: go run ./tools/traps -fit
-      # Renovate waits 3 days before it proposes a new version, but cannot for
-      # lock file maintenance and pinning: this covers every lock file change
+      # Renovate and npm (web/.npmrc) wait 3 days before a new version comes
+      # in; this checks every lock file change again. Security fixes named in
+      # the GitHub Advisory Database pass at once.
       - name: new npm package versions are at least 3 days old
         if: ${{ matrix.shard == 0 && !inputs.latest }}
         env:
           BASE: ${{ github.base_ref || 'main' }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git fetch -q --depth=1 origin "$BASE"
           git show FETCH_HEAD:web/package-lock.json > /tmp/old-lock.json
@@ -93,6 +95,7 @@ jobs:
       - name: tests (race detector, real PostgreSQL)
         env:
           EWIKI_TEST_DATABASE_URL: ${{ env.DB_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
           SHARD: ${{ matrix.shard }}
         run: |
           if [ "$SHARD" = 0 ]; then

@@ -98,8 +98,11 @@ npm-Pakete, Docker-Basis-Images, GitHub Actions):
    große Versionssprünge einzeln. Neue Versionen werden erst nach **3 Tagen** übernommen (zurückgezogene oder
    kompromittierte Pakete erreichen das Produkt so nicht), **Sicherheitsupdates sofort**. Versionen und Docker-Images
    sind exakt festgeschrieben (bei Images und GitHub Actions mit Prüfwert); jedes Update ändert sie per Pull Request.
-   Bei der wöchentlichen Auffrischung der Lock-Datei kann Renovate das Alter nicht prüfen; das übernimmt ein
-   CI-Schritt (`go run ./tools/releaseage`), der jede Paketversion ablehnt, die jünger als 3 Tage ist.
+   Die Lock-Datei wird täglich aufgefrischt. Dabei wählt npm selbst nur Versionen, die mindestens 3 Tage alt sind,
+   auch für indirekte Abhängigkeiten (`web/.npmrc` mit `min-release-age=3`, npm ab 11.10). Für Sicherheitsupdates
+   bekommt npm eigene Einstellungen ohne diese Wartezeit. Ein CI-Schritt (`go run ./tools/releaseage`) prüft jede
+   Änderung der Lock-Datei noch einmal und lehnt jede Version ab, die jünger als 3 Tage ist. Ausgenommen ist nur eine
+   Version, die die GitHub Advisory Database als Behebung einer bekannten Lücke dieses Pakets nennt.
 2. Die **CI** prüft jeden Pull Request vollständig: Build, Go-Tests mit PostgreSQL, Browser-Tests mit
    Barrierefreiheitsprüfung, Docker-Build und Lizenzprüfung der Abhängigkeiten. Nur wenn alles grün ist, führt
    GitHub den Pull Request **automatisch** zusammen (Auto-Merge, von Renovate eingeschaltet; die Repository-Einstellung

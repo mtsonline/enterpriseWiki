@@ -6,6 +6,13 @@
 // other change of the lock file), so that a freshly published, possibly
 // compromised version never reaches the product.
 //
+// The one exception are security fixes: a young version passes when the
+// GitHub Advisory Database names exactly this version as the first patched
+// version of a known, not withdrawn vulnerability of the package. Somebody
+// who takes over a package cannot create such an advisory, so the exception
+// does not open the door the check closes. GITHUB_TOKEN (optional) raises
+// the rate limit of the API.
+//
 //	go run ./tools/releaseage -old old-lock.json -new web/package-lock.json [-min 72h]
 package main
 
@@ -33,7 +40,10 @@ type lockFile struct {
 // pkg is a package version from the public npm registry.
 type pkg struct{ name, version string }
 
-const registry = "https://registry.npmjs.org/"
+const (
+	registry   = "https://registry.npmjs.org/"
+	advisories = "https://api.github.com/advisories"
+)
 
 // versions returns the registry package versions of a lock file.
 func versions(path string) (map[pkg]bool, error) {
@@ -98,20 +108,77 @@ func published(base string, p pkg) (time.Time, error) {
 	return t, nil
 }
 
-// check returns the problems: versions younger than min (or of unknown age).
-func check(base string, ps []pkg, min time.Duration, now time.Time) []string {
-	var problems []string
+// securityFix tells whether a version is the first patched version of a
+// known vulnerability of the package (GitHub Advisory Database, reviewed
+// npm advisories that are not withdrawn).
+func securityFix(base string, p pkg) (bool, error) {
+	q := url.Values{"ecosystem": {"npm"}, "affects": {p.name}, "type": {"reviewed"}, "per_page": {"100"}}
+	req, err := http.NewRequest(http.MethodGet, base+"?"+q.Encode(), nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	if tok := os.Getenv("GITHUB_TOKEN"); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	res, err := client.Do(req) // #nosec G107 -- fixed API address with escaped query
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("advisories of %s: HTTP %d", p.name, res.StatusCode)
+	}
+	var list []struct {
+		WithdrawnAt     *time.Time `json:"withdrawn_at"`
+		Vulnerabilities []struct {
+			Package struct {
+				Ecosystem string `json:"ecosystem"`
+				Name      string `json:"name"`
+			} `json:"package"`
+			FirstPatchedVersion string `json:"first_patched_version"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&list); err != nil {
+		return false, fmt.Errorf("advisories of %s: %w", p.name, err)
+	}
+	for _, a := range list {
+		if a.WithdrawnAt != nil {
+			continue
+		}
+		for _, v := range a.Vulnerabilities {
+			if v.Package.Ecosystem == "npm" && v.Package.Name == p.name && v.FirstPatchedVersion == p.version {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// check returns the problems: versions younger than min (or of unknown age)
+// that are not the fix of a known vulnerability, and the young versions it
+// let pass as security fixes.
+func check(base, advisoryBase string, ps []pkg, min time.Duration, now time.Time) (problems, fixes []string) {
 	for _, p := range ps {
 		t, err := published(base, p)
 		switch {
 		case err != nil:
 			problems = append(problems, err.Error())
 		case now.Sub(t) < min:
-			problems = append(problems, fmt.Sprintf("%s@%s was published %s ago (%s), less than %s", p.name, p.version,
-				now.Sub(t).Round(time.Hour), t.Format(time.RFC3339), min))
+			young := fmt.Sprintf("%s@%s was published %s ago (%s), less than %s", p.name, p.version,
+				now.Sub(t).Round(time.Hour), t.Format(time.RFC3339), min)
+			fix, err := securityFix(advisoryBase, p)
+			switch {
+			case err != nil:
+				problems = append(problems, young+"; the advisories could not be read: "+err.Error())
+			case fix:
+				fixes = append(fixes, young+", but it fixes a known vulnerability")
+			default:
+				problems = append(problems, young)
+			}
 		}
 	}
-	return problems
+	return problems, fixes
 }
 
 func main() {
@@ -134,7 +201,10 @@ func main() {
 		os.Exit(1)
 	}
 	ps := changed(older, newer)
-	problems := check(registry, ps, *min, time.Now())
+	problems, fixes := check(registry, advisories, ps, *min, time.Now())
+	for _, f := range fixes {
+		fmt.Println("::notice::" + f)
+	}
 	for _, p := range problems {
 		fmt.Println("::error::" + p)
 	}

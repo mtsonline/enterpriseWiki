@@ -29,10 +29,9 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "before 6am on monday"
+      "before 6am"
     ],
-    "minimumReleaseAge": null,
-    "description": "Renovate cannot work out the age of the versions in a lock file refresh (its check would stay pending forever); the CI step tools/releaseage refuses versions younger than 3 days instead"
+    "description": "Daily, with the minimum release age: npm itself (web/.npmrc min-release-age=3, npm >= 11.10 by constraints) resolves only versions at least 3 days old, also the indirect ones, so Renovate does not have to wait for their age. tools/releaseage in CI checks it again."
   },
   "vulnerabilityAlerts": {
     "enabled": true,
@@ -42,7 +41,9 @@
     ],
     "labels": [
       "security"
-    ]
+    ],
+    "npmrc": "min-release-age=0",
+    "description": "Security fixes at once: no minimum release age in Renovate, and npm gets its own settings without the delay of web/.npmrc (a config npmrc replaces the one of the repository unless npmrcMerge is set). tools/releaseage lets a young version pass only when the GitHub Advisory Database names it as the fix of a known vulnerability."
   },
   "packageRules": [
     {
@@ -216,5 +217,8 @@
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     }
-  ]
+  ],
+  "constraints": {
+    "npm": ">=11.10.0"
+  }
 }
