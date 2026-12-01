@@ -24,9 +24,10 @@ import (
 //     grantor has at its place, now. When the grantor loses permissions,
 //     the rules they gave shrink with them, and so do the rules given from
 //     there on. Rules given by administrators or by the system (setup, demo;
-//     no grantor) apply in full. A rule whose grantor was deleted gives
-//     nothing (it still replaces the inherited rules: deleting a user never
-//     opens a category).
+//     no grantor) apply in full. Deleting or disabling a person changes
+//     nobody's access: a disabled grantor still limits their rules as
+//     before, and before a person is deleted, the rules they gave are fixed
+//     at what they give at that moment (FreezeGrants; grantor_gone).
 //
 // The effect of every rule is worked out once per snapshot (resolve):
 // starting from the rules that apply in full, a rule gets what its grantor
@@ -35,8 +36,9 @@ import (
 // nothing by themselves.
 
 // PrincipalLoader reads the grantors of rules with their groups, roles and
-// global permissions, within the transaction of the snapshot. Disabled or
-// unknown users are left out (their rules give nothing).
+// global permissions, within the transaction of the snapshot. Disabled
+// users are read as well: disabling a person does not change the access of
+// others (decision of the project owner, 01.12.2026).
 type PrincipalLoader func(ctx context.Context, tx pgx.Tx, ids []int64) ([]*identity.Principal, error)
 
 // SetGrantorLoader sets how grantors are read (the user accounts belong to
@@ -190,11 +192,11 @@ func (sn *snapshot) grantorElemPerms(g *identity.Principal, elementID int64, anc
 	return out
 }
 
-// anchored reports whether a rule applies in full: given by the system or by
-// an administrator.
-func (sn *snapshot) anchored(grantedBy *int64, gone bool) bool {
+// anchored reports whether a rule applies in full: given by the system, by
+// an administrator, or fixed when its grantor was deleted (gone).
+func (sn *snapshot) anchored(grantedBy *int64) bool {
 	if grantedBy == nil {
-		return !gone
+		return true
 	}
 	g := sn.grantors[*grantedBy]
 	return g != nil && g.IsAdmin
@@ -222,7 +224,7 @@ func (sn *snapshot) resolve() {
 	for cid, rules := range sn.rules {
 		for i := range rules {
 			r := &rules[i]
-			if sn.anchored(r.GrantedBy, r.GrantorGone) {
+			if sn.anchored(r.GrantedBy) {
 				r.Effective, r.EffectiveActions = r.Permissions, slices.Clone(r.Actions)
 			} else {
 				r.Effective, r.EffectiveActions = None, []string{}
@@ -233,7 +235,7 @@ func (sn *snapshot) resolve() {
 	for id, ei := range sn.elems {
 		for i := range ei.rules {
 			r := &ei.rules[i]
-			if sn.anchored(r.GrantedBy, r.GrantorGone) {
+			if sn.anchored(r.GrantedBy) {
 				r.Effective, r.EffectiveActions = r.Permissions, slices.Clone(r.Actions)
 			} else {
 				r.Effective, r.EffectiveActions = None, []string{}
@@ -261,7 +263,7 @@ func (sn *snapshot) resolve() {
 			}
 			g := sn.grantors[*gb]
 			if g == nil {
-				continue // disabled or unknown: the rule gives nothing
+				continue // unknown (cannot happen with the foreign key): the rule gives nothing
 			}
 			has := perm.Expand(keysOf(sn.grantedActions(g, anc)))
 			hasSet := map[string]bool{}
@@ -303,4 +305,53 @@ func (sn *snapshot) resolve() {
 			ei.rules[i].Limited = ei.rules[i].Effective != ei.rules[i].Permissions || len(ei.rules[i].EffectiveActions) != len(ei.rules[i].Actions)
 		}
 	}
+}
+
+// FreezeGrants fixes the rules a person gave at what they give now, before
+// the person is deleted (decision of the project owner, 01.12.2026: deleting
+// a person changes nobody's access; nobody gets permissions by it). Each
+// rule keeps its effect, never more: its permissions become those it gives
+// at this moment, it has no grantor any more (grantor_gone) and from then
+// on applies like a rule of the system. Whoever manages the place can
+// change it as before. Runs in the transaction that deletes the person,
+// with a snapshot built anew.
+func (s *Service) FreezeGrants(ctx context.Context, tx pgx.Tx, userID int64) error {
+	s.Invalidate()
+	sn, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	by := func(g *int64) bool { return g != nil && *g == userID }
+	for _, rules := range sn.rules {
+		for _, r := range rules {
+			if !by(r.GrantedBy) {
+				continue
+			}
+			// acl: internal – the rules of a person who is deleted
+			if _, err := tx.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,
+				r.ID, r.Effective, r.EffectiveActions, userID); err != nil {
+				return err
+			}
+		}
+	}
+	for _, ei := range sn.elems {
+		for _, r := range ei.rules {
+			if !by(r.GrantedBy) {
+				continue
+			}
+			// acl: internal – the rules of a person who is deleted
+			if _, err := tx.Exec(ctx, `UPDATE element_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,
+				r.ID, r.Effective, r.EffectiveActions, userID); err != nil {
+				return err
+			}
+		}
+	}
+	// a rule given meanwhile (after the snapshot) gives nothing rather than
+	// more than its grantor had
+	for _, t := range []string{"acl_rules", "element_rules"} {
+		if _, err := tx.Exec(ctx, `UPDATE `+t+` SET permissions=0, actions='{}', created_by=NULL, grantor_gone=true WHERE created_by=$1`, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

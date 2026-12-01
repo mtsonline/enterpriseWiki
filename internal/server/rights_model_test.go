@@ -148,18 +148,23 @@ func TestRightsModel(t *testing.T) {
 		t.Fatalf("a reader gave a rule: %d", code)
 	}
 
-	// deleting cid without a successor: dan's rule (given by cid) stays but
-	// gives nothing
+	// deleting a person changes nobody's access: the rules they gave stay
+	// as they are, fixed at what they give at that moment
+	// disabling cid changes nothing for dan (cid's rule still applies)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", users["cid"]), map[string]any{"disabled": true}, nil, 200)
+	if !sees(dan, sub.ID) {
+		t.Fatal("disabling a grantor took away the access they gave")
+	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/users/%d", users["cid"]), nil, nil, 204)
-	if sees(dan, sub.ID) {
-		t.Fatal("a rule of a deleted person still gives access")
+	if !sees(dan, sub.ID) {
+		t.Fatal("deleting a grantor took away the access they gave")
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, &v, 200)
 	gone := 0
 	for _, r := range v.Own {
 		if r.GrantorGone {
 			gone++
-			if r.GrantedBy != nil || r.Effective != 0 {
+			if r.GrantedBy != nil || r.Limited || r.Effective != r.Permissions {
 				t.Fatalf("rule of a deleted grantor: %+v", r)
 			}
 		}
@@ -167,19 +172,44 @@ func TestRightsModel(t *testing.T) {
 	if gone != 2 { // dan's and lea's from cid
 		t.Fatalf("rules of the deleted grantor: %d", gone)
 	}
-	// deleting lea with the administrator as successor: bob keeps access
-	if code := admin.do("DELETE", fmt.Sprintf("/api/v1/admin/users/%d?rules_to=%d", users["lea"], users["lea"]), nil, nil); code != 400 {
-		t.Fatalf("rules to the deleted account itself: %d", code)
+	// nobody got anything: the rule from cid for dan gives View, as before
+	for _, r := range v.Own {
+		if r.SubjectID != nil && *r.SubjectID == users["dan"] && r.Permissions != 1 {
+			t.Fatalf("dan's rule after deleting its grantor: %+v", r)
+		}
 	}
-	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/users/%d?rules_to=%d", users["lea"], me.User.ID), nil, nil, 204)
-	if !sees(bob, sub.ID) {
-		t.Fatal("the rules did not pass to the successor")
+	// lea, limited, is deleted: her rules are fixed at what they give now
+	// (nothing), not at what they once said; they still replace the rules
+	// from above. (Her own rule on the sub-category from cid, fixed and
+	// so given by the system now, is removed first; otherwise she still
+	// manages it.)
+	for _, r := range v.Own {
+		if r.SubjectID != nil && *r.SubjectID == users["lea"] {
+			admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", r.ID), nil, nil, 204)
+		}
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/acl/%d", leaTop.ID), map[string]any{"permissions": 1}, nil, 200)
+	if sees(bob, sub.ID) {
+		t.Fatal("bob sees the sub-category while lea is limited")
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/users/%d", users["lea"]), nil, nil, 204)
+	if sees(bob, sub.ID) {
+		t.Fatal("deleting a limited grantor gave her rules their full effect")
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, &v, 200)
 	for _, r := range v.Own {
-		if r.SubjectID != nil && *r.SubjectID == users["bob"] && (r.GrantedBy == nil || *r.GrantedBy != me.User.ID || r.Limited) {
-			t.Fatalf("bob's rule after the handover: %+v", r)
+		if r.SubjectID != nil && *r.SubjectID == users["bob"] && (!r.GrantorGone || r.Permissions != 0 || r.Effective != 0) {
+			t.Fatalf("bob's rule after deleting its limited grantor: %+v", r)
 		}
+	}
+	// the administrator gives bob his rule again: as any rule
+	for _, r := range v.Own {
+		if r.SubjectID != nil && *r.SubjectID == users["bob"] {
+			admin.must("PUT", fmt.Sprintf("/api/v1/acl/%d", r.ID), map[string]any{"permissions": 1 | 2}, nil, 200)
+		}
+	}
+	if !sees(bob, sub.ID) {
+		t.Fatal("a rule of a deleted grantor cannot be given anew")
 	}
 
 	// a page takes over the rules of its category

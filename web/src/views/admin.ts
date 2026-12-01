@@ -2,7 +2,6 @@
 import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
-import { userPicker } from '../components/subjects';
 import { contentAdmin } from './adminContent';
 import { testTablesAdmin } from './adminTestTables';
 import { webhooksAdmin } from './adminWebhooks';
@@ -285,22 +284,15 @@ async function users(panel: HTMLElement, query: URLSearchParams): Promise<void> 
               openDialog(`${t('profile.card_title')}: ${u.display_name || u.handle}`, await profileCardForm(`admin/users/${u.id}/profile`, u.display_name || u.handle), [], { wide: true });
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('profile.card_title')}: ${u.handle}` }),
-          u.id !== state.user?.id ? button(t('common.delete'), () => deleteUserDialog(u, reload),
+          u.id !== state.user?.id ? button(t('common.delete'), () => void deleteUserDialog(u, reload),
             { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null))), t('admin.no_users')));
 }
 
-/** Asks before deleting a person and whom the permission rules they gave go
- * to (default: whoever deletes; empty: the rules give nothing any more). */
-function deleteUserDialog(u: { id: number; handle: string }, reload: () => void): void {
-  const me = state.user;
-  const to = userPicker({ label: t('admin.user_delete_rules_to'), help: t('admin.user_delete_rules_help'),
-    initial: me ? [{ id: me.id, name: me.display_name || me.username, handle: me.username }] : [] });
-  formDialog(t('admin.delete_named', { name: u.handle }), [h('p', null, t('admin.user_delete_confirm', { name: u.handle })), to.el], t('common.delete'), async () => {
-    const target = to.value()[0];
-    await api.del(`admin/users/${u.id}${target ? qs({ rules_to: target }) : ''}`);
-    toast(t('admin.deleted'));
-    reload();
-  });
+/** Asks before deleting a person. The rules they gave stay as they are
+ * (the server fixes them at what they give now). */
+async function deleteUserDialog(u: { id: number; handle: string }, reload: () => void): Promise<void> {
+  if (!(await confirmDialog(t('admin.user_delete_confirm', { name: u.handle }), t('common.delete'), true))) return;
+  try { await api.del(`admin/users/${u.id}`); toast(t('admin.deleted')); reload(); } catch (e) { toast(errorText(e), 'error'); }
 }
 
 function membership(label: string, all: { id: number; name: string }[], selected: number[]): { el: HTMLElement; get: () => number[] } {

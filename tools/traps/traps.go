@@ -130,8 +130,8 @@ var traps = []trap{
 	{
 		ID: "auth.disabled-account", About: "a disabled account keeps working with its session or key",
 		File: "internal/auth/service.go",
-		Old:  "if disabled {\n\t\treturn nil, apperr.ErrUnauthorized",
-		New:  "if false && disabled {\n\t\treturn nil, apperr.ErrUnauthorized",
+		Old:  "if disabled && !withDisabled {\n\t\treturn nil, apperr.ErrUnauthorized",
+		New:  "if false && disabled && !withDisabled {\n\t\treturn nil, apperr.ErrUnauthorized",
 		Pkg:  "./internal/server/", Tests: "^(TestAPI|TestWorkflowAccountSteps|TestMultiSite|TestDirectorySync|TestDisabledAccountIsLockedOut)$",
 	},
 	{
@@ -2179,8 +2179,8 @@ var traps = []trap{
 	{
 		ID: "auth.principals-disabled", About: "loading several people at once includes disabled ones",
 		File: "internal/auth/service.go",
-		Old:  "FROM users u WHERE u.id = ANY($1) AND NOT u.disabled`, ids)",
-		New:  "FROM users u WHERE u.id = ANY($1)`, ids)",
+		Old:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)",
+		New:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR true)`, ids, withDisabled)",
 		Pkg:  "./internal/server/", Tests: "^TestLoadPrincipals$",
 	},
 	{
@@ -2571,18 +2571,19 @@ var traps = []trap{
 		New:  "\t\tif false && i > 0 && out&Manage != 0 {\n\t\t\tout = All // manages the category above: everything below",
 		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
+
 	{
-		ID: "acl.deleted-grantor-applies", About: "a rule given by a deleted person still gives access",
+		ID: "acl.frozen-at-nominal", About: "deleting a limited grantor gives the rules they gave their full nominal effect",
 		File: "internal/acl/grant.go",
-		Old:  "\tif grantedBy == nil {\n\t\treturn !gone\n\t}",
-		New:  "\tif grantedBy == nil {\n\t\treturn true\n\t}",
+		Old:  "if _, err := tx.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,\n\t\t\t\tr.ID, r.Effective, r.EffectiveActions, userID); err != nil {",
+		New:  "if _, err := tx.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,\n\t\t\t\tr.ID, r.Permissions, r.Actions, userID); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
 	{
-		ID: "auth.rules-not-handed-over", About: "the rules a deleted person gave do not pass to the chosen successor",
-		File: "internal/auth/manage.go",
-		Old:  "if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=$2 WHERE created_by=$1`, from, to); err != nil {",
-		New:  "if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=NULL, grantor_gone=true WHERE created_by=$1 AND $2 > 0`, from, to); err != nil {",
+		ID: "acl.disabled-grantor-drops", About: "disabling a person takes away the access others got from them",
+		File: "internal/auth/service.go",
+		Old:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)",
+		New:  "FROM users u WHERE u.id = ANY($1) AND ($2 AND NOT u.disabled)`, ids, withDisabled)",
 		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
 }

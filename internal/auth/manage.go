@@ -421,9 +421,8 @@ func (s *Service) ensureAdminRemains(ctx context.Context, tx pgx.Tx) error {
 }
 
 // DeleteUser deletes a user (admin only). Content stays; authorship is
-// cleared. The permission rules the user gave go to rulesTo (who limits them
-// from then on), or with rulesTo 0 they give nothing any more (package acl).
-func (s *Service) DeleteUser(ctx context.Context, id, rulesTo int64) error {
+// cleared. The permission rules the user gave stay as they are (keepGrants).
+func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err := perm.Require(ctx, "core.users.manage"); err != nil {
 		return err
 	}
@@ -450,7 +449,7 @@ func (s *Service) DeleteUser(ctx context.Context, id, rulesTo int64) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level='user' AND target=$1`, strconv.FormatInt(id, 10)); err != nil {
 			return err
 		}
-		if err := handOverRules(ctx, tx, id, rulesTo); err != nil {
+		if err := s.keepGrants(ctx, tx, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, id); err != nil {
@@ -468,35 +467,24 @@ func (s *Service) DeleteUser(ctx context.Context, id, rulesTo int64) error {
 	return err
 }
 
-// handOverRules gives the permission rules that user from gave to user to
-// (to 0: they keep replacing the inherited rules, but give nothing). In the
-// transaction that deletes the user; the foreign keys refuse a deletion that
-// forgets it.
-func handOverRules(ctx context.Context, tx pgx.Tx, from, to int64) error {
-	if to == from {
-		return apperr.BadRequest("the rules cannot go to the account that is deleted")
-	}
-	if to > 0 {
-		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)`, to).Scan(&ok); err != nil {
-			return err
-		}
-		if !ok {
-			return apperr.BadRequest("user %d does not exist", to)
-		}
-		for _, t := range []string{"acl_rules", "element_rules"} {
-			if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=$2 WHERE created_by=$1`, from, to); err != nil {
-				return err
-			}
-		}
+// GrantFreezer fixes the permission rules a person gave at what they give
+// at this moment, in the transaction that deletes the person (package acl,
+// FreezeGrants).
+type GrantFreezer func(ctx context.Context, tx pgx.Tx, userID int64) error
+
+// SetGrantFreezer sets how the rules of a deleted person are kept (the
+// rules belong to package acl). Without it, deleting a person who gave
+// rules fails (the foreign key refuses it): nothing is lost silently.
+func (s *Service) SetGrantFreezer(f GrantFreezer) { s.freezeGrants = f }
+
+// keepGrants keeps the rules the user gave, fixed at what they give now:
+// deleting a person changes nobody's access and gives nobody permissions
+// (decision of the project owner, 01.12.2026).
+func (s *Service) keepGrants(ctx context.Context, tx pgx.Tx, id int64) error {
+	if s.freezeGrants == nil {
 		return nil
 	}
-	for _, t := range []string{"acl_rules", "element_rules"} {
-		if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=NULL, grantor_gone=true WHERE created_by=$1`, from); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.freezeGrants(ctx, tx, id)
 }
 
 // ChangeOwnPassword changes the caller's local password and ends all other

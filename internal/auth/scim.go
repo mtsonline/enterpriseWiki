@@ -498,9 +498,8 @@ func (s *Service) ScimDeleteUser(ctx context.Context, c *ScimClient, id int64) e
 	}
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if c.OnDelete == "delete" {
-			// the directory decides alone: the rules the person gave give
-			// nothing any more (no one takes them over unasked)
-			if err := handOverRules(ctx, tx, id, 0); err != nil {
+			// the rules the person gave stay as they are
+			if err := s.keepGrants(ctx, tx, id); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, id); err != nil {

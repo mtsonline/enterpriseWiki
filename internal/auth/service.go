@@ -92,6 +92,8 @@ type registered struct {
 
 // Service is the authentication service.
 type Service struct {
+	// freezeGrants keeps the rules of a deleted person (SetGrantFreezer).
+	freezeGrants GrantFreezer
 	// KeyRateMax returns the limits for API keys (expert settings of the
 	// app; see keyRateMax).
 	KeyRateMax func() (owner, admin int)
@@ -717,17 +719,28 @@ func (s *Service) LoadPrincipalQ(ctx context.Context, q db.Querier, uid int64) (
 // disabled are left out, as LoadPrincipalQ refuses them. For lists of
 // people (recipients, viewers): no query per person.
 func (s *Service) LoadPrincipalsQ(ctx context.Context, q db.Querier, ids []int64) ([]*identity.Principal, error) {
+	return s.loadPrincipals(ctx, q, ids, false)
+}
+
+// LoadGrantorsQ is LoadPrincipalsQ for the grantors of permission rules:
+// disabled accounts too, since disabling a person does not change the
+// access others got from them (package acl).
+func (s *Service) LoadGrantorsQ(ctx context.Context, q db.Querier, ids []int64) ([]*identity.Principal, error) {
+	return s.loadPrincipals(ctx, q, ids, true)
+}
+
+func (s *Service) loadPrincipals(ctx context.Context, q db.Querier, ids []int64, withDisabled bool) ([]*identity.Principal, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.Query(ctx, `SELECT `+s.principalCols()+` FROM users u WHERE u.id = ANY($1) AND NOT u.disabled`, ids)
+	rows, err := q.Query(ctx, `SELECT `+s.principalCols()+` FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	byID := map[int64]*identity.Principal{}
 	for rows.Next() {
-		p, err := s.scanPrincipal(rows)
+		p, err := s.scanAccount(rows, withDisabled)
 		if err != nil {
 			return nil, err
 		}
@@ -782,6 +795,13 @@ func (s *Service) principalCols() string {
 // scanPrincipal reads a row of principalCols followed by more columns.
 // Disabled accounts are refused.
 func (s *Service) scanPrincipal(row pgx.Row, more ...any) (*identity.Principal, error) {
+	return s.scanAccount(row, false, more...)
+}
+
+// scanAccount is scanPrincipal; withDisabled reads disabled accounts too
+// (only for the grantors of permission rules: such a principal never
+// acts, it only limits the rules the person gave).
+func (s *Service) scanAccount(row pgx.Row, withDisabled bool, more ...any) (*identity.Principal, error) {
 	p := &identity.Principal{}
 	var disabled, hasDefaults bool
 	var perms, defaults []string
@@ -790,7 +810,7 @@ func (s *Service) scanPrincipal(row pgx.Row, more ...any) (*identity.Principal, 
 	if err := row.Scan(dst...); err != nil {
 		return nil, err
 	}
-	if disabled {
+	if disabled && !withDisabled {
 		return nil, apperr.ErrUnauthorized
 	}
 	p.IsAdmin = p.IsAdmin || p.InstanceAdmin

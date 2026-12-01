@@ -64,8 +64,7 @@ func TestPerms(t *testing.T) {
 
 // TestGrantorLimits: a rule never gives more than its grantor has at its
 // place, now; rules given on from there shrink too; cycles give nothing;
-// a rule of a deleted grantor gives nothing but still replaces the inherited
-// ones.
+// a rule of a deleted grantor applies as it was fixed then.
 func TestGrantorLimits(t *testing.T) {
 	s := &Service{}
 	anna := &identity.Principal{UserID: 20}                                       // manages 1 by a rule of the system
@@ -89,7 +88,7 @@ func TestGrantorLimits(t *testing.T) {
 					{ID: 4, CategoryID: 2, SubjectType: "user", SubjectID: id(22), Permissions: View | Edit, GrantedBy: id(20)}},
 				3: {{ID: 5, CategoryID: 3, SubjectType: "user", SubjectID: id(22), Permissions: View | Edit, GrantedBy: id(22)},
 					{ID: 6, CategoryID: 3, SubjectType: "user", SubjectID: id(23), Permissions: View, GrantedBy: id(20)},
-					{ID: 7, CategoryID: 3, SubjectType: "authenticated", Permissions: View, GrantorGone: true}},
+					{ID: 7, CategoryID: 3, SubjectType: "user", SubjectID: id(30), Permissions: View, GrantorGone: true}},
 				4: {{ID: 8, CategoryID: 4, SubjectType: "user", SubjectID: id(24), Permissions: View, GrantedBy: id(25)},
 					{ID: 9, CategoryID: 4, SubjectType: "user", SubjectID: id(25), Permissions: View, GrantedBy: id(24)}},
 				5: {{ID: 10, CategoryID: 5, SubjectType: "user", SubjectID: id(24), Permissions: All, GrantedBy: id(1)}},
@@ -111,7 +110,7 @@ func TestGrantorLimits(t *testing.T) {
 		{"Carl: View and Edit on 2 from Anna (who manages 1, so everything on 2)", carl, 2, View | Edit},
 		{"Carl gave himself View and Edit on 3: the own rules of 3 replace his rights from 2, so a rule of his own gives him nothing", carl, 3, None},
 		{"Dora: View on 3 from Anna", dora, 3, View},
-		{"the rule of a deleted grantor gives nothing", &identity.Principal{UserID: 30}, 3, None},
+		{"the rule of a deleted grantor applies as it was fixed", &identity.Principal{UserID: 30}, 3, View},
 		{"Eve and Fred give each other: nothing", eve, 4, None},
 		{"a rule of an administrator applies in full", eve, 5, All},
 	}
@@ -131,12 +130,12 @@ func TestGrantorLimits(t *testing.T) {
 	if r := sn.rules[2][1]; !r.Limited || r.Effective != None {
 		t.Errorf("the rule is not marked as limited: %+v", r)
 	}
-	// a disabled grantor (not loaded) gives nothing
+	// an unknown grantor (cannot happen with the foreign key) gives nothing
 	sn = build(true)
 	delete(sn.grantors, 20)
 	sn.resolve()
 	if got := s.perms(sn, dora, 3); got != None {
-		t.Errorf("the rule of a disabled grantor still applies: %v", got.Strings())
+		t.Errorf("the rule of an unknown grantor applies: %v", got.Strings())
 	}
 }
 

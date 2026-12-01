@@ -955,20 +955,17 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   await fkDlg.getByText(/no personal feed|keine persönlichen feed/i).waitFor();
   assert.equal((await call('GET', '/api/v1/me/feed-keys')).length, 0);
   await page.keyboard.press('Escape');
-  // deleting a person: the rules they gave pass to the person chosen (by
-  // default whoever deletes)
-  const meNow = (await call('GET', '/api/v1/auth/me')).user;
+  // deleting a person: the confirmation says that the permissions they gave stay as they are
   const gone = await call('POST', '/api/v1/admin/users', { username: `gone${run}`.toLowerCase().slice(0, 30), password: 'Passw0rd!Passw0rd', display_name: `Gone ${run}` });
   await page.goto(`${BASE}/admin/users?q=${encodeURIComponent(`gone${run}`.toLowerCase().slice(0, 30))}`);
   await idle();
   await page.locator('tr', { hasText: `Gone ${run}` }).getByRole('button', { name: /^(delete|löschen)/i }).click();
-  const delDlg = page.locator('dialog[open]');
-  await delDlg.getByText(/^(pass the permission rules|rechte-regeln, die die person vergeben hat)/i).waitFor();
-  await a11y('delete a person: whom their rules go to');
-  const deleted = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().includes(`/api/v1/admin/users/${gone.id}`));
-  await delDlg.locator('button[type=submit]').click();
-  assert.ok((await deleted).url().endsWith(`?rules_to=${meNow.id}`), 'the rules go to whoever deletes');
-  await delDlg.waitFor({ state: 'detached' });
+  const delDlg = page.getByRole('dialog').last();
+  await delDlg.getByText(/(permissions they gave stay as they are|rechte, die die person vergeben hat, bleiben)/i).waitFor();
+  await a11y('delete a person');
+  const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(`/api/v1/admin/users/${gone.id}`));
+  await delDlg.getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  assert.equal((await deleted).status(), 204);
   // confirmation and link pages with invalid tokens
   await page.goto(`${BASE}/verify-email?token=invalid`);
   await page.locator('.ew-notice--error').waitFor();

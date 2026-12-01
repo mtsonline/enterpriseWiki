@@ -487,13 +487,15 @@ CREATE TABLE acl_rules (
     category_id  bigint NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
     subject_type text NOT NULL CHECK (subject_type IN ('user','group','role','guest','authenticated')),
     subject_id   bigint,
-    permissions  int NOT NULL CHECK (permissions > 0),
+    -- 0 only for a rule of a deleted grantor that gave nothing at that
+    -- moment: it still replaces the inherited rules (see grantor_gone)
+    permissions  int NOT NULL CHECK (permissions > 0 OR grantor_gone),
     -- who granted the rule: it never gives more than they have at this
-    -- place, now (package acl). NULL: given by the system (setup, demo),
-    -- unless grantor_gone. Deleting a user moves their rules to another
-    -- person or marks them grantor_gone first (RESTRICT: no path forgets it)
+    -- place, now (package acl). NULL: given by the system (setup, demo).
+    -- Deleting a user first fixes the rules they gave at what they give at
+    -- that moment (acl.FreezeGrants; RESTRICT: no path forgets it)
     created_by   bigint REFERENCES users(id) ON DELETE RESTRICT,
-    grantor_gone boolean NOT NULL DEFAULT false,    -- the grantor was deleted: the rule gives nothing, but still replaces the inherited ones
+    grantor_gone boolean NOT NULL DEFAULT false,    -- the grantor was deleted: the rule applies as it was fixed then
     created_at   timestamptz NOT NULL DEFAULT now(),
     actions      text[] NOT NULL DEFAULT '{}',      -- named category permissions of plugins (in addition to the bits)
     CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL)),
@@ -525,7 +527,7 @@ CREATE TABLE element_rules (
     element_id   bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     subject_type text NOT NULL CHECK (subject_type IN ('user','group','role','guest','authenticated')),
     subject_id   bigint,
-    permissions  int NOT NULL CHECK (permissions > 0 AND (permissions & ~(1|2|8|32)) = 0),
+    permissions  int NOT NULL CHECK ((permissions > 0 OR grantor_gone) AND (permissions & ~(1|2|8|32)) = 0),
     actions      text[] NOT NULL DEFAULT '{}',
     created_by   bigint REFERENCES users(id) ON DELETE RESTRICT, -- the grantor, as in acl_rules
     grantor_gone boolean NOT NULL DEFAULT false,

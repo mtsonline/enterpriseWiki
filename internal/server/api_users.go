@@ -46,8 +46,8 @@ func (s *Server) routesUsers() {
 		}
 		return s.app.Auth.UpdateUser(r.Context(), id, in)
 	})
-	// DELETE /api/v1/admin/users/{id}?rules_to=ID: the permission rules the
-	// user gave go to rules_to; without, they give nothing any more
+	// DELETE /api/v1/admin/users/{id}: the permission rules the user gave
+	// stay as they are (fixed at what they give now)
 	// action: core.users.delete
 	s.handle("DELETE /api/v1/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
@@ -57,7 +57,7 @@ func (s *Server) routesUsers() {
 		if p := identity.From(r.Context()); p != nil && p.UserID == id {
 			return nil, apperr.BadRequest("you cannot delete your own account")
 		}
-		return h.NoContent{}, s.app.Auth.DeleteUser(r.Context(), id, int64(h.QueryInt(r, "rules_to", 0)))
+		return h.NoContent{}, s.app.Auth.DeleteUser(r.Context(), id)
 	})
 	// action: core.groups.names
 	s.handle("GET /api/v1/groups", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.app.Auth.ListGroups(r.Context()) })
