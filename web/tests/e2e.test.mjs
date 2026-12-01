@@ -357,6 +357,41 @@ test('nothing moves while a page loads: layout shift below the limit, as a guest
   assert.deepEqual(found, [], found.join('\n'));
 });
 
+test('window title: every page and every tab names itself (WCAG 2.4.2)', async () => {
+  const site = await page.evaluate(() => document.documentElement.dataset.site ?? '');
+  const heading = async () => (await page.locator('main h1').first().textContent()).trim();
+  // a page of the administration: its heading and the site
+  await page.goto(`${BASE}/admin/templates`);
+  await idle();
+  assert.equal(await page.title(), `${await heading()} – ${site}`);
+  // the editor of a template: the tab chosen comes first; the first tab is the page itself
+  await page.goto(`${BASE}/admin/templates?edit=theme.wiki`);
+  await idle();
+  const edit = await heading();
+  assert.equal(await page.title(), `${edit} – ${site}`);
+  for (const name of [/^(placements|platzierungen)$/i, /^(positions|positionen)$/i]) {
+    const tab = page.getByRole('tab', { name });
+    await tab.click();
+    await idle();
+    assert.equal(await page.title(), `${(await tab.textContent()).trim()} – ${edit} – ${site}`);
+  }
+  // another page of the administration through its menu: the title follows
+  await page.goto(`${BASE}/admin/elements`);
+  await idle();
+  const content = await heading();
+  assert.equal(await page.title(), `${content} – ${site}`);
+  const all = page.getByRole('tab', { name: /^(all elements|alle elemente)$/i });
+  await all.click();
+  await idle();
+  assert.equal(await page.title(), `${(await all.textContent()).trim()} – ${content} – ${site}`);
+  // the settings of a category: the tab is part of the title
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Titles ${run}` } });
+  await page.goto(`${BASE}/c/${cat.id}/settings?tab=permissions`);
+  await idle();
+  assert.equal(await page.title(), `${(await page.locator('nav.ew-tabs a[aria-current=page]').textContent()).trim()} – ${await heading()} – ${site}`);
+  await call('DELETE', `/api/v1/categories/${cat.id}`);
+});
+
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
   await page.goto(BASE + '/admin/plugins');
