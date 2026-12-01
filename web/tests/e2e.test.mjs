@@ -7314,6 +7314,14 @@ test('content by type: every type in use once, its uses with name and place, fil
   await page.getByRole('searchbox', { name: /search element|element suchen/i }).waitFor();
 });
 
+test('test tables (temporary): eight variants of the same table, each a table with its rows', async () => {
+  await page.goto(BASE + '/admin/testtables');
+  await idle();
+  assert.equal(await page.locator('.ew-admin-panel table').count(), 8);
+  for (const t of await page.locator('.ew-admin-panel table').all()) assert.equal(await t.locator('tbody tr').count(), 3);
+  await a11y('test tables');
+});
+
 test('guest cache administration', async () => {
   await page.goto(BASE + '/admin/cache');
   await idle();
