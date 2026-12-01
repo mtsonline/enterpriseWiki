@@ -98,8 +98,11 @@ npm packages, Docker base images, GitHub Actions) without manual intervention:
    big version jumps one by one. New versions are only taken after **3 days** (withdrawn or
    compromised packages do not reach the product this way), **security updates at once**. Versions and Docker images
    are pinned exactly (images and GitHub Actions with their digest); every update changes them by pull request.
-   For the weekly refresh of the lock file Renovate cannot check the age; a CI step
-   (`go run ./tools/releaseage`) does that and refuses every package version younger than 3 days.
+   The lock file is refreshed daily. npm itself then picks only versions at least 3 days old,
+   also for indirect dependencies (`web/.npmrc` with `min-release-age=3`, npm 11.10 or newer). For security updates
+   npm gets its own settings without this delay. A CI step (`go run ./tools/releaseage`) checks every change of the
+   lock file again and refuses every version younger than 3 days. The only exception is a version that the GitHub
+   Advisory Database names as the fix of a known vulnerability of this package.
 2. The **CI** checks every pull request completely: build, Go tests with PostgreSQL, browser tests with
    accessibility checks, Docker build and license check of the dependencies. Only if everything is green does
    GitHub merge the pull request **automatically** (auto-merge, turned on by Renovate; the repository setting
