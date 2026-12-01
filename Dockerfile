@@ -41,8 +41,12 @@ FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6
 
 FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS full
 # security fixes of Alpine reach the image at once, also before a new base
-# image is published (the base stays pinned by digest)
-RUN apk upgrade --no-cache \
+# image is published (the base stays pinned by digest); PACKAGES_REFRESH
+# changes with every published build, so a cached layer never keeps old
+# packages (docker-publish, image-watch)
+ARG PACKAGES_REFRESH=none
+RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
+ && apk upgrade --no-cache \
  && apk add --no-cache ca-certificates tzdata poppler-utils git bash libstdc++ libgcc libatomic \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
@@ -81,8 +85,12 @@ CMD ["serve"]
 # Plugins can be enabled and disabled; installing needs the full image.
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS lite
 # security fixes of Alpine reach the image at once, also before a new base
-# image is published (the base stays pinned by digest)
-RUN apk upgrade --no-cache \
+# image is published (the base stays pinned by digest); PACKAGES_REFRESH
+# changes with every published build, so a cached layer never keeps old
+# packages (docker-publish, image-watch)
+ARG PACKAGES_REFRESH=none
+RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
+ && apk upgrade --no-cache \
  && apk add --no-cache ca-certificates tzdata poppler-utils \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data

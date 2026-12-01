@@ -1,0 +1,147 @@
+# Every 3 hours: are there known vulnerabilities with a fix in the published
+# images (ghcr.io/…/enterprisewiki:latest and :full)? Decision of the project
+# owner, 01.12.2026 – every severity counts, as long as a fix exists.
+#
+#   1. scan     scripts/image-scan.sh (Trivy, unfixed ones left out)
+#   2. found    open the issue "Image vulnerabilities" (label image-vulnerability)
+#               with the findings at once – or comment on the open one
+#   3. rebuild  docker-publish (refresh): latest and full from main, with the
+#               newest Alpine packages (apk upgrade, no cached package layer)
+#   4. verify   scan the new images: nothing left → comment and close the
+#               issue; otherwise comment what is left and why it was not fixed
+#
+# The same findings are not rebuilt again every 3 hours: the issue keeps a
+# fingerprint of the findings it rebuilt for; they are tried again after
+# 24 hours (a fixed package may have reached Alpine by then). New or other
+# findings are rebuilt at once.
+name: Image watch
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+  issues: write
+concurrency:
+  group: image-watch
+  cancel-in-progress: false
+env:
+  TITLE: "Image vulnerabilities"
+  LABEL: image-vulnerability
+jobs:
+  scan:
+    # only main publishes latest and full
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      rebuild: ${{ steps.issue.outputs.rebuild }}
+      issue: ${{ steps.issue.outputs.issue }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: scan the published images
+        id: scan
+        run: |
+          set -euo pipefail
+          img="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/enterprisewiki"
+          docker pull -q "$img:latest" >/dev/null
+          docker pull -q "$img:full" >/dev/null
+          rc=0
+          scripts/image-scan.sh "$img:latest" "$img:full" > findings.md || rc=$?
+          if [ "$rc" != 0 ] && [ "$rc" != 10 ]; then echo "the scan failed ($rc)" >&2; exit "$rc"; fi
+          echo "found=$([ "$rc" = 10 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          cat findings.md
+      - name: open or update the issue
+        id: issue
+        if: steps.scan.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          run="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          fp=$(cut -d'|' -f2,4,5 findings.md | sort -u | sha256sum | cut -c1-16)
+          table=$'| image | severity | vulnerability | package | installed | fixed in | title |\n|---|---|---|---|---|---|---|\n'"$(head -n 150 findings.md)"$'\n'"$( [ "$(wc -l < findings.md)" -gt 150 ] && echo "… $(( $(wc -l < findings.md) - 150 )) more in the run log" )"
+          issue=$(gh api "repos/$REPO/issues?state=open&labels=$LABEL&per_page=1" --jq '.[0].number // empty')
+          rebuild=true
+          if [ -z "$issue" ]; then
+            gh api -X POST "repos/$REPO/labels" -f name="$LABEL" -f color=b60205 -f description="A published Docker image has a vulnerability with a fix" >/dev/null 2>&1 || true
+            body="The published images have known vulnerabilities with a fix ($(date -u '+%F %H:%M UTC')). The images are being rebuilt now: $run"$'\n\n'"$table"$'\n\n'"<!-- fingerprint: $fp $(date -u +%s) -->"$'\n'"Opened by .github/workflows/image-watch.yml; closed when a rebuild removed every finding."
+            issue=$(gh api -X POST "repos/$REPO/issues" -f title="$TITLE" -f body="$body" -f "labels[]=$LABEL" --jq .number)
+          else
+            # the same findings were rebuilt for less than 24 hours ago: wait
+            last=$( { gh api "repos/$REPO/issues/$issue" --jq .body; gh api "repos/$REPO/issues/$issue/comments?per_page=100" --jq '.[].body'; } \
+              | grep -o 'fingerprint: [0-9a-f]* [0-9]*' | sort -k3 -n | tail -1 | cut -d' ' -f2,3 || true)
+            if [ -n "$last" ] && [ "${last% *}" = "$fp" ] && [ $(( $(date -u +%s) - ${last#* } )) -lt 86400 ]; then
+              rebuild=false
+              echo "the same findings were rebuilt for less than 24 hours ago – waiting"
+            else
+              gh api -X POST "repos/$REPO/issues/$issue/comments" -f body="Found again or anew ($(date -u '+%F %H:%M UTC')); rebuilding now: $run"$'\n\n'"$table"$'\n\n'"<!-- fingerprint: $fp $(date -u +%s) -->" >/dev/null
+            fi
+          fi
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+          echo "rebuild=$rebuild" >> "$GITHUB_OUTPUT"
+      - name: close the issue when the images are clean
+        # e.g. a normal publish after a base image update removed the findings
+        if: steps.scan.outputs.found == 'false'
+        run: |
+          set -euo pipefail
+          issue=$(gh api "repos/$REPO/issues?state=open&labels=$LABEL&per_page=1" --jq '.[0].number // empty')
+          [ -n "$issue" ] || exit 0
+          gh api -X POST "repos/$REPO/issues/$issue/comments" -f body="Fixed: the published images ($(date -u '+%F %H:%M UTC')) have no known vulnerability with a fix any more. $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed >/dev/null
+
+  rebuild:
+    needs: scan
+    if: needs.scan.outputs.rebuild == 'true'
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      refresh: true
+
+  verify:
+    needs: [scan, rebuild]
+    if: always() && needs.scan.outputs.rebuild == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ needs.scan.outputs.issue }}
+      REBUILD: ${{ needs.rebuild.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: scan the new images and close or comment on the issue
+        run: |
+          set -euo pipefail
+          run="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          if [ "$REBUILD" != success ]; then
+            gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="The rebuild did not succeed ($REBUILD), so the findings are still in the published images. See $run – the next run tries again." >/dev/null
+            exit 1
+          fi
+          img="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/enterprisewiki"
+          docker pull -q "$img:latest" >/dev/null
+          docker pull -q "$img:full" >/dev/null
+          rc=0
+          scripts/image-scan.sh "$img:latest" "$img:full" > left.md || rc=$?
+          if [ "$rc" = 0 ]; then
+            gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="Fixed: the rebuilt images ($(date -u '+%F %H:%M UTC')) have no known vulnerability with a fix any more. $run" >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$ISSUE" -f state=closed >/dev/null
+            exit 0
+          fi
+          if [ "$rc" != 10 ]; then
+            gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="The scan of the rebuilt images failed ($rc); the issue stays open. $run" >/dev/null
+            exit "$rc"
+          fi
+          table=$'| image | severity | vulnerability | package | installed | fixed in | title |\n|---|---|---|---|---|---|---|\n'"$(head -n 150 left.md)"$'\n'"$( [ "$(wc -l < left.md)" -gt 150 ] && echo "… $(( $(wc -l < left.md) - 150 )) more in the run log" )"
+          why="The rebuild took the newest packages of the pinned Alpine release, but these findings are still there. Usual reasons: the fix is only in a newer Alpine release or a newer base image (Renovate updates those), or it is in a component we build ourselves (Go toolchain, Node.js, a Go or npm module) – then it needs an update in the repository. The issue stays open; the next runs check again."
+          gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="Still there after the rebuild ($(date -u '+%F %H:%M UTC')): $run"$'\n\n'"$table"$'\n\n'"$why" >/dev/null
+          exit 1

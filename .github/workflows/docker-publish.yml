@@ -5,6 +5,9 @@
 #   …/enterprisewiki:7.5.0        …/enterprisewiki:7.5.0-full    release tags v7.5.0 (plus 7.5, 7)
 #   …/enterprisewiki:sha-abc1234  …/enterprisewiki:sha-abc1234-full
 # The package stays private until its visibility is changed on GitHub.
+# image-watch calls it (refresh) to rebuild latest and full from main when
+# a published image has a vulnerability with a fix: every build gets the
+# newest Alpine packages (PACKAGES_REFRESH, no cached package layer).
 name: Docker image
 on:
   workflow_run:
@@ -12,6 +15,12 @@ on:
     types: [completed]
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      refresh:
+        description: rebuild latest and full from main with the newest packages
+        type: boolean
+        default: true
 permissions:
   contents: read
   packages: write
@@ -22,7 +31,7 @@ jobs:
       matrix:
         variant: [lite, full]
     if: >-
-      github.event_name == 'push' ||
+      github.event_name == 'push' || inputs.refresh ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
@@ -50,8 +59,8 @@ jobs:
             latest=false
             suffix=${{ matrix.variant == 'full' && '-full' || '' }},onlatest=false
           tags: |
-            type=raw,value=latest,suffix=,enable=${{ github.event_name == 'workflow_run' && matrix.variant == 'lite' }}
-            type=raw,value=full,suffix=,enable=${{ github.event_name == 'workflow_run' && matrix.variant == 'full' }}
+            type=raw,value=latest,suffix=,enable=${{ (github.event_name == 'workflow_run' || inputs.refresh) && matrix.variant == 'lite' }}
+            type=raw,value=full,suffix=,enable=${{ (github.event_name == 'workflow_run' || inputs.refresh) && matrix.variant == 'full' }}
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -65,6 +74,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
             EWIKI_IMAGE_ORIGIN=published
+            PACKAGES_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.variant }}
