@@ -39,15 +39,18 @@ func TestMFAChain(t *testing.T) {
 	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": "000000"}, nil, 401)
 	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "email", "code": "1"}, nil, 400) // not asked now
 	var ans mfaAnswer
-	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": totpNow(secret, 1)}, &ans, 200)
+	// one code for the whole check: computed again after a 30 s step it
+	// would be a new, unused code (the test failed now and then)
+	code := totpNow(secret, 1)
+	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": code}, &ans, 200)
 	if !ans.Done || !signedIn(c) {
 		t.Fatalf("after the code: %+v", ans)
 	}
 	// the same code does not work twice; a pending sign-in is used once
-	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": totpNow(secret, 1)}, nil, 401)
+	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": code}, nil, 401)
 	d := e.client()
 	tok = d.pendingMFA("bob", "Bob-Passw0rd-1!")
-	d.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": totpNow(secret, 1)}, nil, 401)
+	d.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": code}, nil, 401)
 	// five wrong answers end the pending sign-in
 	for range 4 {
 		d.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": "999999"}, nil, 401)
