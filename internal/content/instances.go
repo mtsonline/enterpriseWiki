@@ -147,6 +147,18 @@ func (s *Service) SetInstanceRights(ctx context.Context, elementID int64, in []I
 		return nil, apperr.BadRequest("at most %d rules per instance", MaxInstanceRules)
 	}
 	allowed := perm.InstanceKeys(inst.Type)
+	before, err := s.acl.InstanceRules(ctx, elementID)
+	if err != nil {
+		return nil, err
+	}
+	// the list is saved as a whole: whoever has a rule here already stays,
+	// even if the caller may not list them; new ones must be choosable
+	had := map[string]bool{}
+	for _, r := range before {
+		if r.SubjectID != nil {
+			had[r.SubjectType+":"+strconv.FormatInt(*r.SubjectID, 10)] = true
+		}
+	}
 	seen := map[string]bool{}
 	for i, r := range in {
 		switch r.SubjectType {
@@ -154,7 +166,11 @@ func (s *Service) SetInstanceRights(ctx context.Context, elementID int64, in []I
 			if r.SubjectID == nil || *r.SubjectID <= 0 {
 				return nil, apperr.BadRequest("rule %d: subject_id is required", i+1)
 			}
-			if err := s.subjectExists(ctx, r.SubjectType, *r.SubjectID); err != nil {
+			check := s.subjectChoosable
+			if had[r.SubjectType+":"+strconv.FormatInt(*r.SubjectID, 10)] {
+				check = s.subjectExists
+			}
+			if err := check(ctx, r.SubjectType, *r.SubjectID); err != nil {
 				return nil, err
 			}
 		case "authenticated":
@@ -186,10 +202,6 @@ func (s *Service) SetInstanceRights(ctx context.Context, elementID int64, in []I
 		slices.Sort(in[i].Actions)
 		in[i].Actions = slices.Compact(in[i].Actions)
 	}
-	before, err := s.acl.InstanceRules(ctx, elementID)
-	if err != nil {
-		return nil, err
-	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// lock the instance: concurrent changes of its rules apply one after another
 		// acl: internal – row lock after the check
@@ -212,18 +224,6 @@ func (s *Service) SetInstanceRights(ctx context.Context, elementID int64, in []I
 	}
 	s.aclChanged(ctx)
 	return s.InstanceRights(ctx, elementID)
-}
-
-func (s *Service) subjectExists(ctx context.Context, typ string, id int64) error {
-	table := map[string]string{"user": "users", "group": "groups", "role": "roles"}[typ]
-	var ok bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, id).Scan(&ok); err != nil {
-		return err
-	}
-	if !ok {
-		return apperr.BadRequest("unknown %s %d", typ, id)
-	}
-	return nil
 }
 
 // InstanceLabelsOf returns what the labels of an instance need: its

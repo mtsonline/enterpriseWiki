@@ -8791,6 +8791,51 @@ test('category administration: a permission for a person takes effect and ends, 
   }
 });
 
+
+test('transfer management: a category rule and a page rule go to another person', async () => {
+  const mk = async (n) => call('POST', '/api/v1/admin/users', { username: `${n}${run}`, password: 'Xfer-Passw0rd-1!', display_name: `${n} ${run}` });
+  const from = await mk('xfrom');
+  const to = await mk('xto');
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Transfer ${run}` } })).id;
+  const rule = await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: from.id, permissions: 1 | 16 });
+  const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
+  // the category: the rule that lets xfrom manage goes to xto
+  await page.goto(`${BASE}/c/${cat}/settings?tab=permissions`);
+  await idle();
+  await page.getByRole('button', { name: new RegExp(`^(transfer management|verwaltungsrechte übertragen): .*xfrom${run}`, 'i') }).click();
+  let dlg = page.getByRole('dialog');
+  await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('user');
+  await pickPerson(dlg, `xto${run}@local`);
+  await a11y('transfer management');
+  await dlg.getByRole('button', { name: /^(transfer management|verwaltungsrechte übertragen)$/i }).click();
+  await toastOn(/management transferred|verwaltungsrechte übertragen/i);
+  const moved = (await call('GET', `/api/v1/categories/${cat}/acl`)).own.find((r) => r.id === rule.id);
+  assert.equal(moved.subject_id, to.id, 'the rule is now for xto');
+  assert.equal(moved.permissions, 1 | 16, 'with the same permissions');
+
+  // a page: the rule that lets xto give rights goes back to xfrom
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Handed ${run}`, body: { format: 'html', source: '<p>x</p>' } });
+  const pr = await call('POST', `/api/v1/elements/${el.id}/acl`, { subject_type: 'user', subject_id: to.id, permissions: 1 | 32 });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: new RegExp(`^(transfer management|verwaltungsrechte übertragen): .*xto${run}`, 'i') }).click();
+  dlg = page.locator('dialog[open]').last();
+  await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('user');
+  await pickPerson(dlg, `xfrom${run}@local`);
+  await dlg.getByRole('button', { name: /^(transfer management|verwaltungsrechte übertragen)$/i }).click();
+  await toastOn(/management transferred|verwaltungsrechte übertragen/i);
+  const pageRule = (await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.find((r) => r.id === pr.id);
+  assert.equal(pageRule.subject_id, from.id, 'the page rule is now for xfrom');
+  // close the dialogs, then leave the edit mode as it was
+  for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await idle();
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
 test('help texts: explanations hidden by default, shown with "?" or in the profile, notes to fill in always there', async () => {
   await page.goto(`${BASE}/profile`);
   await idle();

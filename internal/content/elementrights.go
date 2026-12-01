@@ -155,10 +155,8 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 		if in.SubjectID == nil || *in.SubjectID <= 0 {
 			return apperr.BadRequest("subject_id is required")
 		}
-		table := map[string]string{"user": "users", "group": "groups", "role": "roles"}[in.SubjectType]
-		var ok bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, *in.SubjectID).Scan(&ok); err != nil || !ok {
-			return apperr.BadRequest("%s %d does not exist", in.SubjectType, *in.SubjectID)
+		if err := s.subjectExists(ctx, in.SubjectType, *in.SubjectID); err != nil {
+			return err
 		}
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
@@ -191,6 +189,16 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 	return nil
 }
 
+// newElementSubject checks that a new rule of a page may be for its person,
+// group or role (subjectChoosable); all signed-in people and guests need no
+// check. Changing a rule does not ask it again (the subject stays).
+func (s *Service) newElementSubject(ctx context.Context, in ElementRuleInput) error {
+	if in.SubjectID == nil {
+		return nil
+	}
+	return s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID)
+}
+
 // keepsGrant reports whether the caller still may give rights on e with the
 // rules rules: administrators and managers of the category by a rule always,
 // others only by a rule of the element with grant (the category gives grant
@@ -216,6 +224,9 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 		return nil, err
 	}
 	if err := s.checkElementGrant(ctx, e, &in); err != nil {
+		return nil, err
+	}
+	if err := s.newElementSubject(ctx, in); err != nil {
 		return nil, err
 	}
 	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}

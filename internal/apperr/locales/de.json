@@ -8,6 +8,7 @@
  "%q is not an emoji": "%q ist kein Emoji",
  "%s": "%s",
  "%s %d does not exist": "%s %d gibt es nicht",
+ "%s %v does not exist or you may not choose it": "%s %v gibt es nicht, oder Sie dürfen es nicht wählen",
  "%s %d is not one of your %s": "%s %d ist nicht eines Ihrer %s",
  "%s cannot be factor 1: only methods that sign in by themselves (passkeys) replace the password": "%s kann nicht Faktor 1 sein: Nur Verfahren, die selbst anmelden (Passkeys), ersetzen das Passwort",
  "%s cannot count as two factors: only methods that check the person themselves (passkeys)": "%s zählt nicht als zwei Faktoren: Das können nur Verfahren, die die Person selbst prüfen (Passkeys)",
@@ -1163,7 +1164,6 @@
  "ui.dashboard_tiles: at most 200 tiles": "ui.dashboard_tiles: höchstens 200 Kacheln",
  "ui.template: %q is not an active website template": "ui.template: %q ist kein aktives Website-Template",
  "unit: at most 16 letters, digits or symbols": "Einheit: höchstens 16 Buchstaben, Ziffern oder Zeichen",
- "unknown %s %d": "Unbekannt: %s %d",
  "unknown action %q": "Unbekannte Aktion %q",
  "unknown category %q": "Unbekannte Kategorie %q",
  "unknown element type %q": "Unbekannter Elementtyp %q",
@@ -1302,5 +1302,8 @@
  "tokens.logo: the file does not exist": "tokens.logo: Die Datei gibt es nicht",
  "feed key not found": "Feed-Schlüssel nicht gefunden",
  "name: 1 to 200 characters, no control characters": "Name: 1 bis 200 Zeichen, keine Steuerzeichen",
- "you have %d feed keys, the most allowed; delete one first": "Sie haben %d Feed-Schlüssel, mehr sind nicht erlaubt; löschen Sie zuerst einen"
+ "you have %d feed keys, the most allowed; delete one first": "Sie haben %d Feed-Schlüssel, mehr sind nicht erlaubt; löschen Sie zuerst einen",
+ "a rule that gives nothing cannot be transferred: change it first": "Eine Regel, die nichts gibt, lässt sich nicht übertragen: Ändern Sie sie zuerst",
+ "the rule is already for them": "Die Regel gilt schon für sie",
+ "they have a rule here already: change that one instead": "Hier gibt es schon eine Regel für sie: Ändern Sie stattdessen diese"
 }

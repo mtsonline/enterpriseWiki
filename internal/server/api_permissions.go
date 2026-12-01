@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -46,6 +48,21 @@ func (s *Server) routesPermissions() {
 		}
 		return s.app.Content.UpdateRule(r.Context(), id, in)
 	})
+	// POST /api/v1/acl/{id}/transfer {"subject_type", "subject_id"}: the rule
+	// goes with the same permissions to another person, group or role
+	// ("transfer management"); only to one the caller may list
+	// action: core.categories.acl.transfer
+	s.handle("POST /api/v1/acl/{id}/transfer", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var to content.Subject
+		if err := h.Decode(r, &to); err != nil {
+			return nil, err
+		}
+		return s.app.Content.TransferRule(r.Context(), id, to)
+	})
 	// GET /api/v1/permissions/overview?subject_type=user&subject_id=3 – the
 	// categories the caller may manage with the rules and effective
 	// permissions of one user, group or role
@@ -63,6 +80,10 @@ func (s *Server) routesPermissions() {
 				return nil, apperr.BadRequest("invalid subject_id")
 			}
 			sid = &n
+		}
+		// only for people, groups and roles the caller may list
+		if err := s.subjectVisible(r.Context(), typ, sid); err != nil {
+			return nil, err
 		}
 		return s.permissionOverview(r.Context(), me, typ, sid)
 	})
@@ -219,4 +240,22 @@ func (s *Server) permissionOverview(ctx context.Context, me *identity.Principal,
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// subjectVisible refuses a person, group or role the caller may not list
+// (auth.SubjectInView) with the same answer as one that does not exist
+// (content.SubjectUnavailable), so it tells nothing about the people,
+// groups and roles outside the caller's view. New rules are checked in the
+// content service (SetSubjectCheck); this is for the routes that name
+// subjects outside it.
+func (s *Server) subjectVisible(ctx context.Context, kind string, id *int64) error {
+	if id == nil {
+		return nil
+	}
+	if err := s.app.Auth.SubjectInView(ctx, kind, *id); errors.Is(err, auth.ErrNotInView) {
+		return content.SubjectUnavailable(kind, *id)
+	} else if err != nil {
+		return err
+	}
+	return nil
 }

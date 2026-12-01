@@ -54,6 +54,9 @@ type Service struct {
 	hooks    []Hook
 	durable  []durableHook // see changes.go
 	actorCtx func(ctx context.Context, uid int64) context.Context
+	// subjectInView tells whether the caller may choose a person, group or
+	// role for a rule (see SetSubjectCheck)
+	subjectInView func(ctx context.Context, kind string, id int64) bool
 
 	views     viewCounter
 	resolvers map[string]SourceResolver
@@ -73,6 +76,14 @@ func New(pool *pgxpool.Pool, a *acl.Service, bus *events.Bus, cfg *config.Store,
 
 // SetTemplateFunc wires the check for active template plugins.
 func (s *Service) SetTemplateFunc(f func(string) bool) { s.templateOK = f }
+
+// SetSubjectCheck sets how to tell whether the caller may choose a person,
+// group or role for a new rule: only those they may list, as in the
+// choosers of the interface (auth.SubjectInView). Without it every subject
+// that exists may be chosen.
+func (s *Service) SetSubjectCheck(f func(ctx context.Context, kind string, id int64) bool) {
+	s.subjectInView = f
+}
 
 // SetTemplatePositionsFunc wires the positions of template plugins.
 func (s *Service) SetTemplatePositionsFunc(f func(string) ([]string, bool)) { s.templatePositions = f }
