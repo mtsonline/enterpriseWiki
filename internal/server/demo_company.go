@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // hint is the short explanation on a page of the company: what happens here
@@ -783,15 +785,17 @@ func companyDocs(d *demoRun, r *demoRefs) {
 			r.hint(tr, "This category is marked confidential: every page shows it, and it stays out of feeds.",
 				"Diese Kategorie ist als vertraulich eingestuft: Jede Seite zeigt das an, und sie erscheint in keinem Feed.", "rights")
 	}, map[string]any{"position": 0})
-	// a page with rights of its own: only administrators and managers of the
-	// category see it (own rights only), classified strictly confidential
+	// a page with rights of its own: its rule replaces those of the category,
+	// so only administrators and managers of the category see it; classified
+	// strictly confidential
 	d.optional("element_rights", func() {
-		r.boardPage = d.pageF(r.docs, "Decisions of the management (own rights only)", "Beschlüsse der Geschäftsleitung (nur eigene Rechte)", func(tr trf) string {
+		r.boardPage = d.pageF(r.docs, "Decisions of the management (rights of its own)", "Beschlüsse der Geschäftsleitung (eigene Rechte)", func(tr trf) string {
 			return `<p>` + tr("This page has rights of its own: only the people named in its <strong>Rights</strong> see it – plus administrators and managers of the category. It appears nowhere else: not in lists, the search or feeds.",
 				"Diese Seite hat eigene Rechte: Nur die in ihren <strong>Rechten</strong> genannten Personen sehen sie – dazu Administratoren und Verwalter der Kategorie. Sonst erscheint sie nirgends: nicht in Listen, der Suche oder Feeds.") + `</p>`
 		}, nil)
 		if r.boardPage != 0 {
-			d.call(http.MethodPut, fmt.Sprintf("/api/v1/elements/%d/acl", r.boardPage), map[string]any{"own_rights_only": true, "classification": 3}, nil)
+			d.call(http.MethodPut, fmt.Sprintf("/api/v1/elements/%d/acl", r.boardPage), map[string]any{"classification": 3}, nil)
+			d.call(http.MethodPost, fmt.Sprintf("/api/v1/elements/%d/acl", r.boardPage), map[string]any{"subject_type": "user", "subject_id": identity.From(d.ctx).ID(), "permissions": 1 | 2 | 8 | 32}, nil)
 		}
 	})
 	d.optional("classification", func() {

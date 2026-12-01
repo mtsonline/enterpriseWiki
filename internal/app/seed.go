@@ -22,11 +22,10 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 	if err != nil {
 		return err
 	}
-	inherit := true
-	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "authenticated", Permissions: acl.View, Inherit: &inherit}); err != nil {
+	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "authenticated", Permissions: acl.View}); err != nil {
 		return err
 	}
-	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Create | acl.Delete, Inherit: &inherit}); err != nil {
+	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Create | acl.Delete}); err != nil {
 		return err
 	}
 	def := a.Config.Get().I18n.DefaultLanguage

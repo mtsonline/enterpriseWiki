@@ -1,7 +1,7 @@
-// Own rights of one page (element): rules in addition to those of its
-// category, "own rights only" and an own classification. Shown to those who
-// may give rights on the page (managers of the category, administrators,
-// people with the permission "give rights" on the page).
+// Own rights of one page (element): rules that replace those of its category
+// as soon as there is one, and an own classification. Shown to those who may
+// give rights on the page (managers of the category, administrators, people
+// with the permission "give rights" on the page).
 import { api } from '../core/api';
 import { personName } from './person';
 import { fmtDate, h, uid } from '../core/dom';
@@ -9,15 +9,17 @@ import { state } from '../core/state';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
-import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, select } from './ui';
+import { button, confirmDialog, errorText, field, formDialog, openDialog, select } from './ui';
 import { loadCatalog, ruleEditor, summary } from './permissions';
 import { userPicker } from './subjects';
 
-interface ElementRule { id: number; subject_type: 'user' | 'group' | 'role' | 'guest' | 'authenticated'; subject_id: number | null; permissions: number; actions: string[] }
+interface ElementRule {
+  id: number; subject_type: 'user' | 'group' | 'role' | 'guest' | 'authenticated'; subject_id: number | null; permissions: number; actions: string[];
+  granted_by: number | null; grantor_gone: boolean; effective: number; effective_actions: string[]; limited: boolean;
+}
 interface ElementACL {
   element_id: number;
   category_id: number;
-  own_rights_only: boolean;
   classification: number;
   effective_classification: number;
   hidden: boolean;
@@ -59,20 +61,18 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
   };
   const reopen = () => { handle.close(); if (done) done(); void elementRightsDialog(id, title, done); };
 
-  // own rights only and classification
-  const own = checkbox(t('erights.own_only'), acl.own_rights_only, { help: t('erights.own_only_help') });
+  // classification
   const cls = select([0, 1, 2, 3].map((n) => ({ value: String(n), label: n === 0 ? t('erights.class_none') : t(`class.level.${n}`) })), String(acl.classification));
   const effective = h('p', { class: 'ew-help' }, t('erights.class_effective', { level: t(`class.level.${acl.effective_classification}`) }));
   const settingsForm = h('form', { class: 'ew-form', novalidate: true },
     h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('erights.settings')),
-      own.el,
       field(t('erights.classification'), cls, { help: t('erights.classification_help') }),
       effective,
       button(t('common.save'), () => undefined, { variant: 'secondary', type: 'submit' })));
   settingsForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      await api.put(`elements/${id}/acl`, { own_rights_only: own.input.checked, classification: Number(cls.value) });
+      await api.put(`elements/${id}/acl`, { classification: Number(cls.value) });
       toast(t('common.saved'));
       reopen();
     } catch (e) {
@@ -81,9 +81,14 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
   });
 
   // rules
+  const grantor = (r: ElementRule): string => r.grantor_gone ? t('acl.grantor_gone') : r.granted_by == null ? t('acl.grantor_system')
+    : (() => { const u = acl.users[String(r.granted_by)]; return u ? (u.display_name || u.handle) : `#${r.granted_by}`; })();
   const rows = acl.rules.length ? acl.rules.map((r) => h('tr', null,
     h('th', { scope: 'row' }, subject(r)),
-    h('td', null, summary(r.permissions, r.actions ?? [], defs)),
+    h('td', null, summary(r.permissions, r.actions ?? [], defs),
+      r.limited ? h('p', { class: 'ew-help ew-rule-limited' }, r.effective ? t('acl.limited', { perms: summary(r.effective, r.effective_actions ?? [], defs), grantor: grantor(r) })
+        : t('acl.limited_none', { grantor: grantor(r) })) : null),
+    h('td', null, grantor(r)),
     h('td', { class: 'ew-actions' },
       button(t('common.edit'), () => void editRule(r), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }),
       button(t('common.remove'), async () => {
@@ -96,10 +101,11 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
           toast(errorText(e), 'error');
         }
       }, { variant: 'link', ariaLabel: t('acl.remove_rule', { subject: subject(r) }) }))))
-    : [h('tr', null, h('td', { colspan: '3' }, t('acl.none')))];
+    : [h('tr', null, h('td', { colspan: '4' }, t('erights.no_rules')))];
   const captionId = uid('erules');
   const table = h('table', { class: 'ew-table', 'aria-labelledby': captionId },
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))))),
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')), h('th', { scope: 'col' }, t('acl.granted_by')),
+      h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))))),
     h('tbody', null, ...rows));
 
   const editRule = async (r: ElementRule) => {
@@ -165,13 +171,24 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
     acl.hidden ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('erights.hidden_note')) : null,
     settingsForm,
     h('h3', { id: captionId }, t('erights.rules')),
+    h('p', { class: 'ew-help' }, t(acl.rules.length ? 'erights.rules_replace' : 'erights.rules_from_category')),
     table,
-    button(t('erights.add'), () => void addRule(), { variant: 'primary' })), [], { wide: true });
+    h('div', { class: 'ew-actions' },
+      button(t('erights.add'), () => void addRule(), { variant: 'primary' }),
+      acl.rules.length ? null : button(t('erights.adopt'), async () => {
+        try {
+          await api.post(`elements/${id}/acl/adopt`);
+          toast(t('acl.adopted'));
+          reopen();
+        } catch (e) {
+          toast(errorText(e), 'error');
+        }
+      }, { variant: 'secondary' }))), [], { wide: true });
 }
 
 /** elementRightsNote tells people who may edit or give rights that a page
  * has rights of its own. */
-export function elementRightsNote(el: { own_rights_only?: boolean; own_rules?: boolean; permissions?: string[] | null }): HTMLElement | null {
-  if (!(el.own_rights_only || el.own_rules) || !(el.permissions?.includes('edit') || el.permissions?.includes('grant'))) return null;
-  return h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t(el.own_rights_only ? 'erights.note_own_only' : 'erights.note_rules'));
+export function elementRightsNote(el: { own_rules?: boolean; permissions?: string[] | null }): HTMLElement | null {
+  if (!el.own_rules || !(el.permissions?.includes('edit') || el.permissions?.includes('grant'))) return null;
+  return h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('erights.note_rules'));
 }

@@ -65,6 +65,7 @@ func TestExternalSearch(t *testing.T) {
 			var root, hidden cat
 			admin.must("POST", "/api/v1/categories", map[string]any{"guest_visible": true, "titles": map[string]string{"en": "Docs"}}, &root, 201)
 			admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": root.ID, "titles": map[string]string{"en": "Hidden"}}, &hidden, 201)
+			closed(t, admin, hidden.ID)
 			var e1, e2 elem
 			admin.must("POST", "/api/v1/elements", map[string]any{"category_id": root.ID, "type": "core.html", "title": "Zebra guide", "tags": []string{"animals"}, "body": htmlBody("<p>All about zebras</p>")}, &e1, 201)
 			admin.must("POST", "/api/v1/elements", map[string]any{"category_id": hidden.ID, "type": "core.html", "title": "Secret zebra", "body": htmlBody("<p>zebra plans</p>")}, &e2, 201)
@@ -94,7 +95,7 @@ func TestExternalSearch(t *testing.T) {
 				t.Fatalf("status %+v", st)
 			}
 			admin.must("POST", "/api/v1/x/search.external/test", nil, nil, 200)
-			// guest only sees the first level (default guest right): the hidden page is filtered by the core
+			// guest does not see the closed category: the hidden page is filtered by the core
 			guest := e.client()
 			guest.must("GET", "/api/v1/search?q=zebra", nil, &res, 200)
 			if res.Engine != engine || len(res.Elements) != 1 || res.Elements[0].ElementID != e1.ID || !strings.Contains(res.Elements[0].Snippet, "<mark>zebra</mark>") ||

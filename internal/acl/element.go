@@ -10,8 +10,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
-// ElementRule gives permissions on one element (in addition to those of its
-// category, or instead of them with "own rights only").
+// ElementRule gives permissions on one element; as soon as an element has
+// rules, they replace those of its category (managers of the category keep
+// theirs).
 type ElementRule struct {
 	ID          int64  `json:"id"`
 	ElementID   int64  `json:"element_id"`
@@ -21,15 +22,21 @@ type ElementRule struct {
 	// Actions are named category permissions of plugins (comments …) for
 	// this element.
 	Actions []string `json:"actions"`
+	// GrantedBy, Effective …: as for Rule (a rule never gives more than its
+	// grantor has on the element)
+	GrantedBy        *int64   `json:"granted_by"`
+	GrantorGone      bool     `json:"grantor_gone"`
+	Effective        Perm     `json:"effective"`
+	EffectiveActions []string `json:"effective_actions"`
+	Limited          bool     `json:"limited"`
 }
 
 // ElementPerms returns the effective permissions of p on an element in
 // categoryID (the element's category as stored). Every check of an element
 // goes through it (or through ElementFilter for lists):
-//   - without own settings of the element: the permissions on the category;
-//   - element rules add to them;
-//   - "own rights only": the category's rules do not apply, except for
-//     administrators and managers of the category by a rule;
+//   - without rules of the element: the permissions on the category;
+//   - with rules: only they apply, except for administrators and managers
+//     of the category (by a rule here or above);
 //   - the strictest classification of the category and the element applies;
 //   - archived, trashed categories and API keys narrow as for categories.
 func (s *Service) ElementPerms(ctx context.Context, p *identity.Principal, elementID, categoryID int64) (Perm, error) {
@@ -65,12 +72,12 @@ func (s *Service) elemPerms(sn *snapshot, p *identity.Principal, elementID, cate
 				return None
 			}
 		}
-		if ei.own && !manager {
+		if len(ei.rules) > 0 && !manager {
 			out = None
-		}
-		for _, r := range ei.rules {
-			if matches(Rule{SubjectType: r.SubjectType, SubjectID: r.SubjectID}, p) {
-				out |= r.Permissions & ElementBits
+			for _, r := range ei.rules {
+				if matches(Rule{SubjectType: r.SubjectType, SubjectID: r.SubjectID}, p) {
+					out |= r.Effective & ElementBits
+				}
 			}
 		}
 	}
@@ -103,8 +110,9 @@ func (s *Service) elemPerms(sn *snapshot, p *identity.Principal, elementID, cate
 }
 
 // ElementActions returns the named category permissions of p on an element:
-// those of its category (not with "own rights only") and those of the
-// element's rules; nothing without View on the element.
+// those of its rules when it has some (managers of the category keep those
+// of the category), else those of the category; nothing without View on
+// the element.
 func (s *Service) ElementActions(ctx context.Context, p *identity.Principal, elementID, categoryID int64) ([]string, error) {
 	sn, err := s.load(ctx)
 	if err != nil {
@@ -132,15 +140,16 @@ func (s *Service) elemActions(sn *snapshot, p *identity.Principal, elementID, ca
 		return nil
 	}
 	set := map[string]bool{}
-	if !ei.own || s.manageByRule(sn, p, categoryID) {
+	if len(ei.rules) == 0 || s.manageByRule(sn, p, categoryID) {
 		for _, a := range s.actions(sn, p, categoryID) {
 			set[a] = true
 		}
-	}
-	for _, r := range ei.rules {
-		if matches(Rule{SubjectType: r.SubjectType, SubjectID: r.SubjectID}, p) {
-			for _, a := range r.Actions {
-				set[a] = true
+	} else {
+		for _, r := range ei.rules {
+			if matches(Rule{SubjectType: r.SubjectType, SubjectID: r.SubjectID}, p) {
+				for _, a := range r.EffectiveActions {
+					set[a] = true
+				}
 			}
 		}
 	}
@@ -255,9 +264,8 @@ func (f ElementFilter) Allows(elementID, categoryID int64) bool {
 	return !hidden
 }
 
-// Restricted reports whether an element has own settings (rules, "own
-// rights only" or an own classification); its moves must invalidate the
-// snapshot.
+// Restricted reports whether an element has own settings (rules or an own
+// classification); its moves must invalidate the snapshot.
 func (s *Service) Restricted(ctx context.Context, elementID int64) bool {
 	sn, err := s.load(ctx)
 	if err != nil {
@@ -266,18 +274,18 @@ func (s *Service) Restricted(ctx context.Context, elementID int64) bool {
 	return sn.elems[elementID] != nil
 }
 
-// ElementRules returns the rules of an element and whether only they apply.
-func (s *Service) ElementRules(ctx context.Context, elementID int64) (rules []ElementRule, own bool, class int, err error) {
+// ElementRules returns the rules of an element and its own classification.
+func (s *Service) ElementRules(ctx context.Context, elementID int64) (rules []ElementRule, class int, err error) {
 	sn, err := s.load(ctx)
 	if err != nil {
-		return nil, false, 0, err
+		return nil, 0, err
 	}
 	rules = []ElementRule{}
 	if ei := sn.elems[elementID]; ei != nil {
 		rules = append(rules, ei.rules...)
-		own, class = ei.own, ei.class
+		class = ei.class
 	}
-	return rules, own, class, nil
+	return rules, class, nil
 }
 
 // ElementViewers is Viewers for elements with own settings: the subjects
@@ -316,24 +324,19 @@ func (sn *snapshot) elemViewers(elementID, categoryID int64) []string {
 			out = append(out, t)
 		}
 	}
-	if ei.own {
-		// managers of the category by a rule keep access
-		for i, cid := range anc {
-			self := i == len(anc)-1
-			for _, r := range sn.rules[cid] {
-				if (self || r.Inherit) && r.Permissions&Manage != 0 && r.Permissions&View != 0 {
-					add(subjectToken(r.SubjectType, r.SubjectID))
-				}
+	if len(ei.rules) > 0 {
+		// managers of the category (here or above) keep access
+		for _, r := range sn.managers(anc) {
+			add(subjectToken(r.SubjectType, r.SubjectID))
+		}
+		for _, r := range ei.rules {
+			if r.Effective&View != 0 {
+				add(subjectToken(r.SubjectType, r.SubjectID))
 			}
 		}
 	} else {
 		for _, t := range sn.viewers(categoryID) {
 			add(t)
-		}
-	}
-	for _, r := range ei.rules {
-		if r.Permissions&View != 0 {
-			add(subjectToken(r.SubjectType, r.SubjectID))
 		}
 	}
 	slices.Sort(out)
@@ -349,10 +352,9 @@ func subjectToken(t string, id *int64) string {
 
 // SubjectElementRules are the rules of one subject on one element.
 type SubjectElementRules struct {
-	ElementID     int64         `json:"id"`
-	CategoryID    int64         `json:"category_id"`
-	OwnRightsOnly bool          `json:"own_rights_only"`
-	Rules         []ElementRule `json:"rules"`
+	ElementID  int64         `json:"id"`
+	CategoryID int64         `json:"category_id"`
+	Rules      []ElementRule `json:"rules"`
 }
 
 // ElementRulesOf returns the element rules of a subject (for the permission
@@ -371,7 +373,7 @@ func (s *Service) ElementRulesOf(ctx context.Context, subjectType string, subjec
 			}
 		}
 		if len(mine) > 0 {
-			out = append(out, SubjectElementRules{ElementID: id, CategoryID: ei.cat, OwnRightsOnly: ei.own, Rules: mine})
+			out = append(out, SubjectElementRules{ElementID: id, CategoryID: ei.cat, Rules: mine})
 		}
 	}
 	slices.SortFunc(out, func(a, b SubjectElementRules) int { return cmp.Compare(a.ElementID, b.ElementID) })

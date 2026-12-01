@@ -46,7 +46,7 @@ func TestWorkflowSignatures(t *testing.T) {
 
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Contracts"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	if code := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "workflow.process", "title": "Bad", "body": map[string]any{
 		"description": "", "fields": []map[string]any{}, "steps": []map[string]any{
 			{"id": "m", "name": "Mail", "type": "email", "sign": "advanced", "next": "done", "email": map[string]any{"to": "a@example.com", "subject": "x", "body": "y"}},

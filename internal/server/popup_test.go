@@ -26,7 +26,7 @@ func TestPopupNotifications(t *testing.T) {
 	gus, hal := user("gus"), user("hal")
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Requests"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	end := map[string]any{"id": "done", "name": "Done", "type": "end", "outcome": "success"}
 	def := func(channel string) map[string]any {
 		return map[string]any{"fields": []map[string]any{{"id": "name", "label": "Name", "type": "text", "required": true}},

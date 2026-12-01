@@ -148,7 +148,7 @@ func (p *Plugin) docs(ctx context.Context, ids []int64, after int64, limit int) 
 		return nil, err
 	}
 	for i := range docs {
-		// the element's own rights apply (also "own rights only")
+		// the element's own rules apply (they replace those of the category)
 		if docs[i].Viewers, err = p.host.ACL.ElementViewers(ctx, docs[i].ElementID, docs[i].CategoryID); err != nil {
 			return nil, err
 		}

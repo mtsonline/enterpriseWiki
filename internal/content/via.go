@@ -99,8 +99,9 @@ func (s *Service) requireVia(ctx context.Context, via, categoryID int64, typ str
 // in the scope of the instance, never in archived categories and never
 // without seeing it.
 func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) acl.Perm {
-	// "own rights only": the instance's permissions do not apply either
-	if e.OwnerInstance == nil || cat&acl.View == 0 || e.OwnRightsOnly {
+	// rules of the element replace those of the category: the instance's
+	// permissions do not apply either
+	if e.OwnerInstance == nil || cat&acl.View == 0 || e.OwnRules {
 		return acl.None
 	}
 	p := identity.From(ctx)

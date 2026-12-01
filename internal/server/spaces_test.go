@@ -63,7 +63,7 @@ func TestCategoryTemplate(t *testing.T) {
 	}
 	// managers of a category may set it, readers may not
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rita", "password": "Passw0rd!Passw0rd", "display_name": "Rita", "email": "rita@example.com"}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	rita := e.client()
 	rita.login("rita", "Passw0rd!Passw0rd")
 	if code := rita.do("PUT", fmt.Sprintf("/api/v1/categories/%d", top.ID), map[string]any{"template": ""}, nil); code != 403 {
@@ -87,7 +87,7 @@ func TestSpaces(t *testing.T) {
 	guest := e.client()
 	var hr, sub, secret cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Human resources"}}, &hr, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": hr.ID, "titles": map[string]string{"en": "Forms"}}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board"}}, &secret, 201)
 	type space struct {
@@ -171,7 +171,7 @@ func TestSpaces(t *testing.T) {
 	if code := put(hanna, hr.ID, map[string]any{"key": "HR", "own_tree": false}); code != 403 {
 		t.Fatalf("reader changed the space: %d", code)
 	}
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 31, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 31}, nil, 201)
 	if code := put(hanna, hr.ID, map[string]any{"key": "HR", "own_tree": false}); code != 200 {
 		t.Fatalf("space manager: %d", code)
 	}
@@ -188,7 +188,7 @@ func TestArchive(t *testing.T) {
 	admin.login("admin", adminPW)
 	var top, sub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Old project"}}, &top, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "authenticated", "permissions": 3, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": top.ID, "titles": map[string]string{"en": "Notes"}}, &sub, 201)
 	var page elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "title": "Retrospective zeppelin", "body": htmlBody("<p>zeppelin</p>")}, &page, 201)
@@ -288,8 +288,8 @@ func TestSpaceTemplates(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "mia", "password": "Passw0rd!Passw0rd", "display_name": "Mia", "email": "mia@example.com"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7, "inherit": true}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7}, nil, 201)
 	mia := e.client()
 	mia.login("mia", "Passw0rd!Passw0rd")
 	tpl := map[string]any{"name": "Leave request", "type": "core.html", "lang": "en", "title": "Leave", "body": htmlBody("<p>From … to …</p>"), "space_id": hr.ID}
@@ -428,7 +428,7 @@ func TestSpaceExportImport(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "eva", "password": "Passw0rd!Passw0rd", "display_name": "Eva", "email": "eva@example.com"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 7}, nil, 201)
 	eva := e.client()
 	eva.login("eva", "Passw0rd!Passw0rd")
 	if code, _ := eva.rawBody("GET", fmt.Sprintf("/api/v1/categories/%d/export", top.ID), ""); code != 403 {
@@ -473,7 +473,7 @@ func TestSpaceExportImport(t *testing.T) {
 		t.Fatalf("translation imported: %+v", v)
 	}
 	// an editor may import below a category where she may manage; the body is cleaned
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 31, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 31}, nil, 201)
 	evil := `{"format":"ewiki-space","version":1}
 {"kind":"category","ref":1,"titles":{"en":"Imported"}}
 {"kind":"element","category":1,"type":"core.html","revisions":[{"lang":"en","title":"X","body":{"format":"html","source":"<p>ok</p><script>alert(1)</script><img src=x onerror=alert(2)>"}}]}
@@ -579,7 +579,7 @@ func TestAccessRequests(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "fred", "password": "Passw0rd!Passw0rd", "display_name": "Fred", "email": "fred@example.com"}, &mgr, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rosa", "password": "Passw0rd!Passw0rd", "display_name": "Rosa", "email": "rosa@example.com"}, &req, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", space.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "preset": "manager", "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", space.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "preset": "manager"}, nil, 201)
 	fred, rosa, guest := e.client(), e.client(), e.client()
 	fred.login("fred", "Passw0rd!Passw0rd")
 	rosa.login("rosa", "Passw0rd!Passw0rd")
@@ -730,7 +730,7 @@ func TestPersonalSpaces(t *testing.T) {
 	// my spaces: member only where own rules exist
 	var pub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public"}}, &pub, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	var dir []sp
 	l.must("GET", "/api/v1/spaces", nil, &dir, 200)
 	members := map[int64]bool{}
@@ -751,7 +751,7 @@ func TestClassification(t *testing.T) {
 	guest := e.client()
 	var top, sub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Legal"}}, &top, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": top.ID, "titles": map[string]string{"en": "Contracts"}, "feed": "recursive"}, &sub, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", sub.ID), map[string]any{"feed": "recursive"}, nil, 200)
 	var page elem
@@ -823,7 +823,7 @@ func TestInsights(t *testing.T) {
 	guest := e.client()
 	var top cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Wiki help"}}, &top, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	var a, b, hidden elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": top.ID, "type": "core.html", "title": "Popular", "body": htmlBody("<p>x</p>")}, &a, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": top.ID, "type": "core.html", "title": "Quiet", "body": htmlBody("<p>x</p>")}, &b, 201)
@@ -877,7 +877,7 @@ func TestConfidentialMedia(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob Baum"}, &bob, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1}, nil, 201)
 	bc := e.client()
 	bc.login("bob", "Bob-Passw0rd!x")
 	png := testPNG(200, 120)
@@ -958,7 +958,7 @@ func TestConfidentialPictures(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob Baum"}, &bob, 201)
 	for _, c := range []int64{secret.ID, open.ID} {
-		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1, "inherit": true}, nil, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1}, nil, 201)
 	}
 	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", secret.ID), map[string]any{"classification": 2}, nil, 200)
 	bc := e.client()
@@ -1056,7 +1056,7 @@ func TestSavedViews(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "vera", "password": "Passw0rd!Passw0rd", "display_name": "Vera"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
 	vera := e.client()
 	vera.login("vera", "Passw0rd!Passw0rd")
 	base := fmt.Sprintf("/api/v1/x/core.properties/databases/%d/views", db.ID)
@@ -1152,7 +1152,7 @@ func TestPropertyTrend(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "tom", "password": "Passw0rd!Passw0rd", "display_name": "Tom"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
 	tom := e.client()
 	tom.login("tom", "Passw0rd!Passw0rd")
 	if code := tom.do("POST", "/api/v1/x/core.properties/trend", map[string]any{"report": rep, "key": "salary"}, nil); code != 404 {
@@ -1182,7 +1182,7 @@ func TestReportSubscriptions(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "sue", "password": "Passw0rd!Passw0rd", "display_name": "Sue", "email": "sue@example.com"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat1.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat1.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
 	page := macroPage(t, admin, cat1.ID, "properties", map[string]string{"source": fmt.Sprintf("category:%d+sub", cat1.ID), "title": "Portfolio"})
 	sue := e.client()
 	sue.login("sue", "Passw0rd!Passw0rd")
@@ -1231,7 +1231,7 @@ func TestProtectionOptions(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob"}, &bob, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1}, nil, 201)
 	bc := e.client()
 	bc.login("bob", "Bob-Passw0rd!x")
 	_, img := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": sub.ID, "title": "Logo", "alt": "Logo"}, "logo.png", testPNG(120, 80))
@@ -1317,7 +1317,7 @@ func TestMediumSettingsFirst(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob"}, &bob, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", space.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", space.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1}, nil, 201)
 	// the space is strictly confidential but chooses the original everywhere
 	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", space.ID), map[string]any{"classification": 3, "watermark": "off", "downloads": "allow"}, nil, 200)
 	bc := e.client()

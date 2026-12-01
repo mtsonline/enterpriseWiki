@@ -46,7 +46,7 @@ scripts/              build, install, update, SSH login
 | `elements` | `category_id`, `type` (plugin element type), `original_lang`, title cache per language, `tags`, trash fields |
 | `element_revisions` | immutable versions per element **and language** (`rev`). Translations store `source_rev` (which original version they are based on); this gives the status *current/outdated* |
 | `search_docs` | full-text index (tsvector: title A, tags B, content C) per element and language |
-| `acl_rules` | category, subject (user/group/role/guest/authenticated), permission bit mask, `inherit` |
+| `acl_rules` | category, subject (user/group/role/guest/authenticated), permission bit mask, grantor (`created_by`, `grantor_gone`); rules of its own replace those from above |
 | `users`, `groups`, `roles`, `user_groups`, `user_roles`, `group_roles` | identities (unique per `provider` + `subject`). Memberships carry their source (`local` or provider), so synchronisation does not touch local assignments |
 | `sessions`, `api_keys`, `ssh_keys`, `auth_challenges` | sign-in (tokens only as SHA-256) |
 | `audit_log` | every change with a before/after snapshot. Categories are also reset from it |

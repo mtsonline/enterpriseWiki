@@ -231,6 +231,10 @@ func TestAPI(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"guest_visible": true, "titles": map[string]string{"en": "Handbook", "de": "Handbuch"}, "tags": []string{"Docs", "#docs", "hr"}}, &root, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": root.ID, "titles": map[string]string{"en": "Internal"}}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": root.ID, "titles": map[string]string{"en": "Second"}}, &sub2, 201)
+	// the guest rule of the top-level category would apply below: the two
+	// subcategories get rules of their own
+	closed(t, admin, sub.ID)
+	closed(t, admin, sub2.ID)
 	if sub.Number != "1.1" || sub2.Number != "1.2" {
 		t.Fatalf("outline numbers: %s %s", sub.Number, sub2.Number)
 	}
@@ -373,10 +377,10 @@ func TestAPI(t *testing.T) {
 	var rule struct {
 		ID int64 `json:"id"`
 	}
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "group", "subject_id": group.ID, "permissions": 1, "inherit": true}, &rule, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "group", "subject_id": group.ID, "permissions": 1}, &rule, 201)
 	bobc = e.client()
 	bobc.login("bob", "Bob-Passw0rd!x")
-	bobc.must("GET", fmt.Sprintf("/api/v1/categories/%d", sub2.ID), nil, nil, 200)
+	bobc.must("GET", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, nil, 200)
 	if got := bobc.do("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "hack", "body": htmlBody("x")}, nil); got != 403 {
 		t.Fatalf("bob can edit without permission: %d", got)
 	}
@@ -389,10 +393,12 @@ func TestAPI(t *testing.T) {
 		} `json:"inherited"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, &acl, 200)
-	if len(acl.Inherited) != 2 { // the rule of the creator of the top-level category and the group
-		t.Fatalf("inherited rules %+v", acl)
+	// own: the administrator's and the group's; from above: the creator of
+	// the top-level category, who manages it
+	if len(acl.Own) != 2 || len(acl.Inherited) != 1 {
+		t.Fatalf("rules %+v", acl)
 	}
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3, "inherit": false}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3}, nil, 201)
 	bobc.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Onboarding", "body": htmlBody("<p>edited by bob</p>")}, nil, 200)
 	if got := bobc.do("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil); got != 403 {
 		t.Fatalf("bob can manage permissions: %d", got)

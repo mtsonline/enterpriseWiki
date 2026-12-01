@@ -27,8 +27,8 @@ func TestForms(t *testing.T) {
 	guest := e.client()
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Contact"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 
 	// a property database as target
 	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"key": "topic", "type": "text", "labels": map[string]string{"en": "Topic"}}, nil, 201)
@@ -214,7 +214,7 @@ func TestFormsComputedSignedFiles(t *testing.T) {
 	t.Cleanup(func() { content_forms.PowBits = oldBits })
 	var c, files cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Poll"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Records"}}, &files, 201)
 	def := map[string]any{"proof_of_work": true, "public_results": false,
 		"fields": []map[string]any{
@@ -377,7 +377,7 @@ func formSubmissionRights(t *testing.T, admin, carl *client, catID, formID, sid 
 			admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", rule.ID), nil, nil, 204)
 		}
 		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", catID),
-			map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1, "actions": actions, "inherit": true}, &rule, 201)
+			map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1, "actions": actions}, &rule, 201)
 	}
 	type canList struct {
 		Can struct {

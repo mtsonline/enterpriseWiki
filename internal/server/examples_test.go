@@ -823,7 +823,7 @@ func (r *exampleRunner) who(a actions.Action, ex actions.Example, path string, q
 		r.admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", uid), map[string]any{"roles": []int64{role.ID}}, nil, 200)
 	case p.Scope == "SCOPE_CATEGORY":
 		cat := r.categoryOf(p.CategoryParam, a, path, query, body)
-		rule := map[string]any{"subject_type": "user", "subject_id": r.userID(name), "permissions": int(acl.View), "inherit": true}
+		rule := map[string]any{"subject_type": "user", "subject_id": r.userID(name), "permissions": int(acl.View)}
 		if bit, ok := map[string]acl.Perm{"core.category.view": acl.View, "core.category.edit": acl.Edit, "core.category.create": acl.Create,
 			"core.category.delete": acl.Delete, "core.category.manage": acl.Manage}[p.Key]; ok {
 			rule["permissions"] = int(acl.View | bit)

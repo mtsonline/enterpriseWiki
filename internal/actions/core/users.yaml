@@ -83,6 +83,8 @@ actions:
         en: Delete an account
         de: Konto löschen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "properties": {"rules_to": {"type": "integer", "minimum": 1}}}'
     safety: {changes: true}
     cli: {command: [user, delete], args: [id]}
     ui: {entry: /admin/users}

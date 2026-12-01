@@ -24,7 +24,7 @@ import (
 // Access requests: who may not see a page or category asks for access; the
 // people who may manage the category get a notification and grant (a
 // normal permission rule, visible in the permission management) or decline.
-// A page with "own rights only" is asked for itself: the people who may give
+// A page with rules of its own is asked for itself: the people who may give
 // rights on it answer with a rule on the page. The answer to the request
 // never reveals whether the target exists.
 
@@ -156,7 +156,7 @@ func (s *Server) routesAccess() {
 		return s.accessPeople(r.Context(), rows)
 	})
 	// GET /api/v1/elements/{id}/access-requests – open requests for a page
-	// with own rights only (permission to give rights on it)
+	// with rules of its own (permission to give rights on it)
 	// action: core.elements.access_requests
 	s.handle("GET /api/v1/elements/{id}/access-requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
@@ -201,7 +201,7 @@ func (s *Server) requestAccess(ctx context.Context, me *identity.Principal, typ 
 		var own bool
 		var etitles map[string]string
 		// acl: checked below (CanElement); nothing is revealed about the page
-		if err := s.app.DB.QueryRow(ctx, `SELECT category_id, own_rights_only, titles FROM elements WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&cat, &own, &etitles); err != nil {
+		if err := s.app.DB.QueryRow(ctx, `SELECT category_id, EXISTS (SELECT 1 FROM element_rules r WHERE r.element_id = elements.id), titles FROM elements WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&cat, &own, &etitles); err != nil {
 			return nil
 		}
 		if s.app.ACL.CanElement(ctx, me, id, cat, acl.View) {
@@ -306,7 +306,7 @@ func (s *Server) grantersOf(ctx context.Context, element, cat int64) ([]int64, e
 func (s *Server) managersOf(ctx context.Context, cat int64) ([]int64, error) {
 	rows, err := s.app.DB.Query(ctx, `SELECT DISTINCT m.user_id FROM categories c
 		JOIN categories a ON a.path @> c.path
-		JOIN acl_rules r ON r.category_id = a.id AND (r.inherit OR a.id = c.id) AND r.permissions & 16 <> 0
+		JOIN acl_rules r ON r.category_id = a.id AND r.permissions & 16 <> 0
 		JOIN LATERAL (
 			SELECT r.subject_id AS user_id WHERE r.subject_type = 'user'
 			UNION SELECT ug.user_id FROM user_groups ug WHERE r.subject_type = 'group' AND ug.group_id = r.subject_id

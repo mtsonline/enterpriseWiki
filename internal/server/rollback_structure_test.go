@@ -107,7 +107,7 @@ func TestRollbackStructure(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "editor", "password": pw, "display_name": "Ed"}, &ed, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root), map[string]any{"subject_type": "user", "subject_id": ed.ID, "preset": "editor", "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root), map[string]any{"subject_type": "user", "subject_id": ed.ID, "preset": "editor"}, nil, 201)
 	edc := e.client()
 	edc.login("editor", pw)
 	if code := edc.do("POST", fmt.Sprintf("/api/v1/categories/%d/rollback", root), map[string]any{"at": at, "recursive": true, "structure": true}, nil); code != 403 {

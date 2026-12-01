@@ -175,7 +175,6 @@ CREATE TABLE elements (
     -- only the element's rules (element_rules) apply, not those of its
     -- category; administrators and managers of the category by a rule keep
     -- access (see acl.Service.ElementPerms)
-    own_rights_only boolean NOT NULL DEFAULT false,
     -- classification of the element (0–3); the strictest of the element and
     -- its categories applies
     classification smallint NOT NULL DEFAULT 0 CHECK (classification BETWEEN 0 AND 3)
@@ -479,17 +478,26 @@ CREATE TABLE media_locks (
 );
 
 -- ---------------------------------------------------------------- permissions
+-- rules of a category: a category with own rules uses only them (they
+-- replace the inherited ones); without, the rules of the nearest category
+-- above with rules apply. Who manages a category manages everything below
+-- (package acl).
 CREATE TABLE acl_rules (
     id           bigserial PRIMARY KEY,
     category_id  bigint NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
     subject_type text NOT NULL CHECK (subject_type IN ('user','group','role','guest','authenticated')),
     subject_id   bigint,
     permissions  int NOT NULL CHECK (permissions > 0),
-    inherit      boolean NOT NULL DEFAULT true,     -- also applies to all subcategories
-    created_by   bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- who granted the rule: it never gives more than they have at this
+    -- place, now (package acl). NULL: given by the system (setup, demo),
+    -- unless grantor_gone. Deleting a user moves their rules to another
+    -- person or marks them grantor_gone first (RESTRICT: no path forgets it)
+    created_by   bigint REFERENCES users(id) ON DELETE RESTRICT,
+    grantor_gone boolean NOT NULL DEFAULT false,    -- the grantor was deleted: the rule gives nothing, but still replaces the inherited ones
     created_at   timestamptz NOT NULL DEFAULT now(),
     actions      text[] NOT NULL DEFAULT '{}',      -- named category permissions of plugins (in addition to the bits)
-    CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL))
+    CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL)),
+    CHECK (NOT grantor_gone OR created_by IS NULL)
 );
 CREATE INDEX acl_rules_category ON acl_rules(category_id);
 
@@ -508,8 +516,8 @@ CREATE TABLE instance_rules (
 );
 CREATE INDEX instance_rules_element ON instance_rules(element_id);
 
--- permissions on one element: in addition to those of its category, or
--- instead of them with elements.own_rights_only. Bits as acl_rules plus
+-- permissions on one element: instead of those of its category as soon as
+-- the element has rules (managers of the category keep theirs). Bits as acl_rules plus
 -- grant (32: give permissions on this element); named category permissions
 -- of plugins in actions.
 CREATE TABLE element_rules (
@@ -519,9 +527,11 @@ CREATE TABLE element_rules (
     subject_id   bigint,
     permissions  int NOT NULL CHECK (permissions > 0 AND (permissions & ~(1|2|8|32)) = 0),
     actions      text[] NOT NULL DEFAULT '{}',
-    created_by   bigint REFERENCES users(id) ON DELETE SET NULL,
+    created_by   bigint REFERENCES users(id) ON DELETE RESTRICT, -- the grantor, as in acl_rules
+    grantor_gone boolean NOT NULL DEFAULT false,
     created_at   timestamptz NOT NULL DEFAULT now(),
-    CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL))
+    CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL)),
+    CHECK (NOT grantor_gone OR created_by IS NULL)
 );
 CREATE INDEX element_rules_element ON element_rules(element_id);
 

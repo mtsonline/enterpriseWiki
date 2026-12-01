@@ -331,6 +331,14 @@ func (s *Server) routesCategories() {
 		rule, err := s.app.Content.AddRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})
+	// action: core.categories.acl.adopt
+	s.handle("POST /api/v1/categories/{id}/acl/adopt", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.AdoptRules(r.Context(), id)
+	})
 	// action: core.categories.acl.remove
 	s.handle("DELETE /api/v1/acl/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

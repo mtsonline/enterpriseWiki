@@ -51,10 +51,6 @@ type Element struct {
 	// Hidden: not in listings, sources, feeds and the search (reachable by
 	// its link with view permission).
 	Hidden bool `json:"hidden"`
-	// OwnRightsOnly: only the element's own rules apply, not those of its
-	// category (managers of the category by a rule and administrators keep
-	// access).
-	OwnRightsOnly bool `json:"own_rights_only"`
 	// Classification set on the element (0–3); the strictest of the element
 	// and its categories applies.
 	Classification int `json:"classification"`
@@ -96,12 +92,12 @@ type ElementView struct {
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
 	COALESCE((SELECT u.display_name FROM users u WHERE u.id = e.updated_by), ''),
 	e.deleted_at, COALESCE(e.short_url, ''), e.preview_image, e.created_by, e.short_only, e.owner_instance, e.hidden,
-	e.own_rights_only, e.classification, EXISTS (SELECT 1 FROM element_rules er WHERE er.element_id = e.id), e.updated_by`
+	e.classification, EXISTS (SELECT 1 FROM element_rules er WHERE er.element_id = e.id), e.updated_by`
 
 func scanElement(r pgx.CollectableRow) (Element, error) {
 	var e Element
 	err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Position, &e.OriginalLang, &e.Titles, &e.Tags, &e.CreatedAt, &e.UpdatedAt,
-		&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.OwnRightsOnly, &e.Classification, &e.OwnRules, &e.updatedByID)
+		&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.Classification, &e.OwnRules, &e.updatedByID)
 	return e, err
 }
 
@@ -832,7 +828,7 @@ func (s *Service) MoveElement(ctx context.Context, id, categoryID int64) (*Eleme
 	if err != nil {
 		return nil, err
 	}
-	if e.OwnRules || e.OwnRightsOnly || e.Classification > 0 {
+	if e.OwnRules || e.Classification > 0 {
 		s.aclChanged(ctx) // the snapshot knows the category of elements with own settings
 	}
 	_ = s.syncSlug(ctx, "element", id, e.CategoryID)
@@ -869,9 +865,9 @@ func (s *Service) moveElementTx(ctx context.Context, tx pgx.Tx, id, categoryID i
 }
 
 // DuplicateElement copies an element (latest revision of each language).
-// The copy keeps the classification and hidden flag; its own rules and
-// "own rights only" only with withRights. Without them, a copy of an
-// element with "own rights only" needs the permission to give rights on it
+// The copy keeps the classification and hidden flag; its own rules only
+// with withRights. Without them, a copy of an element with rules of its own
+// needs the permission to give rights on it
 // (the copy is visible to everybody in the target category).
 func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, withRights bool) (*Element, error) {
 	e, err := s.loadElement(ctx, s.pool, id, false)
@@ -884,9 +880,11 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 	if s.acl.ElementClassification(ctx, e.ID, e.CategoryID) >= acl.StrictConfidential {
 		return nil, apperr.Forbidden("strictly confidential content is not copied")
 	}
-	if e.OwnRightsOnly && !withRights {
+	// a copy without the rules of the page would be open to the readers of
+	// the category
+	if e.OwnRules && !withRights {
 		if err := s.requireElement(ctx, e, acl.Grant); err != nil {
-			return nil, apperr.Forbidden("this page has own rights only: copy it with its rights, or ask someone who may give rights on it")
+			return nil, apperr.Forbidden("this page has rules of its own: copy it with its rights, or ask someone who may give rights on it")
 		}
 	}
 	if categoryID == 0 {
@@ -923,7 +921,7 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 	if err != nil {
 		return nil, err
 	}
-	if e.Classification > 0 || (withRights && (e.OwnRules || e.OwnRightsOnly)) {
+	if e.Classification > 0 || (withRights && e.OwnRules) {
 		s.aclChanged(ctx) // the copy has own settings
 	}
 	s.bus.Publish(ctx, "i18n", "") // the labels of the copy

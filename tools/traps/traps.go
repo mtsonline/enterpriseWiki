@@ -20,7 +20,7 @@ type trap struct {
 var traps = []trap{
 	// ---------------------------------------------------------------- ACL
 	{
-		ID: "acl.element-hidden", About: "elements with own rights only are shown to everybody who may see the category",
+		ID: "acl.element-hidden", About: "elements with rules of their own are shown to everybody who may see the category",
 		File: "internal/acl/element.go",
 		Old:  `".id = ANY(" + b + "::bigint[]))) OR "`,
 		New:  `".id = ANY(" + b + "::bigint[]) AND FALSE)) OR "`,
@@ -2548,5 +2548,41 @@ var traps = []trap{
 		Old:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p",
 		New:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[]) AND FALSE) FROM placements p",
 		Pkg:  "./internal/server/", Tests: "^TestInventory$",
+	},
+	// ---------------------------------------------------------------- permission model (01.12.2026)
+	{
+		ID: "acl.grantor-uncapped", About: "a rule gives more than its grantor has (also after the grantor lost permissions)",
+		File: "internal/acl/grant.go",
+		Old:  "eff := r.Permissions & sn.grantorPerms(g, anc)",
+		New:  "eff := r.Permissions",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+	{
+		ID: "acl.rules-add-up", About: "rules of a category's own do not replace those from above, they add to them",
+		File: "internal/acl/grant.go",
+		Old:  "\t\tout = None\n\t\tif ruled >= 0 {",
+		New:  "\t\tif i == 0 {\n\t\t\tout = None\n\t\t}\n\t\tif ruled >= 0 {",
+		Pkg:  "./internal/server/", Tests: "^(TestRightsModel|TestCategoryOverview)$",
+	},
+	{
+		ID: "acl.manager-above-lost", About: "whoever manages a category above loses access where rules of its own leave them out",
+		File: "internal/acl/grant.go",
+		Old:  "\t\tif i > 0 && out&Manage != 0 {\n\t\t\tout = All // manages the category above: everything below",
+		New:  "\t\tif false && i > 0 && out&Manage != 0 {\n\t\t\tout = All // manages the category above: everything below",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+	{
+		ID: "acl.deleted-grantor-applies", About: "a rule given by a deleted person still gives access",
+		File: "internal/acl/grant.go",
+		Old:  "\tif grantedBy == nil {\n\t\treturn !gone\n\t}",
+		New:  "\tif grantedBy == nil {\n\t\treturn true\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+	{
+		ID: "auth.rules-not-handed-over", About: "the rules a deleted person gave do not pass to the chosen successor",
+		File: "internal/auth/manage.go",
+		Old:  "if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=$2 WHERE created_by=$1`, from, to); err != nil {",
+		New:  "if _, err := tx.Exec(ctx, `UPDATE `+t+` SET created_by=NULL, grantor_gone=true WHERE created_by=$1 AND $2 > 0`, from, to); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
 }

@@ -29,8 +29,8 @@ func TestBlockElements(t *testing.T) {
 		}
 		admin.must("POST", "/api/v1/admin/users", in, &u, 201)
 		if perms != 0 {
-			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": perms, "inherit": true}, nil, 201)
-			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": perms, "inherit": true}, nil, 201)
+			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": perms}, nil, 201)
+			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": perms}, nil, 201)
 		}
 		cl := e.client()
 		cl.login(name, "Pw-"+name+"-Passw0rd!x")

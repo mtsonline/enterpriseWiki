@@ -17,7 +17,7 @@ func TestCategoryElements(t *testing.T) {
 	guest := e.client()
 	var open, closed, sub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}, "descriptions": map[string]string{"en": "Animals"}}, &open, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": open.ID, "titles": map[string]string{"en": "Birds"}}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}}, &closed, 201)
 	for _, title := range []string{"Okapi", "Lynx", "Otter"} {

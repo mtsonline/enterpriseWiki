@@ -159,7 +159,7 @@ func TestProperties(t *testing.T) {
 
 	// readers: no hidden property, not in filters, sorting or sums
 	pw := "Passw0rd!Passw0rd"
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader", "password": pw, "display_name": "Reader", "roles": []int64{}}, nil, 201)
 	r := e.client()
 	r.login("reader", pw)

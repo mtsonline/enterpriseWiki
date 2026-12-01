@@ -12,6 +12,8 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
@@ -259,12 +261,14 @@ func (s *Service) Tags(ctx context.Context, prefix string, limit int) ([]TagCoun
 
 // ---------------------------------------------------------------- ACL management
 
-// ACLView is the permission configuration of a category.
+// ACLView is the permission configuration of a category: its own rules and
+// those that apply from above (the nearest category above with rules, when
+// it has none of its own, and the managers above).
 type ACLView struct {
 	Own       []acl.Rule `json:"own"`
 	Inherited []acl.Rule `json:"inherited"`
-	// Users names the people the rules are for, so a manager sees whom a
-	// rule gives access (not only an id).
+	// Users names the people the rules are for and who gave them, so a
+	// manager sees whom a rule gives access (not only an id).
 	Users map[int64]RuleUser `json:"users"`
 }
 
@@ -287,6 +291,9 @@ func (s *Service) GetACL(ctx context.Context, id int64) (*ACLView, error) {
 	for _, r := range append(append([]acl.Rule{}, own...), inh...) {
 		if r.SubjectType == "user" && r.SubjectID != nil {
 			ids = append(ids, *r.SubjectID)
+		}
+		if r.GrantedBy != nil {
+			ids = append(ids, *r.GrantedBy)
 		}
 	}
 	users := map[int64]RuleUser{}
@@ -319,8 +326,7 @@ type RuleInput struct {
 	// Actions are named category permissions of plugins.
 	Actions []string `json:"actions"`
 	// Preset (reader, editor, manager) sets permissions and actions.
-	Preset  string `json:"preset"`
-	Inherit *bool  `json:"inherit"`
+	Preset string `json:"preset"`
 }
 
 // PresetPerms returns the core bits and named actions of a preset.
@@ -405,13 +411,11 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
 		return nil, apperr.BadRequest("guests can only be granted view permission")
 	}
-	inherit := true
-	if in.Inherit != nil {
-		inherit = *in.Inherit
-	}
-	r := &acl.Rule{CategoryID: categoryID, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, Inherit: inherit}
-	err := s.pool.QueryRow(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, inherit, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, categoryID, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.Inherit, nullID(ctx)).Scan(&r.ID)
+	// the first rule of a category replaces the inherited ones: whoever adds
+	// it keeps managing it only through a manager above or a rule of their own
+	r := &acl.Rule{CategoryID: categoryID, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
+	err := s.pool.QueryRow(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by)
+		VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, categoryID, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy).Scan(&r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -423,8 +427,8 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 // UpdateRule changes the permissions of a rule (requires manage).
 func (s *Service) UpdateRule(ctx context.Context, ruleID int64, in RuleInput) (*acl.Rule, error) {
 	var r acl.Rule
-	err := s.pool.QueryRow(ctx, `SELECT id, category_id, subject_type, subject_id, permissions, actions, inherit FROM acl_rules WHERE id=$1`, ruleID).
-		Scan(&r.ID, &r.CategoryID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions, &r.Inherit)
+	err := s.pool.QueryRow(ctx, `SELECT id, category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone FROM acl_rules WHERE id=$1`, ruleID).
+		Scan(&r.ID, &r.CategoryID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions, &r.GrantedBy, &r.GrantorGone)
 	if err != nil {
 		return nil, apperr.NotFound("rule")
 	}
@@ -438,11 +442,9 @@ func (s *Service) UpdateRule(ctx context.Context, ruleID int64, in RuleInput) (*
 		return nil, apperr.BadRequest("guests can only be granted view permission")
 	}
 	before := r
-	r.Permissions, r.Actions = in.Permissions, in.Actions
-	if in.Inherit != nil {
-		r.Inherit = *in.Inherit
-	}
-	if _, err := s.pool.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, inherit=$4 WHERE id=$1`, r.ID, r.Permissions, r.Actions, r.Inherit); err != nil {
+	// whoever changes a rule gives it from now on (and limits it)
+	r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone = in.Permissions, in.Actions, grantor(ctx), false
+	if _, err := s.pool.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=$4, grantor_gone=false WHERE id=$1`, r.ID, r.Permissions, r.Actions, r.GrantedBy); err != nil {
 		return nil, err
 	}
 	_ = auditLog(ctx, s, "acl.update", "category", r.CategoryID, before, r)
@@ -453,8 +455,8 @@ func (s *Service) UpdateRule(ctx context.Context, ruleID int64, in RuleInput) (*
 // DeleteRule removes a rule (requires manage on its category).
 func (s *Service) DeleteRule(ctx context.Context, ruleID int64) error {
 	var r acl.Rule
-	err := s.pool.QueryRow(ctx, `SELECT id, category_id, subject_type, subject_id, permissions, actions, inherit FROM acl_rules WHERE id=$1`, ruleID).
-		Scan(&r.ID, &r.CategoryID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions, &r.Inherit)
+	err := s.pool.QueryRow(ctx, `SELECT id, category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone FROM acl_rules WHERE id=$1`, ruleID).
+		Scan(&r.ID, &r.CategoryID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions, &r.GrantedBy, &r.GrantorGone)
 	if err != nil {
 		return apperr.NotFound("rule")
 	}
@@ -467,6 +469,51 @@ func (s *Service) DeleteRule(ctx context.Context, ruleID int64) error {
 	_ = auditLog(ctx, s, "acl.delete", "category", r.CategoryID, r, nil)
 	s.aclChanged(ctx)
 	return nil
+}
+
+// AdoptRules copies the rules that apply to a category from above into its
+// own rules (requires manage; only while it has none), so that a manager can
+// restrict them there. The copies keep their grantors: nothing changes until
+// one of them is changed or removed.
+func (s *Service) AdoptRules(ctx context.Context, id int64) (*ACLView, error) {
+	if err := s.require(ctx, id, acl.Manage); err != nil {
+		return nil, err
+	}
+	own, inh, err := s.acl.Rules(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(own) > 0 {
+		return nil, apperr.BadRequest("the category has rules of its own already")
+	}
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		// acl: internal – row lock of the category after require
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM categories WHERE id=$1 FOR UPDATE`, id); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM acl_rules WHERE category_id=$1`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return apperr.BadRequest("the category has rules of its own already")
+		}
+		for _, r := range inh {
+			if r.CategoryID != inh[0].CategoryID {
+				continue // a manager above: keeps everything here anyway
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+				return err
+			}
+		}
+		return audit.Log(ctx, tx, "acl.adopt", "category", id, nil, map[string]any{"rules": len(inh)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.aclChanged(ctx)
+	return s.GetACL(ctx, id)
 }
 
 // RecentItem is a recently changed element.

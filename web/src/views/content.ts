@@ -801,7 +801,7 @@ function moveElementDialog(el: ElementView): void {
 async function duplicateElement(el: ElementView): Promise<void> {
   // a page with rights of its own: copy them too (otherwise everybody in the
   // category could read the copy)
-  if (el.own_rights_only || el.own_rules) {
+  if (el.own_rules) {
     const withRights = checkbox(t('erights.copy_with'), true, { help: t('erights.copy_with_help') });
     formDialog(t('common.duplicate'), [withRights.el], t('common.duplicate'), async () => {
       const n = await api.post<ElementSummary>(`elements/${el.id}/duplicate`, { category_id: 0, with_rights: withRights.input.checked });

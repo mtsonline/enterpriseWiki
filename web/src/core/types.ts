@@ -281,11 +281,9 @@ export interface ElementSummary {
   preview_image: string;
   /** not in listings, sources, feeds and the search (reachable by its link) */
   hidden?: boolean;
-  /** only the element's own rules apply, not those of its category */
-  own_rights_only?: boolean;
   /** classification set on the element (the strictest of element and categories applies) */
   classification?: number;
-  /** the element has own permission rules */
+  /** the element has own permission rules (they replace those of its category) */
   own_rules?: boolean;
 }
 
@@ -341,7 +339,13 @@ export interface Rule {
   subject_id: number | null;
   permissions: number;
   actions: string[];
-  inherit: boolean;
+  /** who gave the rule (null: the system, or the grantor was deleted) */
+  granted_by: number | null;
+  grantor_gone: boolean;
+  /** what the rule gives now: never more than its grantor has here */
+  effective: number;
+  effective_actions: string[];
+  limited: boolean;
 }
 
 /** A group; source, members and roles only for people with core.groups.manage. */

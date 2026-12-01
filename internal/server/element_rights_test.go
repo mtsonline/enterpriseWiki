@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestElementRights: a page with "own rights only" appears on no path for
+// TestElementRights: a page with rules of its own appears on no path for
 // people without a rule on it (view, search, tags, listings, blog, feed,
 // history, revisions, comments, reactions, favorites, watches, sharing,
 // mentions, duplicate, move, delete), while managers of the category by a
@@ -52,16 +52,17 @@ func TestElementRights(t *testing.T) {
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Zebra open", "body": htmlBody("<p>zebrasecret is not here</p>")}, &open, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", secret.ID), map[string]any{"body": "first"}, nil, 201)
 
-	// own rights only, and a rule for gra (who has no rights in the category)
+	// a rule for gra (who has no rights in the category): the rules of the
+	// page replace those of the category; the manager of the category keeps
+	// access
 	var acl struct {
-		OwnRightsOnly bool `json:"own_rights_only"`
-		Rules         []struct {
+		Rules []struct {
 			ID int64 `json:"id"`
 		} `json:"rules"`
 		Mine []string `json:"mine"`
 	}
-	man.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), map[string]any{"own_rights_only": true}, &acl, 200)
-	if !acl.OwnRightsOnly || !slices.Contains(acl.Mine, "grant") {
+	man.must("GET", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), nil, &acl, 200)
+	if len(acl.Rules) != 0 || !slices.Contains(acl.Mine, "grant") {
 		t.Fatalf("acl: %+v", acl)
 	}
 	var graRule obj
@@ -277,9 +278,8 @@ func TestElementRights(t *testing.T) {
 	type ovRow struct {
 		ID       int64 `json:"id"`
 		Elements []struct {
-			ID            int64    `json:"id"`
-			OwnRightsOnly bool     `json:"own_rights_only"`
-			Effective     []string `json:"effective"`
+			ID        int64    `json:"id"`
+			Effective []string `json:"effective"`
 		} `json:"elements"`
 	}
 	var ov []ovRow
@@ -287,7 +287,7 @@ func TestElementRights(t *testing.T) {
 	found := false
 	for _, r := range ov {
 		for _, x := range r.Elements {
-			if x.ID == secret.ID && r.ID == cat.ID && x.OwnRightsOnly && slices.Contains(x.Effective, "view") && slices.Contains(x.Effective, "grant") && !slices.Contains(x.Effective, "edit") {
+			if x.ID == secret.ID && r.ID == cat.ID && slices.Contains(x.Effective, "view") && slices.Contains(x.Effective, "grant") && !slices.Contains(x.Effective, "edit") {
 				found = true
 			}
 		}
@@ -334,8 +334,11 @@ func TestElementRights(t *testing.T) {
 		t.Fatalf("reader reads the rules: %d", code)
 	}
 
-	// --- own rights only off again: the category's rules apply
-	man.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), map[string]any{"own_rights_only": false}, nil, 200)
+	// --- without rules of its own, the category's rules apply again
+	man.must("GET", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), nil, &acl, 200)
+	for _, r := range acl.Rules {
+		man.must("DELETE", fmt.Sprintf("/api/v1/element-acl/%d", r.ID), nil, nil, 204)
+	}
 	edi.must("GET", fmt.Sprintf("/api/v1/elements/%d", secret.ID), nil, nil, 200)
 	// changes are in the audit log
 	_ = e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM audit_log WHERE entity_type='element' AND entity_id=$1 AND action LIKE 'element.acl.%'`, secret.ID).Scan(&n)

@@ -51,8 +51,11 @@ func TestCategoryOverview(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ola", "password": "Ola-Passw0rd!x"}, &u, 201)
 	// ola sees the manual and the chapter, not the board
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": false}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
+	for _, c := range []int64{hid.ID, arch.ID, secret.ID} {
+		closed(t, admin, c)
+	}
 	ola := e.client()
 	ola.login("ola", "Ola-Passw0rd!x")
 
@@ -215,7 +218,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "kai", "password": "Kai-Passw0rd!xy"}, &u, 201)
 	// kai edits the team pages but does not manage the category
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
 	kai := e.client()
 	kai.login("kai", "Kai-Passw0rd!xy")
 	mk := func(cid int64, title string) int64 {
@@ -256,7 +259,7 @@ func TestCategoryPagePlacement(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "mo", "password": "Mo-Passw0rd!xyz"}, &mgr, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "permissions": 31, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": mgr.ID, "permissions": 31}, nil, 201)
 	mo := e.client()
 	mo.login("mo", "Mo-Passw0rd!xyz")
 	put(mo, []map[string]any{pl(fmt.Sprintf("core.category.element/%d", board), "element-content")}, 400)
