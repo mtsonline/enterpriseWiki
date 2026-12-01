@@ -139,8 +139,14 @@ CREATE TABLE categories (
     -- revision of the original each translation is based on
     original_lang      text NOT NULL DEFAULT '',
     text_rev           int NOT NULL DEFAULT 1,
-    translation_revs   jsonb NOT NULL DEFAULT '{}'    -- {"de": 3, "fr": 2}
+    translation_revs   jsonb NOT NULL DEFAULT '{}',   -- {"de": 3, "fr": 2}
+    -- the category "Website" (category 0): beside the tree, its rules apply
+    -- to every category without rules on its path (content.EnsureSiteCategory);
+    -- it is never deleted, moved, archived, shown in the tree or a space
+    site               boolean NOT NULL DEFAULT false,
+    CHECK (NOT site OR (id = 0 AND parent_id IS NULL AND hidden AND deleted_at IS NULL AND archived_at IS NULL AND space_key IS NULL))
 );
+CREATE UNIQUE INDEX categories_site ON categories(site) WHERE site;
 CREATE INDEX categories_path ON categories USING gist(path);
 CREATE UNIQUE INDEX categories_space_key ON categories(space_key) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX categories_personal ON categories((space->>'personal')) WHERE parent_id IS NULL AND deleted_at IS NULL AND space ? 'personal';

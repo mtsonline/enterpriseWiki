@@ -39,6 +39,8 @@ type Category struct {
 	ShortOnly bool   `json:"short_only"`
 	// Hidden: not in navigation, menus, listings and search (folders for media)
 	Hidden bool `json:"hidden"`
+	// Site: the category "Website" (category 0, see sitecategory.go)
+	Site bool `json:"site,omitempty"`
 	// Template: website template of this category and its subcategories
 	// ("" = inherited); EffectiveTemplate is the one that applies ("" = site template)
 	Template          string `json:"template"`
@@ -87,14 +89,14 @@ const catCols = `c.id, c.parent_id, c.path::text, c.position, c.slug, c.titles, 
 	EXISTS (SELECT 1 FROM categories a WHERE a.path @> c.path AND a.archived_at IS NOT NULL),
 	c.classification, (SELECT COALESCE(max(a.classification), 0) FROM categories a WHERE a.path @> c.path), c.watermark, c.downloads,
 	COALESCE((SELECT t.template FROM categories t WHERE t.path @> c.path AND t.template <> '' ORDER BY nlevel(t.path) DESC LIMIT 1), ''),
-	c.editor_tools, (SELECT t.editor_tools FROM categories t WHERE t.path @> c.path AND t.editor_tools IS NOT NULL ORDER BY nlevel(t.path) DESC LIMIT 1)`
+	c.editor_tools, (SELECT t.editor_tools FROM categories t WHERE t.path @> c.path AND t.editor_tools IS NOT NULL ORDER BY nlevel(t.path) DESC LIMIT 1), c.site`
 
 func scanCategory(r pgx.CollectableRow) (Category, error) {
 	var c Category
 	var path string
 	err := r.Scan(&c.ID, &c.ParentID, &path, &c.Position, &c.Slug, &c.Titles, &c.Descriptions, &c.Tags, &c.Feed, &c.ShortURL,
 		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.HasChildren, &c.ElementCount, &c.OriginalLang, &c.TextRev, &c.TranslationRevs, &c.ShortOnly, &c.Hidden, &c.Template, &c.SpaceKey, &c.ArchivedAt, &c.Archived, &c.Classification, &c.EffectiveClassification, &c.Watermark, &c.Downloads, &c.EffectiveTemplate,
-		&c.EditorTools, &c.EffectiveEditorTools)
+		&c.EditorTools, &c.EffectiveEditorTools, &c.Site)
 	c.Path = parsePath(path)
 	return c, err
 }
@@ -157,7 +159,7 @@ func (s *Service) decorate(ctx context.Context, cats []Category) ([]Category, er
 // numbers computes the human readable outline numbers ("1.2.3") of path ids.
 func (s *Service) numbers(ctx context.Context, path []int64) (string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id, (SELECT count(*) FROM categories s
-			WHERE s.parent_id IS NOT DISTINCT FROM c.parent_id AND s.deleted_at IS NULL
+			WHERE s.parent_id IS NOT DISTINCT FROM c.parent_id AND s.deleted_at IS NULL AND NOT s.site
 			AND (s.position < c.position OR (s.position = c.position AND s.id <= c.id)))
 		FROM categories c WHERE c.id = ANY($1)`, path)
 	if err != nil {
@@ -215,7 +217,7 @@ func (s *Service) ChildrenOpt(ctx context.Context, parent int64, withHidden bool
 		}
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+catCols+` FROM categories c
-		WHERE c.deleted_at IS NULL AND (($1 = 0 AND c.parent_id IS NULL) OR c.parent_id = $1) AND ($2 OR (NOT c.hidden AND c.archived_at IS NULL))
+		WHERE c.deleted_at IS NULL AND NOT c.site AND (($1 = 0 AND c.parent_id IS NULL) OR c.parent_id = $1) AND ($2 OR (NOT c.hidden AND c.archived_at IS NULL))
 		ORDER BY c.position, c.id`, parent, withHidden)
 	if err != nil {
 		return nil, err
@@ -542,6 +544,11 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput
 	if err := s.require(ctx, id, acl.Manage); err != nil {
 		return nil, err
 	}
+	if in.Hidden != nil && !*in.Hidden {
+		if err := notSite(id, errSiteShown); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.checkTemplate(ctx, in.Template); err != nil {
 		return nil, err
 	}
@@ -737,6 +744,9 @@ func (s *Service) MoveCategory(ctx context.Context, id, newParent int64, positio
 	if err := s.require(ctx, id, acl.Manage); err != nil {
 		return nil, err
 	}
+	if err := notSite(id, errSiteMove); err != nil {
+		return nil, err
+	}
 	if newParent == 0 {
 		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
 			return nil, err
@@ -847,6 +857,9 @@ func typesAllowedIn(ctx context.Context, q db.Querier, subtree, target string) e
 
 // Reorder sets the order of the given sibling categories.
 func (s *Service) Reorder(ctx context.Context, parent int64, ids []int64) error {
+	if slices.Contains(ids, SiteCategory) {
+		return errSiteMove
+	}
 	if parent == 0 {
 		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
 			return err
@@ -898,6 +911,9 @@ func (s *Service) DuplicateCategory(ctx context.Context, id, targetParent int64)
 
 func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64, withElements bool) (*Category, error) {
 	if err := s.require(ctx, id, acl.View); err != nil {
+		return nil, err
+	}
+	if err := notSite(id, errSiteCopy); err != nil {
 		return nil, err
 	}
 	if s.acl.Classification(ctx, id) >= acl.StrictConfidential {
@@ -1207,6 +1223,9 @@ func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 	if err := s.require(ctx, id, acl.Manage); err != nil {
 		return err
 	}
+	if err := notSite(id, errSiteDelete); err != nil {
+		return err
+	}
 	c, err := s.loadCategory(ctx, s.pool, id, false)
 	if err != nil {
 		return err
@@ -1254,7 +1273,7 @@ func (s *Service) Tree(ctx context.Context, limit int) ([]TreeNode, error) {
 	if limit <= 0 || limit > 20000 {
 		limit = 5000
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, parent_id, nlevel(path), titles, path::text, hidden FROM categories WHERE deleted_at IS NULL`)
+	rows, err := s.pool.Query(ctx, `SELECT id, parent_id, nlevel(path), titles, path::text, hidden FROM categories WHERE deleted_at IS NULL AND NOT site`)
 	if err != nil {
 		return nil, err
 	}
@@ -1273,7 +1292,7 @@ func (s *Service) Tree(ctx context.Context, limit int) ([]TreeNode, error) {
 		return nil, err
 	}
 	pos := map[int64]int{}
-	prow, err := s.pool.Query(ctx, `SELECT id, row_number() OVER (PARTITION BY parent_id ORDER BY position, id) FROM categories WHERE deleted_at IS NULL`)
+	prow, err := s.pool.Query(ctx, `SELECT id, row_number() OVER (PARTITION BY parent_id ORDER BY position, id) FROM categories WHERE deleted_at IS NULL AND NOT site`)
 	if err != nil {
 		return nil, err
 	}

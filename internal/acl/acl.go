@@ -403,7 +403,7 @@ func (s *Service) Member(ctx context.Context, p *identity.Principal, categoryID 
 	if err != nil {
 		return false
 	}
-	for _, cid := range sn.ancestors[categoryID] {
+	for _, cid := range sn.rulePath(sn.ancestors[categoryID]) {
 		for _, r := range sn.rules[cid] {
 			if r.SubjectType != "guest" && r.SubjectType != "authenticated" && matches(r, p) {
 				return true
@@ -612,7 +612,7 @@ func (s *Service) Explain(ctx context.Context, p *identity.Principal, categoryID
 // applying are the rules that apply on a category: its own or those of the
 // nearest category above with rules, and the rules of the managers above.
 func (sn *snapshot) applying(categoryID int64) []Rule {
-	anc := sn.ancestors[categoryID]
+	anc := sn.rulePath(sn.ancestors[categoryID])
 	var out []Rule
 	for i := len(anc) - 1; i >= 0; i-- {
 		if rules := sn.rules[anc[i]]; len(rules) > 0 {

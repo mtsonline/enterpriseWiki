@@ -8863,6 +8863,37 @@ test('transfer management: a category rule and a page rule go to another person'
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
+
+test('the category Website: administration page, its content and rules, protected', async () => {
+  await page.goto(`${BASE}/admin/website`);
+  await idle();
+  await page.getByRole('note').filter({ hasText: /without any rules on its path|ohne regeln auf ihrem pfad/i }).waitFor();
+  await a11y('administration: website');
+  // a page in the Website (category 0)
+  const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Footer ${run}`, body: { format: 'html', source: '<p>Imprint</p>' } });
+  await page.getByRole('link', { name: /^(content of the website|inhalte der website)$/i }).click();
+  // (the address may turn readable at once)
+  await idle();
+  await page.getByRole('heading', { level: 1, name: /^website$/i }).waitFor();
+  assert.ok((await call('GET', '/api/v1/categories/0')).elements.some((x) => x.id === el.id), 'the page is in the Website');
+  // edit mode: no subcategory, move, delete or copy for the Website
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.getByRole('link', { name: /^(category settings|kategorie-einstellungen)$/i }).first().waitFor();
+  for (const n of [/^(new subcategory|neue unterkategorie)$/i, /^(move|verschieben)$/i, /^(delete|löschen)$/i, /^(duplicate|duplizieren)$/i]) {
+    assert.equal(await page.locator('main').getByRole('button', { name: n }).count(), 0, `no button ${n}`);
+  }
+  await page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]').click();
+  await idle();
+  // its settings: it stays hidden, no archive
+  await page.goto(`${BASE}/c/0/settings`);
+  await idle();
+  assert.ok(await page.getByRole('checkbox', { name: /^(hidden category|unsichtbare kategorie)$/i }).isDisabled(), 'stays hidden');
+  assert.equal(await page.getByRole('button', { name: /^(archive|archivieren)$/i }).count(), 0, 'no archive');
+  await a11y('the category Website: settings');
+  // (the server refuses deleting, moving, copying and archiving too: TestSiteCategory)
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+});
 test('help texts: explanations hidden by default, shown with "?" or in the profile, notes to fill in always there', async () => {
   await page.goto(`${BASE}/profile`);
   await idle();

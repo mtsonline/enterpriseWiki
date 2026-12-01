@@ -39,7 +39,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   // tabs of plugins (e.g. properties) where they apply
   const extra = listCategorySettingsTabs().filter((x) => x.visible?.(c) ?? true);
   // top-level categories are spaces
-  const isSpace = !c.parent_id && can('manage');
+  const isSpace = !c.parent_id && !c.site && can('manage');
   const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance'] : []), ...(isSpace ? ['space'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (id: string) => extra.find((x) => x.id === id)?.label() ?? t(`category.tab.${id}`);
   const tab = ids.includes(query.get('tab') ?? '') ? query.get('tab')! : 'general';
@@ -77,14 +77,17 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
     panel.append(h('p', null, t('error.forbidden')));
     return;
   }
-  panel.append(archiveSection(c));
+  // the category Website is never archived
+  if (!c.site) panel.append(archiveSection(c));
   if (c.archived) return; // read-only: texts and settings stay as they are
   const titles = langFields(t('common.title'), c.titles, { required: true });
   const descs = langFields(t('common.description'), c.descriptions, { multiline: true });
   const tags = textInput({ value: c.tags.join(', ') });
   const short = shortURLInput(c.short_url);
   const only = shortOnlyBox(!!c.short_only);
-  const hidden = checkbox(t('category.hidden'), !!c.hidden, { help: t('category.hidden_help') });
+  const hidden = checkbox(t('category.hidden'), !!c.hidden, { help: c.site ? t('site.hidden_help') : t('category.hidden_help') });
+  // the category Website stays beside the tree
+  if (c.site) hidden.input.disabled = true;
   const feed = select(['off', 'on', 'recursive'].map((v) => ({ value: v, label: t(`feed.setting_${v}`) })), c.feed ?? 'off');
   // classification: as above or a level (only a stricter one than above has an effect)
   const eff = c.effective_classification ?? 0;

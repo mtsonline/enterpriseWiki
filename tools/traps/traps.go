@@ -2717,4 +2717,40 @@ var traps = []trap{
 		New:  "\t\t\tif false {\n\t\t\t\tname = zone()",
 		Pkg:  "./internal/db/", Tests: "^TestDatabaseUsesTheTimeZoneOfTheServer$",
 	},
+	// ---------------------------------------------------------------- the category Website (category 0, 01.12.2026)
+	{
+		ID: "site.rules-everywhere", About: "the rules of the category Website apply also to categories with rules of their own",
+		File: "internal/acl/grant.go",
+		Old:  "\tfor _, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {\n\t\t\treturn anc\n\t\t}\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
+		New:  "\treturn append([]int64{SiteCategory}, anc...)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.rules-nowhere", About: "the rules of the category Website do not apply to categories without rules",
+		File: "internal/acl/grant.go",
+		Old:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}",
+		New:  "\tif _, ok := sn.ancestors[SiteCategory]; ok {\n\t\treturn anc\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.deletable", About: "the category Website can be deleted",
+		File: "internal/content/categories.go",
+		Old:  "\tif err := notSite(id, errSiteDelete); err != nil {\n\t\treturn err\n\t}",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.in-tree", About: "the category Website is listed at the top level of the tree",
+		File: "internal/content/categories.go",
+		Old:  "WHERE c.deleted_at IS NULL AND NOT c.site AND (($1 = 0 AND c.parent_id IS NULL)",
+		New:  "WHERE c.deleted_at IS NULL AND (($1 = 0 AND c.parent_id IS NULL)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.shown", About: "the category Website can be shown in the tree",
+		File: "internal/content/categories.go",
+		Old:  "\t\tif err := notSite(id, errSiteShown); err != nil {",
+		New:  "\t\tif err := notSite(-1, errSiteShown); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
 }

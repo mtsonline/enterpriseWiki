@@ -1,0 +1,150 @@
+package server_test
+
+import (
+	"fmt"
+	"testing"
+)
+
+// TestSiteCategory: the category "Website" (category 0, decisions of the
+// project owner, 01.12.2026) exists in every wiki, beside the tree. It
+// cannot be deleted, moved, copied, archived, shown or made a space. Its
+// rules apply to every category without rules on its path, never to one
+// with rules of its own; whoever manages it manages only those. Pages can
+// be in it like in any category.
+func TestSiteCategory(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	type cat struct {
+		ID       int64  `json:"id"`
+		Site     bool   `json:"site"`
+		Hidden   bool   `json:"hidden"`
+		ParentID *int64 `json:"parent_id"`
+	}
+	getSite := func() cat {
+		t.Helper()
+		var out struct {
+			Category cat `json:"category"`
+		}
+		admin.must("GET", "/api/v1/categories/0", nil, &out, 200)
+		return out.Category
+	}
+	site := getSite()
+	if site.ID != 0 || !site.Site || !site.Hidden || site.ParentID != nil {
+		t.Fatalf("the category Website: %+v", site)
+	}
+	// beside the tree: not among the top level, not in the tree
+	// also not with the hidden categories (folders for media and the like)
+	for _, path := range []string{"/api/v1/categories", "/api/v1/categories?hidden=1"} {
+		var top []cat
+		admin.must("GET", path, nil, &top, 200)
+		for _, c := range top {
+			if c.ID == 0 {
+				t.Fatalf("the category Website is listed at the top level (%s)", path)
+			}
+		}
+	}
+	var tree []struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("GET", "/api/v1/categories/tree", nil, &tree, 200)
+	for _, n := range tree {
+		if n.ID == 0 {
+			t.Fatal("the category Website is in the tree")
+		}
+	}
+
+	// protected
+	var open, closed cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}}, &closed, 201)
+	for _, tc := range []struct {
+		method, path string
+		body         any
+	}{
+		{"DELETE", "/api/v1/categories/0", nil},
+		{"POST", "/api/v1/categories/0/move", map[string]any{"parent_id": open.ID}},
+		{"POST", "/api/v1/categories/0/duplicate", map[string]any{}},
+		{"POST", "/api/v1/categories/0/archive", map[string]any{"archived": true}},
+		{"PUT", "/api/v1/categories/0/space", map[string]any{"key": "WEB"}},
+		{"PUT", "/api/v1/categories/0", map[string]any{"titles": map[string]string{"en": "Website"}, "hidden": false}},
+		{"POST", "/api/v1/categories/0/reorder", map[string]any{"order": []int64{0, open.ID, closed.ID}}},
+	} {
+		if code := admin.do(tc.method, tc.path, tc.body, nil); code != 400 {
+			t.Fatalf("%s %s: %d, want 400", tc.method, tc.path, code)
+		}
+	}
+	site = getSite()
+	if !site.Site || !site.Hidden {
+		t.Fatalf("the category Website changed: %+v", site)
+	}
+
+	// people
+	users := map[string]int64{}
+	clients := map[string]*client{}
+	for _, n := range []string{"wen", "mia"} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "email": n + "@example.com"}, &u, 201)
+		users[n] = u.ID
+		clients[n] = e.client()
+		clients[n].login(n, "Passw0rd!Passw0rd")
+	}
+	wen, mia := clients["wen"], clients["mia"]
+	sees := func(c *client, id int64) bool {
+		return c.do("GET", fmt.Sprintf("/api/v1/categories/%d", id), nil, nil) == 200
+	}
+	// by default nobody but the administration sees the category Website
+	if sees(wen, 0) {
+		t.Fatal("a person sees the category Website without a rule")
+	}
+	// "Closed" has rules of its own (only mia); "Open" and its subcategory none
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, nil, 201)
+	var sub cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": open.ID, "titles": map[string]string{"en": "Open sub"}}, &sub, 201)
+	// a new top-level category gets a rule for its creator: "Open" loses it,
+	// so it has no rules at all
+	var openACL struct {
+		Own []struct {
+			ID int64 `json:"id"`
+		} `json:"own"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), nil, &openACL, 200)
+	for _, r := range openACL.Own {
+		admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", r.ID), nil, nil, 204)
+	}
+	if sees(wen, open.ID) || sees(wen, sub.ID) {
+		t.Fatal("setup: wen sees a category without any rule")
+	}
+	// wen manages the Website: every category without rules, not "Closed"
+	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["wen"], "permissions": 1 | 16}, nil, 201)
+	if !sees(wen, 0) || !sees(wen, open.ID) || !sees(wen, sub.ID) {
+		t.Fatal("the rules of the Website do not apply to the categories without rules")
+	}
+	if sees(wen, closed.ID) {
+		t.Fatal("the rules of the Website open a category with rules of its own")
+	}
+	if code := wen.do("GET", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), nil, nil); code == 200 {
+		t.Fatal("the manager of the Website manages a category with rules of its own")
+	}
+	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, nil, 200)
+	// a rule of its own on "Open" (for mia) takes it and its subcategory out
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, nil, 201)
+	if sees(wen, open.ID) || sees(wen, sub.ID) {
+		t.Fatal("the rules of the Website still apply below a category with rules of its own")
+	}
+	if !sees(mia, sub.ID) || sees(mia, 0) {
+		t.Fatal("mia: the rules of Open apply below it; the Website stays closed to her")
+	}
+
+	// a page in the Website, seen through its rules
+	var page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": 0, "type": "core.html", "title": "Footer", "body": htmlBody("<p>Imprint</p>")}, &page, 201)
+	wen.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, nil, 200)
+	if code := mia.do("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, nil); code != 404 {
+		t.Fatalf("mia sees a page of the Website: %d", code)
+	}
+}

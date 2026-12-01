@@ -113,7 +113,7 @@ func (s *Service) loadSpace(ctx context.Context, top int64) (*SpaceInfo, error) 
 	info := &SpaceInfo{ID: top}
 	var key *string
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT space_key, titles, descriptions, space, archived_at IS NOT NULL FROM categories WHERE id=$1 AND parent_id IS NULL AND deleted_at IS NULL`, top).
+	err := s.pool.QueryRow(ctx, `SELECT space_key, titles, descriptions, space, archived_at IS NOT NULL FROM categories WHERE id=$1 AND parent_id IS NULL AND deleted_at IS NULL AND NOT site`, top).
 		Scan(&key, &info.Titles, &info.Descriptions, &raw, &info.Archived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("space")
@@ -152,6 +152,9 @@ func (s *Service) topOf(ctx context.Context, categoryID int64) (int64, error) {
 // SpaceOf returns the space of a category, nil when the caller may not
 // view the space's top-level category (its name and links stay hidden).
 func (s *Service) SpaceOf(ctx context.Context, categoryID int64) (*SpaceInfo, error) {
+	if categoryID == SiteCategory {
+		return nil, nil // the category Website is in no space
+	}
 	top, err := s.topOf(ctx, categoryID)
 	if err != nil {
 		return nil, err
@@ -215,6 +218,9 @@ func (s *Service) Spaces(ctx context.Context) ([]SpaceInfo, error) {
 // SetSpace changes the settings of a space (Manage on its top-level category).
 func (s *Service) SetSpace(ctx context.Context, id int64, in SpaceInput) (*SpaceInfo, error) {
 	if err := s.require(ctx, id, acl.Manage); err != nil {
+		return nil, err
+	}
+	if err := notSite(id, errSiteSpace); err != nil {
 		return nil, err
 	}
 	before, err := s.loadSpace(ctx, id)
@@ -404,6 +410,9 @@ func (s *Service) spaceLanguage(ctx context.Context, categoryID int64) string {
 // everybody, out of navigation and search) or restores it; needs Manage.
 func (s *Service) SetArchived(ctx context.Context, id int64, on bool) (*Category, error) {
 	if err := s.require(ctx, id, acl.Manage); err != nil {
+		return nil, err
+	}
+	if err := notSite(id, errSiteArchive); err != nil {
 		return nil, err
 	}
 	q := `UPDATE categories SET archived_at = now(), updated_at = now() WHERE id=$1 AND deleted_at IS NULL AND archived_at IS NULL`
