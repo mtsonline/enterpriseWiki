@@ -15,6 +15,7 @@ import { button, errorText, field, pageHeader, select, textInput } from '../comp
 import { placementEditor } from '../components/placement';
 import { elementsAdmin } from './adminElements';
 import { editAddress } from './adminTemplates';
+import { pageTitlePart } from '../core/router';
 
 interface InventoryType { id: string; kind: 'element' | 'block'; uses: number; hidden: number }
 interface Use {
@@ -38,6 +39,7 @@ export async function contentAdmin(panel: HTMLElement, query: URLSearchParams): 
     if (focus) buttons[i].focus();
     const q = new URLSearchParams(i === 0 ? params : { tab: tabs[i].id });
     history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
+    pageTitlePart(i === 0 ? null : tabs[i].label);
     body.replaceChildren();
     try {
       if (tabs[i].id === 'all') await elementsAdmin(body, { heading: false });

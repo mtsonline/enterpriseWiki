@@ -62,6 +62,22 @@ function go(url: string, opts: { replace?: boolean }): void {
   void render();
 }
 
+// the window title: the main heading of the page, the part of it shown (a
+// tab) and the name of the site (WCAG 2.4.2: every view has its own title)
+let headTitle = '';
+let partTitle = '';
+function setTitle(): void {
+  const site = document.documentElement.dataset.site ?? '';
+  document.title = [partTitle, headTitle, site].filter(Boolean).join(' – ');
+}
+
+/** Names the part of the page shown in the window title, e.g. the tab
+ * chosen; null for the page as a whole. Ends with the next page. */
+export function pageTitlePart(part: string | null): void {
+  partTitle = part ?? '';
+  if (headTitle) setTitle();
+}
+
 /** Re-renders the current route (e.g. after a language or login change). */
 export function rerender(): Promise<void> {
   return render(true);
@@ -214,6 +230,8 @@ async function render(keepFocus = false): Promise<void> {
     try { fn(); } catch { /* clean-up must not stop the next page */ }
   }
   beforeRender?.();
+  headTitle = '';
+  partTitle = '';
   const target = document.createElement('div');
   target.className = 'ew-view';
   mainEl.setAttribute('aria-busy', 'true');
@@ -234,7 +252,8 @@ async function render(keepFocus = false): Promise<void> {
   afterNavigate?.();
   const h1 = mainEl.querySelector('h1');
   const title = h1?.textContent?.trim() ?? '';
-  document.title = title ? `${title} – ${document.documentElement.dataset.site ?? ''}` : (document.documentElement.dataset.site ?? '');
+  headTitle = title;
+  setTitle();
   if (!first && !keepFocus) {
     if (h1) {
       h1.setAttribute('tabindex', '-1');

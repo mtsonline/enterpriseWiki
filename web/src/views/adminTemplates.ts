@@ -17,7 +17,7 @@ import { api, qs } from '../core/api';
 import { h, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { navigate } from '../core/router';
+import { navigate, pageTitlePart } from '../core/router';
 import { hasPerm, state } from '../core/state';
 import { slotLabel, listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
 import { button, confirmDialog, errorText } from '../components/ui';
@@ -141,6 +141,7 @@ async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Ta
     if (i === 0 && !Object.keys(params).length) q.delete('tab');
     history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
     current = tab.id;
+    pageTitlePart(i === 0 ? null : tab.label);
     const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, guard: base.guard, params: q, open: (x, p) => void open(x, p) };
     body.replaceChildren();
     try {

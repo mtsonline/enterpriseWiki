@@ -6,7 +6,7 @@ import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { api } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { pick, pluginName, t } from '../core/i18n';
-import { navigate, rerender, type RouteCtx } from '../core/router';
+import { navigate, pageTitlePart, rerender, type RouteCtx } from '../core/router';
 import { state } from '../core/state';
 import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/permissions';
 import { type AuditEntry, type Category, type ElementSummary, type Group, type SpaceInfo, type Role, type Rule } from '../core/types';
@@ -50,6 +50,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
     h('nav', { class: 'ew-tabs', 'aria-label': t('category.settings') },
       h('ul', null, ...ids.map((tb) => h('li', null, h('a', { href: `/c/${c.id}/settings?tab=${tb}`, 'aria-current': tb === tab ? 'page' : undefined }, tabLabel(tb)))))),
     panel);
+  pageTitlePart(tab === 'general' ? null : tabLabel(tab));
   if (tab === 'general') general(panel, c, data.elements);
   if (tab === 'appearance' && can('manage')) await appearanceSettings(panel, c, data.breadcrumbs);
   if (tab === 'space' && isSpace) await spaceSettings(panel, c);
