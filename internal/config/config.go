@@ -895,7 +895,13 @@ func LoadDotEnv(path string) error {
 // Store owns the config file. Raw() returns the document as written
 // (with ${VAR} references), Get() the expanded, effective configuration.
 type Store struct {
-	path      string
+	path string
+	// writeMu makes every Update one step: read the document, change it,
+	// write it and reload. Without it, two changes at the same time (two
+	// requests, a request and a job) both start from the same document and
+	// the later write silently drops the earlier change (a removed trusted
+	// source came back).
+	writeMu   sync.Mutex
 	mu        sync.RWMutex
 	raw       *Config
 	effective *Config
@@ -996,6 +1002,8 @@ func (s *Store) Update(fn func(c *Config) error) error { return s.update(fn, fal
 func (s *Store) UpdateTrusted(fn func(c *Config) error) error { return s.update(fn, true) }
 
 func (s *Store) update(fn func(c *Config) error, trusted bool) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	c := s.Raw()
 	before := s.Raw()
 	if err := fn(c); err != nil {
