@@ -17,6 +17,10 @@ export interface SettingField {
   warning?: string;
   placeholder?: string;
   options?: { value: string; label: string }[];
+  /** Bool fields: the switch cannot be switched on right now (greyed out;
+   * the server refuses it too). A switch that is on stays usable, so that it
+   * can always be switched off. */
+  disabled?: boolean;
   /** Field is only shown when this predicate (on current values) is true. */
   when?: (values: Record<string, unknown>) => boolean;
 }
@@ -83,6 +87,7 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
     switch (f.type ?? 'text') {
       case 'bool': {
         const cb = checkbox(f.label, v === undefined ? f.default === true || f.key === 'keep_unmapped_groups' : v === true, { help: f.help });
+        if (f.disabled && !cb.input.checked) cb.input.disabled = true;
         getters[f.key] = () => cb.input.checked;
         el = cb.el;
         break;

@@ -8405,8 +8405,28 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
   const dialog = () => page.getByRole('dialog').last();
   const name = `Teaser ${run}`;
   try {
+    // while config.yaml blocks internal addresses the switch cannot be
+    // switched on: greyed out, with the reason (the answer of the settings
+    // is changed for this; the server refuses it too, see the Go tests)
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: false } } });
+    const blocked = async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      body.config.feeds = { ...(body.config.feeds ?? {}), allow_private: false };
+      await route.fulfill({ response: res, json: body });
+    };
+    await page.route('**/api/v1/admin/settings', blocked);
     await page.goto(`${BASE}/admin/carousels`);
     await idle();
+    const sw = page.getByRole('checkbox', { name: /^(allow feeds on internal addresses|feeds auf internen adressen erlauben)$/i });
+    assert.ok(await sw.isDisabled(), 'the switch is greyed out while config.yaml blocks');
+    await page.getByRole('note').filter({ hasText: /blocked in config.yaml|in config.yaml gesperrt/i }).waitFor();
+    await a11y('carousel settings: internal addresses blocked');
+    await page.unroute('**/api/v1/admin/settings', blocked);
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: true } } });
+    await page.goto(`${BASE}/admin/carousels`);
+    await idle();
+    assert.ok(!(await sw.isDisabled()), 'usable once config.yaml allows it');
     await page.getByRole('button', { name: /^(new carousel|neues karussell)$/i }).click();
     await dialog().getByLabel(/^name/i).fill(name);
     await dialog().getByLabel(/^(external feeds|externe feeds)/i).fill(feed);

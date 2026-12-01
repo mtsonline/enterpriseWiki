@@ -13,7 +13,8 @@ import (
 // TestCarouselPrivateFeedsNeedBothStages: feeds on internal addresses need
 // feeds.allow_private in config.yaml (first stage) and the setting of the
 // carousel (second stage). The setting alone, which an administrator can
-// switch in the interface, never reaches the internal network.
+// switch in the interface, never reaches the internal network; it can only
+// be switched on while config.yaml allows internal addresses.
 func TestCarouselPrivateFeedsNeedBothStages(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -28,12 +29,25 @@ func TestCarouselPrivateFeedsNeedBothStages(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/x/core.carousel/carousels", map[string]any{"name": "Intranet", "position": "content-top", "enabled": true,
 		"feed_items": 5, "feeds": []string{feed.URL + "/rss"}}, &c, 201)
-	stage := func(cfg, setting bool) {
+	setConfig := func(allow bool) {
 		t.Helper()
-		if err := e.app.Config.Update(func(x *config.Config) error { x.Feeds.AllowPrivate = cfg; return nil }); err != nil {
+		if err := e.app.Config.Update(func(x *config.Config) error { x.Feeds.AllowPrivate = allow; return nil }); err != nil {
 			t.Fatal(err)
 		}
-		admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"core.carousel": map[string]any{"allow_private": setting}}}, nil, 200)
+	}
+	setSetting := func(on bool) int {
+		t.Helper()
+		return admin.do("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"core.carousel": map[string]any{"allow_private": on}}}, nil)
+	}
+	// the setting can only be switched on while the configuration allows
+	// internal addresses; a setting that is on stays when they are blocked
+	stage := func(cfg, setting bool) {
+		t.Helper()
+		setConfig(true)
+		if code := setSetting(setting); code != 200 {
+			t.Fatalf("setting %v: %d", setting, code)
+		}
+		setConfig(cfg)
 	}
 	type state struct {
 		Feeds []struct {
@@ -67,5 +81,24 @@ func TestCarouselPrivateFeedsNeedBothStages(t *testing.T) {
 	stage(true, true)
 	if code, s := refresh(); code != 204 || s.Feeds[0].Items != 1 || s.Feeds[0].Error != "" {
 		t.Fatalf("both stages: status %d, %+v", code, s)
+	}
+
+	// the switch itself: refused while config.yaml blocks internal
+	// addresses, unless it is on already; switching off always works
+	setConfig(false)
+	if code := setSetting(true); code != 200 {
+		t.Fatalf("keeping the setting on while blocked: %d", code)
+	}
+	if code := setSetting(false); code != 200 {
+		t.Fatalf("switching off while blocked: %d", code)
+	}
+	code, refused := admin.rawJSON("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"core.carousel": map[string]any{"allow_private": true}}})
+	errObj, _ := refused["error"].(map[string]any)
+	msg, _ := errObj["message"].(string)
+	if code != 400 || !strings.Contains(msg, "feeds.allow_private") {
+		t.Fatalf("switching on while config.yaml blocks: %d %q", code, msg)
+	}
+	if on, _ := e.app.Config.Get().Settings["core.carousel"]["allow_private"].(bool); on {
+		t.Fatal("the refused setting was saved")
 	}
 }

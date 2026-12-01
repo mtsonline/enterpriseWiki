@@ -2665,4 +2665,26 @@ var traps = []trap{
 		New:  "\t\t\tif false && had[r.SubjectType+\":\"+strconv.FormatInt(*r.SubjectID, 10)] {",
 		Pkg:  "./internal/server/", Tests: "^TestInstanceRights$",
 	},
+	// ---------------------------------------------------------------- settings of plugins
+	{
+		ID: "settings.plugin-check-skipped", About: "settings of a plugin are saved without its own check (the carousel switch for internal addresses while config.yaml blocks them)",
+		File: "internal/server/api_settings.go",
+		Old:  "if chk, ok := p.(coreplugin.SettingsChecker); ok {",
+		New:  "if chk, ok := p.(coreplugin.SettingsChecker); ok && false {",
+		Pkg:  "./internal/server/", Tests: "^TestCarouselPrivateFeedsNeedBothStages$",
+	},
+	{
+		ID: "carousel.private-switch-unchecked", About: "the carousel switch for internal addresses can be switched on while config.yaml blocks them",
+		File: "plugins/core_carousel/feeds.go",
+		Old:  "\tif now && !was && !c.Feeds.AllowPrivate {",
+		New:  "\tif now && !was && !c.Feeds.AllowPrivate && false {",
+		Pkg:  "./internal/server/", Tests: "^TestCarouselPrivateFeedsNeedBothStages$",
+	},
+	{
+		ID: "carousel.private-switch-stuck", About: "a carousel switch that is on cannot be kept or switched off while config.yaml blocks internal addresses",
+		File: "plugins/core_carousel/feeds.go",
+		Old:  "\tif now && !was && !c.Feeds.AllowPrivate {",
+		New:  "\tif (now || was) && !c.Feeds.AllowPrivate {",
+		Pkg:  "./internal/server/", Tests: "^TestCarouselPrivateFeedsNeedBothStages$",
+	},
 }
