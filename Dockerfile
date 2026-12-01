@@ -40,7 +40,10 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS node
 
 FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS full
-RUN apk add --no-cache ca-certificates tzdata poppler-utils git bash libstdc++ libgcc libatomic \
+# security fixes of Alpine reach the image at once, also before a new base
+# image is published (the base stays pinned by digest)
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata poppler-utils git bash libstdc++ libgcc libatomic \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -77,7 +80,10 @@ CMD ["serve"]
 # Lite image (default, ghcr.io/…/enterprisewiki:latest): only the binary.
 # Plugins can be enabled and disabled; installing needs the full image.
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS lite
-RUN apk add --no-cache ca-certificates tzdata poppler-utils \
+# security fixes of Alpine reach the image at once, also before a new base
+# image is published (the base stays pinned by digest)
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata poppler-utils \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki

@@ -13,6 +13,9 @@ RUN XCADDY_SETCAP=0 xcaddy build \
 	--with github.com/hslatman/caddy-crowdsec-bouncer/appsec@${BOUNCER_VERSION}
 
 FROM caddy:${CADDY_VERSION}
+# security fixes of Alpine reach the image at once, also before a new
+# Caddy image is published
+RUN apk upgrade --no-cache
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 # docker-compose.yml runs the proxy as the wiki's user anyway; not root by default
 USER 1000:1000
