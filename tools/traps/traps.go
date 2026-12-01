@@ -20,7 +20,7 @@ type trap struct {
 var traps = []trap{
 	// ---------------------------------------------------------------- ACL
 	{
-		ID: "acl.element-hidden", About: "elements with own rights only are shown to everybody who may see the category",
+		ID: "acl.element-hidden", About: "elements with rules of their own are shown to everybody who may see the category",
 		File: "internal/acl/element.go",
 		Old:  `".id = ANY(" + b + "::bigint[]))) OR "`,
 		New:  `".id = ANY(" + b + "::bigint[]) AND FALSE)) OR "`,
@@ -130,8 +130,8 @@ var traps = []trap{
 	{
 		ID: "auth.disabled-account", About: "a disabled account keeps working with its session or key",
 		File: "internal/auth/service.go",
-		Old:  "if disabled {\n\t\treturn nil, apperr.ErrUnauthorized",
-		New:  "if false && disabled {\n\t\treturn nil, apperr.ErrUnauthorized",
+		Old:  "if disabled && !withDisabled {\n\t\treturn nil, apperr.ErrUnauthorized",
+		New:  "if false && disabled && !withDisabled {\n\t\treturn nil, apperr.ErrUnauthorized",
 		Pkg:  "./internal/server/", Tests: "^(TestAPI|TestWorkflowAccountSteps|TestMultiSite|TestDirectorySync|TestDisabledAccountIsLockedOut)$",
 	},
 	{
@@ -2179,8 +2179,8 @@ var traps = []trap{
 	{
 		ID: "auth.principals-disabled", About: "loading several people at once includes disabled ones",
 		File: "internal/auth/service.go",
-		Old:  "FROM users u WHERE u.id = ANY($1) AND NOT u.disabled`, ids)",
-		New:  "FROM users u WHERE u.id = ANY($1)`, ids)",
+		Old:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)",
+		New:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR true)`, ids, withDisabled)",
 		Pkg:  "./internal/server/", Tests: "^TestLoadPrincipals$",
 	},
 	{
@@ -2548,5 +2548,42 @@ var traps = []trap{
 		Old:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p",
 		New:  "'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[]) AND FALSE) FROM placements p",
 		Pkg:  "./internal/server/", Tests: "^TestInventory$",
+	},
+	// ---------------------------------------------------------------- permission model (01.12.2026)
+	{
+		ID: "acl.grantor-uncapped", About: "a rule gives more than its grantor has (also after the grantor lost permissions)",
+		File: "internal/acl/grant.go",
+		Old:  "eff := r.Permissions & sn.grantorPerms(g, anc)",
+		New:  "eff := r.Permissions",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+	{
+		ID: "acl.rules-add-up", About: "rules of a category's own do not replace those from above, they add to them",
+		File: "internal/acl/grant.go",
+		Old:  "\t\tout = None\n\t\tif ruled >= 0 {",
+		New:  "\t\tif i == 0 {\n\t\t\tout = None\n\t\t}\n\t\tif ruled >= 0 {",
+		Pkg:  "./internal/server/", Tests: "^(TestRightsModel|TestCategoryOverview)$",
+	},
+	{
+		ID: "acl.manager-above-lost", About: "whoever manages a category above loses access where rules of its own leave them out",
+		File: "internal/acl/grant.go",
+		Old:  "\t\tif i > 0 && out&Manage != 0 {\n\t\t\tout = All // manages the category above: everything below",
+		New:  "\t\tif false && i > 0 && out&Manage != 0 {\n\t\t\tout = All // manages the category above: everything below",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+
+	{
+		ID: "acl.frozen-at-nominal", About: "deleting a limited grantor gives the rules they gave their full nominal effect",
+		File: "internal/acl/grant.go",
+		Old:  "if _, err := tx.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,\n\t\t\t\tr.ID, r.Effective, r.EffectiveActions, userID); err != nil {",
+		New:  "if _, err := tx.Exec(ctx, `UPDATE acl_rules SET permissions=$2, actions=$3, created_by=NULL, grantor_gone=true WHERE id=$1 AND created_by=$4`,\n\t\t\t\tr.ID, r.Permissions, r.Actions, userID); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
+	},
+	{
+		ID: "acl.disabled-grantor-drops", About: "disabling a person takes away the access others got from them",
+		File: "internal/auth/service.go",
+		Old:  "FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)",
+		New:  "FROM users u WHERE u.id = ANY($1) AND ($2 AND NOT u.disabled)`, ids, withDisabled)",
+		Pkg:  "./internal/server/", Tests: "^TestRightsModel$",
 	},
 }

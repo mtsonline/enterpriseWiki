@@ -16,19 +16,16 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
-// Rights of one element (see acl.Service.ElementPerms): rules in addition
-// to those of its category, "own rights only" and an own classification.
+// Rights of one element (see acl.Service.ElementPerms): rules that replace
+// those of its category as soon as there is one, and an own classification.
 // Who may give rights on the element (acl.Grant: managers of the category
 // by a rule, administrators, or a rule on the element) changes them; nobody
-// gives more than they have.
+// gives more than they have, also later (a rule shrinks with its grantor).
 
 // ElementACL is the rights configuration of an element.
 type ElementACL struct {
 	ElementID  int64 `json:"element_id"`
 	CategoryID int64 `json:"category_id"`
-	// OwnRightsOnly: the category's rules do not apply (administrators and
-	// managers of the category by a rule keep access).
-	OwnRightsOnly bool `json:"own_rights_only"`
 	// Classification set on the element; Effective is the strictest of the
 	// element and its categories.
 	Classification          int                `json:"classification"`
@@ -51,10 +48,9 @@ type ElementRuleInput struct {
 	Preset string `json:"preset"`
 }
 
-// ElementRightsInput changes "own rights only" and the classification.
+// ElementRightsInput changes the classification of an element.
 type ElementRightsInput struct {
-	OwnRightsOnly  *bool `json:"own_rights_only"`
-	Classification *int  `json:"classification"`
+	Classification *int `json:"classification"`
 }
 
 // requireGrant loads element id and checks that the caller may give rights
@@ -83,16 +79,19 @@ func (s *Service) GetElementACL(ctx context.Context, id int64) (*ElementACL, err
 	if err != nil {
 		return nil, err
 	}
-	rules, own, class, err := s.acl.ElementRules(ctx, id)
+	rules, class, err := s.acl.ElementRules(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	out := &ElementACL{ElementID: id, CategoryID: e.CategoryID, OwnRightsOnly: own, Classification: class, Hidden: e.Hidden, Rules: rules,
+	out := &ElementACL{ElementID: id, CategoryID: e.CategoryID, Classification: class, Hidden: e.Hidden, Rules: rules,
 		EffectiveClassification: s.acl.ElementClassification(ctx, id, e.CategoryID), Mine: s.elementPerms(ctx, e).Strings()}
 	var ids []int64
 	for _, r := range rules {
 		if r.SubjectType == "user" && r.SubjectID != nil {
 			ids = append(ids, *r.SubjectID)
+		}
+		if r.GrantedBy != nil {
+			ids = append(ids, *r.GrantedBy)
 		}
 	}
 	if out.Users, err = s.ruleUsers(ctx, ids); err != nil {
@@ -219,7 +218,16 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 	if err := s.checkElementGrant(ctx, e, &in); err != nil {
 		return nil, err
 	}
-	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions}
+	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
+	// the first rule of an element replaces those of its category: the
+	// caller must not lock themselves out
+	rules, _, err := s.acl.ElementRules(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !s.keepsGrant(ctx, e, append(rules, *r)) {
+		return nil, apperr.BadRequest("you would lose the permission to give rights on this page: give yourself a rule with it first")
+	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.lockElementRules(ctx, tx, id); err != nil {
 			return err
@@ -232,7 +240,7 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 			return apperr.BadRequest("at most %d rules per page (expert setting %s)", max, limits.ElementRules)
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, nullID(ctx)).Scan(&r.ID); err != nil {
+			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy).Scan(&r.ID); err != nil {
 			return err
 		}
 		if err := queueSearch(ctx, tx, id); err != nil {
@@ -251,8 +259,8 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 // element.
 func (s *Service) elementRule(ctx context.Context, ruleID int64) (*acl.ElementRule, *Element, error) {
 	var r acl.ElementRule
-	err := s.pool.QueryRow(ctx, `SELECT id, element_id, subject_type, subject_id, permissions, actions FROM element_rules WHERE id=$1`, ruleID).
-		Scan(&r.ID, &r.ElementID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions)
+	err := s.pool.QueryRow(ctx, `SELECT id, element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone FROM element_rules WHERE id=$1`, ruleID).
+		Scan(&r.ID, &r.ElementID, &r.SubjectType, &r.SubjectID, &r.Permissions, &r.Actions, &r.GrantedBy, &r.GrantorGone)
 	if err != nil {
 		if identity.From(ctx) == nil {
 			return nil, nil, apperr.ErrUnauthorized
@@ -271,7 +279,7 @@ func (s *Service) elementRule(ctx context.Context, ruleID int64) (*acl.ElementRu
 
 // otherRules returns the rules of e without rule id.
 func (s *Service) otherRules(ctx context.Context, e *Element, id int64) ([]acl.ElementRule, error) {
-	rules, _, _, err := s.acl.ElementRules(ctx, e.ID)
+	rules, _, err := s.acl.ElementRules(ctx, e.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +301,8 @@ func (s *Service) UpdateElementRule(ctx context.Context, ruleID int64, in Elemen
 		return nil, err
 	}
 	before := *r
-	r.Permissions, r.Actions = in.Permissions, in.Actions
+	// whoever changes a rule gives it from now on (and limits it)
+	r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone = in.Permissions, in.Actions, grantor(ctx), false
 	if !s.keepsGrant(ctx, e, append(rest, *r)) {
 		return nil, apperr.BadRequest("you would lose the permission to give rights on this page")
 	}
@@ -301,7 +310,7 @@ func (s *Service) UpdateElementRule(ctx context.Context, ruleID int64, in Elemen
 		if err := s.lockElementRules(ctx, tx, e.ID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE element_rules SET permissions=$2, actions=$3 WHERE id=$1`, r.ID, r.Permissions, r.Actions); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE element_rules SET permissions=$2, actions=$3, created_by=$4, grantor_gone=false WHERE id=$1`, r.ID, r.Permissions, r.Actions, r.GrantedBy); err != nil {
 			return err
 		}
 		if err := queueSearch(ctx, tx, e.ID); err != nil {
@@ -348,8 +357,8 @@ func (s *Service) DeleteElementRule(ctx context.Context, ruleID int64) error {
 	return nil
 }
 
-// SetElementRights changes "own rights only" and the classification of an
-// element (needs the permission to give rights on it).
+// SetElementRights changes the classification of an element (needs the
+// permission to give rights on it).
 func (s *Service) SetElementRights(ctx context.Context, id int64, in ElementRightsInput) (*ElementACL, error) {
 	e, err := s.requireGrant(ctx, id)
 	if err != nil {
@@ -358,27 +367,12 @@ func (s *Service) SetElementRights(ctx context.Context, id int64, in ElementRigh
 	if in.Classification != nil && (*in.Classification < acl.Public || *in.Classification > acl.StrictConfidential) {
 		return nil, apperr.BadRequest("classification: 0–3")
 	}
-	if in.OwnRightsOnly != nil && *in.OwnRightsOnly {
-		rules, _, _, err := s.acl.ElementRules(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if !s.keepsGrant(ctx, e, rules) {
-			return nil, apperr.BadRequest("you would lose the permission to give rights on this page: give yourself a rule with it first")
-		}
-	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.lockElementRules(ctx, tx, id); err != nil {
 			return err
 		}
-		before := map[string]any{"own_rights_only": e.OwnRightsOnly, "classification": e.Classification}
-		after := map[string]any{"own_rights_only": e.OwnRightsOnly, "classification": e.Classification}
-		if in.OwnRightsOnly != nil {
-			if _, err := tx.Exec(ctx, `UPDATE elements SET own_rights_only=$2 WHERE id=$1`, id, *in.OwnRightsOnly); err != nil {
-				return err
-			}
-			after["own_rights_only"] = *in.OwnRightsOnly
-		}
+		before := map[string]any{"classification": e.Classification}
+		after := map[string]any{"classification": e.Classification}
 		if in.Classification != nil {
 			if _, err := tx.Exec(ctx, `UPDATE elements SET classification=$2 WHERE id=$1`, id, *in.Classification); err != nil {
 				return err
@@ -389,6 +383,59 @@ func (s *Service) SetElementRights(ctx context.Context, id int64, in ElementRigh
 			return err
 		}
 		return audit.Log(ctx, tx, "element.rights", "element", id, before, after)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.aclChanged(ctx)
+	return s.GetElementACL(ctx, id)
+}
+
+// AdoptElementRules copies the rules of its category that apply to an
+// element into rules of the element (only while it has none), so that they
+// can be restricted there. Only the bits of an element are kept; the copies
+// keep their grantors, so nothing changes until one is changed or removed.
+func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL, error) {
+	e, err := s.requireGrant(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	own, inh, err := s.acl.Rules(ctx, e.CategoryID)
+	if err != nil {
+		return nil, err
+	}
+	applying := own
+	if len(applying) == 0 && len(inh) > 0 {
+		applying = slices.DeleteFunc(slices.Clone(inh), func(r acl.Rule) bool { return r.CategoryID != inh[0].CategoryID })
+	}
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.lockElementRules(ctx, tx, id); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM element_rules WHERE element_id=$1`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return apperr.BadRequest("the page has rules of its own already")
+		}
+		if max := limits.Value(s.cfg.Get(), limits.ElementRules); int64(len(applying)) > max {
+			return apperr.BadRequest("at most %d rules per page (expert setting %s)", max, limits.ElementRules)
+		}
+		for _, r := range applying {
+			bits := r.Permissions & (acl.View | acl.Edit | acl.Delete)
+			if bits&acl.View == 0 {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+				return err
+			}
+		}
+		if err := queueSearch(ctx, tx, id); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "element.acl.adopt", "element", id, nil, map[string]any{"rules": len(applying)})
 	})
 	if err != nil {
 		return nil, err

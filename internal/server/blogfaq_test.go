@@ -14,7 +14,7 @@ func TestBlogAndFAQ(t *testing.T) {
 	guest := e.client()
 	var site, blogCat, sub, faqCat, faqSec cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Site"}}, &site, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", site.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", site.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": site.ID, "titles": map[string]string{"en": "News"}}, &blogCat, 201)
 
 	// ------------------------------------------------------------ blog

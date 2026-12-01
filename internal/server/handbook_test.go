@@ -48,8 +48,9 @@ func TestHandbook(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ria", "password": "Ria-Passw0rd!xy"}, &u, 201)
 	// (the manual itself and the chapter, not inherited by the board)
 	for _, c := range []int64{top.ID, sub.ID, other.ID} {
-		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1, "inherit": c != top.ID}, nil, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
 	}
+	closed(t, admin, secret.ID)
 	ria := e.client()
 	ria.login("ria", "Ria-Passw0rd!xy")
 
@@ -127,7 +128,7 @@ func TestHandbook(t *testing.T) {
 		}
 	}
 	// ria (create in Elsewhere) may not make the board a source
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", other.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
 	if code := ria.do("POST", "/api/v1/elements", map[string]any{"category_id": other.ID, "type": "content.handbook", "title": "Mine",
 		"body": map[string]any{"sources": []map[string]any{{"kind": "category", "id": secret.ID}}}}, nil); code != 400 {
 		t.Fatalf("a handbook of a category ria may not view: %d", code)

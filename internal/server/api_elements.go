@@ -214,7 +214,7 @@ func (s *Server) routesElements() {
 		}
 		var in struct {
 			CategoryID int64 `json:"category_id"`
-			// WithRights copies the element's own rules and "own rights only"
+			// WithRights copies the element's own rules
 			WithRights bool `json:"with_rights"`
 		}
 		if err := h.Decode(r, &in); err != nil {

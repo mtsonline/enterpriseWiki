@@ -53,7 +53,7 @@ func TestCategoryStartPage(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "kai", "password": "Kai-Passw0rd!xy"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
 	kai := e.client()
 	kai.login("kai", "Kai-Passw0rd!xy")
 	set(kai, c.ID, welcome, true, 403)
@@ -134,7 +134,7 @@ func TestCategoryStartPage(t *testing.T) {
 	}
 
 	// readers see only what they may view
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", welcome), map[string]any{"own_rights_only": true}, nil, 200)
+	onlyAdmins(t, admin, welcome)
 	if sp := get(kai, c.ID); len(sp.Elements) != 0 {
 		t.Fatalf("kai sees a default element he may not view: %v", sp.Elements)
 	}

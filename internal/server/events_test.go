@@ -27,7 +27,7 @@ func TestEventInvitations(t *testing.T) {
 	eva.login("eva", "Passw0rd!Passw0rd")
 	var team cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &team, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	var calEl elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "content.events", "title": "Courses", "body": map[string]any{"view": "list"}}, &calEl, 201)
 	vienna := mustLoc("Europe/Vienna")
@@ -80,7 +80,7 @@ func TestEventCalendar(t *testing.T) {
 	admin.login("admin", adminPW)
 	var team cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &team, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	for _, n := range []string{"ann", "ben"} {
 		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "display_name": n, "email": n + "@example.com"}, nil, 201)
 	}
@@ -242,7 +242,7 @@ func TestEventOccurrenceOverrides(t *testing.T) {
 	ann.login("ann", "Passw0rd!Passw0rd")
 	var team cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &team, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", team.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	var calEl elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "content.events", "title": "Team calendar", "body": map[string]any{"view": "list", "ical": true}}, &calEl, 201)
 	base := fmt.Sprintf("/api/v1/x/content.events/calendars/%d", calEl.ID)

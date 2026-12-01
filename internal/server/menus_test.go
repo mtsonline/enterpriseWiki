@@ -15,7 +15,7 @@ func TestMultilevelMenus(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Intranet"}}, &intranet, 201)
 	// top-level categories are visible to everybody, their children are not
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": intranet.ID, "titles": map[string]string{"en": "Internal"}}, &hidden, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	var page, secret elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "core.html", "title": "Contact", "body": htmlBody("<p>x</p>")}, &page, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": hidden.ID, "type": "core.html", "title": "Salaries"}, &secret, 201)

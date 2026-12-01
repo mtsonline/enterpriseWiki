@@ -55,7 +55,7 @@ func crowdedSearch(t *testing.T, e *env, admin *client, engine string, sync func
 		Username string `json:"username"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/admin/users/%d", nina.ID), nil, &u, 200)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": nina.ID, "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": nina.ID, "permissions": 1}, nil, 201)
 	sync()
 	c := e.client()
 	c.login(u.Username, pw)
@@ -74,7 +74,7 @@ func crowdedSearch(t *testing.T, e *env, admin *client, engine string, sync func
 	var rule struct {
 		ID int64 `json:"id"`
 	}
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", secret.ID), map[string]any{"subject_type": "user", "subject_id": nina.ID, "permissions": 1, "inherit": true}, &rule, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", secret.ID), map[string]any{"subject_type": "user", "subject_id": nina.ID, "permissions": 1}, &rule, 201)
 	sync()
 	c.must("GET", "/api/v1/search?q=needle", nil, &res, 200)
 	if len(res.Elements) < 2 {

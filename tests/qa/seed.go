@@ -251,15 +251,24 @@ func seed(o Options) (*World, error) {
 			return nil, err
 		}
 	}
+	// the private area gets a rule of its own for the administrator: it
+	// replaces the rule of the root for all signed-in people
+	var me struct {
+		User idObj `json:"user"`
+	}
+	if err := adm.Do("GET", "/api/v1/auth/me", nil).JSON(&me); err != nil || me.User.ID == 0 {
+		return nil, fmt.Errorf("own account: %v", err)
+	}
 	for _, x := range []struct {
 		cat int64
 		in  map[string]any
 	}{
-		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.EditorsGroup, "preset": "editor", "inherit": true}},
-		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.ReadersGroup, "preset": "reader", "inherit": true}},
-		{w.Public, map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}},
-		{w.Public, map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}},
-		{w.Root, map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": false}},
+		{w.Private, map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1}},
+		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.EditorsGroup, "preset": "editor"}},
+		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.ReadersGroup, "preset": "reader"}},
+		{w.Public, map[string]any{"subject_type": "guest", "permissions": 1}},
+		{w.Public, map[string]any{"subject_type": "authenticated", "permissions": 1}},
+		{w.Root, map[string]any{"subject_type": "authenticated", "permissions": 1}},
 	} {
 		if err := rule(x.cat, x.in); err != nil {
 			return nil, fmt.Errorf("rule on %d: %w", x.cat, err)

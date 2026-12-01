@@ -15,7 +15,7 @@ import (
 // before it, e.g. "// acl: filtered (ElementFilter)", "// acl: checked by
 // requireElement", or "// acl: internal – <reason>". Element rights are
 // checked per element (acl.Service.ElementPerms); a query that only checks
-// the category would show elements with "own rights only".
+// the category would show elements whose own rules leave the reader out.
 func TestElementQueriesChecked(t *testing.T) {
 	re := regexp.MustCompile(`\b(FROM|JOIN)\s+(elements|search_docs)\b`)
 	var missing []string

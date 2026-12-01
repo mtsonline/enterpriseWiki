@@ -44,7 +44,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 
 | Paket | Was es tut |
 |---|---|
-| [`acl`](../../../internal/acl/) | Rechte von Kategorien und Elementen, geprüft aus einem Abbild im Speicher |
+| [`acl`](../../../internal/acl/) | Rechte von Kategorien und Elementen, geprüft aus einem Abbild im Speicher; welche Regeln gelten und wie weit sie ihr Vergeber deckt: [`grant.go`](../../../internal/acl/grant.go) |
 | [`actions`](../../../internal/actions/) | das Aktionsregister: ein Eintrag je Aktion der API (Kern in `core/*.yaml`) |
 | [`app`](../../../internal/app/) | Verdrahtung von Konfiguration, Datenbank, Diensten und Plugins; Websites einer Instanz |
 | [`apperr`](../../../internal/apperr/) | typisierte Fehler und ihre Meldungen auf Deutsch und Englisch |

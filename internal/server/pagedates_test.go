@@ -25,6 +25,8 @@ func TestPageDates(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Sub"}, "parent_id": team.ID}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Secret"}}, &secret, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Site"}, "guest_visible": true}, &site, 201)
+	// the guest rule of the team would apply below as well
+	closed(t, admin, sub.ID)
 	md := func(src string) map[string]any { return map[string]any{"format": "markdown", "source": src} }
 	var page, subPage, hidden obj
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "core.html", "title": "Plan", "body": md(

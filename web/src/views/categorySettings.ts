@@ -184,14 +184,18 @@ async function permissions(panel: HTMLElement, c: Category): Promise<void> {
       default: return `${t('acl.user')}: ${users.get(r.subject_id!) ?? '#' + r.subject_id}`;
     }
   };
+  const grantor = (r: Rule): string => r.grantor_gone ? t('acl.grantor_gone') : r.granted_by == null ? t('acl.grantor_system') : users.get(r.granted_by) ?? `#${r.granted_by}`;
   const table = (rules: Rule[], own: boolean, caption: string) => h('table', { class: 'ew-table' },
     h('caption', null, caption),
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')), h('th', { scope: 'col' }, t('acl.inherit')),
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')), h('th', { scope: 'col' }, t('acl.granted_by')),
       own ? h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))) : h('th', { scope: 'col' }, t('acl.from')))),
     h('tbody', null, ...(rules.length ? rules.map((r) => h('tr', null,
       h('th', { scope: 'row' }, subject(r)),
-      h('td', null, summary(r.permissions, r.actions ?? [], defs)),
-      h('td', null, r.inherit ? t('common.yes') : t('common.no')),
+      // a rule never gives more than its grantor has here: say so when it gives less
+      h('td', null, summary(r.permissions, r.actions ?? [], defs),
+        r.limited ? h('p', { class: 'ew-help ew-rule-limited' }, r.effective ? t('acl.limited', { perms: summary(r.effective, r.effective_actions ?? [], defs), grantor: grantor(r) })
+          : t('acl.limited_none', { grantor: grantor(r) })) : null),
+      h('td', null, grantor(r)),
       own ? h('td', { class: 'ew-actions' }, button(t('common.edit'), () => void editRuleDialog(r, subject(r)), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }), button(t('common.remove'), async () => {
         if (!(await confirmDialog(t('acl.remove_confirm', { subject: subject(r) }), t('common.remove'), true))) return;
         try {
@@ -201,10 +205,20 @@ async function permissions(panel: HTMLElement, c: Category): Promise<void> {
         } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'link', ariaLabel: t('acl.remove_rule', { subject: subject(r) }) }))
         : h('td', null, h('a', { href: `/c/${r.category_id}/settings?tab=permissions` }, `#${r.category_id}`)))) : [h('tr', null, h('td', { colspan: '4' }, t('acl.none')))])));
+  // own rules replace the inherited ones: say which apply, and offer to take
+  // them over to restrict them here
+  const adopt = !acl.own.length && acl.inherited.length ? button(t('acl.adopt'), async () => {
+    try {
+      await api.post(`categories/${c.id}/acl/adopt`);
+      toast(t('acl.adopted'));
+      navigate(location.pathname + location.search, { replace: true });
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'secondary' }) : null;
   panel.append(
     h('p', null, t('acl.help')),
+    h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t(acl.own.length ? 'acl.own_replace' : 'acl.from_above')),
     (await accessRequests(c)) ?? '',
-    button(t('acl.add'), () => void addRuleDialog(c, groups, roles), { variant: 'primary' }),
+    h('div', { class: 'ew-actions' }, button(t('acl.add'), () => void addRuleDialog(c, groups, roles), { variant: 'primary' }), adopt),
     table(acl.own, true, t('acl.own_rules')),
     table(acl.inherited, false, t('acl.inherited_rules')));
 }
@@ -239,11 +253,10 @@ async function accessRequests(c: Category): Promise<HTMLElement | null> {
 /** editRuleDialog changes the permissions of a rule. */
 export async function editRuleDialog(r: Rule, subjectName: string, done?: () => void): Promise<void> {
   const ed = await ruleEditor(r.permissions, r.actions ?? [], { guest: r.subject_type === 'guest' });
-  const inherit = checkbox(t('acl.inherit_label'), r.inherit);
-  formDialog(t('acl.edit_title', { subject: subjectName }), [ed.el, inherit.el], t('common.save'), async () => {
+  formDialog(t('acl.edit_title', { subject: subjectName }), [ed.el, h('p', { class: 'ew-help' }, t('acl.edit_grantor'))], t('common.save'), async () => {
     const v = ed.value();
     if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
-    await api.put(`acl/${r.id}`, { ...v, inherit: inherit.input.checked });
+    await api.put(`acl/${r.id}`, v);
     toast(t('common.saved'));
     if (done) done(); else navigate(location.pathname + location.search, { replace: true });
   });
@@ -263,8 +276,7 @@ async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promi
   type.addEventListener('change', showSubject);
   showSubject();
   const ed = await ruleEditor(1, []);
-  const inherit = checkbox(t('acl.inherit_label'), true);
-  formDialog(t('acl.add'), [field(t('acl.subject_type'), type), subjectWrap, ed.el, inherit.el], t('acl.add'), async () => {
+  formDialog(t('acl.add'), [field(t('acl.subject_type'), type), subjectWrap, ed.el], t('acl.add'), async () => {
     let subjectId: number | null = null;
     if (type.value === 'group') subjectId = Number(groupSel.value);
     if (type.value === 'role') subjectId = Number(roleSel.value);
@@ -275,7 +287,7 @@ async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promi
     const v = ed.value();
     if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
     if (type.value === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
-    await api.post(`categories/${c.id}/acl`, { subject_type: type.value, subject_id: subjectId, ...v, inherit: inherit.input.checked });
+    await api.post(`categories/${c.id}/acl`, { subject_type: type.value, subject_id: subjectId, ...v });
     toast(t('acl.added'));
     navigate(location.pathname + location.search, { replace: true });
   });

@@ -99,7 +99,8 @@ func TestMacros(t *testing.T) {
 		t.Fatalf("unsafe output: %s", el.HTML)
 	}
 	// the hidden child category is not listed for a user without access
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": false}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	closed(t, admin, child.ID)
 	var bob idResp
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob"}, &bob, 201)
 	bobc := e.client()

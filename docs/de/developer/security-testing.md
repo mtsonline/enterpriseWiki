@@ -130,7 +130,8 @@ Vor jeder Version ausführen; neue Funktionen bekommen dort einen Schritt im Fun
 
 Ein grüner Test sagt nur etwas, wenn er rot würde, sobald das Geprüfte kaputt ist. `tools/traps` baut deshalb nacheinander absichtlich Fehler in sicherheitskritische Stellen ein und lässt die zuständigen Tests laufen. Die Liste steht in `tools/traps/traps.go`. Beispiele:
 - eine Rechteprüfung fehlt;
-- „nur eigene Rechte“ wird übergangen;
+- eigene Regeln eines Elements ersetzen die der Kategorie nicht;
+- eine Regel gibt mehr, als ihr Vergeber hat;
 - `--as` bekommt die Rechte der Kommandozeile;
 - eine Kopie verliert ihre Einstufung;
 - ein deaktiviertes Konto arbeitet weiter.

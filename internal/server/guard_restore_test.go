@@ -22,7 +22,7 @@ func TestGuardOnRestoreAndRollback(t *testing.T) {
 	var ed idResp
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ed", "password": "Ed-Passw0rd!xyz", "display_name": "Ed"}, &ed, 201)
 	// view, create, edit, delete for pages – no permissions of forms
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ed.ID, "permissions": 1 | 2 | 4 | 8, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ed.ID, "permissions": 1 | 2 | 4 | 8}, nil, 201)
 	edc := e.client()
 	edc.login("ed", "Ed-Passw0rd!xyz")
 

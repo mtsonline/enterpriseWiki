@@ -23,7 +23,7 @@ func TestGuardOnCreate(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Other"}, &other, 201)
 	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "All lists", "permissions": []string{"core.groups.list_all", "core.users.list_all"}}, &role, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "fay", "password": "Pw-fay-Passw0rd!x", "display_name": "Fay", "groups": []int64{mine.ID}}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4 | 16, "actions": []string{"content.forms.create"}, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4 | 16, "actions": []string{"content.forms.create"}}, nil, 201)
 	fay := e.client()
 	fay.login("fay", "Pw-fay-Passw0rd!x")
 

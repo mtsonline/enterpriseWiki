@@ -16,7 +16,7 @@ func TestPreviewImage(t *testing.T) {
 	admin.login("admin", adminPW)
 	var pub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public"}}, &pub, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": false}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	img := "/api/v1/files/" + strings.Repeat("ab", 32)
 	var withImg, plain elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "core.html", "title": "Team",

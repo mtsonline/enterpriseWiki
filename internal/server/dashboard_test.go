@@ -91,12 +91,12 @@ func TestRecentSubmissions(t *testing.T) {
 
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Forms"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	var u struct {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rita", "password": "Rita-Passw0rd!x"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "actions": []string{"content.forms.create"}, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "actions": []string{"content.forms.create"}}, nil, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "carl", "password": "Carl-Passw0rd!x"}, nil, 201)
 	rita, carl := e.client(), e.client()
 	rita.login("rita", "Rita-Passw0rd!x")
@@ -158,7 +158,7 @@ func TestRecentSubmissions(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID),
-		map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1, "actions": []string{"content.forms.submissions"}, "inherit": true}, &rule, 201)
+		map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1, "actions": []string{"content.forms.submissions"}}, &rule, 201)
 	if got := recent(carl); len(got) != 2 {
 		t.Fatalf("with the permission: %v", got)
 	}
@@ -174,7 +174,7 @@ func TestRecentSubmissions(t *testing.T) {
 		t.Fatalf("after opening one: %v", got)
 	}
 	// a form rita may no longer see disappears, though she created it
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", ritaForm.ID), map[string]any{"own_rights_only": true}, nil, 200)
+	onlyAdmins(t, admin, ritaForm.ID)
 	if got := recent(rita); len(got) != 0 {
 		t.Fatalf("creator without the right to view: %v", got)
 	}

@@ -440,18 +440,12 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 		}
 		if in.ParentID == nil {
 			// a new top-level category belongs to its creator (all permissions,
-			// inherited by the subcategories); guests only if asked for
-			if uid := identity.From(ctx).ID(); uid > 0 {
-				if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, inherit, created_by)
-					VALUES ($1,'user',$2,$3,$4,true,$2)`, id, uid, acl.All, perm.Preset(perm.Manager)); err != nil {
-					return err
-				}
-			}
-			if in.GuestVisible != nil && *in.GuestVisible {
-				if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions, inherit, created_by)
-					VALUES ($1,'guest',$2,false,$3)`, id, acl.View, nullID(ctx)); err != nil {
-					return err
-				}
+			// so also everything below); guests only if asked for. These rules
+			// are given by the system (no grantor): the permission to create a
+			// top-level category is what allows them, and a rule the creator
+			// gave themselves would give nothing (see acl/grant.go).
+			if err := creatorRules(ctx, tx, id, in.GuestVisible != nil && *in.GuestVisible); err != nil {
+				return err
 			}
 		}
 		if in.ShortURL != nil {
@@ -491,6 +485,29 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 	s.aclChanged(ctx)
 	s.fireNoted(ctx, noted, "create", "category", id)
 	return s.GetCategory(ctx, id)
+}
+
+// grantor is who gives a rule: the calling user, whose permissions limit it
+// (package acl); nil for the system (setup, local superuser), whose rules
+// apply in full.
+func grantor(ctx context.Context) *int64 { return nullID(ctx) }
+
+// creatorRules gives the creator of a new top-level category all
+// permissions on it, and guests view if asked for. Both are rules of the
+// system (created_by NULL), so they apply in full.
+func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
+	if uid := identity.From(ctx).ID(); uid > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions)
+			VALUES ($1,'user',$2,$3,$4)`, id, uid, acl.All, perm.Preset(perm.Manager)); err != nil {
+			return err
+		}
+	}
+	if guests {
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'guest',$2)`, id, acl.View); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nullID(ctx context.Context) *int64 {
@@ -973,9 +990,17 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 				c.OriginalLang, c.TextRev, c.TranslationRevs, c.Template, c.Classification, c.Watermark, c.Downloads, c.EditorTools); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, inherit, created_by)
-				SELECT $2, subject_type, subject_id, permissions, inherit, $3 FROM acl_rules WHERE category_id=$1`, c.ID, nid, nullID(ctx)); err != nil {
+			// the rules of the original, given by whoever copies (and limited by
+			// their permissions at the new place); a copy on the top level
+			// belongs to whoever copies, like a new top-level category
+			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by)
+				SELECT $2, subject_type, subject_id, permissions, actions, $3 FROM acl_rules WHERE category_id=$1`, c.ID, nid, grantor(ctx)); err != nil {
 				return err
+			}
+			if parent == nil {
+				if err := creatorRules(ctx, tx, nid, false); err != nil {
+					return err
+				}
 			}
 			mapping[c.ID], paths[nid] = nid, path
 			if withElements {
@@ -1133,14 +1158,14 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 }
 
 // copyElement copies the latest revision of every language of element eid
-// (with its classification and hidden flag; with its own rules and "own
-// rights only" if withRights).
+// (with its classification and hidden flag; with its own rules if
+// withRights, given by whoever copies).
 func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix string, withRights bool) (int64, error) {
 	var nid int64
 	uid := nullID(ctx)
 	// acl: internal – copy; callers check the element
-	if err := tx.QueryRow(ctx, `INSERT INTO elements(category_id, type, position, original_lang, titles, tags, created_by, updated_by, hidden, classification, own_rights_only)
-		SELECT $2, type, position, original_lang, titles, tags, $3, $3, hidden, classification, own_rights_only AND $4 FROM elements WHERE id=$1 RETURNING id`, eid, to, uid, withRights).Scan(&nid); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO elements(category_id, type, position, original_lang, titles, tags, created_by, updated_by, hidden, classification)
+		SELECT $2, type, position, original_lang, titles, tags, $3, $3, hidden, classification FROM elements WHERE id=$1 RETURNING id`, eid, to, uid).Scan(&nid); err != nil {
 		return 0, err
 	}
 	if withRights {

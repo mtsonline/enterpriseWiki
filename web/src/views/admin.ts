@@ -284,10 +284,15 @@ async function users(panel: HTMLElement, query: URLSearchParams): Promise<void> 
               openDialog(`${t('profile.card_title')}: ${u.display_name || u.handle}`, await profileCardForm(`admin/users/${u.id}/profile`, u.display_name || u.handle), [], { wide: true });
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('profile.card_title')}: ${u.handle}` }),
-          u.id !== state.user?.id ? button(t('common.delete'), async () => {
-            if (!(await confirmDialog(t('admin.user_delete_confirm', { name: u.handle }), t('common.delete'), true))) return;
-            try { await api.del(`admin/users/${u.id}`); toast(t('admin.deleted')); reload(); } catch (e) { toast(errorText(e), 'error'); }
-          }, { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null))), t('admin.no_users')));
+          u.id !== state.user?.id ? button(t('common.delete'), () => void deleteUserDialog(u, reload),
+            { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null))), t('admin.no_users')));
+}
+
+/** Asks before deleting a person. The rules they gave stay as they are
+ * (the server fixes them at what they give now). */
+async function deleteUserDialog(u: { id: number; handle: string }, reload: () => void): Promise<void> {
+  if (!(await confirmDialog(t('admin.user_delete_confirm', { name: u.handle }), t('common.delete'), true))) return;
+  try { await api.del(`admin/users/${u.id}`); toast(t('admin.deleted')); reload(); } catch (e) { toast(errorText(e), 'error'); }
 }
 
 function membership(label: string, all: { id: number; name: string }[], selected: number[]): { el: HTMLElement; get: () => number[] } {

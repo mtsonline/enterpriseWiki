@@ -7,8 +7,8 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
 
-// routesElementRights: own rights of an element (rules, "own rights only",
-// classification); see content.GetElementACL.
+// routesElementRights: own rights of an element (rules, which replace those
+// of its category, and classification); see content.GetElementACL.
 func (s *Server) routesElementRights() {
 	// action: core.elements.acl.get
 	s.handle("GET /api/v1/elements/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -29,6 +29,14 @@ func (s *Server) routesElementRights() {
 			return nil, err
 		}
 		return s.app.Content.SetElementRights(r.Context(), id, in)
+	})
+	// action: core.elements.acl.adopt
+	s.handle("POST /api/v1/elements/{id}/acl/adopt", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.AdoptElementRules(r.Context(), id)
 	})
 	// action: core.elements.acl.add
 	s.handle("POST /api/v1/elements/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {

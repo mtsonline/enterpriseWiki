@@ -198,6 +198,13 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}
 	a.Auth.FeedKeysMax = func() int { return int(limits.Value(in.Config.Get(), limits.FeedKeysPerUser)) }
 	a.Auth.SeparateAccounts = a.SeparateAccounts
+	// the grantors of rules limit them (package acl): read them as the
+	// accounts are now, in the transaction of the snapshot
+	a.ACL.SetGrantorLoader(func(ctx context.Context, tx pgx.Tx, ids []int64) ([]*identity.Principal, error) {
+		return a.Auth.LoadGrantorsQ(ctx, tx, ids)
+	})
+	// deleting a person keeps the rules they gave as they are
+	a.Auth.SetGrantFreezer(a.ACL.FreezeGrants)
 	a.Content = content.New(pool, a.ACL, a.Bus, cfg, log)
 	a.I18n = i18n.New(pool, cfg, a.Bus)
 	a.Files = storage.New(pool, cfg)

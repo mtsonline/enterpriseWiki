@@ -25,10 +25,11 @@ func TestWikiBlocks(t *testing.T) {
 	var rea obj
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rea", "password": "Passw0rd!Passw0rd", "email": "rea@example.com"}, &rea, 201)
 	// the reader: the handbook itself and the chapter, not the board category
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": rea.ID, "permissions": 1, "inherit": false}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": rea.ID, "permissions": 1}, nil, 201)
 	for _, c := range []int64{sub.ID, hiddenCat.ID} {
 		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": rea.ID, "permissions": 1}, nil, 201)
 	}
+	closed(t, admin, secretCat.ID)
 	reader := e.client()
 	reader.login("rea", "Passw0rd!Passw0rd")
 

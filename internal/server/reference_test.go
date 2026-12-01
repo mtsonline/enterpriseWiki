@@ -50,7 +50,7 @@ func TestPageFromAnotherCategory(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ria", "password": "Ria-Passw0rd!xy"}, &u, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", b.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", b.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
 	ria := e.client()
 	ria.login("ria", "Ria-Passw0rd!xy")
 	v = view{}

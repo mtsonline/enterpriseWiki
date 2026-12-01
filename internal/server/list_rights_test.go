@@ -68,7 +68,7 @@ func TestListRights(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Shared"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	share := func(users, groups, roles []int64) int {
 		return lisa.do("POST", "/api/v1/x/core.share/check", map[string]any{"target_type": "category", "target_id": c.ID, "users": users, "groups": groups, "roles": roles}, nil)
 	}

@@ -9,13 +9,13 @@ import { state } from '../core/state';
 import type { Group, Role, Rule } from '../core/types';
 import { toast } from '../core/announce';
 import { userPicker } from '../components/subjects';
-import { button, checkbox, confirmDialog, errorText, field, formDialog, pageHeader, select } from '../components/ui';
+import { button, confirmDialog, errorText, field, formDialog, pageHeader, select } from '../components/ui';
 import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/permissions';
 import { editRuleDialog } from './categorySettings';
 import { elementRightsDialog } from '../components/elementRights';
 
 interface Source extends Rule { inherited: boolean }
-interface ElementRow { id: number; category_id: number; own_rights_only: boolean; titles: Record<string, string>; rules: { id: number; permissions: number; actions: string[] }[]; effective: string[] }
+interface ElementRow { id: number; category_id: number; titles: Record<string, string>; rules: { id: number; permissions: number; actions: string[] }[]; effective: string[] }
 interface Row { id: number; parent_id: number | null; depth: number; titles: Record<string, string>; space_key?: string; personal?: boolean; rules: Rule[]; effective: string[]; sources: Source[]; elements?: ElementRow[] }
 
 const CORE_BITS: Record<string, number> = { view: 1, edit: 2, create: 4, delete: 8, manage: 16, grant: 32 };
@@ -76,8 +76,7 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
     const title = pick(x.titles, state.lang) || `#${x.id}`;
     return h('tr', { class: 'ew-perm-element' },
       h('th', { scope: 'row', class: 'ew-perm-cat' }, h('span', { class: `ew-indent ew-indent-${Math.min(r.depth + 1, 8)}` },
-        `${t('permissions.page')}: `, h('a', { href: `/e/${x.id}` }, title),
-        x.own_rights_only ? h('span', { class: 'ew-badge ew-badge--info' }, t('erights.own_only')) : null)),
+        `${t('permissions.page')}: `, h('a', { href: `/e/${x.id}` }, title))),
       h('td', null, x.rules.map((y) => summary(y.permissions, y.actions ?? [], defs)).join('; ')),
       h('td', null, sub0.type === 'guest' ? '–' : summary(bits, acts, defs)),
       h('td', null, t('permissions.page_rule')),
@@ -94,7 +93,7 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
         h('th', { scope: 'row', class: 'ew-perm-cat' }, h('span', { class: `ew-indent ew-indent-${Math.min(r.depth, 8)}` }, h('a', { href: `/c/${r.id}/settings?tab=permissions` }, titleOf(r)),
           // top-level categories are spaces (their permissions are these rules)
           r.parent_id === null ? h('span', { class: 'ew-badge ew-badge--info ew-space-badge' }, r.personal ? t('space.personal') : r.space_key ? `${t('category.tab.space')} ${r.space_key}` : t('category.tab.space')) : null)),
-        h('td', null, r.rules.length ? r.rules.map((x) => summary(x.permissions, x.actions ?? [], defs) + (x.inherit ? '' : ` (${t('permissions.this_only')})`)).join('; ') : '–'),
+        h('td', null, r.rules.length ? r.rules.map((x) => summary(x.permissions, x.actions ?? [], defs) + (x.limited ? ` (${t('acl.limited_short', { perms: summary(x.effective, x.effective_actions ?? [], defs) })})` : '')).join('; ') : '–'),
         h('td', null, sub.type === 'guest' ? '–' : summary(bits, acts, defs)),
         h('td', null, r.sources.length ? r.sources.map(sourceText).join(', ') : '–'),
         h('td', { class: 'ew-actions' },
@@ -115,11 +114,10 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
 
 async function grant(r: Row, sub: { type: string; id: number | null; name: string }, done: () => void): Promise<void> {
   const ed = await ruleEditor(1, [], { guest: sub.type === 'guest' });
-  const inherit = checkbox(t('acl.inherit_label'), true);
-  formDialog(t('permissions.grant_title', { subject: sub.name, category: pick(r.titles, state.lang) }), [ed.el, inherit.el], t('permissions.grant'), async () => {
+  formDialog(t('permissions.grant_title', { subject: sub.name, category: pick(r.titles, state.lang) }), [ed.el, h('p', { class: 'ew-help' }, t('permissions.grant_replace'))], t('permissions.grant'), async () => {
     const v = ed.value();
     if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
-    await api.post(`categories/${r.id}/acl`, { subject_type: sub.type, subject_id: sub.id, ...v, inherit: inherit.input.checked });
+    await api.post(`categories/${r.id}/acl`, { subject_type: sub.type, subject_id: sub.id, ...v });
     toast(t('acl.added'));
     done();
   });

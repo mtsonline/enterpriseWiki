@@ -130,7 +130,8 @@ Run it before every version; new features get a step in the functional test ther
 
 A green test only means something if it would turn red as soon as what it checks is broken. `tools/traps` therefore builds deliberate bugs into security-critical places, one after the other, and runs the tests responsible. The list is in `tools/traps/traps.go`. Examples:
 - a permission check is missing;
-- "own permissions only" is bypassed;
+- rules of an element's own do not replace those of the category;
+- a rule gives more than its grantor has;
 - `--as` gets the rights of the command line;
 - a copy loses its classification;
 - a disabled account keeps working.

@@ -420,7 +420,8 @@ func (s *Service) ensureAdminRemains(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// DeleteUser deletes a user (admin only). Content stays; authorship is cleared.
+// DeleteUser deletes a user (admin only). Content stays; authorship is
+// cleared. The permission rules the user gave stay as they are (keepGrants).
 func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err := perm.Require(ctx, "core.users.manage"); err != nil {
 		return err
@@ -448,6 +449,9 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level='user' AND target=$1`, strconv.FormatInt(id, 10)); err != nil {
 			return err
 		}
+		if err := s.keepGrants(ctx, tx, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, id); err != nil {
 			return err
 		}
@@ -461,6 +465,26 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		s.bus.Publish(ctx, "acl", "")
 	}
 	return err
+}
+
+// GrantFreezer fixes the permission rules a person gave at what they give
+// at this moment, in the transaction that deletes the person (package acl,
+// FreezeGrants).
+type GrantFreezer func(ctx context.Context, tx pgx.Tx, userID int64) error
+
+// SetGrantFreezer sets how the rules of a deleted person are kept (the
+// rules belong to package acl). Without it, deleting a person who gave
+// rules fails (the foreign key refuses it): nothing is lost silently.
+func (s *Service) SetGrantFreezer(f GrantFreezer) { s.freezeGrants = f }
+
+// keepGrants keeps the rules the user gave, fixed at what they give now:
+// deleting a person changes nobody's access and gives nobody permissions
+// (decision of the project owner, 01.12.2026).
+func (s *Service) keepGrants(ctx context.Context, tx pgx.Tx, id int64) error {
+	if s.freezeGrants == nil {
+		return nil
+	}
+	return s.freezeGrants(ctx, tx, id)
 }
 
 // ChangeOwnPassword changes the caller's local password and ends all other

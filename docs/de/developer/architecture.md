@@ -46,7 +46,7 @@ scripts/              build, install, update, SSH-Login
 | `elements` | `category_id`, `type` (Plugin-Elementtyp), `original_lang`, Titel-Cache je Sprache, `tags`, Papierkorb-Felder |
 | `element_revisions` | unveränderliche Versionen je Element **und Sprache** (`rev`). Übersetzungen speichern `source_rev` (auf welcher Original-Version sie beruhen) und daraus ergibt sich der Status *aktuell/veraltet* |
 | `search_docs` | Volltextindex (tsvector: Titel A, Tags B, Inhalt C) je Element und Sprache |
-| `acl_rules` | Kategorie, Subjekt (user/group/role/guest/authenticated), Rechte-Bitmaske, `inherit` |
+| `acl_rules` | Kategorie, Subjekt (user/group/role/guest/authenticated), Rechte-Bitmaske, Vergeber (`created_by`, `grantor_gone`); eigene Regeln ersetzen die von oben |
 | `users`, `groups`, `roles`, `user_groups`, `user_roles`, `group_roles` | Identitäten (eindeutig je `provider` + `subject`). Mitgliedschaften tragen ihre Quelle (`local` oder Anbieter), damit die Synchronisation lokale Zuweisungen nicht berührt |
 | `sessions`, `api_keys`, `ssh_keys`, `auth_challenges` | Anmeldung (Tokens nur als SHA-256) |
 | `audit_log` | jede Änderung mit Vorher/Nachher-Snapshot. Daraus werden auch Kategorien zurückgesetzt |

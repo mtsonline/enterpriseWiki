@@ -166,7 +166,7 @@ func TestRecent(t *testing.T) {
 		}
 	}
 	// a page rita edited but may no longer see is not listed
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", page.ID), map[string]any{"own_rights_only": true}, nil, 200)
+	onlyAdmins(t, admin, page.ID)
 	if got := ids(rita, "?by=me"); len(got) != 0 {
 		t.Fatalf("by me after losing the right: %v", got)
 	}

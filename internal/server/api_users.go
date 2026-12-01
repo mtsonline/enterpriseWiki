@@ -46,6 +46,8 @@ func (s *Server) routesUsers() {
 		}
 		return s.app.Auth.UpdateUser(r.Context(), id, in)
 	})
+	// DELETE /api/v1/admin/users/{id}: the permission rules the user gave
+	// stay as they are (fixed at what they give now)
 	// action: core.users.delete
 	s.handle("DELETE /api/v1/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

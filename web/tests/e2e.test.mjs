@@ -955,6 +955,17 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   await fkDlg.getByText(/no personal feed|keine persönlichen feed/i).waitFor();
   assert.equal((await call('GET', '/api/v1/me/feed-keys')).length, 0);
   await page.keyboard.press('Escape');
+  // deleting a person: the confirmation says that the permissions they gave stay as they are
+  const gone = await call('POST', '/api/v1/admin/users', { username: `gone${run}`.toLowerCase().slice(0, 30), password: 'Passw0rd!Passw0rd', display_name: `Gone ${run}` });
+  await page.goto(`${BASE}/admin/users?q=${encodeURIComponent(`gone${run}`.toLowerCase().slice(0, 30))}`);
+  await idle();
+  await page.locator('tr', { hasText: `Gone ${run}` }).getByRole('button', { name: /^(delete|löschen)/i }).click();
+  const delDlg = page.getByRole('dialog').last();
+  await delDlg.getByText(/(permissions they gave stay as they are|rechte, die die person vergeben hat, bleiben)/i).waitFor();
+  await a11y('delete a person');
+  const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(`/api/v1/admin/users/${gone.id}`));
+  await delDlg.getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  assert.equal((await deleted).status(), 204);
   // confirmation and link pages with invalid tokens
   await page.goto(`${BASE}/verify-email?token=invalid`);
   await page.locator('.ew-notice--error').waitFor();
@@ -1366,7 +1377,7 @@ test('a decision signed with a passkey, its verification and the verify page', a
   const pw = 'Sig-Passw0rd-1!x';
   await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Signer ${run}` });
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Signed ${run}` } })).id;
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 1 });
   const wf = await call('POST', '/api/v1/elements', { category_id: cat, type: 'workflow.process', title: `Contract ${run}`, body: {
     description: 'E2E', fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
     steps: [
@@ -1800,7 +1811,7 @@ test('workflow 2: decision links in e-mails, test run, evaluation and retention 
   await m6Category();
   // an own category that every signed-in user may read (the addressee must see the case)
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Flows ${run}` } })).id;
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 1 });
   const job = (name) => call('POST', `/api/v1/admin/jobs/${name}/run`, {});
   // a real e-mail delivery: a small SMTP server receives the task e-mail
   const smtp = await smtpFake();
@@ -5682,7 +5693,7 @@ test('newsletter sign-up (external): the browser sends the address straight to a
 
 test('blocks B, part 6: the sign-in box leads guests to the sign-in page and back, and signs out', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Members ${run}` } })).id;
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Members ${run}`,
     body: { format: 'markdown', source: '::login{title="Members" text="Log in for more." member="Welcome back."}' } });
   const path = `/e/${el.id}`;
@@ -6247,7 +6258,7 @@ test('a hidden page: not listed for readers, marked for editors, reachable by it
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
-test('rights of a page: own rights only, a rule, the note on the page', async () => {
+test('rights of a page: rules replace those of the category, taking them over, a rule, the note on the page', async () => {
   const cat = await m6Category();
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Guarded ${run}`, body: { format: 'html', source: '<p>guarded</p>' } });
   await page.goto(`${BASE}/e/${el.id}`);
@@ -6256,15 +6267,24 @@ test('rights of a page: own rights only, a rule, the note on the page', async ()
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
   await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
   let dlg = page.locator('dialog[open]');
-  await dlg.getByRole('checkbox', { name: /^(own rights only|nur eigene rechte)/i }).waitFor();
+  // without rules of its own the rights of the category apply; they can be taken over
+  await dlg.getByText(/the rights of the category apply|es gelten die rechte der kategorie/i).waitFor();
   await a11y('element rights');
-  await dlg.getByRole('checkbox', { name: /^(own rights only|nur eigene rechte)/i }).check();
   await dlg.getByLabel(/^(classification of the page|einstufung der seite)/i).selectOption('1');
   await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.getByText(/^(applies|es gilt): (internal|intern)/i).waitFor();
   const acl = await call('GET', `/api/v1/elements/${el.id}/acl`);
-  assert.equal(acl.own_rights_only, true);
   assert.equal(acl.classification, 1);
+  assert.equal(acl.rules.length, 0);
+  // take over the rights of the category: the rules of the category become those of the page
+  dlg = page.locator('dialog[open]').last();
+  await dlg.getByRole('button', { name: /^(take over the rights of the category|rechte der kategorie übernehmen)$/i }).click();
+  await page.locator('dialog[open]').last().getByText(/these rules replace|diese regeln ersetzen/i).waitFor();
+  const taken = await call('GET', `/api/v1/elements/${el.id}/acl`);
+  assert.ok(taken.rules.length >= 1, 'rules taken over');
+  for (const r of taken.rules) await call('DELETE', `/api/v1/element-acl/${r.id}`);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
   // a rule for all signed-in people, view only
   dlg = page.locator('dialog[open]');
   await dlg.getByRole('button', { name: /^(add rule|regel hinzufügen)$/i }).click();
@@ -6287,14 +6307,16 @@ test('rights of a page: own rights only, a rule, the note on the page', async ()
   // remove it
   await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
   await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove|entfernen)$/i }).click();
-  await page.locator('dialog[open]').last().locator('table').getByText(/^(no rules|keine regeln)/i).waitFor();
+  await page.locator('dialog[open]').last().locator('table').getByText(/^(no rules|keine (eigenen )?regeln)/i).waitFor();
   assert.equal((await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.length, 0);
   await page.keyboard.press('Escape');
   await page.reload();
   await idle();
-  await page.getByRole('note').filter({ hasText: /only the page's own rights|nur ihre eigenen rechte/i }).waitFor();
-  // the central overview lists the rule on the page
+  // the central overview lists the rule on the page; the page notes its own rights
   await call('POST', `/api/v1/elements/${el.id}/acl`, { subject_type: 'authenticated', permissions: 1 });
+  await page.reload();
+  await idle();
+  await page.getByRole('note').filter({ hasText: /this page has rights of its own|diese seite hat eigene rechte/i }).waitFor();
   await page.goto(`${BASE}/admin/permissions?subject_type=authenticated`);
   await page.locator('tr.ew-perm-element').filter({ hasText: `Guarded ${run}` }).waitFor();
   await a11y('permission overview with a page rule');
@@ -6934,7 +6956,7 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
   const logged = errors.length;
   try {
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Maintenance ${run}` } })).id;
-    await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1, inherit: false });
+    await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
     const pg = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Moving ${run}`, body: { format: 'html', source: '<p>Lynx and okapi</p>' } });
     await page.goto(`${BASE}/admin/maintenance`);
     await idle();
@@ -6983,7 +7005,7 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
 
 test('consent: privacy policy accepted before use, cookie banner with categories, proof for the administration', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Legal ${run}` } })).id;
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1, inherit: false });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
   const pol = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Privacy ${run}`, body: { format: 'html', source: `<p>We keep okapi data ${run}.</p>` } });
   const other = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Notes ${run}`, body: { format: 'html', source: '<p>Lynx notes</p>' } });
   const name = `cons${run}`.toLowerCase().slice(0, 30);
@@ -7805,7 +7827,7 @@ test('light and dark: block, profile, guest cookie, no flash', async () => {
   await idle();
   const before = (await call('GET', '/api/v1/placements/site')).placements;
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Schemes ${run}` } });
-  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1, inherit: false });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Scheme page ${run}`, body: { format: 'markdown', source: 'Light and dark.\n' } });
   await call('PUT', '/api/v1/placements/site', { placements: [...before, { block: 'core.scheme', position: 'footer', sort: 99 }] });
   const group = (pg) => pg.getByRole('group', { name: /^(colour scheme|farbschema)$/i });
@@ -8141,7 +8163,7 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     const u = await call('POST', '/api/v1/admin/users', { username: `outbox${run}`, password: 'Outbox-Passw0rd-1!', display_name: `Outbox ${run}` });
     await call('POST', `/api/v1/admin/users/${u.id}/emails`, { email: addr, verified: true });
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Watched ${run}` } })).id;
-    await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1, inherit: true });
+    await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
     const g = await ctx2.newPage();
     await g.goto(BASE + '/login?local=1');
     await g.locator('input[name=username]').fill(`outbox${run}`);
@@ -8285,7 +8307,7 @@ test('forms: a person sends a form with a file; submissions, file, CSV and Excel
   const name = `sender${run}`;
   const pw = 'Sender-Passw0rd-1!';
   const u = await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Sender ${run}` });
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`form sender: ${e.message}`));
@@ -8596,7 +8618,7 @@ test('users, groups and roles: created in the administration, the permissions ta
 test('category administration: a permission for a person takes effect and ends, order, move, duplicate, history, rollback of texts and of the structure, insights', async () => {
   const name = `catu${run}`;
   const pw = 'Catu-Passw0rd-1!';
-  await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Cat User ${run}` });
+  const u = await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Cat User ${run}` });
   const top = (await call('POST', '/api/v1/categories', { titles: { en: `Admin ${run}` } })).id;
   const one = (await call('POST', '/api/v1/categories', { titles: { en: `One ${run}` }, parent_id: top })).id;
   const two = (await call('POST', '/api/v1/categories', { titles: { en: `Two ${run}` }, parent_id: top })).id;
@@ -8627,15 +8649,31 @@ test('category administration: a permission for a person takes effect and ends, 
     await page.getByRole('rowheader', { name: new RegExp(subject.replace(/[()]/g, '\\$&')) }).waitFor();
     await a11y('category permissions');
     assert.equal(await sees(top), 200, 'the rule gives access');
-    assert.equal(await sees(one), 200, 'inherited by subcategories');
-    // change the rule (here: no longer for subcategories)
+    // the rule changed: also edit (the one who changes it gives it from now on)
     await page.getByRole('button', { name: new RegExp(`^(edit permissions of|rechte von) .*${name}`, 'i') }).click();
     dlg = page.getByRole('dialog');
-    await dlg.getByRole('checkbox', { name: /also applies to all subcategories|gilt auch für alle unterkategorien/i }).uncheck();
+    await dlg.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
     await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await toastOn(/^(saved\.|gespeichert\.)$/i);
-    assert.equal(await sees(top), 200, 'still on the category itself');
-    assert.notEqual(await sees(one), 200, 'no longer below it');
+    await toastOn(/^(saved|gespeichert)/i);
+    const changed = (await call('GET', `/api/v1/categories/${top}/acl`)).own.find((r) => r.subject_type === 'user' && r.subject_id === u.id);
+    assert.equal(changed.permissions & 3, 3, 'view and edit');
+    assert.equal(await sees(one), 200, 'the subcategory without rules uses those from above');
+    // a subcategory takes the rules over and restricts them: its own rules replace those from above
+    await page.goto(`${BASE}/c/${one}/settings?tab=permissions`);
+    await idle();
+    await page.getByRole('note').filter({ hasText: /no rules of its own|keine eigenen regeln/i }).waitFor();
+    await page.getByRole('button', { name: /^(take over the rules from above|regeln von oben übernehmen)$/i }).click();
+    await toastOn(/rules from above are taken over|regeln von oben sind übernommen/i);
+    await page.getByRole('note').filter({ hasText: /has rules of its own|hat eigene regeln/i }).waitFor();
+    await a11y('category permissions with own rules');
+    await page.getByRole('button', { name: new RegExp(`^(remove rule for|regel für) .*${name}`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
+    await toastOn(/permission removed|berechtigung entfernt/i);
+    assert.equal(await sees(top), 200, 'still on the category above');
+    assert.notEqual(await sees(one), 200, 'the own rules of the subcategory replace the rule from above');
+    assert.equal(await sees(two), 200, 'the other subcategory still uses the rules from above');
+    await page.goto(`${BASE}/c/${top}/settings?tab=permissions`);
+    await idle();
     // remove it: the access ends at once
     await page.getByRole('button', { name: new RegExp(`^(remove rule for|regel für) .*${name}`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
@@ -9064,7 +9102,7 @@ test('all notifications: from the bell, older ones, only unread ones, who caused
   const sender = await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Notice Sender ${run}`, groups: [g.id] });
   await call('PUT', `/api/v1/admin/groups/${g.id}/members/${me.id}`);
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Notices ${run}` } });
-  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'authenticated', permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'authenticated', permissions: 1 });
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p2 = await ctx2.newPage();
   try {
@@ -9151,8 +9189,8 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
   const u = await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: display, email: `${name}@example.com`, groups: [g.id] });
   await call('PUT', `/api/v1/admin/users/${u.id}/profile`, { job_title: 'Keeper of okapis', phone: '+43 1 234 567' });
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `People ${run}` } })).id;
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1, inherit: true });
-  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 15, inherit: true });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 15 });
   // the person on a phone (touch, 390 px)
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, bypassCSP: true });
   const p2 = await ctx2.newPage();
@@ -9326,7 +9364,7 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
   const display = `Mentioned Person ${run}`;
   await call('POST', '/api/v1/admin/users', { username: name, password: 'Ment-Passw0rd-1!', display_name: display });
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Mentions ${run}` } });
-  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1, inherit: true });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Mentions ${run}`,
     body: { format: 'markdown', source: `Please ask @${name} about it.` } });
   const guest = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });

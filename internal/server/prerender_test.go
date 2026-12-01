@@ -15,7 +15,8 @@ func TestPrerenderForGuests(t *testing.T) {
 	var pub, hidden cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public", "de": "Öffentlich"}, "descriptions": map[string]string{"en": "For everyone"}}, &pub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": pub.ID, "titles": map[string]string{"en": "Board"}}, &hidden, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1, "inherit": false}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	closed(t, admin, hidden.ID)
 	var page, secret elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "core.html", "title": "Opening hours <&>",
 		"body": htmlBody("<p>We are open <strong>Monday to Friday</strong> from 8 to 17.</p><script>alert(1)</script>"), "short_url": "hours"}, &page, 201)

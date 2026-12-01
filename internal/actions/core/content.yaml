@@ -89,6 +89,11 @@ actions:
         as: admin
         body_json: '{"titles": {"en": "Sub ${unique}"}, "parent_id": ${given.core.categories.create#default.id}}'
         status: 201
+      - name: sub_without_rules
+        given: ['core.categories.create#default']
+        as: admin
+        body_json: '{"titles": {"en": "Sub without rules ${unique}"}, "parent_id": ${given.core.categories.create#default.id}}'
+        status: 201
       - name: second
         as: member
         body_json: '{"titles": {"en": "Second ${unique}"}}'
@@ -384,6 +389,28 @@ actions:
         given: ['core.categories.acl.add#user_view']
         path_params_json: '{"id": "${given.core.categories.acl.add#user_view.category_id}"}'
         expect_json: '{"users": {"${given.core.categories.acl.add#user_view.subject_id}": {"display_name": "Example User"}}}'
+  - id: core.categories.acl.adopt
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/categories/{id}/acl/adopt
+    success_status: 200
+    summary:
+      text:
+        en: Take over the rules that apply to a category from above as its own rules, to restrict them there (only while it has none; they replace the inherited ones)
+        de: Die Regeln, die von oben für eine Kategorie gelten, als ihre eigenen übernehmen, um sie dort einzuschränken (nur solange sie keine hat; eigene Regeln ersetzen die geerbten)
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    safety: {changes: true}
+    cli: {command: [category, acl, adopt], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#sub_without_rules']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#sub_without_rules.id}"}'
+      - name: has_rules
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        status: 400
   - id: core.categories.acl.add
     category: CATEGORY_ACTION
     method: POST
@@ -523,8 +550,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Show the own rights of a page – rules, "own rights only", classification (needs the permission to give rights on it)
-        de: Eigene Rechte einer Seite anzeigen – Regeln, „nur eigene Rechte“, Einstufung (braucht das Recht, Rechte darauf zu vergeben)
+        en: Show the own rights of a page – rules (they replace those of the category) and classification (needs the permission to give rights on it)
+        de: Eigene Rechte einer Seite anzeigen – Regeln (sie ersetzen die der Kategorie) und Einstufung (braucht das Recht, Rechte darauf zu vergeben)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     cli: {command: [element, acl, show], args: [id]}
     ui: {entry: /e/:id}
@@ -533,7 +560,7 @@ actions:
         given: ['core.elements.create#default']
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
-        expect_json: '{"own_rights_only": false, "rules": []}'
+        expect_json: '{"rules": []}'
       - name: with_rule
         given: ['core.elements.acl.add#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
@@ -545,8 +572,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Set "own rights only" and the classification of a page (the stricter classification of the page and its categories applies)
-        de: „Nur eigene Rechte“ und die Einstufung einer Seite setzen (es gilt die strengere Einstufung von Seite und Kategorien)
+        en: Set the classification of a page (the stricter classification of the page and its categories applies)
+        de: Die Einstufung einer Seite setzen (es gilt die strengere Einstufung von Seite und Kategorien)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [element, acl, set], args: [id]}
@@ -556,12 +583,34 @@ actions:
         given: ['core.elements.create#default']
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
-        body_json: '{"own_rights_only": true, "classification": 2}'
-        expect_json: '{"own_rights_only": true, "classification": 2, "effective_classification": 2}'
+        body_json: '{"classification": 2}'
+        expect_json: '{"classification": 2, "effective_classification": 2}'
       - name: invalid_classification
         given: ['core.elements.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"classification": 7}'
+        status: 400
+  - id: core.elements.acl.adopt
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/elements/{id}/acl/adopt
+    success_status: 200
+    summary:
+      text:
+        en: Take over the rules of the category that apply to a page as rules of the page, to restrict them there (only while the page has none)
+        de: Die Regeln der Kategorie, die für eine Seite gelten, als Regeln der Seite übernehmen, um sie dort einzuschränken (nur solange die Seite keine hat)
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true}
+    cli: {command: [element, acl, adopt], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+      - name: has_rules
+        given: ['core.elements.acl.add#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         status: 400
   - id: core.elements.acl.add
     category: CATEGORY_ACTION
@@ -1091,11 +1140,11 @@ actions:
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"category_id": ${given.core.categories.create#default.id}}'
         status: 201
-      - name: own_rights_with_rights
-        given: ['core.elements.acl.set#default']
+      - name: own_rules_with_rights
+        given: ['core.elements.acl.add#default', 'core.elements.acl.set#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"with_rights": true}'
-        expect_json: '{"own_rights_only": true, "classification": 2}'
+        expect_json: '{"own_rules": true, "classification": 2}'
         status: 201
   - id: core.elements.restore
     category: CATEGORY_ACTION

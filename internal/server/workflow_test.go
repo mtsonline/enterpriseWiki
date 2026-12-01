@@ -392,7 +392,7 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	}
 	w, pages, secret := mkcat("Workflows"), mkcat("Pages"), mkcat("Secret")
 	for _, c := range []cat{w, pages} {
-		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": fredID, "preset": "editor"}, nil, 201)
 	}
 	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"key": "status", "type": "text", "labels": map[string]string{"en": "Status"}}, nil, 201)
@@ -779,7 +779,7 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 	ivy, _ := user("ivy")
 	var w cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Flows"}}, &w, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	timers := func() {
 		t.Helper()
 		for i := 0; i < 3; i++ {
@@ -914,7 +914,6 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 	act(gus, hc, map[string]any{"action": "_delegate", "to": "nobody"}, 400)
 	// only people who may see the workflow page can take over: the page is
 	// for the team and fred only now, so ivy cannot
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", wf2), map[string]any{"own_rights_only": true}, nil, 200)
 	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", wf2), map[string]any{"subject_type": "group", "subject_id": team.ID, "permissions": 1}, nil, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", wf2), map[string]any{"subject_type": "user", "subject_id": fredID, "permissions": 1}, nil, 201)
 	act(gus, hc, map[string]any{"action": "_delegate", "to": "ivy"}, 400)
@@ -1028,7 +1027,7 @@ func TestWorkflowLinksTestRunsRetention(t *testing.T) {
 	gus.login("gus", pw)
 	var w cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Flows"}}, &w, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	def := map[string]any{"description": "", "links": true, "retention": map[string]any{"days": 1, "mode": "anonymize"},
 		"fields": []map[string]any{{"id": "who", "label": "Who", "type": "text"}},
 		"steps": []map[string]any{
@@ -1198,7 +1197,7 @@ func TestWorkflowLinkPrivacy(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "lia", "password": "Passw0rd!Passw0rd", "display_name": "Lia", "email": "lia@example.com", "roles": []int64{}}, nil, 201)
 	var w cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Flows"}}, &w, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	def := func(hours int, deadline map[string]any) map[string]any {
 		return map[string]any{"description": "", "links": true, "link_hours": hours,
 			"fields": []map[string]any{{"id": "who", "label": "Who", "type": "text"}},
@@ -1287,7 +1286,7 @@ func TestWorkflow(t *testing.T) {
 	admin.login("admin", adminPW)
 	var root cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Jobs"}}, &root, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	var hr idResp
 	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "hr"}, &hr, 201)
 	var ann, bob, carl idResp
@@ -1459,7 +1458,7 @@ func TestWorkflowStepTypes(t *testing.T) {
 	admin.login("admin", adminPW)
 	var root cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Requests"}}, &root, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "inherit": true}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
 	var mgr idResp
 	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "managers"}, &mgr, 201)
 	users := map[string]idResp{}
