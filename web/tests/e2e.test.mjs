@@ -8083,20 +8083,23 @@ test('spaces: own navigation, offered as template, new category from it, persona
   await idle();
   await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
   const dialog = page.locator('dialog[open]');
-  await dialog.getByLabel(/^(from template|aus vorlage)/i).selectOption({ label: `Space ${run}` });
+  await dialog.getByLabel(/^(from template|aus vorlage)/i).selectOption(String(top.id)); // (by its id: the label follows the language)
   await dialog.getByLabel(/^(title|titel)/i).first().fill(`From template ${run}`);
   await a11y('new category from a template');
+  // (the address of the parent may already be readable: wait until it changes)
+  const atParent = new URL(page.url()).pathname;
   await dialog.getByRole('button', { name: /^(create|anlegen)$/i }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith(`/c/${parent.id}`));
+  await page.waitForURL((u) => u.pathname !== atParent);
   await idle();
   const made = (await call('GET', `/api/v1/categories?parent=${parent.id}`)).find((c) => c.titles.en === `From template ${run}`);
   assert.ok(made, 'the category from the template');
   assert.equal((await call('GET', `/api/v1/categories?parent=${made.id}`)).length, 1, 'with the subcategory of the template');
   assert.equal((await call('GET', `/api/v1/categories/${made.id}/settings`)).own.own_tree, true, 'with the settings of the template');
   // the personal space: user menu, in the category Personal
+  const atMade = new URL(page.url()).pathname;
   await page.locator('.ew-user-btn').click();
   await page.getByRole('button', { name: /^(my personal space|mein persönlicher bereich)$/i }).click();
-  await page.waitForURL((u) => /^\/(c\/\d+|.+)$/.test(u.pathname) && !u.pathname.startsWith(`/c/${made.id}`));
+  await page.waitForURL((u) => u.pathname !== atMade);
   await idle();
   const own = await call('POST', '/api/v1/spaces/personal');
   const root = (await call('GET', '/api/v1/categories?parent=0')).find((c) => c.personal_root);

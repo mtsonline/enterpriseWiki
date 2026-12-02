@@ -15,6 +15,7 @@ import (
 // setup adds nothing. It reports whether it created the page.
 func (a *App) SeedWelcomeIfNew(ctx context.Context, editors int64) (bool, error) {
 	var used bool
+	// acl: setup only; it asks whether any page exists at all and shows nothing
 	if err := a.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories WHERE NOT site AND NOT personal_root)
 		OR EXISTS (SELECT 1 FROM elements WHERE category_id = 0)`).Scan(&used); err != nil || used {
 		return false, err
