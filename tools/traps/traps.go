@@ -1754,7 +1754,7 @@ var traps = []trap{
 		ID: "saml.successor-not-published", About: "the prepared SAML key pair is not in the metadata before it is used",
 		File: "plugins/auth_shib/plugin.go",
 		Old:  "spMetadata(sp, ks.next)",
-		New:  "spMetadata(sp, nil)",
+		New:  "spMetadata(sp, ks.prev)",
 		Pkg:  "./internal/server/", Tests: "^TestSAMLKeyRenewal$",
 	},
 	{
