@@ -70,7 +70,7 @@ func TestFormRights(t *testing.T) {
 	}
 	// managing sees and exports submissions, deleting needs its own permission
 	// (a submission stored directly: sending one is tested in TestForms)
-	if _, err := e.app.DB.Exec(context.Background(), `INSERT INTO plugin_form_submissions(element_id, data, user_id) VALUES ($1, '{"name": "Cy"}', $2)`, form.ID, users["cy"]); err != nil {
+	if _, err := e.app.DB.Exec(context.Background(), `INSERT INTO plugin_form_submissions(element_id, data, user_id) VALUES ($1, '{"name": "Bo"}', $2)`, form.ID, users["bo"]); err != nil {
 		t.Fatal(err)
 	}
 	var list struct {
@@ -98,6 +98,10 @@ func TestFormRights(t *testing.T) {
 	cy := login("cy")
 	if code := cy.do("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, nil); code != 403 {
 		t.Fatalf("a named permission of the category Website reached a category with rules of its own: %d", code)
+	}
+	// (cy does not see the form yet: the answer does not reveal it)
+	if code := cy.do("DELETE", sub, nil, nil); code != 404 {
+		t.Fatalf("deleted a submission without the permission: %d", code)
 	}
 	// "Form administrator": everything, also deleting submissions
 	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.admin"}}, nil, 201)

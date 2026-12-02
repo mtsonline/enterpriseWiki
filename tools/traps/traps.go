@@ -202,8 +202,8 @@ var traps = []trap{
 	{
 		ID: "dashboard.forms-permission", About: "the tile of new submissions lists forms to everybody who may view them",
 		File: "plugins/content_forms/submissions.go",
-		Old:  "if (c.creator == nil || *c.creator != me.ID()) && !p.host.CanElement(ctx, c.ElementID, c.cat, permSubmissions) {",
-		New:  "if false && (c.creator == nil || *c.creator != me.ID()) && !p.host.CanElement(ctx, c.ElementID, c.cat, permSubmissions) {",
+		Old:  "if (c.creator == nil || *c.creator != me.ID()) && !can(ctx, p.host, c.ElementID, c.cat, permSubmissions) {",
+		New:  "if false && (c.creator == nil || *c.creator != me.ID()) && !can(ctx, p.host, c.ElementID, c.cat, permSubmissions) {",
 		Pkg:  "./internal/server/", Tests: "^TestRecentSubmissions$",
 	},
 	{
@@ -1678,6 +1678,13 @@ var traps = []trap{
 		File: "plugins/content_forms/plugin.go",
 		Old:  "if el.ID != 0 && !can(ctx, gh, el.ID, el.CategoryID, permManage) {",
 		New:  "if el.ID != 0 && !can(ctx, gh, el.ID, el.CategoryID, permManage) && !gh.Can(ctx, el.CategoryID, permCreate) {",
+		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
+	},
+	{
+		ID: "forms.admin-without-delete", About: "the form administrator cannot delete submissions",
+		File: "plugins/content_forms/plugin.json",
+		Old:  "\"content.forms.submissions_delete\",\n        \"content.forms.submissions_manage\",",
+		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
 	},
 	{
