@@ -1653,6 +1653,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPageDates$",
 	},
 	{
+		ID: "events.create-with-page-rights", About: "the permission to create pages in the category creates events in its calendars",
+		File: "plugins/content_events/plugin.go",
+		Old:  "return c.Contribute && c.Perms&acl.View != 0",
+		New:  "return (c.Contribute || c.Perms&acl.Create != 0) && c.Perms&acl.View != 0",
+		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
+	},
+	{
+		ID: "events.contribute-edits-all", About: "contributing to a calendar changes the events of others",
+		File: "plugins/content_events/plugin.go",
+		Old:  "e.CanEdit = (c.Edit && c.Perms&acl.View != 0) || own",
+		New:  "e.CanEdit = (c.Contribute && c.Perms&acl.View != 0) || own",
+		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
+	},
+	{
+		ID: "events.attendees-for-all", About: "readers of a calendar see the participants of all events",
+		File: "plugins/content_events/plugin.go",
+		Old:  "e.CanManage = own || c.Attendees",
+		New:  "e.CanManage = own || c.Perms&acl.View != 0",
+		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
+	},
+	{
 		ID: "dates.calendar-modes", About: "a calendar takes an excluding page source it cannot apply",
 		File: "plugins/content_events/icsimport.go",
 		Old:  "if x.Mode != \"\" {",

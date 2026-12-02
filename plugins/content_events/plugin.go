@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -515,6 +516,10 @@ type calendar struct {
 	Title    string
 	Config   *Config
 	Perms    acl.Perm
+	// the permissions of the calendar (instance permissions: given on the
+	// calendar itself, or on its category for all calendars there)
+	Contribute bool // create events, change and delete the own ones
+	Edit       bool // change and delete all events
 	// Attendees: the caller may see and export the participants of all events
 	Attendees bool
 }
@@ -539,8 +544,15 @@ func (p *Plugin) loadCalendar(ctx context.Context, id int64, lang string) (*cale
 	var titles map[string]string
 	// acl: checked above (ElementBody)
 	_ = p.host.DB.QueryRow(ctx, `SELECT titles FROM elements WHERE id=$1`, id).Scan(&titles)
+	// one look at the instance permissions (edit implies contribute, manage
+	// implies edit and attendees: expanded by the check)
+	acts, err := p.host.ACL.InstanceActions(ctx, identity.From(ctx), acl.Instance{ID: id, Type: TypeID, CategoryID: cat})
+	if err != nil {
+		return nil, err
+	}
 	return &calendar{ID: id, Category: cat, Title: pickText(titles, lang), Config: cfg, Perms: perms,
-		Attendees: p.host.CanElement(ctx, id, cat, "content.events.attendees")}, nil
+		Contribute: slices.Contains(acts, "content.events.contribute"), Edit: slices.Contains(acts, "content.events.edit"),
+		Attendees: slices.Contains(acts, "content.events.attendees")}, nil
 }
 
 func pickText(m map[string]string, lang string) string {
@@ -555,7 +567,9 @@ func pickText(m map[string]string, lang string) string {
 	return ""
 }
 
-func (c *calendar) canCreate() bool { return c.Perms&acl.Create != 0 && c.Perms&acl.View != 0 }
+// canCreate: new events need the permission to contribute to the calendar
+// (the permission to create pages in its category is not enough).
+func (c *calendar) canCreate() bool { return c.Contribute && c.Perms&acl.View != 0 }
 
 // authors sets the ids of the organisers the caller may open (one query).
 func (p *Plugin) authors(ctx context.Context, list []*Event) error {
@@ -581,7 +595,7 @@ func (p *Plugin) authors(ctx context.Context, list []*Event) error {
 func (c *calendar) decorate(ctx context.Context, e *Event) {
 	uid := identity.From(ctx).ID()
 	own := uid != 0 && e.CreatedBy != nil && *e.CreatedBy == uid && c.canCreate()
-	e.CanEdit = c.Perms&acl.Edit != 0 || own
+	e.CanEdit = (c.Edit && c.Perms&acl.View != 0) || own
 	// participants: own events, or the permission content.events.attendees
 	e.CanManage = own || c.Attendees
 	if strings.TrimSpace(e.Description) != "" {
