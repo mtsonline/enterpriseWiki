@@ -7751,9 +7751,21 @@ test('reactions, favorites and page properties', async () => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.locator('.ewre-btn[aria-pressed="true"]').first().waitFor();
+  // pressed again: the reaction is taken back
+  await page.locator('.ewre-btn[aria-pressed="true"]').first().click();
+  await page.locator('.ewre-btn[aria-pressed="true"]').waitFor({ state: 'detached' });
   // favorites: star in the actions, list in the sidebar
   await page.getByRole('button', { name: /^(☆|★)?\s*(favorite|favorit)$/i }).click();
   await page.locator('.ewfav a', { hasText: `M11 page ${run}` }).waitFor();
+  // a second favorite (the category, after the page), then the page moved down in the profile
+  await call('POST', '/api/v1/x/core.favorites/', { type: 'category', id: cat });
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  await page.getByRole('button', { name: new RegExp(`^(down|nach unten): M11 page ${run}$`, 'i') }).click();
+  await page.locator('.ewfav-manage li').last().filter({ hasText: `M11 page ${run}` }).waitFor();
+  await call('DELETE', `/api/v1/x/core.favorites/category/${cat}`);
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
   // properties: quick editing in edit mode with a free property
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }

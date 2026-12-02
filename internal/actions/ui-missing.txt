@@ -18,7 +18,6 @@ core.access.request
 core.categories.export
 core.categories.import
 core.elements.macro
-core.favorites.order
 core.feeds.category
 core.html.to_markdown
 core.i18n.export
@@ -50,7 +49,6 @@ core.properties.subscriptions.delete
 core.properties.trend
 core.properties.views.create
 core.properties.views.delete
-core.reactions.remove
 core.reactions.settings.update
 core.retention.run
 core.scim.clients.token
