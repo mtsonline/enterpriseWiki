@@ -201,6 +201,8 @@
  "workflow.mail_admin_change_body": "Hallo {name},\n\n{by} hat Ihren Workflow „{title}“ mit dem Recht „Workflow verwalten“ geändert:\n\n{changes}",
  "perm.workflow.process.create": "Workflows anlegen",
  "perm.workflow.process.create_help": "Workflows anlegen. Wer einen Workflow anlegt, verwaltet ihn (eine Regel des Workflows, die sich entziehen lässt).",
+ "perm.workflow.process.admin": "Workflow-Admin",
+ "perm.workflow.process.admin_help": "Alles für den Workflow: Definition, Rechte und alle Vorgänge.",
  "perm.workflow.process.manage": "Workflow verwalten",
  "perm.workflow.process.manage_help": "Den Workflow und seine Rechte ändern und ihn löschen; schließt das Verwalten seiner Vorgänge ein. Änderungen an fremden Workflows werden genau protokolliert, und der Ersteller wird benachrichtigt.",
  "perm.workflow.process.cases": "Vorgänge verwalten",

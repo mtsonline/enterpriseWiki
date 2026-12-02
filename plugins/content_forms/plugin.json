@@ -20,14 +20,29 @@
       ]
     },
     {
+      "key": "content.forms.admin",
+      "scope": "category",
+      "instance": "content.forms",
+      "label": "Form administrator",
+      "description": "Everything for the form: settings, permissions, all its submissions (also deleting them) and sending them outside.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.forms.manage",
+        "content.forms.submissions",
+        "content.forms.submissions_export",
+        "content.forms.submissions_delete",
+        "content.forms.submissions_manage",
+        "content.forms.external"
+      ]
+    },
+    {
       "key": "content.forms.manage",
       "scope": "category",
       "instance": "content.forms",
       "label": "Manage the form",
       "description": "Change and delete the form and its permissions; includes seeing and exporting its submissions (deleting them needs its own permission). Given on a category, it applies to all forms there and below.",
-      "presets": [
-        "manager"
-      ],
       "implies": [
         "content.forms.submissions_export"
       ]

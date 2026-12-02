@@ -99,7 +99,8 @@ func TestFormRights(t *testing.T) {
 	if code := cy.do("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, nil); code != 403 {
 		t.Fatalf("a named permission of the category Website reached a category with rules of its own: %d", code)
 	}
-	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.manage", "content.forms.submissions_delete"}}, nil, 201)
+	// "Form administrator": everything, also deleting submissions
+	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.admin"}}, nil, 201)
 	cy.must("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, nil, 200)
 	cy.must("DELETE", sub, nil, nil, 204)
 }

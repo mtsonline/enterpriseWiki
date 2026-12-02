@@ -179,6 +179,8 @@
  "content.events.occurrence_changed_note": "Dieser Termin weicht von der Serie ab.",
  "content.events.mail_invitation_hint": "Der Termin ist als Kalendereinladung angehängt (Outlook, Apple, Google, Thunderbird).",
  "content.events.no_invitations": "Keine Kalendereinladungen in E-Mails (sonst landen angemeldete Termine direkt im Kalender von Outlook & Co.)",
+ "perm.content.events.admin": "Kalender-Admin",
+ "perm.content.events.admin_help": "Alles für den Kalender: Einstellungen, Rechte, alle Termine und ihre Teilnehmenden.",
  "perm.content.events.manage": "Kalender verwalten",
  "perm.content.events.manage_help": "Einstellungen, Quellen und Rechte des Kalenders ändern; schließt das Bearbeiten aller Termine und das Sehen der Teilnehmenden ein.",
  "perm.content.events.edit": "Alle Termine bearbeiten",

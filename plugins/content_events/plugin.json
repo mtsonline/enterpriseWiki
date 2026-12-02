@@ -10,14 +10,27 @@
   "frontend": true,
   "permissions": [
     {
+      "key": "content.events.admin",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Calendar administrator",
+      "description": "Everything for the calendar: settings, permissions, all events and their participants.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.events.manage",
+        "content.events.edit",
+        "content.events.contribute",
+        "content.events.attendees"
+      ]
+    },
+    {
       "key": "content.events.manage",
       "scope": "category",
       "instance": "content.events",
       "label": "Manage the calendar",
       "description": "Change the settings, sources and permissions of the calendar; includes editing all its events and seeing their participants.",
-      "presets": [
-        "manager"
-      ],
       "implies": [
         "content.events.edit",
         "content.events.attendees"

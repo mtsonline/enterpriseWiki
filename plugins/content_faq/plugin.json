@@ -11,14 +11,26 @@
   "frontend": true,
   "permissions": [
     {
+      "key": "content.faq.admin",
+      "scope": "category",
+      "instance": "content.faq",
+      "label": "FAQ administrator",
+      "description": "Everything for the FAQ: settings, sections, permissions and all questions.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.faq.manage",
+        "content.faq.edit",
+        "content.faq.contribute"
+      ]
+    },
+    {
       "key": "content.faq.manage",
       "scope": "category",
       "instance": "content.faq",
       "label": "Manage the FAQ",
       "description": "Change the settings, sections and permissions of the FAQ; includes editing all its questions and answers.",
-      "presets": [
-        "manager"
-      ],
       "implies": [
         "content.faq.edit"
       ]
@@ -54,10 +66,30 @@
     "content.faq.no_matches"
   ],
   "element_parts": [
-    {"id": "content.faq.search", "position": "element-header", "type": "content.faq"},
-    {"id": "content.faq.expand", "position": "element-toolbar", "type": "content.faq"},
-    {"id": "content.faq.new-question", "position": "element-toolbar", "type": "content.faq"},
-    {"id": "content.faq.new-section", "position": "element-toolbar", "type": "content.faq"},
-    {"id": "content.faq.feed", "position": "element-toolbar", "type": "content.faq"}
+    {
+      "id": "content.faq.search",
+      "position": "element-header",
+      "type": "content.faq"
+    },
+    {
+      "id": "content.faq.expand",
+      "position": "element-toolbar",
+      "type": "content.faq"
+    },
+    {
+      "id": "content.faq.new-question",
+      "position": "element-toolbar",
+      "type": "content.faq"
+    },
+    {
+      "id": "content.faq.new-section",
+      "position": "element-toolbar",
+      "type": "content.faq"
+    },
+    {
+      "id": "content.faq.feed",
+      "position": "element-toolbar",
+      "type": "content.faq"
+    }
   ]
 }

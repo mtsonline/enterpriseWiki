@@ -44,6 +44,8 @@
  "content.faq.section_deleted": "Section moved to the trash.",
  "content.faq.more_sources": "Further sources",
  "content.faq.more_sources_help": "Show the questions of further categories, tags or element types too (only to readers who may see them). New questions still go into the category above.",
+ "perm.content.faq.admin": "FAQ administrator",
+ "perm.content.faq.admin_help": "Everything for the FAQ: settings, sections, permissions and all questions.",
  "perm.content.faq.manage": "Manage the FAQ",
  "perm.content.faq.manage_help": "Change the settings, sections and permissions of the FAQ; includes editing all its questions and answers.",
  "perm.content.faq.edit": "Edit all questions and answers",

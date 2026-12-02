@@ -201,6 +201,8 @@
  "workflow.mail_admin_change_body": "Hello {name},\n\n{by} changed your workflow “{title}” with the permission “Manage the workflow”:\n\n{changes}",
  "perm.workflow.process.create": "Create workflows",
  "perm.workflow.process.create_help": "Create workflows. Whoever creates a workflow manages it (a rule of the workflow, which can be taken back).",
+ "perm.workflow.process.admin": "Workflow administrator",
+ "perm.workflow.process.admin_help": "Everything for the workflow: its definition, permissions and all its cases.",
  "perm.workflow.process.manage": "Manage the workflow",
  "perm.workflow.process.manage_help": "Change and delete the workflow and its permissions; includes managing its cases. Changes to the workflow of someone else are logged in detail and its creator is notified.",
  "perm.workflow.process.cases": "Manage cases",

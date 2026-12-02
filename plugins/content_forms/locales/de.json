@@ -2,6 +2,8 @@
  "type.content.forms": "Formular",
  "perm.content.forms.create": "Formulare anlegen",
  "perm.content.forms.create_help": "Formulare anlegen. Wer ein Formular anlegt, verwaltet es (eine Regel des Formulars, die sich entziehen lässt).",
+ "perm.content.forms.admin": "Formular-Admin",
+ "perm.content.forms.admin_help": "Alles für das Formular: Einstellungen, Rechte, alle Einsendungen (auch löschen) und das Senden nach außen.",
  "perm.content.forms.manage": "Formular verwalten",
  "perm.content.forms.manage_help": "Das Formular und seine Rechte ändern und es löschen; schließt Ansehen und Exportieren seiner Einsendungen ein (Löschen braucht ein eigenes Recht). An einer Kategorie vergeben, gilt es für alle Formulare darin und darunter.",
  "perm.content.forms.submissions": "Einsendungen ansehen",

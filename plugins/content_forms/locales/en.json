@@ -2,6 +2,8 @@
  "type.content.forms": "Form",
  "perm.content.forms.create": "Create forms",
  "perm.content.forms.create_help": "Create forms. Whoever creates a form manages it (a rule of the form, which can be taken back).",
+ "perm.content.forms.admin": "Form administrator",
+ "perm.content.forms.admin_help": "Everything for the form: settings, permissions, all its submissions (also deleting them) and sending them outside.",
  "perm.content.forms.manage": "Manage the form",
  "perm.content.forms.manage_help": "Change and delete the form and its permissions; includes seeing and exporting its submissions (deleting them needs its own permission). Given on a category, it applies to all forms there and below.",
  "perm.content.forms.submissions": "See submissions",

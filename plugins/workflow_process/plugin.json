@@ -20,14 +20,25 @@
       ]
     },
     {
+      "key": "workflow.process.admin",
+      "scope": "category",
+      "instance": "workflow.process",
+      "label": "Workflow administrator",
+      "description": "Everything for the workflow: its definition, permissions and all its cases.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "workflow.process.manage",
+        "workflow.process.cases"
+      ]
+    },
+    {
       "key": "workflow.process.manage",
       "scope": "category",
       "instance": "workflow.process",
       "label": "Manage the workflow",
       "description": "Change and delete the workflow and its permissions; includes managing its cases. Changes to the workflow of someone else are logged in detail and its creator is notified. Given on a category, it applies to all workflows there.",
-      "presets": [
-        "manager"
-      ],
       "implies": [
         "workflow.process.cases"
       ]
