@@ -45,7 +45,6 @@ core.me.identities.unlink
 core.media.download
 core.media.open
 core.menu.delete
-core.menu.get
 core.menu.update
 core.plugins.build
 core.plugins.disable
