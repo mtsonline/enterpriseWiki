@@ -125,7 +125,7 @@ func TestMaintenance(t *testing.T) {
 		cl.must("GET", "/api/v1/i18n/en", nil, nil, 200)
 		cl.must("GET", "/api/v1/auth/me", nil, nil, 200)
 	}
-	if st, _, _ := guest.raw503("POST", "/scim/v2/Users", map[string]any{}); st != 503 {
+	if st, _, _ := guest.raw503("POST", "/app/scim/v2/Users", map[string]any{}); st != 503 {
 		t.Fatalf("SCIM while closed: %d", st)
 	}
 	late := e.client()

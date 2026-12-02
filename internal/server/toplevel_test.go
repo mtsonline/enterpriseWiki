@@ -79,13 +79,19 @@ func TestTopLevelNamespace(t *testing.T) {
 	if u := url("elements", page(0, "Admin")); u != "/admin-2" {
 		t.Fatalf("a page named like an address of the application: %q", u)
 	}
-	var dash cat
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Dashboard"}}, &dash, 201)
-	if u := url("categories", dash.ID); u != "/dashboard-2" {
+	var app cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "App"}}, &app, 201)
+	if u := url("categories", app.ID); u != "/app-2" {
 		t.Fatalf("a category named like an address of the application: %q", u)
 	}
-	if _, code := resolve("dashboard"); code != 404 {
+	if _, code := resolve("app"); code != 404 {
 		t.Fatalf("an address of the application resolved as content: %d", code)
+	}
+	// the pages of the interface lie under /app: their names are free for content
+	var dash cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Dashboard"}}, &dash, 201)
+	if u := url("categories", dash.ID); u != "/dashboard" {
+		t.Fatalf("a category named like a page of the interface: %q", u)
 	}
 
 	// short URLs: the same namespace, refused with a free proposal

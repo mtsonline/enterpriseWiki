@@ -236,7 +236,7 @@ The building blocks of the wiki themselves are written so that the CRS does not 
 - lets JSON request bodies of the API (`POST`, `PUT`, `PATCH`, `DELETE` under `/api/v1/`) through the attack rules (cross-site scripting, SQL, commands, files, PHP, Java, Node.js, templates, server-side request forgery);
 - allows `PUT`, `PATCH` and `DELETE` for `/api/v1/` only;
 - lets the search term (`q`) of the search contain code and local addresses;
-- allows SCIM of an identity provider (`application/scim+json` with `POST`, `PUT`, `PATCH`, `DELETE`) for `/scim/v2/` only;
+- allows SCIM of an identity provider (`application/scim+json` with `POST`, `PUT`, `PATCH`, `DELETE`) for `/app/scim/v2/` only;
 - accepts files as they are for three addresses only, without reading their body: an office server storing a document (`POST /api/v1/wopi/files/ID/contents`, `application/octet-stream`), importing a category (`application/x-ndjson`) and importing a translation (`application/octet-stream`); the command line sends both imports as `application/json`. The CRS allows neither of the first two types, and these bodies can be larger than the limit of the WAF; the wiki checks the office token or the permission of the administration and the whole file itself.
 
 Everything else stays checked: the path and the query string of all other requests, headers, cookies, the names of JSON fields, uploads, protocol rules and scanners.

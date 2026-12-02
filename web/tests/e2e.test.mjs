@@ -95,7 +95,7 @@ async function chooseEntry(scope, label, name) {
 /**
  * Does what leads to a page (kind 'e') or a category ('c') and waits for its
  * address /e/ID or /c/ID; returns the ID. The wiki replaces that address with
- * the readable path (/wiki/…, on by default) as soon as the page has loaded,
+ * the readable path (/category/…/page, on by default) as soon as the page has loaded,
  * so waiting for the short form afterwards can miss it: the wait starts
  * before the action.
  */
@@ -173,7 +173,7 @@ test('guest at the start page: an accessible page that asks to sign in', async (
 });
 
 test('login', async () => {
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await idle();
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill('wrong-password');
@@ -219,6 +219,21 @@ test('the category Website is the root: / shows its pages, its pages live at /na
   } finally {
     await call('DELETE', `/api/v1/elements/${el.id}`);
   }
+});
+
+test('the pages of the interface lie under /app: /admin and /logout lead there, /app/logout asks first', async () => {
+  // (decision of the project owner, 02.12.2026)
+  await page.goto(BASE + '/admin');
+  await page.waitForURL((u) => u.pathname.startsWith('/app/admin'));
+  await idle();
+  await page.goto(BASE + '/logout');
+  await page.waitForURL((u) => u.pathname === '/app/logout');
+  await idle();
+  await page.locator('main h1').getByText(/^(log out|abmelden)$/i).waitFor();
+  // a link never signs out by itself: still signed in, the button asks
+  await page.locator('main').getByRole('button', { name: /^(log out|abmelden)$/i }).waitFor();
+  assert.ok(await page.locator('.ew-user-menu').count(), 'still signed in');
+  await a11y('sign out page');
 });
 
 test('create a subcategory: the current category is preselected as parent', async () => {
@@ -291,16 +306,16 @@ test('administration pages are accessible', async () => {
   const sections = await nav.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(sections.length >= 20, `administration pages: ${sections}`);
   // the menu: the overview first, then a button per area with a panel of its pages
-  assert.equal(await nav.locator('.ew-adminnav-bar > li:first-child > a').getAttribute('href'), '/admin/overview');
+  assert.equal(await nav.locator('.ew-adminnav-bar > li:first-child > a').getAttribute('href'), '/app/admin/overview');
   const areas = await nav.locator('ul[aria-labelledby]').evaluateAll((uls) => uls.map((ul) => ({
     area: document.getElementById(ul.getAttribute('aria-labelledby') ?? '')?.firstChild?.textContent ?? '',
     pages: [...ul.querySelectorAll('a')].map((a) => a.getAttribute('href')),
   })));
   assert.ok(areas.every((a) => a.area && a.pages.length), JSON.stringify(areas));
   const areaOf = (href) => areas.find((a) => a.pages.includes(href))?.area ?? '';
-  for (const [href, area] of [['/admin/oidc', /^(sign-in|anmeldung)$/i], ['/admin/users', /^(people and permissions|personen und rechte)$/i],
-    ['/admin/templates', /^(appearance|darstellung)$/i], ['/admin/workflow', /^(content|inhalte)$/i], ['/admin/webhooks', /^(connections|anbindungen)$/i],
-    ['/admin/audit', /^(security and privacy|sicherheit und datenschutz)$/i], ['/admin/settings', /^(operation|betrieb)$/i]]) {
+  for (const [href, area] of [['/app/admin/oidc', /^(sign-in|anmeldung)$/i], ['/app/admin/users', /^(people and permissions|personen und rechte)$/i],
+    ['/app/admin/templates', /^(appearance|darstellung)$/i], ['/app/admin/workflow', /^(content|inhalte)$/i], ['/app/admin/webhooks', /^(connections|anbindungen)$/i],
+    ['/app/admin/audit', /^(security and privacy|sicherheit und datenschutz)$/i], ['/app/admin/settings', /^(operation|betrieb)$/i]]) {
     assert.match(areaOf(href), area, `${href} in ${areaOf(href) || 'no area'}`);
   }
   // all closed at first; the page shows only the overview
@@ -369,11 +384,11 @@ test('administration pages are accessible', async () => {
   const warning = page.locator(`[id="${described.split(' ').pop()}"]`);
   assert.match(await warning.innerText(), /read the passwords|passwörter aller personen mitlesen/i);
   assert.ok(await warning.evaluate((el) => el.classList.contains('ew-notice--warning')));
-  await a11yVariants('licence', '/admin/license');
+  await a11yVariants('licence', '/app/admin/license');
   await page.goto(`${BASE}/profile`);
   await idle();
   await a11y('profile');
-  await a11yVariants('profile', '/profile');
+  await a11yVariants('profile', '/app/profile');
   await page.goto(`${BASE}/trash`);
   await idle();
   await a11y('trash');
@@ -392,7 +407,7 @@ test('nothing moves while a page loads: layout shift below the limit, as a guest
   assert.ok(el, 'a page in the first category');
   const found = [];
   for (const width of [390, 1280]) {
-    for (const [who, paths] of [['guest', ['/', '/login']], ['signed in', ['/', el, `${el}/edit`, '/admin']]]) {
+    for (const [who, paths] of [['guest', ['/', '/app/login']], ['signed in', ['/', el, `${el}/edit`, '/app/admin']]]) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(who === 'guest' ? {} : { storageState: await page.context().storageState() }) });
       try {
         for (const path of paths) {
@@ -442,7 +457,7 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
-  await page.goto(BASE + '/admin/plugins');
+  await page.goto(BASE + '/app/admin/plugins');
   await idle();
   const install = async (source) => {
     const form = page.locator('form', { has: page.getByRole('heading', { name: /^(install a core plugin|core-plugin installieren)$/i }) });
@@ -558,7 +573,7 @@ test('upload a PDF as file element and find its text', async () => {
 });
 
 test('two-factor setup dialog', async () => {
-  await page.goto(BASE + '/profile');
+  await page.goto(BASE + '/app/profile');
   await idle();
   await page.getByRole('button', { name: /^(set up the authenticator app|authenticator-app einrichten)$/i }).click();
   await page.locator('dialog[open] .ew-secret').waitFor();
@@ -568,7 +583,7 @@ test('two-factor setup dialog', async () => {
 });
 
 test('administration of the sign-in factors', async () => {
-  await page.goto(BASE + '/admin/mfa');
+  await page.goto(BASE + '/app/admin/mfa');
   await idle();
   await page.getByRole('heading', { name: /^(sign-in factors|anmeldefaktoren)$/i, level: 1 }).waitFor();
   const cfg = await call('GET', '/api/v1/admin/mfa');
@@ -908,11 +923,11 @@ test('live editing: two editors see each other', async () => {
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second editor: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await page.waitForFunction(() => /nobody|niemand/i.test(document.querySelector('.ewe-live')?.textContent ?? ''), null, { timeout: 15000 });
     await p2.goto(`${BASE}/e/${el.id}/edit`);
@@ -967,11 +982,11 @@ test('shared notes: write together in the page view, saved automatically', async
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second editor: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/e/${el.id}`);
     await page.locator('.ewn .ewe-prose').waitFor();
     await page.waitForFunction(() => /nobody|niemand/i.test(document.querySelector('.ewn .ewe-live')?.textContent ?? ''), null, { timeout: 15000 });
@@ -1063,11 +1078,11 @@ test('sessions: see where one is signed in and sign out elsewhere', async () => 
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second browser: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/profile`);
     await idle();
     const sec = page.locator('section', { has: page.locator('#ses-h') });
@@ -1164,14 +1179,14 @@ test('second factor at sign-in and passkeys', async () => {
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`mfa user: ${e.message}`));
   const login = async () => {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
   };
   try {
     await login();
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // the authenticator app (set up through the API of the signed-in browser)
     const secret = await p2.evaluate(async () => {
       const r = await __e2eFetch('/api/v1/me/mfa/totp/begin', { method: 'POST', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' }, body: '{}' });
@@ -1186,7 +1201,7 @@ test('second factor at sign-in and passkeys', async () => {
     // the virtual authenticator answers passkey requests at once, also the offer
     // in the user name field: switch that off where a person would not pick it
     const presence = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled });
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#mfa-h').waitFor();
     await a11y('sign-in factors in the profile', p2);
     await p2.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
@@ -1207,9 +1222,9 @@ test('second factor at sign-in and passkeys', async () => {
     assert.equal(await p2.locator('input[name=mfa-method]').count(), 0);
     await p2.getByLabel(/code/i).first().fill(totpCode(secret, 1));
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // remove the authenticator app in the profile (the chain would ask it after the passkey too)
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.getByRole('button', { name: /^(remove the authenticator app|authenticator-app entfernen)$/i }).click();
     await p2.locator('dialog[open]').getByRole('button', { name: /^(remove the authenticator app|authenticator-app entfernen)$/i }).click();
     await p2.getByRole('button', { name: /^(set up the authenticator app|authenticator-app einrichten)$/i }).waitFor();
@@ -1218,16 +1233,16 @@ test('second factor at sign-in and passkeys', async () => {
     // the passkey from the suggestions of the user name field (picked at once by the virtual authenticator)
     await logout();
     await presence(true);
-    await p2.goto(BASE + '/login');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.goto(BASE + '/app/login');
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     assert.equal(await me(), name);
     // the passkey button: sign-in without password (offer in the field switched off)
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: '', buttons: {} });
     try {
       await logout();
-      await p2.goto(BASE + '/login');
+      await p2.goto(BASE + '/app/login');
       await p2.getByRole('button', { name: /^(sign in with a passkey|mit passkey anmelden)$/i }).click();
-      await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+      await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
       assert.equal(await me(), name);
     } finally {
       await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: true, auto_redirect: '', buttons: {} });
@@ -1249,7 +1264,7 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
   p2.on('pageerror', (e) => errors.push(`sign-in page: ${e.message}`));
   const user = () => p2.getByLabel(/user ?name|benutzername/i);
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: new RegExp(label) }).waitFor();
     // passkeys in the suggestions of the user name field (where the browser offers it)
     const conditional = await p2.evaluate(async () => !!(await window.PublicKeyCredential?.isConditionalMediationAvailable?.()));
@@ -1257,21 +1272,21 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
     await a11y('sign-in page with a provider button', p2);
     // hidden button, autofill off
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: '', buttons: { oidc: { order: 1, label, hidden: true } } });
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await user().waitFor();
     assert.equal(await user().getAttribute('autocomplete'), 'username');
     assert.equal(await p2.getByRole('link', { name: new RegExp(label) }).count(), 0, 'hidden button');
     // the direct link still leads to the hidden provider (here: back with an error, no loop)
-    await p2.goto(BASE + '/login?via=oidc');
-    await p2.waitForURL((u) => u.pathname === '/login' && u.searchParams.has('error'));
+    await p2.goto(BASE + '/app/login?via=oidc');
+    await p2.waitForURL((u) => u.pathname === '/app/login' && u.searchParams.has('error'));
     await user().waitFor();
     // automatic redirect: straight to the provider, back on errors without a loop
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: 'oidc', buttons: { oidc: { order: 1, label, hidden: true } } });
-    await p2.goto(BASE + '/login');
-    await p2.waitForURL((u) => u.pathname === '/login' && u.searchParams.has('error'));
+    await p2.goto(BASE + '/app/login');
+    await p2.waitForURL((u) => u.pathname === '/app/login' && u.searchParams.has('error'));
     await p2.locator('.ew-form-alert').filter({ hasText: /\S/ }).first().waitFor();
     // emergency access: the full page
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await user().waitFor();
     assert.ok(new URL(p2.url()).searchParams.has('local'), 'stays on the page');
     await a11y('sign-in page, emergency access', p2);
@@ -1331,7 +1346,7 @@ test('create an account yourself: switched on by the administrators, link by e-m
   p2.on('pageerror', (e) => errors.push(`registration: ${e.message}`));
   try {
     // switched off: no link on the sign-in page
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.locator('input[name=username]').waitFor();
     assert.equal(await p2.getByRole('link', { name: /^(create an account|konto anlegen)$/i }).count(), 0);
     // the administrators switch it on (only this domain)
@@ -1346,7 +1361,7 @@ test('create an account yourself: switched on by the administrators, link by e-m
     const lp = await call('GET', '/api/v1/admin/auth/login');
     assert.deepEqual(lp.registration, { enabled: true, domains: ['example.invalid'], groups: [] });
     // the person registers
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: /^(create an account|konto anlegen)$/i }).click();
     await p2.locator('input[name=email]').waitFor();
     await a11y('registration form', p2);
@@ -1374,11 +1389,11 @@ test('create an account yourself: switched on by the administrators, link by e-m
     assert.equal(new URL(p2.url()).search, '', 'token left the address bar');
     await a11y('registration confirmed', p2);
     // sign in with the address
-    await p2.locator('main a[href="/login?local=1"]').click();
+    await p2.locator('main a[href="/app/login?local=1"]').click();
     await p2.locator('input[name=username]').fill(addr);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     const me = await p2.evaluate(async () => (await (await __e2eFetch('/api/v1/auth/me')).json()).user);
     assert.equal(me?.email, addr);
     assert.ok(!me?.is_admin, 'no administrator');
@@ -1402,7 +1417,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`password reset: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: /^(forgot your password\?|passwort vergessen\?)$/i }).click();
     // (if this fails: where the page went and what it shows)
     await p2.locator('input[name=email]').waitFor().catch(async (e) => {
@@ -1426,11 +1441,11 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     await p2.locator('input[name=new-password-2]').fill(pw);
     await p2.getByRole('button', { name: /^(save password|passwort speichern)$/i }).click();
     await p2.locator('.ew-notice--ok').waitFor();
-    await p2.locator('main a[href="/login?local=1"]').click();
+    await p2.locator('main a[href="/app/login?local=1"]').click();
     await p2.locator('input[name=username]').fill(addr);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // switched off in the administration: no link any more
     await page.goto(`${BASE}/admin/settings`);
     await idle();
@@ -1442,7 +1457,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     const guest = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
     try {
       const g = await guest.newPage();
-      await g.goto(BASE + '/login');
+      await g.goto(BASE + '/app/login');
       await g.locator('input[name=username]').waitFor();
       assert.equal(await g.getByRole('link', { name: /^(forgot your password\?|passwort vergessen\?)$/i }).count(), 0);
     } finally { await guest.close(); }
@@ -1480,18 +1495,18 @@ test('a decision signed with a passkey, its verification and the verify page', a
     const cdp = await ctx2.newCDPSession(p2);
     await cdp.send('WebAuthn.enable');
     await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // without a passkey the decision cannot be signed yet
     await p2.goto(`${BASE}/e/${wf.id}?case=${x.id}`);
     await p2.locator('dialog[open]').getByRole('button', { name: /^agree$/i }).click();
     await p2.getByText(/cannot sign this decision yet|noch nicht signieren/i).waitFor();
     await a11y('decision without a way to sign', p2);
     // set up the passkey in the profile
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
     const kd = p2.locator('dialog[open]');
     await kd.getByLabel(/^name/i).fill('Virtual');
@@ -1520,7 +1535,7 @@ test('a decision signed with a passkey, its verification and the verify page', a
     const exp = await p2.evaluate(async (id) => (await __e2eFetch(`/api/v1/signatures/${id}/export`)).text(), sig);
     assert.match(exp, /"public_key"/);
     // the verify page: the export is valid, a changed one is not
-    await p2.goto(BASE + '/signatures/verify');
+    await p2.goto(BASE + '/app/signatures/verify');
     await a11y('verify page', p2);
     await p2.getByLabel(/^(exported signature|exportierte signatur)/i).setInputFiles({ name: 'sig.json', mimeType: 'application/json', buffer: Buffer.from(exp) });
     await p2.getByText(/the signature is valid|die signatur ist gültig/i).waitFor();
@@ -1725,7 +1740,7 @@ test('workflow: HR application from template, start and handle a case', async ()
   await note.waitFor();
   await note.locator('button[type=submit]').click();
   await page.waitForFunction(() => /interview|gespräch/i.test(document.querySelector('.ewf-cases tbody')?.textContent ?? ''));
-  await page.goto(BASE + '/tasks');
+  await page.goto(BASE + '/app/tasks');
   await idle();
   await page.waitForSelector('main h1');
   await a11y('my tasks');
@@ -2638,7 +2653,7 @@ test('edit category texts and the default page from the category view', async ()
 
 test('menus, blocks and positions', async () => {
   // menu at a position of the active template, item pointing to a category
-  await page.goto(BASE + '/admin/menus');
+  await page.goto(BASE + '/app/admin/menus');
   await idle();
   await page.getByRole('button', { name: /^(add menu|menü hinzufügen)$/i }).click();
   let dlg = page.locator('dialog[open]').first();
@@ -2681,8 +2696,8 @@ test('menus, blocks and positions', async () => {
   await page.waitForSelector(`.ew-pos--footer .ewb-block:has-text("block${run}")`);
   // the blocks are offered in the placement of the administration
   // the old address of the placement leads to the positions of the site's template
-  await page.goto(BASE + '/admin/placement');
-  await page.waitForURL((u) => u.pathname === '/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'placements');
+  await page.goto(BASE + '/app/admin/placement');
+  await page.waitForURL((u) => u.pathname === '/app/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'placements');
   await page.locator('button.ew-sch-posbtn').first().waitFor();
   // position preview
   await page.goto(BASE + '/?positions=1');
@@ -2691,7 +2706,7 @@ test('menus, blocks and positions', async () => {
   await page.getByRole('button', { name: /^(hide positions|positionen ausblenden)$/i }).click();
   assert.equal(await page.locator('.ew-show-positions').count(), 0);
   // the template in use is marked on the plugin page
-  await page.goto(BASE + '/admin/plugins');
+  await page.goto(BASE + '/app/admin/plugins');
   await idle();
   assert.ok(await page.getByText(/template in use|verwendete vorlage/i).count() >= 1);
   assert.ok(await page.getByRole('button', { name: /^(use as template|als vorlage verwenden):/i }).count() >= 1);
@@ -3492,7 +3507,7 @@ async function m6Category() {
 test('multilevel menu: dropdown with a submenu', async () => {
   const cat = await m6Category();
   const sub = await call('POST', '/api/v1/x/core.menu/menus', { name: `Sub ${run}`, location: '', items: [
-    { type: 'category', category_id: cat }, { type: 'url', label: { en: `Deep ${run}` }, url: '/search' }] });
+    { type: 'category', category_id: cat }, { type: 'url', label: { en: `Deep ${run}` }, url: '/app/search' }] });
   await call('POST', '/api/v1/x/core.menu/menus', { name: `Main ${run}`, location: 'header-nav', items: [
     { type: 'heading', label: { en: `Group ${run}` }, children: [{ type: 'menu', menu_id: sub.id, label: { en: `More ${run}` } }] }] });
   await page.goto(BASE + '/');
@@ -3644,11 +3659,11 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`blogger: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     await p2.goto(BASE + `/e/${blog.id}`);
     await p2.getByRole('button', { name: /^(permissions|rechte)$/i }).click();
     const own = p2.locator('dialog[open]');
@@ -4063,7 +4078,7 @@ test('dashboard as the start page: set under Appearance → Dashboard, tiles of 
     await a11y('dashboard with all tiles');
     // the start page of the site stays reachable
     // (the start page of the site may lead on to its only category; its address may turn readable at once)
-    const home = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() && /^\/(start|c\/\d+)$/.test(new URL(f.url()).pathname) });
+    const home = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() && /^\/(app\/start|c\/\d+)$/.test(new URL(f.url()).pathname) });
     await page.getByRole('link', { name: /^(go to the start page of the wiki|zur startseite des wikis)$/i }).click();
     await home;
     await idle();
@@ -4425,7 +4440,7 @@ test('layout blocks: a section with options from the macro dialog, an icon box w
   await rocket.click();
   await iconDlg.locator('code', { hasText: 'rocket' }).waitFor();
   await iconDlg.getByLabel(/^(title|titel)/i).fill('Launch');
-  await iconDlg.getByLabel(/^(link \(the whole box\)|link \(der ganze kasten\))/i).fill('/search');
+  await iconDlg.getByLabel(/^(link \(the whole box\)|link \(der ganze kasten\))/i).fill('/app/search');
   await iconDlg.locator('button[type=submit]').click();
   await page.waitForSelector('.ewe-prose .ewe-macro[data-macro="iconbox"]');
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
@@ -4444,7 +4459,7 @@ test('layout blocks: a section with options from the macro dialog, an icon box w
   await page.getByRole('link', { name: 'Launch' }).waitFor();
   // grid, tabs and accordion on one page
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Layout ${run}` } })).id;
-  const src = ':::grid{desktop=3 tablet=2}\nOne\n***\nTwo\n***\nThree\n:::\n\n:::tabs{label="Steps"}\n## First\nText A\n***\n## Second\nText B\n***\n## Third\nText C\n:::\n\n:::accordion{single=true first=true}\n### Question one\nAnswer one\n***\n### Question two\nAnswer two\n:::\n\n::buttons{text1="Start" link1="/" text2="More" link2="/search" layout=full}\n';
+  const src = ':::grid{desktop=3 tablet=2}\nOne\n***\nTwo\n***\nThree\n:::\n\n:::tabs{label="Steps"}\n## First\nText A\n***\n## Second\nText B\n***\n## Third\nText C\n:::\n\n:::accordion{single=true first=true}\n### Question one\nAnswer one\n***\n### Question two\nAnswer two\n:::\n\n::buttons{text1="Start" link1="/" text2="More" link2="/app/search" layout=full}\n';
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Blocks ${run}`, body: { format: 'markdown', source: src } });
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
@@ -4528,7 +4543,7 @@ test('diagrams from text: drawn in a frame without access to the wiki, the text 
   assert.equal(await frames.first().getAttribute('sandbox'), 'allow-scripts', 'a frame without its own origin');
   await page.frameLocator('.ew-content iframe.ew-diagram-frame >> nth=0').locator('svg').getByText('Order okapi').waitFor();
   // the frame reaches neither the page nor the cookies of the wiki
-  const f = page.frames().find((x) => x.url().endsWith('/diagram-frame'));
+  const f = page.frames().find((x) => x.url().endsWith('/app/diagram-frame'));
   assert.ok(f, 'the frame is there');
   const reach = await f.evaluate(() => {
     let parentDoc = true;
@@ -4641,7 +4656,7 @@ test('wiki blocks: include a page chosen by title, a date, page tree with filter
   await a11y('search in a category');
   await only.uncheck();
   await page.getByRole('button', { name: /^(search|suchen)$/i }).last().click();
-  await page.waitForURL((u) => u.pathname === '/search' && !u.search.includes('category='));
+  await page.waitForURL((u) => u.pathname === '/app/search' && !u.search.includes('category='));
   // the button opens a new page in the chapter, filled from the template
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
@@ -5795,7 +5810,7 @@ test('blocks B, part 6: the sign-in box leads guests to the sign-in page and bac
   await box.getByText(/^(signed in as|angemeldet als) /i).waitFor();
   await box.getByText('Welcome back.').waitFor();
   assert.equal(await box.getByText('Log in for more.').count(), 0, 'no guest text for members');
-  assert.equal(await box.getByRole('link', { name: /^(my dashboard|mein dashboard)$/i }).getAttribute('href'), '/dashboard');
+  assert.equal(await box.getByRole('link', { name: /^(my dashboard|mein dashboard)$/i }).getAttribute('href'), '/app/dashboard');
   await box.getByRole('button', { name: /^(log out|abmelden)$/i }).waitFor();
   await a11y('sign-in box, signed in');
   // a guest: through the box to the sign-in page and back to this page; then Log out there
@@ -5805,10 +5820,10 @@ test('blocks B, part 6: the sign-in box leads guests to the sign-in page and bac
     await g.goto(BASE + path);
     const gbox = g.getByRole('region', { name: 'Members' });
     await gbox.getByText('Log in for more.').waitFor();
-    await gbox.locator('a[href^="/login?next="]').waitFor(); // the script gave the way back
+    await gbox.locator('a[href^="/app/login?next="]').waitFor(); // the script gave the way back
     const link = gbox.getByRole('link', { name: /^(log in|anmelden)$/i });
     const here = new URL(g.url()).pathname; // the address of the page (with its name)
-    assert.equal(await link.getAttribute('href'), `/login?next=${encodeURIComponent(here)}`);
+    assert.equal(await link.getAttribute('href'), `/app/login?next=${encodeURIComponent(here)}`);
     assert.equal(await gbox.locator('input').count(), 0, 'the box takes no password itself');
     await link.click();
     await g.locator('input[name=username]').fill(USER);
@@ -6610,7 +6625,7 @@ test('event calendar: views, details and registration', async () => {
 });
 
 test('team page and business card', async () => {
-  await page.goto(BASE + '/profile');
+  await page.goto(BASE + '/app/profile');
   await idle();
   await page.getByLabel(/^(job title|funktion)/i).fill('Wiki gardener');
   await page.locator('#card button[type=submit]').click();
@@ -6687,7 +6702,7 @@ test('decisions: a decision in a page, the report of decisions and the data for 
   await page.locator('.ew-decision-meta', { hasText: `${person}, Board` }).waitFor();
   await page.locator('.ew-decisions tr', { hasText: title }).getByText(`${person}, Board`).waitFor();
   await a11y('decision and report');
-  await page.goto(BASE + '/admin/data');
+  await page.goto(BASE + '/app/admin/data');
   await idle();
   await page.getByRole('button', { name: /^(show entries|einträge zeigen): (decisions|entscheidungen)$/i }).click();
   await page.locator('.ew-admin-panel table tr', { hasText: title }).getByText(person, { exact: true }).waitFor();
@@ -7144,7 +7159,7 @@ test('consent: privacy policy accepted before use, cookie banner with categories
     assert.ok(await dlg.isVisible(), 'Escape does not dismiss the policy');
     await dlg.getByRole('button', { name: /^(accept|zustimmen)$/i }).click();
     await dlg.waitFor({ state: 'detached' });
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await p2.goto(`${BASE}/e/${other.id}`);
     await p2.locator('main').getByText('Lynx notes').waitFor();
     assert.equal(await p2.evaluate(() => JSON.parse(localStorage.getItem('ewiki.consent.cookies')).cats.length), 0);
@@ -7318,7 +7333,7 @@ test('editor: blocks move with the mouse, the buttons and Alt+Arrow keys; their 
 test('menu item pointing to an existing element; new blog from the menu dialog', async () => {
   const cat = await m6Category();
   await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Pickable ${run}`, body: { format: 'html', source: '<p>x</p>' } });
-  await page.goto(BASE + '/admin/menus');
+  await page.goto(BASE + '/app/admin/menus');
   await idle();
   await page.getByRole('button', { name: /^(add menu|menü hinzufügen)$/i }).click();
   const dlg = page.locator('dialog[open]').first();
@@ -7362,7 +7377,7 @@ test('short URL and the elements administration', async () => {
   page.on('request', onReq);
   page.on('response', onRes);
   try {
-    await page.goto(BASE + '/admin/elements?tab=all');
+    await page.goto(BASE + '/app/admin/elements?tab=all');
     await idle();
     await page.getByRole('searchbox', { name: /search element|element suchen/i }).fill(`Shorty ${run}`);
     await page.waitForFunction((n) => document.querySelectorAll('.ew-admin-results tbody tr').length === 1 && document.querySelector('.ew-admin-results tbody')?.textContent?.includes(n), `Shorty ${run}`);
@@ -7398,7 +7413,7 @@ test('content by type: every type in use once, its uses with name and place, fil
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Stock ${run}` } });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Stocked ${run}`, body: { format: 'html', source: '<p>x</p>' } });
   await call('PUT', `/api/v1/categories/${cat.id}/start-page/${el.id}`, { shown: true });
-  await page.goto(BASE + '/admin/elements');
+  await page.goto(BASE + '/app/admin/elements');
   await idle();
   const tab = page.getByRole('tab', { name: /^(by type|nach typ)$/i });
   assert.equal(await tab.getAttribute('aria-selected'), 'true');
@@ -7428,7 +7443,7 @@ test('content by type: every type in use once, its uses with name and place, fil
 });
 
 test('guest cache administration', async () => {
-  await page.goto(BASE + '/admin/cache');
+  await page.goto(BASE + '/app/admin/cache');
   await idle();
   await page.getByRole('button', { name: /clear cache|cache leeren/i }).waitFor();
   await a11y('cache administration');
@@ -7492,7 +7507,7 @@ test('reactions, favorites and page properties', async () => {
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
   // the address bar shows the readable path
-  await page.waitForFunction(() => location.pathname.startsWith('/wiki/'));
+  await page.waitForFunction((r) => location.pathname.endsWith(`/m11-page-${r}`) && !location.pathname.startsWith('/e/'), run);
   // reactions: picker, keyboard, toggle
   await page.getByRole('button', { name: /^(add reaction|reaktion hinzufügen)/i }).first().click();
   const picker = page.locator('.ewre-picker');
@@ -7544,7 +7559,7 @@ test('reactions, favorites and page properties', async () => {
 test('carousel and mega menu', async () => {
   const cat = await m6Category();
   const c = await call('POST', '/api/v1/x/core.carousel/carousels', { name: `News ${run}`, position: 'content-top', autoplay: 5, enabled: true });
-  await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide A ${run}`, text: 'First', link: '/search' });
+  await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide A ${run}`, text: 'First', link: '/app/search' });
   await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide B ${run}`, text: 'Second' });
   const m = await call('POST', '/api/v1/x/core.menu/menus', { name: `Mega ${run}`, location: 'header-nav', style: 'mega', items: [
     { label: { en: `Mega ${run}`, de: `Mega ${run}` }, type: 'heading', children: [
@@ -7575,7 +7590,7 @@ test('carousel and mega menu', async () => {
 });
 
 test('page not found: suggestions', async () => {
-  await page.goto(`${BASE}/wiki/nowhere/m11-page-${run}`);
+  await page.goto(`${BASE}/nowhere-${run}/m11-page-${run}`);
   await idle();
   await page.locator('#ew-nf-sugg').waitFor();
   await a11y('page not found with suggestions');
@@ -7609,7 +7624,7 @@ test('a further site on its own host name: separate content, shared account', as
   await dlg.getByRole('button', { name: /^(Save|Speichern)$/ }).click();
   await page.getByRole('cell', { name: host }).waitFor();
   // the new site answers on its host name, as a separate wiki (no session yet)
-  await page.goto(other.origin + '/login');
+  await page.goto(other.origin + '/app/login');
   await idle();
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
@@ -8006,7 +8021,7 @@ test('marks of the product: favicon, the logo in the header, powered by, no seal
     await page.emulateMedia({ media: 'screen' });
   }
   // administration: the active item carries the "e"; no seal without a license
-  await page.goto(BASE + '/admin/license');
+  await page.goto(BASE + '/app/admin/license');
   await idle();
   const cur = page.locator('.ew-adminnav-panel a[aria-current="page"]');
   assert.match(await cur.evaluate((a) => getComputedStyle(a).backgroundImage), /brand\/mark\.webp/);
@@ -8032,7 +8047,7 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   await page.getByLabel(/^(own navigation|eigene navigation)/i).check();
   await page.getByRole('button', { name: /^(add shortcut|verknüpfung hinzufügen)$/i }).click();
   await page.getByLabel(/^(label of shortcut 1|bezeichnung der verknüpfung 1)$/i).fill('Search');
-  await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/search');
+  await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/app/search');
   await page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
   await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
   await page.locator('.ew-toast', { hasText: /^(saved\.|gespeichert\.)$/i }).first().waitFor();
@@ -8045,7 +8060,7 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   await nav.waitFor();
   assert.ok(await nav.getByRole('link', { name: 'Search' }).count(), 'shortcut in the space navigation');
   assert.ok(await nav.getByRole('link', { name: /^(.*Inside|.*Innen)$/ }).count(), 'subcategory in the space navigation');
-  await page.goto(BASE + '/spaces');
+  await page.goto(BASE + '/app/spaces');
   await idle();
   await page.getByLabel(/^(filter spaces|bereiche filtern)/i).fill(key);
   assert.equal(await page.locator('.ew-space-card').count(), 1);
@@ -8248,11 +8263,11 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Watched ${run}` } })).id;
     await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
     const g = await ctx2.newPage();
-    await g.goto(BASE + '/login?local=1');
+    await g.goto(BASE + '/app/login?local=1');
     await g.locator('input[name=username]').fill(`outbox${run}`);
     await g.locator('input[type=password]').fill('Outbox-Passw0rd-1!');
     await g.keyboard.press('Enter');
-    await g.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await g.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     assert.ok((await g.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'instant' }) })).status, cat)) < 300);
     await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `News ${run}`, body: { format: 'markdown', source: 'x' } });
@@ -8397,11 +8412,11 @@ test('forms: a person sends a form with a file; submissions, file, CSV and Excel
   const dir = mkdtempSync(join(tmpdir(), 'ewform-'));
   try {
     writeFileSync(join(dir, 'note.txt'), `attached ${run}\n`);
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     await p2.goto(`${BASE}/e/${form.id}`);
     await p2.getByLabel(/^your name/i).waitFor();
     const opened = Date.now();
@@ -8583,11 +8598,11 @@ test('users, groups and roles: created in the administration, the permissions ta
   const clearToasts = () => page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
   const audit = () => p2.evaluate(async () => (await __e2eFetch('/api/v1/admin/audit/search')).status);
   const signIn = async (p = p2) => {
-    await p.goto(BASE + '/login?local=1');
+    await p.goto(BASE + '/app/login?local=1');
     await p.locator('input[name=username]').fill(name);
     await p.locator('input[type=password]').fill(pw);
     await p.keyboard.press('Enter');
-    await p.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   };
   const dialog = () => page.getByRole('dialog');
   const save = async () => { await clearToasts(); await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click(); await toastOn(/^(saved\.|gespeichert\.)$/i); };
@@ -8731,11 +8746,11 @@ test('category administration: a permission for a person takes effect and ends, 
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const sees = async (id) => p2.evaluate(async (id) => (await __e2eFetch(`/api/v1/categories/${id}`)).status, id);
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     assert.notEqual(await sees(top), 200, 'no access before the rule');
 
     // a rule for the person, added in the interface
@@ -8990,11 +9005,11 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
   await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMail.config.mail, enabled: true, transport: 'smtp', from: prevMail.config.mail.from || 'wiki@example.invalid',
     smtp: { ...prevMail.config.mail.smtp, host: '127.0.0.1', port: smtp.port, security: 'none', username: '', password: '' } } });
   const login = async (p, password) => {
-    await p.goto(BASE + '/login?local=1');
+    await p.goto(BASE + '/app/login?local=1');
     await p.locator('input[name=username]').fill(name);
     await p.locator('input[type=password]').fill(password);
     await p.keyboard.press('Enter');
-    await p.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   };
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
@@ -9013,7 +9028,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     const cat = (await call('GET', '/api/v1/categories'))[0];
     await p2.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'weekly' }) })).status, cat.id);
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     await idle();
 
@@ -9053,12 +9068,12 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await p2.goto(BASE + await linkFor(addr, before));
     await p2.locator('.ew-notice--ok', { hasText: addr }).waitFor();
     await a11y('e-mail address confirmed', p2);
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     await addMail(addr2);
     await p2.goto(BASE + await linkFor(addr2));
     await p2.locator('.ew-notice--ok', { hasText: addr2 }).waitFor();
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     const row = (a) => emails.getByRole('row').filter({ hasText: a });
     await row(addr2).getByRole('button', { name: /^(make primary|als primär festlegen)/i }).click();
@@ -9177,7 +9192,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   await idle();
   await page.waitForSelector('.ew-overview');
   assert.match((await page.locator('.ew-admin-panel h1').textContent()) ?? '', /^(overview|übersicht)$/i);
-  assert.equal(await page.locator('.ew-admin nav.ew-adminnav a[aria-current="page"]').getAttribute('href'), '/admin/overview');
+  assert.equal(await page.locator('.ew-admin nav.ew-adminnav a[aria-current="page"]').getAttribute('href'), '/app/admin/overview');
   for (const id of ['health', 'updates', 'security', 'plugins', 'users', 'license']) {
     assert.equal(await page.locator(`.ew-overview section[aria-labelledby="ov-${id}"]`).count(), 1, `tile ${id}`);
   }
@@ -9296,11 +9311,11 @@ test('all notifications: from the bell, older ones, only unread ones, who caused
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p2 = await ctx2.newPage();
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // more than one page (30)
     const sent = await p2.evaluate(async ([cat, to, run]) => {
       let n = 0;
@@ -9391,11 +9406,11 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
   const menuOf = (pg) => pg.getByRole('menu', { name: new RegExp(display) });
   const focused = (pg) => pg.evaluate(() => document.activeElement?.textContent ?? '');
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     const res = await p2.request.post(`${BASE}/api/v1/elements`, { headers: { 'X-Requested-With': 'ewiki' },
       data: { category_id: cat, type: 'core.html', title: `Okapi notes ${run}`, body: { format: 'html', source: '<p>Okapis</p>' } } });
     assert.equal(res.status(), 201);
@@ -9446,7 +9461,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     await page.keyboard.press('Enter');
     await menu.waitFor();
     await page.keyboard.press('Enter');
-    await page.waitForURL(new RegExp(`/people/${u.id}$`));
+    await page.waitForURL(new RegExp(`/app/people/${u.id}$`));
     await idle();
     await page.getByRole('heading', { level: 1, name: display }).waitFor();
     await page.getByText('Keeper of okapis').waitFor();
@@ -9611,11 +9626,11 @@ test('CrowdSec: state, lift a block, allow an address (real Local API)', async (
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`crowdsec page: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await p2.goto(`${BASE}/admin/crowdsec`);
     await p2.getByText(/^(connected as machine ewiki|verbunden als maschine ewiki)/i).waitFor();
     await a11y('CrowdSec page', p2);
@@ -9686,7 +9701,7 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+  await page.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   await createDemo();
   await a11y('demo after a reset');
   await removeDemo();

@@ -219,7 +219,7 @@ func main() {
 				},
 				result: macro("attachments", map[string]string{"source": "category", "category": itoa(r.media)}, "") +
 					`<ul><li>` + link("/api/v1/media/"+itoa(r.confidential)+"/view", tr("Confidential minutes – view only, with your name as watermark", "Vertrauliches Protokoll – nur ansehen, mit Ihrem Namen als Wasserzeichen")) + `</li><li>` +
-					link("/media?open="+itoa(r.letter), tr("Letter template – opens in the office program if one is set up", "Briefvorlage – öffnet sich im Office-Programm, wenn eines eingerichtet ist")) + `</li></ul>` +
+					link("/app/media?open="+itoa(r.letter), tr("Letter template – opens in the office program if one is set up", "Briefvorlage – öffnet sich im Office-Programm, wenn eines eingerichtet ist")) + `</li></ul>` +
 					`<p>` + tr("In use: ", "Im Einsatz: ") + company(tr, r.docs, "the documents of "+companyEN, "die Dokumente der "+companyDE) + `.</p>`,
 				uses: []string{
 					tr("Guidelines and forms everybody needs.", "Richtlinien und Vorlagen, die alle brauchen."),

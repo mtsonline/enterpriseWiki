@@ -17,7 +17,7 @@ actions:
     success_status: 200
     safety: {changes: true, recent_sign_in: true, idempotent: true, audit_event: plugin.sources.add}
     cli: {command: [plugin, sources, add], args: [prefix]}
-    ui: {entry: /admin/plugins, control: {text: {en: Add, de: Eintragen}}}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Add, de: Eintragen}}}
     examples:
       - name: team
         as: admin
@@ -41,7 +41,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     success_status: 200
     cli: {command: [plugin, sources, list]}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: after-add
         given: [core.plugins.sources.add#team]

@@ -21,7 +21,7 @@ func installReset(e *env) chan resetMail {
 		tok := ""
 		if link != "" {
 			u, _ := url.Parse(link)
-			if u.Path != "/password-reset/confirm" {
+			if u.Path != "/app/password-reset/confirm" {
 				panic("link " + link)
 			}
 			tok = u.Query().Get("token")

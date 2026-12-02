@@ -266,7 +266,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 				err := r.Scan(&id, &x.Name, &x.Place)
 				x.Key, x.Visible = strconv.FormatInt(id, 10), see
 				if see {
-					x.Href = "/admin/carousels"
+					x.Href = "/app/admin/carousels"
 				} else {
 					x.Name, x.Place = "", ""
 				}

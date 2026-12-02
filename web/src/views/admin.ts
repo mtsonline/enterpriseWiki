@@ -104,7 +104,7 @@ function adminMenu(pages: { id: string; label: string; area: AdminArea }[], curr
     // the overview is a page of its own: a link, the first item of the bar
     if (a === 'overview') {
       return here.map((p) => {
-        const link = h('a', { href: `/admin/${p.id}`, class: 'ew-adminnav-top', 'aria-current': p.id === current ? 'page' : undefined }, p.label);
+        const link = h('a', { href: `/app/admin/${p.id}`, class: 'ew-adminnav-top', 'aria-current': p.id === current ? 'page' : undefined }, p.label);
         tops.push(link);
         return h('li', null, link);
       });
@@ -115,7 +115,7 @@ function adminMenu(pages: { id: string; label: string; area: AdminArea }[], curr
       t(`admin.area.${a}`), isCurrent ? h('span', { class: 'sr-only' }, ` (${t('admin.current_area')})`) : null,
       h('span', { class: 'ew-adminnav-caret', 'aria-hidden': 'true' })) as HTMLButtonElement;
     const panel = h('div', { id, class: 'ew-adminnav-panel', hidden: true },
-      h('ul', { 'aria-labelledby': button.id }, ...here.map((p) => h('li', null, h('a', { href: `/admin/${p.id}`, 'aria-current': p.id === current ? 'page' : undefined }, p.label)))));
+      h('ul', { 'aria-labelledby': button.id }, ...here.map((p) => h('li', null, h('a', { href: `/app/admin/${p.id}`, 'aria-current': p.id === current ? 'page' : undefined }, p.label)))));
     button.addEventListener('click', () => {
       const open = button.getAttribute('aria-expanded') !== 'true';
       close(button);
@@ -176,12 +176,12 @@ const reload = () => navigate(location.pathname + location.search, { replace: tr
 export async function adminView({ params, query, main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   if (!state.user) {
-    navigate(`/login?next=${encodeURIComponent(location.pathname)}`, { replace: true });
+    navigate(`/app/login?next=${encodeURIComponent(location.pathname)}`, { replace: true });
     return;
   }
   // the placement became a tab of the templates (links and bookmarks keep working)
   if (params.section === 'placement') {
-    navigate('/admin/templates?tab=placements', { replace: true });
+    navigate('/app/admin/templates?tab=placements', { replace: true });
     return;
   }
   const pages = adminSections();
@@ -266,7 +266,7 @@ async function users(panel: HTMLElement, query: URLSearchParams): Promise<void> 
   const [list, gs, rs] = await Promise.all([api.get<User[]>(`admin/users${qs({ q })}`), api.get<Group[]>('groups'), api.get<Role[]>('roles')]);
   const search = textInput({ value: q, type: 'search' });
   const sf = h('form', { role: 'search', class: 'ew-inline-form', 'aria-label': t('admin.user_search') }, field(t('admin.user_search'), search, { inline: true }), button(t('search.submit'), () => undefined, { type: 'submit' }));
-  sf.addEventListener('submit', (ev) => { ev.preventDefault(); navigate(`/admin/users${qs({ q: search.value })}`); });
+  sf.addEventListener('submit', (ev) => { ev.preventDefault(); navigate(`/app/admin/users${qs({ q: search.value })}`); });
   const name = (ids: number[], all: { id: number; name: string }[]) => ids.map((id) => all.find((x) => x.id === id)?.name ?? `#${id}`).join(', ');
   mount(panel, pageHeader(t('admin.users'), sharedEditable() ? button(t('admin.user_create'), () => userDialog(null, gs, rs), { variant: 'primary' }) : null,
     sharedEditable() ? button(t('invite.title'), () => inviteDialog(gs, rs, reload), { variant: 'secondary' }) : null), sharedNotice(), sf,
@@ -642,7 +642,7 @@ async function updates(panel: HTMLElement, force: boolean): Promise<void> {
         await api.post(`admin/updates/${encodeURIComponent(it.id)}`, { accept_external: true });
       }
       toast(t('updates.installing', { name: it.name }));
-      navigate('/admin/plugins');
+      navigate('/app/admin/plugins');
     } catch (e) { toast(errorText(e), 'error'); }
   };
   const avail = rep.items.filter((i) => i.available).length;
@@ -656,7 +656,7 @@ async function updates(panel: HTMLElement, force: boolean): Promise<void> {
           : it.available ? h('span', { class: 'ew-badge ew-badge--info' }, t('updates.available')) : h('span', { class: 'ew-badge ew-badge--ok' }, t('updates.current')),
           it.notes && it.available ? h('details', null, h('summary', null, t('updates.notes')), h('pre', { class: 'ew-code', tabindex: '0' }, it.notes)) : null),
         h('td', { class: 'ew-actions' }, it.available && it.id !== 'core' ? button(t('updates.update'), () => void update(it), { variant: 'primary', ariaLabel: t('updates.update_named', { name: it.name }) })
-          : it.available ? h('a', { href: '/admin/overview' }, t('updates.core_hint')) : null))), t('updates.none')));
+          : it.available ? h('a', { href: '/app/admin/overview' }, t('updates.core_hint')) : null))), t('updates.none')));
 }
 
 // ---------------------------------------------------------------- settings
@@ -700,7 +700,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   const nfPage = await errPage('not_found', c.ui.not_found_element ?? 0);
   const fbPage = await errPage('forbidden', c.ui.forbidden_element ?? 0);
   // the dashboard as the start page is set under Appearance → Dashboard (decision 17)
-  const dashHome = h('p', { class: 'ew-help' }, t('settings.dashboard_home_moved'), ' ', h('a', { href: '/admin/dashboard' }, t('admin.dashboard')));
+  const dashHome = h('p', { class: 'ew-help' }, t('settings.dashboard_home_moved'), ' ', h('a', { href: '/app/admin/dashboard' }, t('admin.dashboard')));
   const personalBox = checkbox(t('settings.personal_placement'), !!c.ui.personal_placement, { help: t('settings.personal_placement_help') });
   const cssBox = checkbox(t('settings.custom_css'), !!c.ui.custom_css, { help: t('settings.custom_css_help') });
   const toolsField = editorToolsField(c.ui.editor_tools, { inherit: false });
@@ -943,8 +943,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
   const search = textInput({ value: q, type: 'search' });
   const filterForm = h('form', { class: 'ew-inline-form', role: 'search', 'aria-label': t('mail.filter') }, field(t('mail.filter'), statusSel, { inline: true }),
     field(t('mail.search'), search, { inline: true }), button(t('search.submit'), () => undefined, { type: 'submit' }));
-  filterForm.addEventListener('submit', (ev) => { ev.preventDefault(); navigate(`/admin/mail${qs({ status: statusSel.value, q: search.value })}`); });
-  statusSel.addEventListener('change', () => navigate(`/admin/mail${qs({ status: statusSel.value, q: search.value })}`));
+  filterForm.addEventListener('submit', (ev) => { ev.preventDefault(); navigate(`/app/admin/mail${qs({ status: statusSel.value, q: search.value })}`); });
+  statusSel.addEventListener('change', () => navigate(`/app/admin/mail${qs({ status: statusSel.value, q: search.value })}`));
   const runJob = async (name: string) => {
     try { await api.post(`admin/jobs/${encodeURIComponent(name)}/run`); toast(t('mail.job_done', { name })); reload(); } catch (e) { toast(errorText(e), 'error'); }
   };
@@ -1076,7 +1076,7 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     if (!(await confirmDialog(t('demo.reset_last'), t('demo.reset'), true))) return;
     try {
       await api.post('admin/reset', { confirm: confirmName.value.trim(), password: password.value });
-      location.assign('/login');
+      location.assign('/app/login');
     } catch (e) {
       alert.textContent = errorText(e);
     }

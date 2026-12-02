@@ -101,10 +101,10 @@ func (tagcloud) Render(ctx context.Context, mc content.MacroContext) (string, er
 			count = tr(mc.Lang, "1 page", "1 Seite")
 		}
 		if list {
-			fmt.Fprintf(&b, `<li><a class="ew-tag" href="/search?%s">#%s</a> <span class="ew-muted">%s</span></li>`, esc(q.Encode()), esc(t.Tag), esc(count))
+			fmt.Fprintf(&b, `<li><a class="ew-tag" href="/app/search?%s">#%s</a> <span class="ew-muted">%s</span></li>`, esc(q.Encode()), esc(t.Tag), esc(count))
 		} else {
 			// the size is only for the eye: the count is part of the name of the link
-			fmt.Fprintf(&b, `<li><a class="ew-tag ew-tagcloud-%d" href="/search?%s">#%s<span class="sr-only"> (%s)</span></a></li>`, step, esc(q.Encode()), esc(t.Tag), esc(count))
+			fmt.Fprintf(&b, `<li><a class="ew-tag ew-tagcloud-%d" href="/app/search?%s">#%s<span class="sr-only"> (%s)</span></a></li>`, step, esc(q.Encode()), esc(t.Tag), esc(count))
 		}
 	}
 	b.WriteString(`</ul></nav>`)

@@ -214,7 +214,7 @@ func (s *Service) Logout(ctx context.Context, token string) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	back := strings.TrimRight(s.cfg.Get().Server.BaseURL, "/") + "/login?logged_out=1"
+	back := strings.TrimRight(s.cfg.Get().Server.BaseURL, "/") + "/app/login?logged_out=1"
 	u, err := lp.LogoutURL(ctx, sess, back)
 	if err != nil {
 		// the wiki session has ended anyway; the provider session stays

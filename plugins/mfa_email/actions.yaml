@@ -11,7 +11,7 @@ actions:
         de: "Anzeigen, ob Codes per E-Mail eingerichtet sind"
     signed_in: true
     cli: {command: [me, email-code]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -26,7 +26,7 @@ actions:
         de: Codes per E-Mail als Faktor entfernen
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."

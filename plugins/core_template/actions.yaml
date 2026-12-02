@@ -26,7 +26,7 @@ actions:
         de: Die Grenzen von Templates aus Daten (dieselben, mit denen der Server prüft)
     public: true
     cli: {command: [site-template, limits]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: guest
@@ -41,7 +41,7 @@ actions:
         de: Website-Templates aus Daten auflisten (deleted=1 den Papierkorb)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, list]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -59,7 +59,7 @@ actions:
         de: Ein Template mit Design zeigen und wo es verwendet wird
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, show], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -75,7 +75,7 @@ actions:
         de: Ein Design gegen die Grenzen prüfen (Probleme mit Ort und Grund; nichts wird gespeichert)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, check]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -92,7 +92,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, create]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -109,7 +109,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, update], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.create#default']
@@ -128,7 +128,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, delete], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.create#default']
@@ -146,7 +146,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, restore], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.create#default', 'core.template.delete#default']
@@ -164,7 +164,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, rights], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.create#default']
@@ -182,7 +182,7 @@ actions:
         de: Die hochgeladenen Schriften der Templates (mit Lizenz und wo sie verwendet werden)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, fonts]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -198,7 +198,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, font-add]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -216,7 +216,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, font-delete], args: [id]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.font.add#default']
@@ -267,7 +267,7 @@ actions:
         de: Die gespeicherten Versionen eines Templates (neueste zuerst)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, versions], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.template.create#default']
@@ -284,7 +284,7 @@ actions:
         de: Template als Datei exportieren (Namen und Design)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     cli: {command: [site-template, export], args: [key]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -301,7 +301,7 @@ actions:
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [site-template, import]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: bad_format
         as: member

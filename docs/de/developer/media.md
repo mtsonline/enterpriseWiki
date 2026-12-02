@@ -50,7 +50,7 @@ Schlüssel und Rechte) und dann `Content` bzw. `SaveFromOffice`.
 Der Kern entscheidet Programm und Betriebsart (`modesFor`): nie mehr als die Rechte der Datei, Wasserzeichen nur
 geschützt, ohne Download nur mit `Restrict` und Option. Zugangsschlüssel: `media_access_tokens` (SHA-256),
 Sperren: `media_locks`. Im Browser startet `registerOfficeRenderer(kind, fn)` das Programm (`wopi` im Kern,
-`onlyoffice` im Plugin), die Seite `/office/{id}?viewer=…&mode=…` zeigt es.
+`onlyoffice` im Plugin), die Seite `/app/office/{id}?viewer=…&mode=…` zeigt es.
 
 ## Oberfläche, CLI, API
 

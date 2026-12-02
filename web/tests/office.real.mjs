@@ -89,7 +89,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => consoleLog.push(`[${m.type()}] ${m.text()}`));
   page.on('requestfailed', (r) => consoleLog.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
   await page.locator('form.ew-login button[type=submit]').click();

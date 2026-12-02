@@ -60,7 +60,7 @@ func maintenanceRefuses(m config.Maintenance, r *http.Request, p *identity.Princ
 		}
 		// SCIM, the other service of the wiki; the pages themselves are the
 		// plain application (serveFrontend shows no content while closed)
-		return strings.HasPrefix(path, "/scim/")
+		return strings.HasPrefix(path, "/app/scim/")
 	}
 	return false
 }

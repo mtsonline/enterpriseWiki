@@ -309,21 +309,21 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 
 | Methode | Pfad |
 |---|---|
-| `GET` | `/scim/v2/ServiceProviderConfig` |
-| `GET` | `/scim/v2/ResourceTypes` |
-| `GET` | `/scim/v2/Schemas` |
-| `GET` | `/scim/v2/Users` |
-| `POST` | `/scim/v2/Users` |
-| `GET` | `/scim/v2/Users/{id}` |
-| `PUT` | `/scim/v2/Users/{id}` |
-| `PATCH` | `/scim/v2/Users/{id}` |
-| `DELETE` | `/scim/v2/Users/{id}` |
-| `GET` | `/scim/v2/Groups` |
-| `POST` | `/scim/v2/Groups` |
-| `GET` | `/scim/v2/Groups/{id}` |
-| `PUT` | `/scim/v2/Groups/{id}` |
-| `PATCH` | `/scim/v2/Groups/{id}` |
-| `DELETE` | `/scim/v2/Groups/{id}` |
+| `GET` | `/app/scim/v2/ServiceProviderConfig` |
+| `GET` | `/app/scim/v2/ResourceTypes` |
+| `GET` | `/app/scim/v2/Schemas` |
+| `GET` | `/app/scim/v2/Users` |
+| `POST` | `/app/scim/v2/Users` |
+| `GET` | `/app/scim/v2/Users/{id}` |
+| `PUT` | `/app/scim/v2/Users/{id}` |
+| `PATCH` | `/app/scim/v2/Users/{id}` |
+| `DELETE` | `/app/scim/v2/Users/{id}` |
+| `GET` | `/app/scim/v2/Groups` |
+| `POST` | `/app/scim/v2/Groups` |
+| `GET` | `/app/scim/v2/Groups/{id}` |
+| `PUT` | `/app/scim/v2/Groups/{id}` |
+| `PATCH` | `/app/scim/v2/Groups/{id}` |
+| `DELETE` | `/app/scim/v2/Groups/{id}` |
 
 ### Kategorien & Berechtigungen
 

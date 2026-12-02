@@ -76,7 +76,7 @@ type Category struct {
 	Translations         []CatTranslation  `json:"translations"`
 	TranslatedPercent    int               `json:"translated_percent"`
 	TranslationsUpToDate bool              `json:"translations_up_to_date"`
-	URL                  string            `json:"url,omitempty"`  // readable path (/wiki/…) in the default language, single categories only
+	URL                  string            `json:"url,omitempty"`  // readable path (/<categories>/…) in the default language, single categories only
 	URLs                 map[string]string `json:"urls,omitempty"` // readable path per language
 }
 

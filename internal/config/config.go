@@ -387,7 +387,7 @@ type UI struct {
 	// PreviewImage is the image for link previews of pages without an own
 	// image (path like /api/v1/files/… or http(s) URL; "" = none).
 	PreviewImage string `yaml:"preview_image" json:"preview_image"`
-	// ReadableURLs shows readable paths (/wiki/<categories>/<page>, one per
+	// ReadableURLs shows readable paths (/<categories>/<page>, one per
 	// language) instead of /e/12 and /c/7. Default true.
 	ReadableURLs bool `yaml:"readable_urls" json:"readable_urls"`
 	// Editor is the default editor of text pages: "visual" (ProseMirror,

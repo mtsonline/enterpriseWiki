@@ -61,7 +61,7 @@ export function openOptions(id: number): Promise<OpenOption[]> {
 
 /** URL of the full page office view. */
 export function officeURL(id: number, viewer: string, mode?: string): string {
-  return `/office/${id}${qs({ viewer, mode })}`;
+  return `/app/office/${id}${qs({ viewer, mode })}`;
 }
 
 /** Buttons "Open in …" / "Edit in …" for a medium (empty when no program fits). */
@@ -89,7 +89,7 @@ export async function officeView({ main, params, query }: RouteCtx): Promise<voi
   const id = Number(params.id);
   const viewer = query.get('viewer') ?? '';
   const mode = query.get('mode') ?? '';
-  const back = () => { if (history.length > 1) history.back(); else navigate(`/media${qs({ open: id })}`); };
+  const back = () => { if (history.length > 1) history.back(); else navigate(`/app/media${qs({ open: id })}`); };
   const m = await api.get<Medium>(`media/${id}`);
   document.title = `${m.title || m.name} – ${state.site.name}`;
   let res: OpenResult;
@@ -101,7 +101,7 @@ export async function officeView({ main, params, query }: RouteCtx): Promise<voi
     return;
   }
   if (res.viewer === 'internal' || !res.action) {
-    navigate(`/media${qs({ open: id })}`, { replace: true });
+    navigate(`/app/media${qs({ open: id })}`, { replace: true });
     return;
   }
   delete document.documentElement.dataset.officeReady;

@@ -101,7 +101,7 @@ async function typesList(body: HTMLElement, choose: (type: string) => void): Pro
     const words = q.value.trim().toLocaleLowerCase(state.lang);
     const shown = rows.filter((x) => !words || x.name.toLocaleLowerCase(state.lang).includes(words) || x.id.includes(words));
     tbody.replaceChildren(...shown.map((x) => h('tr', null,
-      h('th', { scope: 'row' }, h('a', { href: `/admin/elements?${new URLSearchParams({ type: x.id })}`, onclick: (ev: MouseEvent) => { ev.preventDefault(); choose(x.id); } }, x.name),
+      h('th', { scope: 'row' }, h('a', { href: `/app/admin/elements?${new URLSearchParams({ type: x.id })}`, onclick: (ev: MouseEvent) => { ev.preventDefault(); choose(x.id); } }, x.name),
         ' ', h('code', { class: 'ew-meta' }, x.id)),
       h('td', null, t(`inventory.kind_${x.kind}`)),
       h('td', null, x.hidden ? t('inventory.uses_more', { n: x.uses, more: x.hidden }) : String(x.uses),
@@ -136,7 +136,7 @@ function placeOf(u: Use): Node {
   switch (u.level) {
     case 'template': return link(editAddress(u.target ?? '', 'placements'), t('inventory.place_template', { name: templateLabel(u.target ?? '') }));
     case 'site': return link(editAddress(u.template, 'placements'), t('inventory.place_site'));
-    case 'type': return link(`/admin/elements?${new URLSearchParams({ type: u.target ?? '' })}`, t('inventory.place_type', { name: typeLabel(u.target ?? '') }));
+    case 'type': return link(`/app/admin/elements?${new URLSearchParams({ type: u.target ?? '' })}`, t('inventory.place_type', { name: typeLabel(u.target ?? '') }));
     case 'category': return link(`/c/${u.target}/settings?tab=placement`, (u.target_path ?? []).join(' › ') || `#${u.target}`);
     case 'instance': return link(`/e/${u.target}`, u.target_name || `#${u.target}`);
     case 'user': return document.createTextNode(t('inventory.place_user'));
@@ -206,7 +206,7 @@ async function typeView(body: HTMLElement, type: string, template?: string): Pro
   });
   sort.addEventListener('change', () => { offset = 0; void load(); });
   const hid = uid('uses');
-  body.replaceChildren(h('p', null, h('a', { href: '/admin/elements' }, t('inventory.back'))), heading,
+  body.replaceChildren(h('p', null, h('a', { href: '/app/admin/elements' }, t('inventory.back'))), heading,
     h('section', { class: 'ew-section', 'aria-labelledby': hid }, h('h3', { id: hid }, t('inventory.uses')),
       h('div', { class: 'ew-filters', role: 'search' }, field(t('inventory.search'), q), field(t('inventory.template'), tpl), field(t('elements.sort'), sort)),
       def ? h('p', { class: 'ew-help' }, t('inventory.default', { position: positionLabel(def) })) : null,

@@ -99,6 +99,16 @@ func (s *Server) Run(ctx context.Context) error {
 	return nil
 }
 
+// appRedirects lead the usual addresses of other systems to the pages of
+// the interface under /app (decision of the project owner, 02.12.2026).
+// They stay reserved (content.Reserved); /app/logout asks before it signs
+// out, so a link from elsewhere never signs anybody out.
+var appRedirects = map[string]string{
+	"admin":  "/" + content.AppPrefix + "/admin",
+	"login":  "/" + content.AppPrefix + "/login",
+	"logout": "/" + content.AppPrefix + "/logout",
+}
+
 // serveFrontend serves static files and falls back to index.html for SPA routes.
 func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -114,8 +124,17 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-	if p == "diagram-frame" || p == "diagram-frame.html" {
+	if p == content.AppPrefix+"/diagram-frame" || p == "diagram-frame.html" {
 		s.serveDiagramFrame(w, r)
+		return
+	}
+	// the addresses people know from other systems lead to the pages of the
+	// interface under /app (the query stays: /login?next=…)
+	if target, ok := appRedirects[p]; ok {
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound) // #nosec G710 -- fixed local targets
 		return
 	}
 	if p != "" && p != "index.html" {
@@ -129,7 +148,9 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, s.web, p) // #nosec G703 -- embedded frontend (fs.FS cannot leave its root), path cleaned
 			return
 		}
-		if strings.HasPrefix(p, "assets/") {
+		// a missing file of the interface (a name with a dot, which no
+		// address of content has): no application page for it
+		if strings.Contains(path.Base(p), ".") {
 			http.NotFound(w, r)
 			return
 		}

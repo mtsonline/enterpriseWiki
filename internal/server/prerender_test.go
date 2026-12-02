@@ -53,7 +53,7 @@ func TestPrerenderForGuests(t *testing.T) {
 		t.Errorf("category page:\n%s", body)
 	}
 	// hidden pages and other routes are not prerendered
-	for _, p := range []string{fmt.Sprintf("/e/%d", secret.ID), "/login", "/admin", "/nothing"} {
+	for _, p := range []string{fmt.Sprintf("/e/%d", secret.ID), "/login", "/admin", "/app/login", "/app/admin", "/nothing"} {
 		if body, _ := e.guestPage(p, ""); strings.Contains(body, "ew-prerender") || strings.Contains(body, "top secret") {
 			t.Errorf("%s prerendered for guests", p)
 		}

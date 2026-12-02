@@ -218,7 +218,7 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
     o.changed ? h('p', { class: 'ewe-changed', role: 'note' }, t('content.events.occurrence_changed_note')) : null,
     myStatus,
     e.description_html ? h('div', { class: 'ewe-desc' }, trustedHTML(e.description_html)) : null,
-    !signedIn && (e.registration || e.reminders.length) ? h('p', { class: 'ew-help' }, h('a', { href: `/login?next=${encodeURIComponent(location.pathname + `#event-${e.id}-${o.date}`)}` }, t('content.events.login_to_register'))) : null,
+    !signedIn && (e.registration || e.reminders.length) ? h('p', { class: 'ew-help' }, h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname + `#event-${e.id}-${o.date}`)}` }, t('content.events.login_to_register'))) : null,
   ), actions.filter(Boolean) as HTMLElement[], { wide: true });
   history.replaceState(history.state, '', `#event-${e.id}-${o.date}`);
 }

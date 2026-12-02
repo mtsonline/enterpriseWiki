@@ -11,7 +11,7 @@ actions:
         de: Bausteine auflisten, die Sie sehen dürfen (zum Platzieren)
     public: true
     cli: {command: [block, list]}
-    ui: {entry: /admin/placement}
+    ui: {entry: /app/admin/placement}
     examples:
       - name: default
         given: ['core.elements.create#block']

@@ -152,5 +152,5 @@ func (s *Server) routesScimAdmin() {
 
 // scimBase is the tenant URL to enter in the directory.
 func (s *Server) scimBase() string {
-	return strings.TrimRight(s.app.Config.Get().Server.BaseURL, "/") + "/scim/v2"
+	return strings.TrimRight(s.app.Config.Get().Server.BaseURL, "/") + "/app/scim/v2"
 }

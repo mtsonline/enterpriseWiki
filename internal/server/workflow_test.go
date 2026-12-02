@@ -283,7 +283,7 @@ func TestWorkflowFileAndCalendarSteps(t *testing.T) {
 	}
 	var x wfCase
 	admin.must("GET", fmt.Sprintf("/api/v1/x/workflow.process/instances/%d", c.ID), nil, &x, 200)
-	if x.Status != "done" || x.Data["doc"] == "" || x.Data["event"] == "" || !strings.Contains(fmt.Sprint(x.Data["doc_url"]), "/media?category=") {
+	if x.Status != "done" || x.Data["doc"] == "" || x.Data["event"] == "" || !strings.Contains(fmt.Sprint(x.Data["doc_url"]), "/app/media?category=") {
 		t.Fatalf("case: %+v", x)
 	}
 	rows, err := e.app.DB.Query(ctx, `SELECT id, name FROM media WHERE category_id=$1 ORDER BY id`, files.ID)
@@ -1217,7 +1217,7 @@ func TestWorkflowLinkPrivacy(t *testing.T) {
 		if err := e.app.DB.QueryRow(ctx, `SELECT id, body_text FROM mail_outbox WHERE 'lia@example.com' = ANY(to_addrs) AND ref=$1`, fmt.Sprintf("case:%d", id)).Scan(&mid, &body); err != nil {
 			t.Fatal(err)
 		}
-		_, tok, ok := strings.Cut(body, "/workflow/link?t=")
+		_, tok, ok := strings.Cut(body, "/app/workflow/link?t=")
 		if !ok {
 			t.Fatalf("no link: %s", body)
 		}
@@ -1259,7 +1259,7 @@ func TestWorkflowLinkPrivacy(t *testing.T) {
 		Body string `json:"body"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/admin/mail/outbox/%d", mid), nil, &m, 200)
-	if strings.Contains(m.Body, tok) || !strings.Contains(m.Body, "/workflow/link?t=[hidden]") {
+	if strings.Contains(m.Body, tok) || !strings.Contains(m.Body, "/app/workflow/link?t=[hidden]") {
 		t.Fatalf("outbox shows: %s", m.Body)
 	}
 	var list []struct {
@@ -1267,7 +1267,7 @@ func TestWorkflowLinkPrivacy(t *testing.T) {
 	}
 	admin.must("GET", "/api/v1/admin/mail/outbox?q=lia@example.com", nil, &list, 200)
 	for _, x := range list {
-		if strings.Contains(x.Body, "/workflow/link?t=") && !strings.Contains(x.Body, "?t=[hidden]") {
+		if strings.Contains(x.Body, "/app/workflow/link?t=") && !strings.Contains(x.Body, "?t=[hidden]") {
 			t.Fatalf("outbox list shows a token: %s", x.Body)
 		}
 	}

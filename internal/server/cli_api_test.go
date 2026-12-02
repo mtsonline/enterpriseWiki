@@ -78,7 +78,7 @@ func TestCLIGoesThroughTheAPI(t *testing.T) {
 	idp := newFakeOIDC(t)
 	e.setPluginSettings(t, "auth.oidc", map[string]any{"issuer": idp.srv.URL, "client_id": "wiki", "client_secret": "s3cret"})
 	out := ok("", "scim", "create", "Directory", "--provider", "oidc")
-	if !strings.Contains(out, "token (shown once): ") || !strings.Contains(out, "/scim/v2") {
+	if !strings.Contains(out, "token (shown once): ") || !strings.Contains(out, "/app/scim/v2") {
 		t.Fatalf("scim create: %s", out)
 	}
 	if out := ok("", "scim", "list"); !strings.Contains(out, "Directory") {

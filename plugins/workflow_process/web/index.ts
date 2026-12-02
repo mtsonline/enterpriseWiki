@@ -67,7 +67,7 @@ export function register(): void {
   registerEditor('workflow.process', createWorkflowEditor);
   registerWidget('workflow', workflowWidget);
   registerTaskSection({ id: 'workflow.process', order: 10, render: taskSections });
-  route('/workflow/link', linkView);
+  route('/app/workflow/link', linkView);
   // both tiles of the dashboard show the same answer: ask once per rendering
   let shared: { at: number; data: Promise<{ tasks: Instance[]; started: Instance[] }> } | null = null;
   const loadTasks = () => {
@@ -83,9 +83,9 @@ export function register(): void {
       try { data = await loadTasks(); } catch { return null; }
       return tile(`${t('workflow.tasks_waiting')} (${data.tasks.length})`, data.tasks.length
         // (a case opens on the page of the tasks)
-        ? h('ul', { class: 'ew-tile-list' }, ...data.tasks.slice(0, 8).map((x) => h('li', null, h('a', { href: '/tasks' }, x.title),
+        ? h('ul', { class: 'ew-tile-list' }, ...data.tasks.slice(0, 8).map((x) => h('li', null, h('a', { href: '/app/tasks' }, x.title),
           h('span', { class: 'ew-meta' }, ` · ${pick(x.element_titles, state.lang, x.lang)} · ${fmtDate(x.updated_at, state.lang)}`))))
-        : h('p', { class: 'ew-muted' }, t('workflow.tasks_none')), { href: '/tasks', label: t('workflow.tasks') });
+        : h('p', { class: 'ew-muted' }, t('workflow.tasks_none')), { href: '/app/tasks', label: t('workflow.tasks') });
     },
   });
   // tile of the own dashboard: the cases I started
@@ -96,9 +96,9 @@ export function register(): void {
       let data: { started: Instance[] };
       try { data = await loadTasks(); } catch { return null; }
       return tile(t('workflow.tasks_started'), data.started.length
-        ? h('ul', { class: 'ew-tile-list' }, ...data.started.slice(0, 8).map((x) => h('li', null, h('a', { href: '/tasks' }, x.title),
+        ? h('ul', { class: 'ew-tile-list' }, ...data.started.slice(0, 8).map((x) => h('li', null, h('a', { href: '/app/tasks' }, x.title),
           h('span', { class: 'ew-meta' }, ` · ${pick(x.element_titles, state.lang, x.lang)} · `), statusBadge(x))))
-        : h('p', { class: 'ew-muted' }, t('workflow.started_none')), { href: '/tasks', label: t('workflow.tasks') });
+        : h('p', { class: 'ew-muted' }, t('workflow.started_none')), { href: '/app/tasks', label: t('workflow.tasks') });
     },
   });
   registerSlot({
@@ -107,7 +107,7 @@ export function register(): void {
       if (!state.user) return null;
       let n = 0;
       try { n = (await api.get<{ tasks: Instance[] }>(`${BASE}/tasks`)).tasks.length; } catch { return null; }
-      return h('p', { class: 'ewf-tasks-link' }, h('a', { href: '/tasks' }, t('workflow.tasks'), ' ',
+      return h('p', { class: 'ewf-tasks-link' }, h('a', { href: '/app/tasks' }, t('workflow.tasks'), ' ',
         h('span', { class: ['ew-badge', n > 0 && 'ew-badge--warn'] }, h('span', { 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, t('workflow.tasks_count', { n })))));
     },
   });

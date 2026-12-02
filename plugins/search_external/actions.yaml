@@ -11,7 +11,7 @@ actions:
         de: Zustand der externen Suche anzeigen
     permission: {key: search.external.manage, scope: SCOPE_GLOBAL}
     cli: {command: [external-search, status]}
-    ui: {entry: /admin/search}
+    ui: {entry: /app/admin/search}
     examples:
       - name: default
         as: member
@@ -27,7 +27,7 @@ actions:
     permission: {key: search.external.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [external-search, test]}
-    ui: {entry: /admin/search}
+    ui: {entry: /app/admin/search}
     examples:
       - name: opensearch
         as: member
@@ -58,7 +58,7 @@ actions:
     permission: {key: search.external.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [external-search, reindex]}
-    ui: {entry: /admin/search}
+    ui: {entry: /app/admin/search}
     examples:
       - name: opensearch
         as: member

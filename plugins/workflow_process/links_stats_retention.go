@@ -125,8 +125,9 @@ func parseLink(key []byte, tok string) (link, error) {
 }
 
 // linkToken matches the token of a decision link in texts: it is hidden in
-// the outbox and removed from stored messages once they were delivered.
-var linkToken = regexp.MustCompile(`(/workflow/link\?t=)[A-Za-z0-9_.\-]+`)
+// the outbox and removed from stored messages once they were delivered
+// (also in messages written before the pages moved under /app).
+var linkToken = regexp.MustCompile(`((?:/app)?/workflow/link\?t=)[A-Za-z0-9_.\-]+`)
 
 func init() { mail.RegisterRedaction(linkToken) }
 
@@ -176,7 +177,7 @@ func (pl *Plugin) linkText(ctx context.Context, tx pgx.Tx, x *Instance, s *Step,
 	b.WriteString(pl.host.T(ctx, lang, "workflow.mail.links", map[string]string{"until": until.Local().Format("2006-01-02 15:04 MST")}) + "\n")
 	for _, a := range acts {
 		tok := signLink(key, link{uid: uid, caseID: x.ID, entered: x.StepEntered.UnixMicro(), action: a.ID, exp: exp})
-		fmt.Fprintf(&b, "- %s: %s/workflow/link?t=%s\n", a.Label, base, tok)
+		fmt.Fprintf(&b, "- %s: %s/app/workflow/link?t=%s\n", a.Label, base, tok)
 	}
 	return b.String()
 }

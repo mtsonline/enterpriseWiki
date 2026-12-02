@@ -177,7 +177,7 @@ func TestInventory(t *testing.T) {
 	for _, x := range m.Items {
 		if x.Instance == fmt.Sprint(menu.ID) && x.Name == "Inv menu" {
 			found++
-			if x.Kind == "instance" && x.Href != "/admin/menus" {
+			if x.Kind == "instance" && x.Href != "/app/admin/menus" {
 				t.Fatalf("the menu without its page: %+v", x)
 			}
 		}

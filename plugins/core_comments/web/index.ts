@@ -93,7 +93,7 @@ async function section(el: ElementView): Promise<Node | null> {
           toast(t('core.comments.added'));
           await reload(n.id);
         })
-        : h('p', { class: 'ew-muted' }, state.user ? t('core.comments.no_permission') : h('a', { href: `/login?next=${encodeURIComponent(location.pathname)}` }, t('core.comments.login'))));
+        : h('p', { class: 'ew-muted' }, state.user ? t('core.comments.no_permission') : h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname)}` }, t('core.comments.login'))));
   };
   await prefetchReactions('comment', data.comments.filter((c) => !c.deleted_at).map((c) => c.id));
   draw();

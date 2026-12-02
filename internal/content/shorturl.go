@@ -16,21 +16,32 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 )
 
-// reserved are the first path segments the application uses itself: the
-// addresses of the interface (web/src/main.ts and the plugins, checked by
-// TestReservedCoversRoutes), of the server and of its files. Short URLs and
-// the segments of the top level (pages of the category Website, top-level
-// categories) never take them.
+// AppPrefix is the first segment of every page of the interface and of the
+// addresses other systems call (SCIM): /app/admin, /app/search, … Content
+// owns the rest of the top level (decision of the project owner,
+// 02.12.2026).
+const AppPrefix = "app"
+
+// reserved are the only first path segments the application uses itself;
+// short URLs and the segments of the top level (pages of the category
+// Website, top-level categories) never take them:
+//   - app: the interface (web/src/main.ts and the plugins, checked by
+//     TestReservedCoversRoutes) and SCIM;
+//   - api, healthz, readyz: the API and the probes of the operation;
+//   - tls-allowed: asked by the proxy before it gets a certificate (it stays
+//     at the root, so a proxy whose configuration is older keeps working);
+//   - .well-known: fixed by standards (change-password, ACME, …);
+//   - admin, login, logout: lead to the pages under /app, as people expect
+//     from other systems;
+//   - e, c, s: the lasting links /e/12, /c/7 and /s/KEY, stored in pages,
+//     e-mails, feeds and bookmarks.
+//
+// Files of the interface (/assets/…, /brand/…, /favicon.ico) have a dot in
+// their name, which no segment of content has: they never collide.
 var reserved = map[string]bool{
-	// interface
-	"admin": true, "c": true, "d": true, "dashboard": true, "e": true, "login": true, "media": true, "notifications": true,
-	"office": true, "password-reset": true, "people": true, "profile": true, "register": true, "s": true, "search": true,
-	"signatures": true, "spaces": true, "start": true, "tasks": true, "trash": true, "verify-email": true, "workflow": true,
-	"logout": true, "tags": true, "setup": true, "help": true,
-	// server, plugins and files
-	"api": true, "assets": true, "auth": true, "brand": true, "feeds": true, "files": true, "healthz": true, "plugins": true,
-	"readyz": true, "scim": true, "sso": true, "static": true, "tls-allowed": true, "x": true,
-	"apple-touch-icon.png": true, "favicon.ico": true, "index.html": true, "robots.txt": true, "sitemap.xml": true,
+	AppPrefix: true, "api": true, "healthz": true, "readyz": true, "tls-allowed": true, ".well-known": true,
+	"admin": true, "login": true, "logout": true,
+	"e": true, "c": true, "s": true,
 }
 
 // Reserved reports whether the application uses name as the first segment

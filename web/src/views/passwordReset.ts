@@ -14,7 +14,7 @@ export async function resetView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   const heading = h('h1', null, t('reset.title'));
   if (!state.site.login?.password_reset) {
-    mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, t('reset.closed')), h('p', null, h('a', { href: '/login' }, t('auth.login')))));
+    mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, t('reset.closed')), h('p', null, h('a', { href: '/app/login' }, t('auth.login')))));
     return;
   }
   const email = textInput({ type: 'email', name: 'email', autocomplete: 'email', required: true, maxlength: 254 });
@@ -30,7 +30,7 @@ export async function resetView({ main }: RouteCtx): Promise<void> {
       await api.post('auth/password-reset', { email: email.value.trim() });
       const done = h('div', { class: 'ew-notice ew-notice--ok', role: 'status', tabindex: '-1' },
         h('p', null, t('reset.sent', { email: email.value.trim(), minutes: 60 })), h('p', null, t('reset.sent_hint')));
-      mount(main, h('div', { class: 'ew-narrow' }, heading, done, h('p', null, h('a', { href: '/login' }, t('reset.back')))));
+      mount(main, h('div', { class: 'ew-narrow' }, heading, done, h('p', null, h('a', { href: '/app/login' }, t('reset.back')))));
       done.focus();
       announce(t('reset.sent', { email: email.value.trim(), minutes: 60 }));
     } catch (e) {
@@ -39,14 +39,14 @@ export async function resetView({ main }: RouteCtx): Promise<void> {
     }
   });
   mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, t('reset.intro')), form,
-    h('p', null, h('a', { href: '/login' }, t('reset.back')))));
+    h('p', null, h('a', { href: '/app/login' }, t('reset.back')))));
 }
 
 export async function resetConfirmView({ query, main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   // the token leaves the address bar (history, screenshots); kept here
   const token = query.get('token') ?? '';
-  history.replaceState(history.state, '', '/password-reset/confirm');
+  history.replaceState(history.state, '', '/app/password-reset/confirm');
   const heading = h('h1', null, t('reset.new_title'));
   const pw = textInput({ type: 'password', name: 'new-password', autocomplete: 'new-password', required: true });
   const pw2 = textInput({ type: 'password', name: 'new-password-2', autocomplete: 'new-password', required: true });
@@ -63,7 +63,7 @@ export async function resetConfirmView({ query, main }: RouteCtx): Promise<void>
     try {
       await api.post('auth/password-reset/confirm', { token, password: pw.value });
       const done = h('div', { class: 'ew-notice ew-notice--ok', role: 'status', tabindex: '-1' }, h('p', null, t('reset.done')),
-        h('p', null, h('a', { class: 'ew-btn ew-btn--primary', href: '/login?local=1' }, t('auth.login'))));
+        h('p', null, h('a', { class: 'ew-btn ew-btn--primary', href: '/app/login?local=1' }, t('auth.login'))));
       mount(main, h('div', { class: 'ew-narrow' }, heading, done));
       done.focus();
     } catch (e) {
@@ -72,5 +72,5 @@ export async function resetConfirmView({ query, main }: RouteCtx): Promise<void>
     }
   });
   mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, t('reset.new_intro')), form,
-    h('p', null, h('a', { href: '/password-reset' }, t('reset.again')))));
+    h('p', null, h('a', { href: '/app/password-reset' }, t('reset.again')))));
 }

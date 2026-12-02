@@ -57,7 +57,7 @@ export async function openSignature(id: number): Promise<void> {
     h('ul', { class: 'ew-plain-list' }, ...v.checks.map((c) => h('li', null,
       h('span', { 'aria-hidden': 'true' }, c.ok ? '✓ ' : '✗ '), h('span', { class: 'sr-only' }, c.ok ? t('signature.check_ok') : t('signature.check_failed')),
       t(c.name.includes('.check.') ? c.name : `signature.check.${c.name}`), c.detail ? h('span', { class: 'ew-muted' }, ` – ${c.detail}`) : null))),
-    h('p', { class: 'ew-help' }, t('signature.export_help'), ' ', h('a', { href: '/signatures/verify' }, t('signature.verify_link')))),
+    h('p', { class: 'ew-help' }, t('signature.export_help'), ' ', h('a', { href: '/app/signatures/verify' }, t('signature.verify_link')))),
   [h('a', { class: 'ew-btn ew-btn--secondary', href: `/api/v1/signatures/${id}/export`, download: `signature-${id}.json` }, t('signature.export')),
     button(t('common.close'), () => d.close(), { variant: 'primary' })]);
 }

@@ -944,7 +944,7 @@ export function listUserAdminFields(): UserAdminField[] {
   return userAdminFields;
 }
 
-/** Adds a page to the administration area (/admin/<id>). */
+/** Adds a page to the administration area (/app/admin/<id>). */
 export function registerAdminPage(p: AdminPage): void {
   adminPages.push(p);
   adminPages.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));

@@ -566,7 +566,7 @@ func (p *Plugin) refNames(ctx context.Context, ids map[string][]int64, lang stri
 		for id, r := range refs {
 			x := Ref{Name: r.Name}
 			if r.ID != nil {
-				x.Link = "/people/" + strconv.FormatInt(*r.ID, 10)
+				x.Link = "/app/people/" + strconv.FormatInt(*r.ID, 10)
 			}
 			out["user:"+strconv.FormatInt(id, 10)] = x
 		}

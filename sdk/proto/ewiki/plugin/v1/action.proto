@@ -195,7 +195,7 @@ message CliWay {
 
 message UiWay {
   // Where the action starts in the interface: a route of the wiki
-  // ("/admin/plugins") or of the plugin ("x/acme.kanban/boards/{board}").
+  // ("/app/admin/plugins") or of the plugin ("/app/x/acme.kanban/boards/{board}").
   string entry = 1;
   // Accessible name of the control that starts it, used by the generic
   // browser test of stage 2 to find it ("Move card").

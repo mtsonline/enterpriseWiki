@@ -428,7 +428,7 @@ func TestRealSAMLKeycloak(t *testing.T) {
 	}
 	res = followForms(t, c.http, res, false)
 	res.Body.Close()
-	if res.Request.URL.Path != "/login" || res.Request.URL.Query().Get("logged_out") != "1" {
+	if res.Request.URL.Path != "/app/login" || res.Request.URL.Query().Get("logged_out") != "1" {
 		t.Fatalf("after the SAML logout at %s", res.Request.URL)
 	}
 	if n := sessionsAtKeycloak(); n != 0 {
@@ -691,7 +691,7 @@ func TestRealShibbolethHeaderMode(t *testing.T) {
 	if who := whoami(direct, e.srv.URL); who != "" {
 		t.Fatalf("forged headers from a stranger signed in as %s (%d)", who, res.StatusCode)
 	}
-	if res.Request.URL.Path != "/login" || res.Request.URL.Query().Get("error") == "" {
+	if res.Request.URL.Path != "/app/login" || res.Request.URL.Query().Get("error") == "" {
 		t.Fatalf("forged headers from a stranger not refused: %d %s", res.StatusCode, res.Request.URL)
 	}
 

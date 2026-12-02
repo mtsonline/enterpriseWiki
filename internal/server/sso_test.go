@@ -266,7 +266,7 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	// replaying the callback must fail (state is single use)
 	res, _ = e.client().noRedirect().Get(cb)
-	if !strings.HasPrefix(res.Header.Get("Location"), "/login?error=") {
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("state reuse: %s", res.Header.Get("Location"))
 	}
 	// open redirect protection
@@ -423,7 +423,7 @@ func TestShibHeaderMode(t *testing.T) {
 	hc := e.client().noRedirect()
 	// not from a trusted proxy: headers are ignored
 	res, _ := hc.Do(req)
-	if !strings.HasPrefix(res.Header.Get("Location"), "/login?error=") {
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("untrusted header login accepted: %s", res.Header.Get("Location"))
 	}
 	if err := e.app.Config.Update(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {

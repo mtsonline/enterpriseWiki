@@ -83,7 +83,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, ip string) er
 		}); err != nil {
 			return err
 		}
-		link = trimSlash(c.Server.BaseURL) + "/password-reset/confirm?token=" + tok
+		link = trimSlash(c.Server.BaseURL) + "/app/password-reset/confirm?token=" + tok
 	}
 	send := s.SendPasswordReset
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendTime)

@@ -291,7 +291,7 @@ func (pl *Plugin) runFile(ctx context.Context, tx pgx.Tx, x *Instance, s *Step) 
 		x.Data[f.StoreID] = strconv.FormatInt(first.ID, 10)
 	}
 	if f.StoreURL != "" {
-		x.Data[f.StoreURL] = fmt.Sprintf("%s/media?category=%d&open=%d", vars["site.url"], f.Category, first.ID)
+		x.Data[f.StoreURL] = fmt.Sprintf("%s/app/media?category=%d&open=%d", vars["site.url"], f.Category, first.ID)
 	}
 	if err := saveData(ctx, tx, x); err != nil {
 		return result{}, err

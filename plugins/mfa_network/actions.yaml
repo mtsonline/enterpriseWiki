@@ -11,7 +11,7 @@ actions:
         de: "Netze anzeigen, aus denen Sie sich anmelden dürfen"
     signed_in: true
     cli: {command: [me, networks]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -26,7 +26,7 @@ actions:
         de: "Netze ändern, aus denen Sie sich anmelden dürfen"
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."
@@ -46,7 +46,7 @@ actions:
         de: Erlaubte Netze einer Person anzeigen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, networks], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member
@@ -63,7 +63,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, networks], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member

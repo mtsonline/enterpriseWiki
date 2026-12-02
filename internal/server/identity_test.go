@@ -114,7 +114,7 @@ func TestIdentityLinking(t *testing.T) {
 	c := e.client()
 	res := shibLogin(t, e, c, "bea-sso", "bea@uni.example")
 	loc := res.Header.Get("Location")
-	if !strings.HasPrefix(loc, "/login?link=") {
+	if !strings.HasPrefix(loc, "/app/login?link=") {
 		t.Fatalf("expected a link request, got %d %s", res.StatusCode, loc)
 	}
 	lu, _ := url.Parse(loc)
@@ -139,7 +139,7 @@ func TestIdentityLinking(t *testing.T) {
 	bea.must("POST", "/api/v1/me/identities/link", map[string]string{"token": lu.Query().Get("link")}, nil, 200)
 	// now the sign-in leads to bea's account
 	c2 := e.client()
-	if res := shibLogin(t, e, c2, "bea-sso", "bea@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/login") {
+	if res := shibLogin(t, e, c2, "bea-sso", "bea@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
 		t.Fatalf("linked sign-in: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	var me meResp
@@ -157,7 +157,7 @@ func TestIdentityLinking(t *testing.T) {
 	e.setPluginSettings(t, "auth.shib", map[string]any{"mode": "header", "header_username": "eppn", "email_verified": true, "trust_email": true})
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "carl", "password": "Carl-Passw0rd!x", "display_name": "Carl", "email": "carl@uni.example"}, nil, 201)
 	c3 := e.client()
-	if res := shibLogin(t, e, c3, "carl-sso", "CARL@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/login") {
+	if res := shibLogin(t, e, c3, "carl-sso", "CARL@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
 		t.Fatalf("trusted link: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	c3.must("GET", "/api/v1/auth/me", nil, &me, 200)
@@ -166,7 +166,7 @@ func TestIdentityLinking(t *testing.T) {
 	}
 	// 3. trusted, but the provider does not confirm the address: no automatic link
 	e.setPluginSettings(t, "auth.shib", map[string]any{"mode": "header", "header_username": "eppn", "trust_email": true})
-	if res := shibLogin(t, e, e.client(), "carl-other", "carl@uni.example"); !strings.HasPrefix(res.Header.Get("Location"), "/login?link=") {
+	if res := shibLogin(t, e, e.client(), "carl-other", "carl@uni.example"); !strings.HasPrefix(res.Header.Get("Location"), "/app/login?link=") {
 		t.Fatalf("unconfirmed address linked: %s", res.Header.Get("Location"))
 	}
 	// 4. invitation: the first trusted sign-in takes over the invited account
@@ -187,7 +187,7 @@ func TestIdentityLinking(t *testing.T) {
 		t.Fatalf("second invitation: %d", got)
 	}
 	c4 := e.client()
-	if res := shibLogin(t, e, c4, "dora-sso", "dora@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/login") {
+	if res := shibLogin(t, e, c4, "dora-sso", "dora@uni.example"); res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
 		t.Fatalf("invited sign-in: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	var me2 struct {
@@ -202,7 +202,7 @@ func TestIdentityLinking(t *testing.T) {
 		t.Fatalf("invited account %+v", me2.User)
 	}
 	// 5. without JIT, strangers get no account
-	if res := shibLogin(t, e, e.client(), "stranger", "stranger@else.example"); !strings.HasPrefix(res.Header.Get("Location"), "/login?error=") {
+	if res := shibLogin(t, e, e.client(), "stranger", "stranger@else.example"); !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("stranger without JIT: %s", res.Header.Get("Location"))
 	}
 	var n int

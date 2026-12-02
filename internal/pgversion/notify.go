@@ -104,7 +104,7 @@ func (n *Notifier) Run(ctx context.Context) error {
 		base := strings.TrimSuffix(c.Server.BaseURL, "/")
 		for _, u := range users {
 			p := Params(st)
-			p["name"], p["site"], p["url"] = u.Name, c.UI.SiteName, base+"/admin/settings"
+			p["name"], p["site"], p["url"] = u.Name, c.UI.SiteName, base+"/app/admin/settings"
 			t := func(k string) string { return n.T(ctx, u.Lang, "pgversion.mail_"+kind+"_"+k, p) }
 			body := t("body") + "\n\n" + n.T(ctx, u.Lang, "pgversion.mail_howto", p) + "\n\n" + p["url"] + "\n"
 			if _, err := n.Mail.Enqueue(ctx, tx, mail.Message{To: []string{u.Email}, Subject: t("subject"), Text: body,

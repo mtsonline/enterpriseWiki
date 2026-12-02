@@ -1,4 +1,4 @@
-// The page behind the decision links of task e-mails (/workflow/link?t=…).
+// The page behind the decision links of task e-mails (/app/workflow/link?t=…).
 import { api, button, errorText, field, fmtDate, h, mount, state, t, textArea } from '@ewiki/coreplugin';
 import { BASE } from './widget';
 
@@ -13,7 +13,7 @@ const label = (x: LinkInfo) => (x.action === 'approve' || x.action === 'reject')
 export async function linkView({ main }: { main: HTMLElement }): Promise<void> {
   const tok = new URLSearchParams(location.search).get('t') ?? '';
   // the token stays out of the address bar, the history and later referrers
-  if (tok) history.replaceState(history.state, '', '/workflow/link');
+  if (tok) history.replaceState(history.state, '', '/app/workflow/link');
   const title = h('h1', null, t('workflow.link.title'));
   if (!tok) { mount(main, title, h('p', { class: 'ew-field-error' }, t('workflow.link.invalid'))); return; }
   let info: LinkInfo;
@@ -25,7 +25,7 @@ export async function linkView({ main }: { main: HTMLElement }): Promise<void> {
   if (info.mine) { location.assign(target); return; }
   const what = h('div', null, h('p', null, t('workflow.link.what', { action: label(info), step: info.step, title: info.title })),
     h('p', { class: 'ew-help' }, t('workflow.link.valid_until', { date: fmtDate(info.expires, state.lang) })));
-  const login = h('a', { href: `/login?next=${encodeURIComponent(target)}` }, t('workflow.link.login'));
+  const login = h('a', { href: `/app/login?next=${encodeURIComponent(target)}` }, t('workflow.link.login'));
   if (info.signed_in && !info.mine) {
     mount(main, title, what, h('p', { class: 'ew-field-error' }, t('workflow.link.other_user')), h('p', null, login));
     return;

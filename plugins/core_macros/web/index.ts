@@ -90,7 +90,7 @@ function searchLive(form: HTMLElement): void {
     if (my !== seq) return; // an older answer
     const items = res.elements.slice(0, 5);
     list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `/e/${x.element_id}` }, x.title))));
-    more.replaceChildren(h('a', { href: `/search${qs({ q, category: cat || undefined })}` }, t('search.all_results')));
+    more.replaceChildren(h('a', { href: `/app/search${qs({ q, category: cat || undefined })}` }, t('search.all_results')));
     status.textContent = items.length ? t('search.live_count', { count: res.elements.length > 5 ? '5+' : String(items.length) }) : t('search.live_none');
     box.hidden = false;
   };

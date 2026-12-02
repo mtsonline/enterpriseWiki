@@ -11,7 +11,7 @@ actions:
         de: Platzierte Menüs so auflisten, wie Sie sie sehen (all=1, alle Menüs wie gespeichert, braucht core.menu.edit)
     public: true
     cli: {command: [menu, list]}
-    ui: {entry: /admin/menus}
+    ui: {entry: /app/admin/menus}
     examples:
       - name: default
         as: guest
@@ -33,7 +33,7 @@ actions:
         de: Menü anzeigen
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     cli: {command: [menu, show], args: [id]}
-    ui: {entry: /admin/menus}
+    ui: {entry: /app/admin/menus}
     examples:
       - name: default
         given: ['core.menu.create#default']
@@ -51,7 +51,7 @@ actions:
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, create]}
-    ui: {entry: /admin/menus}
+    ui: {entry: /app/admin/menus}
     examples:
       - name: default
         as: member
@@ -69,7 +69,7 @@ actions:
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, update], args: [id]}
-    ui: {entry: /admin/menus}
+    ui: {entry: /app/admin/menus}
     examples:
       - name: default
         given: ['core.menu.create#default']
@@ -88,7 +88,7 @@ actions:
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, delete], args: [id]}
-    ui: {entry: /admin/menus}
+    ui: {entry: /app/admin/menus}
     examples:
       - name: default
         given: ['core.menu.create#default']

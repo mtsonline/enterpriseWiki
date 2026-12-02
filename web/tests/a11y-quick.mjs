@@ -89,7 +89,7 @@ test('guest pages', async () => {
     await guest.goto(BASE + '/');
     await idle(guest);
     await sweep('guest start page', '/', guest);
-    await sweep('login', '/login', guest);
+    await sweep('login', '/app/login', guest);
   } finally {
     // the scheme of a guest lives in a cookie of its own context
     await guest.context().close();
@@ -97,7 +97,7 @@ test('guest pages', async () => {
 });
 
 test('login', async () => {
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await idle();
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
@@ -114,8 +114,8 @@ test('key pages', async () => {
   await idle();
   // the first page of the first category (the welcome space has some)
   const el = await page.locator('main a[href^="/e/"]').first().getAttribute('href').catch(() => null);
-  const pages = [['start page', '/'], ['category', cat], ['search', '/search?q=wiki'], ['profile', '/profile'], ['dashboard', '/dashboard'],
-    ['spaces', '/spaces'], ['media', '/media'], ['tasks', '/tasks']];
+  const pages = [['start page', '/'], ['category', cat], ['search', '/app/search?q=wiki'], ['profile', '/app/profile'], ['dashboard', '/app/dashboard'],
+    ['spaces', '/app/spaces'], ['media', '/app/media'], ['tasks', '/app/tasks']];
   if (el) pages.splice(2, 0, ['page', el], ['history', `${el}/history`]);
   const found = [];
   for (const [name, path] of pages) {
@@ -130,7 +130,7 @@ test('administration pages', async () => {
   await idle();
   const sections = await page.locator('.ew-admin nav.ew-adminnav a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(sections.length >= 20, `administration pages: ${sections}`);
-  const key = new Set(['/admin', '/admin/license', '/admin/users', '/admin/plugins', '/admin/settings']);
+  const key = new Set(['/app/admin', '/app/admin/license', '/app/admin/users', '/app/admin/plugins', '/app/admin/settings']);
   const found = [];
   for (const href of sections) {
     const all = ALL_ADMIN || key.has(href);
@@ -151,8 +151,8 @@ test('nothing moves while a page loads', async () => {
   await page.goto(BASE + cat);
   await idle();
   const el = await page.locator('main a[href^="/e/"]').first().getAttribute('href').catch(() => null);
-  const guest = ['/', '/login', '/search?q=wiki', cat, ...(el ? [el] : [])];
-  const signedIn = ['/', cat, '/dashboard', '/admin', '/profile', ...(el ? [el, `${el}/edit`] : [])];
+  const guest = ['/', '/app/login', '/app/search?q=wiki', cat, ...(el ? [el] : [])];
+  const signedIn = ['/', cat, '/app/dashboard', '/app/admin', '/app/profile', ...(el ? [el, `${el}/edit`] : [])];
   for (const width of [390, 1280]) {
     for (const [who, paths] of [['guest', guest], ['signed in', signedIn]]) {
       const c = await browser.newContext({ viewport: { width, height: 900 }, ...(who === 'guest' ? {} : { storageState: await ctx.storageState() }) });

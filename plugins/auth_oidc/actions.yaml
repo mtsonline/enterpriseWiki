@@ -11,7 +11,7 @@ actions:
         de: "Einstellungen eines OpenID-Connect-Anbieters prüfen (Discovery, Schlüssel)"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [oidc, check]}
-    ui: {entry: /admin/oidc}
+    ui: {entry: /app/admin/oidc}
     examples:
       - name: keycloak
         as: member

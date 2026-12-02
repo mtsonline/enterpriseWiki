@@ -356,7 +356,7 @@ function tagcloudView(res: Result, p: Record<string, string>): HTMLElement {
   return h('ul', { class: 'ewprop-cloud' }, ...groups.map((g) => {
     const size = 0.85 + (g.count / max) * 1.4;
     const label = groupLabel(g.key, col, res.refs);
-    const href = p.group === 'tags' ? `/search?tags=${encodeURIComponent(String(g.key))}` : undefined;
+    const href = p.group === 'tags' ? `/app/search?tags=${encodeURIComponent(String(g.key))}` : undefined;
     return h('li', { style: `font-size:${size.toFixed(2)}rem` }, href ? h('a', { href }, label) : label, h('span', { class: 'sr-only' }, ` (${g.count})`));
   }));
 }

@@ -10,7 +10,7 @@ import { changed, isAdmin, hasPerm, state } from '../core/state';
 import { PERMS, type Principal } from '../core/types';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
-import { invalidateTree, langName, setContext } from '../components/widgets';
+import { invalidateTree, langName, logout, setContext } from '../components/widgets';
 import { helpShown, syncHelp } from '../core/helptexts';
 import { activeTemplate, typeLabel } from '../coreplugin';
 import { chooseScheme, schemeChoice, SCHEMES, templateScheme, type Scheme } from '../core/scheme';
@@ -65,14 +65,14 @@ export async function searchView({ query, main }: RouteCtx): Promise<void> {
     button(t('search.submit'), () => undefined, { type: 'submit', variant: 'primary' }));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
-    navigate(`/search${qs({ q: input.value.trim(), tags: tagInput.value.trim(), category: only?.input.checked ? catId : undefined })}`);
+    navigate(`/app/search${qs({ q: input.value.trim(), tags: tagInput.value.trim(), category: only?.input.checked ? catId : undefined })}`);
   });
   const results = h('div', { class: 'ew-results' });
   mount(main, pageHeader(t('search.title')), form, results);
   if (!q && !tags) {
     try {
       const cloud = await api.get<{ tag: string; count: number }[]>('tags');
-      if (cloud.length) results.append(h('h2', null, t('search.popular_tags')), h('ul', { class: 'ew-tags' }, ...cloud.map((c) => h('li', null, h('a', { class: 'ew-tag', href: `/search?tags=${encodeURIComponent(c.tag)}` }, `#${c.tag} (${c.count})`)))));
+      if (cloud.length) results.append(h('h2', null, t('search.popular_tags')), h('ul', { class: 'ew-tags' }, ...cloud.map((c) => h('li', null, h('a', { class: 'ew-tag', href: `/app/search?tags=${encodeURIComponent(c.tag)}` }, `#${c.tag} (${c.count})`)))));
     } catch { /* ignore */ }
     return;
   }
@@ -105,6 +105,20 @@ export function safeLocalPath(path: string): string {
   return path;
 }
 
+/** logoutView (/app/logout, also reached from /logout): asks before it
+ * signs out, so a link from elsewhere never signs anybody out (signing out
+ * is a POST with the protection against forged requests). */
+export async function logoutView({ main }: RouteCtx): Promise<void> {
+  setContext(0, [], []);
+  if (!state.user) {
+    mount(main, h('h1', null, t('auth.logout')), h('p', null, t('auth.logged_out')),
+      h('p', null, h('a', { href: '/app/login', class: 'ew-btn ew-btn--primary' }, t('auth.login'))));
+    return;
+  }
+  mount(main, h('h1', null, t('auth.logout')), h('p', null, t('auth.logout_ask')),
+    h('p', null, button(t('auth.logout'), () => logout(), { variant: 'primary' })));
+}
+
 export async function loginView({ query, main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   const next = query.get('next') ?? '/';
@@ -113,7 +127,7 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
     navigate(safeNext, { replace: true });
     return;
   }
-  // direct link to one provider (/login?via=oidc-entra), and the automatic
+  // direct link to one provider (/app/login?via=oidc-entra), and the automatic
   // redirect the administrators chose. The page itself stays reachable
   // (?local=1, after signing out, after errors), so nobody is locked out.
   const startOf = (id: string) => `/api/v1/auth/sso/${encodeURIComponent(id)}/start?next=${encodeURIComponent(safeNext)}`;
@@ -123,7 +137,7 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
   const go = /^[a-z0-9][a-z0-9-]{0,63}$/.test(via) ? via : !stay && auto ? auto : '';
   if (go) {
     mount(main, h('div', { class: 'ew-narrow' }, h('p', { role: 'status' }, t('auth.redirecting')),
-      h('p', null, h('a', { href: '/login?local=1' }, t('auth.other_ways')))));
+      h('p', null, h('a', { href: '/app/login?local=1' }, t('auth.other_ways')))));
     location.assign(startOf(go));
     return;
   }
@@ -199,9 +213,9 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
   mount(main, h('div', { class: 'ew-narrow' }, h('h1', null, t('auth.login_title', { site: state.site.name })),
     query.get('logged_out') ? h('p', { class: 'ew-notice ew-notice--info', role: 'status' }, t('auth.logged_out')) : null,
     link?.el ?? null, ssoBox, passkeyBox, sso.length || passkeyBox ? h('h2', { class: 'ew-login-local' }, t('auth.local_title')) : null, form,
-    state.site.login?.password_reset ? h('p', null, h('a', { href: '/password-reset' }, t('reset.link'))) : null,
+    state.site.login?.password_reset ? h('p', null, h('a', { href: '/app/password-reset' }, t('reset.link'))) : null,
     state.site.login?.registration ? h('p', null, t('register.no_account'), ' ',
-      h('a', { href: `/register?next=${encodeURIComponent(safeNext)}` }, t('register.link'))) : null,
+      h('a', { href: `/app/register?next=${encodeURIComponent(safeNext)}` }, t('register.link'))) : null,
     h('p', { class: 'ew-help' }, t('auth.ssh_hint'))));
   if (query.get('error')) alert.focus?.();
   if (autofill) {
@@ -257,7 +271,7 @@ async function mfaStep(main: HTMLElement, token: string, next: string, link: { c
     step ??= await mfa.info();
   } catch (e) {
     mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)),
-      h('div', { class: 'ew-form-actions' }, h('a', { href: '/login', class: 'ew-btn ew-btn--secondary' }, t('mfa.again')))));
+      h('div', { class: 'ew-form-actions' }, h('a', { href: '/app/login', class: 'ew-btn ew-btn--secondary' }, t('mfa.again')))));
     heading.focus();
     return;
   }
@@ -289,7 +303,7 @@ async function mfaStep(main: HTMLElement, token: string, next: string, link: { c
     })) : null;
   const intro = enroll ? t('mfa.enroll_help', { required: step.required, passed: step.passed }) : t('mfa.step_help', { factor: step.factor });
   mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, intro), alert, choice, body,
-    h('div', { class: 'ew-form-actions' }, h('a', { href: '/login', class: 'ew-btn ew-btn--secondary' }, t('mfa.cancel')))));
+    h('div', { class: 'ew-form-actions' }, h('a', { href: '/app/login', class: 'ew-btn ew-btn--secondary' }, t('mfa.cancel')))));
   if (methods.length) show(methods[0]);
   else alert.textContent = t('mfa.none');
   heading.focus();
@@ -400,7 +414,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   const u = state.user;
   if (!u) {
-    navigate('/login?next=/profile', { replace: true });
+    navigate('/app/login?next=/profile', { replace: true });
     return;
   }
   let keys: APIKey[] = [];
@@ -491,13 +505,13 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     h('td', null, k.revoked_at ? t('apikey.revoked') : (k.last_used_at ? fmtDate(k.last_used_at, state.lang) : t('apikey.never'))),
     h('td', null, k.revoked_at ? null : button(t('apikey.revoke'), async () => {
       if (!(await confirmDialog(t('apikey.revoke_confirm', { name: k.name }), t('apikey.revoke'), true))) return;
-      try { await api.del(`me/api-keys/${k.id}`); toast(t('apikey.revoked')); navigate('/profile', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
+      try { await api.del(`me/api-keys/${k.id}`); toast(t('apikey.revoked')); navigate('/app/profile', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link', ariaLabel: t('apikey.revoke_named', { name: k.name }) }))));
   const sshRows = ssh.map((k) => h('tr', null, h('th', { scope: 'row' }, k.name), h('td', null, h('code', null, k.fingerprint)), h('td', null, fmtDate(k.created_at, state.lang)),
     h('td', null, k.last_used_at ? fmtDate(k.last_used_at, state.lang) : t('apikey.never')),
     h('td', null, button(t('common.remove'), async () => {
       if (!(await confirmDialog(t('ssh.remove_confirm', { name: k.name }), t('common.remove'), true))) return;
-      try { await api.del(`me/ssh-keys/${k.id}`); navigate('/profile', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
+      try { await api.del(`me/ssh-keys/${k.id}`); navigate('/app/profile', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link', ariaLabel: t('ssh.remove_named', { name: k.name }) }))));
 
   mount(main, pageHeader(t('profile.title')),
@@ -560,7 +574,7 @@ function keyRateDialog(k: APIKey): void {
   rate.inputMode = 'numeric';
   formDialog(t('apikey.rate_edit', { name: k.name }), [field(t('apikey.rate'), rate, { help: t('apikey.rate_help') })], t('common.save'), async () => {
     await api.put(`me/api-keys/${k.id}/rate`, { rate_per_second: rate.value.trim() ? Number(rate.value) : null });
-    navigate('/profile', { replace: true });
+    navigate('/app/profile', { replace: true });
   });
 }
 
@@ -586,7 +600,7 @@ function createKeyDialog(): void {
     });
     window.setTimeout(() => {
       const d = openDialog(t('apikey.created'), h('div', null, h('p', null, t('apikey.copy_now')), h('pre', { class: 'ew-code', tabindex: '0' }, k.token ?? ''),
-        h('p', { class: 'ew-help' }, t('apikey.usage'))), [button(t('common.close'), () => d.close(), { variant: 'primary' })], { onClose: () => navigate('/profile', { replace: true }) });
+        h('p', { class: 'ew-help' }, t('apikey.usage'))), [button(t('common.close'), () => d.close(), { variant: 'primary' })], { onClose: () => navigate('/app/profile', { replace: true }) });
     }, 0);
   });
 }
@@ -597,7 +611,7 @@ function addSSHDialog(): void {
   formDialog(t('ssh.add'), [field(t('common.name'), name), field(t('ssh.public_key'), key, { required: true, help: t('ssh.public_key_help') })], t('ssh.add'), async () => {
     await api.post('me/ssh-keys', { name: name.value, public_key: key.value });
     toast(t('ssh.added'));
-    navigate('/profile', { replace: true });
+    navigate('/app/profile', { replace: true });
   });
 }
 
@@ -608,7 +622,7 @@ interface TrashItem { type: 'category' | 'element'; id: number; titles: Record<s
 export async function trashView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   if (!state.user) {
-    navigate('/login?next=/trash', { replace: true });
+    navigate('/app/login?next=/trash', { replace: true });
     return;
   }
   let items: TrashItem[];
@@ -627,11 +641,11 @@ export async function trashView({ main }: RouteCtx): Promise<void> {
         h('td', null, it.contains ? String(it.contains) : '–'),
         h('td', { class: 'ew-actions' },
           button(t('trash.restore'), async () => {
-            try { await api.post(`trash/${it.type}/${it.id}/restore`); invalidateTree(); toast(t('trash.restored')); navigate('/trash', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
+            try { await api.post(`trash/${it.type}/${it.id}/restore`); invalidateTree(); toast(t('trash.restored')); navigate('/app/trash', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: t('trash.restore_named', { title: title(it) }) }),
           hasPerm('core.trash.manage') ? button(t('trash.purge'), async () => {
             if (!(await confirmDialog(t('trash.purge_confirm', { title: title(it) }), t('trash.purge'), true))) return;
-            try { await api.del(`trash/${it.type}/${it.id}`); toast(t('trash.purged')); navigate('/trash', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
+            try { await api.del(`trash/${it.type}/${it.id}`); toast(t('trash.purged')); navigate('/app/trash', { replace: true }); } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: t('trash.purge_named', { title: title(it) }) }) : null))) : [h('tr', null, h('td', { colspan: '6' }, t('trash.empty')))]))));
 }
 

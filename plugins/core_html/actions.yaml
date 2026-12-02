@@ -47,7 +47,7 @@ actions:
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [tasks, done], args: [id, n]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['core.elements.create#tasks']

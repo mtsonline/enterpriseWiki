@@ -57,7 +57,7 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
     const params: Record<string, string> = { subject_type: sub.type };
     if (sub.id !== null) params.subject_id = String(sub.id);
     if (sub.type === 'user') params.user = sub.name;
-    history.replaceState(null, '', `/admin/permissions${qs(params)}`);
+    history.replaceState(null, '', `/app/admin/permissions${qs(params)}`);
     let rows: Row[];
     try {
       rows = await api.get<Row[]>(`permissions/overview${qs({ subject_type: sub.type, subject_id: sub.id ?? undefined })}`);

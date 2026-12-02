@@ -416,7 +416,7 @@ export function register(): void {
   registerSlot({ id: 'acme.kanban.widget', position: 'sidebar', order: 30,
     render: async () => h('p', null, t('acme.kanban.hello')) });
 
-  // page in the admin area (/admin/kanban)
+  // page in the admin area (/app/admin/kanban)
   registerAdminPage({ id: 'kanban', area: 'content', label: () => t('acme.kanban.admin'),
     render: async (el) => { el.append(h('h1', null, t('acme.kanban.admin'))); } });
 }
@@ -435,7 +435,7 @@ export function register(): void {
 - **Formatting toolbar of an editor:** if the editor has a toolbar, it puts it into `ctx.toolbarHost` when that is given (`ctx.toolbarHost.replaceChildren(toolbar)`), not above its surface. The editing page places it as the block `core.editor.format` (above the content, in the side column, below the content or hidden). Hand the toolbar of another mode over again, or empty the host when a mode has none. `EditorContext.tools` names the buttons the site or category shows (names like `strong`, `link`, `table_edit`; missing or containing `*`: all); `toolShown(ctx.tools, name)` checks one button.
 - **Widgets:** an element type can output a placeholder `<div data-ew-widget="acme.board" data-element="42"></div>` in the HTML rendered on the server. `registerWidget('acme.board', async (el) => { … })` makes it interactive (see `workflow_process/web`).
 - **Areas below pages:** `registerElementExtension({ id, order, render: async (element) => node })`, e.g. comments.
-- **Own pages:** `route('/tasks', ({ main }) => …)` registers a route in the frontend.
+- **Own pages:** `route('/app/my-plugin', ({ main }) => …)` registers a route in the frontend. Pages of the interface always lie under `/app/`: the rest of the top level belongs to content (a test refuses other routes).
 - The frontend does not depend on a framework and has no runtime dependencies. Keep plugins just as lean.
 
 ### Templates

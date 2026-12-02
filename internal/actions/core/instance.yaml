@@ -11,7 +11,7 @@ actions:
         de: Sites der Instanz auflisten
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     cli: {command: [site, list], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
   - id: core.instance.sites.create
@@ -26,7 +26,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [site, create], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
         body_json: '{"name": "ex${unique}", "title": "Example site", "hostnames": ["ex${unique}.example.com"]}'
@@ -47,7 +47,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [site, update], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
         given: ['core.instance.sites.create#default']
@@ -65,7 +65,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [site, delete], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
         given: ['core.instance.sites.create#default']
@@ -82,7 +82,7 @@ actions:
         de: Instanz-Administratoren auflisten
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     cli: {command: [site, admins], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
   - id: core.instance.admins.add
@@ -97,7 +97,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [site, admins, add], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -120,7 +120,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [site, admins, remove], builtin: true}
-    ui: {entry: /admin/sites}
+    ui: {entry: /app/admin/sites}
     examples:
       - name: default
         given: ['core.instance.admins.add#default']

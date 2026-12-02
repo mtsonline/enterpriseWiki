@@ -45,7 +45,7 @@ actions:
         de: Karussells auflisten
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     cli: {command: [carousel, list]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         as: member
@@ -61,7 +61,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, create]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         as: member
@@ -79,7 +79,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, update], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default']
@@ -98,7 +98,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, delete], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default']
@@ -116,7 +116,7 @@ actions:
         de: Folien eines Karussells auflisten
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     cli: {command: [carousel, slides], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
@@ -134,7 +134,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, slide-add], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default']
@@ -159,7 +159,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, slide-update], args: [id, slide]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
@@ -178,7 +178,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, slide-remove], args: [id, slide]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
@@ -197,7 +197,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, order], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default', 'core.carousel.slides.create#second']
@@ -216,7 +216,7 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, refresh], args: [id]}
-    ui: {entry: /admin/carousels}
+    ui: {entry: /app/admin/carousels}
     examples:
       - name: default
         given: ['core.carousel.create#default']

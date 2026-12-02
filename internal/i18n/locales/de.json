@@ -121,6 +121,7 @@
  "audit.object": "Objekt",
  "auth.local_title": "Oder mit Benutzername und Passwort",
  "auth.logged_in": "Angemeldet als {name}",
+ "auth.logout_ask": "Möchten Sie sich abmelden?",
  "auth.logged_out": "Sie wurden abgemeldet.",
  "auth.login": "Anmelden",
  "auth.login_title": "Bei {site} anmelden",

@@ -455,7 +455,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 				err := r.Scan(&id, &x.Name, &x.Place)
 				x.Key, x.Visible = strconv.FormatInt(id, 10), see
 				if see {
-					x.Href = "/admin/menus"
+					x.Href = "/app/admin/menus"
 				} else {
 					x.Name, x.Place = "", ""
 				}

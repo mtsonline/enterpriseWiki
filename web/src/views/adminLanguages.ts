@@ -34,7 +34,7 @@ export async function languagesAdmin(panel: HTMLElement, query: URLSearchParams)
       l.outdated ? h('span', { class: 'ew-badge ew-badge--warn' }, ` ${t('languages.n_outdated', { n: l.outdated })}`) : null,
       l.missing ? h('span', { class: 'ew-badge' }, ` ${t('languages.n_missing', { n: l.missing })}`) : null),
     h('td', { class: 'ew-actions' },
-      l.can_translate ? h('a', { href: `/admin/languages?edit=${l.lang}` }, t('languages.translate'), h('span', { class: 'sr-only' }, ` ${langName(l.lang)}`)) : null,
+      l.can_translate ? h('a', { href: `/app/admin/languages?edit=${l.lang}` }, t('languages.translate'), h('span', { class: 'sr-only' }, ` ${langName(l.lang)}`)) : null,
       manage && !l.default ? button(t('common.remove'), async () => {
         if (!(await confirmDialog(t('languages.remove_confirm', { lang: langName(l.lang) }), t('common.remove'), true))) return;
         try { await api.del(`admin/languages/${l.lang}`); setTimeout(() => location.reload(), 300); } catch (e) { toast(errorText(e), 'error'); }
@@ -86,7 +86,7 @@ async function translationEditor(panel: HTMLElement, lang: string, query: URLSea
   const q = query.get('q') ?? '';
   const page = Math.max(0, Number(query.get('page') ?? 0) || 0);
   const strings = await api.get<UIString[]>(`admin/i18n/${encodeURIComponent(lang)}`);
-  const go = (p: Record<string, string | number>) => navigate(`/admin/languages${qs({ edit: lang, filter, source, q, ...p })}`, { replace: true });
+  const go = (p: Record<string, string | number>) => navigate(`/app/admin/languages${qs({ edit: lang, filter, source, q, ...p })}`, { replace: true });
 
   // progress per component
   const comps = new Map<string, { total: number; done: number; outdated: number; missing: number }>();
@@ -103,7 +103,7 @@ async function translationEditor(panel: HTMLElement, lang: string, query: URLSea
       const c = comps.get(name)!;
       const pct = c.total ? Math.floor((c.done * 100) / c.total) : 100;
       return h('tr', null,
-        h('th', { scope: 'row' }, h('a', { href: `/admin/languages${qs({ edit: lang, filter: 'todo', source: name })}`, 'aria-current': name === source ? 'true' : undefined }, name)),
+        h('th', { scope: 'row' }, h('a', { href: `/app/admin/languages${qs({ edit: lang, filter: 'todo', source: name })}`, 'aria-current': name === source ? 'true' : undefined }, name)),
         h('td', null, `${pct} % (${c.done}/${c.total})`), h('td', null, String(c.outdated)), h('td', null, String(c.missing)));
     })));
 
@@ -162,7 +162,7 @@ async function translationEditor(panel: HTMLElement, lang: string, query: URLSea
     (page + 1) * PAGE < shown.length ? button(t('common.next'), () => go({ page: page + 1 }), { variant: 'secondary' }) : null) : null;
 
   mount(panel, pageHeader(t('languages.editor_title', { lang: langName(lang) }), save),
-    h('p', null, h('a', { href: '/admin/languages' }, t('languages.back'))),
+    h('p', null, h('a', { href: '/app/admin/languages' }, t('languages.back'))),
     compTable, exchange(lang, source, filter), ff,
     h('p', { role: 'status' }, t('languages.shown', { n: shown.length })),
     h('table', { class: 'ew-table ew-tr-table' }, h('caption', { class: 'sr-only' }, t('languages.editor_title', { lang: langName(lang) })),

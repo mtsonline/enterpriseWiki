@@ -64,13 +64,13 @@ export function notFoundPage(main: HTMLElement, q: { path?: string; type?: strin
     if (info.deleted) {
       parts.push(h('div', { class: 'ew-notice ew-notice--warning', role: 'status' },
         h('p', null, t('notfound.deleted', { title: info.deleted.title || '–' })),
-        info.deleted.can_restore ? h('p', null, h('a', { href: '/trash', class: 'ew-btn ew-btn--secondary' }, t('notfound.to_trash'))) : null));
+        info.deleted.can_restore ? h('p', null, h('a', { href: '/app/trash', class: 'ew-btn ew-btn--secondary' }, t('notfound.to_trash'))) : null));
     }
     if (info.suggestions.length) {
       parts.push(h('section', { 'aria-labelledby': 'ew-nf-sugg' }, h('h2', { id: 'ew-nf-sugg' }, t('notfound.suggestions')),
         h('ul', { class: 'ew-list' }, ...info.suggestions.map((s) => h('li', null, h('a', { href: s.path || `/${s.type === 'element' ? 'e' : 'c'}/${s.id}` }, s.title))))));
     } else if (!info.deleted) {
-      parts.push(h('p', null, t('notfound.search_hint'), ' ', h('a', { href: `/search${qs({ q: (q.path ?? '').split('/').pop()?.replace(/-/g, ' ') })}` }, t('notfound.search'))));
+      parts.push(h('p', null, t('notfound.search_hint'), ' ', h('a', { href: `/app/search${qs({ q: (q.path ?? '').split('/').pop()?.replace(/-/g, ' ') })}` }, t('notfound.search'))));
     }
     box.replaceChildren(...parts);
   }).catch(() => undefined);
@@ -90,7 +90,7 @@ export function errorPage(main: HTMLElement, e: unknown, target?: { type: string
   if (e instanceof ApiError && e.status === 401) {
     const next = encodeURIComponent(location.pathname + location.search);
     mount(main, h('h1', null, t('error.login_required')), h('p', null, t('error.login_required_text')),
-      h('a', { href: `/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
+      h('a', { href: `/app/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
     return;
   }
   if (e instanceof ApiError && e.status === 404 && target) {
@@ -108,7 +108,7 @@ export function errorPage(main: HTMLElement, e: unknown, target?: { type: string
 
 function tagList(tags: string[]): HTMLElement | null {
   if (!tags?.length) return null;
-  return h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`))));
+  return h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/app/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`))));
 }
 
 // ---------------------------------------------------------------- home
@@ -117,7 +117,7 @@ export async function homeView(ctx: RouteCtx): Promise<void> {
   // the own dashboard as the start page (ui.dashboard_home); the start page
   // of the site stays at /start
   if (state.user && state.site.dashboard_home) {
-    navigate('/dashboard', { replace: true });
+    navigate('/app/dashboard', { replace: true });
     return;
   }
   await siteHomeView(ctx);
@@ -210,7 +210,7 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
       view.append(h('section', { class: 'ew-section ew-drafts', 'aria-labelledby': 'ew-drafts-title' },
         h('h2', { id: 'ew-drafts-title' }, t('draft.list_title')),
         h('ul', { class: 'ew-plain-list' }, ...ds.map((d) => h('li', null,
-          h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/d/${d.id}/edit` }, d.title || t('element.untitled')),
+          h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/app/d/${d.id}/edit` }, d.title || t('element.untitled')),
           ' ', h('span', { class: 'ew-badge' }, d.element_id ? t('draft.changes') : t('draft.new')),
           d.publish_at ? h('span', { class: 'ew-badge ew-badge--info' }, ' ', t('draft.scheduled_for', { date: fmtDate(d.publish_at, state.lang) })) : null,
           h('span', { class: 'ew-meta' }, ' ', ...tParts('draft.updated', { user: personName(d.updated_by || d.created_by, d.updated_by_id), date: fmtDate(d.updated_at, state.lang) })))))));
@@ -1005,7 +1005,7 @@ export async function newElementView(rc: RouteCtx): Promise<void> {
   await newOrDraftView(rc, null);
 }
 
-/** draftEditView edits the draft of a new element (/d/:id/edit). */
+/** draftEditView edits the draft of a new element (/app/d/:id/edit). */
 export async function draftEditView(rc: RouteCtx): Promise<void> {
   let d: Draft;
   try {
@@ -1064,7 +1064,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
   const draftNow = async () => {
     const d = await saveDraft(draftId, current());
-    if (!draftId) history.replaceState(null, '', `/d/${d.id}/edit`);
+    if (!draftId) history.replaceState(null, '', `/app/d/${d.id}/edit`);
     draftId = d.id;
     keep.mark();
   };

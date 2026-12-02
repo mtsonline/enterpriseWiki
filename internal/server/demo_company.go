@@ -781,7 +781,7 @@ func companyDocs(d *demoRun, r *demoRefs) {
 		return `<p>` + tr("Files of the media library, each with its own permissions:", "Dateien der Medienbibliothek, jede mit eigenen Rechten:") + `</p><ul>` +
 			`<li><a href="/api/v1/media/` + itoa(r.guide) + `/view">` + tr("Quick guide (PDF)", "Kurzanleitung (PDF)") + `</a></li>` +
 			`<li><a href="/api/v1/media/` + itoa(r.confidential) + `/view">` + tr("Confidential minutes – view only, with your name as watermark", "Vertrauliches Protokoll – nur ansehen, mit Ihrem Namen als Wasserzeichen") + `</a></li>` +
-			`<li><a href="/media?open=` + itoa(r.letter) + `">` + tr("Letter template – opens in the office program if one is set up", "Briefvorlage – öffnet sich im Office-Programm, wenn eines eingerichtet ist") + `</a></li></ul>` +
+			`<li><a href="/app/media?open=` + itoa(r.letter) + `">` + tr("Letter template – opens in the office program if one is set up", "Briefvorlage – öffnet sich im Office-Programm, wenn eines eingerichtet ist") + `</a></li></ul>` +
 			r.hint(tr, "This category is marked confidential: every page shows it, and it stays out of feeds.",
 				"Diese Kategorie ist als vertraulich eingestuft: Jede Seite zeigt das an, und sie erscheint in keinem Feed.", "rights")
 	}, map[string]any{"position": 0})

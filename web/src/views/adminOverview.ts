@@ -39,7 +39,7 @@ function badge(level: Level, text: string): HTMLElement {
 /** A tile of the overview; the heading links to the administration page
  * when the person may open it. */
 function ovTile(id: string, title: string, href: string | null, ...content: (Node | null)[]): HTMLElement {
-  const open = href !== null && adminSections().some((s) => `/admin/${s.id}` === href);
+  const open = href !== null && adminSections().some((s) => `/app/admin/${s.id}` === href);
   return h('section', { class: 'ew-tile ew-ov-tile', 'aria-labelledby': `ov-${id}` },
     h('h2', { id: `ov-${id}`, class: 'ew-tile-title' }, open ? h('a', { href }, title) : title), ...content);
 }
@@ -118,11 +118,11 @@ function updatesTile(up: NonNullable<Overview['updates']>, st: Overview): HTMLEl
     mount(body, h('p', null, badge('warn', t('overview.check_failed')), ' ', errorText(e)));
     body.setAttribute('aria-busy', 'false');
   });
-  return ovTile('updates', t('admin.updates'), '/admin/updates', body);
+  return ovTile('updates', t('admin.updates'), '/app/admin/updates', body);
 }
 
 function securityTile(sec: NonNullable<Overview['security']>, st: Overview): HTMLElement {
-  return ovTile('security', t('overview.security'), '/admin/mfa',
+  return ovTile('security', t('overview.security'), '/app/admin/mfa',
     h('h3', { class: 'ew-ov-h3' }, t('overview.mfa_by_method')),
     sec.providers.length ? h('ul', { class: 'ew-ov-list' }, ...sec.providers.map((p) => h('li', null, `${p.name} (${p.id}): `,
       p.required >= 2 ? badge('ok', t('overview.mfa_required', { n: p.required })) : badge('info', t('overview.mfa_one'))))) : h('p', null, '–'),
@@ -131,7 +131,7 @@ function securityTile(sec: NonNullable<Overview['security']>, st: Overview): HTM
 }
 
 function pluginsTile(pl: NonNullable<Overview['plugins']>, st: Overview): HTMLElement {
-  return ovTile('plugins', t('admin.plugins'), '/admin/plugins',
+  return ovTile('plugins', t('admin.plugins'), '/app/admin/plugins',
     facts([
       [t('overview.plugins_installed'), String(pl.total)],
       [t('overview.plugins_enabled'), String(pl.enabled)],
@@ -142,7 +142,7 @@ function pluginsTile(pl: NonNullable<Overview['plugins']>, st: Overview): HTMLEl
 }
 
 function usersTile(u: NonNullable<Overview['users']>): HTMLElement {
-  return ovTile('users', t('admin.users'), '/admin/users',
+  return ovTile('users', t('admin.users'), '/app/admin/users',
     facts([
       [t('overview.users_active'), String(u.active)],
       [t('overview.users_disabled'), String(u.disabled)],
@@ -157,7 +157,7 @@ function usersTile(u: NonNullable<Overview['users']>): HTMLElement {
 
 function licenseTile(lic: LicenseStatus): HTMLElement {
   const l = lic.license;
-  return ovTile('license', t('admin.license'), '/admin/license',
+  return ovTile('license', t('admin.license'), '/app/admin/license',
     lic.valid ? licenseSeal('ew-ov-seal', 72) : null,
     lic.level === 'ok' ? facts([
       [t('common.status'), badge('ok', t('overview.license_valid'))],

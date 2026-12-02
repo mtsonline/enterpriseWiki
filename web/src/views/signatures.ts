@@ -14,7 +14,7 @@ interface Result { valid: boolean; checks: { name: string; ok: boolean; detail?:
 export async function signatureVerifyView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   if (!state.user) {
-    navigate('/login?next=/signatures/verify', { replace: true });
+    navigate('/app/login?next=/signatures/verify', { replace: true });
     return;
   }
   const file = h('input', { type: 'file', accept: 'application/json,.json', class: 'ew-input' }) as HTMLInputElement;
