@@ -2569,6 +2569,32 @@ test('a page duplicated, the copy moved to another category, an older version vi
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
+test('audit log: export, settings saved, a destination added, tested and removed', async () => {
+  await page.goto(`${BASE}/app/admin/audit`);
+  await idle();
+  // export of what is shown
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /^CSV$/ }).click()]);
+  assert.match(csv.suggestedFilename(), /\.csv$/);
+  // settings: saved as they are
+  await page.goto(`${BASE}/app/admin/audit?tab=settings`);
+  await idle();
+  await page.locator('form.ew-form').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  // a destination: the standard output of the server
+  await page.getByRole('button', { name: /^(add destination|ziel hinzufügen)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^name/i).fill(`Console ${run}`);
+  await dlg.getByLabel(/^(type|art|typ)$/i).selectOption('stdout');
+  await a11y('a destination of the audit log');
+  await dlg.locator('button[type=submit]').click();
+  await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor();
+  await page.getByRole('button', { name: new RegExp(`^(test|testen): Console ${run}$`, 'i') }).click();
+  await page.locator('.ew-toast', { hasText: /test entry sent|testeintrag gesendet/i }).first().waitFor();
+  await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Console ${run}$`, 'i') }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor({ state: 'detached' });
+});
+
 test('share a page, notification bell, assigned watches', async () => {
   const cat = await m6Category();
   // the test user is a member of the group hr (also when the workflow test did not get that far)

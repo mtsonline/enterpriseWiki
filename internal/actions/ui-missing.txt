@@ -15,10 +15,6 @@ content.forms.submissions.xlsx
 content.team.members
 core.access.answer
 core.access.request
-core.audit.export
-core.audit.forward_test
-core.audit.settings.get
-core.audit.settings.update
 core.categories.export
 core.categories.import
 core.elements.macro
