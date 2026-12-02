@@ -12,5 +12,8 @@ permissions:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # the plugin tests read the private test plugin with a secret; a called
+    # workflow gets the secrets only when they are passed on
+    secrets: inherit
     with:
       latest: true
