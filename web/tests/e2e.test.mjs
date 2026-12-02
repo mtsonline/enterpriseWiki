@@ -6506,6 +6506,12 @@ test('rights of a page: rules replace those of the category, taking them over, a
   await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
   // a rule for all signed-in people, view only
   dlg = page.locator('dialog[open]');
+  // beside the rules the tab of the additional permissions: a page has none
+  await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
+  await dlg.getByText(/^(no additional permissions available|keine zusätzlichen rechte vorhanden)\.$/i).waitFor();
+  await a11y('element rights: additional permissions');
+  await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).press('ArrowLeft');
+  assert.equal(await dlg.getByRole('tab', { name: /^(permissions|rechte)$/i }).getAttribute('aria-selected'), 'true');
   await dlg.getByRole('button', { name: /^(add rule|regel hinzufügen)$/i }).click();
   const add = page.locator('dialog[open]').last();
   await add.getByLabel(/^(applies to|gilt für)/i).selectOption('authenticated');
