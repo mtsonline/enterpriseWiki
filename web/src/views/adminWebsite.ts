@@ -13,7 +13,7 @@ export function websiteAdmin(panel: HTMLElement): void {
     h('p', null, t('site.help')),
     h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('site.rules_note')),
     h('ul', { class: 'ew-plain-list' },
-      h('li', null, h('a', { href: '/c/0' }, t('site.content'))),
+      h('li', null, h('a', { href: '/' }, t('site.content'))),
       h('li', null, h('a', { href: '/c/0/settings?tab=permissions' }, t('site.rules'))),
       h('li', null, h('a', { href: '/c/0/settings?tab=placement' }, t('site.placement')))));
 }

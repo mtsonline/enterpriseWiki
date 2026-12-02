@@ -8944,9 +8944,11 @@ test('the category Website: administration page, its content and rules, protecte
   // a page in the Website (category 0)
   const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Footer ${run}`, body: { format: 'html', source: '<p>Imprint</p>' } });
   await page.getByRole('link', { name: /^(content of the website|inhalte der website)$/i }).click();
-  // (the address may turn readable at once)
+  // (the address may turn readable at once; the heading may be the title
+  // of the welcome page on its start page)
   await idle();
-  await page.getByRole('heading', { level: 1, name: /^website$/i }).waitFor();
+  await page.locator('main h1').first().waitFor();
+  assert.match(new URL(page.url()).pathname, /^\/(c\/0)?$/, 'the page of the Website is the root');
   assert.ok((await call('GET', '/api/v1/categories/0')).elements.some((x) => x.id === el.id), 'the page is in the Website');
   // edit mode: no subcategory, move, delete or copy for the Website
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
@@ -9040,8 +9042,10 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
   try {
     await login(p2, pw);
     await login(p3, pw); // a second session, ended from the profile below
-    // a watch to remove later (set where the category is shown)
-    const cat = (await call('GET', '/api/v1/categories'))[0];
+    // a watch to remove later (set where the category is shown), on a
+    // category the person may see (a new wiki has none for everybody)
+    const cat = await call('POST', '/api/v1/categories', { titles: { en: `Watched ${run}` } });
+    await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'authenticated', permissions: 1 });
     await p2.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'weekly' }) })).status, cat.id);
     await p2.goto(BASE + '/app/profile');
