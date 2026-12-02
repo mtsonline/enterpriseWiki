@@ -8895,6 +8895,17 @@ test('the category Website: administration page, its content and rules, protecte
   assert.ok(await page.getByRole('checkbox', { name: /^(hidden category|unsichtbare kategorie)$/i }).isDisabled(), 'stays hidden');
   assert.equal(await page.getByRole('button', { name: /^(archive|archivieren)$/i }).count(), 0, 'no archive');
   await a11y('the category Website: settings');
+  // its placement is the placement of the whole website (decision of the
+  // project owner, 02.12.2026): the editor of the site level, without the
+  // dashboard (rights of its managers: TestSiteCategory)
+  await page.locator('nav.ew-tabs').getByRole('link', { name: /^(placement|platzierung)$/i }).click();
+  await page.locator('.ew-help', { hasText: /blocks of the whole website|bausteine der ganzen website/i }).waitFor();
+  await page.locator('.ew-placement').first().waitFor();
+  assert.equal(await page.locator('main [role=alert]', { hasText: /\S/ }).count(), 0, 'the editor loads (no error)');
+  await a11y('the category Website: placement');
+  await page.goto(`${BASE}/admin/website`);
+  await idle();
+  assert.equal(await page.getByRole('link', { name: /^(placement of the website|platzierung der website)$/i }).getAttribute('href'), '/c/0/settings?tab=placement');
   // (the server refuses deleting, moving, copying and archiving too: TestSiteCategory)
   await call('DELETE', `/api/v1/elements/${el.id}`);
 });

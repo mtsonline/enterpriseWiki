@@ -403,7 +403,7 @@ func (s *Service) Member(ctx context.Context, p *identity.Principal, categoryID 
 	if err != nil {
 		return false
 	}
-	for _, cid := range sn.rulePath(sn.ancestors[categoryID]) {
+	for _, cid := range sn.inheritPath(sn.ancestors[categoryID]) {
 		for _, r := range sn.rules[cid] {
 			if r.SubjectType != "guest" && r.SubjectType != "authenticated" && matches(r, p) {
 				return true
