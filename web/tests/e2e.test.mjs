@@ -155,10 +155,13 @@ async function idle() {
   await page.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
 }
 
-test('guest sees the public first level and an accessible page', async () => {
+test('guest at the start page: an accessible page that asks to sign in', async () => {
   await page.goto(BASE + '/');
   await idle();
   await page.waitForSelector('main h1');
+  // the start page is the page of the category Website; by default signed-in
+  // people read it (decision of the project owner, 02.12.2026)
+  await page.locator('main').getByRole('link', { name: /^(sign in|log in|anmelden)$/i }).waitFor();
   assert.ok(await page.locator('a.ew-skip').count(), 'skip link present');
   assert.equal(await page.locator('html').getAttribute('lang') !== null, true);
   await page.keyboard.press('Tab');
@@ -182,6 +185,40 @@ test('login', async () => {
   await page.waitForSelector('.ew-user-menu');
   await idle();
   await checkSkipLink('start page after login', page);
+});
+
+test('the category Website is the root: / shows its pages, its pages live at /name, one namespace with the top level', async () => {
+  // (decision of the project owner, 02.12.2026)
+  await page.goto(BASE + '/');
+  await idle();
+  // a new wiki: its welcome page is a page of the category Website, shown on /
+  await page.locator('main h1').getByText(/welcome|willkommen/i).first().waitFor();
+  assert.equal(new URL(page.url()).pathname, '/', 'the start page stays at /');
+  await a11y('the page of the category Website as the start page');
+  // a page of the category Website: its readable address is /name
+  const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Imprint ${run}`, body: { format: 'html', source: '<p>Imprint text</p>' } });
+  try {
+    const view = await call('GET', `/api/v1/elements/${el.id}`);
+    const addr = view.url;
+    assert.match(addr ?? '', new RegExp(`^/imprint-${run}$`), `address of a page of the category Website: ${addr}`);
+    await page.goto(BASE + addr);
+    await idle();
+    await page.locator('main h1').getByText(`Imprint ${run}`).waitFor();
+    assert.equal(new URL(page.url()).pathname, addr, 'the address bar keeps /name');
+    // one namespace: a top-level category with the same name gets a free variant
+    const dup = await call('POST', '/api/v1/categories', { titles: { en: `Imprint ${run}` } });
+    try {
+      const cv = await call('GET', `/api/v1/categories/${dup.id}`);
+      assert.equal(cv.category.url, `/imprint-${run}-2`, 'the top-level category gets a free address');
+      // … and a short URL with that name is refused, with a free one suggested
+      const taken = await call('PATCH', `/api/v1/elements/${el.id}`, { short_url: `imprint-${run}-2` }).then(() => '', (e) => String(e));
+      assert.match(taken, /409/, `a short URL with the name of a top-level category: ${taken}`);
+    } finally {
+      await call('DELETE', `/api/v1/categories/${dup.id}`);
+    }
+  } finally {
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
 });
 
 test('create a subcategory: the current category is preselected as parent', async () => {
