@@ -239,7 +239,7 @@
  "block %q is not available in this space": "Den Baustein %q gibt es in diesem Bereich nicht",
  "block %s: %s": "Baustein %s: %s",
  "block not found": "Block nicht gefunden",
- "building requires the source tree with go.mod and the go and npm toolchains on this server": "Bauen braucht den Quellbaum mit go.mod und die Werkzeuge go und npm auf diesem Server",
+ "building needs the source tree with go.mod, go, node and the frontend modules or npm on this server": "Bauen braucht auf diesem Server den Quellbaum mit go.mod, go, node und die Frontend-Module oder npm",
  "button %d: %v": "Knopf %d: %v",
  "buttons.%s.label: at most %d characters": "buttons.%s.label: höchstens %d Zeichen",
  "buttons.%s.label: no control characters": "buttons.%s.label: keine Steuerzeichen",

@@ -38,7 +38,7 @@ Bauen setzt eine der folgenden Varianten voraus:
 
 ### Docker-Full-Image im Detail
 
-- Das Image enthält zusätzlich den Quellcode des Kerns, Go, Node.js sowie alle Go-Module und npm-Pakete des Kerns. Plugins ohne weitere Abhängigkeiten werden daher auch **ohne Internet** gebaut; braucht ein Plugin weitere Go-Module, werden sie beim Bau geladen.
+- Das Image enthält zusätzlich den Quellcode des Kerns, Go, Node.js sowie alle Go-Module und npm-Pakete des Kerns. npm und die TypeScript-Typprüfung enthält es nicht: Zum Bauen braucht man sie nicht, und beide bringen eigene Bestandteile mit bekannten Schwachstellen mit. Plugins ohne weitere Abhängigkeiten werden daher auch **ohne Internet** gebaut; braucht ein Plugin weitere Go-Module, werden sie beim Bau geladen.
 - Alles Veränderliche liegt im Datenordner und übersteht Updates und neu angelegte Container: `plugins/` (zusätzliche Plugins), `build/cache/` (Build-Cache), `bin/` (gebaute Programme, die letzten drei bleiben erhalten).
 - **Beim Start** sucht das Image-Programm ein gebautes Programm passend zu Kernversion, Architektur und Plugin-Quellen und übergibt an dieses. Gibt es keines (erster Start, neues Image), baut es zuerst; das dauert beim ersten Mal einige Minuten, danach dank Cache deutlich kürzer. Währenddessen zeigt das Wiki eine Seite „Das Wiki wird aktualisiert“ (HTTP 503). Schlägt der Bau fehl, startet das Wiki ohne die zusätzlichen Plugins, und *Administration → Plugins* zeigt das Protokoll.
 - Ein Plugin mit derselben ID wie ein mitgeliefertes ersetzt dieses (neuere Version). Mitgelieferte Plugins lassen sich nur deaktivieren, nicht entfernen.
