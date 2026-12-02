@@ -6,6 +6,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // The category "Website" (category 0; decisions of the project owner,
@@ -38,6 +39,17 @@ func notSite(id int64, err error) error {
 		return err
 	}
 	return nil
+}
+
+// requireTopLevel checks that the caller may manage the top level (create,
+// move, copy, reorder, delete and restore top-level categories): the global
+// management of categories or Manage on the category Website, which is the
+// root above them (decision of the project owner, 02.12.2026).
+func (s *Service) requireTopLevel(ctx context.Context) error {
+	if perm.Has(ctx, "core.categories.admin") || s.require(ctx, SiteCategory, acl.Manage) == nil {
+		return nil
+	}
+	return perm.Require(ctx, "core.categories.admin")
 }
 
 // EnsureSiteCategory creates the category Website if it does not exist (at

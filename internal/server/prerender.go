@@ -112,14 +112,8 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 	segs := strings.Split(strings.Trim(urlPath, "/"), "/")
 	switch {
 	case urlPath == "/":
-		switch {
-		case c.UI.HomeElement != 0:
-			main, err = s.prerenderElement(ctx, p, c.UI.HomeElement, lang)
-		case c.UI.HomeCategory != 0:
-			main, err = s.prerenderCategory(ctx, p, c.UI.HomeCategory, lang)
-		default:
-			main, err = s.prerenderOverview(ctx, p, lang)
-		}
+		// the page of the category Website, the root
+		main, err = s.prerenderCategory(ctx, p, content.SiteCategory, lang)
 		p.Type = "home"
 	case len(segs) == 2 && (segs[0] == "e" || segs[0] == "c"):
 		id, perr := strconv.ParseInt(segs[1], 10, 64)
@@ -232,6 +226,10 @@ func (s *Server) prerenderCategory(ctx context.Context, p *Prerendered, id int64
 	}
 	def := s.app.Content.DefaultLanguage()
 	p.Type, p.Title = "category", pickTitle(c.Titles, lang, def)
+	// the category Website is the start page: the name of the site
+	if id == content.SiteCategory {
+		p.Title = s.app.Config.Get().UI.SiteName
+	}
 	desc := pickTitle(c.Descriptions, lang, def)
 	// the first default element in the content (one the reader may view):
 	// its title is the title of the start page (decision of the project
@@ -277,25 +275,6 @@ func (s *Server) prerenderCategory(ctx context.Context, p *Prerendered, id int64
 		}
 	}
 	b.WriteString(`</article>`)
-	return b.String(), nil
-}
-
-func (s *Server) prerenderOverview(ctx context.Context, p *Prerendered, lang string) (string, error) {
-	cats, err := s.app.Content.Children(ctx, 0)
-	if err != nil {
-		return "", err
-	}
-	def := s.app.Content.DefaultLanguage()
-	var b strings.Builder
-	b.WriteString(`<h1>` + html.EscapeString(s.app.Config.Get().UI.SiteName) + `</h1><ul class="ew-prerender-list">`)
-	for _, c := range cats {
-		fmt.Fprintf(&b, `<li><a href="%s">%s</a>`, html.EscapeString(categoryHref(c.ID, c.ShortURL)), html.EscapeString(pickTitle(c.Titles, lang, def)))
-		if d := pickTitle(c.Descriptions, lang, def); d != "" {
-			b.WriteString(` – ` + html.EscapeString(d))
-		}
-		b.WriteString(`</li>`)
-	}
-	b.WriteString(`</ul>`)
 	return b.String(), nil
 }
 

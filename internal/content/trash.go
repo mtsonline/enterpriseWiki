@@ -104,7 +104,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 			return apperr.BadRequest("category is not in the trash")
 		}
 		if c.ParentID == nil {
-			if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+			if err := s.requireTopLevel(ctx); err != nil {
 				return err
 			}
 		} else {
@@ -490,7 +490,7 @@ func (s *Service) rollbackStructure(ctx context.Context, tx pgx.Tx, root *Catego
 	refused := apperr.Forbidden("the rollback would change categories or pages you may not manage here")
 	check := func(id int64, p acl.Perm, what string) error {
 		if id == 0 {
-			if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+			if err := s.requireTopLevel(ctx); err != nil {
 				return refused
 			}
 			return nil

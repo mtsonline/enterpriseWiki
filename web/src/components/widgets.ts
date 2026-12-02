@@ -24,7 +24,9 @@ export const ctx = {
 export function setContext(categoryId: number, path: number[], perms: string[] | null, template = '', elementId = 0): void {
   ctx.categoryId = categoryId;
   ctx.elementId = elementId;
-  setPlacementContext(categoryId, elementId);
+  // the category Website has the id 0 and the path [0]: a page in a category
+  // is shown whenever there is a path
+  setPlacementContext(categoryId, elementId, path.length > 0);
   ctx.path = path;
   ctx.perms = perms ?? [];
   ctx.template = template;

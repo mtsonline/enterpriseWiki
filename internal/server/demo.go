@@ -417,19 +417,33 @@ func (s *Server) removeDemo(ctx context.Context) error {
 	if _, err := s.app.Files.RemoveUnreferenced(ctx, refs["file"]); err != nil {
 		return err
 	}
-	// the start page: back to the previous one, if it is still the demo's
-	// (an administrator may have chosen another one meanwhile)
-	for _, r := range refs["home"] {
-		var landing, prevElement, prevCategory int64
-		if _, err := fmt.Sscanf(r, "%d:%d:%d", &landing, &prevElement, &prevCategory); err != nil {
+	// the category Website: its look and the arrangement of its page as
+	// before the demo (the look only while it is still the demo's; an
+	// administrator may have chosen another one meanwhile)
+	for _, r := range refs["site"] {
+		var before struct {
+			Template   string            `json:"template"`
+			Placements []json.RawMessage `json:"placements"`
+		}
+		if json.Unmarshal([]byte(r), &before) != nil {
 			continue
 		}
-		if err := s.app.Config.Update(func(c *config.Config) error {
-			if c.UI.HomeElement == landing {
-				c.UI.HomeElement, c.UI.HomeCategory = prevElement, prevCategory
+		const look = "theme.cms.modern"
+		err := pgx.BeginFunc(ctx, s.app.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE categories SET template=$2 WHERE id=$1 AND template=$3`, content.SiteCategory, before.Template, look); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level='category' AND target='0' AND template=$1`, look); err != nil {
+				return err
+			}
+			for _, row := range before.Placements {
+				if _, err := tx.Exec(ctx, `INSERT INTO placements SELECT (jsonb_populate_record(NULL::placements, $1::jsonb || jsonb_build_object('id', nextval(pg_get_serial_sequence('placements', 'id'))))).*`, row); err != nil {
+					return err
+				}
 			}
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
 			return err
 		}
 	}

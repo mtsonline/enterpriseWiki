@@ -376,7 +376,7 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 	} else if in.ParentID == nil || *in.ParentID == 0 {
 		in.ParentID = nil
 		if ok, _ := ctx.Value(personalSpaceKey{}).(bool); !ok { // see CreatePersonalSpace
-			if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+			if err := s.requireTopLevel(ctx); err != nil {
 				return nil, err
 			}
 		}
@@ -748,7 +748,7 @@ func (s *Service) MoveCategory(ctx context.Context, id, newParent int64, positio
 		return nil, err
 	}
 	if newParent == 0 {
-		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+		if err := s.requireTopLevel(ctx); err != nil {
 			return nil, err
 		}
 	} else if err := s.require(ctx, newParent, acl.Manage); err != nil {
@@ -861,7 +861,7 @@ func (s *Service) Reorder(ctx context.Context, parent int64, ids []int64) error 
 		return errSiteMove
 	}
 	if parent == 0 {
-		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+		if err := s.requireTopLevel(ctx); err != nil {
 			return err
 		}
 	} else if err := s.require(ctx, parent, acl.Manage); err != nil {
@@ -920,7 +920,7 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 		return nil, apperr.Forbidden("strictly confidential content is not copied")
 	}
 	if targetParent == 0 {
-		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+		if err := s.requireTopLevel(ctx); err != nil {
 			return nil, err
 		}
 	} else if err := s.require(ctx, targetParent, acl.Manage); err != nil {
@@ -1231,7 +1231,7 @@ func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 		return err
 	}
 	if c.ParentID == nil {
-		if err := perm.Require(ctx, "core.categories.admin"); err != nil {
+		if err := s.requireTopLevel(ctx); err != nil {
 			return err
 		}
 	}

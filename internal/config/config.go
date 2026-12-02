@@ -379,10 +379,8 @@ type I18n struct {
 type UI struct {
 	SiteName string `yaml:"site_name" json:"site_name"`
 	Template string `yaml:"template" json:"template"`
-	// HomeCategory is shown on the start page (0 = first root category).
-	HomeCategory int64 `yaml:"home_category" json:"home_category"`
-	// HomeElement is shown as start page (wins over HomeCategory; 0 = none).
-	HomeElement int64 `yaml:"home_element" json:"home_element"`
+	// (the start page of the site is the page of the category Website, the
+	// root; decision of the project owner, 02.12.2026)
 	// Prerender embeds the content of a page as plain HTML for guests
 	// (search engines, visitors without JavaScript). Default true.
 	Prerender bool `yaml:"prerender" json:"prerender"`

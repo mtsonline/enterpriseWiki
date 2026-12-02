@@ -3,7 +3,7 @@ import { api, ApiError, qs } from '../core/api';
 import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
-import { hasPerm, state } from '../core/state';
+import { state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
@@ -123,36 +123,12 @@ export async function homeView(ctx: RouteCtx): Promise<void> {
   await siteHomeView(ctx);
 }
 
-/** siteHomeView is the start page of the site (/start, and / unless the dashboard is the start page). */
+/** siteHomeView is the start page of the site (/start, and / unless the
+ * dashboard is the start page): the page of the category Website, the root
+ * (decision of the project owner, 02.12.2026) – its default elements, and
+ * the top-level categories as its subcategories. */
 export async function siteHomeView(ctx: RouteCtx): Promise<void> {
-  const { main } = ctx;
-  setContext(0, [], []);
-  if (state.site.home_element) {
-    // the start page shows an element (e.g. a welcome page or a category overview)
-    await elementView({ ...ctx, params: { id: String(state.site.home_element) } });
-    return;
-  }
-  if (state.site.home_category) {
-    navigate(`/c/${state.site.home_category}`, { replace: true });
-    return;
-  }
-  try {
-    const roots = await api.get<Category[]>('categories?parent=0');
-    if (roots.length === 1 && !state.editMode) {
-      navigate(`/c/${roots[0].id}`, { replace: true });
-      return;
-    }
-    mount(main,
-      pageHeader(state.site.name, hasPerm('core.categories.admin') ? button(t('category.new_root'), () => newCategoryDialog(0), { variant: 'primary' }) : null),
-      roots.length
-        ? h('ul', { class: 'ew-cards' }, ...roots.map((c, i) => h('li', { class: 'ew-card' },
-          h('h2', null, h('a', { href: `/c/${c.id}` }, pick(c.titles, L(), D()))),
-          h('p', null, pick(c.descriptions, L(), D())),
-          state.editMode && hasPerm('core.categories.admin') ? reorderButtons(0, roots, i) : null)))
-        : h('p', null, state.user ? t('home.empty') : t('home.empty_guest')));
-  } catch (e) {
-    errorPage(main, e);
-  }
+  await categoryView({ ...ctx, params: { ...ctx.params, id: '0' } });
 }
 
 // ---------------------------------------------------------------- category
@@ -250,9 +226,10 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
   if (can('manage')) {
-    // the category Website (category 0): no subcategories, never moved,
-    // deleted or copied (the server refuses it too)
-    if (!c.site) actions.push(button(t('category.new_sub'), () => newCategoryDialog(c.id), { variant: 'secondary' }));
+    // the category Website (category 0) is the root: its subcategories are
+    // the top-level categories; it is never moved, deleted or copied (the
+    // server refuses it too)
+    actions.push(button(c.site ? t('category.new_root') : t('category.new_sub'), () => newCategoryDialog(c.site ? 0 : c.id), { variant: 'secondary' }));
     actions.push(button(t('category.edit'), () => editCategoryDialog(c), { variant: 'secondary' }));
     if (state.site.languages.length > 1) {
       actions.push(button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],

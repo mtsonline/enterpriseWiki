@@ -6,11 +6,14 @@ package server
 // contact block, carousel).
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
@@ -57,9 +60,11 @@ var landingHighlights = []struct{ icon, en, enText, de, deText string }{
 }
 
 // landingPage creates the start page of the site: curious-making, the
-// highlights, use cases as ways into the demo, with a short address. It
-// lives in a hidden category of its own with the website template; removing
-// the demo restores the previous start page.
+// highlights, use cases as ways into the demo, with a short address. It is
+// a page of the category Website (the root "/", decision of the project
+// owner, 02.12.2026), shown on its page, in the look of a website; removing
+// the demo deletes the page and gives the category Website its look and
+// arrangement back (directly, like the removal: no trace in the log).
 func landingPage(d *demoRun, r *demoRefs) {
 	links := []string{cURL(r.company), cURL(r.handbook), cURL(r.faq), cURL(r.forms), stationOr(r, "events", cURL(r.tour)), stationOr(r, "website", cURL(r.tour))}
 	build := func(tr trf) string {
@@ -89,26 +94,47 @@ func landingPage(d *demoRun, r *demoRefs) {
 				macro("buttons", map[string]string{"text1": tr("Example company", "Beispiel-Firma"), "link1": cURL(r.company), "text2": tr("Tour", "Rundgang"), "link2": cURL(r.tour), "align": "center"}, "")))
 		return b.String()
 	}
-	start := d.category(r.root, "Start page", "Startseite", "The start page of the site for visitors.", "Die Startseite der Site für Besucherinnen und Besucher.",
-		map[string]any{"hidden": true, "position": 0})
 	short := "welcome"
 	if d.lang() == "de" {
 		short = "willkommen"
 	}
-	id := d.pageF(start, "Enterprise Wiki at a glance", "Enterprise Wiki auf einen Blick", build, map[string]any{"short_url": short + r.suffix, "position": 0})
+	id := d.pageF(content.SiteCategory, "Enterprise Wiki at a glance", "Enterprise Wiki auf einen Blick", build, map[string]any{"short_url": short + r.suffix, "position": 0})
 	if d.err != nil || id == 0 {
 		return
 	}
-	d.startPage(start, id)
-	// the look of a website (template of the category)
+	// the look of a website and, on its page and the pages in it, no tree and
+	// no personal lists (tasks, favourites); what was there before comes
+	// back when the demo is removed
+	const look = "theme.cms.modern"
+	var before struct {
+		Template   string            `json:"template"`
+		Placements []json.RawMessage `json:"placements"`
+	}
+	var rows pgx.Rows
+	rows, d.err = d.s.app.DB.Query(d.ctx, `SELECT to_jsonb(p) - 'id' FROM placements p WHERE level='category' AND target='0' AND template=$1`, look)
+	if d.err != nil {
+		return
+	}
+	before.Placements, d.err = pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+	if d.err != nil {
+		return
+	}
+	if d.err = d.s.app.DB.QueryRow(d.ctx, `SELECT template FROM categories WHERE id=$1`, content.SiteCategory).Scan(&before.Template); d.err != nil {
+		return
+	}
+	saved, _ := json.Marshal(before)
+	d.track("site", string(saved))
+	if d.err != nil {
+		return
+	}
 	d.optional("category-template", func() {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d", start), map[string]any{"template": "theme.cms.modern"}, nil)
+		_, d.err = d.s.app.DB.Exec(d.ctx, `UPDATE categories SET template=$2 WHERE id=$1`, content.SiteCategory, look)
 	})
-	// no personal lists (tasks, favourites) on the page for visitors
 	d.optional("start page blocks", func() {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/placements/category?target=%d", start), map[string]any{"placements": []map[string]any{
-			{"block": "core.tree", "position": "", "include_pages": true, "include_subcategories": true}, {"block": "core.favorites", "position": "", "include_pages": true, "include_subcategories": true},
-			{"block": "workflow.process.tasks", "position": "", "include_pages": true, "include_subcategories": true}}}, nil)
+		_, d.err = d.s.app.DB.Exec(d.ctx, `INSERT INTO placements(level, target, template, block, position, sort, include_pages)
+			SELECT 'category', '0', $1, b, '', 0, true FROM unnest($2::text[]) b
+			WHERE NOT EXISTS (SELECT 1 FROM placements WHERE level='category' AND target='0' AND template=$1 AND block=b)`,
+			look, []string{"core.tree", "core.favorites", "workflow.process.tasks"})
 	})
 	// a page for visitors: no path, title (it stays for screen readers),
 	// page details, buttons, reactions or comments
@@ -119,15 +145,8 @@ func landingPage(d *demoRun, r *demoRefs) {
 			{"block": "core.element.watch", "position": ""}, {"block": "core.favorites.star", "position": ""}, {"block": "core.share", "position": ""},
 			{"block": "core.reactions", "position": ""}, {"block": "core.comments", "position": ""}}}, nil)
 	})
-	// the start page of the site; removing the demo restores the old one
-	cfg := d.s.app.Config.Get().UI
-	d.track("home", fmt.Sprintf("%d:%d:%d", id, cfg.HomeElement, cfg.HomeCategory))
-	// (directly, like the removal: the demo leaves no trace in the log)
-	if d.err == nil {
-		if err := d.s.app.Config.Update(func(c *config.Config) error { c.UI.HomeElement = id; return nil }); err != nil {
-			d.err = err
-		}
-	}
+	// shown on the page of the category Website, the start page of the site
+	d.showOnStartPage(content.SiteCategory, id)
 }
 
 func stationOr(r *demoRefs, key, alt string) string {

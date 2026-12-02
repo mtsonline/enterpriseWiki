@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,10 +15,27 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 )
 
 // dbSnapshot counts the rows of every table of the site and shared schema.
+// sitePages are the pages shown on the page of the category Website (the
+// start page of the site), in their order.
+func sitePages(t *testing.T, e *env) []int64 {
+	t.Helper()
+	rows, err := e.app.DB.Query(context.Background(), `SELECT substring(block from length($1) + 1)::bigint FROM placements
+		WHERE level='category' AND target='0' AND block LIKE $1 || '%' ORDER BY sort, id`, content.FeaturedBlockPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 func dbSnapshot(t *testing.T, e *env, skip ...string) map[string]int {
 	t.Helper()
 	ctx := context.Background()
@@ -125,35 +143,45 @@ func TestDemo(t *testing.T) {
 	skip := []string{"audit_log", "worker_jobs", "worker_runs", "sessions", "search_changes", "identity_changes"}
 	before = dbSnapshot(t, e, skip...)
 
-	home0 := e.app.Config.Get().UI
+	home0, site0 := sitePages(t, e), e.app.Config.Get().UI.SiteName
+	var tpl0 string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT template FROM categories WHERE id=0`).Scan(&tpl0); err != nil {
+		t.Fatal(err)
+	}
 	for round := 0; round < 2; round++ {
 		var st demoState
 		admin.must("POST", "/api/v1/admin/demo", nil, &st, 200)
 		// the start page: what the wiki can do, under a short address, the
 		// way into the tour; without path, title and page details
-		home := e.app.Config.Get().UI
-		if home.HomeElement == 0 || home.HomeElement == home0.HomeElement || home.SiteName != home0.SiteName {
-			t.Fatalf("demo start page: %+v (before %+v)", home, home0)
+		// a page of the category Website, shown on its page (the root "/")
+		var landing int64
+		for _, id := range sitePages(t, e) {
+			if !slices.Contains(home0, id) {
+				landing = id
+			}
+		}
+		if landing == 0 || e.app.Config.Get().UI.SiteName != site0 {
+			t.Fatalf("demo start page: %v (before %v)", sitePages(t, e), home0)
 		}
 		code, body, _ := admin.fetch(t, "/api/v1/resolve?path=/welcome")
-		if code != 200 || !strings.Contains(string(body), strconv.FormatInt(home.HomeElement, 10)) {
+		if code != 200 || !strings.Contains(string(body), strconv.FormatInt(landing, 10)) {
 			t.Fatalf("short URL /welcome: %d %s", code, body)
 		}
 		var land struct {
 			HTML string `json:"html"`
 		}
-		admin.must("GET", "/api/v1/elements/"+strconv.FormatInt(home.HomeElement, 10), nil, &land, 200)
+		admin.must("GET", "/api/v1/elements/"+strconv.FormatInt(landing, 10), nil, &land, 200)
 		if strings.Contains(land.HTML, "ew-macro-error") || strings.Count(land.HTML, `class="ewl-iconbox `) != 12 {
 			t.Errorf("demo start page: %s", land.HTML)
 		}
 		var hidden int
 		_ = e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM placements WHERE level='instance' AND target=$1 AND position=''
-			AND block IN ('core.element.path','core.element.title','core.element.info')`, strconv.FormatInt(home.HomeElement, 10)).Scan(&hidden)
+			AND block IN ('core.element.path','core.element.title','core.element.info')`, strconv.FormatInt(landing, 10)).Scan(&hidden)
 		if hidden != 3 {
 			t.Errorf("demo start page: %d of path, title and details hidden", hidden)
 		}
 		_ = e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM placements WHERE level='instance' AND target=$1 AND position=''`,
-			strconv.FormatInt(home.HomeElement, 10)).Scan(&hidden)
+			strconv.FormatInt(landing, 10)).Scan(&hidden)
 		if hidden != 8 {
 			t.Errorf("demo start page: %d parts hidden, want 8", hidden)
 		}
@@ -241,8 +269,10 @@ func TestDemo(t *testing.T) {
 		}
 		admin.must("POST", "/api/v1/elements", map[string]any{"category_id": demoCat, "type": "core.html", "title": "Added", "body": htmlBody("<p>x</p>")}, nil, 201)
 		admin.must("DELETE", "/api/v1/admin/demo", nil, nil, 204)
-		if h := e.app.Config.Get().UI; h.HomeElement != home0.HomeElement || h.HomeCategory != home0.HomeCategory {
-			t.Fatalf("start page after removing the demo: %+v, want %+v", h, home0)
+		var tpl string
+		_ = e.app.DB.QueryRow(context.Background(), `SELECT template FROM categories WHERE id=0`).Scan(&tpl)
+		if h := sitePages(t, e); !slices.Equal(h, home0) || tpl != tpl0 {
+			t.Fatalf("start page after removing the demo: %v %q, want %v %q", h, tpl, home0, tpl0)
 		}
 		admin.must("GET", "/api/v1/admin/demo", nil, &st, 200)
 		if st.Installed {
@@ -301,7 +331,8 @@ func TestSiteReset(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/reset", map[string]string{"confirm": name, "password": adminPW}, nil, 200)
 
-	// like the first start: one administrator, the welcome space, default settings
+	// like the first start: one administrator, the welcome page (a page of the
+	// category Website, decision of the project owner, 02.12.2026), default settings
 	ctx := context.Background()
 	var users, cats, elems, demo, audit int
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users)
@@ -315,10 +346,10 @@ func TestSiteReset(t *testing.T) {
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM elements`).Scan(&elems)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM demo_objects`).Scan(&demo)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action <> 'site.reset'`).Scan(&audit)
-	if users != 1 || cats != 1 || elems != 1 || demo != 0 {
+	if users != 1 || cats != 0 || elems != 1 || demo != 0 {
 		t.Fatalf("after reset: users=%d categories=%d elements=%d demo=%d", users, cats, elems, demo)
 	}
-	var old int // entries of before the reset (the welcome space logs its own, with its page on the start page)
+	var old int // entries of before the reset (the welcome page logs its own, with its rules and its place on the start page)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE entity_type NOT IN ('category','element','acl','settings','config','site','placements')`).Scan(&old)
 	if old > 0 || audit > 9 {
 		rows, _ := e.app.DB.Query(ctx, `SELECT action || ' ' || entity_type FROM audit_log`)
@@ -382,8 +413,12 @@ func TestSiteResetSharedAccounts(t *testing.T) {
 	again.login("admin", adminPW)
 	var cats []map[string]any
 	again.must("GET", "/api/v1/categories", nil, &cats, 200)
-	if len(cats) != 1 {
-		t.Fatalf("docs site after reset: %d top categories", len(cats))
+	var start struct {
+		Elements []int64 `json:"elements"`
+	}
+	again.must("GET", "/api/v1/categories/0/start-page", nil, &start, 200)
+	if len(cats) != 0 || len(start.Elements) != 1 {
+		t.Fatalf("docs site after reset: %d top categories, start page %v", len(cats), start.Elements)
 	}
 }
 

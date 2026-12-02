@@ -128,7 +128,8 @@ func (s *Service) knownOwner(plugin string) bool {
 }
 
 // ResolvedPlacements returns the levels that apply to a page: the template
-// (templateID, or the one of the site), the site, the category and its
+// (templateID, or the one of the site), the site, the category (categoryID;
+// -1 = no page of a category, 0 = the category Website) and its
 // ancestors (from the top; only categories the caller may view), the
 // element shown (if the caller may view it) and – if personal placement is
 // switched on – the caller's own. The interface
@@ -156,7 +157,7 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 		}
 	}
 	var ownCategory string
-	if categoryID > 0 {
+	if categoryID >= 0 {
 		ownCategory = strconv.FormatInt(categoryID, 10)
 		if c, err := s.loadCategory(ctx, s.pool, categoryID, false); err == nil && s.acl.Can(ctx, identity.From(ctx), categoryID, acl.View) {
 			for _, id := range c.Path {
@@ -249,8 +250,9 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 		}
 		return perm.Require(ctx, "core.settings.manage")
 	case LevelCategory:
+		// the category Website (0) too: its own page and the pages in it
 		id, err := strconv.ParseInt(target, 10, 64)
-		if err != nil || id <= 0 {
+		if err != nil || id < 0 || strconv.FormatInt(id, 10) != target {
 			return apperr.BadRequest("target must be a category id")
 		}
 		if _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {
@@ -449,6 +451,11 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		}
 		if (pl.IncludePages || pl.IncludeSubcategories) && level != LevelCategory {
 			return nil, apperr.BadRequest("placement %d: only a placement for a category has a scope (its pages, its subcategories)", i+1)
+		}
+		// what the category Website shows below it is the placement of the
+		// website (level site)
+		if level == LevelCategory && target == "0" && pl.IncludeSubcategories {
+			return nil, apperr.BadRequest("placement %d: the category Website applies to every category through the placement of the website, not through its subcategories", i+1)
 		}
 		if err := CheckBlockOptions(pl.Options); err != nil {
 			return nil, apperr.BadRequest("placement %d (%s): %s", i+1, pl.Block, err.Error())
