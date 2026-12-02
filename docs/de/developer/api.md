@@ -581,6 +581,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/x/auth.ldap/sync/adopt` |
 | `GET` | `/api/v1/x/auth.oidc/check` |
 | `GET` | `/api/v1/x/auth.shib/metadata` |
+| `GET` | `/api/v1/x/auth.shib/sp-keys` |
+| `POST` | `/api/v1/x/auth.shib/sp-keys/next` |
+| `POST` | `/api/v1/x/auth.shib/sp-keys/switch` |
 | `GET` | `/api/v1/x/content.blog/elements/{id}/posts` |
 | `GET` | `/api/v1/x/content.category/elements/{id}/overview` |
 | `GET` | `/api/v1/x/content.handbook/elements/{id}/chapters` |

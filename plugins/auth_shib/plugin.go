@@ -32,19 +32,15 @@ package auth_shib
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"embed"
-	"encoding/pem"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/big"
 	"net/http"
 	"net/url"
 	"strings"
@@ -52,7 +48,6 @@ import (
 	"time"
 
 	"github.com/crewjam/saml"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -102,6 +97,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	host.RegisterKeys(spInventory(host))
+	spKeyRoutes(host, func() {
+		for _, prov := range set.All() {
+			prov.forget()
+		}
+	})
 	// SP metadata of an instance: /metadata?instance=<provider id> ("" = shib)
 	// action: auth.shib.metadata
 	host.Handle("GET", "/metadata", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -113,7 +113,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		b, err := xml.MarshalIndent(sp.Metadata(), "", "  ")
+		ks, err := prov.spKeysOf(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		b, err := xml.MarshalIndent(spMetadata(sp, ks.next), "", "  ")
 		if err != nil {
 			return nil, err
 		}
@@ -139,8 +143,9 @@ type Provider struct {
 	idpMeta *saml.EntityDescriptor
 	idpKey  string
 	idpAt   time.Time
-	key     *rsa.PrivateKey
-	cert    *x509.Certificate
+	// keys: the key pairs of the service provider (spkeys.go), read again
+	// every minute
+	keys *spKeys
 }
 
 // Configured implements auth.Configurable.
@@ -198,7 +203,11 @@ func (p *Provider) Callback(ctx context.Context, r *http.Request, req *auth.SSOR
 	if err != nil {
 		return nil, err
 	}
-	a, err := parseResponse(sp, r, []string{req.Data["request_id"]})
+	var prev *rsa.PrivateKey
+	if ks, err := p.spKeysOf(ctx); err == nil && ks.prev != nil {
+		prev = ks.prev.key // assertions still encrypted for the pair before the switch
+	}
+	a, err := parseResponse(sp, r, []string{req.Data["request_id"]}, prev)
 	if err != nil {
 		var ire *saml.InvalidResponseError
 		if errors.As(err, &ire) {
@@ -489,58 +498,12 @@ func ParseMetadata(data []byte) (*saml.EntityDescriptor, error) {
 	return nil, errors.New("IdP metadata contains no IDPSSODescriptor")
 }
 
-// keyPair loads or creates the SP key and self-signed certificate.
+// keyPair returns the current key pair of the service provider (made on
+// first use; see spkeys.go for the yearly renewal).
 func (p *Provider) keyPair(ctx context.Context) (*rsa.PrivateKey, *x509.Certificate, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.key != nil {
-		return p.key, p.cert, nil
-	}
-	var keyPEM, certPEM string
-	err := p.pool.QueryRow(ctx, `SELECT key_pem, cert_pem FROM plugin_shib_sp WHERE id=1`).Scan(&keyPEM, &certPEM)
-	if errors.Is(err, pgx.ErrNoRows) {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			return nil, nil, err
-		}
-		tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "Enterprise Wiki SAML SP"},
-			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(20, 0, 0),
-			KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment}
-		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-		if err != nil {
-			return nil, nil, err
-		}
-		keyPEM = string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
-		certPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-		sealed, err := p.box.SealString(keyPEM, spKeyAAD)
-		if err != nil {
-			return nil, nil, err
-		}
-		if _, err := p.pool.Exec(ctx, `INSERT INTO plugin_shib_sp(id, key_pem, cert_pem) VALUES (1,$1,$2) ON CONFLICT (id) DO NOTHING`, sealed, certPEM); err != nil {
-			return nil, nil, err
-		}
-		if err := p.pool.QueryRow(ctx, `SELECT key_pem, cert_pem FROM plugin_shib_sp WHERE id=1`).Scan(&keyPEM, &certPEM); err != nil {
-			return nil, nil, err
-		}
-	} else if err != nil {
-		return nil, nil, err
-	}
-	if keyPEM, err = p.box.OpenString(keyPEM, spKeyAAD); err != nil {
-		return nil, nil, fmt.Errorf("SAML key pair: %w", err)
-	}
-	kb, _ := pem.Decode([]byte(keyPEM))
-	cb, _ := pem.Decode([]byte(certPEM))
-	if kb == nil || cb == nil {
-		return nil, nil, errors.New("stored SAML key pair is invalid")
-	}
-	key, err := x509.ParsePKCS1PrivateKey(kb.Bytes)
+	ks, err := p.spKeysOf(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	cert, err := x509.ParseCertificate(cb.Bytes)
-	if err != nil {
-		return nil, nil, err
-	}
-	p.key, p.cert = key, cert
-	return key, cert, nil
+	return ks.current.key, ks.current.cert, nil
 }

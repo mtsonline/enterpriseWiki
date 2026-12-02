@@ -9,3 +9,50 @@ actions:
         en: SAML metadata of the wiki as service provider
         de: SAML-Metadaten des Wikis als Dienstanbieter
     public: true
+  - id: auth.shib.sp_keys
+    category: CATEGORY_ACTION
+    method: GET
+    path: sp-keys
+    success_status: 200
+    summary:
+      text:
+        en: Show the key pairs of the SAML service provider (current, prepared, previous; facts only)
+        de: Schlüsselpaare des SAML-Dienstanbieters anzeigen (aktuelles, vorbereitetes, bisheriges; nur Angaben)
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [saml, keys]}
+    ui: {entry: /app/admin/shibboleth}
+    examples:
+      - name: default
+        as: member
+  - id: auth.shib.sp_prepare
+    category: CATEGORY_ACTION
+    method: POST
+    path: sp-keys/next
+    success_status: 201
+    summary:
+      text:
+        en: Prepare a new key pair of the SAML service provider and publish it in the metadata
+        de: Neues Schlüsselpaar des SAML-Dienstanbieters vorbereiten und in den Metadaten veröffentlichen
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [saml, keys-prepare]}
+    ui: {entry: /app/admin/shibboleth}
+    examples:
+      - name: default
+        status: 201
+  - id: auth.shib.sp_switch
+    category: CATEGORY_ACTION
+    method: POST
+    path: sp-keys/switch
+    success_status: 200
+    summary:
+      text:
+        en: Use the prepared key pair of the SAML service provider now (the previous one still decrypts)
+        de: Das vorbereitete Schlüsselpaar des SAML-Dienstanbieters jetzt verwenden (das bisherige entschlüsselt weiter)
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [saml, keys-switch]}
+    ui: {entry: /app/admin/shibboleth}
+    examples:
+      - name: default
+        given: ['auth.shib.sp_prepare#default']

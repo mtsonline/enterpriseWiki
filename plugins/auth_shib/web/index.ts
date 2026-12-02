@@ -1,5 +1,36 @@
 // Admin page for Shibboleth / SAML (several identity providers possible).
-import { h, MAPPING_FIELDS, registerAdminPage, renderAuthProviderPage, t } from '@ewiki/coreplugin';
+import { api, button, confirmDialog, errorText, fmtDate, h, MAPPING_FIELDS, mount, registerAdminPage, renderAuthProviderPage, state, t, toast } from '@ewiki/coreplugin';
+
+interface Pair { algorithm: string; fingerprint: string; created?: string; expires: string }
+interface SPKeys { current: Pair | null; next: Pair | null; previous: Pair | null }
+
+/** The key pairs of the service provider (renewed every year, see
+ * spkeys.go): the current one, a prepared successor and the previous one,
+ * with buttons to prepare a successor and to switch to it. */
+function spKeys(): HTMLElement {
+  const box = h('section', { class: 'ew-section', 'aria-labelledby': 'shib-keys-h' });
+  const draw = async (): Promise<void> => {
+    let ks: SPKeys;
+    try { ks = await api.get<SPKeys>('x/auth.shib/sp-keys'); } catch (e) { mount(box, h('p', { role: 'alert' }, errorText(e))); return; }
+    const row = (label: string, p: Pair | null) => p ? [h('dt', null, label), h('dd', null, `${p.algorithm} · ${t('auth.shib.keys_until', { date: fmtDate(p.expires, state.lang) })} · `, h('code', null, p.fingerprint.slice(0, 16)))] : [];
+    const run = async (path: string, done: string) => {
+      try { await api.post(`x/auth.shib/${path}`, {}); toast(t(done)); await draw(); } catch (e) { toast(errorText(e), 'error'); }
+    };
+    mount(box, h('h2', { id: 'shib-keys-h' }, t('auth.shib.keys_title')),
+      h('p', { class: 'ew-help' }, t('auth.shib.keys_help')),
+      ks.current ? h('dl', { class: 'ew-facts' }, ...row(t('auth.shib.keys_current'), ks.current), ...row(t('auth.shib.keys_next'), ks.next), ...row(t('auth.shib.keys_previous'), ks.previous)) : h('p', null, t('auth.shib.keys_none')),
+      h('div', { class: 'ew-actions' },
+        button(t('auth.shib.keys_prepare'), async () => {
+          if (ks.next && !(await confirmDialog(t('auth.shib.keys_prepare_again')))) return;
+          await run('sp-keys/next', 'auth.shib.keys_prepared');
+        }, { variant: 'secondary' }),
+        ks.next ? button(t('auth.shib.keys_switch'), async () => {
+          if (await confirmDialog(t('auth.shib.keys_switch_confirm'))) await run('sp-keys/switch', 'auth.shib.keys_switched');
+        }, { variant: 'secondary' }) : null));
+  };
+  void draw();
+  return box;
+}
 
 export function register(): void {
   registerAdminPage({
@@ -30,7 +61,7 @@ export function register(): void {
         ],
         extra: (provider) => {
           const md = `${location.origin}/api/v1/x/auth.shib/metadata${provider === 'shib' ? '' : `?instance=${encodeURIComponent(provider)}`}`;
-          return h('p', { class: 'ew-panel' }, t('auth.shib.metadata'), ': ', h('a', { href: md, rel: 'external', target: '_blank' }, md));
+          return h('div', null, h('p', { class: 'ew-panel' }, t('auth.shib.metadata'), ': ', h('a', { href: md, rel: 'external', target: '_blank' }, md)), spKeys());
         },
       });
     },

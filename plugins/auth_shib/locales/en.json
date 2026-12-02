@@ -22,5 +22,22 @@
  "auth.shib.single_logout_help": "Sends a signed LogoutRequest to the IdP if it has a single logout endpoint.",
  "plugin.name.auth.shib": "Shibboleth / SAML 2.0",
  "auth.shib.keys_sp": "Key pair of the SAML service provider (signs, decrypts assertions)",
- "auth.shib.keys_sp_advice": "SAML has no post-quantum method yet: recorded assertions could be decrypted later. Keep the transport on TLS; a larger key with a yearly renewal is decided and comes with a coming version."
+ "auth.shib.keys_sp_advice": "SAML has no post-quantum method yet: recorded assertions could be decrypted later. Keep the transport on TLS. The key pair is renewed every year: a new one is published in the metadata 60 days before it expires and used 30 days later.",
+ "auth.shib.keys_sp_next": "Next key pair of the SAML service provider (published in the metadata, used after the switch)",
+ "auth.shib.keys_sp_previous": "Previous key pair of the SAML service provider (still decrypts until it expires)",
+ "auth.shib.keys_title": "Key pairs of the service provider",
+ "auth.shib.keys_help": "The wiki signs its requests and receives encrypted assertions with an RSA-3072 key pair. It is valid for a year. 60 days before it expires, a new one is published in the metadata; 30 days later the wiki switches to it. The previous one still decrypts until it expires. You can also do both steps yourself.",
+ "auth.shib.keys_current": "Current",
+ "auth.shib.keys_next": "Prepared (in the metadata)",
+ "auth.shib.keys_previous": "Previous (still decrypts)",
+ "auth.shib.keys_until": "valid until {date}",
+ "auth.shib.keys_none": "No key pair yet. It is made with the first sign-in or when you prepare one.",
+ "auth.shib.keys_prepare": "Prepare a new key pair",
+ "auth.shib.keys_prepare_again": "A new key pair is prepared already. Replace it? The identity providers have to read the metadata again.",
+ "auth.shib.keys_prepared": "New key pair prepared and published in the metadata",
+ "auth.shib.keys_switch": "Use the new key pair now",
+ "auth.shib.keys_switch_confirm": "Switch now? An identity provider that has not read the metadata again since then rejects the sign-in until it does.",
+ "auth.shib.keys_switched": "The new key pair is used now",
+ "audit.action.auth.shib.sp_prepare": "New SAML key pair prepared",
+ "audit.action.auth.shib.sp_switch": "Switched to the new SAML key pair"
 }
