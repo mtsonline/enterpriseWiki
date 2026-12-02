@@ -121,11 +121,12 @@ func TestPlacements(t *testing.T) {
 	for _, bad := range []string{"core.menu/", "core.menu/a/b", "core.menu/<x>", "nobody.thing/1"} {
 		set(admin, "site", "", []map[string]any{{"block": bad, "position": "footer"}}, 400)
 	}
-	// a menu (an element) goes to the trash with its placements and takes
-	// them along when it is deleted for good
+	// a menu and a carousel (elements) go to the trash with their
+	// placements and take them along when they are deleted for good
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/core.menu/menus/%d", menu.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/trash/element/%d", menu.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d", carousel.ID), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/trash/element/%d", carousel.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", block.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/trash/element/%d", block.ID), nil, nil, 204)
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM placements WHERE block LIKE 'core.menu/%' OR block LIKE 'core.carousel/%' OR block LIKE 'core.blocks/%'`).Scan(&n); err != nil || n != 0 {

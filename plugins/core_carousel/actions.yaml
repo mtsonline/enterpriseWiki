@@ -56,15 +56,16 @@ actions:
     success_status: 201
     summary:
       text:
-        en: Create a carousel
-        de: Karussell anlegen
+        en: Create a carousel (an element of the category Website or of category_id)
+        de: Karussell anlegen (ein Element der Kategorie Website oder von category_id)
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [carousel, create]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
-        as: member
         body_json: '{"name": "Start ${unique}", "position": "home-top", "audience": "all", "autoplay": 0, "max_slides": 5, "enabled": true}'
         status: 201
   - id: core.carousel.update
@@ -80,10 +81,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, update], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'
         body_json: '{"name": "Start ${unique}", "position": "home-top", "audience": "users", "autoplay": 8, "max_slides": 3, "enabled": true}'
   - id: core.carousel.delete
@@ -99,10 +101,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, delete], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'
         status: 204
   - id: core.carousel.slides.list
@@ -117,10 +120,11 @@ actions:
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
     cli: {command: [carousel, slides], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'
   - id: core.carousel.slides.create
     category: CATEGORY_ACTION
@@ -135,10 +139,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, slide-add], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'
         body_json: '{"kind": "manual", "title": "Welcome", "text": "Our new wiki", "link": "/search"}'
         status: 201
@@ -160,10 +165,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, slide-update], args: [id, slide]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}", "slide": "${given.core.carousel.slides.create#default.id}"}'
         body_json: '{"kind": "manual", "title": "Welcome!", "text": "Changed"}'
   - id: core.carousel.slides.delete
@@ -179,10 +185,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, slide-remove], args: [id, slide]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}", "slide": "${given.core.carousel.slides.create#default.id}"}'
         status: 204
   - id: core.carousel.order
@@ -198,10 +205,11 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, order], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default', 'core.carousel.slides.create#default', 'core.carousel.slides.create#second']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'
         body_json: '{"slides": [${given.core.carousel.slides.create#second.id}, ${given.core.carousel.slides.create#default.id}]}'
   - id: core.carousel.refresh
@@ -217,8 +225,9 @@ actions:
     safety: {changes: true}
     cli: {command: [carousel, refresh], args: [id]}
     ui: {entry: /app/admin/carousels}
+    # (examples as the administration: core.carousel.manage and the
+    # permissions of the element; one permission cannot express both)
     examples:
       - name: default
         given: ['core.carousel.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.carousel.create#default.id}"}'

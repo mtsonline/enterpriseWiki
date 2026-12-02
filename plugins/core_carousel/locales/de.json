@@ -62,7 +62,6 @@
  "core.carousel.refreshed": "Feeds abgerufen.",
  "core.carousel.none": "Noch keine Karussells.",
  "core.carousel.delete_confirm": "Karussell „{name}“ mit allen Folien löschen?",
- "core.carousel.settings": "Einstellungen",
  "core.carousel.allow_private": "Feeds auf internen Adressen erlauben",
  "core.carousel.allow_private_help": "Nur für Feeds im eigenen Netz (z. B. ein Intranet-Server). Wirkt nur, wenn zusätzlich feeds.allow_private in config.yaml gesetzt ist. Aus Sicherheitsgründen standardmäßig aus.",
  "core.carousel.as_news": "Als Neuigkeit",

@@ -10,7 +10,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
-	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/readability"
@@ -157,14 +156,6 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 			// keep stored secrets the UI only saw masked
 			if err := keepMasked(m, c.Settings[id], id); err != nil {
 				return err
-			}
-			// the plugin's own rules for its settings
-			if p, ok := s.app.Kernel.Get(id); ok {
-				if chk, ok := p.(coreplugin.SettingsChecker); ok {
-					if err := chk.CheckSettings(c, c.Settings[id], m); err != nil {
-						return err
-					}
-				}
 			}
 			c.Settings[id] = m
 		}
