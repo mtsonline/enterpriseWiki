@@ -1,6 +1,7 @@
 # build output
 /bin/
-/web/node_modules/
+# without a trailing slash: also a link to the modules of another checkout
+/web/node_modules
 /web/dist/*
 !/web/dist/.gitkeep
 /web/src/generated/

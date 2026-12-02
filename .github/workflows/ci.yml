@@ -61,6 +61,9 @@ jobs:
       - name: gofmt
         if: ${{ matrix.shard == 0 }}
         run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: no symbolic links in the repository (they point into one machine)
+        if: ${{ matrix.shard == 0 }}
+        run: test -z "$(git ls-files -s | awk '$1 == "120000" {print $4}' | tee /dev/stderr)"
       - name: generated plugin imports are up to date
         if: ${{ matrix.shard == 0 }}
         run: go run ./tools/genplugins && git diff --exit-code plugins/all
