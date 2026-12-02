@@ -2702,4 +2702,19 @@ var traps = []trap{
 		New:  "WHERE p.level = 'template' OR p.template = $3 OR (p.level IN ('user') AND p.template = '' AND p.position LIKE 'dashboard-%')",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsPerTemplate$",
 	},
+	// ---------------------------------------------------------------- days in the time zone of the wiki (02.12.2026)
+	{
+		ID: "db.zone-not-set", About: "the database counts days in its own time zone (UTC): a deputy from today is not active between midnight and 1 a.m. in Vienna",
+		File: "internal/db/db.go",
+		Old:  "\t\t\t\t_, _ = c.Exec(ctx, `SELECT set_config('TimeZone', $1, false)`, name)",
+		New:  "\t\t\t\t_ = name",
+		Pkg:  "./internal/db/", Tests: "^TestDatabaseUsesTheTimeZoneOfTheServer$",
+	},
+	{
+		ID: "db.zone-of-wiki-ignored", About: "the time zone of the wiki (mail.digest_timezone) is ignored by the database",
+		File: "internal/db/db.go",
+		Old:  "\t\t\tif zone != nil {\n\t\t\t\tname = zone()",
+		New:  "\t\t\tif false {\n\t\t\t\tname = zone()",
+		Pkg:  "./internal/db/", Tests: "^TestDatabaseUsesTheTimeZoneOfTheServer$",
+	},
 }

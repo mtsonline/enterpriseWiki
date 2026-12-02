@@ -154,7 +154,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		}
 	}
 	c := cfg.Get()
-	pool, err := db.OpenSite(ctx, c.Database.URL, c.Database.MaxConns, site)
+	// days in the database follow the time zone of the wiki (mail.digest_timezone, else the server's)
+	pool, err := db.OpenSiteInZone(ctx, c.Database.URL, c.Database.MaxConns, site, func() string { return cfg.Get().Mail.DigestTimezone })
 	if err != nil {
 		return nil, err
 	}
