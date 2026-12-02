@@ -57,6 +57,29 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 	shown := true
 	// … on the page of the category Website (the box "Show on the category
 	// start page"; no page becomes a default element by itself)
-	_, err = a.Content.SetStartPage(ctx, content.SiteCategory, el.ID, &shown)
+	if _, err := a.Content.SetStartPage(ctx, content.SiteCategory, el.ID, &shown); err != nil {
+		return err
+	}
+	// below it the spaces: the top-level categories the reader may see (the
+	// former directory of spaces, decision of the project owner, 02.12.2026)
+	spaces := map[string]string{"en": "Spaces", "de": "Bereiche"}
+	title := spaces[def]
+	if title == "" {
+		title = spaces["en"]
+	}
+	list, err := a.Content.CreateElement(ctx, content.ElementInput{CategoryID: content.SiteCategory, Type: "content.category.subcategories", Lang: def, Title: title,
+		Body: json.RawMessage(`{"intro":{"format":"markdown","source":""},"category_id":0,"depth":1,"layout":"cards","descriptions":true,"elements":false,"max_elements":5}`)})
+	if err != nil {
+		return err
+	}
+	for lang, t := range spaces {
+		if lang == def || !slices.Contains(a.Config.Get().I18n.Languages, lang) {
+			continue
+		}
+		if _, err := a.Content.SaveElement(ctx, list.ID, content.SaveInput{Lang: lang, Title: t, Body: list.Body, Comment: "Initial translation"}); err != nil {
+			return err
+		}
+	}
+	_, err = a.Content.SetStartPage(ctx, content.SiteCategory, list.ID, &shown)
 	return err
 }

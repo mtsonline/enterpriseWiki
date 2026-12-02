@@ -27,7 +27,7 @@ var (
 	errPersonalCopy     = apperr.BadRequest("the category Personal cannot be copied")
 	errPersonalArchive  = apperr.BadRequest("the category Personal cannot be archived")
 	errPersonalTemplate = apperr.BadRequest("the category Personal cannot be a template")
-	errPersonalInto     = apperr.BadRequest("the category Personal holds only the personal spaces (Profile → My space)")
+	errPersonalInto     = apperr.BadRequest("the category Personal holds only the personal spaces (user menu → My personal space)")
 )
 
 // personalTitles are the names of the category Personal when it is made.

@@ -8046,42 +8046,61 @@ test('marks of the product: favicon, the logo in the header, powered by, no seal
   await a11y('administration with the marks');
 });
 
-test('spaces: settings, own navigation, /s/KEY, directory, archive', async () => {
+test('spaces: own navigation, offered as template, new category from it, personal space, archive', async () => {
+  // spaces are top-level categories (decisions of the project owner, 02.12.2026)
   await page.goto(BASE + '/');
   await idle();
-  const key = `S${run.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}`;
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Space ${run}`, de: `Bereich ${run}` } });
   await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: 'Inside', de: 'Innen' } });
-  await page.goto(`${BASE}/c/${top.id}/settings?tab=space`);
-  await idle();
-  await page.getByLabel(/^(space key|bereichsschlüssel)/i).fill(key);
-  await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
-  await page.locator('.ew-toast', { hasText: /^(saved\.|gespeichert\.)$/i }).first().waitFor();
-  await a11y('space settings');
-  // appearance and content (every category): own navigation with a shortcut
+  // appearance and content (every category): own navigation with a shortcut, offered as template
   await page.goto(`${BASE}/c/${top.id}/settings?tab=appearance`);
   await idle();
   await page.getByLabel(/^(own navigation|eigene navigation)/i).check();
   await page.getByRole('button', { name: /^(add shortcut|verknüpfung hinzufügen)$/i }).click();
   await page.getByLabel(/^(label of shortcut 1|bezeichnung der verknüpfung 1)$/i).fill('Search');
   await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/app/search');
+  await page.getByLabel(/^(offer as template|als vorlage anbieten)/i).check();
   await page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
   await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
   await page.locator('.ew-toast', { hasText: /^(saved\.|gespeichert\.)$/i }).first().waitFor();
   await a11y('appearance and content of a category');
-  assert.equal((await call('GET', `/api/v1/categories/${top.id}/settings`)).effective.own_tree, true, 'own navigation saved');
-  await page.goto(`${BASE}/s/${key}`);
+  const st = await call('GET', `/api/v1/categories/${top.id}/settings`);
+  assert.equal(st.effective.own_tree, true, 'own navigation saved');
+  assert.equal(st.own.is_template, true, 'offered as template');
+  await page.goto(`${BASE}/c/${top.id}`);
   await idle();
-  assert.match(page.url(), new RegExp(`/(c/${top.id}|bereich-|space-)`, "i"));
   const nav = page.locator('.ew-space-nav');
   await nav.waitFor();
   assert.ok(await nav.getByRole('link', { name: 'Search' }).count(), 'shortcut in the space navigation');
   assert.ok(await nav.getByRole('link', { name: /^(.*Inside|.*Innen)$/ }).count(), 'subcategory in the space navigation');
-  await page.goto(BASE + '/app/spaces');
+  // a new category from the template, below another category
+  const parent = await call('POST', '/api/v1/categories', { titles: { en: `Projects ${run}` } });
+  await page.goto(`${BASE}/c/${parent.id}`);
   await idle();
-  await page.getByLabel(/^(filter spaces|bereiche filtern)/i).fill(key);
-  assert.equal(await page.locator('.ew-space-card').count(), 1);
-  await a11y('space directory');
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') await edit.click();
+  await idle();
+  await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByLabel(/^(from template|aus vorlage)/i).selectOption({ label: `Space ${run}` });
+  await dialog.getByLabel(/^(title|titel)/i).first().fill(`From template ${run}`);
+  await a11y('new category from a template');
+  await dialog.getByRole('button', { name: /^(create|anlegen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith(`/c/${parent.id}`));
+  await idle();
+  const made = (await call('GET', `/api/v1/categories?parent=${parent.id}`)).find((c) => c.titles.en === `From template ${run}`);
+  assert.ok(made, 'the category from the template');
+  assert.equal((await call('GET', `/api/v1/categories?parent=${made.id}`)).length, 1, 'with the subcategory of the template');
+  assert.equal((await call('GET', `/api/v1/categories/${made.id}/settings`)).own.own_tree, true, 'with the settings of the template');
+  // the personal space: user menu, in the category Personal
+  await page.locator('.ew-user-btn').click();
+  await page.getByRole('button', { name: /^(my personal space|mein persönlicher bereich)$/i }).click();
+  await page.waitForURL((u) => /^\/(c\/\d+|.+)$/.test(u.pathname) && !u.pathname.startsWith(`/c/${made.id}`));
+  await idle();
+  const own = await call('POST', '/api/v1/spaces/personal');
+  const root = (await call('GET', '/api/v1/categories?parent=0')).find((c) => c.personal_root);
+  assert.ok(root && own.parent_id === root.id, 'the personal space lies in the category Personal');
+  await page.locator('main h1').waitFor();
   // archive and restore
   await page.goto(`${BASE}/c/${top.id}/settings`);
   await idle();
@@ -8093,6 +8112,7 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   await page.locator('.ew-archived').waitFor();
   await a11y('archived space');
   await call('POST', `/api/v1/categories/${top.id}/archive`, { archived: false });
+  await call('PUT', `/api/v1/categories/${top.id}/template`, { offered: false });
 });
 
 test('webhooks: create with a signing key, signed test delivery, deliveries, send again, edit, delete', async () => {
