@@ -1306,5 +1306,11 @@
  "a rule that gives nothing cannot be transferred: change it first": "Eine Regel, die nichts gibt, lässt sich nicht übertragen: Ändern Sie sie zuerst",
  "the rule is already for them": "Die Regel gilt schon für sie",
  "they have a rule here already: change that one instead": "Hier gibt es schon eine Regel für sie: Ändern Sie stattdessen diese",
- "feeds on internal addresses can only be allowed once feeds.allow_private is set in config.yaml": "Feeds auf internen Adressen lassen sich erst erlauben, wenn feeds.allow_private in config.yaml gesetzt ist"
+ "feeds on internal addresses can only be allowed once feeds.allow_private is set in config.yaml": "Feeds auf internen Adressen lassen sich erst erlauben, wenn feeds.allow_private in config.yaml gesetzt ist",
+ "the category Website cannot be a space": "Die Kategorie Website kann kein Bereich sein",
+ "the category Website cannot be archived": "Die Kategorie Website lässt sich nicht archivieren",
+ "the category Website cannot be copied": "Die Kategorie Website lässt sich nicht kopieren",
+ "the category Website cannot be deleted": "Die Kategorie Website lässt sich nicht löschen",
+ "the category Website cannot be moved": "Die Kategorie Website lässt sich nicht verschieben",
+ "the category Website stays hidden from the tree": "Die Kategorie Website bleibt außerhalb des Baums"
 }

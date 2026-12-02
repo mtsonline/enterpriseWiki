@@ -305,7 +305,13 @@ func TestSiteReset(t *testing.T) {
 	ctx := context.Background()
 	var users, cats, elems, demo, audit int
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users)
-	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM categories`).Scan(&cats)
+	// (the category Website, category 0, always exists beside them: once)
+	var site int
+	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM categories WHERE site AND id = 0`).Scan(&site)
+	if site != 1 {
+		t.Fatalf("the category Website after the reset: %d", site)
+	}
+	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM categories WHERE NOT site`).Scan(&cats)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM elements`).Scan(&elems)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM demo_objects`).Scan(&demo)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action <> 'site.reset'`).Scan(&audit)

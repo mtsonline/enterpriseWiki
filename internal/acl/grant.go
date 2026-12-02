@@ -48,11 +48,39 @@ func (s *Service) SetGrantorLoader(f PrincipalLoader) {
 	s.Invalidate()
 }
 
+// SiteCategory is the category "Website" (category 0, decisions of the
+// project owner, 01.12.2026): a real category beside the tree that holds
+// what belongs to the whole website. Its rules apply to every category that
+// has no rules on its whole path; whoever manages it manages only it and
+// those categories, never a category with rules of its own.
+const SiteCategory int64 = 0
+
+// rulePath is the path whose rules decide on its last category: the path
+// itself, or – when no category on it has rules – the same path with the
+// category Website in front. It is always worked out for the whole path of
+// the category asked about (never for a part of it), so the managers of the
+// Website count as "above" only where no other rules apply.
+func (sn *snapshot) rulePath(anc []int64) []int64 {
+	if len(anc) == 0 || anc[0] == SiteCategory {
+		return anc
+	}
+	if _, ok := sn.ancestors[SiteCategory]; !ok {
+		return anc
+	}
+	for _, cid := range anc {
+		if len(sn.rules[cid]) > 0 {
+			return anc
+		}
+	}
+	return append([]int64{SiteCategory}, anc...)
+}
+
 // grantedPerms are the permissions the rules give p on the last category of
 // a path (without administrators, global permissions, archive and API
 // keys): those of the nearest category with rules, and all of them for
 // whoever manages a category above.
 func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {
+	anc = sn.rulePath(anc)
 	var out Perm
 	ruled := -1
 	for i, cid := range anc {
@@ -79,6 +107,7 @@ func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {
 // category of a path; whoever manages a category above keeps those they
 // have there.
 func (sn *snapshot) grantedActions(p *identity.Principal, anc []int64) map[string]bool {
+	anc = sn.rulePath(anc)
 	acts := map[string]bool{}
 	var out Perm
 	ruled := -1
@@ -116,7 +145,8 @@ func (sn *snapshot) grantedActions(p *identity.Principal, anc []int64) map[strin
 }
 
 // managers are the rules that make someone manage the last category of a
-// path or one above it (they keep everything below).
+// path or one above it (they keep everything below). anc is a rule path
+// (rulePath) or a part of one.
 func (sn *snapshot) managers(anc []int64) []Rule {
 	var out []Rule
 	ruled := -1
@@ -138,6 +168,7 @@ func (sn *snapshot) managers(anc []int64) []Rule {
 // managesAbove reports whether r makes its subjects manage a category above
 // the last one of the path.
 func (sn *snapshot) managesAbove(r Rule, anc []int64) bool {
+	anc = sn.rulePath(anc)
 	if len(anc) < 2 {
 		return false
 	}

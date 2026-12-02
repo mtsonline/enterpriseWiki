@@ -495,6 +495,10 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 				return fmt.Errorf("reset: %w", err)
 			}
 		}
+		// a site at its first start has the category Website again
+		if err := content.EnsureSiteCategory(ctx, tx); err != nil {
+			return fmt.Errorf("reset: %w", err)
+		}
 		if firstStart {
 			// accounts: only the administrator who resets stays
 			q := `DELETE FROM users WHERE id <> $1`

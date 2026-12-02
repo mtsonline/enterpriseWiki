@@ -126,6 +126,8 @@ export interface Category {
   short_only?: boolean;
   /** not in navigation, menus, listings and search (e.g. folders for media) */
   hidden?: boolean;
+  /** the category Website (category 0, beside the tree) */
+  site?: boolean;
   /** website template of this category and below ('' = inherited) */
   template?: string;
   /** the template that applies ('' = the site template) */

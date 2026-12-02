@@ -249,17 +249,21 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
   if (can('manage')) {
-    actions.push(button(t('category.new_sub'), () => newCategoryDialog(c.id), { variant: 'secondary' }));
+    // the category Website (category 0): no subcategories, never moved,
+    // deleted or copied (the server refuses it too)
+    if (!c.site) actions.push(button(t('category.new_sub'), () => newCategoryDialog(c.id), { variant: 'secondary' }));
     actions.push(button(t('category.edit'), () => editCategoryDialog(c), { variant: 'secondary' }));
     if (state.site.languages.length > 1) {
       actions.push(button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
         () => categoryTranslationsDialog(c), { variant: 'secondary', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }));
     }
     actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
-    actions.push(button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'secondary' }));
-    actions.push(button(t('common.move'), () => moveCategoryDialog(c), { variant: 'secondary' }));
-    actions.push(button(t('common.delete'), () => void deleteCategory(c), { variant: 'danger' }));
-    actions.push(button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'secondary' }));
+    if (!c.site) {
+      actions.push(button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'secondary' }));
+      actions.push(button(t('common.move'), () => moveCategoryDialog(c), { variant: 'secondary' }));
+      actions.push(button(t('common.delete'), () => void deleteCategory(c), { variant: 'danger' }));
+      actions.push(button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'secondary' }));
+    }
   }
   return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }

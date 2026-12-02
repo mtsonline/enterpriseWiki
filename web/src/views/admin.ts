@@ -4,6 +4,7 @@ import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
 import { contentAdmin } from './adminContent';
 import { dashboardAdmin } from './adminDashboard';
+import { websiteAdmin } from './adminWebsite';
 import { testTablesAdmin } from './adminTestTables';
 import { webhooksAdmin } from './adminWebhooks';
 import { licenseSeal } from '../components/brand';
@@ -41,12 +42,12 @@ import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDeta
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo', 'testtables'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'watches', 'license', 'sites', 'maintenance', 'demo', 'testtables'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
   users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
-  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage',
+  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
   audit: 'core.audit.view', watches: 'core.watches.assign', license: 'core.license.manage',
 };
@@ -57,7 +58,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   mfa: 'auth', scim: 'auth',
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
   templates: 'appearance', dashboard: 'appearance', languages: 'appearance', testtables: 'appearance',
-  elements: 'content', data: 'content', demo: 'content',
+  elements: 'content', website: 'content', data: 'content', demo: 'content',
   webhooks: 'integrations', mail: 'integrations',
   audit: 'security', consent: 'security',
   settings: 'operations', limits: 'operations', cache: 'operations', plugins: 'operations', updates: 'operations',
@@ -230,6 +231,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'maintenance': await maintenanceAdmin(panel); break;
       case 'demo': await demoAdmin(panel); break;
       case 'dashboard': await dashboardAdmin(panel); break;
+      case 'website': websiteAdmin(panel); break;
       case 'testtables': testTablesAdmin(panel); break;
       default: {
         const p = listAdminPages().find((x) => x.id === section);

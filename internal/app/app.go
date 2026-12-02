@@ -441,6 +441,11 @@ func (a *App) MigrateDB(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	// the category Website exists in every wiki (it is part of the data,
+	// with titles, so it is created here rather than by the schema)
+	if err := content.EnsureSiteCategory(ctx, a.DB); err != nil {
+		return fmt.Errorf("the category Website: %w", err)
+	}
 	return nil
 }
 

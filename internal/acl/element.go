@@ -326,7 +326,7 @@ func (sn *snapshot) elemViewers(elementID, categoryID int64) []string {
 	}
 	if len(ei.rules) > 0 {
 		// managers of the category (here or above) keep access
-		for _, r := range sn.managers(anc) {
+		for _, r := range sn.managers(sn.rulePath(anc)) {
 			add(subjectToken(r.SubjectType, r.SubjectID))
 		}
 		for _, r := range ei.rules {

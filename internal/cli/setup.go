@@ -176,7 +176,7 @@ func (e *env) setup(args []string) error {
 			e.println("an administrator already exists")
 		}
 		var cats int
-		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM categories`).Scan(&cats); err != nil {
+		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM categories WHERE NOT site`).Scan(&cats); err != nil {
 			return err
 		}
 		if cats == 0 {
