@@ -35,7 +35,6 @@ import (
 var demoTables = []struct{ kind, table string }{
 	{"comment", "plugin_comments"},
 	{"event", "plugin_events"},
-	{"carousel", "plugin_carousels"},
 	{"property", "plugin_prop_defs"},
 	{"medium", "media"},
 	{"element", "elements"},
@@ -48,7 +47,7 @@ var demoTables = []struct{ kind, table string }{
 var demoEntity = map[string][]string{
 	"element": {"element"}, "category": {"category"}, "medium": {"medium", "media"},
 	"user": {"user"}, "group": {"group"},
-	"carousel": {"carousel"}, "event": {"event"}, "comment": {"comment"}, "property": {"property"},
+	"event": {"event"}, "comment": {"comment"}, "property": {"property"},
 }
 
 type demoStatus struct {

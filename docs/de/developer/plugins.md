@@ -190,7 +190,7 @@ Wichtig:
 - **Berechtigungen immer selbst prüfen**: `identity.From(ctx)` liefert den Aufrufer (nil = Gast), `host.ACL.Can(...)` die Kategorie-Rechte, `coreplugin.RequireAdmin(r)` prüft Administratoren. Die Dienste in `host.Content` prüfen Berechtigungen bereits selbst.
 - Handler geben `(Wert, error)` zurück. Der Wert wird als JSON gesendet, `apperr`-Fehler werden mit passendem Status gesendet. Mit `h.NoContent{}` und `h.Created{V: x}` steuern Sie Status 204 und 201.
 - Migrationen heißen `NNNN_name.sql` und laufen einmal je Datenbank in einer Transaktion. Bis zum ersten Release des Wikis werden Änderungen direkt in die bestehenden Dateien geschrieben (es gibt keine alten Stände); ab dann wird eine veröffentlichte Migration nie mehr verändert, Änderungen kommen in eine neue Datei (Regeln in `CLAUDE.md`). Präfixen Sie Tabellennamen (`plugin_acme_…`).
-- Einstellungen: `host.Settings()` liefert den Abschnitt `plugin_settings.<id>` aus `config.yaml`. Ein Kern-Plugin mit eigenen Regeln für seine Einstellungen implementiert `coreplugin.SettingsChecker` (`CheckSettings(c, old, new)`): Ein Fehler lehnt die Änderung ab, bevor sie gespeichert wird (Beispiel: Das Karussell lehnt *Feeds auf internen Adressen erlauben* ab, solange `config.yaml` sie sperrt).
+- Einstellungen: `host.Settings()` liefert den Abschnitt `plugin_settings.<id>` aus `config.yaml`. Regeln für Einstellungen einer einzelnen Instanz prüft der Wächter des Elementtyps (`content.Guard`), zum Beispiel das Karussell beim Schalter für interne Adressen.
 - Für Änderungen am Inhalt schreiben Sie mit `audit.Log(...)` ins Protokoll.
 
 ### Instanzen und Zustand

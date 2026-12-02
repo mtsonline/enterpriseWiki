@@ -62,7 +62,6 @@
  "core.carousel.refreshed": "Feeds fetched.",
  "core.carousel.none": "No carousels yet.",
  "core.carousel.delete_confirm": "Delete the carousel “{name}” with all its slides?",
- "core.carousel.settings": "Settings",
  "core.carousel.allow_private": "Allow feeds on internal addresses",
  "core.carousel.allow_private_help": "Only for feeds in your own network (e.g. an intranet server). Takes effect only if feeds.allow_private is also set in config.yaml. Off by default for security reasons.",
  "core.carousel.as_news": "As news",

@@ -256,7 +256,7 @@ func demoOutside(d *demoRun, r *demoRefs) {
 	})
 	d.optional("carousel", func() {
 		// no fixed position: placed for the start page of the company only
-		r.carousel = d.create("carousel", "/api/v1/x/core.carousel/carousels", map[string]any{"name": "Demo", "position": "", "audience": "users", "autoplay": 0, "max_slides": 8, "enabled": true,
+		r.carousel = d.create("element", "/api/v1/x/core.carousel/carousels", map[string]any{"name": "Demo", "position": "", "audience": "users", "autoplay": 0, "max_slides": 8, "enabled": true,
 			"sources": fmt.Sprintf("category:%d", r.news), "feed_items": 3})
 		slides := []struct{ en, de, textEN, textDE string }{
 			{"Year-end party", "Jahresfeier", "Register now in the calendar.", "Jetzt im Kalender anmelden."},

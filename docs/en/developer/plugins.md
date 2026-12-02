@@ -190,7 +190,7 @@ Important:
 - **Always check permissions yourself**: `identity.From(ctx)` delivers the caller (nil = guest), `host.ACL.Can(...)` the category permissions, `coreplugin.RequireAdmin(r)` checks administrators. The services in `host.Content` already check permissions themselves.
 - Handlers return `(value, error)`. The value is sent as JSON, `apperr` errors are sent with the matching status. With `h.NoContent{}` and `h.Created{V: x}` you control the status 204 and 201.
 - Migrations are named `NNNN_name.sql` and run once per database in a transaction. Until the first release of the wiki, changes are written directly into the existing files (there are no old states); from then on a published migration is never changed, changes go into a new file (rules in `CLAUDE.md`). Prefix table names (`plugin_acme_…`).
-- Settings: `host.Settings()` delivers the section `plugin_settings.<id>` from `config.yaml`. A core plugin with its own rules for its settings implements `coreplugin.SettingsChecker` (`CheckSettings(c, old, new)`): an error refuses the change before it is saved (example: the carousel refuses *Allow feeds on internal addresses* while `config.yaml` blocks them).
+- Settings: `host.Settings()` delivers the section `plugin_settings.<id>` from `config.yaml`. Rules for the settings of a single instance are checked by the guard of the element type (`content.Guard`), for example the carousel with its switch for internal addresses.
 - For changes to content write to the log with `audit.Log(...)`.
 
 ### Instances and state

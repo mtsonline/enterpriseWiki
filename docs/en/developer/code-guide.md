@@ -181,7 +181,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`content_team`](../../../plugins/content_team/) | `content.team` | Team |
 | [`core_attachment`](../../../plugins/core_attachment/) | `core.attachment` | File / attachment |
 | [`core_blocks`](../../../plugins/core_blocks/) | `core.blocks` | Blocks at positions |
-| [`core_carousel`](../../../plugins/core_carousel/) | `core.carousel` | Carousel |
+| [`core_carousel`](../../../plugins/core_carousel/) | `core.carousel` | Carousel: the element type and its storage in [`element.go`](../../../plugins/core_carousel/element.go), the API, slides and news in [`plugin.go`](../../../plugins/core_carousel/plugin.go), feeds in [`feeds.go`](../../../plugins/core_carousel/feeds.go) |
 | [`core_comments`](../../../plugins/core_comments/) | `core.comments` | Comments |
 | [`core_favorites`](../../../plugins/core_favorites/) | `core.favorites` | Favorites |
 | [`core_html`](../../../plugins/core_html/) | `core.html` | Rich text page (HTML / Markdown) |

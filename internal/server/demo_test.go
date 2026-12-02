@@ -253,7 +253,8 @@ func TestDemo(t *testing.T) {
 		// the carousel has no fixed position: it is placed for the category of
 		// the company only (its start page, not the subcategories)
 		var carPos string
-		if err := e.app.DB.QueryRow(context.Background(), `SELECT position FROM plugin_carousels WHERE name='Demo'`).Scan(&carPos); err != nil || carPos != "" {
+		if err := e.app.DB.QueryRow(context.Background(), `SELECT r.body->>'position' FROM elements e JOIN element_revisions r ON r.element_id = e.id
+			WHERE e.type = 'core.carousel' AND e.titles->>e.original_lang = 'Demo' ORDER BY r.rev DESC LIMIT 1`).Scan(&carPos); err != nil || carPos != "" {
 			t.Errorf("demo carousel position %q, %v", carPos, err)
 		}
 		var placed int

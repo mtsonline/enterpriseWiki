@@ -8518,16 +8518,13 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
   });
   await new Promise((r) => rss.listen(0, '127.0.0.1', r));
   const feed = `http://127.0.0.1:${rss.address().port}/feed.xml`;
-  const prev = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['core.carousel'] ?? {};
-  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: true } } });
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const dialog = () => page.getByRole('dialog').last();
   const name = `Teaser ${run}`;
   try {
-    // while config.yaml blocks internal addresses the switch cannot be
-    // switched on: greyed out, with the reason (the answer of the settings
-    // is changed for this; the server refuses it too, see the Go tests)
-    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: false } } });
+    // while config.yaml blocks internal addresses the switch of a carousel
+    // cannot be switched on: greyed out, with the reason (the answer of the
+    // settings is changed for this; the server refuses it too, see the Go tests)
     const blocked = async (route) => {
       const res = await route.fetch();
       const body = await res.json();
@@ -8537,24 +8534,40 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await page.route('**/api/v1/admin/settings', blocked);
     await page.goto(`${BASE}/app/admin/carousels`);
     await idle();
-    const sw = page.getByRole('checkbox', { name: /^(allow feeds on internal addresses|feeds auf internen adressen erlauben)$/i });
+    await page.getByRole('button', { name: /^(new carousel|neues karussell)$/i }).click();
+    const sw = dialog().getByRole('checkbox', { name: /^(allow feeds on internal addresses|feeds auf internen adressen erlauben)$/i });
     assert.ok(await sw.isDisabled(), 'the switch is greyed out while config.yaml blocks');
-    await page.getByRole('note').filter({ hasText: /blocked in config.yaml|in config.yaml gesperrt/i }).waitFor();
+    await dialog().getByRole('note').filter({ hasText: /blocked in config.yaml|in config.yaml gesperrt/i }).waitFor();
     await a11y('carousel settings: internal addresses blocked');
+    await page.keyboard.press('Escape');
     await page.unroute('**/api/v1/admin/settings', blocked);
-    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: true } } });
     await page.goto(`${BASE}/app/admin/carousels`);
     await idle();
-    assert.ok(!(await sw.isDisabled()), 'usable once config.yaml allows it');
     await page.getByRole('button', { name: /^(new carousel|neues karussell)$/i }).click();
+    assert.ok(!(await sw.isDisabled()), 'usable once config.yaml allows it');
     await dialog().getByLabel(/^name/i).fill(name);
     await dialog().getByLabel(/^(external feeds|externe feeds)/i).fill(feed);
+    await sw.check();
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.getByRole('rowheader', { name }).waitFor();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): ${name}$`, 'i') }).click();
     await dialog().getByLabel(/^name/i).fill(`${name} 2`);
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.getByRole('rowheader', { name: `${name} 2` }).waitFor();
+    // a carousel is an element of the category Website: its settings on its own page as well
+    {
+      const car = (await call('GET', '/api/v1/x/core.carousel/carousels')).find((c) => c.name === `${name} 2`);
+      assert.equal(car.category_id, 0, 'a new carousel lies in the category Website');
+      assert.equal(car.allow_private, true, 'the switch of the carousel is saved');
+      await page.goto(`${BASE}/e/${car.id}/edit`);
+      await idle();
+      const ed = page.locator('.ewcar-editor');
+      await ed.getByLabel(/^(automatic rotation|automatischer wechsel)/i).waitFor();
+      assert.equal(await ed.getByRole('checkbox', { name: /^(allow feeds on internal addresses|feeds auf internen adressen erlauben)$/i }).isChecked(), true);
+      await a11y('carousel as an element in the editor');
+      await page.goto(`${BASE}/app/admin/carousels`);
+      await idle();
+    }
 
     // slides
     await page.getByRole('button', { name: new RegExp(`^(slides|folien): ${name} 2$`, 'i') }).click();
@@ -8598,7 +8611,6 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await page.getByRole('dialog').last().getByRole('button', { name: /^(delete|löschen)$/i }).click();
     await page.getByRole('rowheader', { name: `${name} 2` }).waitFor({ state: 'detached' });
   } finally {
-    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': prev } });
     rss.close();
   }
 });

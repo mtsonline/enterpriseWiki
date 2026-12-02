@@ -3,14 +3,17 @@
 // region with aria-roledescription, previous/next and slide buttons, a
 // pause button for automatic rotation (which also stops on hover, focus and
 // with prefers-reduced-motion), live announcements only when not rotating.
-import { activeTemplate, positionLabel, api, button, checkbox, confirmDialog, errorText, field, fmtDate, formDialog, h, pageHeader, pluginSettingsForm, positionOptions, registerAdminPage, registerPublishOption, registerSlot, select, state, t, textArea, textInput, toast, uid, uploadFile, sourcesEditor } from '@ewiki/coreplugin';
+import { activeTemplate, positionLabel, api, button, checkbox, confirmDialog, errorText, field, fmtDate, formDialog, h, mount, pageHeader, positionOptions, registerAdminPage, registerEditor, registerPublishOption, registerSlot, select, state, t, textArea, textInput, toast, uid, uploadFile, sourcesEditor, type EditorInstance } from '@ewiki/coreplugin';
 import './style.css';
 
 const BASE = 'x/core.carousel';
 
 interface Slide { id?: number; kind: 'manual' | 'news' | 'feed'; element_id?: number; title: string; text: string; link: string; image: string; image_alt: string; starts_at?: string | null; ends_at?: string | null; date?: string | null; source?: string; translations?: Record<string, { title: string; text?: string; image_alt?: string }> }
 interface Shown { id: number; name: string; autoplay: number; position: string; order: number; slides: Slide[] }
-interface Carousel { id: number; name: string; position: string; audience: 'all' | 'guests' | 'users'; autoplay: number; max_slides: number; feeds: string[]; sources: string; feed_items: number; enabled: boolean; order: number }
+/** The settings of a carousel: the body of its element. */
+interface Settings { position: string; audience: 'all' | 'guests' | 'users'; autoplay: number; max_slides: number; feeds: string[]; sources: string; feed_items: number; enabled: boolean; order: number; allow_private: boolean }
+/** A carousel: an element of the type core.carousel (id, category, title as name) and its settings. */
+interface Carousel extends Settings { id: number; category_id?: number; name: string }
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -90,11 +93,17 @@ async function widget(position: string, key?: string): Promise<HTMLElement | nul
 const isoDate = (s?: string | null) => (s ? s.slice(0, 10) : '');
 const toISO = (d: string, end = false) => (d ? new Date(`${d}T${end ? '23:59:59' : '00:00:00'}`).toISOString() : null);
 
-function carouselDialog(c: Carousel | null, done: () => void): void {
-  const name = textInput({ value: c?.name ?? '', maxlength: 100 });
+/** Whether config.yaml allows feeds on internal addresses (the first of the
+ * two stages; only administrators may read it, others see it as not allowed). */
+async function configAllowsPrivate(): Promise<boolean> {
+  try { return (await api.get<{ config: { feeds?: { allow_private?: boolean } } }>('admin/settings')).config.feeds?.allow_private === true; } catch { return false; }
+}
+
+/** The fields of the settings of a carousel (dialog and editor of the element). */
+function settingsFields(c: Partial<Settings> | null, configAllows: boolean): { els: (HTMLElement | null)[]; get: () => Settings } {
   // no fixed position: only where the carousel is placed (e.g. for one category)
   const pos = select([...positionOptions(c?.position || undefined), { value: '', label: t('core.carousel.position_none') }],
-    c ? c.position : (activeTemplate()?.positions.includes('content-top') ? 'content-top' : activeTemplate()?.positions[0]));
+    c ? (c.position ?? '') : (activeTemplate()?.positions.includes('content-top') ? 'content-top' : activeTemplate()?.positions[0]));
   const aud = select(['all', 'guests', 'users'].map((x) => ({ value: x, label: t(`core.carousel.audience.${x}`) })), c?.audience ?? 'all');
   const auto = textInput({ type: 'number', value: String(c?.autoplay ?? 0) });
   const max = textInput({ type: 'number', value: String(c?.max_slides ?? 10) });
@@ -102,22 +111,49 @@ function carouselDialog(c: Carousel | null, done: () => void): void {
   const srcs = sourcesEditor(t('core.carousel.sources'), c?.sources ?? '', { help: t('core.carousel.sources_help') });
   const per = textInput({ type: 'number', value: String(c?.feed_items ?? 5) });
   const enabled = checkbox(t('core.carousel.enabled'), c?.enabled ?? true);
+  // second stage, per carousel: can only be switched on while config.yaml
+  // allows internal addresses (a carousel that has it on keeps it)
+  const priv = checkbox(t('core.carousel.allow_private'), c?.allow_private ?? false, { help: t('core.carousel.allow_private_help') });
+  if (!configAllows && !priv.input.checked) priv.input.disabled = true;
+  return {
+    els: [field(t('core.carousel.position'), pos, { help: t('core.carousel.position_help') }), field(t('core.carousel.audience'), aud),
+      field(t('core.carousel.autoplay'), auto, { help: t('core.carousel.autoplay_help') }),
+      field(t('core.carousel.max_slides'), max),
+      field(t('core.carousel.feeds'), feeds, { help: t('core.carousel.feeds_help') }),
+      srcs.el,
+      field(t('core.carousel.feed_items'), per, { help: t('core.carousel.feed_items_help') }), enabled.el,
+      configAllows ? null : h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('core.carousel.private_off_in_config')), priv.el],
+    get: () => ({ position: pos.value, audience: aud.value as Settings['audience'], autoplay: Number(auto.value) || 0, max_slides: Number(max.value) || 10,
+      feeds: feeds.value.split('\n').map((x) => x.trim()).filter(Boolean), sources: srcs.get(), feed_items: Number(per.value) || 5, enabled: enabled.input.checked,
+      order: c?.order ?? 0, allow_private: priv.input.checked }),
+  };
+}
+
+async function carouselDialog(c: Carousel | null, done: () => void): Promise<void> {
+  const name = textInput({ value: c?.name ?? '', maxlength: 100 });
+  const set = settingsFields(c, await configAllowsPrivate());
   formDialog(c ? t('core.carousel.edit') : t('core.carousel.create'), [
-    field(t('core.carousel.name'), name, { required: true, help: t('core.carousel.name_help') }),
-    field(t('core.carousel.position'), pos, { help: t('core.carousel.position_help') }), field(t('core.carousel.audience'), aud),
-    field(t('core.carousel.autoplay'), auto, { help: t('core.carousel.autoplay_help') }),
-    field(t('core.carousel.max_slides'), max),
-    field(t('core.carousel.feeds'), feeds, { help: t('core.carousel.feeds_help') }),
-    srcs.el,
-    field(t('core.carousel.feed_items'), per, { help: t('core.carousel.feed_items_help') }), enabled.el,
+    field(t('core.carousel.name'), name, { required: true, help: t('core.carousel.name_help') }), ...set.els,
   ], t('common.save'), async () => {
-    const body = { name: name.value, position: pos.value, audience: aud.value, autoplay: Number(auto.value) || 0, max_slides: Number(max.value) || 10,
-      feeds: feeds.value.split('\n').map((x) => x.trim()).filter(Boolean), sources: srcs.get(), feed_items: Number(per.value) || 5, enabled: enabled.input.checked, order: c?.order ?? 0 };
+    const body = { name: name.value, ...set.get() };
     if (c) await api.put(`${BASE}/carousels/${c.id}`, body); else await api.post(`${BASE}/carousels`, body);
     cache.clear();
     toast(t('common.saved'));
     done();
   }, { wide: true });
+}
+
+/** The editor of a carousel element (page of the element → Edit): its
+ * settings; the name is the title of the element, the slides are edited
+ * under Administration → Carousels. */
+function createCarouselEditor(container: HTMLElement, raw: unknown): EditorInstance {
+  const b = (raw ?? {}) as Partial<Settings>;
+  let set = settingsFields(b, false);
+  const box = h('div', { class: 'ewcar-editor' });
+  mount(box, ...set.els);
+  mount(container, box);
+  void configAllowsPrivate().then((ok) => { if (ok) { set = settingsFields(set.get(), true); mount(box, ...set.els); } });
+  return { getBody: () => set.get(), destroy: () => { cache.clear(); } };
 }
 
 function slideDialog(car: Carousel, s: Slide | null, done: () => void): void {
@@ -212,14 +248,8 @@ async function adminPage(panel: HTMLElement): Promise<void> {
   const list = await api.get<Carousel[]>(`${BASE}/carousels`);
   const reload = () => void adminPage(panel);
   const positions = new Set(activeTemplate()?.positions ?? []);
-  // first stage: config.yaml decides whether internal addresses may be
-  // allowed at all; until then the switch cannot be switched on
-  let configAllows = false;
-  try { configAllows = (await api.get<{ config: { feeds?: { allow_private?: boolean } } }>('admin/settings')).config.feeds?.allow_private === true; } catch { /* shown as not allowed */ }
-  const settings = await pluginSettingsForm('core.carousel', [{ key: 'allow_private', label: t('core.carousel.allow_private'), type: 'bool', help: t('core.carousel.allow_private_help'), disabled: !configAllows }]);
-  if (!configAllows) settings.el.prepend(h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('core.carousel.private_off_in_config')));
   panel.replaceChildren(
-    pageHeader(t('core.carousel.admin'), button(t('core.carousel.create'), () => carouselDialog(null, reload), { variant: 'primary' })),
+    pageHeader(t('core.carousel.admin'), button(t('core.carousel.create'), () => void carouselDialog(null, reload), { variant: 'primary' })),
     h('p', null, t('core.carousel.admin_help')),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('core.carousel.admin')),
       h('thead', null, h('tr', null, ...[t('core.carousel.name'), t('core.carousel.position'), t('core.carousel.audience'), t('common.status'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -230,12 +260,11 @@ async function adminPage(panel: HTMLElement): Promise<void> {
         h('td', null, c.enabled ? t('core.carousel.on') : t('core.carousel.off')),
         h('td', { class: 'ew-actions' },
           button(t('core.carousel.slides'), () => void slidesPanel(panel, c, reload), { variant: 'link', ariaLabel: `${t('core.carousel.slides')}: ${c.name}` }),
-          button(t('common.edit'), () => carouselDialog(c, reload), { variant: 'link', ariaLabel: `${t('common.edit')}: ${c.name}` }),
+          button(t('common.edit'), () => void carouselDialog(c, reload), { variant: 'link', ariaLabel: `${t('common.edit')}: ${c.name}` }),
           button(t('common.delete'), async () => {
             if (!(await confirmDialog(t('core.carousel.delete_confirm', { name: c.name }), t('common.delete'), true))) return;
             try { await api.del(`${BASE}/carousels/${c.id}`); cache.clear(); reload(); } catch (e) { toast(errorText(e), 'error'); }
-          }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${c.name}` })))) : [h('tr', null, h('td', { colspan: '5' }, t('core.carousel.none')))]))),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ewcar-set' }, h('h2', { id: 'ewcar-set' }, t('core.carousel.settings')), settings.el));
+          }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${c.name}` })))) : [h('tr', null, h('td', { colspan: '5' }, t('core.carousel.none')))]))));
 }
 
 export function register(): void {
@@ -244,6 +273,7 @@ export function register(): void {
     // every carousel is a block of its own; its position is the default
     instances: async () => (await shown()).map((c) => ({ key: String(c.id), label: `${t('core.carousel.block')}: ${c.name}`, position: c.position, order: 5 + c.order })),
   });
+  registerEditor('core.carousel', createCarouselEditor);
   registerAdminPage({ id: 'carousels', area: 'content', label: () => t('core.carousel.admin'), permission: 'core.carousel.manage', render: adminPage });
   // "as news" when publishing: only carousels placed in the active template
   registerPublishOption({

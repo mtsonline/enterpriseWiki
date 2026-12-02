@@ -1,11 +1,13 @@
 // Package core_carousel shows carousels at positions of the template. A
-// carousel combines news (pages published with the option "as news"), own
-// slides and the latest items of external RSS/Atom feeds (fetched in the
+// carousel is an element of the type core.carousel (see element.go); it
+// combines news (pages published with the option "as news"), own slides
+// and the latest items of external RSS/Atom feeds (fetched in the
 // background with the SSRF protection of netguard).
 //
-// Configuring carousels needs core.carousel.manage, publishing news
-// core.carousel.publish. News are only shown to people who may view the
-// page.
+// A carousel is shown only to who may view its element. Configuring
+// carousels needs core.carousel.manage and the permissions of the element,
+// publishing news core.carousel.publish. News are only shown to people who
+// may view the page.
 package core_carousel
 
 import (
@@ -29,7 +31,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
-	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/feedfetch"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -59,20 +60,25 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 // Locales implements coreplugin.LocalesPlugin.
 func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s }
 
-// Carousel is the configuration of a carousel.
+// Carousel is a carousel as the API shows it: its element (id, category,
+// title as name) and its settings (the body of the element).
 type Carousel struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Position  string   `json:"position"`
-	Audience  string   `json:"audience"` // all | guests | users
-	Autoplay  int      `json:"autoplay"` // seconds, 0 = off
-	MaxSlides int      `json:"max_slides"`
-	Feeds     []string `json:"feeds"`
+	ID int64 `json:"id"`
+	// CategoryID is the category of the element (default: the category Website, 0)
+	CategoryID int64    `json:"category_id"`
+	Name       string   `json:"name"`
+	Position   string   `json:"position"`
+	Audience   string   `json:"audience"` // all | guests | users
+	Autoplay   int      `json:"autoplay"` // seconds, 0 = off
+	MaxSlides  int      `json:"max_slides"`
+	Feeds      []string `json:"feeds"`
 	// Sources: the newest elements of these sources become slides
 	Sources   string `json:"sources"`
 	FeedItems int    `json:"feed_items"`
 	Enabled   bool   `json:"enabled"`
 	Order     int    `json:"order"`
+	// AllowPrivate: feeds on internal addresses (only while config.yaml allows them)
+	AllowPrivate bool `json:"allow_private"`
 }
 
 // Slide is one slide as shown.
@@ -101,15 +107,7 @@ type SlideText struct {
 	ImageAlt string `json:"image_alt,omitempty"`
 }
 
-const carCols = `id, name, position, audience, autoplay, max_slides, feeds, feed_items, enabled, position_order, sources`
-
-func scanCarousel(r pgx.CollectableRow) (Carousel, error) {
-	var c Carousel
-	err := r.Scan(&c.ID, &c.Name, &c.Position, &c.Audience, &c.Autoplay, &c.MaxSlides, &c.Feeds, &c.FeedItems, &c.Enabled, &c.Order, &c.Sources)
-	return c, err
-}
-
-func manage(ctx context.Context) error { return perm.Require(ctx, "core.carousel.manage") }
+func manage(ctx context.Context) error { return perm.Require(ctx, ManagePerm) }
 
 var posRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
@@ -229,73 +227,57 @@ func safeLink(s string) bool {
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
-	// an empty carousel for the wishes of templates (without slides)
-	host.Content.RegisterInstanceKind(content.InstanceKind{ID: "core.carousel", Plugin: host.Manifest.ID,
+	host.RegisterElementType(&Type{p: p})
+	// a carousel deleted for good takes its placements with it
+	content.RegisterElementBlock(TypeID + "/")
+	// an empty carousel for the wishes of templates (without slides), in
+	// the category Website
+	host.Content.RegisterInstanceKind(content.InstanceKind{ID: TypeID, Plugin: host.Manifest.ID,
 		Create: func(ctx context.Context, in content.InstanceRequest) (string, error) {
-			if err := manage(ctx); err != nil {
+			c, err := p.create(ctx, Carousel{CategoryID: content.SiteCategory, Name: in.Name, Position: in.Position, Feeds: []string{}, Enabled: true})
+			if err != nil {
 				return "", err
 			}
-			c := Carousel{Name: in.Name, Position: in.Position, Feeds: []string{}, Enabled: true}
-			if err := c.validate(); err != nil {
-				return "", err
-			}
-			if err := host.DB.QueryRow(ctx, `INSERT INTO plugin_carousels(name, position, audience, autoplay, max_slides, feeds, feed_items, enabled, position_order, sources)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, c.Name, c.Position, c.Audience, c.Autoplay, c.MaxSlides, c.Feeds, c.FeedItems, c.Enabled, c.Order, c.Sources).Scan(&c.ID); err != nil {
-				return "", err
-			}
-			_ = audit.Log(ctx, host.DB, "carousel.save", "carousel", c.ID, nil, c)
 			return strconv.FormatInt(c.ID, 10), nil
 		},
 		Exists: func(ctx context.Context, key string) bool {
 			var ok bool
-			// acl: internal – whether a carousel created for a wish is still there
-			return host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_carousels WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+			// acl: internal – whether a carousel created for a wish is still there (not in the trash)
+			return host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elements WHERE id::text=$1 AND type=$2 AND deleted_at IS NULL)`, key, TypeID).Scan(&ok) == nil && ok
 		},
-		// the carousels for Administration → Content: names only for those
-		// who manage them
-		List: func(ctx context.Context, max int) ([]content.KindInstance, error) {
-			see := perm.Has(ctx, "core.carousel.manage")
-			// acl: names only with core.carousel.manage, otherwise only counted
-			rows, err := host.DB.Query(ctx, `SELECT id, name, position FROM plugin_carousels ORDER BY id LIMIT $1`, max)
-			if err != nil {
-				return nil, err
-			}
-			return pgx.CollectRows(rows, func(r pgx.CollectableRow) (content.KindInstance, error) {
-				var id int64
-				var x content.KindInstance
-				err := r.Scan(&id, &x.Name, &x.Place)
-				x.Key, x.Visible = strconv.FormatInt(id, 10), see
-				if see {
-					x.Href = "/app/admin/carousels"
-				} else {
-					x.Name, x.Place = "", ""
-				}
-				return x, err
-			})
-		}})
+		// (Administration → Content lists carousels as elements of their
+		// type, with the permissions of elements: no list of instances)
+	})
 	host.Content.RegisterPublishOption(host.Manifest.ID, publishOption{p})
 	host.RegisterWorker("feeds", 10*time.Minute, p.fetchAll)
 
 	// ---------------------------------------------------------------- public
-	// GET /shown – all carousels the caller sees, with their slides; each is
-	// a block of its own in the placement ("core.carousel/<id>", its
-	// position is the default)
+	// GET /shown – all carousels the caller may view, with their slides;
+	// each is a block of its own in the placement ("core.carousel/<id>",
+	// its position is the default)
 	// action: core.carousel.shown
 	host.Handle("GET", "/shown", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return p.shown(r.Context(), r.URL.Query().Get("lang"))
 	})
-	// GET /targets – carousels news can be published to (for the publish dialog)
+	// GET /targets – carousels news can be published to (for the publish
+	// dialog): switched on and visible to the caller
 	// action: core.carousel.targets
 	host.Handle("GET", "/targets", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		ctx := r.Context()
-		if !perm.Has(ctx, "core.carousel.publish") && !perm.Has(ctx, "core.carousel.manage") {
+		if !perm.Has(ctx, PublishPerm) && !perm.Has(ctx, ManagePerm) {
 			return []any{}, nil
 		}
-		rows, err := host.DB.Query(ctx, `SELECT `+carCols+` FROM plugin_carousels WHERE enabled ORDER BY position, position_order, id`)
+		all, err := p.list(ctx, host.DB, true)
 		if err != nil {
 			return nil, err
 		}
-		return pgx.CollectRows(rows, scanCarousel)
+		out := []Carousel{}
+		for _, c := range all {
+			if c.Enabled {
+				out = append(out, c)
+			}
+		}
+		return out, nil
 	})
 
 	// ---------------------------------------------------------------- administration
@@ -304,11 +286,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err := manage(r.Context()); err != nil {
 			return nil, err
 		}
-		rows, err := host.DB.Query(r.Context(), `SELECT `+carCols+` FROM plugin_carousels ORDER BY position, position_order, id`)
-		if err != nil {
-			return nil, err
-		}
-		return pgx.CollectRows(rows, scanCarousel)
+		return p.list(r.Context(), host.DB, true)
 	})
 	save := func(r *http.Request, id int64) (any, error) {
 		ctx := r.Context()
@@ -319,36 +297,23 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err := h.Decode(r, &c); err != nil {
 			return nil, err
 		}
-		if err := c.validate(); err != nil {
-			return nil, err
-		}
+		var out *Carousel
 		var err error
 		if id == 0 {
-			err = host.DB.QueryRow(ctx, `INSERT INTO plugin_carousels(name, position, audience, autoplay, max_slides, feeds, feed_items, enabled, position_order, sources)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, c.Name, c.Position, c.Audience, c.Autoplay, c.MaxSlides, c.Feeds, c.FeedItems, c.Enabled, c.Order, c.Sources).Scan(&c.ID)
+			out, err = p.create(ctx, c)
 		} else {
-			c.ID = id
-			var tag interface{ RowsAffected() int64 }
-			tag, err = host.DB.Exec(ctx, `UPDATE plugin_carousels SET name=$2, position=$3, audience=$4, autoplay=$5, max_slides=$6, feeds=$7, feed_items=$8, enabled=$9,
-				position_order=$10, sources=$11, updated_at=now() WHERE id=$1`, id, c.Name, c.Position, c.Audience, c.Autoplay, c.MaxSlides, c.Feeds, c.FeedItems, c.Enabled, c.Order, c.Sources)
-			if err == nil && tag.RowsAffected() == 0 {
-				err = apperr.NotFound("carousel")
-			}
-			if err == nil {
-				_, err = host.DB.Exec(ctx, `DELETE FROM plugin_carousel_feed_items WHERE carousel_id=$1 AND NOT (feed = ANY($2))`, id, c.Feeds)
-			}
+			out, err = p.update(ctx, id, c)
 		}
 		if err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, host.DB, "carousel.save", "carousel", c.ID, nil, c)
-		if len(c.Feeds) > 0 {
-			go func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), c) }()
+		if len(out.Feeds) > 0 {
+			go func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), *out) }()
 		}
 		if id == 0 {
-			return h.Created{V: c}, nil
+			return h.Created{V: out}, nil
 		}
-		return c, nil
+		return out, nil
 	}
 	// action: core.carousel.create
 	host.Handle("POST", "/carousels", func(w http.ResponseWriter, r *http.Request) (any, error) { return save(r, 0) })
@@ -360,6 +325,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		return save(r, id)
 	})
+	// DELETE moves the carousel to the trash (restorable with its slides
+	// and placements)
 	// action: core.carousel.delete
 	host.Handle("DELETE", "/carousels/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		ctx := r.Context()
@@ -370,17 +337,10 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		// the carousel, its placements and the audit entry together
-		err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `DELETE FROM plugin_carousels WHERE id=$1`, id); err != nil {
-				return err
-			}
-			if err := content.RemovePlacementsTx(ctx, tx, fmt.Sprintf("core.carousel/%d", id)); err != nil {
-				return err
-			}
-			return audit.Log(ctx, tx, "carousel.delete", "carousel", id, nil, nil)
-		})
-		if err != nil {
+		if _, err := p.get(ctx, id, false); err != nil {
+			return nil, err
+		}
+		if err := host.Content.DeleteElement(ctx, id); err != nil {
 			return nil, err
 		}
 		return h.NoContent{}, nil
@@ -396,6 +356,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
+		if _, err := p.get(ctx, id, true); err != nil {
+			return nil, err
+		}
 		slides, err := p.slides(ctx, id, false)
 		if err != nil {
 			return nil, err
@@ -406,8 +369,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			Error     string     `json:"error"`
 			Items     int        `json:"items"`
 		}
-		rows, err := host.DB.Query(ctx, `SELECT s.feed, s.fetched_at, s.error, (SELECT count(*) FROM plugin_carousel_feed_items i WHERE i.carousel_id=s.carousel_id AND i.feed=s.feed)
-			FROM plugin_carousel_feed_state s WHERE s.carousel_id=$1 ORDER BY s.feed`, id)
+		rows, err := host.DB.Query(ctx, `SELECT s.feed, s.fetched_at, s.error, (SELECT count(*) FROM plugin_carousel_feed_items i WHERE i.carousel_element_id=s.carousel_element_id AND i.feed=s.feed)
+			FROM plugin_carousel_feed_state s WHERE s.carousel_element_id=$1 ORDER BY s.feed`, id)
 		if err != nil {
 			return nil, err
 		}
@@ -422,13 +385,16 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err := manage(ctx); err != nil {
 			return nil, err
 		}
+		if _, err := p.get(ctx, carousel, true); err != nil {
+			return nil, err
+		}
 		var s Slide
 		if err := h.Decode(r, &s); err != nil {
 			return nil, err
 		}
 		if id != 0 {
 			var kind string
-			if err := host.DB.QueryRow(ctx, `SELECT kind FROM plugin_carousel_slides WHERE id=$1 AND carousel_id=$2`, id, carousel).Scan(&kind); err != nil {
+			if err := host.DB.QueryRow(ctx, `SELECT kind FROM plugin_carousel_slides WHERE id=$1 AND carousel_element_id=$2`, id, carousel).Scan(&kind); err != nil {
 				return nil, apperr.NotFound("slide")
 			}
 			s.Kind = kind
@@ -437,7 +403,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		if s.Kind == "news" {
 			// news: only the period and the order can be changed
-			_, err := host.DB.Exec(ctx, `UPDATE plugin_carousel_slides SET starts_at=$3, ends_at=$4 WHERE id=$1 AND carousel_id=$2`, id, carousel, s.StartsAt, s.EndsAt)
+			_, err := host.DB.Exec(ctx, `UPDATE plugin_carousel_slides SET starts_at=$3, ends_at=$4 WHERE id=$1 AND carousel_element_id=$2`, id, carousel, s.StartsAt, s.EndsAt)
 			return h.NoContent{}, err
 		}
 		if err := s.validate(); err != nil {
@@ -449,18 +415,18 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		var err error
 		if id == 0 {
-			err = host.DB.QueryRow(ctx, `INSERT INTO plugin_carousel_slides(carousel_id, kind, title, text, link, image, image_alt, starts_at, ends_at, position, created_by, translations)
-				VALUES ($1,'manual',$2,$3,$4,$5,$6,$7,$8,(SELECT COALESCE(max(position)+1, 0) FROM plugin_carousel_slides WHERE carousel_id=$1),$9,$10) RETURNING id`,
+			err = host.DB.QueryRow(ctx, `INSERT INTO plugin_carousel_slides(carousel_element_id, kind, title, text, link, image, image_alt, starts_at, ends_at, position, created_by, translations)
+				VALUES ($1,'manual',$2,$3,$4,$5,$6,$7,$8,(SELECT COALESCE(max(position)+1, 0) FROM plugin_carousel_slides WHERE carousel_element_id=$1),$9,$10) RETURNING id`,
 				carousel, s.Title, s.Text, s.Link, s.Image, s.ImageAlt, s.StartsAt, s.EndsAt, identity.From(ctx).ID(), s.Translations).Scan(&s.ID)
 		} else {
 			s.ID = id
-			_, err = host.DB.Exec(ctx, `UPDATE plugin_carousel_slides SET title=$3, text=$4, link=$5, image=$6, image_alt=$7, starts_at=$8, ends_at=$9, translations=$10 WHERE id=$1 AND carousel_id=$2`,
+			_, err = host.DB.Exec(ctx, `UPDATE plugin_carousel_slides SET title=$3, text=$4, link=$5, image=$6, image_alt=$7, starts_at=$8, ends_at=$9, translations=$10 WHERE id=$1 AND carousel_element_id=$2`,
 				id, carousel, s.Title, s.Text, s.Link, s.Image, s.ImageAlt, s.StartsAt, s.EndsAt, s.Translations)
 		}
 		if err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, host.DB, "carousel.slide", "carousel", carousel, nil, s)
+		_ = audit.Log(ctx, host.DB, "carousel.slide", "element", carousel, nil, s)
 		if id == 0 {
 			return h.Created{V: s}, nil
 		}
@@ -500,10 +466,13 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := host.DB.Exec(ctx, `DELETE FROM plugin_carousel_slides WHERE id=$1 AND carousel_id=$2`, sid, id); err != nil {
+		if _, err := p.get(ctx, id, true); err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, host.DB, "carousel.slide_delete", "carousel", id, map[string]any{"slide": sid}, nil)
+		if _, err := host.DB.Exec(ctx, `DELETE FROM plugin_carousel_slides WHERE id=$1 AND carousel_element_id=$2`, sid, id); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(ctx, host.DB, "carousel.slide_delete", "element", id, map[string]any{"slide": sid}, nil)
 		return h.NoContent{}, nil
 	})
 	// PUT /carousels/{id}/order {"slides": [3, 1, 2]}
@@ -517,6 +486,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
+		if _, err := p.get(ctx, id, true); err != nil {
+			return nil, err
+		}
 		var in struct {
 			Slides []int64 `json:"slides"`
 		}
@@ -525,7 +497,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		err = pgx.BeginFunc(ctx, host.DB, func(tx pgx.Tx) error {
 			for i, sid := range in.Slides {
-				if _, err := tx.Exec(ctx, `UPDATE plugin_carousel_slides SET position=$3 WHERE id=$1 AND carousel_id=$2`, sid, id, i); err != nil {
+				if _, err := tx.Exec(ctx, `UPDATE plugin_carousel_slides SET position=$3 WHERE id=$1 AND carousel_element_id=$2`, sid, id, i); err != nil {
 					return err
 				}
 			}
@@ -544,15 +516,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := host.DB.Query(ctx, `SELECT `+carCols+` FROM plugin_carousels WHERE id=$1`, id)
+		c, err := p.get(ctx, id, true)
 		if err != nil {
 			return nil, err
 		}
-		c, err := pgx.CollectExactlyOneRow(rows, scanCarousel)
-		if err != nil {
-			return nil, apperr.NotFound("carousel")
-		}
-		if err := p.fetchCarousel(ctx, c); err != nil {
+		if err := p.fetchCarousel(ctx, *c); err != nil {
 			return nil, apperr.BadRequest("%v", err) // the error is also shown in the feed state
 		}
 		return h.NoContent{}, nil
@@ -563,7 +531,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 // slides loads the own and news slides of a carousel (current ones only if active).
 func (p *Plugin) slides(ctx context.Context, carousel int64, active bool) ([]Slide, error) {
 	rows, err := p.host.DB.Query(ctx, `SELECT id, kind, element_id, title, text, link, image, image_alt, starts_at, ends_at, created_at, translations
-		FROM plugin_carousel_slides WHERE carousel_id=$1 AND (NOT $2 OR ((starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())))
+		FROM plugin_carousel_slides WHERE carousel_element_id=$1 AND (NOT $2 OR ((starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())))
 		ORDER BY position, id`, carousel, active)
 	if err != nil {
 		return nil, err
@@ -584,11 +552,7 @@ func (p *Plugin) slides(ctx context.Context, carousel int64, active bool) ([]Sli
 func (p *Plugin) shown(ctx context.Context, lang string) ([]map[string]any, error) {
 	me := identity.From(ctx)
 	signedIn := me != nil && me.ID() != 0
-	rows, err := p.host.DB.Query(ctx, `SELECT `+carCols+` FROM plugin_carousels WHERE enabled ORDER BY position_order, id`)
-	if err != nil {
-		return nil, err
-	}
-	cars, err := pgx.CollectRows(rows, scanCarousel)
+	cars, err := p.list(ctx, p.host.DB, true)
 	if err != nil {
 		return nil, err
 	}
@@ -597,7 +561,7 @@ func (p *Plugin) shown(ctx context.Context, lang string) ([]map[string]any, erro
 	}
 	out := []map[string]any{}
 	for _, c := range cars {
-		if (c.Audience == "guests" && signedIn) || (c.Audience == "users" && !signedIn) {
+		if !c.Enabled || (c.Audience == "guests" && signedIn) || (c.Audience == "users" && !signedIn) {
 			continue
 		}
 		list, err := p.slides(ctx, c.ID, true)
@@ -694,7 +658,7 @@ func (p *Plugin) feedSlides(ctx context.Context, c Carousel) ([]Slide, error) {
 	}
 	rows, err := p.host.DB.Query(ctx, `SELECT feed, title, link, summary, image, published_at FROM (
 			SELECT *, row_number() OVER (PARTITION BY feed ORDER BY published_at DESC NULLS LAST, fetched_at DESC) AS n
-			FROM plugin_carousel_feed_items WHERE carousel_id=$1 AND feed = ANY($2)) x
+			FROM plugin_carousel_feed_items WHERE carousel_element_id=$1 AND feed = ANY($2)) x
 		WHERE n <= $3 ORDER BY published_at DESC NULLS LAST`, c.ID, c.Feeds, c.FeedItems)
 	if err != nil {
 		return nil, err
@@ -753,17 +717,28 @@ func (o publishOption) Apply(ctx context.Context, svc *content.Service, el *cont
 			img = "/api/v1/files/" + img
 		}
 	}
+	// only carousels that are switched on and that the caller may view
+	cars, err := o.p.list(ctx, o.p.host.DB, true)
+	if err != nil {
+		return err
+	}
+	targets := []int64{}
+	for _, c := range cars {
+		if c.Enabled {
+			targets = append(targets, c.ID)
+		}
+	}
 	uid := identity.From(ctx).ID()
 	for _, cid := range in.Carousels {
-		if _, err := o.p.host.DB.Exec(ctx, `INSERT INTO plugin_carousel_slides(carousel_id, kind, element_id, title, text, link, image, image_alt, ends_at, position, created_by)
-			SELECT $1, 'news', $2, $3, $4, $5, $6, $3, $7, (SELECT COALESCE(min(position)-1, 0) FROM plugin_carousel_slides WHERE carousel_id=$1), $8
-			WHERE EXISTS (SELECT 1 FROM plugin_carousels WHERE id=$1 AND enabled)
-			ON CONFLICT (carousel_id, element_id) WHERE kind = 'news' DO UPDATE SET title=EXCLUDED.title, text=EXCLUDED.text, image=EXCLUDED.image,
+		if _, err := o.p.host.DB.Exec(ctx, `INSERT INTO plugin_carousel_slides(carousel_element_id, kind, element_id, title, text, link, image, image_alt, ends_at, position, created_by)
+			SELECT $1, 'news', $2, $3, $4, $5, $6, $3, $7, (SELECT COALESCE(min(position)-1, 0) FROM plugin_carousel_slides WHERE carousel_element_id=$1), $8
+			WHERE $1 = ANY($9::bigint[])
+			ON CONFLICT (carousel_element_id, element_id) WHERE kind = 'news' DO UPDATE SET title=EXCLUDED.title, text=EXCLUDED.text, image=EXCLUDED.image,
 				ends_at=EXCLUDED.ends_at, created_at=now()`,
-			cid, el.ID, full.Title, text, fmt.Sprintf("/e/%d", el.ID), img, until, uid); err != nil {
+			cid, el.ID, full.Title, text, fmt.Sprintf("/e/%d", el.ID), img, until, uid, targets); err != nil {
 			return err
 		}
-		_ = audit.Log(ctx, o.p.host.DB, "carousel.news", "carousel", cid, nil, map[string]any{"element_id": el.ID, "until": in.Until})
+		_ = audit.Log(ctx, o.p.host.DB, "carousel.news", "element", cid, nil, map[string]any{"element_id": el.ID, "until": in.Until})
 	}
 	return nil
 }
