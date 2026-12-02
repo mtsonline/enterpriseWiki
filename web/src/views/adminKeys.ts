@@ -1,0 +1,53 @@
+// Administration → Security → Keys and certificates: the inventory of keys,
+// certificates and secrets with the quantum traffic light (facts only,
+// never a secret part; permission core.keys.view).
+import { api } from '../core/api';
+import { fmtDate, h, mount } from '../core/dom';
+import { t } from '../core/i18n';
+import { state } from '../core/state';
+import { pageHeader } from '../components/ui';
+
+type Light = 'green' | 'yellow' | 'red' | '';
+
+export interface KeyItem {
+  id: string; owner: string; kind: string; purpose: string; algorithm: string; store: string; protected: boolean;
+  count?: number; created?: string; expires?: string; retired?: string; light: Light; advice?: string;
+}
+
+/** The light as symbol and text: never colour alone (WCAG 1.4.1). */
+function lightCell(l: Light): HTMLElement {
+  const name = l || 'none';
+  const symbol = { green: '●', yellow: '▲', red: '■', none: '○' }[name];
+  return h('span', { class: `ew-keylight ew-keylight--${name}` }, h('span', { 'aria-hidden': 'true' }, symbol), ' ', t(`keys.light.${name}`));
+}
+
+function dates(it: KeyItem): HTMLElement {
+  const lang = state.lang;
+  const lines: string[] = [];
+  if (it.count !== undefined) lines.push(t('keys.count', { n: it.count }));
+  if (it.created) lines.push(t('keys.created', { date: fmtDate(it.created, lang) }));
+  if (it.expires) lines.push(t(new Date(it.expires) < new Date() ? 'keys.expired' : 'keys.expires', { date: fmtDate(it.expires, lang) }));
+  if (it.retired) lines.push(t('keys.retired', { date: fmtDate(it.retired, lang) }));
+  return h('ul', { class: 'ew-plain-list' }, ...lines.map((x) => h('li', null, x)));
+}
+
+export async function keysAdmin(panel: HTMLElement): Promise<void> {
+  const res = await api.get<{ items: KeyItem[]; lights: Record<'green' | 'yellow' | 'red', number> }>('admin/keys');
+  const head = ['light', 'purpose', 'algorithm', 'store', 'protected', 'dates', 'advice'];
+  const table = res.items.length ? h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('admin.keys'), tabindex: '0' },
+    h('table', { class: 'ew-table ew-keys-table' }, h('caption', { class: 'sr-only' }, t('admin.keys')),
+      h('thead', null, h('tr', null, ...head.map((c) => h('th', { scope: 'col' }, t(`keys.col.${c}`))))),
+      h('tbody', null, ...res.items.map((it) => h('tr', { 'data-key': it.id },
+        h('td', null, lightCell(it.light)),
+        h('th', { scope: 'row' }, t(it.purpose), h('br'), h('small', null, h('code', null, it.id), it.owner !== 'core' ? ` · ${t('keys.owner', { owner: it.owner })}` : '')),
+        h('td', null, it.algorithm),
+        h('td', null, t(`keys.store.${it.store}`)),
+        h('td', null, it.store === 'none' || it.store === 'program' ? '–' : t(it.protected ? 'keys.yes' : 'keys.no')),
+        h('td', null, dates(it)),
+        h('td', null, it.advice ? t(it.advice) : '')))))) : h('p', null, t('keys.empty'));
+  mount(panel, pageHeader(t('admin.keys')),
+    h('p', null, t('keys.intro')),
+    h('p', { class: 'ew-help' }, t('keys.light_help')),
+    h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
+    table);
+}

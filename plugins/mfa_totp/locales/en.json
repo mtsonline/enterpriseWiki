@@ -14,5 +14,6 @@
  "totp.code": "Code from the app",
  "totp.code_help": "6 digits; a new code every 30 seconds.",
  "totp.enabled": "Authenticator app set up.",
- "plugin.name.mfa.totp": "Authenticator app (TOTP)"
+ "plugin.name.mfa.totp": "Authenticator app (TOTP)",
+ "mfa.totp.keys_purpose": "Secrets of the authenticator apps"
 }

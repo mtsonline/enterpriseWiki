@@ -79,7 +79,7 @@ func init() {
 	coreplugin.Register(&Plugin{})
 	// the private key of the SP is a secret like any other: sealed with
 	// secrets.mode, bound to its row, part of "rewrap"
-	secrets.Register(secrets.Column{Table: "plugin_shib_sp", Key: "id", Value: "key_pem", Text: true})
+	secrets.Register(secrets.Column{Table: "plugin_shib_sp", Key: "id", Value: "key_pem", Text: true, OwnEntry: true})
 }
 
 // spKeyAAD binds the sealed SP key to its row.
@@ -101,6 +101,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, box: host.Secrets, replay: replay, log: host.Log}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
+	host.RegisterKeys(spInventory(host))
 	// SP metadata of an instance: /metadata?instance=<provider id> ("" = shib)
 	// action: auth.shib.metadata
 	host.Handle("GET", "/metadata", func(w http.ResponseWriter, r *http.Request) (any, error) {

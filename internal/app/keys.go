@@ -1,0 +1,139 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/license"
+	"github.com/mtsonline/enterprisewiki/internal/secrets"
+)
+
+// registerCoreKeys names the keys and secrets of the core in the inventory
+// (internal/keys): the seal keys of signatures, the vault, the columns of
+// secrets registered by the core and plugins, the keys that check license
+// keys and the SSH keys of the users (counted, for information).
+func (a *App) registerCoreKeys(box *secrets.Box) {
+	a.Keys.Register("core", func(ctx context.Context) ([]keys.Item, error) {
+		items, err := a.sealKeys(ctx)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, vaultKey(box))
+		cols, err := secretColumns(ctx, a, box)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, cols...)
+		for i := range license.PublicKeys {
+			// Ed25519 alone: a quantum computer could forge license keys
+			// later; the hybrid format is decided (K3) but not built yet
+			items = append(items, keys.Item{ID: fmt.Sprintf("core/license@%d", i+1), Kind: "key", Purpose: "keys.purpose.license",
+				Algorithm: "Ed25519", Store: keys.StoreProgram, Protected: true, Light: keys.Yellow, Advice: "keys.advice.license_hybrid"})
+		}
+		ssh, err := a.sshKeys(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return append(items, ssh...), nil
+	})
+}
+
+// sealKeys: the keys that seal the evidence of signatures (one active,
+// older ones only verify).
+func (a *App) sealKeys(ctx context.Context) ([]keys.Item, error) {
+	rows, err := a.DB.Query(ctx, `SELECT id, private, created_at, retired_at FROM signature_keys ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []keys.Item{}
+	for rows.Next() {
+		var id int64
+		var private []byte
+		var created time.Time
+		var retired *time.Time
+		if err := rows.Scan(&id, &private, &created, &retired); err != nil {
+			return nil, err
+		}
+		it := keys.Item{ID: fmt.Sprintf("core/seal@%d", id), Kind: "key", Purpose: "keys.purpose.seal", Algorithm: "Ed25519 + ML-DSA-65",
+			Store: keys.StoreDatabase, Protected: secrets.Sealed(private), Created: &created, Retired: retired, Light: keys.Green}
+		if !it.Protected {
+			it.Advice = "keys.advice.not_sealed"
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// vaultKey: the key of the vault (secrets.mode). In the mode plain there
+// is none: the secrets are protected by the access to the database only,
+// as chosen (encryption is offered, never required).
+func vaultKey(box *secrets.Box) keys.Item {
+	it := keys.Item{ID: "core/vault", Kind: "key", Purpose: "keys.purpose.vault", Store: keys.StoreKeyFile, Light: keys.Green}
+	switch box.Mode() {
+	case secrets.ModeAES:
+		it.Algorithm = "AES-256-GCM"
+	case secrets.ModePQ:
+		it.Algorithm = "ML-KEM-1024 + X25519 + AES-256-GCM"
+	default:
+		return keys.Item{ID: "core/vault", Kind: "key", Purpose: "keys.purpose.vault", Algorithm: "plain", Store: keys.StoreUnsealed, Advice: "keys.advice.vault_plain"}
+	}
+	// the key file itself is wrapped with a password (Argon2id) or not
+	it.Protected = box.Wrapped()
+	if !it.Protected {
+		it.Advice = "keys.advice.vault_password"
+	}
+	return it
+}
+
+// secretColumns: each registered column of secrets in use, with the number
+// of values; protected when all of them are sealed.
+func secretColumns(ctx context.Context, a *App, box *secrets.Box) ([]keys.Item, error) {
+	out := []keys.Item{}
+	for _, c := range secrets.Columns() {
+		if c.OwnEntry {
+			continue
+		}
+		st, err := secrets.CountColumn(ctx, a.DB, c)
+		if err != nil {
+			return nil, err
+		}
+		n := st.Plain + st.AES + st.PQ
+		if n == 0 {
+			continue
+		}
+		purpose := c.Purpose
+		if purpose == "" {
+			purpose = "keys.purpose.secrets"
+		}
+		it := keys.Item{ID: "core/secrets." + c.Table, Kind: "secrets", Purpose: purpose, Algorithm: "HMAC-SHA256 / TOTP",
+			Store: keys.StoreDatabase, Protected: st.Plain == 0, Count: &n, Light: keys.Green}
+		if st.Plain > 0 && box.Mode() != secrets.ModePlain {
+			it.Advice = "keys.advice.rewrap"
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// sshKeys: the public SSH keys of the users, counted by type (for
+// information: they let people in, the wiki holds no secret of them).
+func (a *App) sshKeys(ctx context.Context) ([]keys.Item, error) {
+	rows, err := a.DB.Query(ctx, `SELECT split_part(public_key, ' ', 1), count(*) FROM ssh_keys GROUP BY 1 ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []keys.Item{}
+	for rows.Next() {
+		var typ string
+		var n int
+		if err := rows.Scan(&typ, &n); err != nil {
+			return nil, err
+		}
+		out = append(out, keys.Item{ID: "core/ssh." + typ, Kind: "public", Purpose: "keys.purpose.ssh", Algorithm: typ, Store: keys.StoreNone, Protected: true, Count: &n})
+	}
+	return out, rows.Err()
+}

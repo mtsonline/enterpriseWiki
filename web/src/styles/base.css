@@ -659,6 +659,12 @@ th .ew-help { font-weight: 400; }
 .ew-license-notice { margin: 0 0 1rem; padding: .6rem .9rem; border-left: 4px solid var(--ew-primary); background: var(--ew-bg-subtle); border-radius: 4px; }
 .ew-license-notice--warning { border-left-color: var(--ew-warn-border); }
 .ew-license-notice--error { border-left-color: var(--ew-danger); }
+/* inventory of keys: the light as symbol and text (the symbol only adds colour) */
+.ew-keylight { white-space: nowrap; }
+.ew-keylight--green > [aria-hidden] { color: var(--ew-ok-text); }
+.ew-keylight--yellow > [aria-hidden] { color: var(--ew-warn-text); }
+.ew-keylight--red > [aria-hidden] { color: var(--ew-danger-text); }
+.ew-keys-table td, .ew-keys-table th { vertical-align: top; }
 /* central permissions: category tree indentation */
 .ew-perm-overview .ew-indent { display: inline-block; }
 .ew-indent-1 { padding-inline-start: 1rem; } .ew-indent-2 { padding-inline-start: 2rem; } .ew-indent-3 { padding-inline-start: 3rem; }

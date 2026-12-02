@@ -66,5 +66,8 @@
  "signature.smime.d_from": "Gültig ab",
  "signature.smime.d_trusted": "Vertrauenswürdig",
  "signature.smime.d_added": "Hinzugefügt am",
- "plugin.name.signature.smime": "S/MIME"
+ "plugin.name.signature.smime": "S/MIME",
+ "signature.smime.keys_org": "S/MIME-Zertifikat der Organisation",
+ "signature.smime.keys_personal": "Persönliche S/MIME-Zertifikate",
+ "signature.smime.keys_renew": "Zertifikat erneuern (ein neues hochladen)."
 }

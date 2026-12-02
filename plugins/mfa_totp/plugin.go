@@ -91,7 +91,7 @@ type Method struct {
 }
 
 func init() {
-	secrets.Register(secrets.Column{Table: "plugin_mfa_totp", Key: "user_id", Value: "secret", Text: true})
+	secrets.Register(secrets.Column{Table: "plugin_mfa_totp", Key: "user_id", Value: "secret", Text: true, Purpose: "mfa.totp.keys_purpose"})
 }
 
 func aad(uid int64) string { return secrets.AAD("plugin_mfa_totp", strconv.FormatInt(uid, 10)) }

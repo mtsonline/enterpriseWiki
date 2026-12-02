@@ -66,5 +66,8 @@
  "signature.smime.d_from": "Valid from",
  "signature.smime.d_trusted": "Trusted",
  "signature.smime.d_added": "Added on",
- "plugin.name.signature.smime": "S/MIME"
+ "plugin.name.signature.smime": "S/MIME",
+ "signature.smime.keys_org": "S/MIME certificate of the organisation",
+ "signature.smime.keys_personal": "Personal S/MIME certificates",
+ "signature.smime.keys_renew": "Renew the certificate (upload a new one)."
 }

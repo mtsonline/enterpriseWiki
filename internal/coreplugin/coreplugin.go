@@ -43,6 +43,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/i18n"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -228,7 +229,10 @@ type Host struct {
 	// Signatures signs records with the methods of signature plugins and
 	// keeps sealed, verifiable evidence (see internal/signature).
 	Signatures *signature.Service
-	Log        *slog.Logger
+	// Keys is the inventory of keys and certificates; plugins name theirs
+	// with RegisterKeys.
+	Keys *keys.Registry
+	Log  *slog.Logger
 
 	Mux       *http.ServeMux
 	IsEnabled func(pluginID string) bool
@@ -450,6 +454,15 @@ func (h *Host) Can(ctx context.Context, categoryID int64, action string) bool {
 // (comments, reactions …) instead of Can.
 func (h *Host) CanElement(ctx context.Context, elementID, categoryID int64, action string) bool {
 	return h.ACL.CanElementAction(ctx, identity.From(ctx), elementID, categoryID, action)
+}
+
+// RegisterKeys names keys, certificates or secrets of the plugin in the
+// inventory (internal/keys): facts only, never a secret part. Entries of a
+// disabled plugin are left out.
+func (h *Host) RegisterKeys(src keys.Source) {
+	if h.Keys != nil {
+		h.Keys.Register(h.Manifest.ID, src)
+	}
 }
 
 // CanInstance reports whether the caller has the instance permission action

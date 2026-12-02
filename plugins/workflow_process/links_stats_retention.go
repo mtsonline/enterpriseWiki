@@ -32,7 +32,7 @@ import (
 )
 
 func init() {
-	secrets.Register(secrets.Column{Table: "plugin_workflow_secret", Key: "id", Value: "secret"})
+	secrets.Register(secrets.Column{Table: "plugin_workflow_secret", Key: "id", Value: "secret", Purpose: "workflow.process.keys_links"})
 }
 
 // ---------------------------------------------------------------- links in e-mails

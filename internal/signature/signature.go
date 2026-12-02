@@ -430,7 +430,7 @@ func fingerprint(ed, ml []byte) string {
 }
 
 func init() {
-	secrets.Register(secrets.Column{Table: "signature_keys", Key: "id::text", Value: "private"})
+	secrets.Register(secrets.Column{Table: "signature_keys", Key: "id::text", Value: "private", OwnEntry: true})
 }
 
 // current returns the active seal key, creating one the first time.

@@ -73,6 +73,8 @@ type Box struct {
 	aes  []byte // 32 bytes
 	kem  *mlkem.DecapsulationKey1024
 	x    *ecdh.PrivateKey
+	// wrapped: the key file is wrapped with a password
+	wrapped bool
 }
 
 // keyFile is the content of the key file.
@@ -89,6 +91,8 @@ type keyFile struct {
 	Lanes  uint8  `json:"p,omitempty"`
 	Nonce  string `json:"nonce,omitempty"`
 	Data   string `json:"data,omitempty"` // the inner key file, encrypted
+	// wrapped: read from a file wrapped with a password (not stored)
+	wrapped bool
 }
 
 // Plain returns a box of the mode plain (no key; encrypted values cannot be opened).
@@ -101,6 +105,9 @@ func (b *Box) Mode() string {
 	}
 	return b.mode
 }
+
+// Wrapped reports whether the loaded key file is wrapped with a password.
+func (b *Box) Wrapped() bool { return b != nil && b.wrapped }
 
 // HasKey reports whether a key file is loaded.
 func (b *Box) HasKey() bool { return b != nil && len(b.aes) == 32 && b.kem != nil && b.x != nil }
@@ -172,6 +179,7 @@ func (b *Box) setKeys(k *keyFile) error {
 		return err
 	}
 	b.x, err = ecdh.X25519().NewPrivateKey(xs)
+	b.wrapped = k.wrapped
 	return err
 }
 
@@ -277,6 +285,7 @@ func readKey(path, password string) (*keyFile, error) {
 	if err := json.Unmarshal(inner, &in); err != nil {
 		return nil, fmt.Errorf("the key file %s is damaged", path)
 	}
+	in.wrapped = true
 	return &in, nil
 }
 
@@ -439,6 +448,12 @@ type Column struct {
 	Key   string
 	Value string
 	Text  bool // text column (otherwise bytea)
+	// Purpose is a text key saying what the secrets are for (shown in the
+	// inventory of keys, internal/keys).
+	Purpose string
+	// OwnEntry: the inventory lists the key with an entry of its own (its
+	// method, age and expiry), not as a column of secrets.
+	OwnEntry bool
 }
 
 var (
@@ -499,27 +514,35 @@ func tableExists(ctx context.Context, q DB, table string) bool {
 func Count(ctx context.Context, q DB) (Stats, error) {
 	var st Stats
 	for _, c := range Columns() {
-		if !tableExists(ctx, q, c.Table) {
-			continue
-		}
-		rows, err := q.Query(ctx, fmt.Sprintf(`SELECT %s::bytea FROM %s`, quoteCol(c), quoteIdent(c.Table)))
+		one, err := CountColumn(ctx, q, c)
 		if err != nil {
 			return st, err
 		}
-		for rows.Next() {
-			var v []byte
-			if err := rows.Scan(&v); err != nil {
-				rows.Close()
-				return st, err
-			}
-			st.add(v)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return st, err
-		}
+		st.Plain, st.AES, st.PQ = st.Plain+one.Plain, st.AES+one.AES, st.PQ+one.PQ
 	}
 	return st, nil
+}
+
+// CountColumn returns the statistics of one registered column (nothing
+// when the table of a plugin that is not installed is missing).
+func CountColumn(ctx context.Context, q DB, c Column) (Stats, error) {
+	var st Stats
+	if !tableExists(ctx, q, c.Table) {
+		return st, nil
+	}
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT %s::bytea FROM %s`, quoteCol(c), quoteIdent(c.Table)))
+	if err != nil {
+		return st, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v []byte
+		if err := rows.Scan(&v); err != nil {
+			return st, err
+		}
+		st.add(v)
+	}
+	return st, rows.Err()
 }
 
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }

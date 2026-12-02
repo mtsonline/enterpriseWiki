@@ -20,5 +20,7 @@
  "auth.shib.header_separator": "Separator of multiple values",
  "auth.shib.single_logout": "Also sign out at the IdP (single logout)",
  "auth.shib.single_logout_help": "Sends a signed LogoutRequest to the IdP if it has a single logout endpoint.",
- "plugin.name.auth.shib": "Shibboleth / SAML 2.0"
+ "plugin.name.auth.shib": "Shibboleth / SAML 2.0",
+ "auth.shib.keys_sp": "Key pair of the SAML service provider (signs, decrypts assertions)",
+ "auth.shib.keys_sp_advice": "SAML has no post-quantum method yet: recorded assertions could be decrypted later. Keep the transport on TLS; a larger key with a yearly renewal is decided and comes with a coming version."
 }

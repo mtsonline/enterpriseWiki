@@ -8148,6 +8148,26 @@ test('marks of the product: favicon, the logo in the header, powered by, no seal
   await a11y('administration with the marks');
 });
 
+test('keys and certificates: the inventory with the quantum traffic light, in the security menu, light and dark', async () => {
+  await page.goto(`${BASE}/app/admin/keys`);
+  await idle();
+  await page.getByRole('heading', { level: 1, name: /^(keys and certificates|schlüssel und zertifikate)$/i }).waitFor();
+  // the light in words (never colour alone), the vault and the license key listed
+  const vault = page.locator('tr[data-key="core/vault"]');
+  await vault.waitFor();
+  assert.match(await vault.innerText(), /for information|zur information/i);
+  const lic = page.locator('tr[data-key="core/license@1"]');
+  assert.match(await lic.innerText(), /yellow|gelb/i);
+  assert.match(await lic.innerText(), /Ed25519/);
+  await page.getByRole('status').filter({ hasText: /\d+ (red|rot)/i }).waitFor();
+  // reachable from the menu of the administration
+  await page.getByRole('button', { name: /^(security and privacy|sicherheit und datenschutz)/i }).click();
+  await page.getByRole('link', { name: /^(keys and certificates|schlüssel und zertifikate)$/i }).waitFor();
+  await page.keyboard.press('Escape');
+  await a11y('keys and certificates');
+  await a11yVariants('keys and certificates', '/app/admin/keys');
+});
+
 test('spaces: own navigation, offered as template, new category from it, personal space, archive', async () => {
   // spaces are top-level categories (decisions of the project owner, 02.12.2026)
   await page.goto(BASE + '/');

@@ -864,7 +864,7 @@ func (pl *Plugin) fireSchedule(ctx context.Context, element int64, trigger strin
 // ---------------------------------------------------------------- incoming webhooks
 
 func init() {
-	secrets.Register(secrets.Column{Table: "plugin_workflow_hook_secrets", Key: "element_id::text || ':' || trigger_id", Value: "secret"})
+	secrets.Register(secrets.Column{Table: "plugin_workflow_hook_secrets", Key: "element_id::text || ':' || trigger_id", Value: "secret", Purpose: "workflow.process.keys_hooks"})
 }
 
 func hookAAD(element int64, trigger string) string {

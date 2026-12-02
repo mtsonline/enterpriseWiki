@@ -260,5 +260,6 @@
  "forms.ed.after": "Not before",
  "forms.ed.after_none": "– no rule –",
  "forms.ed.after_help": "The value must not be before this field above, e.g. the last day not before the first day.",
- "forms.err.before": "Must not be before “{param}”."
+ "forms.err.before": "Must not be before “{param}”.",
+ "content.forms.keys_tokens": "Signs the tokens of forms"
 }
