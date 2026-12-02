@@ -241,8 +241,9 @@ test('create a subcategory: the current category is preselected as parent', asyn
   await page.goto(BASE + '/');
   await idle();
   // a new wiki has no category of its own (the welcome page lies in the
-  // category Website): the first top-level category
-  if (!(await page.locator('.ew-tree a').count())) {
+  // category Website, the category Personal comes last): the first
+  // top-level category
+  if (!(await call('GET', '/api/v1/categories?parent=0')).some((c) => !c.personal_root)) {
     await call('POST', '/api/v1/categories', { titles: { en: 'Handbook', de: 'Handbuch' } });
     await page.goto(BASE + '/');
     await idle();
@@ -2644,7 +2645,7 @@ test('comments on a page', async () => {
 test('edit category texts and the default page from the category view', async () => {
   // the first top-level category; a new wiki gives it no default page (the
   // welcome page lies in the category Website): one is placed on its start page
-  const [top] = await call('GET', '/api/v1/categories?parent=0');
+  const [top] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
   if (!(await call('GET', `/api/v1/categories/${top.id}/start-page`)).elements.length) {
     const el = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'core.html', title: `Start ${run}`, body: { format: 'markdown', source: 'Start text' } });
     await call('PUT', `/api/v1/categories/${top.id}/start-page/${el.id}`, { shown: true });
