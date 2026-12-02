@@ -204,9 +204,11 @@ func (p *Plugin) list(ctx context.Context, q querier, viewer bool) ([]Carousel, 
 }
 
 // get returns a carousel the caller may view; edit also requires the
-// permission to edit its element (slides, feeds, order).
+// permission to edit its element (slides, feeds, order). The settings come
+// from the list of carousels the caller may view: the element API gives
+// the body only to its editors.
 func (p *Plugin) get(ctx context.Context, id int64, edit bool) (*Carousel, error) {
-	el, err := p.host.Content.GetElement(ctx, id, "", true)
+	el, err := p.host.Content.GetElement(ctx, id, "", false)
 	if err != nil {
 		return nil, err
 	}
@@ -216,13 +218,16 @@ func (p *Plugin) get(ctx context.Context, id int64, edit bool) (*Carousel, error
 	if edit && !hasPerm(el.Permissions, "edit") {
 		return nil, apperr.Forbidden("only who may edit the carousel changes its slides")
 	}
-	var s settings
-	if err := json.Unmarshal(el.Body, &s); err != nil {
+	all, err := p.list(ctx, p.host.DB, true)
+	if err != nil {
 		return nil, err
 	}
-	c := &Carousel{ID: el.ID, CategoryID: el.CategoryID, Name: el.Title}
-	c.apply(s)
-	return c, nil
+	for _, c := range all {
+		if c.ID == id {
+			return &c, nil
+		}
+	}
+	return nil, apperr.NotFound("carousel")
 }
 
 func hasPerm(perms []string, p string) bool {
