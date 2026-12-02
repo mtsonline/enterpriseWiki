@@ -887,13 +887,15 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
     errorPage(main, e);
     return;
   }
-  // the category chooses the buttons of the formatting toolbar
-  const tools = toolsOf(await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined));
+  // the category chooses the buttons of the formatting toolbar; its path
+  // and template arrange the page (also when the editor is opened directly)
+  const category = await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined);
+  const tools = toolsOf(category);
   if (!el.permissions?.includes('edit')) {
     errorPage(main, new ApiError(403, 'forbidden', t('error.forbidden')));
     return;
   }
-  setContext(el.category_id, ctx.path, el.permissions, ctx.template);
+  setContext(el.category_id, category?.path ?? ctx.path, el.permissions, category?.effective_template ?? ctx.template);
   const isNewTranslation = el.fallback;
   let baseRev = isNewTranslation ? 0 : el.rev;
   // live editing: the others saved, the next save builds on that revision
@@ -1172,7 +1174,9 @@ export async function historyView({ params, query, main }: RouteCtx): Promise<vo
     errorPage(main, e);
     return;
   }
-  setContext(el.category_id, ctx.path, el.permissions, ctx.template);
+  // the path and template of its category (also when opened directly)
+  const category = await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined);
+  setContext(el.category_id, category?.path ?? ctx.path, el.permissions, category?.effective_template ?? ctx.template);
   const canEdit = el.permissions?.includes('edit');
   const filter = select([{ value: '', label: t('history.all_languages') }, ...state.site.languages.map((l) => ({ value: l, label: langName(l) }))], lang);
   filter.addEventListener('change', () => navigate(`/e/${id}/history${qs({ lang: filter.value })}`, { replace: true }));

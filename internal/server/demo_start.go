@@ -135,6 +135,15 @@ func landingPage(d *demoRun, r *demoRefs) {
 			SELECT 'category', '0', $1, b, '', 0, true FROM unnest($2::text[]) b
 			WHERE NOT EXISTS (SELECT 1 FROM placements WHERE level='category' AND target='0' AND template=$1 AND block=b)`,
 			look, []string{"core.tree", "core.favorites", "workflow.process.tasks"})
+		if d.err != nil {
+			return
+		}
+		// the page of the category itself: no path, no buttons to watch,
+		// mark or share (the start page of a website)
+		_, d.err = d.s.app.DB.Exec(d.ctx, `INSERT INTO placements(level, target, template, block, position, sort, include_pages)
+			SELECT 'category', '0', $1, b, '', 0, false FROM unnest($2::text[]) b
+			WHERE NOT EXISTS (SELECT 1 FROM placements WHERE level='category' AND target='0' AND template=$1 AND block=b)`,
+			look, []string{"core.category.path", "core.category.watch", "core.category.action/core_favorites_star", "core.category.action/core_share"})
 	})
 	// a page for visitors: no path, title (it stays for screen readers),
 	// page details, buttons, reactions or comments

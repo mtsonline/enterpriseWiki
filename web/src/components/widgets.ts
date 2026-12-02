@@ -25,8 +25,8 @@ export function setContext(categoryId: number, path: number[], perms: string[] |
   ctx.categoryId = categoryId;
   ctx.elementId = elementId;
   // the category Website has the id 0 and the path [0]: a page in a category
-  // is shown whenever there is a path
-  setPlacementContext(categoryId, elementId, path.length > 0);
+  // is shown whenever there is a path (or a category other than 0)
+  setPlacementContext(categoryId, elementId, categoryId > 0 || path.length > 0);
   ctx.path = path;
   ctx.perms = perms ?? [];
   ctx.template = template;
