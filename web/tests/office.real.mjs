@@ -50,7 +50,9 @@ const api = async (method, path, body) => {
   return r.json();
 };
 async function upload(name) {
+  // the first category (a new wiki has none of its own: one is created)
   const cats = await api('GET', '/api/v1/categories');
+  if (!cats.length) cats.push(await api('POST', '/api/v1/categories', { titles: { en: 'Office' } }));
   const r = await page.request.post(BASE + '/api/v1/media', {
     headers: { 'X-Requested-With': 'ewiki' },
     multipart: {

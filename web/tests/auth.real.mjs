@@ -89,7 +89,7 @@ after(async () => {
 });
 
 test('sign in with a real identity provider and sign out again', async () => {
-  await page.goto(BASE + '/app/login?next=/search');
+  await page.goto(BASE + '/app/login?next=/app/search');
   const sso = page.getByRole('link', { name: /sign in with keycloak|anmelden mit keycloak/i })
     .or(page.getByRole('button', { name: /sign in with keycloak|anmelden mit keycloak/i }));
   await sso.waitFor();
