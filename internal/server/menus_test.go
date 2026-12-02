@@ -194,6 +194,14 @@ func TestMenuElements(t *testing.T) {
 	moC, edC := e.client(), e.client()
 	moC.login("mo", "Mo-Passw0rd!xyz")
 	edC.login("ed", "Ed-Passw0rd!xyz")
+	// mo reads the menu as stored although only its editors get the body of the element
+	var stored struct {
+		Items []menuItem `json:"items"`
+	}
+	moC.must("GET", fmt.Sprintf("/api/v1/x/core.menu/menus/%d", m.ID), nil, &stored, 200)
+	if len(stored.Items) != 1 {
+		t.Fatalf("mo reads the menu without its items: %+v", stored)
+	}
 	change := map[string]any{"name": "Changed", "location": "header-nav", "items": []any{}}
 	if c := moC.do("PUT", fmt.Sprintf("/api/v1/x/core.menu/menus/%d", m.ID), change, nil); c != 403 {
 		t.Fatalf("mo changes a menu without the permission of its element: %d", c)

@@ -574,20 +574,28 @@ func (p *Plugin) update(ctx context.Context, id int64, in Menu) (*Menu, error) {
 	return p.get(ctx, id)
 }
 
-// get returns a menu the caller may view, as stored.
+// get returns a menu the caller may view, as stored. The body comes from
+// the list of menus the caller may view: the element API gives the body
+// only to its editors (an empty body would be a wrong, empty menu).
 func (p *Plugin) get(ctx context.Context, id int64) (*Menu, error) {
-	el, err := p.host.Content.GetElement(ctx, id, "", true)
+	el, err := p.host.Content.GetElement(ctx, id, "", false)
 	if err != nil {
 		return nil, err
 	}
 	if el.Type != TypeID {
 		return nil, apperr.NotFound("menu")
 	}
-	b, err := decodeBody(el.Body)
+	all, err := p.list(ctx, p.host.DB, true)
 	if err != nil {
 		return nil, err
 	}
-	return &Menu{ID: el.ID, CategoryID: el.CategoryID, Name: el.Title, Location: b.Location, Style: b.Style, Position: b.Position, Items: b.Items, UpdatedAt: el.UpdatedAt}, nil
+	for _, m := range all {
+		if m.ID == id {
+			_ = normalize(m.Items, 1) // fills the type of older items
+			return &m, nil
+		}
+	}
+	return nil, apperr.NotFound("menu")
 }
 
 // checkUnused refuses to delete a menu that another menu uses as a
