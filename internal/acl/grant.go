@@ -50,16 +50,19 @@ func (s *Service) SetGrantorLoader(f PrincipalLoader) {
 
 // SiteCategory is the category "Website" (category 0, decisions of the
 // project owner, 01.12.2026): a real category beside the tree that holds
-// what belongs to the whole website. Its rules apply to every category that
-// has no rules on its whole path; whoever manages it manages only it and
-// those categories, never a category with rules of its own.
+// what belongs to the whole website. For permissions it is the root above
+// every top-level category: its rules apply to every category that has no
+// rules on its whole path, and whoever manages it manages every category,
+// those with rules of their own too, like a manager of any category keeps
+// everything below (decision of the project owner, 02.12.2026: category 0
+// is the global management of categories).
 const SiteCategory int64 = 0
 
 // rulePath is the path whose rules decide on its last category: the path
-// itself, or – when no category on it has rules – the same path with the
-// category Website in front. It is always worked out for the whole path of
-// the category asked about (never for a part of it), so the managers of the
-// Website count as "above" only where no other rules apply.
+// with the category Website in front (it is the root above the tree). The
+// rules of the nearest category with rules decide, so the rules of the
+// Website apply only where no category on the path has rules, its managers
+// everywhere (grantedPerms, managers).
 func (sn *snapshot) rulePath(anc []int64) []int64 {
 	if len(anc) == 0 || anc[0] == SiteCategory {
 		return anc
@@ -67,12 +70,20 @@ func (sn *snapshot) rulePath(anc []int64) []int64 {
 	if _, ok := sn.ancestors[SiteCategory]; !ok {
 		return anc
 	}
+	return append([]int64{SiteCategory}, anc...)
+}
+
+// inheritPath is the path whose own rules count for a category: the path
+// itself, or – when no category on it has rules – the same path with the
+// category Website in front (the managers of the Website keep everything
+// below anyway, see rulePath).
+func (sn *snapshot) inheritPath(anc []int64) []int64 {
 	for _, cid := range anc {
 		if len(sn.rules[cid]) > 0 {
 			return anc
 		}
 	}
-	return append([]int64{SiteCategory}, anc...)
+	return sn.rulePath(anc)
 }
 
 // grantedPerms are the permissions the rules give p on the last category of

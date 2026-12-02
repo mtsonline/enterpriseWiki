@@ -2352,10 +2352,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsTakenOver$",
 	},
 	{
-		ID: "placement.copy-needs-site-permission", About: "taking over placements needs the permission to arrange the website",
+		ID: "placement.copy-needs-site-permission", About: "taking over placements needs the permission to change settings",
 		File: "internal/content/placementcopy.go",
-		Old:  "	if err := s.requirePlacementLevel(ctx, LevelSite, \"\"); err != nil {\n		return nil, err\n	}\n	if from == to {",
-		New:  "	if from == to {",
+		Old:  "	if err := perm.Require(ctx, \"core.settings.manage\"); err != nil {\n		return nil, err\n	}\n	if from == to {",
+		New:  "\tif err := perm.Require(ctx, \"core.settings.manage\"); err != nil && false {\n\t\treturn nil, err\n\t}\n\tif from == to {",
 		Pkg:  "./internal/server/", Tests: "^TestPlacementsTakenOver$",
 	},
 	{
@@ -2721,8 +2721,22 @@ var traps = []trap{
 	{
 		ID: "site.rules-everywhere", About: "the rules of the category Website apply also to categories with rules of their own",
 		File: "internal/acl/grant.go",
-		Old:  "\tfor _, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {\n\t\t\treturn anc\n\t\t}\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
-		New:  "\treturn append([]int64{SiteCategory}, anc...)",
+		Old:  "func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {\n\tanc = sn.rulePath(anc)\n\tvar out Perm\n\truled := -1\n\tfor i, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {",
+		New:  "func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {\n\tanc = sn.rulePath(anc)\n\tvar out Perm\n\truled := -1\n\tfor i, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 && (ruled < 0 || anc[ruled] != SiteCategory) {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.managers-only-ruleless", About: "whoever manages the category Website does not manage the categories with rules of their own (category 0 is the global management, 02.12.2026)",
+		File: "internal/acl/grant.go",
+		Old:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
+		New:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}\n\tfor _, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {\n\t\t\treturn anc\n\t\t}\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.search-not-sent", About: "a rule of the category Website does not send the pages of the tree to external search indexes again",
+		File: "internal/db/migrations/0001_schema.sql",
+		Old:  "        WHERE cat_site OR c.path <@ cat_path;",
+		New:  "        WHERE c.path <@ cat_path;",
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
 	{
@@ -2796,5 +2810,27 @@ var traps = []trap{
 		Old:  "\tif _, err := exec.LookPath(\"node\"); err != nil {",
 		New:  "\tif _, err := exec.LookPath(\"node\"); err != nil && false {",
 		Pkg:  "./internal/pluginmgr/", Tests: "^TestBuildNeedsNpmOnlyWithoutModules$",
+	},
+	// ---------------------------------------------------------------- placement of the website = category 0 (02.12.2026)
+	{
+		ID: "site.placement-not-for-k0", About: "the manager of category 0 cannot arrange the website",
+		File: "internal/content/placements.go",
+		Old:  "if perm.Has(ctx, \"core.settings.manage\") || s.require(ctx, acl.SiteCategory, acl.Manage) == nil {",
+		New:  "if perm.Has(ctx, \"core.settings.manage\") || (s.require(ctx, acl.SiteCategory, acl.Manage) == nil && false) {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.dashboard-by-k0", About: "the manager of category 0 changes the tiles of the dashboard",
+		File: "internal/content/placements.go",
+		Old:  "\t\t\tif !sameDashboard(now.Placements, in) {",
+		New:  "\t\t\tif !sameDashboard(now.Placements, in) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.copy-by-k0", About: "the manager of category 0 copies the placements of every level (categories with rules of their own too)",
+		File: "internal/content/placementcopy.go",
+		Old:  "\tif err := perm.Require(ctx, \"core.settings.manage\"); err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "\tif err := perm.Require(ctx, \"core.settings.manage\"); err != nil && s.requirePlacementLevel(ctx, LevelSite, \"\") != nil {\n\t\treturn nil, err\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
 }

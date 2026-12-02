@@ -9,14 +9,16 @@ import (
 )
 
 // The category "Website" (category 0; decisions of the project owner,
-// 01.12.2026): a real category beside the tree for what belongs to the
-// whole website. Everything can be in it, pages too, with permissions,
-// trash, versions and audit like in any category. Its rules apply to every
-// category without rules on its path (acl.SiteCategory); by default it has
-// none, so only the administration sees it. It is hidden, has no parent and
-// cannot be deleted, moved, copied, archived, shown or made a space. In
-// this code base the parent 0 means "the top level", so nothing can be
-// created below it either.
+// 01.12. and 02.12.2026): a real category for what belongs to the whole
+// website. Everything can be in it, pages too, with permissions, trash,
+// versions and audit like in any category. For permissions and placement it
+// is the root above every top-level category (acl.SiteCategory): its rules
+// apply to every category without rules on its path, and whoever manages it
+// manages every category. By default signed-in people may view it (the
+// basic setting of the whole wiki). It is hidden, has no parent and cannot
+// be deleted, moved, copied, archived, shown or made a space. In this code
+// base the parent 0 means "the top level", so nothing can be created below
+// it either.
 
 // SiteCategory is the id of the category "Website".
 const SiteCategory = acl.SiteCategory
@@ -39,11 +41,16 @@ func notSite(id int64, err error) error {
 }
 
 // EnsureSiteCategory creates the category Website if it does not exist (at
-// every start and after the site is reset). It never changes an existing
+// every start and after the site is reset), with its default rule: signed-in
+// people may view it, and so every category without rules of its own
+// (decision of the project owner, 02.12.2026). It never changes an existing
 // one: its titles, rules and content belong to the administration.
 func EnsureSiteCategory(ctx context.Context, q db.Querier) error {
-	_, err := q.Exec(ctx, `INSERT INTO categories(id, path, titles, hidden, site)
-		VALUES ($1, text2ltree($2::text), '{"en": "Website", "de": "Website"}', true, true)
-		ON CONFLICT DO NOTHING`, SiteCategory, "0")
+	_, err := q.Exec(ctx, `WITH site AS (
+			INSERT INTO categories(id, path, titles, hidden, site)
+			VALUES ($1, text2ltree($2::text), '{"en": "Website", "de": "Website"}', true, true)
+			ON CONFLICT DO NOTHING RETURNING id)
+		INSERT INTO acl_rules(category_id, subject_type, permissions) SELECT id, 'authenticated', $3 FROM site`,
+		SiteCategory, "0", int(acl.View))
 	return err
 }

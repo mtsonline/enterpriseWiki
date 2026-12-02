@@ -524,7 +524,7 @@ A page is **read and edited in one layout**. Every template brings the areas of 
 
 ## The category Website
 
-Under *Administration → Content → Website* administrators find the category Website. It holds what belongs to the whole website, for example the main menu or a footer page, and stands beside the tree. Pages in it work like everywhere. It cannot be deleted, moved, copied or archived. Its rules apply to every category without rules on its path; by default it has none, so only the administration sees it. Give pages that everybody should see rules of their own.
+Under *Administration → Content → Website* administrators find the category Website. It holds what belongs to the whole website, for example the main menu or a footer page, and stands beside the tree. Pages in it work like everywhere. It cannot be deleted, moved, copied or archived. It is the top level above every category. Its rules apply to every category without rules of its own; by default all signed-in people may view it. Whoever manages it manages every category and arranges the blocks of the whole website (*Category settings → Placement*). To protect a category, give it rules of its own.
 
 ## Permissions of a category
 

@@ -584,12 +584,18 @@ CREATE TABLE template_wish_instances (
 );
 
 -- who may view a page is part of external search indexes (viewers): a
--- changed rule sends the pages of the category and everything below again
+-- changed rule sends the pages of the category and everything below again;
+-- the rules of the category Website (category 0) apply above the whole tree,
+-- so a change there sends every page
 CREATE FUNCTION search_changes_acl() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    cat_path ltree;
+    cat_site boolean;
 BEGIN
+    SELECT path, site INTO cat_path, cat_site FROM categories WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.category_id ELSE NEW.category_id END;
     INSERT INTO search_changes(element_id)
         SELECT e.id FROM elements e JOIN categories c ON c.id = e.category_id
-        WHERE c.path <@ (SELECT path FROM categories WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.category_id ELSE NEW.category_id END);
+        WHERE cat_site OR c.path <@ cat_path;
     IF TG_OP = 'UPDATE' AND NEW.category_id <> OLD.category_id THEN
         INSERT INTO search_changes(element_id)
             SELECT e.id FROM elements e JOIN categories c ON c.id = e.category_id

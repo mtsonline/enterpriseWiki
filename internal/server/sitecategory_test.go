@@ -7,10 +7,12 @@ import (
 
 // TestSiteCategory: the category "Website" (category 0, decisions of the
 // project owner, 01.12.2026) exists in every wiki, beside the tree. It
-// cannot be deleted, moved, copied, archived, shown or made a space. Its
-// rules apply to every category without rules on its path, never to one
-// with rules of its own; whoever manages it manages only those. Pages can
-// be in it like in any category.
+// cannot be deleted, moved, copied, archived, shown or made a space. For
+// permissions it is the root above the tree: its rules apply to every
+// category without rules on its path, never to one with rules of its own;
+// whoever manages it manages every category, those with rules of their own
+// too (decision of the project owner, 02.12.2026: category 0 is the global
+// management). Pages can be in it like in any category.
 func TestSiteCategory(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -82,7 +84,7 @@ func TestSiteCategory(t *testing.T) {
 	// people
 	users := map[string]int64{}
 	clients := map[string]*client{}
-	for _, n := range []string{"wen", "mia"} {
+	for _, n := range []string{"wen", "mia", "ole"} {
 		var u struct {
 			ID int64 `json:"id"`
 		}
@@ -91,11 +93,33 @@ func TestSiteCategory(t *testing.T) {
 		clients[n] = e.client()
 		clients[n].login(n, "Passw0rd!Passw0rd")
 	}
-	wen, mia := clients["wen"], clients["mia"]
+	wen, mia, ole := clients["wen"], clients["mia"], clients["ole"]
 	sees := func(c *client, id int64) bool {
 		return c.do("GET", fmt.Sprintf("/api/v1/categories/%d", id), nil, nil) == 200
 	}
-	// by default nobody but the administration sees the category Website
+	// by default signed-in people may view the category Website (the basic
+	// setting of the whole wiki, decision of the project owner, 02.12.2026);
+	// guests not
+	var siteACL struct {
+		Own []struct {
+			ID          int64  `json:"id"`
+			SubjectType string `json:"subject_type"`
+			Permissions int    `json:"permissions"`
+		} `json:"own"`
+	}
+	admin.must("GET", "/api/v1/categories/0/acl", nil, &siteACL, 200)
+	if len(siteACL.Own) != 1 || siteACL.Own[0].SubjectType != "authenticated" || siteACL.Own[0].Permissions != 1 {
+		t.Fatalf("the default rules of the Website: %+v", siteACL.Own)
+	}
+	if !sees(wen, 0) {
+		t.Fatal("a signed-in person does not see the category Website by default")
+	}
+	if sees(e.client(), 0) {
+		t.Fatal("a guest sees the category Website by default")
+	}
+	// for the checks below: the Website without rules, so only the
+	// administration sees it
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", siteACL.Own[0].ID), nil, nil, 204)
 	if sees(wen, 0) {
 		t.Fatal("a person sees the category Website without a rule")
 	}
@@ -117,26 +141,85 @@ func TestSiteCategory(t *testing.T) {
 	if sees(wen, open.ID) || sees(wen, sub.ID) {
 		t.Fatal("setup: wen sees a category without any rule")
 	}
-	// wen manages the Website: every category without rules, not "Closed"
+	// the placement of the website: before, only with the settings permission
+	sitePl := func(c *client, pls []map[string]any) int {
+		return c.do("PUT", "/api/v1/placements/site", map[string]any{"placements": pls}, nil)
+	}
+	if code := sitePl(wen, []map[string]any{}); code != 403 {
+		t.Fatalf("wen arranges the website without managing category 0: %d", code)
+	}
+	// the administration sets a tile of the dashboard
+	tile := map[string]any{"block": "core.dash.recent", "position": "dashboard-1", "sort": 0, "required": false}
+	admin.must("PUT", "/api/v1/placements/site", map[string]any{"placements": []map[string]any{tile}}, nil, 200)
+	// wen manages the Website: every category, "Closed" with rules of its own too
 	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["wen"], "permissions": 1 | 16}, nil, 201)
-	if !sees(wen, 0) || !sees(wen, open.ID) || !sees(wen, sub.ID) {
+	// category 0 is the general level: its manager arranges the whole
+	// website (decision of the project owner, 02.12.2026), required blocks
+	// too; the tiles of the dashboard stay with the settings permission, and
+	// so does copying the placements of every level to another template
+	wen.must("GET", "/api/v1/placements/site", nil, nil, 200)
+	if code := sitePl(wen, []map[string]any{tile, {"block": "core.search", "position": "footer", "sort": 10, "required": true}}); code != 200 {
+		t.Fatalf("the manager of category 0 cannot arrange the website: %d", code)
+	}
+	if code := sitePl(wen, []map[string]any{{"block": "core.search", "position": "footer", "sort": 10}}); code != 403 {
+		t.Fatalf("the manager of category 0 removes a tile of the dashboard: %d", code)
+	}
+	if code := sitePl(wen, []map[string]any{tile, {"block": "core.dash.tasks", "position": "dashboard-1", "sort": 1}, {"block": "core.search", "position": "footer"}}); code != 403 {
+		t.Fatalf("the manager of category 0 adds a tile of the dashboard: %d", code)
+	}
+	if code := wen.do("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "theme.cms"}, nil); code != 403 {
+		t.Fatalf("the manager of category 0 copies the placements of every level: %d", code)
+	}
+	if code := sitePl(mia, []map[string]any{}); code != 403 {
+		t.Fatalf("mia arranges the website: %d", code)
+	}
+	if !sees(wen, 0) || !sees(wen, open.ID) || !sees(wen, sub.ID) || !sees(wen, closed.ID) {
+		t.Fatal("the manager of the Website does not see every category")
+	}
+	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), nil, nil, 200)
+	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, nil, 200)
+	// ole may only view the Website: that applies to every category without
+	// rules, never to "Closed"
+	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["ole"], "permissions": 1}, nil, 201)
+	if !sees(ole, 0) || !sees(ole, open.ID) || !sees(ole, sub.ID) {
 		t.Fatal("the rules of the Website do not apply to the categories without rules")
 	}
-	if sees(wen, closed.ID) {
+	if sees(ole, closed.ID) {
 		t.Fatal("the rules of the Website open a category with rules of its own")
 	}
-	if code := wen.do("GET", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), nil, nil); code == 200 {
-		t.Fatal("the manager of the Website manages a category with rules of its own")
-	}
-	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, nil, 200)
 	// a rule of its own on "Open" (for mia) takes it and its subcategory out
+	// of the rules of the Website – not out of the hands of its manager
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, nil, 201)
-	if sees(wen, open.ID) || sees(wen, sub.ID) {
+	if sees(ole, open.ID) || sees(ole, sub.ID) {
 		t.Fatal("the rules of the Website still apply below a category with rules of its own")
+	}
+	if !sees(wen, open.ID) || !sees(wen, sub.ID) {
+		t.Fatal("the manager of the Website lost a category with rules of its own")
 	}
 	if !sees(mia, sub.ID) || sees(mia, 0) {
 		t.Fatal("mia: the rules of Open apply below it; the Website stays closed to her")
 	}
+	// external search indexes keep who may view a page: a rule of the
+	// Website sends the pages of the whole tree again
+	var inClosed struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": closed.ID, "type": "core.html", "title": "Closed page", "body": htmlBody("<p>x</p>")}, &inClosed, 201)
+	var before, after int64
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM search_changes WHERE element_id=$1`, inClosed.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	var all struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "authenticated", "permissions": 1}, &all, 201)
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM search_changes WHERE element_id=$1`, inClosed.ID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after <= before {
+		t.Fatal("a rule of the Website does not send the pages of the tree to the search index again")
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", all.ID), nil, nil, 204)
 
 	// a page in the Website, seen through its rules
 	var page struct {

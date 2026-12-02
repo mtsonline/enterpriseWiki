@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // PlacementCopy says what taking over the placements of one template for
@@ -50,8 +51,9 @@ func (s *Service) PlacementCounts(ctx context.Context) (map[string]int, error) {
 // has no placements yet, so nothing is overwritten; one copy at a time per
 // template; in one transaction, with an entry in the audit log.
 func (s *Service) CopyPlacements(ctx context.Context, from, to string) (*PlacementCopy, error) {
-	// every level is copied: only who arranges the whole website
-	if err := s.requirePlacementLevel(ctx, LevelSite, ""); err != nil {
+	// every level is copied – categories with rules of their own too: only
+	// with the permission to change settings (not as manager of category 0)
+	if err := perm.Require(ctx, "core.settings.manage"); err != nil {
 		return nil, err
 	}
 	if from == to {
