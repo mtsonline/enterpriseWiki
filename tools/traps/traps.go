@@ -2868,4 +2868,11 @@ var traps = []trap{
 		New:  "\tif perm.Has(ctx, \"core.categories.admin\") || (s.require(ctx, SiteCategory, acl.Manage) == nil && false) {",
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
+	{
+		ID: "placements.site-template-ignored", About: "the page of the category Website is arranged for the template of the site instead of its own",
+		File: "internal/content/placements.go",
+		Old:  "\t\tcat, hasCat = c, err == nil && c >= 0\n",
+		New:  "\t\tcat, hasCat = c, err == nil && c > 0\n",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategoryTemplateStartPage$",
+	},
 }
