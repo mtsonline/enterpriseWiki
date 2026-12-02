@@ -132,7 +132,7 @@ func (s *Service) effectiveSettings(ctx context.Context, q db.Querier, categoryI
 
 // GetCategorySettings returns the settings of a category (view permission).
 func (s *Service) GetCategorySettings(ctx context.Context, id int64) (*CategorySettings, error) {
-	if err := s.require(ctx, id, acl.View); err != nil {
+	if err := s.requireOpen(ctx, id); err != nil {
 		return nil, err
 	}
 	return s.effectiveSettings(ctx, s.pool, id)

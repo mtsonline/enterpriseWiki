@@ -9,9 +9,8 @@ import (
 // TestFormRights: a form is an instance with permissions of its own. Who
 // creates it manages it through a rule of the form (visible, revocable);
 // "Create forms" alone changes no other form; "Manage the form" given on a
-// category applies to all its forms (on the category Website only where no
-// category has rules of its own); managing a
-// form sees and exports its submissions, deleting them needs its own
+// category applies to all its forms (on the category Website to every
+// form); managing a form sees and exports its submissions, deleting them needs its own
 // permission.
 func TestFormRights(t *testing.T) {
 	e := setup(t)
@@ -91,20 +90,23 @@ func TestFormRights(t *testing.T) {
 	if code := ada.do("PUT", el, map[string]any{"title": "Survey", "body": def("four"), "base_rev": form.Rev}, nil); code != 403 {
 		t.Fatalf("creator without the rule changed the form: %d", code)
 	}
-	// managing forms given on the category Website (0) reaches categories
-	// without rules of their own only (decision of 02.12.2026); this
-	// category has rules, so it is given here: then it applies to all its forms
-	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.manage"}}, nil, 201)
 	cy := login("cy")
-	if code := cy.do("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, nil); code != 403 {
-		t.Fatalf("a named permission of the category Website reached a category with rules of its own: %d", code)
-	}
-	// (cy does not see the form yet: the answer does not reveal it)
+	// (cy does not see the submissions: the answer does not reveal them)
 	if code := cy.do("DELETE", sub, nil, nil); code != 404 {
 		t.Fatalf("deleted a submission without the permission: %d", code)
 	}
+	// managing forms given on the category Website (0) is an administrator
+	// permission: it reaches every form, also in categories with rules of
+	// their own (decision of 02.12.2026) – but deletes no submissions
+	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.manage"}}, nil, 201)
+	var saved struct {
+		Rev int `json:"rev"`
+	}
+	cy.must("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, &saved, 200)
+	if code := cy.do("DELETE", sub, nil, nil); code != 404 && code != 403 {
+		t.Fatalf("managing forms deleted a submission: %d", code)
+	}
 	// "Form administrator": everything, also deleting submissions
 	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["cy"], "permissions": 1, "actions": []string{"content.forms.admin"}}, nil, 201)
-	cy.must("PUT", el, map[string]any{"title": "Survey", "body": def("five"), "base_rev": form.Rev}, nil, 200)
 	cy.must("DELETE", sub, nil, nil, 204)
 }

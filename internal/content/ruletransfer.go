@@ -67,6 +67,9 @@ func (s *Service) TransferRule(ctx context.Context, ruleID int64, to Subject) (*
 	if err := s.checkSubject(ctx, &in); err != nil {
 		return nil, err
 	}
+	if err := checkSiteSubject(r.CategoryID, in.SubjectType); err != nil {
+		return nil, err
+	}
 	before := r
 	r.SubjectType, r.SubjectID = in.SubjectType, in.SubjectID
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {

@@ -33,7 +33,7 @@ type StartPage struct {
 // the template that applies there. Placements at other positions do not
 // count (decision of the project owner, 30.11.2026).
 func (s *Service) StartPage(ctx context.Context, categoryID int64) (*StartPage, error) {
-	if err := s.require(ctx, categoryID, acl.View); err != nil {
+	if err := s.requireOpen(ctx, categoryID); err != nil {
 		return nil, err
 	}
 	target := strconv.FormatInt(categoryID, 10)

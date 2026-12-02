@@ -79,6 +79,9 @@ func (s *Service) elemPerms(sn *snapshot, p *identity.Principal, elementID, cate
 					out |= r.Effective & ElementBits
 				}
 			}
+			// the rules of the category Website cannot be restricted
+			site, _ := sn.siteGrant(p)
+			out |= s.perms(sn, p, categoryID) & site & ElementBits
 		}
 	}
 	if manager && out&Manage != 0 {
@@ -330,6 +333,12 @@ func (sn *snapshot) elemViewers(elementID, categoryID int64) []string {
 			add(subjectToken(r.SubjectType, r.SubjectID))
 		}
 		for _, r := range ei.rules {
+			if r.Effective&View != 0 {
+				add(subjectToken(r.SubjectType, r.SubjectID))
+			}
+		}
+		// the rules of the category Website cannot be restricted
+		for _, r := range sn.rules[SiteCategory] {
 			if r.Effective&View != 0 {
 				add(subjectToken(r.SubjectType, r.SubjectID))
 			}

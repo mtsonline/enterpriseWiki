@@ -20,6 +20,8 @@ import (
 //     category.
 //   - Whoever manages a category manages everything below it, also where
 //     own rules restrict the others.
+//   - The rules of the category Website (0) are administrative rights: they
+//     always apply and cannot be restricted below (02.12.2026, SiteCategory).
 //   - Nobody gives more than they have: a rule never gives more than its
 //     grantor has at its place, now. When the grantor loses permissions,
 //     the rules they gave shrink with them, and so do the rules given from
@@ -49,20 +51,26 @@ func (s *Service) SetGrantorLoader(f PrincipalLoader) {
 }
 
 // SiteCategory is the category "Website" (category 0, decisions of the
-// project owner, 01.12.2026): a real category beside the tree that holds
-// what belongs to the whole website. For permissions it is the root above
-// every top-level category: its rules apply to every category that has no
-// rules on its whole path, and whoever manages it manages every category,
-// those with rules of their own too, like a manager of any category keeps
-// everything below (decision of the project owner, 02.12.2026: category 0
-// is the global management of categories).
+// project owner, 01.12. and 02.12.2026): a real category beside the tree
+// that holds what belongs to the whole website. For permissions it is the
+// administrative level above every top-level category: its rules always
+// apply, on every category, element and instance, and nothing below can
+// restrict them – not the rules of a category, of a personal space or of an
+// element. So they are for administrators, auditors and the like; access
+// for everybody is given on the top-level categories and inherited from
+// there. Rules for all signed-in people or for guests never apply on it
+// (they would open every personal space), see siteWide.
 const SiteCategory int64 = 0
 
-// rulePath is the path whose rules decide on its last category: the path
-// with the category Website in front (it is the root above the tree). The
-// rules of the nearest category with rules decide, so the rules of the
-// Website apply only where no category on the path has rules, its managers
-// everywhere (grantedPerms, managers).
+// siteWide reports whether r is a rule of the category Website for all
+// signed-in people or for guests. Such rules cannot be added (package
+// content refuses them) and, where one exists from before, give nothing.
+func siteWide(r Rule) bool {
+	return r.CategoryID == SiteCategory && (r.SubjectType == "guest" || r.SubjectType == "authenticated")
+}
+
+// rulePath is the path with the category Website in front (it is the root
+// above the tree): the categories whose rules can count for its last one.
 func (sn *snapshot) rulePath(anc []int64) []int64 {
 	if len(anc) == 0 || anc[0] == SiteCategory {
 		return anc
@@ -73,28 +81,44 @@ func (sn *snapshot) rulePath(anc []int64) []int64 {
 	return append([]int64{SiteCategory}, anc...)
 }
 
-// inheritPath is the path whose own rules count for a category: the path
-// itself, or – when no category on it has rules – the same path with the
-// category Website in front (the managers of the Website keep everything
-// below anyway, see rulePath).
-func (sn *snapshot) inheritPath(anc []int64) []int64 {
-	for _, cid := range anc {
-		if len(sn.rules[cid]) > 0 {
-			return anc
+// treePath is the path without the category Website.
+func treePath(anc []int64) []int64 {
+	if len(anc) > 0 && anc[0] == SiteCategory {
+		return anc[1:]
+	}
+	return anc
+}
+
+// siteGrant are the permissions and named permissions the rules of the
+// category Website give p; they apply everywhere. Whoever manages it has
+// all permissions everywhere.
+func (sn *snapshot) siteGrant(p *identity.Principal) (Perm, map[string]bool) {
+	var out Perm
+	acts := map[string]bool{}
+	for _, r := range sn.rules[SiteCategory] {
+		if matches(r, p) {
+			out |= r.Effective
+			for _, a := range r.EffectiveActions {
+				acts[a] = true
+			}
 		}
 	}
-	return sn.rulePath(anc)
+	if out&Manage != 0 {
+		out = All
+	}
+	return out, acts
 }
 
 // grantedPerms are the permissions the rules give p on the last category of
 // a path (without administrators, global permissions, archive and API
-// keys): those of the nearest category with rules, and all of them for
-// whoever manages a category above.
+// keys): those of the nearest category with rules, all of them for whoever
+// manages a category above, and always those of the category Website.
 func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {
-	anc = sn.rulePath(anc)
+	site, _ := sn.siteGrant(p)
+	tp := treePath(anc)
 	var out Perm
 	ruled := -1
-	for i, cid := range anc {
+	for i, cid := range tp {
 		if len(sn.rules[cid]) > 0 {
 			ruled = i
 		}
@@ -104,25 +128,27 @@ func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {
 		}
 		out = None
 		if ruled >= 0 {
-			for _, r := range sn.rules[anc[ruled]] {
+			for _, r := range sn.rules[tp[ruled]] {
 				if matches(r, p) {
 					out |= r.Effective
 				}
 			}
 		}
 	}
-	return out
+	return site | out
 }
 
 // grantedActions are the named permissions the rules give p on the last
-// category of a path; whoever manages a category above keeps those they
-// have there.
+// category of a path: those of the nearest category with rules (whoever
+// manages a category above keeps those they have there), and always those
+// of the category Website.
 func (sn *snapshot) grantedActions(p *identity.Principal, anc []int64) map[string]bool {
-	anc = sn.rulePath(anc)
+	_, site := sn.siteGrant(p)
+	tp := treePath(anc)
 	acts := map[string]bool{}
 	var out Perm
 	ruled := -1
-	for i, cid := range anc {
+	for i, cid := range tp {
 		if len(sn.rules[cid]) > 0 {
 			ruled = i
 		}
@@ -142,7 +168,7 @@ func (sn *snapshot) grantedActions(p *identity.Principal, anc []int64) map[strin
 		out = None
 		acts = map[string]bool{}
 		if ruled >= 0 {
-			for _, r := range sn.rules[anc[ruled]] {
+			for _, r := range sn.rules[tp[ruled]] {
 				if matches(r, p) {
 					out |= r.Effective
 					for _, a := range r.EffectiveActions {
@@ -151,6 +177,9 @@ func (sn *snapshot) grantedActions(p *identity.Principal, anc []int64) map[strin
 				}
 			}
 		}
+	}
+	for a := range site {
+		acts[a] = true
 	}
 	return acts
 }
@@ -227,6 +256,8 @@ func (sn *snapshot) grantorElemPerms(g *identity.Principal, elementID int64, anc
 				out |= r.Effective & ElementBits
 			}
 		}
+		site, _ := sn.siteGrant(g) // cannot be restricted by element rules
+		out |= site & ElementBits
 	}
 	if manager {
 		out |= Grant
@@ -266,6 +297,10 @@ func (sn *snapshot) resolve() {
 	for cid, rules := range sn.rules {
 		for i := range rules {
 			r := &rules[i]
+			if siteWide(*r) {
+				r.Effective, r.EffectiveActions = None, []string{}
+				continue
+			}
 			if sn.anchored(r.GrantedBy) {
 				r.Effective, r.EffectiveActions = r.Permissions, slices.Clone(r.Actions)
 			} else {

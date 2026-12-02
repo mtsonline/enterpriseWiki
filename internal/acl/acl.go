@@ -403,7 +403,7 @@ func (s *Service) Member(ctx context.Context, p *identity.Principal, categoryID 
 	if err != nil {
 		return false
 	}
-	for _, cid := range sn.inheritPath(sn.ancestors[categoryID]) {
+	for _, cid := range sn.rulePath(sn.ancestors[categoryID]) {
 		for _, r := range sn.rules[cid] {
 			if r.SubjectType != "guest" && r.SubjectType != "authenticated" && matches(r, p) {
 				return true
@@ -610,14 +610,21 @@ func (s *Service) Explain(ctx context.Context, p *identity.Principal, categoryID
 }
 
 // applying are the rules that apply on a category: its own or those of the
-// nearest category above with rules, and the rules of the managers above.
+// nearest category above with rules, the rules of the managers above and
+// always those of the category Website (SiteCategory).
 func (sn *snapshot) applying(categoryID int64) []Rule {
 	anc := sn.rulePath(sn.ancestors[categoryID])
 	var out []Rule
-	for i := len(anc) - 1; i >= 0; i-- {
-		if rules := sn.rules[anc[i]]; len(rules) > 0 {
+	tp := treePath(anc)
+	for i := len(tp) - 1; i >= 0; i-- {
+		if rules := sn.rules[tp[i]]; len(rules) > 0 {
 			out = append(out, rules...)
 			break
+		}
+	}
+	for _, r := range sn.rules[SiteCategory] {
+		if !siteWide(r) && !slices.ContainsFunc(out, func(x Rule) bool { return x.ID == r.ID }) {
+			out = append(out, r)
 		}
 	}
 	if len(anc) > 1 {
@@ -884,9 +891,14 @@ func (s *Service) instanceActions(sn *snapshot, p *identity.Principal, inst Inst
 		return slices.Clone(keys)
 	}
 	set := map[string]bool{}
-	// an instance with own rules: permissions given on the category do not apply
+	// an instance with own rules: permissions given on the category do not
+	// apply, those of the category Website always do
 	if ei := sn.elems[inst.ID]; ei == nil || len(ei.rules) == 0 {
 		for _, a := range s.actions(sn, p, inst.CategoryID) {
+			set[a] = true
+		}
+	} else if acts := s.actions(sn, p, SiteCategory); len(acts) > 0 {
+		for _, a := range acts {
 			set[a] = true
 		}
 	}

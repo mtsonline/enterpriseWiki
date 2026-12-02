@@ -149,7 +149,7 @@ const excerptRunes = 240
 // another view (the arrangement of one block, e.g. a tree in the side
 // column).
 func (s *Service) CategoryOverview(ctx context.Context, id int64, lang string, page int, override string) (*Overview, error) {
-	if err := s.require(ctx, id, acl.View); err != nil {
+	if err := s.requireOpen(ctx, id); err != nil {
 		return nil, err
 	}
 	st, err := s.effectiveSettings(ctx, s.pool, id)
@@ -172,7 +172,7 @@ func (s *Service) CategoryOverview(ctx context.Context, id int64, lang string, p
 // itself, on a start page also what it shows in full). Only pages the
 // caller may view.
 func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang string, page int, d CategoryDisplay, exclude []int64) (*Overview, error) {
-	if err := s.require(ctx, id, acl.View); err != nil {
+	if err := s.requireOpen(ctx, id); err != nil {
 		return nil, err
 	}
 	d, err := cleanDisplay(d)
