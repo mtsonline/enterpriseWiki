@@ -46,15 +46,16 @@ actions:
     success_status: 201
     summary:
       text:
-        en: Create a menu
-        de: Menü anlegen
+        en: Create a menu (an element of the category Website or of category_id; needs core.menu.edit and the permission to create there)
+        de: Menü anlegen (ein Element der Kategorie Website oder von category_id; braucht core.menu.edit und das Recht, dort anzulegen)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, create]}
     ui: {entry: /app/admin/menus}
     examples:
+      # (the administration: core.menu.edit and the permissions of the
+      # category Website; one permission cannot express both)
       - name: default
-        as: member
         body_json: '{"name": "Links ${unique}", "location": "", "items": [{"label": {"en": "Example"}, "type": "url", "url": "https://example.com/"}]}'
         status: 201
   - id: core.menu.update
@@ -64,8 +65,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Change a menu
-        de: Menü ändern
+        en: Change a menu (a new version of its element; needs core.menu.edit and the permission to edit the element)
+        de: Menü ändern (eine neue Version seines Elements; braucht core.menu.edit und das Recht, das Element zu bearbeiten)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, update], args: [id]}
@@ -73,7 +74,6 @@ actions:
     examples:
       - name: default
         given: ['core.menu.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.menu.create#default.id}"}'
         body_json: '{"name": "Links ${unique}", "location": "", "items": []}'
   - id: core.menu.delete
@@ -83,8 +83,8 @@ actions:
     success_status: 204
     summary:
       text:
-        en: Delete a menu
-        de: Menü löschen
+        en: Move a menu to the trash (with its placements; needs core.menu.edit and the permission to delete the element)
+        de: Menü in den Papierkorb legen (mit seinen Platzierungen; braucht core.menu.edit und das Recht, das Element zu löschen)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [menu, delete], args: [id]}
@@ -92,6 +92,5 @@ actions:
     examples:
       - name: default
         given: ['core.menu.create#default']
-        as: member
         path_params_json: '{"id": "${given.core.menu.create#default.id}"}'
         status: 204

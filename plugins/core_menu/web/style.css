@@ -49,6 +49,8 @@
 .ewm--footer > nav > ul { display: flex; gap: 1rem; flex-wrap: wrap; }
 .ewm--static ul ul { padding-left: .75rem; font-size: .95em; }
 .ewm--static .ewm-label { font-weight: 600; }
+/* links of a menu shown completely (footer) keep the target size of WCAG 2.5.8 (24 px) */
+.ewm--static a { display: inline-flex; align-items: center; min-height: 24px; }
 
 /* ---------- small screens: dropdowns become collapsible lists */
 @media (max-width: 48rem) {
