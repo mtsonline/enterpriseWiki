@@ -18,8 +18,9 @@ import (
 )
 
 // Export and import of a category tree (e.g. a space) as JSON Lines: one
-// header line, then categories (parents first), elements with the latest
-// revision of every language, and the page templates of a space.
+// header line, then categories (parents first, each with its own settings),
+// elements with the latest revision of every language, and the page
+// templates of the exported category.
 // Permissions and files are not part of the package (they depend on the
 // installation); bodies keep their links.
 
@@ -53,8 +54,7 @@ type ioLine struct {
 	Descriptions map[string]string `json:"descriptions,omitempty"`
 	Tags         []string          `json:"tags,omitempty"`
 	Template     string            `json:"template,omitempty"`
-	Key          string            `json:"key,omitempty"`
-	Space        *Space            `json:"space,omitempty"`
+	Space        *Space            `json:"space,omitempty"` // own settings (packages of older versions: of the top only)
 	OriginalLang string            `json:"original_lang,omitempty"`
 	// element
 	Category  int64        `json:"category,omitempty"`
@@ -92,6 +92,29 @@ func (s *Service) ExportTree(ctx context.Context, id int64, w io.Writer) error {
 	if tree, err = s.decorate(ctx, tree); err != nil { // only visible ones
 		return err
 	}
+	// the own settings of every category, in one query
+	settings := map[int64]Space{}
+	srows, err := s.pool.Query(ctx, `SELECT id, space FROM categories WHERE path <@ $1::ltree AND deleted_at IS NULL AND space <> '{}'`, pathString(src.Path))
+	if err != nil {
+		return err
+	}
+	type own struct {
+		id  int64
+		raw []byte
+	}
+	owns, err := pgx.CollectRows(srows, func(r pgx.CollectableRow) (own, error) {
+		var o own
+		return o, r.Scan(&o.id, &o.raw)
+	})
+	if err != nil {
+		return err
+	}
+	for _, o := range owns {
+		var sp Space
+		if json.Unmarshal(o.raw, &sp) == nil {
+			settings[o.id] = general(sp)
+		}
+	}
 	enc := json.NewEncoder(w)
 	if err := enc.Encode(ioHeader{Format: ExportFormat, Version: 1, ExportedAt: time.Now().UTC()}); err != nil {
 		return err
@@ -105,10 +128,9 @@ func (s *Service) ExportTree(ctx context.Context, id int64, w io.Writer) error {
 		l := ioLine{Kind: "category", Ref: c.ID, Titles: c.Titles, Descriptions: c.Descriptions, Tags: c.Tags, Template: c.Template, OriginalLang: c.OriginalLang}
 		if c.ID != src.ID {
 			l.Parent = *c.ParentID
-		} else if c.ParentID == nil {
-			if sp, err := s.loadSpace(ctx, c.ID); err == nil {
-				l.Key, l.Space = sp.Key, &sp.Space
-			}
+		}
+		if sp, ok := settings[c.ID]; ok {
+			l.Space = &sp
 		}
 		if err := enc.Encode(l); err != nil {
 			return err
@@ -117,24 +139,23 @@ func (s *Service) ExportTree(ctx context.Context, id int64, w io.Writer) error {
 			return err
 		}
 	}
-	if src.ParentID == nil {
-		trows, err := s.pool.Query(ctx, `SELECT name, description, type, lang, title, body FROM element_templates WHERE space_id=$1 ORDER BY id`, src.ID)
-		if err != nil {
+	// the page templates of the exported category
+	trows, err := s.pool.Query(ctx, `SELECT name, description, type, lang, title, body FROM element_templates WHERE space_id=$1 ORDER BY id`, src.ID)
+	if err != nil {
+		return err
+	}
+	defer trows.Close()
+	for trows.Next() {
+		l := ioLine{Kind: "template"}
+		if err := trows.Scan(&l.Name, &l.Description, &l.Type, &l.Lang, &l.Title, &l.Body); err != nil {
 			return err
 		}
-		defer trows.Close()
-		for trows.Next() {
-			l := ioLine{Kind: "template"}
-			if err := trows.Scan(&l.Name, &l.Description, &l.Type, &l.Lang, &l.Title, &l.Body); err != nil {
-				return err
-			}
-			if err := enc.Encode(l); err != nil {
-				return err
-			}
-		}
-		if err := trows.Err(); err != nil {
+		if err := enc.Encode(l); err != nil {
 			return err
 		}
+	}
+	if err := trows.Err(); err != nil {
+		return err
 	}
 	_ = audit.Log(ctx, s.pool, "category.export", "category", id, nil, map[string]any{"categories": len(seen)})
 	return nil
@@ -202,7 +223,7 @@ type ImportResult struct {
 	Skipped    []string `json:"skipped"`
 }
 
-// ImportTree reads a package below parent (0 = new space; needs the rights
+// ImportTree reads a package below parent (0 = a new top-level category; needs the rights
 // to create there). Everything goes through the normal checks: element
 // types and bodies are validated and cleaned like when saved in the editor.
 func (s *Service) ImportTree(ctx context.Context, parent int64, r io.Reader) (*ImportResult, error) {
@@ -260,19 +281,11 @@ func (s *Service) ImportTree(ctx context.Context, parent int64, r io.Reader) (*I
 			}
 			if len(mapping) == 0 {
 				res.CategoryID = c.ID
-				if p == nil && l.Space != nil {
-					key := l.Key
-					var used bool
-					_ = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories WHERE space_key=$1 AND deleted_at IS NULL)`, key).Scan(&used)
-					if used {
-						skip("space key %s is already used – imported without key", key)
-						key = ""
-					}
-					sp := *l.Space
-					sp.IsTemplate = false
-					if _, err := s.SetSpace(ctx, c.ID, SpaceInput{Key: &key, Space: sp}); err != nil {
-						skip("space settings: %v", err)
-					}
+			}
+			// its own settings (not offered as template: that stays a choice here)
+			if l.Space != nil {
+				if _, err := s.SetCategorySettings(ctx, c.ID, general(*l.Space)); err != nil {
+					skip("line %d: settings of %q: %v", line, anyText(l.Titles), err)
 				}
 			}
 			mapping[l.Ref] = c.ID
@@ -297,8 +310,8 @@ func (s *Service) ImportTree(ctx context.Context, parent int64, r io.Reader) (*I
 			}
 			res.Elements++
 		case "template":
-			if res.CategoryID == 0 || parent != 0 {
-				continue // page templates belong to a new space
+			if res.CategoryID == 0 {
+				continue // page templates belong to the imported category
 			}
 			if _, err := s.SaveTemplate(ctx, 0, TemplateInput{Name: l.Name, Description: l.Description, Type: l.Type, Lang: l.Lang, Title: l.Title, Body: l.Body, SpaceID: res.CategoryID}); err != nil {
 				skip("line %d: template %q: %v", line, l.Name, err)

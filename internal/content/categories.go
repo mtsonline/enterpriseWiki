@@ -50,8 +50,9 @@ type Category struct {
 	// applies (nil = the site's)
 	EditorTools          []string `json:"editor_tools"`
 	EffectiveEditorTools []string `json:"effective_editor_tools"`
-	// SpaceKey: key of a space (top level only, address /s/KEY)
-	SpaceKey string `json:"space_key,omitempty"`
+	// PersonalRoot: the category "Personal" that holds the personal spaces
+	// (see personal.go)
+	PersonalRoot bool `json:"personal_root,omitempty"`
 	// ArchivedAt: archived itself; Archived: it or a category above (read-only)
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	Archived   bool       `json:"archived"`
@@ -85,7 +86,7 @@ const catCols = `c.id, c.parent_id, c.path::text, c.position, c.slug, c.titles, 
 	c.created_at, c.updated_at, c.deleted_at,
 	EXISTS (SELECT 1 FROM categories x WHERE x.parent_id=c.id AND x.deleted_at IS NULL),
 	(SELECT count(*) FROM elements e WHERE e.category_id=c.id AND e.deleted_at IS NULL),
-	c.original_lang, c.text_rev, c.translation_revs, c.short_only, c.hidden, c.template, COALESCE(c.space_key, ''), c.archived_at,
+	c.original_lang, c.text_rev, c.translation_revs, c.short_only, c.hidden, c.template, c.personal_root, c.archived_at,
 	EXISTS (SELECT 1 FROM categories a WHERE a.path @> c.path AND a.archived_at IS NOT NULL),
 	c.classification, (SELECT COALESCE(max(a.classification), 0) FROM categories a WHERE a.path @> c.path), c.watermark, c.downloads,
 	COALESCE((SELECT t.template FROM categories t WHERE t.path @> c.path AND t.template <> '' ORDER BY nlevel(t.path) DESC LIMIT 1), ''),
@@ -95,7 +96,7 @@ func scanCategory(r pgx.CollectableRow) (Category, error) {
 	var c Category
 	var path string
 	err := r.Scan(&c.ID, &c.ParentID, &path, &c.Position, &c.Slug, &c.Titles, &c.Descriptions, &c.Tags, &c.Feed, &c.ShortURL,
-		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.HasChildren, &c.ElementCount, &c.OriginalLang, &c.TextRev, &c.TranslationRevs, &c.ShortOnly, &c.Hidden, &c.Template, &c.SpaceKey, &c.ArchivedAt, &c.Archived, &c.Classification, &c.EffectiveClassification, &c.Watermark, &c.Downloads, &c.EffectiveTemplate,
+		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.HasChildren, &c.ElementCount, &c.OriginalLang, &c.TextRev, &c.TranslationRevs, &c.ShortOnly, &c.Hidden, &c.Template, &c.PersonalRoot, &c.ArchivedAt, &c.Archived, &c.Classification, &c.EffectiveClassification, &c.Watermark, &c.Downloads, &c.EffectiveTemplate,
 		&c.EditorTools, &c.EffectiveEditorTools, &c.Site)
 	c.Path = parsePath(path)
 	return c, err
@@ -160,7 +161,7 @@ func (s *Service) decorate(ctx context.Context, cats []Category) ([]Category, er
 func (s *Service) numbers(ctx context.Context, path []int64) (string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id, (SELECT count(*) FROM categories s
 			WHERE s.parent_id IS NOT DISTINCT FROM c.parent_id AND s.deleted_at IS NULL AND NOT s.site
-			AND (s.position < c.position OR (s.position = c.position AND s.id <= c.id)))
+			AND (s.personal_root, s.position, s.id) <= (c.personal_root, c.position, c.id))
 		FROM categories c WHERE c.id = ANY($1)`, path)
 	if err != nil {
 		return "", err
@@ -218,7 +219,7 @@ func (s *Service) ChildrenOpt(ctx context.Context, parent int64, withHidden bool
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+catCols+` FROM categories c
 		WHERE c.deleted_at IS NULL AND NOT c.site AND (($1 = 0 AND c.parent_id IS NULL) OR c.parent_id = $1) AND ($2 OR (NOT c.hidden AND c.archived_at IS NULL))
-		ORDER BY c.position, c.id`, parent, withHidden)
+		ORDER BY c.personal_root, c.position, c.id`, parent, withHidden)
 	if err != nil {
 		return nil, err
 	}
@@ -375,14 +376,17 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 		in = CategoryInput{ParentID: in.ParentID, Titles: in.Titles, Descriptions: in.Descriptions, Tags: in.Tags, Position: in.Position, Slug: in.Slug}
 	} else if in.ParentID == nil || *in.ParentID == 0 {
 		in.ParentID = nil
-		if ok, _ := ctx.Value(personalSpaceKey{}).(bool); !ok { // see CreatePersonalSpace
-			if err := s.requireTopLevel(ctx); err != nil {
-				return nil, err
-			}
+		if err := s.requireTopLevel(ctx); err != nil {
+			return nil, err
 		}
+	} else if personal, _ := ctx.Value(personalSpaceKey{}).(bool); personal {
+		// a personal space in the category Personal (CreatePersonalSpace
+		// checked the permission core.spaces.personal)
 	} else if err := s.require(ctx, *in.ParentID, acl.Manage); err != nil {
 		return nil, err
 	} else if err := s.notArchived(ctx, *in.ParentID); err != nil {
+		return nil, err
+	} else if err := s.notIntoPersonal(ctx, *in.ParentID); err != nil {
 		return nil, err
 	}
 	if err := s.checkTemplate(ctx, in.Template); err != nil {
@@ -440,8 +444,8 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 			VALUES ($1,$2,$3::ltree,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, in.ParentID, path, pos, slug, titles, descs, tags, nullID(ctx), orig, revs, owner); err != nil {
 			return err
 		}
-		if in.ParentID == nil {
-			// a new top-level category belongs to its creator (all permissions,
+		if personal, _ := ctx.Value(personalSpaceKey{}).(bool); in.ParentID == nil || personal {
+			// a new top-level category (and a personal space) belongs to its creator (all permissions,
 			// so also everything below); guests only if asked for. These rules
 			// are given by the system (no grantor): the permission to create a
 			// top-level category is what allows them, and a rule the creator
@@ -747,6 +751,12 @@ func (s *Service) MoveCategory(ctx context.Context, id, newParent int64, positio
 	if err := notSite(id, errSiteMove); err != nil {
 		return nil, err
 	}
+	if err := s.notPersonal(ctx, id, true, errPersonalMove); err != nil {
+		return nil, err
+	}
+	if err := s.notIntoPersonal(ctx, newParent); err != nil {
+		return nil, err
+	}
 	if newParent == 0 {
 		if err := s.requireTopLevel(ctx); err != nil {
 			return nil, err
@@ -826,31 +836,23 @@ func (s *Service) moveCategoryTx(ctx context.Context, tx pgx.Tx, id, newParent i
 			WHERE c.path <@ (SELECT path FROM categories WHERE id=$1)`, id); err != nil {
 		return err
 	}
-	// a space that becomes a subcategory gives up its key (/s/KEY, free for
-	// others); its other space settings and page templates rest and apply
-	// again when it becomes a top-level category (a space) again
-	var key *string
-	if oldParent == nil && parentPtr != nil {
-		if err := tx.QueryRow(ctx, `UPDATE categories c SET space_key = NULL FROM categories o WHERE c.id=$1 AND o.id=c.id RETURNING o.space_key`, id).Scan(&key); err != nil {
-			return err
-		}
-	}
-	return audit.Log(ctx, tx, "category.move", "category", id, map[string]any{"parent_id": oldParent, "position": oldPos, "space_key": key}, map[string]any{"parent_id": parentPtr, "position": pos})
+	return audit.Log(ctx, tx, "category.move", "category", id, map[string]any{"parent_id": oldParent, "position": oldPos}, map[string]any{"parent_id": parentPtr, "position": pos})
 }
 
 // typesAllowedIn checks the elements below subtree against the element
-// types allowed in the space of the category with path target.
+// types allowed at the target (path target): every category on its path
+// that limits the types limits them (the settings apply below, see
+// effectiveSettings).
 func typesAllowedIn(ctx context.Context, q db.Querier, subtree, target string) error {
 	var bad string
 	// acl: internal – type check of the whole subtree
 	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT e.type FROM elements e JOIN categories c ON c.id = e.category_id
-		WHERE c.path <@ $1::ltree AND e.deleted_at IS NULL AND jsonb_array_length(COALESCE(t.space->'allowed_types', '[]')) > 0
-			AND NOT (t.space->'allowed_types') ? e.type LIMIT 1), '')
-		FROM categories t WHERE t.id = split_part($2, '.', 1)::bigint`, subtree, target).Scan(&bad); err != nil {
+		JOIN categories t ON t.path @> $2::ltree AND t.deleted_at IS NULL AND jsonb_array_length(COALESCE(t.space->'allowed_types', '[]')) > 0
+		WHERE c.path <@ $1::ltree AND e.deleted_at IS NULL AND NOT (t.space->'allowed_types') ? e.type LIMIT 1), '')`, subtree, target).Scan(&bad); err != nil {
 		return err
 	}
 	if bad != "" {
-		return apperr.BadRequest("element type %q is not allowed in the target space", bad)
+		return apperr.BadRequest("element type %q is not allowed in the target category", bad)
 	}
 	return nil
 }
@@ -883,7 +885,7 @@ func (s *Service) Reorder(ctx context.Context, parent int64, ids []int64) error 
 // siblingOrder lists the categories below parent (0: top level) in their order.
 func siblingOrder(ctx context.Context, tx pgx.Tx, parent int64) ([]int64, error) {
 	var ids []int64
-	err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(id ORDER BY position, id), '{}') FROM categories
+	err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(id ORDER BY personal_root, position, id), '{}') FROM categories
 		WHERE parent_id IS NOT DISTINCT FROM $1 AND deleted_at IS NULL`, nilIfZero(parent)).Scan(&ids)
 	return ids, err
 }
@@ -914,6 +916,12 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 		return nil, err
 	}
 	if err := notSite(id, errSiteCopy); err != nil {
+		return nil, err
+	}
+	if err := s.notPersonal(ctx, id, false, errPersonalCopy); err != nil {
+		return nil, err
+	}
+	if err := s.notIntoPersonal(ctx, targetParent); err != nil {
 		return nil, err
 	}
 	if s.acl.Classification(ctx, id) >= acl.StrictConfidential {
@@ -999,11 +1007,14 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 				}
 			}
 			// the copy keeps the protection of the original (classification,
-			// watermark, downloads) and its display settings
+			// watermark, downloads) and its settings (display, navigation,
+			// allowed types …) – but it is no template and nobody's personal
+			// space
 			if _, err := tx.Exec(ctx, `INSERT INTO categories(id, parent_id, path, position, slug, titles, descriptions, tags, created_by, original_lang, text_rev, translation_revs, template,
-				classification, watermark, downloads, editor_tools)
-				VALUES ($1,$2,$3::ltree,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, nid, parent, path, pos, c.Slug, titles, c.Descriptions, c.Tags, nullID(ctx),
-				c.OriginalLang, c.TextRev, c.TranslationRevs, c.Template, c.Classification, c.Watermark, c.Downloads, c.EditorTools); err != nil {
+				classification, watermark, downloads, editor_tools, space)
+				SELECT $1,$2,$3::ltree,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, o.space - 'is_template' - 'personal' FROM categories o WHERE o.id = $18`,
+				nid, parent, path, pos, c.Slug, titles, c.Descriptions, c.Tags, nullID(ctx),
+				c.OriginalLang, c.TextRev, c.TranslationRevs, c.Template, c.Classification, c.Watermark, c.Downloads, c.EditorTools, c.ID); err != nil {
 				return err
 			}
 			// the rules of the original, given by whoever copies (and limited by
@@ -1226,6 +1237,9 @@ func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 	if err := notSite(id, errSiteDelete); err != nil {
 		return err
 	}
+	if err := s.notPersonal(ctx, id, false, errPersonalDelete); err != nil {
+		return err
+	}
 	c, err := s.loadCategory(ctx, s.pool, id, false)
 	if err != nil {
 		return err
@@ -1292,7 +1306,7 @@ func (s *Service) Tree(ctx context.Context, limit int) ([]TreeNode, error) {
 		return nil, err
 	}
 	pos := map[int64]int{}
-	prow, err := s.pool.Query(ctx, `SELECT id, row_number() OVER (PARTITION BY parent_id ORDER BY position, id) FROM categories WHERE deleted_at IS NULL AND NOT site`)
+	prow, err := s.pool.Query(ctx, `SELECT id, row_number() OVER (PARTITION BY parent_id ORDER BY personal_root, position, id) FROM categories WHERE deleted_at IS NULL AND NOT site`)
 	if err != nil {
 		return nil, err
 	}

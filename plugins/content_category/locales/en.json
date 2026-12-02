@@ -22,6 +22,8 @@
  "content.category.subs_layout_cards": "Cards",
  "content.category.subs_layout_list": "List",
  "content.category.subs_descriptions": "Show descriptions",
+ "content.category.subs_mine": "Only mine",
+ "content.category.subs_mine_help": "On the first level only the categories where you have permissions of your own: as a person, group or role. For example: my spaces.",
  "content.category.subs_elements": "List the pages of the categories",
  "content.category.subs_max_elements": "At most pages per category",
  "content.category.subs_intro": "Introduction",

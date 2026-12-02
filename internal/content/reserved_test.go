@@ -8,8 +8,8 @@ import (
 )
 
 // TestReservedCoversRoutes: every page of the interface (routes of web/src
-// and of the plugins) lies under /app – only the lasting links /e, /c and
-// /s stay at the root –, so no page, category or short URL of the top level
+// and of the plugins) lies under /app – only the lasting links /e and /c
+// stay at the root –, so no page, category or short URL of the top level
 // can hide it (or be hidden by it).
 func TestReservedCoversRoutes(t *testing.T) {
 	files, err := filepath.Glob("../../web/src/*.ts")
@@ -27,7 +27,7 @@ func TestReservedCoversRoutes(t *testing.T) {
 		}
 		for _, m := range route.FindAllStringSubmatch(string(b), -1) {
 			seen++
-			if m[1] != AppPrefix && m[1] != "e" && m[1] != "c" && m[1] != "s" {
+			if m[1] != AppPrefix && m[1] != "e" && m[1] != "c" {
 				t.Errorf("%s: the route /%s is not under /%s/", f, m[1], AppPrefix)
 			}
 			if !Reserved(m[1]) {

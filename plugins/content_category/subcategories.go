@@ -27,6 +27,9 @@ type SubsConfig struct {
 	Descriptions bool           `json:"descriptions"`
 	Elements     bool           `json:"elements"` // list the elements of each category
 	MaxElements  int            `json:"max_elements"`
+	// Mine: on the first level only the categories where the reader has
+	// rules of their own (as a person, a group or a role) – "my spaces"
+	Mine bool `json:"mine"`
 }
 
 func decodeSubs(raw []byte) (*SubsConfig, error) {
@@ -136,6 +139,9 @@ func (SubsType) Render(ctx context.Context, rc content.RenderContext, raw json.R
 		cats, err := svc.Children(ctx, parent)
 		if err != nil {
 			return err
+		}
+		if depth == 1 && c.Mine {
+			cats = slices.DeleteFunc(cats, func(x content.Category) bool { return !svc.Member(ctx, x.ID) })
 		}
 		if len(cats) == 0 {
 			if depth == 1 {

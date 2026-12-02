@@ -21,7 +21,6 @@ func TestSpaceBlocks(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board walrus"}}, &closed, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Old lynx"}}, &old, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Chapter"}, "parent_id": closed.ID}, &sub, 201)
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", open.ID), map[string]any{"key": "HB"}, nil, 200)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", old.ID), map[string]any{"archived": true}, nil, 200)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rea", "password": "Passw0rd!Passw0rd"}, &rea, 201)
 	for _, c := range []int64{open.ID, old.ID} {
@@ -50,19 +49,29 @@ func TestSpaceBlocks(t *testing.T) {
 	if len(parts) != 2 {
 		t.Fatalf("two lists: %s", h)
 	}
-	if !strings.Contains(parts[0], `href="/s/HB"`) || !strings.Contains(parts[0], "Handbook okapi") || strings.Contains(parts[0], "Old lynx") ||
+	if !strings.Contains(parts[0], fmt.Sprintf(`href="/c/%d"`, open.ID)) || !strings.Contains(parts[0], "Handbook okapi") || strings.Contains(parts[0], "Old lynx") ||
 		strings.Contains(h, "Board walrus") || strings.Contains(h, "<rules>") || !strings.Contains(h, "All &lt;rules&gt;") {
 		t.Errorf("list of spaces for the reader: %s", h)
 	}
 	if !strings.Contains(parts[1], "Old lynx") || !strings.Contains(parts[1], "archived") {
 		t.Errorf("list with archived spaces: %s", parts[1])
 	}
-	if h := view(admin, list, "en"); !strings.Contains(h, "Board walrus") {
+	if h := view(admin, list, "en"); !strings.Contains(h, "Board walrus") || strings.Contains(h, ">Personal<") {
 		t.Errorf("list of spaces for the administrator: %s", h)
+	}
+	// personal spaces only if asked; the category Personal that holds them never
+	var own obj
+	admin.must("POST", "/api/v1/spaces/personal", nil, &own, 201)
+	withPersonal := page(open.ID, "::spacelist{personal=true}\n")
+	if h := view(admin, withPersonal, "en"); !strings.Contains(h, fmt.Sprintf(`href="/c/%d"`, own.ID)) || strings.Contains(h, ">Personal<") {
+		t.Errorf("list with personal spaces: %s", h)
+	}
+	if h := view(admin, list, "en"); strings.Contains(h, fmt.Sprintf(`href="/c/%d"`, own.ID)) {
+		t.Errorf("personal space listed without asking: %s", h)
 	}
 	// details: of the own space; nothing of a space the reader may not see
 	det := page(open.ID, "::spacedetails\n")
-	if h := view(reader, det, "en"); !strings.Contains(h, "<code>HB</code>") || !strings.Contains(h, "Handbook okapi") {
+	if h := view(reader, det, "en"); !strings.Contains(h, fmt.Sprintf(`href="/c/%d"`, open.ID)) || !strings.Contains(h, "Handbook okapi") {
 		t.Errorf("details of the space: %s", h)
 	}
 	inner := page(sub.ID, "::spacedetails\n")

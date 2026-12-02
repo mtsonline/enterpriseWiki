@@ -17,7 +17,7 @@ import (
 // apply to every category without rules on its path, and whoever manages it
 // manages every category. By default signed-in people may view it (the
 // basic setting of the whole wiki). It is hidden, has no parent and cannot
-// be deleted, moved, copied, archived, shown or made a space. In this code
+// be deleted, moved, copied, archived, shown or offered as a template. In this code
 // base the parent 0 means "the top level", so nothing can be created below
 // it either.
 
@@ -25,12 +25,12 @@ import (
 const SiteCategory = acl.SiteCategory
 
 var (
-	errSiteDelete  = apperr.BadRequest("the category Website cannot be deleted")
-	errSiteMove    = apperr.BadRequest("the category Website cannot be moved")
-	errSiteCopy    = apperr.BadRequest("the category Website cannot be copied")
-	errSiteArchive = apperr.BadRequest("the category Website cannot be archived")
-	errSiteSpace   = apperr.BadRequest("the category Website cannot be a space")
-	errSiteShown   = apperr.BadRequest("the category Website stays hidden from the tree")
+	errSiteDelete   = apperr.BadRequest("the category Website cannot be deleted")
+	errSiteMove     = apperr.BadRequest("the category Website cannot be moved")
+	errSiteCopy     = apperr.BadRequest("the category Website cannot be copied")
+	errSiteArchive  = apperr.BadRequest("the category Website cannot be archived")
+	errSiteTemplate = apperr.BadRequest("the category Website cannot be a template")
+	errSiteShown    = apperr.BadRequest("the category Website stays hidden from the tree")
 )
 
 // notSite returns err for the category Website and nil for every other one.

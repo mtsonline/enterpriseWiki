@@ -167,6 +167,16 @@ export function userMenu(): HTMLElement {
     h('li', null, h('a', { href: '/app/media' }, t('media.library'))),
     h('li', null, h('a', { href: '/app/trash' }, t('nav.trash'))),
   ];
+  // the own personal space (made at the first click, in the category Personal)
+  if (hasPerm('core.spaces.personal')) {
+    items.splice(2, 0, h('li', null, button(t('space.personal_open'), async () => {
+      try {
+        const c = await api.post<{ id: number }>('spaces/personal');
+        invalidateTree();
+        navigate(`/c/${c.id}`);
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'link' })));
+  }
   if (canOpenAdmin()) items.push(h('li', null, h('a', { href: '/app/admin' }, t('nav.admin'))));
   items.push(h('li', null, button(t('auth.logout'), () => void logout(), { variant: 'link' })));
   const list = h('ul', { id: menuId, class: 'ew-menu-list', hidden: true }, ...items);
@@ -271,7 +281,7 @@ export async function categoryTree(): Promise<HTMLElement> {
   try {
     const level = await renderLevel(0, ctx.categoryId);
     if (!level.children.length) nav.append(h('p', { class: 'ew-muted' }, t('tree.empty')));
-    else nav.append(level, h('p', { class: 'ew-space-all' }, h('a', { href: '/app/spaces' }, t('space.all'))));
+    else nav.append(level);
   } catch (e) {
     nav.append(h('p', { role: 'alert' }, errorText(e)));
   }
@@ -290,8 +300,7 @@ async function spaceTree(sp: SpaceInfo): Promise<HTMLElement> {
   const headId = uid('space');
   const nav = h('nav', { class: 'ew-tree ew-space-nav', 'aria-labelledby': headId },
     h('h2', { class: 'ew-tree-title', id: headId }, h('a', { href: `/c/${root}`, 'aria-current': ctx.categoryId === root ? 'page' : undefined },
-      sp.logo ? h('img', { class: 'ew-space-logo', src: sp.logo, alt: '' }) : null, title)),
-    sp.key ? h('p', { class: 'ew-space-key' }, h('span', { class: 'sr-only' }, t('space.key') + ': '), sp.key) : null);
+      sp.logo ? h('img', { class: 'ew-space-logo', src: sp.logo, alt: '' }) : null, title)));
   if (sp.shortcuts.length) {
     nav.append(h('ul', { class: 'ew-space-links', 'aria-label': t('space.shortcuts') }, ...sp.shortcuts.map((l) => {
       const ext = /^https?:/.test(l.url);
@@ -304,7 +313,8 @@ async function spaceTree(sp: SpaceInfo): Promise<HTMLElement> {
   } catch (e) {
     nav.append(h('p', { role: 'alert' }, errorText(e)));
   }
-  nav.append(h('p', { class: 'ew-space-all' }, h('a', { href: '/app/spaces' }, t('space.all'))));
+  // the way out of the own navigation: the start page of the wiki
+  nav.append(h('p', { class: 'ew-space-all' }, h('a', { href: '/' }, t('nav.home'))));
   return nav;
 }
 

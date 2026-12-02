@@ -346,7 +346,8 @@ func TestSiteReset(t *testing.T) {
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM elements`).Scan(&elems)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM demo_objects`).Scan(&demo)
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action <> 'site.reset'`).Scan(&audit)
-	if users != 1 || cats != 0 || elems != 1 || demo != 0 {
+	// (and the category Personal, made by the wiki like at the first start)
+	if users != 1 || cats != 1 || elems != 1 || demo != 0 || personalRoot(t, e) == 0 {
 		t.Fatalf("after reset: users=%d categories=%d elements=%d demo=%d", users, cats, elems, demo)
 	}
 	var old int // entries of before the reset (the welcome page logs its own, with its rules and its place on the start page)
@@ -417,7 +418,7 @@ func TestSiteResetSharedAccounts(t *testing.T) {
 		Elements []int64 `json:"elements"`
 	}
 	again.must("GET", "/api/v1/categories/0/start-page", nil, &start, 200)
-	if len(cats) != 0 || len(start.Elements) != 1 {
+	if len(cats) != 1 || len(start.Elements) != 1 {
 		t.Fatalf("docs site after reset: %d top categories, start page %v", len(cats), start.Elements)
 	}
 }

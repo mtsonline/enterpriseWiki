@@ -47,7 +47,6 @@ import { registerSourceControls } from './components/sources';
 import { installMacroPager } from './core/pager';
 import { startTooltips } from './components/tooltip';
 import { categorySettingsView } from './views/categorySettings';
-import { spaceKeyView, spacesView } from './views/spaces';
 import { categoryView, editElementView, elementView, draftEditView, historyView, homeView, newElementView, siteHomeView, registerCategoryPageBlocks, registerElementBlocks } from './views/content';
 import { loginView, logoutView, notFoundView, profileView, searchView, trashView } from './views/misc';
 import { personView } from './views/people';
@@ -64,8 +63,6 @@ function registerCore(): void {
   route('/c/:id', categoryView);
   route('/c/:id/new', newElementView);
   route('/c/:id/settings', categorySettingsView);
-  route('/s/:key', spaceKeyView);
-  route('/app/spaces', spacesView);
   route('/e/:id', elementView);
   route('/e/:id/edit', editElementView);
   route('/e/:id/history', historyView);

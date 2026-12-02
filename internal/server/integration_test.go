@@ -261,7 +261,8 @@ func TestAPI(t *testing.T) {
 		Depth int   `json:"depth"`
 	}
 	admin.must("GET", "/api/v1/categories/tree", nil, &tree, 200)
-	if len(tree) != 3 || tree[2].Depth != 3 {
+	// (with the category Personal at the end, made by the wiki)
+	if len(tree) != 4 || tree[2].Depth != 3 || tree[3].ID != personalRoot(t, e) {
 		t.Fatalf("tree %+v", tree)
 	}
 

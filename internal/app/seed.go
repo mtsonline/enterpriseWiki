@@ -16,6 +16,10 @@ import (
 // category Website keeps its own rules, which apply to every category
 // without rules).
 func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
+	// (after a reset the category Personal is there again too)
+	if err := a.Content.EnsurePersonalCategory(ctx); err != nil {
+		return err
+	}
 	def := a.Config.Get().I18n.DefaultLanguage
 	texts := map[string][2]string{
 		"en": {"Welcome to Enterprise Wiki", `<h2>Welcome!</h2><p>This is your new knowledge base. Content is organised in <strong>categories</strong> (with unlimited subcategories) that contain <strong>elements</strong> such as pages.</p><ul><li>Use <em>Edit</em> to switch on the edit mode (requires permission).</li><li>Every change is versioned and can be restored.</li><li>Pages can be translated into every configured language.</li></ul>`},

@@ -306,10 +306,25 @@ export function newCategoryDialog(parent: number): void {
     const titles = langFields(t('common.title'), {}, { required: true });
     const descs = langFields(t('common.description'), {}, { multiline: true });
     const tags = textInput({ name: 'tags' });
-    formDialog(t('category.new'), [field(t('category.parent'), parentSel), titles.el, descs.el, field(t('common.tags'), tags, { help: t('common.tags_help') })], t('common.create'), async () => {
-      const c = await api.post<Category>('categories', {
-        parent_id: Number(parentSel.value) || null, titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), original_lang: L(),
-      });
+    const tagsField = field(t('common.tags'), tags, { help: t('common.tags_help') });
+    // a category offered as template: structure, settings, permissions and
+    // page templates (its description and tags come with it)
+    let templates: Category[] = [];
+    try { templates = await api.get<Category[]>('categories/templates'); } catch { /* none */ }
+    const from = select([{ value: '0', label: t('space.template_none') }, ...templates.map((x) => ({ value: String(x.id), label: pick(x.titles, L(), D()) }))], '0');
+    const pages = checkbox(t('space.with_pages'), false, { help: t('space.with_pages_help') });
+    const sync = () => { const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl; };
+    from.addEventListener('change', sync);
+    sync();
+    formDialog(t('category.new'), [field(t('category.parent'), parentSel),
+      templates.length ? field(t('space.from_template'), from, { help: t('space.from_template_help') }) : null, templates.length ? pages.el : null,
+      titles.el, descs.el, tagsField], t('common.create'), async () => {
+      const parentId = Number(parentSel.value) || 0;
+      const c = from.value !== '0'
+        ? await api.post<Category>('categories/from-template', { template_id: Number(from.value), parent_id: parentId, titles: titles.get(), with_pages: pages.input.checked })
+        : await api.post<Category>('categories', {
+          parent_id: parentId || null, titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), original_lang: L(),
+        });
       invalidateTree();
       toast(t('category.created'));
       navigate(`/c/${c.id}`);

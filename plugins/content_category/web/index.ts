@@ -75,7 +75,7 @@ async function widget(root: HTMLElement): Promise<void> {
 }
 
 /** The editor of the subcategories list (category or top level, depth, layout, pages). */
-interface SubsBody { intro: { format: string; source: string }; category_id: number; depth: number; layout: string; descriptions: boolean; elements: boolean; max_elements: number }
+interface SubsBody { intro: { format: string; source: string }; category_id: number; depth: number; layout: string; descriptions: boolean; elements: boolean; max_elements: number; mine?: boolean }
 
 function createSubsEditor(container: HTMLElement, raw: unknown): EditorInstance {
   const b = { ...(raw as SubsBody) };
@@ -88,17 +88,18 @@ function createSubsEditor(container: HTMLElement, raw: unknown): EditorInstance 
   const layout = select(['cards', 'list'].map((v) => ({ value: v, label: t(`content.category.subs_layout_${v}`) })), b.layout);
   const desc = checkbox(t('content.category.subs_descriptions'), b.descriptions);
   const els = checkbox(t('content.category.subs_elements'), b.elements);
+  const mine = checkbox(t('content.category.subs_mine'), !!b.mine, { help: t('content.category.subs_mine_help') });
   const max = textInput({ type: 'number', value: String(b.max_elements || 5) });
   const fmt = select([{ value: 'markdown', label: 'Markdown' }, { value: 'html', label: 'HTML' }], b.intro.format);
   const intro = textArea({ value: b.intro.source, rows: 3 });
   mount(container, h('div', { class: 'ewo-editor' },
-    h('fieldset', null, h('legend', null, t('content.category.subs_source')), catBox, field(t('content.category.subs_depth'), depth, { help: t('content.category.subs_depth_help') })),
+    h('fieldset', null, h('legend', null, t('content.category.subs_source')), catBox, field(t('content.category.subs_depth'), depth, { help: t('content.category.subs_depth_help') }), mine.el),
     h('fieldset', null, h('legend', null, t('content.category.subs_display')), field(t('content.category.subs_layout'), layout), desc.el, els.el, field(t('content.category.subs_max_elements'), max)),
     h('fieldset', null, h('legend', null, t('content.category.subs_intro')), field(t('content.category.subs_format'), fmt), field(t('content.category.subs_intro_text'), intro))));
   return {
     getBody: () => ({
       intro: { format: fmt.value, source: intro.value }, category_id: cats?.value() ?? b.category_id, depth: Number(depth.value), layout: layout.value,
-      descriptions: desc.input.checked, elements: els.input.checked, max_elements: Number(max.value) || 5,
+      descriptions: desc.input.checked, elements: els.input.checked, max_elements: Number(max.value) || 5, mine: mine.input.checked,
     }),
   };
 }

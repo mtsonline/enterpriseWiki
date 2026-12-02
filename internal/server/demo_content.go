@@ -349,14 +349,27 @@ func buildDemo(d *demoRun) {
 	demoHome(d, r)
 	landingPage(d, r)
 	demoStartPages(d)
-	// the demo is a space: key DEMO (/s/DEMO), own navigation with shortcuts
+	// the demo is a space: own navigation with shortcuts, an accent color
+	// (the settings are set as a whole: the display chosen before stays)
 	d.optional("space", func() {
-		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/space", r.root), map[string]any{"key": "DEMO", "own_tree": true, "accent": "#5f2aa3",
-			"shortcuts": []map[string]any{
-				{"label": d.tr("Example company", "Beispiel-Firma"), "url": "/c/" + strconv.FormatInt(r.company, 10)},
-				{"label": d.tr("Tour", "Rundgang"), "url": "/c/" + strconv.FormatInt(r.tour, 10)},
-				{"label": d.tr("Search", "Suche"), "url": "/app/search"},
-			}}, nil)
+		var cur struct {
+			Own map[string]any `json:"own"`
+		}
+		d.call(http.MethodGet, fmt.Sprintf("/api/v1/categories/%d/settings", r.root), nil, &cur)
+		if d.err != nil {
+			return
+		}
+		set := cur.Own
+		if set == nil {
+			set = map[string]any{}
+		}
+		set["own_tree"], set["accent"] = true, "#5f2aa3"
+		set["shortcuts"] = []map[string]any{
+			{"label": d.tr("Example company", "Beispiel-Firma"), "url": "/c/" + strconv.FormatInt(r.company, 10)},
+			{"label": d.tr("Tour", "Rundgang"), "url": "/c/" + strconv.FormatInt(r.tour, 10)},
+			{"label": d.tr("Search", "Suche"), "url": "/app/search"},
+		}
+		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", r.root), set, nil)
 	})
 }
 

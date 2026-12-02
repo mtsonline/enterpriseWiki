@@ -1,14 +1,12 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
 
-	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
@@ -74,22 +72,22 @@ func (s *Server) routesCategories() {
 		}
 		return s.app.Content.CategoryOverview(r.Context(), id, clip(lang, 20), h.QueryInt(r, "page", 1), clip(q.Get("view"), 20))
 	})
-	// spaces: the top-level categories (directory, address /s/KEY, settings)
-	// action: core.spaces.list
-	s.handle("GET /api/v1/spaces", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return s.app.Content.Spaces(r.Context())
+	// categories offered as templates, and a new category from one
+	// action: core.categories.templates
+	s.handle("GET /api/v1/categories/templates", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.app.Content.CategoryTemplates(r.Context())
 	})
-	// action: core.spaces.create
-	s.handle("POST /api/v1/spaces", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var in content.NewSpaceInput
+	// action: core.categories.from_template
+	s.handle("POST /api/v1/categories/from-template", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in content.NewFromTemplate
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		sp, err := s.app.Content.CreateSpaceFrom(r.Context(), in)
+		c, err := s.app.Content.CreateCategoryFrom(r.Context(), in)
 		if err != nil {
 			return nil, err
 		}
-		return h.Created{V: sp}, nil
+		return h.Created{V: c}, nil
 	})
 	// page views (counted per element and day only) and the evaluation of a category
 	// action: core.elements.view
@@ -116,10 +114,6 @@ func (s *Server) routesCategories() {
 		}
 		return sp, err
 	})
-	// action: core.spaces.get
-	s.handle("GET /api/v1/spaces/{key}", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return s.app.Content.SpaceByKey(r.Context(), r.PathValue("key"))
-	})
 	// action: core.categories.archive
 	s.handle("POST /api/v1/categories/{id}/archive", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
@@ -134,7 +128,7 @@ func (s *Server) routesCategories() {
 		}
 		return s.app.Content.SetArchived(r.Context(), id, in.Archived)
 	})
-	// export a category tree as JSON Lines; import one below ?parent= (0 = new space)
+	// export a category tree as JSON Lines; import one below ?parent= (0 = the top level)
 	// action: core.categories.export
 	h.RecordRoute("GET /api/v1/categories/{id}/export")
 	s.app.Mux.HandleFunc("GET /api/v1/categories/{id}/export", func(w http.ResponseWriter, r *http.Request) {
@@ -157,29 +151,6 @@ func (s *Server) routesCategories() {
 		}
 		return h.Created{V: res}, nil
 	})
-	// action: core.categories.space
-	s.handle("PUT /api/v1/categories/{id}/space", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		id, err := h.PathID(r, "id")
-		if err != nil {
-			return nil, err
-		}
-		var raw json.RawMessage
-		if err := h.Decode(r, &raw); err != nil {
-			return nil, err
-		}
-		var in content.SpaceInput
-		if err := json.Unmarshal(raw, &in); err != nil {
-			return nil, apperr.BadRequest("invalid JSON: %v", err)
-		}
-		// which settings were sent (the others stay)
-		var keys map[string]json.RawMessage
-		_ = json.Unmarshal(raw, &keys)
-		in.Present = map[string]bool{}
-		for k := range keys {
-			in.Present[k] = true
-		}
-		return s.app.Content.SetSpace(r.Context(), id, in)
-	})
 	// action: core.categories.settings.get
 	s.handle("GET /api/v1/categories/{id}/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
@@ -199,6 +170,22 @@ func (s *Server) routesCategories() {
 			return nil, err
 		}
 		return s.app.Content.SetCategorySettings(r.Context(), id, in)
+	})
+	// PUT /api/v1/categories/{id}/template {"offered": bool} – offered as a
+	// template for new categories
+	// action: core.categories.template.set
+	s.handle("PUT /api/v1/categories/{id}/template", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Offered bool `json:"offered"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.SetCategoryTemplate(r.Context(), id, in.Offered)
 	})
 	// GET /api/v1/categories/{id}/start-page → the default elements in the
 	// content of the start page (those the caller may view, in order) and

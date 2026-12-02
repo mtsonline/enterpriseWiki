@@ -126,6 +126,8 @@ export interface Category {
   hidden?: boolean;
   /** the category Website (category 0, beside the tree) */
   site?: boolean;
+  /** the category Personal that holds the personal spaces */
+  personal_root?: boolean;
   /** website template of this category and below ('' = inherited) */
   template?: string;
   /** the template that applies ('' = the site template) */
@@ -133,8 +135,6 @@ export interface Category {
   /** Buttons of the formatting toolbar here (null = inherited; ["*"] = all) and the choice that applies (null = the site's). */
   editor_tools?: string[] | null;
   effective_editor_tools?: string[] | null;
-  /** key of the space (top level only; address /s/KEY) */
-  space_key?: string;
   /** archived itself (date) / it or a category above is archived: read-only */
   archived_at?: string | null;
   archived?: boolean;
@@ -176,7 +176,6 @@ export interface CategoryOverview {
 /** A space: a top-level category with settings for its whole subtree. */
 export interface SpaceInfo {
   id: number;
-  key: string;
   titles: Record<string, string>;
   descriptions: Record<string, string>;
   own_tree: boolean;
@@ -188,7 +187,7 @@ export interface SpaceInfo {
   accent?: string;
   logo?: string;
   language: string;
-  /** offered as template for new spaces */
+  /** offered as template for new categories */
   is_template?: boolean;
   /** the category the own navigation starts from (0: the space) */
   tree_root?: number;

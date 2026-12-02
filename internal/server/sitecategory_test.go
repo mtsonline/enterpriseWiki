@@ -68,7 +68,7 @@ func TestSiteCategory(t *testing.T) {
 		{"POST", "/api/v1/categories/0/move", map[string]any{"parent_id": open.ID}},
 		{"POST", "/api/v1/categories/0/duplicate", map[string]any{}},
 		{"POST", "/api/v1/categories/0/archive", map[string]any{"archived": true}},
-		{"PUT", "/api/v1/categories/0/space", map[string]any{"key": "WEB"}},
+		{"PUT", "/api/v1/categories/0/template", map[string]any{"offered": true}},
 		{"PUT", "/api/v1/categories/0", map[string]any{"titles": map[string]string{"en": "Website"}, "hidden": false}},
 		{"POST", "/api/v1/categories/0/reorder", map[string]any{"order": []int64{0, open.ID, closed.ID}}},
 	} {

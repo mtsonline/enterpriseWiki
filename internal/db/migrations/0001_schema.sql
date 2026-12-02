@@ -124,12 +124,11 @@ CREATE TABLE categories (
     trash_root         boolean NOT NULL DEFAULT false, -- the object the user deleted
     feed               text NOT NULL DEFAULT 'off' CHECK (feed IN ('off', 'on', 'recursive')), -- Atom/RSS feed
     short_url          text,                          -- e.g. /kalender; unique with elements.short_url (checked by the application)
-    short_only         boolean NOT NULL DEFAULT false, -- only the short URL (no readable path /wiki/… for this category)
+    short_only         boolean NOT NULL DEFAULT false, -- only the short URL (no readable path /… for this category)
     hidden             boolean NOT NULL DEFAULT false, -- not in navigation, menus, listings and search (e.g. folders for media)
     template           text NOT NULL DEFAULT '',       -- website template of this category and below ('' = inherited / site template)
     editor_tools       text[],                         -- buttons of the formatting toolbar here and below (NULL = inherited, {*} = all)
-    space_key          text,                           -- top level: key of the space (e.g. HR, address /s/HR)
-    space              jsonb NOT NULL DEFAULT '{}',    -- settings (content.Space): general ones for every category (inherited), space parts at the top level
+    space              jsonb NOT NULL DEFAULT '{}',    -- settings (content.Space): general ones (inherited), offered as template, owner of a personal space
     archived_at        timestamptz,                    -- archived: read-only for everybody, out of navigation and search
     classification     smallint CHECK (classification BETWEEN 0 AND 3), -- 0 public, 1 internal, 2 confidential, 3 strictly confidential; NULL = as above (the strictest above applies)
     watermark          text CHECK (watermark IN ('auto', 'off')),     -- files of confidential content: 'auto' viewer watermark, 'off' original; NULL = as above
@@ -144,12 +143,18 @@ CREATE TABLE categories (
     -- to every category without rules on its path (content.EnsureSiteCategory);
     -- it is never deleted, moved, archived, shown in the tree or a space
     site               boolean NOT NULL DEFAULT false,
-    CHECK (NOT site OR (id = 0 AND parent_id IS NULL AND hidden AND deleted_at IS NULL AND archived_at IS NULL AND space_key IS NULL))
+    -- the category "Personal" (content.EnsurePersonalCategory): a top-level
+    -- category that holds the personal spaces, one per person; it is never
+    -- deleted, moved, copied or archived (decision of the project owner,
+    -- 02.12.2026)
+    personal_root      boolean NOT NULL DEFAULT false,
+    CHECK (NOT site OR (id = 0 AND parent_id IS NULL AND hidden AND deleted_at IS NULL AND archived_at IS NULL)),
+    CHECK (NOT personal_root OR (NOT site AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL))
 );
 CREATE UNIQUE INDEX categories_site ON categories(site) WHERE site;
+CREATE UNIQUE INDEX categories_personal_root ON categories(personal_root) WHERE personal_root;
 CREATE INDEX categories_path ON categories USING gist(path);
-CREATE UNIQUE INDEX categories_space_key ON categories(space_key) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX categories_personal ON categories((space->>'personal')) WHERE parent_id IS NULL AND deleted_at IS NULL AND space ? 'personal';
+CREATE UNIQUE INDEX categories_personal ON categories((space->>'personal')) WHERE deleted_at IS NULL AND space ? 'personal';
 CREATE INDEX categories_parent ON categories(parent_id, position);
 CREATE INDEX categories_tags ON categories USING gin(tags);
 CREATE UNIQUE INDEX categories_short_url ON categories(short_url) WHERE short_url IS NOT NULL;
@@ -171,7 +176,7 @@ CREATE TABLE elements (
     trash_root    boolean NOT NULL DEFAULT false,
     short_url     text,
     preview_image text NOT NULL DEFAULT '',          -- og:image for link previews (file hash or URL; empty = automatic)
-    short_only    boolean NOT NULL DEFAULT false,    -- only the short URL (no readable paths /wiki/…)
+    short_only    boolean NOT NULL DEFAULT false,    -- only the short URL (no readable paths /…)
     -- the instance (a blog, a FAQ …) this element was created through; its
     -- instance permissions apply to it (see content.Service.mayChange)
     owner_instance bigint REFERENCES elements(id) ON DELETE SET NULL,

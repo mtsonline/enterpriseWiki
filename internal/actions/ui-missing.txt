@@ -72,7 +72,6 @@ core.scim.clients.token
 core.share.send
 core.signatures.export
 core.signatures.get
-core.spaces.create
 core.spaces.personal
 core.templates.delete
 core.updates.install
