@@ -2690,6 +2690,21 @@ test('menus, blocks and positions', async () => {
   await dlg.locator('button[type=submit]').last().click();
   await page.waitForSelector(`.ew-pos--sidebar-bottom a:has-text("Item ${run}")`);
   await a11y('menu administration');
+  // a menu is an element: edited on its own page as well, with versions
+  const made = (await call('GET', '/api/v1/x/core.menu/menus?all=1')).find((m) => m.name === `Menu ${run}`);
+  assert.equal(made.category_id, 0, 'a new menu lies in the category Website');
+  await page.goto(`${BASE}/e/${made.id}/edit`);
+  await idle();
+  const ed = page.locator('.ewm-editor');
+  await ed.locator('.ewm-edit-title', { hasText: `Item ${run}` }).waitFor();
+  await ed.getByLabel(/^position/i).selectOption('footer');
+  await a11y('menu as an element in the editor');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => u.pathname === `/e/${made.id}`);
+  await page.goto(BASE + '/');
+  await idle();
+  await page.waitForSelector(`.ew-pos--footer a:has-text("Item ${run}")`);
+  assert.equal((await call('GET', `/api/v1/elements/${made.id}/revisions`)).length, 2, 'the change is a version of the menu');
   // a block: an element of the type Block, placed from its own page
   const bcat = await call('POST', '/api/v1/categories', { titles: { en: `Blocks ${run}` } });
   const blk = await call('POST', '/api/v1/elements', { category_id: bcat.id, type: 'core.block', title: `Contact ${run}`, body: { format: 'html', source: `<p><strong>Contact</strong> block${run}</p>` } });

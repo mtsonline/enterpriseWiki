@@ -1228,8 +1228,8 @@ var traps = []trap{
 	{
 		ID: "blocks.refs", About: "the placements of a block deleted for good stay",
 		File: "internal/content/refs.go",
-		Old:  "\t\tOR block = ANY(SELECT $4 || x::text FROM unnest($2::bigint[]) x)`",
-		New:  "\t\tOR $4 = ''`",
+		Old:  "\t\tOR block = ANY(SELECT p || x::text FROM unnest($3::text[]) p, unnest($2::bigint[]) x)`",
+		New:  "\t\tOR $3::text[] IS NULL`",
 		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
 	},
 	{
@@ -2959,5 +2959,55 @@ var traps = []trap{
 		Old:  "\t\tOR EXISTS (SELECT 1 FROM elements WHERE category_id = 0)`).Scan(&used); err != nil || used {",
 		New:  "\t\tOR false`).Scan(&used); err != nil || used {",
 		Pkg:  "./internal/server/", Tests: "^TestSeedWelcomeIfNew$",
+	},
+	// ---------------------------------------------------------------- menus are elements (02.12.2026)
+	{
+		ID: "menu.guard-open", About: "a menu is changed without the permission core.menu.edit",
+		File: "plugins/core_menu/element.go",
+		Old:  "\tif err := perm.Require(ctx, EditPerm); err != nil {\n\t\treturn err\n\t}\n\t// (a new element",
+		New:  "\t// (a new element",
+		Pkg:  "./internal/server/", Tests: "^TestMenuElements$",
+	},
+	{
+		ID: "menu.translations", About: "a menu gets a translation that diverges from its items",
+		File: "plugins/core_menu/element.go",
+		Old:  "\tif el.ID != 0 && oldBody == nil && newBody != nil {",
+		New:  "\tif false && el.ID != 0 && oldBody == nil && newBody != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestMenuElements$",
+	},
+	{
+		ID: "menu.unfiltered", About: "the menus of closed categories are shown to everybody",
+		File: "plugins/core_menu/plugin.go",
+		Old:  "\t\tctx := r.Context()\n\t\tall, err := p.list(ctx, hs.DB, true)",
+		New:  "\t\tctx := r.Context()\n\t\tall, err := p.list(ctx, hs.DB, false)",
+		Pkg:  "./internal/server/", Tests: "^TestMenuElements$",
+	},
+	{
+		ID: "menu.no-guest-rule", About: "a new menu of the category Website is shown to nobody but the administration",
+		File: "plugins/core_menu/plugin.go",
+		Old:  "\tif in.CategoryID == content.SiteCategory {",
+		New:  "\tif false {",
+		Pkg:  "./internal/server/", Tests: "^TestMenuElements$|^TestMultilevelMenus$",
+	},
+	{
+		ID: "menu.placements-left", About: "a menu deleted for good leaves its placements",
+		File: "plugins/core_menu/plugin.go",
+		Old:  "\tcontent.RegisterElementBlock(TypeID + \"/\")\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestPlacements$",
+	},
+	{
+		ID: "paths.unlisted-names", About: "a block or menu of the category Website takes a name at the root",
+		File: "internal/content/paths.go",
+		Old:  "\t\tif etype == \"element\" && s.unlisted(st.typ) {",
+		New:  "\t\tif false && etype == \"element\" && s.unlisted(st.typ) {",
+		Pkg:  "./internal/server/", Tests: "^TestMenuElements$",
+	},
+	{
+		ID: "inventory.menu-placements-open", About: "the placements of a menu are counted as seen by who may not view the menu",
+		File: "internal/content/placements.go",
+		Old:  "\t\telementBlocks = append(elementBlocks, prefix)",
+		New:  "\t\t_ = prefix",
+		Pkg:  "./internal/server/", Tests: "^TestInventory$",
 	},
 }

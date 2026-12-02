@@ -189,7 +189,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`core_macros`](../../../plugins/core_macros/) | `core.macros` | Standard macros |
 | [`core_megamenu`](../../../plugins/core_megamenu/) | `core.megamenu` | Mega menu |
 | [`core_mentions`](../../../plugins/core_mentions/) | `core.mentions` | Mentions |
-| [`core_menu`](../../../plugins/core_menu/) | `core.menu` | Menus |
+| [`core_menu`](../../../plugins/core_menu/) | `core.menu` | Menus: the element type and its storage in [`element.go`](../../../plugins/core_menu/element.go), the API, resolving for the viewer and submenus in [`plugin.go`](../../../plugins/core_menu/plugin.go) |
 | [`core_properties`](../../../plugins/core_properties/) | `core.properties` | Properties |
 | [`core_reactions`](../../../plugins/core_reactions/) | `core.reactions` | Reactions |
 | [`core_share`](../../../plugins/core_share/) | `core.share` | Share |

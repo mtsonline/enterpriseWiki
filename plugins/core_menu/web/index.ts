@@ -3,7 +3,8 @@
 // vertical ones) and provides the "Menus" administration page.
 import {
   activeTemplate, api, button, categorySelect, checkbox, confirmDialog, elementSelect, errorText, field, formDialog, h, mount, pageHeader, pick,
-  listMenuStyles, positionLabel, positionOptions, refreshPositions, registerAdminPage, registerSlot, rerender, select, state, t, templateLabel, textInput, toast, type TreeNode,
+  listMenuStyles, positionLabel, positionOptions, refreshPositions, registerAdminPage, registerEditor, registerSlot, rerender, select, state, t, templateLabel, textInput, toast,
+  type EditorInstance, type TreeNode,
 } from '@ewiki/coreplugin';
 import './style.css';
 
@@ -12,7 +13,10 @@ interface Item {
   label: Record<string, string>; type?: ItemType; url?: string; category_id?: number; element_id?: number; menu_id?: number; new_tab?: boolean;
   description?: Record<string, string>; children?: Item[]; href?: string; submenu?: boolean;
 }
-interface Menu { id: number; name: string; location: string; style?: string; position: number; items: Item[] }
+/** A menu: an element of the type core.menu (id, category, title as name) and its body. */
+interface Menu { id: number; category_id?: number; name: string; location: string; style?: string; position: number; items: Item[] }
+/** The body of a menu element (the name is its title). */
+interface MenuBody { location: string; style: string; position: number; items: Item[] }
 
 const BASE = '/api/v1/x/core.menu';
 // one request for all positions (shared while it is running), cached 30 s
@@ -334,6 +338,33 @@ function itemList(tree: MNode[], all: Menu[], self: number | undefined, titles: 
   mount(box, tree.length ? render(tree) : h('p', { class: 'ew-help' }, t('core.menu.no_items_yet')));
 }
 
+/** The editor of a menu element (page of the element → Edit): default
+ * position, order, style and items; the name is the title of the element. */
+function createMenuEditor(container: HTMLElement, raw: unknown, ctx: { elementId?: number }): EditorInstance {
+  const b = (raw ?? {}) as Partial<MenuBody>;
+  const loc = select([...positionOptions(b.location), { value: '', label: t('core.menu.no_location') }], b.location ?? '');
+  const pos = textInput({ type: 'number', value: String(b.position ?? 0) });
+  const styles = listMenuStyles();
+  const style = select([{ value: '', label: t('core.menu.style_default') }, ...styles.map((x) => ({ value: x.id, label: x.label() }))], b.style ?? '');
+  const tree = toNodes(b.items ?? []);
+  // the other menus (targets of submenu items), loaded once
+  const all: Menu[] = [];
+  const titles = new Titles(all);
+  const box = h('div', { class: 'ewm-edit' });
+  const redraw = () => itemList(tree, all, ctx.elementId, titles, box);
+  mount(container, h('div', { class: 'ewm-editor' },
+    field(t('core.menu.location'), loc, { help: t('core.menu.location_help', { template: templateLabel(activeTemplate()?.id ?? '') }) }), field(t('core.menu.position'), pos),
+    styles.length ? field(t('core.menu.style'), style, { help: t('core.menu.style_help') }) : null,
+    h('h3', null, t('core.menu.items')), box,
+    button(t('core.menu.add_item'), () => void itemDialog(tree, null, all, ctx.elementId, titles, redraw), { variant: 'secondary' })));
+  redraw();
+  void api.get<Menu[]>(`${BASE}/menus?all=1`).then((ms) => { all.push(...ms); redraw(); }).catch(() => undefined);
+  return {
+    getBody: (): MenuBody => ({ location: loc.value, style: style.value, position: Number(pos.value) || 0, items: toItems(tree) }),
+    destroy: () => { cache = null; },
+  };
+}
+
 async function menuDialog(m: Menu | null, all: Menu[]): Promise<void> {
   const name = textInput({ value: m?.name ?? '', required: true });
   const locs = [...positionOptions(m?.location), { value: '', label: t('core.menu.no_location') }];
@@ -401,5 +432,6 @@ export function register(): void {
     // every menu is a block of its own; its location is the default position
     instances: async () => (await menus()).map((m) => ({ key: String(m.id), label: `${t('core.menu.block')}: ${m.name}`, position: m.location, order: 20 + m.position })),
   });
+  registerEditor('core.menu', createMenuEditor);
   registerAdminPage({ id: 'menus', area: 'content', permission: 'core.menu.edit', label: () => t('core.menu.admin_title'), order: 10, render: adminPage });
 }
