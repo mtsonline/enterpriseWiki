@@ -117,7 +117,7 @@ Admin pages (`registerAdminPage`) state with `permission: 'acme.kanban.export'` 
 | `registerMenuStyle({ id, label, itemFields, render(menu, helpers) })` | own view of horizontal menus (example `core.megamenu`); `itemFields: ['description']` shows description fields in the menu management |
 | `registerPersonAction({ id, label(person), visible?(person), run(person) })` | entry in the **menu on names of people** and a button on the person page (e.g. a chat or video plugin: "Call"). `id` carries the plugin id (`<plugin id>.<name>`, never `core.`); `person` is what the viewer may see (`GET /api/v1/people/{id}`: `id`, `display_name`, `handle`, `card`, `email` only if allowed, `self`). `visible` decides per person (only what the viewer may do; an error hides the entry). The core offers *Open profile* and *Send e-mail*. Show own names with `personName(name, id)` (the id only as the server sends it, see the API reference "People"); server HTML with `<span data-person="ID">Name</span>` becomes the same menu with `enhancePeople(root)`. If an entry needs data from the server, the plugin checks it in its own route with the rights of the caller |
 
-In the backend `host.Content.Path(ctx, "element"|"category", id)` delivers the readable address (`/wiki/…`), `host.Content.Resolve(ctx, path)` resolves addresses, short URLs and former addresses.
+In the backend `host.Content.Path(ctx, "element"|"category", id)` delivers the readable address (`/…`), `host.Content.Resolve(ctx, path)` resolves addresses, short URLs and former addresses.
 
 ### Notifications, publish options, page actions
 

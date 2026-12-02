@@ -216,8 +216,7 @@ export async function elementSelect(opts: { selected?: number; allowCreate?: boo
 async function defaultCategory(): Promise<number> {
   const nodes = await getTree();
   const can = (n: TreeNode) => isAdmin() || n.permissions.includes('create');
-  const home = nodes.find((n) => n.id === state.site.home_category && can(n));
-  return (home ?? nodes.find(can))?.id ?? 0;
+  return nodes.find(can)?.id ?? 0;
 }
 
 /**

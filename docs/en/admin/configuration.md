@@ -67,10 +67,8 @@ Languages are added or removed in the interface under *Administration → Langua
 |---|---|---|
 | `site_name` | name of the website | `Enterprise Wiki` |
 | `template` | active template (plugin ID): `theme.wiki` (documentation) or `theme.cms` (website), also under *Administration → Settings* | `theme.wiki` |
-| `home_element` | element ID of the home page (e.g. a page or a category overview), takes precedence over `home_category`. New installations: the welcome page. | `0` |
-| `home_category` | category ID of the home page (`0` = list of spaces or the only space) | `0` |
 | `prerender` | deliver pages for guests (search engines, link previews, visitors without JavaScript) with title, description, canonical address, Open Graph data and the content as HTML. Always from the view of a guest; with `cache` switched on without database access. Check: *Administration → Settings → Show guest view* or `ewiki api GET "/api/v1/prerender?path=/calendar"`. | `true` |
-| `readable_urls` | readable addresses `/wiki/<categories>/<page>`, one per language; former addresses redirect (301). `false`: only `/e/12`, `/c/7` and short URLs | `true` |
+| `readable_urls` | readable addresses `/<categories>/<page>`, one per language (pages of the category Website: `/<page>`); former addresses redirect (301). `false`: only `/e/12`, `/c/7` and short URLs | `true` |
 | `editor` | default editor for pages: `visual` (ProseMirror, with live editing) or `simple` (simple input field). Users can choose differently in their profile (`ewiki pref set editor simple --as NAME`). Both store Markdown. | `visual` |
 | `collaboration` | live editing: several people edit a page at the same time in the visual editor (WebSocket `/api/v1/collab/…`, only with edit permission, session and permission are checked every 30 s during the connection). In cluster operation only people connected to the same node see each other – use a reverse proxy with session affinity for `/api/v1/collab/`. | `true` |
 | `preview_image` | preview image for link previews (`og:image`) of pages without an own image: path like `/api/v1/files/<hash>` or an http(s) address, can also be uploaded under *Administration → Settings*. Pages first use their own preview image (*Properties*), then their first image. | empty |

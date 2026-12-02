@@ -117,7 +117,7 @@ Admin-Seiten (`registerAdminPage`) geben mit `permission: 'acme.kanban.export'` 
 | `registerMenuStyle({ id, label, itemFields, render(menu, helpers) })` | eigene Darstellung waagrechter Menüs (Beispiel `core.megamenu`); `itemFields: ['description']` blendet Beschreibungsfelder in der Menüverwaltung ein |
 | `registerPersonAction({ id, label(person), visible?(person), run(person) })` | Eintrag im **Menü an Namen von Personen** und ein Knopf auf der Personenseite (z. B. ein Chat- oder Video-Plugin: „Anruf“). `id` trägt die Plugin-ID (`<plugin-id>.<name>`, nie `core.`); `person` ist, was die betrachtende Person sehen darf (`GET /api/v1/people/{id}`: `id`, `display_name`, `handle`, `card`, `email` nur wenn erlaubt, `self`). `visible` entscheidet je Person (nur, was die betrachtende Person tun darf; ein Fehler blendet den Eintrag aus). Der Kern bietet *Profil öffnen* und *E-Mail senden*. Eigene Namen zeigen Sie mit `personName(name, id)` (die ID nur so, wie der Server sie sendet, siehe API-Referenz „Personen“); Server-HTML mit `<span data-person="ID">Name</span>` wird mit `enhancePeople(root)` zum selben Menü. Braucht ein Eintrag Daten vom Server, prüft das Plugin sie in seiner eigenen Route mit den Rechten des Aufrufers |
 
-Im Backend liefert `host.Content.Path(ctx, "element"|"category", id)` die lesbare Adresse (`/wiki/…`), `host.Content.Resolve(ctx, path)` löst Adressen, Kurz-URLs und frühere Adressen auf.
+Im Backend liefert `host.Content.Path(ctx, "element"|"category", id)` die lesbare Adresse (`/…`), `host.Content.Resolve(ctx, path)` löst Adressen, Kurz-URLs und frühere Adressen auf.
 
 ### Benachrichtigungen, Veröffentlichen-Optionen, Seitenaktionen
 

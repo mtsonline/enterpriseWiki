@@ -49,8 +49,6 @@ export interface Site {
   /** positions: those a template of code brings (its manifest); a template
    * of data brings them in its design */
   templates?: { id: string; name: string; names?: Record<string, string>; color_scheme?: string; positions?: string[] }[];
-  home_category: number;
-  home_element: number;
   /** default editor of text pages */
   editor?: 'visual' | 'simple';
   /** live editing of pages (several editors at the same time) */

@@ -280,7 +280,7 @@ ewiki api POST /api/v1/admin/webhooks/3/test              # send a test message
 ewiki api GET /api/v1/x/content.events/upcoming        # next events of all calendars
 ewiki api GET '/api/v1/elements?q=calendar&type=core.html'   # search elements (like Administration → Elements)
 ewiki api PATCH /api/v1/elements/12 '{"short_url":"calendar"}' # set a short URL
-ewiki config set ui.home_element 12                    # element 12 as home page
+ewiki api PUT /api/v1/categories/0/start-page/12 '{"shown":true}'   # show element 12 on the start page /
 ```
 
 ### Commands from the action register
