@@ -32,12 +32,21 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -o /out/ewiki ./cmd/ewiki
 
 # ---------------------------------------------------------------- full
-# Full image (ghcr.io/…/enterprisewiki:full): additionally the source code
-# and the Go and Node toolchains, so plugins installed in the administration
-# or copied into /data/plugins are built into /data/bin (see
+# Full image (ghcr.io/…/enterprisewiki:full): additionally the source code,
+# the Go toolchain and node (without npm), so plugins installed in the
+# administration or copied into /data/plugins are built into /data/bin (see
 # internal/pluginmgr/image.go). Built for the target platform (native
 # esbuild, Go toolchain of the target).
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS node
+# the frontend modules of the full image, for its platform (esbuild brings a
+# native binary): plugins are built with build.mjs, so the image gets them
+# without npm and without the type checker – both bring components of their
+# own with known vulnerabilities and are not needed there (issue #315,
+# decision of the project owner, 02.12.2026)
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund \
+ && rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc node_modules/.bin/tsserver
 
 FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS full
 # security fixes of Alpine reach the image at once, also before a new base
@@ -51,12 +60,8 @@ RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
- && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 WORKDIR /opt/ewiki/src
-COPY web/package.json web/package-lock.json web/
-RUN cd web && npm ci --no-audit --no-fund && npm cache clean --force
+COPY --from=node /src/web/node_modules web/node_modules
 COPY go.mod go.sum ./
 # modules of the core, served as a local module proxy: builds work offline
 # unless a plugin needs further modules

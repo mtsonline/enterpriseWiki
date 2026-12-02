@@ -2782,4 +2782,19 @@ var traps = []trap{
 		New:  "`SELECT user_id FROM user_emails WHERE email=lower($1) LIMIT 2`",
 		Pkg:  "./internal/server/", Tests: "^TestSubjectNames$",
 	},
+	// ---------------------------------------------------------------- full image without npm (issue #315)
+	{
+		ID: "toolchain.npm-always", About: "building demands npm although the frontend modules are there (the full image has no npm)",
+		File: "internal/pluginmgr/pluginmgr.go",
+		Old:  "\tif _, err := os.Stat(filepath.Join(m.root, \"web\", \"node_modules\", \"esbuild\")); err != nil {",
+		New:  "\tif _, err := os.Stat(filepath.Join(m.root, \"web\", \"node_modules\", \"esbuild\")); err != nil || true {",
+		Pkg:  "./internal/pluginmgr/", Tests: "^TestBuildNeedsNpmOnlyWithoutModules$",
+	},
+	{
+		ID: "toolchain.node-unchecked", About: "building is offered without node (build.mjs cannot run)",
+		File: "internal/pluginmgr/pluginmgr.go",
+		Old:  "\tif _, err := exec.LookPath(\"node\"); err != nil {",
+		New:  "\tif _, err := exec.LookPath(\"node\"); err != nil && false {",
+		Pkg:  "./internal/pluginmgr/", Tests: "^TestBuildNeedsNpmOnlyWithoutModules$",
+	},
 }

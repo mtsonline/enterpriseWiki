@@ -38,7 +38,7 @@ Building requires one of the following variants:
 
 ### Docker Full image in detail
 
-- The image additionally contains the source code of the core, Go, Node.js and all Go modules and npm packages of the core. Plugins without further dependencies are therefore built **without internet** too; if a plugin needs further Go modules, they are downloaded during the build.
+- The image additionally contains the source code of the core, Go, Node.js and all Go modules and npm packages of the core. It has no npm and no TypeScript type checker: building does not need them, and both bring components of their own with known vulnerabilities. Plugins without further dependencies are therefore built **without internet** too; if a plugin needs further Go modules, they are downloaded during the build.
 - Everything that changes is in the data folder and survives updates and newly created containers: `plugins/` (additional plugins), `build/cache/` (build cache), `bin/` (built programs, the last three are kept).
 - **On start** the program of the image looks for a built program that fits the core version, architecture and plugin sources and hands over to it. If there is none (first start, new image), it builds first; the first time this takes a few minutes, afterwards much less thanks to the cache. Meanwhile the wiki shows a page "The wiki is being updated" (HTTP 503). If the build fails, the wiki starts without the additional plugins, and *Administration → Plugins* shows the log.
 - A plugin with the same ID as a bundled one replaces it (newer version). Bundled plugins can only be disabled, not removed.

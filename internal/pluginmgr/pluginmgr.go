@@ -105,8 +105,9 @@ func (m *Manager) PluginsDir() string {
 func (m *Manager) CanBuild() bool { return m.BuildUnavailable() == "" }
 
 // BuildUnavailable explains why plugins cannot be built here ("" = they can):
-// lite (lite image), toolchain (no source tree, go or npm) or cli (the
-// command line builds itself, see NoBackgroundBuild).
+// lite (lite image), toolchain (no source tree, go or node, or neither the
+// frontend modules nor npm) or cli (the command line builds itself, see
+// NoBackgroundBuild).
 func (m *Manager) BuildUnavailable() string {
 	if m.noBuild {
 		return "cli"
@@ -120,8 +121,15 @@ func (m *Manager) BuildUnavailable() string {
 	if _, err := exec.LookPath("go"); err != nil {
 		return "toolchain"
 	}
-	if _, err := exec.LookPath("npm"); err != nil {
+	if _, err := exec.LookPath("node"); err != nil {
 		return "toolchain"
+	}
+	// npm only where the frontend modules are missing (scripts/build.sh
+	// installs them then); the full image brings them and no npm
+	if _, err := os.Stat(filepath.Join(m.root, "web", "node_modules", "esbuild")); err != nil {
+		if _, err := exec.LookPath("npm"); err != nil {
+			return "toolchain"
+		}
 	}
 	return ""
 }
@@ -463,7 +471,7 @@ func (m *Manager) StartBuild(_ context.Context, trigger string) (*BuildStatus, e
 	case "lite":
 		return nil, apperr.BadRequest("the lite image cannot build plugins: use the full image (ghcr.io/mtsonline/enterprisewiki:full) or your own build")
 	case "toolchain":
-		return nil, apperr.BadRequest("building requires the source tree with go.mod and the go and npm toolchains on this server")
+		return nil, apperr.BadRequest("building needs the source tree with go.mod, go, node and the frontend modules or npm on this server")
 	case "cli":
 		// the command line is a short process: it builds in the foreground
 		return nil, apperr.BadRequest("the command line builds in the foreground: ewiki plugin build")

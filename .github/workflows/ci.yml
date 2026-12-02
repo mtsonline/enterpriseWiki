@@ -250,6 +250,10 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" aquasec/trivy:latest config --exit-code 1 --severity HIGH,CRITICAL /src
       - name: plugins in the full and lite images (build at start, restart, dropped plugin)
         run: scripts/test-docker-plugins.sh
+      - name: full image scan (known vulnerabilities HIGH/CRITICAL with a fix, secrets)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+            --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln,secret ewiki-test:full
       - name: access setup and bundled reverse proxy (docker-setup.sh questions, unprivileged Caddy)
         run: scripts/test-docker-proxy.sh enterprisewiki:ci
       - name: docker-setup.sh run by root (own user, group docker, files and containers of that user)
