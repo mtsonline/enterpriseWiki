@@ -822,6 +822,7 @@
  "inventory.kind_block": "Baustein",
  "inventory.uses_more": "{n} und {more} weitere",
  "inventory.back": "Zurück zu allen Typen",
+ "inventory.manage": "Verwalten",
  "inventory.uses": "Verwendungen",
  "inventory.search": "Name oder Ort suchen",
  "inventory.default_short": "Standardposition",

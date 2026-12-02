@@ -96,6 +96,8 @@ In the frontend: `hasPerm('acme.kanban.export')` for global permissions; `el.per
 
 Admin pages (`registerAdminPage`) state with `permission: 'acme.kanban.export'` who sees them; without it only administrators. With `area` they choose where the menu of the administration lists them: `auth` (sign-in), `people` (people and permissions), `appearance`, `content`, `integrations` (connections), `security` (security and privacy) or `operations`; without it they are listed under *Extensions*.
 
+Element types whose elements are managed in one place (menus, carousels) register that management with `registerTypeAdmin({ type, permission, render })`: it appears in *Administration → Content → By type* above the uses of the type, also before the first element exists. A block with instances can offer creating a new one while placing (`registerSlot({ …, create: { label, permission, run } })`; `run` returns the new instance, which is placed at once).
+
 ### Extension points in the frontend
 
 | Function | What for |

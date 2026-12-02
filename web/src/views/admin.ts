@@ -184,6 +184,13 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
     navigate('/app/admin/templates?tab=placements', { replace: true });
     return;
   }
+  // menus and carousels are elements, managed under Content → By type
+  // (decision of the project owner, 01.12.2026; links and bookmarks keep working)
+  const byType: Record<string, string> = { menus: 'core.menu', carousels: 'core.carousel' };
+  if (params.section && byType[params.section]) {
+    navigate(`/app/admin/elements?${new URLSearchParams({ type: byType[params.section] })}`, { replace: true });
+    return;
+  }
   const pages = adminSections();
   const section = params.section ?? pages[0]?.id ?? 'users';
   if (!pages.some((p) => p.id === section)) {

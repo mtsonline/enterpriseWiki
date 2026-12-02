@@ -1,4 +1,8 @@
 {
+ "core.menu.level_n": "level {n}",
+ "core.menu.target": "Target",
+ "core.menu.new_here": "New menu here …",
+ "core.menu.new_here_help": "An empty menu, shown where you place it. Add its items afterwards on its page (Edit) or under Content → Menu.",
  "core.menu.admin_title": "Menus",
  "core.menu.add_menu": "Add menu",
  "core.menu.name": "Menu name",

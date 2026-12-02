@@ -1,4 +1,6 @@
 {
+ "core.carousel.new_here": "Neues Karussell hier …",
+ "core.carousel.new_here_help": "Ein leeres Karussell, das dort erscheint, wo Sie es platzieren. Folien und Feeds fügen Sie danach unter Inhalte → Karussell hinzu.",
  "core.carousel.carousel": "Karussell",
  "core.carousel.slide": "Folie",
  "core.carousel.slide_of": "{n} von {total}",

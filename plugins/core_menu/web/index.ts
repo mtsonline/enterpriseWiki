@@ -2,9 +2,9 @@
 // dropdowns with flyouts in horizontal positions, collapsible trees in
 // vertical ones) and provides the "Menus" administration page.
 import {
-  activeTemplate, api, button, categorySelect, checkbox, confirmDialog, elementSelect, errorText, field, formDialog, h, mount, pageHeader, pick,
-  listMenuStyles, positionLabel, positionOptions, refreshPositions, registerAdminPage, registerEditor, registerSlot, rerender, select, state, t, templateLabel, textInput, toast,
-  type EditorInstance, type TreeNode,
+  activeTemplate, api, button, categorySelect, checkbox, confirmDialog, elementSelect, errorText, field, formDialog, h, mount, pick,
+  listMenuStyles, positionLabel, positionOptions, refreshPositions, registerEditor, registerSlot, registerTypeAdmin, rerender, select, state, t, templateLabel, textInput, toast,
+  type EditorInstance, type SlotInstance, type TreeNode,
 } from '@ewiki/coreplugin';
 import './style.css';
 
@@ -209,6 +209,14 @@ class Titles {
   target(d: Draft): string {
     return d.type === 'url' ? `${t('core.menu.type_url')}: ${d.url}` : t(`core.menu.type_${d.type}`);
   }
+  /** The target with its name (the title of the category, element or menu;
+   * the address of a link), whatever the label of the item says. */
+  async targetName(d: Draft): Promise<string> {
+    if (d.type === 'heading') return t('core.menu.type_heading');
+    if (d.type === 'url') return `${t('core.menu.type_url')}: ${d.url}`;
+    const own = { ...d, labels: {} };
+    return `${t(`core.menu.type_${d.type}`)}: ${await this.of(own)}`;
+  }
 }
 
 /** Target controls of a row (depend on the type). */
@@ -306,36 +314,49 @@ async function itemDialog(tree: MNode[], node: MNode | null, all: Menu[], self: 
   }, { wide: true });
 }
 
-/** Overview of the items: one line per item with edit, move and remove. */
+/** Overview of the items as a table (decision of the project owner,
+ * 01.12.2026): one row per item with its level, its target with its name,
+ * and edit, move and remove. */
 function itemList(tree: MNode[], all: Menu[], self: number | undefined, titles: Titles, box: HTMLElement): void {
   const redraw = () => itemList(tree, all, self, titles, box);
-  const render = (nodes: MNode[]): HTMLElement => h('ol', { class: 'ewm-edit-list' }, ...nodes.map((n, i) => {
+  if (!tree.length) {
+    mount(box, h('p', { class: 'ew-help' }, t('core.menu.no_items_yet')));
+    return;
+  }
+  const rows: HTMLElement[] = [];
+  const walk = (nodes: MNode[], level: number) => nodes.forEach((n, i) => {
     const name = h('strong', { class: 'ewm-edit-title' }, '…');
-    void titles.of(n.d).then((x) => {
-      name.textContent = x;
-      li.querySelectorAll<HTMLButtonElement>(':scope > .ewm-edit-row button[data-act]').forEach((b) => b.setAttribute('aria-label', `${b.textContent}: ${x}`));
-    });
-    const act = (label: string, fn: () => void, variant: 'link' | 'secondary' = 'link') => {
-      const b = button(label, fn, { variant });
+    const target = h('span', null, '…');
+    const act = (label: string, fn: () => void) => {
+      const b = button(label, fn, { variant: 'link' });
       b.dataset.act = '1';
       return b;
     };
-    const li = h('li', null,
-      h('div', { class: 'ewm-edit-row' },
-        h('span', { class: 'ewm-edit-text' }, name, h('span', { class: 'ewm-edit-target' }, titles.target(n.d))),
-        h('span', { class: 'ew-actions' },
-          act(t('common.edit'), () => void itemDialog(tree, n, all, self, titles, redraw)),
-          i > 0 ? act(t('core.menu.move_up'), () => { [nodes[i - 1], nodes[i]] = [nodes[i], nodes[i - 1]]; redraw(); }) : null,
-          i < nodes.length - 1 ? act(t('core.menu.move_down'), () => { [nodes[i + 1], nodes[i]] = [nodes[i], nodes[i + 1]]; redraw(); }) : null,
-          act(t('core.menu.remove_item'), async () => {
-            if (n.children.length && !(await confirmDialog(t('core.menu.remove_with_children', { n: count(n.children) }), t('core.menu.remove_item'), true))) return;
-            nodes.splice(i, 1);
-            redraw();
-          }))),
-      n.children.length ? render(n.children) : null);
-    return li;
-  }));
-  mount(box, tree.length ? render(tree) : h('p', { class: 'ew-help' }, t('core.menu.no_items_yet')));
+    const row = h('tr', null,
+      h('th', { scope: 'row' }, h('span', { class: 'ewm-edit-level', style: `--ewm-level:${level}` }, name),
+        level ? h('span', { class: 'ew-meta' }, ` · ${t('core.menu.level_n', { n: level + 1 })}`) : null),
+      h('td', { class: 'ewm-edit-target' }, target),
+      h('td', { class: 'ew-actions' },
+        act(t('common.edit'), () => void itemDialog(tree, n, all, self, titles, redraw)),
+        i > 0 ? act(t('core.menu.move_up'), () => { [nodes[i - 1], nodes[i]] = [nodes[i], nodes[i - 1]]; redraw(); }) : null,
+        i < nodes.length - 1 ? act(t('core.menu.move_down'), () => { [nodes[i + 1], nodes[i]] = [nodes[i], nodes[i + 1]]; redraw(); }) : null,
+        act(t('core.menu.remove_item'), async () => {
+          if (n.children.length && !(await confirmDialog(t('core.menu.remove_with_children', { n: count(n.children) }), t('core.menu.remove_item'), true))) return;
+          nodes.splice(i, 1);
+          redraw();
+        })));
+    void titles.of(n.d).then((x) => {
+      name.textContent = x;
+      row.querySelectorAll<HTMLButtonElement>('button[data-act]').forEach((b) => b.setAttribute('aria-label', `${b.textContent}: ${x}`));
+    });
+    void titles.targetName(n.d).then((x) => { target.textContent = x; });
+    rows.push(row);
+    walk(n.children, level + 1);
+  });
+  walk(tree, 0);
+  mount(box, h('table', { class: 'ew-table ew-table--compact ewm-edit-table' }, h('caption', { class: 'sr-only' }, t('core.menu.items')),
+    h('thead', null, h('tr', null, ...[t('core.menu.item'), t('core.menu.target'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, ...rows)));
 }
 
 /** The editor of a menu element (page of the element → Edit): default
@@ -407,12 +428,12 @@ async function adminPage(container: HTMLElement): Promise<void> {
     if (!offered.has(m.location)) return h('span', { class: 'ew-badge ew-badge--warn' }, t('core.menu.hidden_position'));
     return h('span', { class: 'ew-badge ew-badge--ok' }, t('core.menu.visible'));
   };
-  mount(container, pageHeader(t('core.menu.admin_title'), button(t('core.menu.add_menu'), () => open(null), { variant: 'primary' })),
+  mount(container, h('p', null, button(t('core.menu.add_menu'), () => open(null), { variant: 'primary' })),
     h('p', null, t('core.menu.help', { template: templateLabel(activeTemplate()?.id ?? '') }), ' ',
       h('a', { href: '/?positions=1' }, t('positions.show'))),
     ms.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('core.menu.admin_title')),
       h('thead', null, h('tr', null, ...[t('core.menu.name'), t('core.menu.location'), t('core.menu.items'), t('common.status'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
-      h('tbody', null, ...ms.map((m) => h('tr', null, h('th', { scope: 'row' }, m.name),
+      h('tbody', null, ...ms.map((m) => h('tr', null, h('th', { scope: 'row' }, h('a', { href: `/e/${m.id}` }, m.name)),
         h('td', null, m.location ? [positionLabel(m.location), h('br'), h('code', null, m.location)] : t('core.menu.no_location')),
         h('td', null, String(count(toNodes(m.items)))),
         h('td', null, status(m)),
@@ -425,13 +446,30 @@ async function adminPage(container: HTMLElement): Promise<void> {
       : h('p', null, t('core.menu.empty')));
 }
 
+/** Creates an empty menu while placing it (only its name; the items are
+ * added on the page of the menu or under Content). */
+function createWhilePlacing(): Promise<SlotInstance | null> {
+  return new Promise((resolve) => {
+    let made: SlotInstance | null = null;
+    const name = textInput({ required: true });
+    formDialog(t('core.menu.new_here'), [field(t('core.menu.name'), name, { required: true }), h('p', { class: 'ew-help' }, t('core.menu.new_here_help'))], t('common.create'), async () => {
+      const m = await api.post<Menu>(`${BASE}/menus`, { name: name.value, location: '', items: [] });
+      cache = null;
+      made = { key: String(m.id), label: `${t('core.menu.block')}: ${m.name}`, position: '' };
+    }, { onClose: () => resolve(made) });
+  });
+}
+
 export function register(): void {
   // menus can be placed at every position of the active template
   registerSlot({
     id: 'core.menu', position: '*', order: 20, label: () => t('core.menu.block'), render: slot,
     // every menu is a block of its own; its location is the default position
     instances: async () => (await menus()).map((m) => ({ key: String(m.id), label: `${t('core.menu.block')}: ${m.name}`, position: m.location, order: 20 + m.position })),
+    // a new menu while placing: in the category Website, shown where it is placed
+    create: { label: () => t('core.menu.new_here'), permission: 'core.menu.edit', run: createWhilePlacing },
   });
   registerEditor('core.menu', createMenuEditor);
-  registerAdminPage({ id: 'menus', area: 'content', permission: 'core.menu.edit', label: () => t('core.menu.admin_title'), order: 10, render: adminPage });
+  // menus are elements: managed in Administration → Content → By type
+  registerTypeAdmin({ type: 'core.menu', permission: 'core.menu.edit', render: adminPage });
 }

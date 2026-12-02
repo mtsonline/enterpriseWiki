@@ -9,7 +9,7 @@ import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { activeTemplate, resolveTemplate, CORE_POSITIONS, REQUIRED_PAGE_POSITIONS, invalidatePlacements, placeableBlocks, positionFits, positionLabel, refreshPositions, resolvePlacements, tileOffered, type PlaceableBlock, type Placement, type PlacementLevel, type PositionKind } from '../coreplugin';
-import { state } from '../core/state';
+import { hasPerm, state } from '../core/state';
 import { kindOf as positions0Kind } from '../core/placement';
 import { button, checkbox, errorText, field, select } from './ui';
 import { optionsDialog } from './blockoptions';
@@ -221,20 +221,38 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     });
     return { count: items.length, list: items.length ? h('ol', { class: 'ew-placement-list' }, ...items) : h('p', { class: 'ew-muted' }, t('placement.empty')) };
   };
-  /** Adds a block at one more position (a block can be shown in several places). */
+  /** Places block id at one more position (a block can be shown in several places). */
+  const placeAt = (id: string, pos: string) => {
+    takeOver(id);
+    const rows = own.get(id)!.filter((x) => x.position);
+    rows.push({ block: id, position: pos, required: false });
+    own.set(id, rows);
+    order.set(`${id}@${pos}`, 9999);
+    status.textContent = t('placement.moved_to', { block: nameOf(id), position: positionLabel(pos) });
+    draw();
+  };
+  /** Adds a block at one more position, or creates a new instance there (a
+   * menu, a carousel …) for who may create one. */
   const addAt = (pos: string): HTMLElement | null => {
     const fit = blocks.filter((b) => inView(b) && positionFits(b.kind, pos) && !effective(b.id).some((x) => x.position === pos));
-    if (!fit.length) return null;
-    const sel = select(fit.map((b) => ({ value: b.id, label: b.label })));
-    return h('div', { class: 'ew-placement-addat' }, field(t('placement.add_at', { position: positionLabel(pos) }), sel), button(t('placement.add_button'), () => {
-      takeOver(sel.value);
-      const rows = own.get(sel.value)!.filter((x) => x.position);
-      rows.push({ block: sel.value, position: pos, required: false });
-      own.set(sel.value, rows);
-      order.set(`${sel.value}@${pos}`, 9999);
-      status.textContent = t('placement.moved_to', { block: nameOf(sel.value), position: positionLabel(pos) });
-      draw();
+    const slots = [...new Set(blocks.map((b) => b.slot))].filter((sl) => sl.create && hasPerm(sl.create.permission) && positionFits(sl.kind ?? 'site', pos));
+    if (!fit.length && !slots.length) return null;
+    const creators = slots.map((sl) => button(sl.create!.label(), async () => {
+      let inst;
+      try { inst = await sl.create!.run(pos); } catch (e) { toast(errorText(e), 'error'); return; }
+      if (!inst) return;
+      // the new instance is a block of its own; the cached list of blocks is stale
+      invalidatePlacements();
+      const id = `${sl.id}/${inst.key}`;
+      if (!blocks.some((b) => b.id === id)) {
+        blocks.push({ id, label: inst.label, position: inst.position, order: inst.order ?? sl.order ?? 50, slot: sl, key: inst.key, kind: sl.kind ?? 'site' });
+      }
+      placeAt(id, pos);
     }, { variant: 'secondary' }));
+    if (!fit.length) return h('div', { class: 'ew-placement-addat' }, ...creators);
+    const sel = select(fit.map((b) => ({ value: b.id, label: b.label })));
+    return h('div', { class: 'ew-placement-addat' }, field(t('placement.add_at', { position: positionLabel(pos) }), sel),
+      button(t('placement.add_button'), () => placeAt(sel.value, pos), { variant: 'secondary' }), ...creators);
   };
   /** The schematic of the template with the positions as buttons, and below
    * it what is at the position chosen. */

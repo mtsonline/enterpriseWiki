@@ -1,4 +1,8 @@
 {
+ "core.menu.level_n": "Ebene {n}",
+ "core.menu.target": "Ziel",
+ "core.menu.new_here": "Neues Menü hier …",
+ "core.menu.new_here_help": "Ein leeres Menü, das dort erscheint, wo Sie es platzieren. Seine Einträge fügen Sie danach auf seiner Seite (Bearbeiten) oder unter Inhalte → Menü hinzu.",
  "core.menu.admin_title": "Menüs",
  "core.menu.add_menu": "Menü hinzufügen",
  "core.menu.name": "Menüname",
