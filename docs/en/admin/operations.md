@@ -96,7 +96,7 @@ npm packages, Docker base images, GitHub Actions) without manual intervention:
 
 1. **Renovate** (`renovate.json`) checks daily before 6 a.m. and opens pull requests: smaller updates collected in one,
    big version jumps one by one. New versions are only taken after **3 days** (withdrawn or
-   compromised packages do not reach the product this way), **security updates at once**. Versions and Docker images
+   compromised packages do not reach the product this way), **security updates at once**. **Docker images** (base images and test systems) are taken at once and at any time, as their own pull request: new images carry the security fixes of their packages, and Renovate cannot tell them apart from other updates. Versions and Docker images
    are pinned exactly (images and GitHub Actions with their digest); every update changes them by pull request.
    The lock file is refreshed daily. npm itself then picks only versions at least 3 days old,
    also for indirect dependencies (`web/.npmrc` with `min-release-age=3`, npm 11.10 or newer). For security updates
