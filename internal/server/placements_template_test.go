@@ -126,6 +126,11 @@ func TestPlacementsOnlyAtPositionsOfTheTemplate(t *testing.T) {
 	put("theme.wiki", []map[string]any{{"block": "core.editor.format", "position": "element-properties"}}, 200)
 	// those of the dashboard are the core's: always there
 	put("theme.wiki", []map[string]any{{"block": "core.dash.recent", "position": "dashboard-1"}}, 200)
+	// … also at the level of a template, where the placements belong to it
+	if code := admin.do("PUT", "/api/v1/placements/template?target=theme.wiki", map[string]any{"placements": []map[string]any{{"block": "core.dash.recent", "position": "dashboard-1"}}}, nil); code != 200 {
+		t.Fatalf("a position of the dashboard at the level of the template: %d", code)
+	}
+	admin.must("PUT", "/api/v1/placements/template?target=theme.wiki", map[string]any{"placements": []map[string]any{}}, nil, 200)
 	// a category page has the positions of a page (decision of the project
 	// owner, 30.11.2026): no positions of its own
 	put("theme.wiki", []map[string]any{{"block": "core.tree", "position": "category-aside"}}, 400)
