@@ -17,7 +17,9 @@ func (s *Server) routesPlacements() {
 	// action: core.placements.resolve
 	s.handle("GET /api/v1/placements", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		var cat int64
+		// without category: no page of a category (the category Website has
+		// the id 0)
+		cat := int64(-1)
 		if v := q.Get("category"); v != "" {
 			var err error
 			if cat, err = strconv.ParseInt(v, 10, 64); err != nil || cat < 0 {

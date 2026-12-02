@@ -24,7 +24,9 @@ export const ctx = {
 export function setContext(categoryId: number, path: number[], perms: string[] | null, template = '', elementId = 0): void {
   ctx.categoryId = categoryId;
   ctx.elementId = elementId;
-  setPlacementContext(categoryId, elementId);
+  // the category Website has the id 0 and the path [0]: a page in a category
+  // is shown whenever there is a path (or a category other than 0)
+  setPlacementContext(categoryId, elementId, categoryId > 0 || path.length > 0);
   ctx.path = path;
   ctx.perms = perms ?? [];
   ctx.template = template;
@@ -63,10 +65,10 @@ export function searchBox(): HTMLElement {
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const q = input.value.trim();
-    if (q) navigate(`/search?q=${encodeURIComponent(q)}`);
+    if (q) navigate(`/app/search?q=${encodeURIComponent(q)}`);
   });
   const cur = new URLSearchParams(location.search).get('q');
-  if (location.pathname === '/search' && cur) input.value = cur;
+  if (location.pathname === '/app/search' && cur) input.value = cur;
   return form;
 }
 
@@ -156,16 +158,16 @@ export function helpToggle(): HTMLElement {
 export function userMenu(): HTMLElement {
   if (!state.user) {
     const next = encodeURIComponent(location.pathname + location.search);
-    return h('a', { href: `/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login'));
+    return h('a', { href: `/app/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login'));
   }
   const menuId = uid('menu');
   const items: HTMLElement[] = [
-    h('li', null, h('a', { href: '/dashboard' }, t('nav.dashboard'))),
-    h('li', null, h('a', { href: '/profile' }, t('nav.profile'))),
-    h('li', null, h('a', { href: '/media' }, t('media.library'))),
-    h('li', null, h('a', { href: '/trash' }, t('nav.trash'))),
+    h('li', null, h('a', { href: '/app/dashboard' }, t('nav.dashboard'))),
+    h('li', null, h('a', { href: '/app/profile' }, t('nav.profile'))),
+    h('li', null, h('a', { href: '/app/media' }, t('media.library'))),
+    h('li', null, h('a', { href: '/app/trash' }, t('nav.trash'))),
   ];
-  if (canOpenAdmin()) items.push(h('li', null, h('a', { href: '/admin' }, t('nav.admin'))));
+  if (canOpenAdmin()) items.push(h('li', null, h('a', { href: '/app/admin' }, t('nav.admin'))));
   items.push(h('li', null, button(t('auth.logout'), () => void logout(), { variant: 'link' })));
   const list = h('ul', { id: menuId, class: 'ew-menu-list', hidden: true }, ...items);
   const name = state.user.display_name || state.user.username;
@@ -269,7 +271,7 @@ export async function categoryTree(): Promise<HTMLElement> {
   try {
     const level = await renderLevel(0, ctx.categoryId);
     if (!level.children.length) nav.append(h('p', { class: 'ew-muted' }, t('tree.empty')));
-    else nav.append(level, h('p', { class: 'ew-space-all' }, h('a', { href: '/spaces' }, t('space.all'))));
+    else nav.append(level, h('p', { class: 'ew-space-all' }, h('a', { href: '/app/spaces' }, t('space.all'))));
   } catch (e) {
     nav.append(h('p', { role: 'alert' }, errorText(e)));
   }
@@ -302,7 +304,7 @@ async function spaceTree(sp: SpaceInfo): Promise<HTMLElement> {
   } catch (e) {
     nav.append(h('p', { role: 'alert' }, errorText(e)));
   }
-  nav.append(h('p', { class: 'ew-space-all' }, h('a', { href: '/spaces' }, t('space.all'))));
+  nav.append(h('p', { class: 'ew-space-all' }, h('a', { href: '/app/spaces' }, t('space.all'))));
   return nav;
 }
 

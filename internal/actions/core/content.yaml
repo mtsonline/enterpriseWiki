@@ -945,7 +945,7 @@ actions:
         de: "Elemente mit Filtern auflisten (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [element, list]}
-    ui: {entry: /search}
+    ui: {entry: /app/search}
     examples:
       - name: default
         as: guest
@@ -1337,7 +1337,7 @@ actions:
         de: Eigenen Entwurf anzeigen
     signed_in: true
     cli: {command: [draft, show], builtin: true}
-    ui: {entry: /d/:id/edit}
+    ui: {entry: /app/d/:id/edit}
     examples:
       - name: default
         given: ['core.drafts.create#default']
@@ -1374,7 +1374,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [draft, update], args: [id]}
-    ui: {entry: /d/:id/edit}
+    ui: {entry: /app/d/:id/edit}
     examples:
       - name: default
         given: ['core.drafts.create#default']
@@ -1393,7 +1393,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [draft, delete], builtin: true}
-    ui: {entry: /d/:id/edit}
+    ui: {entry: /app/d/:id/edit}
     examples:
       - name: default
         given: ['core.drafts.create#default']
@@ -1412,7 +1412,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [draft, publish], builtin: true}
-    ui: {entry: /d/:id/edit}
+    ui: {entry: /app/d/:id/edit}
     examples:
       - name: default
         given: ['core.drafts.create#default']
@@ -1436,7 +1436,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [draft, unschedule], args: [id]}
-    ui: {entry: /d/:id/edit}
+    ui: {entry: /app/d/:id/edit}
     examples:
       - name: default
         given: ['core.drafts.publish#later']
@@ -1541,7 +1541,7 @@ actions:
         de: "Bereiche auflisten (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [space, list]}
-    ui: {entry: /spaces}
+    ui: {entry: /app/spaces}
     examples:
       - name: default
         as: guest
@@ -1574,7 +1574,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [space, create]}
-    ui: {entry: /spaces}
+    ui: {entry: /app/spaces}
     examples:
       - name: default
         given: ['core.categories.space#template']
@@ -1592,7 +1592,7 @@ actions:
     permission: {key: core.spaces.personal, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [space, personal]}
-    ui: {entry: /spaces}
+    ui: {entry: /app/spaces}
     examples:
       - name: default
         as: member
@@ -1607,7 +1607,7 @@ actions:
         de: "Papierkorb auflisten (nur, was Sie sehen dürfen)"
     signed_in: true
     cli: {command: [trash, list]}
-    ui: {entry: /trash}
+    ui: {entry: /app/trash}
     examples:
       - name: default
         as: member
@@ -1623,7 +1623,7 @@ actions:
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [trash, restore], args: [type, id]}
-    ui: {entry: /trash}
+    ui: {entry: /app/trash}
     examples:
       - name: default
         given: ['core.elements.delete#default']
@@ -1641,7 +1641,7 @@ actions:
     permission: {key: core.trash.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [trash, purge], args: [type, id]}
-    ui: {entry: /trash}
+    ui: {entry: /app/trash}
     examples:
       - name: default
         given: ['core.elements.delete#default']
@@ -1658,7 +1658,7 @@ actions:
         de: "Im Wiki suchen (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [search]}
-    ui: {entry: /search}
+    ui: {entry: /app/search}
     examples:
       - name: default
         as: guest
@@ -1674,7 +1674,7 @@ actions:
         de: "Zuletzt geänderte Seiten oder mit by=me die zuletzt von Ihnen bearbeiteten (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [recent]}
-    ui: {entry: /dashboard}
+    ui: {entry: /app/dashboard}
     examples:
       - name: default
         as: guest
@@ -1701,7 +1701,7 @@ actions:
         de: "Schlagwörter mit Anzahl auflisten (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [tags]}
-    ui: {entry: /search}
+    ui: {entry: /app/search}
     examples:
       - name: default
         as: guest
@@ -1716,7 +1716,7 @@ actions:
         de: "Anzeigen, wie vollständig jede Sprache ist"
     public: true
     cli: {command: [i18n, status], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         as: guest
@@ -1803,7 +1803,7 @@ actions:
         de: "Vorgerenderte Seite eines Pfads anzeigen, wie Gäste sie sehen"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [prerender]}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -1819,7 +1819,7 @@ actions:
         de: "Medienbibliothek auflisten (nur, was Sie sehen dürfen)"
     signed_in: true
     cli: {command: [media, list], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1836,7 +1836,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, upload], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.categories.create#default']
@@ -1865,7 +1865,7 @@ actions:
         de: Datei der Medienbibliothek anzeigen
     signed_in: true
     cli: {command: [media, info], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1883,7 +1883,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, update], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1902,7 +1902,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, delete], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1921,7 +1921,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, replace], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1941,7 +1941,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, edit], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1959,7 +1959,7 @@ actions:
         de: Versionen einer Datei auflisten
     signed_in: true
     cli: {command: [media, versions], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -1977,7 +1977,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, restore], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.edit#default']
@@ -1997,7 +1997,7 @@ actions:
     signed_in: true
     safety: {changes: true, idempotent: true, audit_event: media.versions_purge}
     cli: {command: [media, purge-versions], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.edit#default']
@@ -2014,7 +2014,7 @@ actions:
         de: "Anzeigen, wo eine Datei verwendet wird"
     signed_in: true
     cli: {command: [media, usage], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -2031,7 +2031,7 @@ actions:
         de: "Anzeigen, wer eine Datei sehen und ändern darf"
     signed_in: true
     cli: {command: [media, acl], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -2048,7 +2048,7 @@ actions:
         de: "Datei der Medienbibliothek herunterladen (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [media, download], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -2065,7 +2065,7 @@ actions:
         de: "Datei im Browser anzeigen (nur, was Sie sehen dürfen)"
     public: true
     cli: {command: [media, view], args: [id]}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -2082,7 +2082,7 @@ actions:
         de: "Programme auflisten, die Dateien öffnen können (Office-Server)"
     signed_in: true
     cli: {command: [media, viewers], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         as: member
@@ -2097,7 +2097,7 @@ actions:
         de: "Anzeigen, wie eine Datei geöffnet werden kann (Anzeige, Office-Programm)"
     signed_in: true
     cli: {command: [media, open], builtin: true}
-    ui: {entry: /media}
+    ui: {entry: /app/media}
     examples:
       - name: default
         given: ['core.media.upload#default']
@@ -2115,7 +2115,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [media, open], builtin: true}
-    ui: {entry: /office/:id}
+    ui: {entry: /app/office/:id}
     examples:
       - name: internal
         given: ['core.media.upload#default']
@@ -2141,7 +2141,7 @@ actions:
         de: Signatur-Nachweis anzeigen
     signed_in: true
     cli: {command: [signature, show], args: [id]}
-    ui: {entry: /signatures/verify}
+    ui: {entry: /app/signatures/verify}
     examples:
       - name: default
         given: ['workflow.process.cases.act#signed']
@@ -2158,7 +2158,7 @@ actions:
         de: Im Wiki gespeicherten Signatur-Nachweis prüfen
     signed_in: true
     cli: {command: [signature, check], args: [id]}
-    ui: {entry: /signatures/verify}
+    ui: {entry: /app/signatures/verify}
     examples:
       - name: default
         given: ['workflow.process.cases.act#signed']
@@ -2176,7 +2176,7 @@ actions:
         de: Signatur-Nachweis exportieren (zum Prüfen an anderer Stelle)
     signed_in: true
     cli: {command: [signature, export], args: [id]}
-    ui: {entry: /signatures/verify}
+    ui: {entry: /app/signatures/verify}
     examples:
       - name: default
         given: ['workflow.process.cases.act#signed']
@@ -2194,7 +2194,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [signature, verify], builtin: true}
-    ui: {entry: /signatures/verify}
+    ui: {entry: /app/signatures/verify}
     examples:
       - name: default
         given: ['core.signatures.export#default']
@@ -2212,7 +2212,7 @@ actions:
         de: "Datenarten für Berichte mit ihren Feldern auflisten, und ob sie vollständig sind"
     public: true
     cli: {command: [data, kinds]}
-    ui: {entry: /admin/data}
+    ui: {entry: /app/admin/data}
     examples:
       - name: default
         as: guest
@@ -2227,7 +2227,7 @@ actions:
         de: "Einträge einer Datenart, zum Beispiel die Entscheidungen eines Bereichs (nur Seiten, die Sie sehen dürfen)"
     public: true
     cli: {command: [data, query], args: [kind]}
-    ui: {entry: /admin/data}
+    ui: {entry: /app/admin/data}
     examples:
       - name: default
         as: guest
@@ -2257,7 +2257,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [data, rebuild]}
-    ui: {entry: /admin/data}
+    ui: {entry: /app/admin/data}
     examples:
       - name: default
         as: member

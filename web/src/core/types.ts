@@ -49,8 +49,6 @@ export interface Site {
   /** positions: those a template of code brings (its manifest); a template
    * of data brings them in its design */
   templates?: { id: string; name: string; names?: Record<string, string>; color_scheme?: string; positions?: string[] }[];
-  home_category: number;
-  home_element: number;
   /** default editor of text pages */
   editor?: 'visual' | 'simple';
   /** live editing of pages (several editors at the same time) */
@@ -119,7 +117,7 @@ export interface Category {
   translations: { lang: string; status: 'original' | 'current' | 'outdated' | 'missing'; based_on?: number }[];
   translated_percent: number;
   translations_up_to_date: boolean;
-  /** readable path (/wiki/…), single categories only */
+  /** readable path (/category/…), single categories only */
   url?: string;
   /** readable path per language */
   urls?: Record<string, string>;
@@ -301,7 +299,7 @@ export interface ElementView extends ElementSummary {
   /** a reference (page from another category): the page it shows, whose
    * actions (edit, comments, reactions …) the page shows */
   source?: { id: number; category_id: number; type: string; permissions: string[]; url: string };
-  /** readable path (/wiki/…) in the requested language */
+  /** readable path (/category/…/page) in the requested language */
   url?: string;
   /** readable path per language */
   urls?: Record<string, string>;

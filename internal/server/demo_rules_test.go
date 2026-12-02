@@ -239,7 +239,26 @@ func checkDemoRules(t *testing.T, e *env, admin *client) {
 	}
 
 	// the start page of the site leads into both areas
-	home := e.app.Config.Get().UI.HomeElement
+	// (the demo's page among the pages shown on the page of the category
+	// Website; it lives there, outside the demo area)
+	var home int64
+	for _, id := range sitePages(t, e) {
+		var demo bool
+		if err := e.app.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM demo_objects WHERE kind='element' AND ref=$1)`, strconv.FormatInt(id, 10)).Scan(&demo); err != nil {
+			t.Fatal(err)
+		}
+		if demo {
+			home = id
+		}
+	}
+	if home == 0 {
+		t.Fatalf("the demo's start page is not shown on the page of the category Website: %v", sitePages(t, e))
+	}
+	for _, l := range []string{"en", "de"} {
+		var v demoView
+		admin.must("GET", "/api/v1/elements/"+strconv.FormatInt(home, 10)+"?lang="+l, nil, &v, 200)
+		views[l][home] = v
+	}
 	var company int64
 	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM categories WHERE titles->>'en' = 'Enterprise IT Services'`).Scan(&company); err != nil {
 		t.Fatal(err)

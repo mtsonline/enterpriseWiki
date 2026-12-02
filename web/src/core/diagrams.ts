@@ -6,7 +6,7 @@ import { h } from './dom';
 import { t } from './i18n';
 import { state } from './state';
 
-const FRAME = '/diagram-frame';
+const FRAME = '/app/diagram-frame';
 const MIN = 40;
 const MAX = 4000;
 

@@ -47,11 +47,11 @@ With systemd: create the database anew (`dropdb`/`createdb` as in the installati
 
 ### The menu of the administration
 
-The administration has a bar at the top. *Overview* comes first and is the start page (`/admin`). Then each area has a button: sign-in, people and permissions, appearance, content, connections, security and privacy, operation, and extensions for plugins without an area. A button opens the pages of its area as a menu over the page; the page itself shows only what you chose. Escape closes the menu, the arrow keys move along the bar. On a phone the bar is one button that names the current page; it opens the areas one below the other.
+The administration has a bar at the top. *Overview* comes first and is the start page (`/app/admin`). Then each area has a button: sign-in, people and permissions, appearance, content, connections, security and privacy, operation, and extensions for plugins without an area. A button opens the pages of its area as a menu over the page; the page itself shows only what you chose. Escape closes the menu, the arrow keys move along the bar. On a phone the bar is one button that names the current page; it opens the areas one below the other.
 
 ### Notice of new versions in the overview
 
-The start page of the administration (*Administration → Overview*, `/admin`) shows whether a new version of the core has been released, with its changes. Security updates are highlighted: their sections `## Security` or `## Sicherheit` from the release notes of all versions since the installed one come first (rule for release notes: [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
+The start page of the administration (*Administration → Overview*, `/app/admin`) shows whether a new version of the core has been released, with its changes. Security updates are highlighted: their sections `## Security` or `## Sicherheit` from the release notes of all versions since the installed one come first (rule for release notes: [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
 
 There is deliberately no button to install it: the wiki would need access to Docker, that is root on the server. Instead the overview shows the matching command:
 
@@ -280,7 +280,7 @@ ewiki api POST /api/v1/admin/webhooks/3/test              # send a test message
 ewiki api GET /api/v1/x/content.events/upcoming        # next events of all calendars
 ewiki api GET '/api/v1/elements?q=calendar&type=core.html'   # search elements (like Administration → Elements)
 ewiki api PATCH /api/v1/elements/12 '{"short_url":"calendar"}' # set a short URL
-ewiki config set ui.home_element 12                    # element 12 as home page
+ewiki api PUT /api/v1/categories/0/start-page/12 '{"shown":true}'   # show element 12 on the start page /
 ```
 
 ### Commands from the action register

@@ -389,7 +389,7 @@ export function register(): void {
     render: async () => {
       if (!state.user) return null;
       try {
-        return tile(t('tasks.in_pages'), await myPageTasks(8), { href: '/tasks', label: t('tasks.title') });
+        return tile(t('tasks.in_pages'), await myPageTasks(8), { href: '/app/tasks', label: t('tasks.title') });
       } catch { return null; }
     },
   });

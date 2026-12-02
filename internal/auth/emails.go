@@ -256,7 +256,7 @@ func (s *Service) sendConfirmation(ctx context.Context, uid, id int64) error {
 	if err := s.pool.QueryRow(ctx, `SELECT email FROM user_emails WHERE id=$1`, id).Scan(&addr); err != nil {
 		return err
 	}
-	link := strings.TrimRight(s.cfg.Get().Server.BaseURL, "/") + "/verify-email?token=" + tok
+	link := strings.TrimRight(s.cfg.Get().Server.BaseURL, "/") + "/app/verify-email?token=" + tok
 	return s.SendConfirmation(ctx, uid, addr, link)
 }
 

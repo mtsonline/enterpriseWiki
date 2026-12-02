@@ -70,6 +70,6 @@ func (login) Render(_ context.Context, mc content.MacroContext) (string, error) 
 	if text != "" {
 		b.WriteString(`<p class="ewl-login-text">` + esc(text) + `</p>`)
 	}
-	b.WriteString(`<p class="ewl-login-actions"><a class="ewl-cta ewl-cta--primary" href="/login">` + esc(signIn) + `</a></p></section>`)
+	b.WriteString(`<p class="ewl-login-actions"><a class="ewl-cta ewl-cta--primary" href="/app/login">` + esc(signIn) + `</a></p></section>`)
 	return b.String(), nil
 }

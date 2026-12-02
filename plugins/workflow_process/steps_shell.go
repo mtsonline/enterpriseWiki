@@ -137,7 +137,7 @@ func (pl *Plugin) tellApprovers(ctx context.Context, tx pgx.Tx, elementID int64,
 	}
 	step := s.Name
 	_, err = pl.host.Notify.SendQ(ctx, tx, ids, notify.Message{Kind: "workflow.process.shell_approval", EntityType: "element", EntityID: elementID,
-		Link: "/admin/shell",
+		Link: "/app/admin/shell",
 		Text: func(lang string) (string, string) {
 			params := map[string]string{"step": step}
 			return pl.host.T(ctx, lang, "workflow.process.shell_approval_subject", params), pl.host.T(ctx, lang, "workflow.process.shell_approval_body", params)

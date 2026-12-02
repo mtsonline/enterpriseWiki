@@ -262,7 +262,7 @@ func (p *Provider) HandleLogout(ctx context.Context, r *http.Request, base strin
 		}
 	}()
 	done := func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, base+"/login?logged_out=1", http.StatusSeeOther)
+		http.Redirect(w, r, base+"/app/login?logged_out=1", http.StatusSeeOther)
 	}
 	if err := r.ParseForm(); err != nil {
 		return nil, nil, apperr.BadRequest("invalid form")

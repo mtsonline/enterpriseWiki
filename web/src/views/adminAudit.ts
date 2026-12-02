@@ -27,7 +27,7 @@ export const areaLabel = (a: string) => label(`audit.area.${a}`, a);
 function objectLink(e: Entry): HTMLElement | string {
   if (e.entity_id == null) return e.entity_type;
   const href = e.entity_type === 'element' ? `/e/${e.entity_id}` : e.entity_type === 'category' ? `/c/${e.entity_id}`
-    : e.entity_type === 'user' && hasPerm('core.users.manage') ? `/admin/users?id=${e.entity_id}` : '';
+    : e.entity_type === 'user' && hasPerm('core.users.manage') ? `/app/admin/users?id=${e.entity_id}` : '';
   const text = `${label(`audit.type.${e.entity_type}`, e.entity_type)} #${e.entity_id}`;
   return href ? h('a', { href }, text) : text;
 }
@@ -39,8 +39,8 @@ function pretty(v: unknown): string {
 export async function auditAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const tab = query.get('tab') === 'settings' && hasPerm('core.audit.manage') ? 'settings' : 'log';
   const tabs = h('nav', { class: 'ew-tabs', 'aria-label': t('admin.audit') }, h('ul', null,
-    h('li', null, h('a', { href: '/admin/audit', 'aria-current': tab === 'log' ? 'page' : undefined }, t('audit.tab_log'))),
-    hasPerm('core.audit.manage') ? h('li', null, h('a', { href: '/admin/audit?tab=settings', 'aria-current': tab === 'settings' ? 'page' : undefined }, t('audit.tab_settings'))) : null));
+    h('li', null, h('a', { href: '/app/admin/audit', 'aria-current': tab === 'log' ? 'page' : undefined }, t('audit.tab_log'))),
+    hasPerm('core.audit.manage') ? h('li', null, h('a', { href: '/app/admin/audit?tab=settings', 'aria-current': tab === 'settings' ? 'page' : undefined }, t('audit.tab_settings'))) : null));
   const body = h('div');
   mount(panel, pageHeader(t('admin.audit')), tabs, body);
   if (tab === 'settings') await settings(body);
@@ -69,12 +69,12 @@ async function log(panel: HTMLElement, query: URLSearchParams): Promise<void> {
       field(t('audit.actor'), inputs.actor), field(t('audit.ip'), inputs.ip), field(t('audit.from'), inputs.from), field(t('audit.to'), inputs.to),
       field(t('audit.object_type'), inputs.entity_type), field(t('audit.object_id'), inputs.entity_id)),
     h('div', { class: 'ew-form-actions' }, button(t('audit.apply'), () => undefined, { type: 'submit', variant: 'primary' }),
-      h('a', { href: '/admin/audit', class: 'ew-btn ew-btn--secondary' }, t('audit.reset'))));
+      h('a', { href: '/app/admin/audit', class: 'ew-btn ew-btn--secondary' }, t('audit.reset'))));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const p: Record<string, string> = {};
     for (const k of FILTERS) if (inputs[k].value.trim()) p[k] = inputs[k].value.trim();
-    navigate(`/admin/audit${qs(p)}`);
+    navigate(`/app/admin/audit${qs(p)}`);
   });
   const exportLinks = h('p', { class: 'ew-actions' }, t('audit.export'), ' ',
     h('a', { href: `/api/v1/admin/audit/export${qs({ ...params, format: 'csv' })}`, class: 'ew-btn ew-btn--secondary', download: '' }, 'CSV'),
@@ -92,8 +92,8 @@ async function log(panel: HTMLElement, query: URLSearchParams): Promise<void> {
         e.after !== undefined ? h('div', null, h('strong', null, t('audit.after')), h('pre', { class: 'ew-code', tabindex: '0' }, pretty(e.after))) : null) : '–'));
   });
   const nav = h('nav', { class: 'ew-actions', 'aria-label': t('audit.pages') },
-    offset > 0 ? h('a', { href: `/admin/audit${qs({ ...params, offset: Math.max(0, offset - PAGE) })}` }, t('common.previous')) : null,
-    offset + PAGE < res.total ? h('a', { href: `/admin/audit${qs({ ...params, offset: offset + PAGE })}` }, t('common.next')) : null);
+    offset > 0 ? h('a', { href: `/app/admin/audit${qs({ ...params, offset: Math.max(0, offset - PAGE) })}` }, t('common.previous')) : null,
+    offset + PAGE < res.total ? h('a', { href: `/app/admin/audit${qs({ ...params, offset: offset + PAGE })}` }, t('common.next')) : null);
   mount(panel, form,
     h('p', { role: 'status' }, t('audit.count', { n: res.total, from: res.total ? offset + 1 : 0, to: Math.min(res.total, offset + PAGE) })),
     exportLinks,
@@ -122,7 +122,7 @@ async function settings(panel: HTMLElement): Promise<void> {
       log_logins: logins.input.checked, log_denied: denied.input.checked, log_views: views.input.checked, forward,
     });
     toast(t('common.saved'));
-    navigate('/admin/audit?tab=settings', { replace: true });
+    navigate('/app/admin/audit?tab=settings', { replace: true });
   };
   const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
   const form = h('form', { class: 'ew-form ew-panel', novalidate: true }, alert,

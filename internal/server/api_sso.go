@@ -54,10 +54,10 @@ func (s *Server) ssoError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var ae *apperr.Error
 	if code == "link_required" && errors.As(err, &ae) {
-		http.Redirect(w, r, "/login?link="+url.QueryEscape(ae.Detail), http.StatusSeeOther)
+		http.Redirect(w, r, "/app/login?link="+url.QueryEscape(ae.Detail), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/login?error="+url.QueryEscape(apperr.Localized(err, apperr.RequestLanguage(r))), http.StatusSeeOther)
+	http.Redirect(w, r, "/app/login?error="+url.QueryEscape(apperr.Localized(err, apperr.RequestLanguage(r))), http.StatusSeeOther)
 }
 
 // finishSSO ends a single sign-on: with a session, or with the pending
@@ -65,7 +65,7 @@ func (s *Server) ssoError(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, res *auth.SSOResult) {
 	if res.MFAToken != "" {
 		s.setMFACookie(w, res.MFAToken)
-		http.Redirect(w, r, "/login?mfa=1", http.StatusSeeOther)
+		http.Redirect(w, r, "/app/login?mfa=1", http.StatusSeeOther)
 		return
 	}
 	s.auditLogin(r, res.Principal, "sso:"+r.PathValue("provider"), "", nil)

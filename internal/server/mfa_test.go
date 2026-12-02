@@ -238,7 +238,7 @@ func TestMFAAfterSSO(t *testing.T) {
 	}
 	// the next single sign-on waits for the code (token in a cookie)
 	d := e.client()
-	if loc := idp.loginAt(t, e, d, "oidc"); loc != "/login?mfa=1" {
+	if loc := idp.loginAt(t, e, d, "oidc"); loc != "/app/login?mfa=1" {
 		t.Fatalf("after SSO: %s", loc)
 	}
 	if signedIn(d) {

@@ -11,7 +11,7 @@ actions:
         de: Konten auflisten und suchen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, list], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -29,7 +29,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, create], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member
@@ -46,7 +46,7 @@ actions:
         de: Konto anzeigen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, show], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -65,7 +65,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, update], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -85,7 +85,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, delete], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -104,7 +104,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, invite], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member
@@ -121,7 +121,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, alias], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -139,7 +139,7 @@ actions:
         de: Feed-Schlüssel eines Kontos auflisten (Namen und letzte Nutzung, nie die Schlüssel)
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, feed-keys], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -159,7 +159,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, feed-keys-delete], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -176,7 +176,7 @@ actions:
         de: E-Mail-Adressen eines Kontos auflisten
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, emails], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -194,7 +194,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, email-add], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -216,7 +216,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, email-primary], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default', 'core.users.emails.add#default']
@@ -234,7 +234,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, email-remove], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default', 'core.users.emails.add#default']
@@ -252,7 +252,7 @@ actions:
         de: Mit einem Konto verknüpfte Anmeldungen auflisten
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, identities], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -270,7 +270,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, unlink], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       # the whole way (sign in with a provider, link, unlink) is in
       # TestIdentityLinking: a confirmed address belongs to one account only,
@@ -292,7 +292,7 @@ actions:
         de: Profil eines Kontos anzeigen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, profile, show], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -310,7 +310,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, profile, set], args: [id]}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.create#default']
@@ -328,7 +328,7 @@ actions:
         de: Sitzungen eines Kontos auflisten
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [user, sessions], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member
@@ -347,7 +347,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, logout], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         as: member
@@ -365,7 +365,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, logout], builtin: true}
-    ui: {entry: /admin/users}
+    ui: {entry: /app/admin/users}
     examples:
       - name: default
         given: ['core.users.sessions.list#other']
@@ -384,7 +384,7 @@ actions:
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [group, create]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         as: member
@@ -401,7 +401,7 @@ actions:
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [group, update], args: [id]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         given: ['core.groups.create#default']
@@ -420,7 +420,7 @@ actions:
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [group, delete], args: [id]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         given: ['core.groups.create#default']
@@ -438,7 +438,7 @@ actions:
         de: Mitglieder einer Gruppe auflisten
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     cli: {command: [group, members, list], args: [id]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         given: ['core.groups.create#default']
@@ -456,7 +456,7 @@ actions:
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [group, members, add], args: [id, user]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         given: ['core.groups.create#default', 'core.users.create#default']
@@ -474,7 +474,7 @@ actions:
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [group, members, remove], args: [id, user]}
-    ui: {entry: /admin/groups}
+    ui: {entry: /app/admin/groups}
     examples:
       - name: default
         given: ['core.groups.create#default', 'core.users.create#default', 'core.groups.members.add#default']
@@ -492,7 +492,7 @@ actions:
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [role, create]}
-    ui: {entry: /admin/roles}
+    ui: {entry: /app/admin/roles}
     examples:
       - name: default
         as: member
@@ -513,7 +513,7 @@ actions:
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [role, update], args: [id]}
-    ui: {entry: /admin/roles}
+    ui: {entry: /app/admin/roles}
     examples:
       - name: default
         given: ['core.roles.create#default']
@@ -532,7 +532,7 @@ actions:
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [role, delete], args: [id]}
-    ui: {entry: /admin/roles}
+    ui: {entry: /app/admin/roles}
     examples:
       - name: default
         given: ['core.roles.create#default']
@@ -550,7 +550,7 @@ actions:
         de: Alle Rechte und die Vorgaben für jede angemeldete Person auflisten
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     cli: {command: [perm, catalog]}
-    ui: {entry: /admin/permissions}
+    ui: {entry: /app/admin/permissions}
     examples:
       - name: default
         as: member
@@ -566,7 +566,7 @@ actions:
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [perm, defaults, set], builtin: true}
-    ui: {entry: /admin/permissions}
+    ui: {entry: /app/admin/permissions}
     examples:
       - name: default
         given: ['core.permissions.global#default']  # writes back the current defaults (no change for the other examples)
@@ -583,7 +583,7 @@ actions:
         de: Faktorkette und ihre Einstellungen anzeigen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [mfa, settings, show]}
-    ui: {entry: /admin/mfa}
+    ui: {entry: /app/admin/mfa}
     examples:
       - name: default
         as: member
@@ -599,7 +599,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [mfa, settings, set]}
-    ui: {entry: /admin/mfa}
+    ui: {entry: /app/admin/mfa}
     examples:
       - name: default
         as: member
@@ -615,7 +615,7 @@ actions:
         de: API-Schlüssel aller Konten mit ihren Grenzen auflisten (Administratoren)
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     cli: {command: [api-keys, list]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
   - id: core.api_keys.rate
@@ -630,7 +630,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [api-keys, rate], args: [id]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
         given: ['core.me.api_keys.create#admin']
@@ -648,7 +648,7 @@ actions:
         de: SCIM-Zugänge auflisten
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     cli: {command: [scim, list], builtin: true}
-    ui: {entry: /admin/scim}
+    ui: {entry: /app/admin/scim}
     examples:
       - name: default
         as: member
@@ -664,7 +664,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [scim, create], builtin: true}
-    ui: {entry: /admin/scim}
+    ui: {entry: /app/admin/scim}
     examples:
       - name: ldap
         as: member
@@ -688,7 +688,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [scim, token], builtin: true}
-    ui: {entry: /admin/scim}
+    ui: {entry: /app/admin/scim}
     examples:
       - name: ldap
         as: member
@@ -707,7 +707,7 @@ actions:
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [scim, delete], builtin: true}
-    ui: {entry: /admin/scim}
+    ui: {entry: /app/admin/scim}
     examples:
       - name: ldap
         as: member
@@ -717,7 +717,7 @@ actions:
   - id: core.scim.service_provider_config
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/ServiceProviderConfig
+    path: /app/scim/v2/ServiceProviderConfig
     summary:
       text:
         en: "What the SCIM service supports (SCIM 2.0, for directories)"
@@ -725,7 +725,7 @@ actions:
   - id: core.scim.resource_types
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/ResourceTypes
+    path: /app/scim/v2/ResourceTypes
     summary:
       text:
         en: "SCIM resource types (SCIM 2.0, for directories)"
@@ -733,7 +733,7 @@ actions:
   - id: core.scim.schemas
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/Schemas
+    path: /app/scim/v2/Schemas
     summary:
       text:
         en: "SCIM schemas (SCIM 2.0, for directories)"
@@ -741,7 +741,7 @@ actions:
   - id: core.scim.users.list
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/Users
+    path: /app/scim/v2/Users
     summary:
       text:
         en: "List users (SCIM 2.0, for directories)"
@@ -749,7 +749,7 @@ actions:
   - id: core.scim.users.create
     category: CATEGORY_PROTOCOL
     method: POST
-    path: /scim/v2/Users
+    path: /app/scim/v2/Users
     summary:
       text:
         en: "Create a user (SCIM 2.0, for directories)"
@@ -758,7 +758,7 @@ actions:
   - id: core.scim.users.get
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/Users/{id}
+    path: /app/scim/v2/Users/{id}
     summary:
       text:
         en: "Show a user (SCIM 2.0, for directories)"
@@ -766,7 +766,7 @@ actions:
   - id: core.scim.users.replace
     category: CATEGORY_PROTOCOL
     method: PUT
-    path: /scim/v2/Users/{id}
+    path: /app/scim/v2/Users/{id}
     summary:
       text:
         en: "Replace a user (SCIM 2.0, for directories)"
@@ -775,7 +775,7 @@ actions:
   - id: core.scim.users.patch
     category: CATEGORY_PROTOCOL
     method: PATCH
-    path: /scim/v2/Users/{id}
+    path: /app/scim/v2/Users/{id}
     summary:
       text:
         en: "Change a user (SCIM 2.0, for directories)"
@@ -784,7 +784,7 @@ actions:
   - id: core.scim.users.delete
     category: CATEGORY_PROTOCOL
     method: DELETE
-    path: /scim/v2/Users/{id}
+    path: /app/scim/v2/Users/{id}
     summary:
       text:
         en: "Delete a user (accounts are disabled by default) (SCIM 2.0, for directories)"
@@ -793,7 +793,7 @@ actions:
   - id: core.scim.groups.list
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/Groups
+    path: /app/scim/v2/Groups
     summary:
       text:
         en: "List groups (SCIM 2.0, for directories)"
@@ -801,7 +801,7 @@ actions:
   - id: core.scim.groups.create
     category: CATEGORY_PROTOCOL
     method: POST
-    path: /scim/v2/Groups
+    path: /app/scim/v2/Groups
     summary:
       text:
         en: "Create a group (SCIM 2.0, for directories)"
@@ -810,7 +810,7 @@ actions:
   - id: core.scim.groups.get
     category: CATEGORY_PROTOCOL
     method: GET
-    path: /scim/v2/Groups/{id}
+    path: /app/scim/v2/Groups/{id}
     summary:
       text:
         en: "Show a group (SCIM 2.0, for directories)"
@@ -818,7 +818,7 @@ actions:
   - id: core.scim.groups.replace
     category: CATEGORY_PROTOCOL
     method: PUT
-    path: /scim/v2/Groups/{id}
+    path: /app/scim/v2/Groups/{id}
     summary:
       text:
         en: "Replace a group (SCIM 2.0, for directories)"
@@ -827,7 +827,7 @@ actions:
   - id: core.scim.groups.patch
     category: CATEGORY_PROTOCOL
     method: PATCH
-    path: /scim/v2/Groups/{id}
+    path: /app/scim/v2/Groups/{id}
     summary:
       text:
         en: "Change a group (SCIM 2.0, for directories)"
@@ -836,7 +836,7 @@ actions:
   - id: core.scim.groups.delete
     category: CATEGORY_PROTOCOL
     method: DELETE
-    path: /scim/v2/Groups/{id}
+    path: /app/scim/v2/Groups/{id}
     summary:
       text:
         en: "Delete a group (SCIM 2.0, for directories)"

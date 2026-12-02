@@ -27,12 +27,12 @@ export function notificationBell(): HTMLElement | null {
     list,
     // older ones, filters and who caused each: the page of all notifications
     h('div', { class: 'ew-inbox-foot' }, h('a', {
-      href: '/notifications',
+      href: '/app/notifications',
       onclick: (ev: MouseEvent) => {
         if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
         ev.preventDefault();
         setOpen(false);
-        navigate('/notifications');
+        navigate('/app/notifications');
       },
     }, t('notifications.open_all'))));
   const remove = async (n: Item) => {

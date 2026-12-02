@@ -89,7 +89,7 @@ after(async () => {
 });
 
 test('sign in with a real identity provider and sign out again', async () => {
-  await page.goto(BASE + '/login?next=/search');
+  await page.goto(BASE + '/app/login?next=/app/search');
   const sso = page.getByRole('link', { name: /sign in with keycloak|anmelden mit keycloak/i })
     .or(page.getByRole('button', { name: /sign in with keycloak|anmelden mit keycloak/i }));
   await sso.waitFor();
@@ -103,7 +103,7 @@ test('sign in with a real identity provider and sign out again', async () => {
   await page.locator('#kc-login').click();
 
   // back in the wiki, signed in, at the page asked for
-  await page.waitForURL((u) => u.href.startsWith(BASE) && new URL(u).pathname === '/search');
+  await page.waitForURL((u) => u.href.startsWith(BASE) && new URL(u).pathname === '/app/search');
   await page.getByRole('button', { name: /frida/i }).waitFor();
   const me = await page.evaluate(() => fetch('/api/v1/auth/me').then((r) => r.json()));
   assert.equal(me.user?.username, 'frida');
@@ -122,7 +122,7 @@ test('sign in with a real identity provider and sign out again', async () => {
   assert.deepEqual(sessions, [], 'the session at Keycloak must end too');
 
   // signing in again needs the password again (no silent sign-in after single logout)
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await sso.click();
   await page.waitForURL((u) => u.href.startsWith(KC));
   await page.locator('#password').waitFor();
@@ -148,7 +148,7 @@ test('directory sync on the admin page (OpenLDAP)', { skip: !process.env.EWIKI_T
   };
   await api('PUT', '/api/v1/admin/settings', { plugin_settings: settings });
 
-  await page.goto(BASE + '/admin/ldap');
+  await page.goto(BASE + '/app/admin/ldap');
   const panel = page.getByRole('region', { name: /directory sync|verzeichnis-abgleich/i });
   await panel.waitFor();
   // the preview shows what would happen, without changing anything

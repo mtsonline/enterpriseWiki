@@ -281,7 +281,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// account without a wiki password, who manages it
 	a.Auth.SendPasswordReset = func(ctx context.Context, addr, name, lang, link, provider string) error {
 		p := map[string]string{"link": link, "site": cfg.Get().UI.SiteName, "name": name, "email": addr, "minutes": "60",
-			"provider": provider, "login": strings.TrimRight(cfg.Get().Server.BaseURL, "/") + "/login"}
+			"provider": provider, "login": strings.TrimRight(cfg.Get().Server.BaseURL, "/") + "/app/login"}
 		key := "email.password_reset"
 		if link == "" {
 			key = "email.password_reset_external"
@@ -291,7 +291,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}
 	a.Auth.SendRegistration = func(ctx context.Context, addr, name, lang, link string) error {
 		p := map[string]string{"link": link, "site": cfg.Get().UI.SiteName, "name": name, "email": addr, "hours": "48",
-			"login": strings.TrimRight(cfg.Get().Server.BaseURL, "/") + "/login"}
+			"login": strings.TrimRight(cfg.Get().Server.BaseURL, "/") + "/app/login"}
 		key := "email.register"
 		if link == "" {
 			key = "email.register_exists"

@@ -26,7 +26,7 @@ export function licenseNotice(st: LicenseStatus): HTMLElement | null {
   else if (st.over_users) text = t('license.over_users', { active: st.active_users, users: st.license?.users ?? 0 });
   else if (st.days_left !== undefined) text = t('license.expires_soon', { days: st.days_left, date: date(st.license?.expires) });
   return h('div', { class: `ew-license-notice ew-license-notice--${st.level}`, role: st.level === 'error' ? 'alert' : 'note' },
-    text, ' ', h('a', { href: '/admin/license' }, t('license.manage')));
+    text, ' ', h('a', { href: '/app/admin/license' }, t('license.manage')));
 }
 
 export async function licenseAdmin(panel: HTMLElement): Promise<void> {

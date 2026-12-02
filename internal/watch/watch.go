@@ -379,7 +379,7 @@ func (s *Service) notify(ctx context.Context, tx pgx.Tx, uid int64, changes []pe
 			text.WriteString("\n" + it.text + "\n\n")
 		}
 	}
-	footer := tr("watch.mail_footer", map[string]string{"url": base + "/profile"})
+	footer := tr("watch.mail_footer", map[string]string{"url": base + "/app/profile"})
 	text.WriteString("\n" + footer + "\n")
 	htm.WriteString(`<p style="color:#5e6c84;font-size:13px;margin-top:32px">` + html.EscapeString(footer) + `</p></body></html>`)
 	_, err = s.mail.Enqueue(ctx, tx, mail.Message{To: []string{u.Email}, Subject: subject, Text: text.String(), HTML: htm.String(),

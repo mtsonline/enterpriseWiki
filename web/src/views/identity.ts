@@ -196,11 +196,11 @@ export async function verifyEmailView({ query, main }: RouteCtx): Promise<void> 
   const out = h('div', { role: 'status' }, t('email.verifying'));
   mount(main, h('div', { class: 'ew-narrow' }, h('h1', null, t('email.verify_title')), out));
   // the token leaves the address bar (history, screenshots)
-  history.replaceState(history.state, '', '/verify-email');
+  history.replaceState(history.state, '', '/app/verify-email');
   try {
     const res = await api.post<{ email: string }>('auth/verify-email', { token });
     out.replaceChildren(h('p', { class: 'ew-notice ew-notice--ok' }, t('email.verified_msg', { email: res.email })),
-      h('p', null, h('a', { href: state.user ? '/profile' : '/login' }, state.user ? t('profile.title') : t('auth.login'))));
+      h('p', null, h('a', { href: state.user ? '/app/profile' : '/app/login' }, state.user ? t('profile.title') : t('auth.login'))));
   } catch (e) {
     out.replaceChildren(h('p', { class: 'ew-notice ew-notice--error' }, errorText(e)));
   }
@@ -236,7 +236,7 @@ export async function linkNotice(token: string): Promise<{ el: HTMLElement; conf
 
 /** After a password sign-in that needs a link (e.g. LDAP): continue on the login page. */
 export function goLink(token: string, next: string): void {
-  navigate(`/login?link=${encodeURIComponent(token)}&next=${encodeURIComponent(next)}`);
+  navigate(`/app/login?link=${encodeURIComponent(token)}&next=${encodeURIComponent(next)}`);
 }
 
 // ---------------------------------------------------------------- SCIM

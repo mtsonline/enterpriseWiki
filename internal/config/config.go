@@ -379,17 +379,15 @@ type I18n struct {
 type UI struct {
 	SiteName string `yaml:"site_name" json:"site_name"`
 	Template string `yaml:"template" json:"template"`
-	// HomeCategory is shown on the start page (0 = first root category).
-	HomeCategory int64 `yaml:"home_category" json:"home_category"`
-	// HomeElement is shown as start page (wins over HomeCategory; 0 = none).
-	HomeElement int64 `yaml:"home_element" json:"home_element"`
+	// (the start page of the site is the page of the category Website, the
+	// root; decision of the project owner, 02.12.2026)
 	// Prerender embeds the content of a page as plain HTML for guests
 	// (search engines, visitors without JavaScript). Default true.
 	Prerender bool `yaml:"prerender" json:"prerender"`
 	// PreviewImage is the image for link previews of pages without an own
 	// image (path like /api/v1/files/… or http(s) URL; "" = none).
 	PreviewImage string `yaml:"preview_image" json:"preview_image"`
-	// ReadableURLs shows readable paths (/wiki/<categories>/<page>, one per
+	// ReadableURLs shows readable paths (/<categories>/<page>, one per
 	// language) instead of /e/12 and /c/7. Default true.
 	ReadableURLs bool `yaml:"readable_urls" json:"readable_urls"`
 	// Editor is the default editor of text pages: "visual" (ProseMirror,

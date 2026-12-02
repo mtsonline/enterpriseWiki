@@ -66,7 +66,7 @@ func TestCarousel(t *testing.T) {
 	if strings.Join(kinds, ",") != "news:Big news,manual:Welcome,feed:External item" {
 		t.Fatalf("slides: %v", kinds)
 	}
-	if !strings.Contains(s[0].Slides[0].Text, "new building") || !strings.HasPrefix(s[0].Slides[0].Link, "/wiki/") {
+	if !strings.Contains(s[0].Slides[0].Text, "new building") || !strings.HasPrefix(s[0].Slides[0].Link, "/") || strings.HasPrefix(s[0].Slides[0].Link, "/e/") {
 		t.Fatalf("news slide: %+v", s[0].Slides[0])
 	}
 	guest := e.client()

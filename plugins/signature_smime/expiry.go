@@ -101,11 +101,11 @@ func (p *Plugin) warn(ctx context.Context, e expiring) error {
 			return err
 		}
 		var to []int64
-		link := "/profile#smime"
+		link := "/app/profile#smime"
 		if e.userID != nil {
 			to = []int64{*e.userID}
 		} else {
-			link = "/admin/smime"
+			link = "/app/admin/smime"
 			rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u
 				WHERE NOT u.disabled AND (
 					EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.is_admin)

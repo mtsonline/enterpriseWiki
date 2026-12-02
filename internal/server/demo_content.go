@@ -355,7 +355,7 @@ func buildDemo(d *demoRun) {
 			"shortcuts": []map[string]any{
 				{"label": d.tr("Example company", "Beispiel-Firma"), "url": "/c/" + strconv.FormatInt(r.company, 10)},
 				{"label": d.tr("Tour", "Rundgang"), "url": "/c/" + strconv.FormatInt(r.tour, 10)},
-				{"label": d.tr("Search", "Suche"), "url": "/search"},
+				{"label": d.tr("Search", "Suche"), "url": "/app/search"},
 			}}, nil)
 	})
 }

@@ -203,7 +203,7 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
   const addRow = (l?: { label: Record<string, string>; url: string }) => {
     const n = rows.children.length + 1;
     const label = textInput({ value: l ? pick(l.label, L(), D()) : '', maxlength: 100 });
-    const url = textInput({ value: l?.url ?? '', maxlength: 2000, placeholder: '/wiki/… https://…' });
+    const url = textInput({ value: l?.url ?? '', maxlength: 2000, placeholder: '/… https://…' });
     label.setAttribute('aria-label', t('space.shortcut_label', { n }));
     url.setAttribute('aria-label', t('space.shortcut_url', { n }));
     const li = h('li', { class: 'ew-space-shortcut' }, label, url);

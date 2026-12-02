@@ -29,7 +29,7 @@ func TestSCIM(t *testing.T) {
 		URL   string `json:"url"`
 	}
 	admin.must("POST", "/api/v1/admin/scim/clients", map[string]any{"name": "Entra", "provider": "oidc", "subject_from": "externalId"}, &created, 201)
-	if created.URL != e.srv.URL+"/scim/v2" || len(created.Token) < 40 {
+	if created.URL != e.srv.URL+"/app/scim/v2" || len(created.Token) < 40 {
 		t.Fatalf("client %+v", created)
 	}
 	sc := scimCall{t, e.srv.URL, created.Token}
@@ -48,7 +48,7 @@ func TestSCIM(t *testing.T) {
 	if got, _ := (scimCall{t, e.srv.URL, key.Token}).do("GET", "/Users", nil); got != 401 {
 		t.Fatalf("API key at SCIM: %d", got)
 	}
-	if got := admin.do("GET", "/scim/v2/Users", nil, nil); got != 401 {
+	if got := admin.do("GET", "/app/scim/v2/Users", nil, nil); got != 401 {
 		t.Fatalf("session at SCIM: %d", got)
 	}
 	cfg := sc.must("GET", "/ServiceProviderConfig", nil, 200)
@@ -68,7 +68,7 @@ func TestSCIM(t *testing.T) {
 		"active": true}
 	u := sc.must("POST", "/Users", user, 201)
 	uid := u["id"].(string)
-	if u["displayName"] != "Carol C" || u["active"] != true || u["meta"].(map[string]any)["location"] != e.srv.URL+"/scim/v2/Users/"+uid {
+	if u["displayName"] != "Carol C" || u["active"] != true || u["meta"].(map[string]any)["location"] != e.srv.URL+"/app/scim/v2/Users/"+uid {
 		t.Fatalf("created %v", u)
 	}
 	if got, out := sc.do("POST", "/Users", user); got != 409 || out["scimType"] != "uniqueness" {
@@ -184,7 +184,7 @@ func (s scimCall) do(method, path string, body any) (int, map[string]any) {
 		b, _ := json.Marshal(body)
 		r = bytes.NewReader(b)
 	}
-	req, _ := http.NewRequest(method, s.base+"/scim/v2"+path, r)
+	req, _ := http.NewRequest(method, s.base+"/app/scim/v2"+path, r)
 	req.Header.Set("Content-Type", "application/scim+json")
 	if s.token != "" {
 		req.Header.Set("Authorization", "Bearer "+s.token)

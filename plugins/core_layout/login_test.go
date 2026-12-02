@@ -13,7 +13,7 @@ func TestLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`data-ew-widget="ewl.login"`, `aria-label="Anmelden"`, `<p class="ewl-login-title">Anmelden</p>`,
-		`Für &lt;b&gt;Mitglieder&lt;/b&gt;`, `data-member="Willkommen &#34;zurück&#34;"`, `data-sso="0"`, `data-dashboard="1"`, `href="/login"`} {
+		`Für &lt;b&gt;Mitglieder&lt;/b&gt;`, `data-member="Willkommen &#34;zurück&#34;"`, `data-sso="0"`, `data-dashboard="1"`, `href="/app/login"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q missing in %s", want, out)
 		}

@@ -52,7 +52,7 @@ actions:
         de: Die Optionen platzierter Bausteine (Gruppen, Arten, Bereiche, die Regeln für Kontrast und Platz); dasselbe Schema, mit dem der Server prüft
     public: true
     cli: {command: [placement, options]}
-    ui: {entry: /admin/placement}
+    ui: {entry: /app/admin/placement}
     examples:
       - name: default
         as: guest
@@ -70,7 +70,7 @@ actions:
       json: '{"type": "object", "properties": {"target": {"type": "string"}, "template": {"type": "string"}}}'
     signed_in: true
     cli: {command: [placement, show], args: [level]}
-    ui: {entry: /admin/placement}
+    ui: {entry: /app/admin/placement}
     examples:
       - name: default
         given: ['core.placements.set#site']
@@ -95,7 +95,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [placement, copy]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.placements.set#site', 'core.template.create#default']
@@ -119,7 +119,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [placement, set], args: [level]}
-    ui: {entry: /admin/placement}
+    ui: {entry: /app/admin/placement}
     examples:
       - name: site
         as: admin
@@ -335,7 +335,7 @@ actions:
         de: "Person anzeigen: Visitenkarte, E-Mail-Adresse nur wenn erlaubt (core.people.view und die Regeln zum Finden von Personen)"
     signed_in: true
     cli: {command: [person, show], args: [id]}
-    ui: {entry: /people/:id}
+    ui: {entry: /app/people/:id}
     examples:
       - name: default
         as: self
@@ -371,7 +371,7 @@ actions:
         de: "Rechte eines Benutzers, einer Gruppe oder Rolle in den Kategorien zeigen, die Sie verwalten"
     signed_in: true
     cli: {command: [perm, overview], builtin: true}
-    ui: {entry: /admin/permissions}
+    ui: {entry: /app/admin/permissions}
     examples:
       - name: default
         given: ['core.categories.create#default']
@@ -451,7 +451,7 @@ actions:
         de: Öffentliche Siegel-Schlüssel des Wikis auflisten
     signed_in: true
     cli: {command: [signature, keys], builtin: true}
-    ui: {entry: /signatures/verify}
+    ui: {entry: /app/signatures/verify}
     examples:
       - name: default
         as: self

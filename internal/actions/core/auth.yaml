@@ -12,7 +12,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     success_status: 200
     cli: {command: [login-page, show], builtin: true}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -28,7 +28,7 @@ actions:
     success_status: 200
     safety: {changes: true, idempotent: true, audit_event: auth.login_page.update}
     cli: {command: [login-page, set], builtin: true}
-    ui: {entry: /admin/settings, control: {text: {en: Save, de: Speichern}}}
+    ui: {entry: /app/admin/settings, control: {text: {en: Save, de: Speichern}}}
     examples:
       - name: default
         given: ['core.auth.login_page.view#default']
@@ -48,7 +48,7 @@ actions:
     success_status: 202
     safety: {changes: true, secret_fields: [password]}
     cli: {command: [auth, registration, request]}
-    ui: {entry: /register, control: {text: {en: Create account, de: Konto anlegen}}}
+    ui: {entry: /app/register, control: {text: {en: Create account, de: Konto anlegen}}}
     examples:
       - name: default
         given: ['core.settings.update#mail_smtp']
@@ -69,7 +69,7 @@ actions:
     success_status: 200
     safety: {changes: true, audit_event: user.register, secret_fields: [token]}
     cli: {command: [auth, registration, confirm]}
-    ui: {entry: /register/confirm}
+    ui: {entry: /app/register/confirm}
     examples:
       - name: default
         given: ['core.auth.register#default']
@@ -89,7 +89,7 @@ actions:
     success_status: 202
     safety: {changes: true}
     cli: {command: [auth, password-reset, request]}
-    ui: {entry: /password-reset, control: {text: {en: Send link, de: Link senden}}}
+    ui: {entry: /app/password-reset, control: {text: {en: Send link, de: Link senden}}}
     examples:
       - name: default
         given: ['core.settings.update#mail_smtp', 'core.me.emails.primary#default']
@@ -110,7 +110,7 @@ actions:
     success_status: 200
     safety: {changes: true, audit_event: user.password_reset, secret_fields: [token, password]}
     cli: {command: [auth, password-reset, confirm]}
-    ui: {entry: /password-reset/confirm, control: {text: {en: Save password, de: Passwort speichern}}}
+    ui: {entry: /app/password-reset/confirm, control: {text: {en: Save password, de: Passwort speichern}}}
     examples:
       - name: default
         given: ['core.auth.password_reset#default']

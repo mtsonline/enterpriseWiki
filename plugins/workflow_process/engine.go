@@ -340,7 +340,7 @@ func (pl *Plugin) vars(ctx context.Context, tx pgx.Tx, x *Instance, a actorInfo)
 		"case.url":        fmt.Sprintf("%s/e/%d?case=%d", base, x.ElementID, x.ID),
 		"case.started_at": x.StartedAt.Local().Format("2006-01-02 15:04"),
 		"workflow.title":  pickTitle(x.Element, x.Lang), "workflow.url": fmt.Sprintf("%s/e/%d", base, x.ElementID),
-		"tasks.url": base + "/tasks", "site.name": cfg.UI.SiteName, "site.url": base,
+		"tasks.url": base + "/app/tasks", "site.name": cfg.UI.SiteName, "site.url": base,
 		"date": now.Format("2006-01-02"), "time": now.Format("15:04"),
 		"last.action": a.action, "last.note": a.note,
 	}

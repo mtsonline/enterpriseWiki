@@ -78,7 +78,7 @@ type ElementView struct {
 	Fallback     bool              `json:"fallback"`
 	Rev          int               `json:"rev"`
 	Title        string            `json:"title"`
-	URL          string            `json:"url"`            // readable path (/wiki/…) in the requested language
+	URL          string            `json:"url"`            // readable path (/<categories>/<page>) in the requested language
 	URLs         map[string]string `json:"urls"`           // readable path per language
 	Body         json.RawMessage   `json:"body,omitempty"` // only for editors
 	HTML         string            `json:"html"`

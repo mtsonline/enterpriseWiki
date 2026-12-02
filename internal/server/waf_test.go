@@ -372,12 +372,12 @@ func TestWAFExclusions(t *testing.T) {
 		patch := `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"active","value":false},{"op":"add","path":"members","value":[{"value":"12"}]}]}`
 		scimBlockedWithout := false
 		for _, r := range []req{
-			{"POST", "/scim/v2/Users", user},
-			{"PUT", "/scim/v2/Users/7", user},
-			{"PATCH", "/scim/v2/Users/7", patch},
-			{"PATCH", "/scim/v2/Groups/3", patch},
-			{"DELETE", "/scim/v2/Users/7", ""},
-			{"GET", "/scim/v2/Users?filter=" + urlQuery(`userName eq "anna.obrien@example.com"`), ""},
+			{"POST", "/app/scim/v2/Users", user},
+			{"PUT", "/app/scim/v2/Users/7", user},
+			{"PATCH", "/app/scim/v2/Users/7", patch},
+			{"PATCH", "/app/scim/v2/Groups/3", patch},
+			{"DELETE", "/app/scim/v2/Users/7", ""},
+			{"GET", "/app/scim/v2/Users?filter=" + urlQuery(`userName eq "anna.obrien@example.com"`), ""},
 		} {
 			if _, b := wafCheckType(t, plain, r.method, r.uri, "application/scim+json", r.body); b {
 				scimBlockedWithout = true
@@ -496,7 +496,7 @@ func TestTokensPassWAF(t *testing.T) {
 		if rules, b := get("/api/v1/auth/me", "ewiki_session="+tok); b {
 			t.Fatalf("new token %s refused in the session cookie: %v", tok, rules)
 		}
-		if rules, b := get("/password-reset/confirm?token="+tok, ""); b {
+		if rules, b := get("/app/password-reset/confirm?token="+tok, ""); b {
 			t.Fatalf("new token %s refused in an address: %v", tok, rules)
 		}
 	}

@@ -51,7 +51,7 @@ async function openMenu(btn: HTMLButtonElement, id: number, name: string): Promi
   const person = await loadPerson(id);
   btn.removeAttribute('aria-busy');
   if (!btn.isConnected) return;
-  const items: HTMLElement[] = [h('a', { href: `/people/${id}`, role: 'menuitem', tabindex: '-1', class: 'ew-person-item' }, t('person.open'))];
+  const items: HTMLElement[] = [h('a', { href: `/app/people/${id}`, role: 'menuitem', tabindex: '-1', class: 'ew-person-item' }, t('person.open'))];
   if (person?.email) items.push(h('a', { href: `mailto:${person.email}`, role: 'menuitem', tabindex: '-1', class: 'ew-person-item' }, t('person.send_email')));
   if (person) {
     for (const a of personActions(person)) {

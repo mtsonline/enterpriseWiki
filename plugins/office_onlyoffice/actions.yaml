@@ -12,7 +12,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [office, onlyoffice-test]}
-    ui: {entry: /admin/onlyoffice}
+    ui: {entry: /app/admin/onlyoffice}
     examples:
       - name: api
         as: member

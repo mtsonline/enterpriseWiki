@@ -3,7 +3,7 @@ import { api, ApiError, qs } from '../core/api';
 import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
-import { hasPerm, state } from '../core/state';
+import { state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
@@ -27,14 +27,15 @@ const D = () => state.site.default_language;
 
 /** Shows an error page for API errors (401 offers login). */
 /**
- * Shows the readable path (/wiki/…) in the address bar instead of /e/12 or
- * /c/7, so copied links are readable (the page is not reloaded).
+ * Shows the readable path (/category/…/page, / for the category Website) in
+ * the address bar instead of /e/12 or /c/7, so copied links are readable
+ * (the page is not reloaded).
  */
 export function showReadableURL(urls: Record<string, string> | undefined, fallback?: string): void {
   const url = urls?.[L()] || fallback;
   if (!url || url === location.pathname) return;
   // only technical addresses and readable paths (e.g. after switching the language), never a chosen short URL
-  if (!/^\/(e|c)\/\d+\/?$/.test(location.pathname) && !location.pathname.startsWith('/wiki/')) return;
+  if (!/^\/(e|c)\/\d+\/?$/.test(location.pathname) && !Object.values(urls ?? {}).includes(location.pathname)) return;
   history.replaceState(history.state, '', url + location.search + location.hash);
 }
 
@@ -63,13 +64,13 @@ export function notFoundPage(main: HTMLElement, q: { path?: string; type?: strin
     if (info.deleted) {
       parts.push(h('div', { class: 'ew-notice ew-notice--warning', role: 'status' },
         h('p', null, t('notfound.deleted', { title: info.deleted.title || '–' })),
-        info.deleted.can_restore ? h('p', null, h('a', { href: '/trash', class: 'ew-btn ew-btn--secondary' }, t('notfound.to_trash'))) : null));
+        info.deleted.can_restore ? h('p', null, h('a', { href: '/app/trash', class: 'ew-btn ew-btn--secondary' }, t('notfound.to_trash'))) : null));
     }
     if (info.suggestions.length) {
       parts.push(h('section', { 'aria-labelledby': 'ew-nf-sugg' }, h('h2', { id: 'ew-nf-sugg' }, t('notfound.suggestions')),
         h('ul', { class: 'ew-list' }, ...info.suggestions.map((s) => h('li', null, h('a', { href: s.path || `/${s.type === 'element' ? 'e' : 'c'}/${s.id}` }, s.title))))));
     } else if (!info.deleted) {
-      parts.push(h('p', null, t('notfound.search_hint'), ' ', h('a', { href: `/search${qs({ q: (q.path ?? '').split('/').pop()?.replace(/-/g, ' ') })}` }, t('notfound.search'))));
+      parts.push(h('p', null, t('notfound.search_hint'), ' ', h('a', { href: `/app/search${qs({ q: (q.path ?? '').split('/').pop()?.replace(/-/g, ' ') })}` }, t('notfound.search'))));
     }
     box.replaceChildren(...parts);
   }).catch(() => undefined);
@@ -89,7 +90,7 @@ export function errorPage(main: HTMLElement, e: unknown, target?: { type: string
   if (e instanceof ApiError && e.status === 401) {
     const next = encodeURIComponent(location.pathname + location.search);
     mount(main, h('h1', null, t('error.login_required')), h('p', null, t('error.login_required_text')),
-      h('a', { href: `/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
+      h('a', { href: `/app/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
     return;
   }
   if (e instanceof ApiError && e.status === 404 && target) {
@@ -107,7 +108,7 @@ export function errorPage(main: HTMLElement, e: unknown, target?: { type: string
 
 function tagList(tags: string[]): HTMLElement | null {
   if (!tags?.length) return null;
-  return h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`))));
+  return h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/app/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`))));
 }
 
 // ---------------------------------------------------------------- home
@@ -116,42 +117,18 @@ export async function homeView(ctx: RouteCtx): Promise<void> {
   // the own dashboard as the start page (ui.dashboard_home); the start page
   // of the site stays at /start
   if (state.user && state.site.dashboard_home) {
-    navigate('/dashboard', { replace: true });
+    navigate('/app/dashboard', { replace: true });
     return;
   }
   await siteHomeView(ctx);
 }
 
-/** siteHomeView is the start page of the site (/start, and / unless the dashboard is the start page). */
+/** siteHomeView is the start page of the site (/start, and / unless the
+ * dashboard is the start page): the page of the category Website, the root
+ * (decision of the project owner, 02.12.2026) – its default elements, and
+ * the top-level categories as its subcategories. */
 export async function siteHomeView(ctx: RouteCtx): Promise<void> {
-  const { main } = ctx;
-  setContext(0, [], []);
-  if (state.site.home_element) {
-    // the start page shows an element (e.g. a welcome page or a category overview)
-    await elementView({ ...ctx, params: { id: String(state.site.home_element) } });
-    return;
-  }
-  if (state.site.home_category) {
-    navigate(`/c/${state.site.home_category}`, { replace: true });
-    return;
-  }
-  try {
-    const roots = await api.get<Category[]>('categories?parent=0');
-    if (roots.length === 1 && !state.editMode) {
-      navigate(`/c/${roots[0].id}`, { replace: true });
-      return;
-    }
-    mount(main,
-      pageHeader(state.site.name, hasPerm('core.categories.admin') ? button(t('category.new_root'), () => newCategoryDialog(0), { variant: 'primary' }) : null),
-      roots.length
-        ? h('ul', { class: 'ew-cards' }, ...roots.map((c, i) => h('li', { class: 'ew-card' },
-          h('h2', null, h('a', { href: `/c/${c.id}` }, pick(c.titles, L(), D()))),
-          h('p', null, pick(c.descriptions, L(), D())),
-          state.editMode && hasPerm('core.categories.admin') ? reorderButtons(0, roots, i) : null)))
-        : h('p', null, state.user ? t('home.empty') : t('home.empty_guest')));
-  } catch (e) {
-    errorPage(main, e);
-  }
+  await categoryView({ ...ctx, params: { ...ctx.params, id: '0' } });
 }
 
 // ---------------------------------------------------------------- category
@@ -233,7 +210,7 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
       view.append(h('section', { class: 'ew-section ew-drafts', 'aria-labelledby': 'ew-drafts-title' },
         h('h2', { id: 'ew-drafts-title' }, t('draft.list_title')),
         h('ul', { class: 'ew-plain-list' }, ...ds.map((d) => h('li', null,
-          h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/d/${d.id}/edit` }, d.title || t('element.untitled')),
+          h('a', { href: d.element_id ? `/e/${d.element_id}/edit${qs({ lang: d.lang })}` : `/app/d/${d.id}/edit` }, d.title || t('element.untitled')),
           ' ', h('span', { class: 'ew-badge' }, d.element_id ? t('draft.changes') : t('draft.new')),
           d.publish_at ? h('span', { class: 'ew-badge ew-badge--info' }, ' ', t('draft.scheduled_for', { date: fmtDate(d.publish_at, state.lang) })) : null,
           h('span', { class: 'ew-meta' }, ' ', ...tParts('draft.updated', { user: personName(d.updated_by || d.created_by, d.updated_by_id), date: fmtDate(d.updated_at, state.lang) })))))));
@@ -249,9 +226,10 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
   if (can('manage')) {
-    // the category Website (category 0): no subcategories, never moved,
-    // deleted or copied (the server refuses it too)
-    if (!c.site) actions.push(button(t('category.new_sub'), () => newCategoryDialog(c.id), { variant: 'secondary' }));
+    // the category Website (category 0) is the root: its subcategories are
+    // the top-level categories; it is never moved, deleted or copied (the
+    // server refuses it too)
+    actions.push(button(c.site ? t('category.new_root') : t('category.new_sub'), () => newCategoryDialog(c.site ? 0 : c.id), { variant: 'secondary' }));
     actions.push(button(t('category.edit'), () => editCategoryDialog(c), { variant: 'secondary' }));
     if (state.site.languages.length > 1) {
       actions.push(button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
@@ -909,13 +887,15 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
     errorPage(main, e);
     return;
   }
-  // the category chooses the buttons of the formatting toolbar
-  const tools = toolsOf(await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined));
+  // the category chooses the buttons of the formatting toolbar; its path
+  // and template arrange the page (also when the editor is opened directly)
+  const category = await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined);
+  const tools = toolsOf(category);
   if (!el.permissions?.includes('edit')) {
     errorPage(main, new ApiError(403, 'forbidden', t('error.forbidden')));
     return;
   }
-  setContext(el.category_id, ctx.path, el.permissions, ctx.template);
+  setContext(el.category_id, category?.path ?? ctx.path, el.permissions, category?.effective_template ?? ctx.template);
   const isNewTranslation = el.fallback;
   let baseRev = isNewTranslation ? 0 : el.rev;
   // live editing: the others saved, the next save builds on that revision
@@ -1027,7 +1007,7 @@ export async function newElementView(rc: RouteCtx): Promise<void> {
   await newOrDraftView(rc, null);
 }
 
-/** draftEditView edits the draft of a new element (/d/:id/edit). */
+/** draftEditView edits the draft of a new element (/app/d/:id/edit). */
 export async function draftEditView(rc: RouteCtx): Promise<void> {
   let d: Draft;
   try {
@@ -1086,7 +1066,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
   const draftNow = async () => {
     const d = await saveDraft(draftId, current());
-    if (!draftId) history.replaceState(null, '', `/d/${d.id}/edit`);
+    if (!draftId) history.replaceState(null, '', `/app/d/${d.id}/edit`);
     draftId = d.id;
     keep.mark();
   };
@@ -1194,7 +1174,9 @@ export async function historyView({ params, query, main }: RouteCtx): Promise<vo
     errorPage(main, e);
     return;
   }
-  setContext(el.category_id, ctx.path, el.permissions, ctx.template);
+  // the path and template of its category (also when opened directly)
+  const category = await api.get<CategoryResponse>(`categories/${el.category_id}`).then((c) => c.category, () => undefined);
+  setContext(el.category_id, category?.path ?? ctx.path, el.permissions, category?.effective_template ?? ctx.template);
   const canEdit = el.permissions?.includes('edit');
   const filter = select([{ value: '', label: t('history.all_languages') }, ...state.site.languages.map((l) => ({ value: l, label: langName(l) }))], lang);
   filter.addEventListener('change', () => navigate(`/e/${id}/history${qs({ lang: filter.value })}`, { replace: true }));

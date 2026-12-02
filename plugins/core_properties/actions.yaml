@@ -43,7 +43,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [properties, define]}
-    ui: {entry: /admin/properties}
+    ui: {entry: /app/admin/properties}
     examples:
       - name: done
         given: ['core.categories.create#default']
@@ -65,7 +65,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [properties, redefine], args: [id]}
-    ui: {entry: /admin/properties}
+    ui: {entry: /app/admin/properties}
     examples:
       - name: default
         given: ['core.properties.defs.create#default']
@@ -83,7 +83,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [properties, undefine], args: [id]}
-    ui: {entry: /admin/properties}
+    ui: {entry: /app/admin/properties}
     examples:
       - name: default
         given: ['core.properties.defs.create#default']

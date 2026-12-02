@@ -50,7 +50,9 @@ const api = async (method, path, body) => {
   return r.json();
 };
 async function upload(name) {
+  // the first category (a new wiki has none of its own: one is created)
   const cats = await api('GET', '/api/v1/categories');
+  if (!cats.length) cats.push(await api('POST', '/api/v1/categories', { titles: { en: 'Office' } }));
   const r = await page.request.post(BASE + '/api/v1/media', {
     headers: { 'X-Requested-With': 'ewiki' },
     multipart: {
@@ -89,7 +91,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => consoleLog.push(`[${m.type()}] ${m.text()}`));
   page.on('requestfailed', (r) => consoleLog.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
   await page.locator('form.ew-login button[type=submit]').click();
@@ -107,7 +109,7 @@ test('connection tests of both plugins', async () => {
 test('Collabora: open, save through WOPI (proof keys), new version', async () => {
   const id = await upload('collabora');
   // the page reports Collabora's PostMessage status to the test
-  await page.goto(`${BASE}/office/${id}?viewer=office.collabora&mode=edit`);
+  await page.goto(`${BASE}/app/office/${id}?viewer=office.collabora&mode=edit`);
   const frame = page.locator('iframe.ew-office-frame');
   await frame.waitFor();
   await shot('collabora', () => page.locator('html[data-office-ready]').waitFor({ state: 'attached', timeout: 120000 }));
@@ -125,7 +127,7 @@ test('Collabora: open, save through WOPI (proof keys), new version', async () =>
 
 test('OnlyOffice: open with the API (JWT), edit, close, saved by the callback', async () => {
   const id = await upload('onlyoffice');
-  await page.goto(`${BASE}/office/${id}?viewer=office.onlyoffice&mode=edit`);
+  await page.goto(`${BASE}/app/office/${id}?viewer=office.onlyoffice&mode=edit`);
   await shot('onlyoffice', () => page.locator('html[data-office-ready]').waitFor({ state: 'attached', timeout: 240000 }));
   // type into the document: click into the editor, then write
   const box = await page.locator('iframe[name=frameEditor]').boundingBox();
@@ -134,7 +136,7 @@ test('OnlyOffice: open with the API (JWT), edit, close, saved by the callback', 
   await page.keyboard.type(' edited in OnlyOffice');
   await page.waitForTimeout(5000);
   // leaving the editor: the Document Server saves ~10 s after the last user left
-  await page.goto(`${BASE}/media`);
+  await page.goto(`${BASE}/app/media`);
   const m = await waitVersion(id, 2, 120);
   assert.equal(m.version, 2);
 });

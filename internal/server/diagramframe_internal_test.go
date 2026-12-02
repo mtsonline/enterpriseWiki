@@ -12,7 +12,7 @@ import (
 // policy: its own script only, no requests, no forms, only inside the wiki.
 func TestDiagramFrame(t *testing.T) {
 	s := &Server{web: fstest.MapFS{"diagram-frame.html": {Data: []byte(`<!doctype html><script src="/assets/diagram/frame-0123456789.js"></script>`)}}}
-	for _, p := range []string{"/diagram-frame", "/diagram-frame.html"} {
+	for _, p := range []string{"/app/diagram-frame", "/diagram-frame.html"} {
 		rec := httptest.NewRecorder()
 		s.serveFrontend(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		csp := rec.Header().Get("Content-Security-Policy")

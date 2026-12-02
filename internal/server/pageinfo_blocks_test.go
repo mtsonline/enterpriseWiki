@@ -52,7 +52,7 @@ func TestPageInfoBlocks(t *testing.T) {
 	host := page(admin, cat.ID, "Blocks", fmt.Sprintf("::tagcloud{label=\"All tags\"}\n\n::tagcloud{category=%d}\n\n::tagcloud{category=%d layout=list}\n\n::pagechanges{page=%d}\n\n::contributors{page=%d}\n\n::pagechanges{page=%d}\n", cat.ID, cat.ID, doc, doc, secret), nil)
 	h := view(reader, host)
 	// tags: only what the reader may see counts (okapi twice, not three times)
-	for _, want := range []string{"#okapi", "#budget", "2 pages", `href="/search?category=` + itoa(cat.ID) + `&amp;tags=okapi"`, `aria-label="Tags"`} {
+	for _, want := range []string{"#okapi", "#budget", "2 pages", `href="/app/search?category=` + itoa(cat.ID) + `&amp;tags=okapi"`, `aria-label="Tags"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("missing %q", want)
 		}

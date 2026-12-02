@@ -80,7 +80,7 @@ actions:
         de: "Formulare mit den neuesten Einsendungen, die Sie sehen dürfen, mit der Zahl der neuen"
     signed_in: true
     cli: {command: [form, recent]}
-    ui: {entry: /dashboard}
+    ui: {entry: /app/dashboard}
     examples:
       - name: default
         given: ['core.elements.create#form', 'content.forms.submit#admin']

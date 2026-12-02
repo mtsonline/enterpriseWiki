@@ -554,7 +554,7 @@ func TestAPI(t *testing.T) {
 	}
 	var settings map[string]any
 	admin.must("GET", "/api/v1/admin/settings", nil, &settings, 200)
-	ui := map[string]any{"site_name": "Test Wiki", "template": "theme.wiki", "home_category": 0}
+	ui := map[string]any{"site_name": "Test Wiki", "template": "theme.wiki"}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": ui}, nil, 200)
 	raw, _ := os.ReadFile(e.cfg)
 	if !strings.Contains(string(raw), "site_name: Test Wiki") || !strings.Contains(string(raw), "${EWIKI_TEST_DATABASE_URL}") {
@@ -666,8 +666,8 @@ func checkRouteCoverage(t *testing.T) {
 		"/api/v1/auth/sso/{provider}/callback": true, // called by the identity provider
 		"/api/v1/auth/sso/{provider}/logout":   true, // called by the identity provider (single logout)
 		// SCIM 2.0 service provider: called by directories (Entra ID, Okta)
-		"/scim/v2/ServiceProviderConfig": true, "/scim/v2/ResourceTypes": true, "/scim/v2/Schemas": true,
-		"/scim/v2/Users": true, "/scim/v2/Users/{id}": true, "/scim/v2/Groups": true, "/scim/v2/Groups/{id}": true,
+		"/app/scim/v2/ServiceProviderConfig": true, "/app/scim/v2/ResourceTypes": true, "/app/scim/v2/Schemas": true,
+		"/app/scim/v2/Users": true, "/app/scim/v2/Users/{id}": true, "/app/scim/v2/Groups": true, "/app/scim/v2/Groups/{id}": true,
 		// called by office servers (WOPI host, OnlyOffice Document Server)
 		"/api/v1/wopi/files/{id}":                   true,
 		"/api/v1/wopi/files/{id}/contents":          true,

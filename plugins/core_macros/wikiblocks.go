@@ -389,7 +389,7 @@ func (searchbox) Render(ctx context.Context, mc content.MacroContext) (string, e
 		// the browser shows the first results under the field (without script: the search page)
 		live = ` data-ew-widget="core.macros.searchlive"`
 	}
-	fmt.Fprintf(&b, `<form class="ew-searchbox" role="search" action="/search" method="get"%s><label for="%s">%s</label><span class="ew-searchbox-row"><input id="%s" class="ew-input" type="search" name="q" required placeholder="%s">`,
+	fmt.Fprintf(&b, `<form class="ew-searchbox" role="search" action="/app/search" method="get"%s><label for="%s">%s</label><span class="ew-searchbox-row"><input id="%s" class="ew-input" type="search" name="q" required placeholder="%s">`,
 		live, id, esc(label), id, esc(mc.Params["placeholder"]))
 	if cat > 0 {
 		fmt.Fprintf(&b, `<input type="hidden" name="category" value="%d">`, cat)

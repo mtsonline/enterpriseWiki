@@ -24,7 +24,7 @@ func (m *registrationMails) install(e *env) {
 		tok := ""
 		if link != "" {
 			u, _ := url.Parse(link)
-			if u.Path != "/register/confirm" {
+			if u.Path != "/app/register/confirm" {
 				panic("link " + link)
 			}
 			tok = u.Query().Get("token")

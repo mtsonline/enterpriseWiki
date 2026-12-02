@@ -1,8 +1,8 @@
 // Administration → Templates in two views, each with tabs:
 //
-//   - the overview (/admin/templates) with what is the same for all
+//   - the overview (/app/admin/templates) with what is the same for all
 //     templates: the cards, own fonts, the import and the trash;
-//   - the edit view of one template (/admin/templates?edit=ID) with its
+//   - the edit view of one template (/app/admin/templates?edit=ID) with its
 //     settings, its positions and placements and, where the template can be
 //     changed, the designer.
 //
@@ -39,7 +39,7 @@ function pageTemplates(): string[] {
   return listTemplates().filter((x) => (x.layout || x.extends) && x.id !== 'core.template/preview').map((x) => x.id);
 }
 
-const ADDRESS = '/admin/templates';
+const ADDRESS = '/app/admin/templates';
 /** The address of the edit view of a template, on one of its tabs. */
 export function editAddress(template: string, tab?: string): string {
   const q = new URLSearchParams({ edit: template });
@@ -309,7 +309,7 @@ async function wishesSection(template: string, done: () => void): Promise<HTMLEl
     h('span', null, nameOf(w)), ' – ', positionLabel(w.position), ' ', h('code', null, w.position), ' ',
     h('span', { class: ['ew-badge', w.state === 'done' ? 'ew-badge--ok' : w.state === 'todo' ? 'ew-badge--info' : 'ew-badge--warn'] }, t(`sitetpl.wish_${w.state}`, { plugin: w.plugin })),
     (w.state === 'plugin_off' || w.state === 'plugin_missing') && hasPerm('core.plugins.manage')
-      ? [' ', h('a', { href: '/admin/plugins' }, t('sitetpl.wish_to_plugins'))] : null);
+      ? [' ', h('a', { href: '/app/admin/plugins' }, t('sitetpl.wish_to_plugins'))] : null);
   const open = wishes.filter((w) => w.state === 'todo');
   const needsCategory = open.some((w) => w.needs_category && !w.placed);
   const cat = needsCategory ? await categorySelect({ perm: 'create' }) : null;
@@ -351,7 +351,7 @@ async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promi
     await wishesSection(ctx.template, () => void placementsTab(panel, ctx)) ?? '',
     await placementEditor('site', '', { schematic: true, templateId: ctx.template, kinds: ['site', 'element'] }),
     // the arrangement of each element type is in its view under Administration → Content (decision 16 of 30.11.2026)
-    h('h2', null, t('sitetpl.placements_types')), h('p', { class: 'ew-help' }, t('sitetpl.placements_types_moved'), ' ', h('a', { href: '/admin/elements' }, t('sitetpl.placements_types_link'))),
+    h('h2', null, t('sitetpl.placements_types')), h('p', { class: 'ew-help' }, t('sitetpl.placements_types_moved'), ' ', h('a', { href: '/app/admin/elements' }, t('sitetpl.placements_types_link'))),
     // the dashboard is the same for every template: Appearance → Dashboard (decision 17 of 30.11.2026)
-    h('h2', null, t('sitetpl.dashboard')), h('p', { class: 'ew-help' }, t('sitetpl.dashboard_moved'), ' ', h('a', { href: '/admin/dashboard' }, t('admin.dashboard'))));
+    h('h2', null, t('sitetpl.dashboard')), h('p', { class: 'ew-help' }, t('sitetpl.dashboard_moved'), ' ', h('a', { href: '/app/admin/dashboard' }, t('admin.dashboard'))));
 }

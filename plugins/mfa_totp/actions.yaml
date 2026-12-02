@@ -11,7 +11,7 @@ actions:
         de: "Anzeigen, ob die Authenticator-App eingerichtet ist"
     signed_in: true
     cli: {command: [me, totp]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.mfa.setup.finish#default']
@@ -28,7 +28,7 @@ actions:
         de: Authenticator-App als Faktor entfernen
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."

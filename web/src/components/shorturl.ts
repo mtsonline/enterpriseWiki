@@ -2,7 +2,7 @@
 import { t } from '../core/i18n';
 import { checkbox, textInput } from './ui';
 
-/** The option "only this short URL" (readable paths /wiki/… switched off for the target). */
+/** The option "only this short URL" (readable paths switched off for the target). */
 export function shortOnlyBox(checked: boolean): { el: HTMLElement; input: HTMLInputElement } {
   return checkbox(t('shorturl.only'), checked, { help: t('shorturl.only_help') });
 }

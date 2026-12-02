@@ -11,7 +11,7 @@ actions:
         de: Bekannte Shell-Befehle auflisten
     permission: {key: macro.shell.manage, scope: SCOPE_GLOBAL}
     cli: {command: [shell, list]}
-    ui: {entry: /admin/shell}
+    ui: {entry: /app/admin/shell}
     examples:
       - name: default
         as: member
@@ -27,7 +27,7 @@ actions:
     permission: {key: macro.shell.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [shell, add]}
-    ui: {entry: /admin/shell}
+    ui: {entry: /app/admin/shell}
     examples:
       - name: default
         as: member
@@ -46,7 +46,7 @@ actions:
     permission: {key: macro.shell.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [shell, approve], args: [hash]}
-    ui: {entry: /admin/shell}
+    ui: {entry: /app/admin/shell}
     examples:
       - name: default
         given: ['macro.shell.add#default']
@@ -69,7 +69,7 @@ actions:
     permission: {key: macro.shell.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [shell, revoke], args: [hash]}
-    ui: {entry: /admin/shell}
+    ui: {entry: /app/admin/shell}
     examples:
       - name: default
         given: ['macro.shell.add#approved']
@@ -87,7 +87,7 @@ actions:
     permission: {key: macro.shell.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [shell, delete], args: [hash]}
-    ui: {entry: /admin/shell}
+    ui: {entry: /app/admin/shell}
     examples:
       - name: default
         given: ['macro.shell.add#default']

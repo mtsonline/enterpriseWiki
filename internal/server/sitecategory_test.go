@@ -151,6 +151,11 @@ func TestSiteCategory(t *testing.T) {
 	// the administration sets a tile of the dashboard
 	tile := map[string]any{"block": "core.dash.recent", "position": "dashboard-1", "sort": 0, "required": false}
 	admin.must("PUT", "/api/v1/placements/site", map[string]any{"placements": []map[string]any{tile}}, nil, 200)
+	// top-level categories: only for the administration of categories and
+	// the managers of the Website
+	if code := wen.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Wen top"}}, nil); code != 403 {
+		t.Fatalf("wen creates a top-level category without managing the Website: %d", code)
+	}
 	// wen manages the Website: every category, "Closed" with rules of its own too
 	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["wen"], "permissions": 1 | 16}, nil, 201)
 	// category 0 is the general level: its manager arranges the whole
@@ -178,6 +183,16 @@ func TestSiteCategory(t *testing.T) {
 	}
 	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), nil, nil, 200)
 	wen.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, nil, 200)
+	// … and so the top level: a new top-level category (the general
+	// management, like the administration of categories)
+	var top struct {
+		ID int64 `json:"id"`
+	}
+	wen.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Wen top"}}, &top, 201)
+	wen.must("DELETE", fmt.Sprintf("/api/v1/categories/%d", top.ID), nil, nil, 204)
+	if code := mia.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Mia top"}}, nil); code != 403 {
+		t.Fatalf("mia creates a top-level category: %d", code)
+	}
 	// ole may only view the Website: that applies to every category without
 	// rules, never to "Closed"
 	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["ole"], "permissions": 1}, nil, 201)

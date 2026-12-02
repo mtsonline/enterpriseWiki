@@ -135,7 +135,7 @@ func (s *Service) Register(ctx context.Context, in Registration, ip string) erro
 		}); err != nil {
 			return err
 		}
-		link = strings.TrimRight(c.Server.BaseURL, "/") + "/register/confirm?token=" + tok
+		link = strings.TrimRight(c.Server.BaseURL, "/") + "/app/register/confirm?token=" + tok
 	}
 	if lang == "" {
 		lang = c.I18n.DefaultLanguage

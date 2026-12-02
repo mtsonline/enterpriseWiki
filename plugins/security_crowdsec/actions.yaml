@@ -11,7 +11,7 @@ actions:
         de: Anzeigen, ob CrowdSec läuft und wie viele Adressen es sperrt
     permission: {key: security.crowdsec.view, scope: SCOPE_GLOBAL}
     cli: {command: [crowdsec, status]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: default
         as: member
@@ -33,7 +33,7 @@ actions:
         de: Die letzten Alarme von CrowdSec auflisten
     permission: {key: security.crowdsec.view, scope: SCOPE_GLOBAL}
     cli: {command: [crowdsec, alerts]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: default
         requires: [crowdsec]
@@ -53,7 +53,7 @@ actions:
         de: Die Adressen auflisten, die CrowdSec gerade sperrt
     permission: {key: security.crowdsec.view, scope: SCOPE_GLOBAL}
     cli: {command: [crowdsec, blocks]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: default
         requires: [crowdsec]
@@ -71,7 +71,7 @@ actions:
     permission: {key: security.crowdsec.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true, recent_sign_in: true, audit_event: security.crowdsec.unblock}
     cli: {command: [crowdsec, unblock], args: [id]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: unknown
         requires: [crowdsec]
@@ -90,7 +90,7 @@ actions:
         de: Die Adressen anzeigen, die CrowdSec nie sperrt
     permission: {key: security.crowdsec.view, scope: SCOPE_GLOBAL}
     cli: {command: [crowdsec, allowlist]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: default
         as: member
@@ -106,7 +106,7 @@ actions:
     permission: {key: security.crowdsec.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true, recent_sign_in: true, audit_event: security.crowdsec.allowlist}
     cli: {command: [crowdsec, allowlist-set]}
-    ui: {entry: /admin/crowdsec}
+    ui: {entry: /app/admin/crowdsec}
     examples:
       - name: default
         requires: [crowdsec]

@@ -89,7 +89,7 @@ async function askPrivacy(): Promise<void> {
   await new Promise<void>((done) => {
     const d = mustChoose(t('consent.privacy_title'), body, [
       button(t('consent.accept'), () => { saveGuestPrivacy(); d.close(); d.remove(); done(); }, { variant: 'primary' }),
-      h('a', { href: '/login', class: 'ew-btn ew-btn--secondary' }, t('auth.login')),
+      h('a', { href: '/app/login', class: 'ew-btn ew-btn--secondary' }, t('auth.login')),
     ], 'ew-consent--privacy');
   });
 }

@@ -117,7 +117,7 @@ Admin-Seiten (`registerAdminPage`) geben mit `permission: 'acme.kanban.export'` 
 | `registerMenuStyle({ id, label, itemFields, render(menu, helpers) })` | eigene Darstellung waagrechter Menüs (Beispiel `core.megamenu`); `itemFields: ['description']` blendet Beschreibungsfelder in der Menüverwaltung ein |
 | `registerPersonAction({ id, label(person), visible?(person), run(person) })` | Eintrag im **Menü an Namen von Personen** und ein Knopf auf der Personenseite (z. B. ein Chat- oder Video-Plugin: „Anruf“). `id` trägt die Plugin-ID (`<plugin-id>.<name>`, nie `core.`); `person` ist, was die betrachtende Person sehen darf (`GET /api/v1/people/{id}`: `id`, `display_name`, `handle`, `card`, `email` nur wenn erlaubt, `self`). `visible` entscheidet je Person (nur, was die betrachtende Person tun darf; ein Fehler blendet den Eintrag aus). Der Kern bietet *Profil öffnen* und *E-Mail senden*. Eigene Namen zeigen Sie mit `personName(name, id)` (die ID nur so, wie der Server sie sendet, siehe API-Referenz „Personen“); Server-HTML mit `<span data-person="ID">Name</span>` wird mit `enhancePeople(root)` zum selben Menü. Braucht ein Eintrag Daten vom Server, prüft das Plugin sie in seiner eigenen Route mit den Rechten des Aufrufers |
 
-Im Backend liefert `host.Content.Path(ctx, "element"|"category", id)` die lesbare Adresse (`/wiki/…`), `host.Content.Resolve(ctx, path)` löst Adressen, Kurz-URLs und frühere Adressen auf.
+Im Backend liefert `host.Content.Path(ctx, "element"|"category", id)` die lesbare Adresse (`/…`), `host.Content.Resolve(ctx, path)` löst Adressen, Kurz-URLs und frühere Adressen auf.
 
 ### Benachrichtigungen, Veröffentlichen-Optionen, Seitenaktionen
 
@@ -416,7 +416,7 @@ export function register(): void {
   registerSlot({ id: 'acme.kanban.widget', position: 'sidebar', order: 30,
     render: async () => h('p', null, t('acme.kanban.hello')) });
 
-  // Seite im Admin-Bereich (/admin/kanban)
+  // Seite im Admin-Bereich (/app/admin/kanban)
   registerAdminPage({ id: 'kanban', area: 'content', label: () => t('acme.kanban.admin'),
     render: async (el) => { el.append(h('h1', null, t('acme.kanban.admin'))); } });
 }
@@ -435,7 +435,7 @@ export function register(): void {
 - **Formatierungsleiste eines Editors:** Hat der Editor eine Werkzeugleiste, legt er sie in `ctx.toolbarHost` ab, wenn das angegeben ist (`ctx.toolbarHost.replaceChildren(toolbar)`), statt über seine Fläche. Die Bearbeiten-Seite platziert sie als Baustein `core.editor.format` (über dem Inhalt, in der Seitenspalte, unter dem Inhalt oder ausgeblendet). Bei einem Wechsel des Modus übergeben Sie dessen Leiste neu oder leeren den Platz, wenn der Modus keine hat. `EditorContext.tools` nennt die Knöpfe, die Website oder Kategorie zeigen (Namen wie `strong`, `link`, `table_edit`; fehlt es oder enthält es `*`, alle); `toolShown(ctx.tools, name)` prüft einen Knopf.
 - **Widgets:** Ein Elementtyp kann im serverseitig gerenderten HTML einen Platzhalter `<div data-ew-widget="acme.board" data-element="42"></div>` ausgeben. `registerWidget('acme.board', async (el) => { … })` macht ihn interaktiv (siehe `workflow_process/web`).
 - **Bereiche unter Seiten:** `registerElementExtension({ id, order, render: async (element) => node })`, z. B. Kommentare.
-- **Eigene Seiten:** `route('/tasks', ({ main }) => …)` registriert eine Route im Frontend.
+- **Eigene Seiten:** `route('/app/mein-plugin', ({ main }) => …)` registriert eine Route im Frontend. Seiten der Oberfläche liegen immer unter `/app/`: Der Rest der obersten Ebene gehört den Inhalten (ein Test weist andere Routen ab).
 - Das Frontend hängt nicht an einem Framework und hat keine Laufzeit-Abhängigkeiten. Halten Sie Plugins ebenso schlank.
 
 ### Templates

@@ -49,7 +49,7 @@ function info(c: Category): HTMLElement | null {
   if (!text && !tags.length) return null;
   return h('div', { class: 'ew-category-info' },
     text ? h('p', { class: 'ew-lead' }, text) : null,
-    tags.length ? h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`)))) : null);
+    tags.length ? h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/app/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`)))) : null);
 }
 
 /** Loads and shows the overview of the category of an element (the page

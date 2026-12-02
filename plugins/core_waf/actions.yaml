@@ -11,7 +11,7 @@ actions:
         de: Zustand der Web Application Firewall anzeigen
     permission: {key: core.waf.manage, scope: SCOPE_GLOBAL}
     cli: {command: [waf, status]}
-    ui: {entry: /admin/waf}
+    ui: {entry: /app/admin/waf}
     examples:
       - name: default
         given: ['core.plugins.enable#waf']

@@ -30,7 +30,7 @@ actions:
         de: Anmeldewege der Anmeldeseite auflisten
     public: true
     cli: {command: [auth, providers]}
-    ui: {entry: /login}
+    ui: {entry: /app/login}
     examples:
       - name: default
         as: guest
@@ -45,7 +45,7 @@ actions:
         de: "Angemeldete Person, Rechte und Site anzeigen (leer für Gäste)"
     public: true
     cli: {command: [auth, me]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -85,7 +85,7 @@ actions:
     public: true
     safety: {changes: true}
     cli: {command: [auth, verify-email]}
-    ui: {entry: /verify-email}
+    ui: {entry: /app/verify-email}
     examples:
       - name: default
         given: ['core.me.emails.add#default']
@@ -230,7 +230,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, update]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -246,7 +246,7 @@ actions:
         de: Persönliche Einstellungen und erlaubte Werte anzeigen
     signed_in: true
     cli: {command: [pref, list], builtin: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -262,7 +262,7 @@ actions:
     public: true
     safety: {changes: true}
     cli: {command: [scheme, set]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -282,7 +282,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, password]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -304,7 +304,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, alias]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -320,7 +320,7 @@ actions:
         de: Eigene API-Schlüssel auflisten
     signed_in: true
     cli: {command: [me, api-keys, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -336,7 +336,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, api-keys, create]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -357,7 +357,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, api-keys, delete], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.api_keys.create#default']
@@ -376,7 +376,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, api-keys, rate], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.api_keys.create#default']
@@ -395,7 +395,7 @@ actions:
         de: Eigene SSH-Schlüssel für die Anmeldung auflisten
     signed_in: true
     cli: {command: [me, ssh-keys, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -411,7 +411,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, ssh-keys, add]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -429,7 +429,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, ssh-keys, delete], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.ssh_keys.add#default']
@@ -447,7 +447,7 @@ actions:
         de: Eigene E-Mail-Adressen auflisten
     signed_in: true
     cli: {command: [me, emails, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -463,7 +463,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, emails, add]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.settings.update#mail_smtp']  # the confirmation link is sent by e-mail
@@ -482,7 +482,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, emails, resend], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.emails.add#default']
@@ -501,7 +501,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, emails, primary], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.users.emails.add#self_verified']
@@ -519,7 +519,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, emails, remove], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.users.emails.add#self_verified', 'core.me.emails.add#default']
@@ -537,7 +537,7 @@ actions:
         de: Mit dem eigenen Konto verknüpfte Anmeldungen auflisten
     signed_in: true
     cli: {command: [me, identities, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -553,7 +553,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, identities, unlink]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       # the whole way is in TestIdentityLinking (see core.users.identities.unlink)
       - name: not_linked
@@ -572,7 +572,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, identities, link]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       # a token comes from a sign-in with another provider; the whole way
       # (and that nobody else can take the sign-in) is in TestIdentityLinking
@@ -591,7 +591,7 @@ actions:
         de: Eigene Feed-Schlüssel auflisten (Namen und letzte Nutzung, nie die Schlüssel)
     signed_in: true
     cli: {command: [me, feed-keys, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -607,7 +607,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, feed-keys, create]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -629,7 +629,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, feed-keys, delete], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.feed_keys.create#default']
@@ -650,7 +650,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, feed-keys, delete-all]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.feed_keys.create#default']
@@ -666,7 +666,7 @@ actions:
         de: Eigene Beobachtungen auflisten
     signed_in: true
     cli: {command: [watch, list], builtin: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -682,7 +682,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [watch, add], builtin: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.categories.create#default', 'core.categories.acl.add#self_view']
@@ -700,7 +700,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [watch, remove], builtin: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.watches.set#default']
@@ -718,7 +718,7 @@ actions:
         de: Ihnen zugewiesene Beobachtungen auflisten
     signed_in: true
     cli: {command: [me, watch-assignments, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.watches.assign.add#to_self']
@@ -735,7 +735,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, watch-assignments, set], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.watches.assign.add#to_self']
@@ -753,7 +753,7 @@ actions:
         de: Eigene Benachrichtigungs-Einstellungen anzeigen
     signed_in: true
     cli: {command: [me, notifications, show]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -769,7 +769,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, notifications, set]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -788,7 +788,7 @@ actions:
       json: '{"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 200}, "before": {"type": "integer", "minimum": 1}, "unread": {"type": "string", "enum": ["1"]}}}'
     signed_in: true
     cli: {command: [inbox, list], builtin: true}
-    ui: {entry: /notifications}
+    ui: {entry: /app/notifications}
     examples:
       - name: default
         given: ['core.share.send#to_self']
@@ -856,7 +856,7 @@ actions:
         de: "Eigenes Profil anzeigen (Foto, Kontakt, Sichtbarkeit)"
     signed_in: true
     cli: {command: [me, profile, show]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -872,7 +872,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, profile, set]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -888,7 +888,7 @@ actions:
         de: Eigene Sitzungen auflisten
     signed_in: true
     cli: {command: [me, sessions, list]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -904,7 +904,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, sessions, end-others]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -921,7 +921,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [me, sessions, end], args: [id]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         given: ['core.me.sessions.list#default']
@@ -939,7 +939,7 @@ actions:
         de: Eigene Anmeldefaktoren anzeigen und welche nötig sind
     signed_in: true
     cli: {command: [me, mfa]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self
@@ -954,7 +954,7 @@ actions:
         de: "Anmeldefaktor einrichten, Schritt 1"
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."
@@ -983,7 +983,7 @@ actions:
         de: "Anmeldefaktor einrichten, Schritt 2"
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."
@@ -1018,7 +1018,7 @@ actions:
         de: "Anzeigen, ob und welcher Version der Datenschutzerklärung Sie zugestimmt haben"
     signed_in: true
     cli: {command: [consent, show]}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     examples:
       - name: default
         as: self

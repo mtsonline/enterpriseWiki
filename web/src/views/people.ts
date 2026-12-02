@@ -1,4 +1,4 @@
-// The page of a person (/people/:id): the business card as the viewer may
+// The page of a person (/app/people/:id): the business card as the viewer may
 // see it (the server decides every field), "Send e-mail" when the address
 // may be shown, and the entries of plugins (registerPersonAction).
 import { api } from '../core/api';
@@ -46,7 +46,7 @@ export async function personView({ params, main }: RouteCtx): Promise<void> {
   if (p.email) row(t('person.email'), h('a', { href: `mailto:${p.email}` }, p.email));
   const actions = h('div', { class: 'ew-person-actions' },
     p.email ? h('a', { class: 'ew-btn ew-btn--secondary', href: `mailto:${p.email}` }, t('person.send_email')) : null,
-    p.self ? h('a', { class: 'ew-btn ew-btn--secondary', href: '/profile' }, t('person.edit_own')) : null,
+    p.self ? h('a', { class: 'ew-btn ew-btn--secondary', href: '/app/profile' }, t('person.edit_own')) : null,
     ...personActions(p).map((a) => button(a.label(p), async () => {
       try { await a.run(p); } catch { toast(t('person.action_failed'), 'error'); }
     }, { variant: 'secondary' })));

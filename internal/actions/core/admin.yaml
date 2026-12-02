@@ -11,7 +11,7 @@ actions:
         de: Einstellungen des Wikis anzeigen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [settings, show]}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -27,7 +27,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [settings, update]}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -88,7 +88,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [retention, run], builtin: true}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -103,7 +103,7 @@ actions:
         de: Datenbank-Version anzeigen und ob ein Upgrade fällig ist
     permission: {key: core.system.manage, scope: SCOPE_GLOBAL}
     cli: {command: [database, status]}
-    ui: {entry: /admin/settings}
+    ui: {entry: /app/admin/settings}
     examples:
       - name: default
         as: member
@@ -118,7 +118,7 @@ actions:
         de: Grenzwerte anzeigen (Experteneinstellungen)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [limits, show]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
         as: member
@@ -133,7 +133,7 @@ actions:
         de: Anzeigen, welches Template die Website nutzt und wie viele Kategorien welches Template wählen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [templates, usage]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -151,7 +151,7 @@ actions:
         de: Die genutzten Typen auflisten (Elementtypen, Menüs, Karussells, Bausteine), mit der Zahl ihrer Verwendungen, die Sie sehen dürfen, und der übrigen
     permission: {key: core.elements.admin, scope: SCOPE_GLOBAL}
     cli: {command: [content, types]}
-    ui: {entry: /admin/elements}
+    ui: {entry: /app/admin/elements}
     examples:
       - name: default
         as: member
@@ -169,7 +169,7 @@ actions:
         de: Die Verwendungen eines Typs mit Namen und Ort auflisten (Elemente, Instanzen, Platzierungen; nur, was Sie sehen dürfen, die übrigen gezählt)
     permission: {key: core.elements.admin, scope: SCOPE_GLOBAL}
     cli: {command: [content, uses], args: [type]}
-    ui: {entry: /admin/elements}
+    ui: {entry: /app/admin/elements}
     examples:
       - name: default
         as: member
@@ -194,7 +194,7 @@ actions:
         de: Die Standard-Bausteine anzeigen, die sich ein Template an seinen Positionen wünscht, mit ihrem Zustand
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [templates, wishes]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -219,7 +219,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [templates, wishes-apply]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         given: ['core.categories.create#default']
@@ -240,7 +240,7 @@ actions:
         de: Einstellungen eines Templates mit ihren Werten anzeigen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [templates, settings, get]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -261,7 +261,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [templates, settings, set]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -283,7 +283,7 @@ actions:
         de: Zeigen, wie geänderte Einstellungen eines Templates aussähen, ohne sie zu speichern
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [templates, settings, preview]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -301,7 +301,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [templates, settings, reset]}
-    ui: {entry: /admin/templates}
+    ui: {entry: /app/admin/templates}
     examples:
       - name: default
         as: member
@@ -335,7 +335,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [limits, update]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
         as: member
@@ -355,7 +355,7 @@ actions:
         de: "Anzeigen, wie Geheimnisse gespeichert werden (auf anderen Sites als der Haupt-Site nur für Instanz-Administratoren)"
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     cli: {command: [secrets, status]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
   - id: core.secrets.rewrap
@@ -370,7 +370,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [secrets, rewrap]}
-    ui: {entry: /admin/limits}
+    ui: {entry: /app/admin/limits}
     examples:
       - name: default
       - name: refused
@@ -387,7 +387,7 @@ actions:
         de: Zustand der Zwischenspeicher anzeigen
     permission: {key: core.system.manage, scope: SCOPE_GLOBAL}
     cli: {command: [cache, status], builtin: true}
-    ui: {entry: /admin/cache}
+    ui: {entry: /app/admin/cache}
     examples:
       - name: default
         as: member
@@ -403,7 +403,7 @@ actions:
     permission: {key: core.system.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [cache, clear], builtin: true}
-    ui: {entry: /admin/cache}
+    ui: {entry: /app/admin/cache}
     examples:
       - name: default
         as: member
@@ -419,7 +419,7 @@ actions:
         de: "Versand, Warteschlange und älteste nicht zugestellte Nachricht anzeigen"
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     cli: {command: [mail, status], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         as: member
@@ -434,7 +434,7 @@ actions:
         de: Ausgehende Nachrichten auflisten
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     cli: {command: [mail, list], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         as: member
@@ -452,7 +452,7 @@ actions:
         de: Nachricht mit dem Zustellstatus jedes Empfängers anzeigen
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     cli: {command: [mail, show], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         given: ['core.mail.list#held']
@@ -470,7 +470,7 @@ actions:
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [mail, retry], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         given: ['core.mail.list#held']
@@ -489,7 +489,7 @@ actions:
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [mail, delete], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         given: ['core.mail.list#held']
@@ -508,7 +508,7 @@ actions:
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [mail, test], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         given: ['core.settings.update#mail_log']
@@ -526,7 +526,7 @@ actions:
         de: Hintergrundaufgaben auflisten
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     cli: {command: [jobs, list], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         as: member
@@ -542,7 +542,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [jobs, run], builtin: true}
-    ui: {entry: /admin/mail}
+    ui: {entry: /app/admin/mail}
     examples:
       - name: default
         as: member
@@ -559,7 +559,7 @@ actions:
         de: Webhooks auflisten
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     cli: {command: [webhook, list]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         as: member
@@ -574,7 +574,7 @@ actions:
         de: Webhook mit seinen letzten Zustellungen anzeigen
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     cli: {command: [webhook, show], args: [id]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         given: ['core.webhooks.create#default']
@@ -592,7 +592,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, create]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         as: member
@@ -610,7 +610,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, update], args: [id]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         given: ['core.webhooks.create#default']
@@ -629,7 +629,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, delete], args: [id]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         given: ['core.webhooks.create#default']
@@ -648,7 +648,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, test], args: [id]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         given: ['core.webhooks.create#default']
@@ -667,7 +667,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, retry], args: [id, did]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         given: ['core.webhooks.create#default', 'core.webhooks.test#default', 'core.webhooks.get#default']
@@ -686,7 +686,7 @@ actions:
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [webhook, options]}
-    ui: {entry: /admin/webhooks}
+    ui: {entry: /app/admin/webhooks}
     examples:
       - name: default
         as: member
@@ -703,7 +703,7 @@ actions:
         de: Plugins mit ihrem Zustand auflisten
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     cli: {command: [plugin, list], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: default
         as: member
@@ -719,7 +719,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [plugin, enable], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: default
         given: ['core.plugins.disable#off']
@@ -739,7 +739,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [plugin, disable], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: default
         as: member
@@ -758,7 +758,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, install], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       # the test wiki has no source tree: the plugin is installed and a
       # rebuild is required (building: core.plugins.build)
@@ -784,7 +784,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, remove], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: default
         as: admin
@@ -807,7 +807,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, build], builtin: true}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       # the test wiki has no source tree: building is refused clearly; the
       # real build (with restart) runs in tests/plugins/lifecycle.sh
@@ -826,7 +826,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, options]}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       - name: default
         body_json: '{"auto_restart_on_drop": false}'
@@ -846,7 +846,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, restart]}
-    ui: {entry: /admin/plugins}
+    ui: {entry: /app/admin/plugins}
     examples:
       # the test server has no process to restart; the real restart runs in
       # tests/plugins/lifecycle.sh
@@ -864,7 +864,7 @@ actions:
         de: Kern und Plugins auf neue Versionen prüfen
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
     cli: {command: [plugin, updates], builtin: true}
-    ui: {entry: /admin/updates}
+    ui: {entry: /app/admin/updates}
     examples:
       - name: default
         as: member
@@ -880,7 +880,7 @@ actions:
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [plugin, update], builtin: true}
-    ui: {entry: /admin/updates}
+    ui: {entry: /app/admin/updates}
     examples:
       # the core is updated on the server (scripts/update.sh); installing a
       # plugin update runs for real in tests/plugins/lifecycle.sh
@@ -899,7 +899,7 @@ actions:
         de: Protokoll durchsuchen
     permission: {key: core.audit.view, scope: SCOPE_GLOBAL}
     cli: {command: [audit, search], builtin: true}
-    ui: {entry: /admin/audit}
+    ui: {entry: /app/admin/audit}
     examples:
       - name: default
         as: member
@@ -915,7 +915,7 @@ actions:
         de: Protokoll exportieren (CSV oder JSON Lines)
     permission: {key: core.audit.view, scope: SCOPE_GLOBAL}
     cli: {command: [audit, export], builtin: true}
-    ui: {entry: /admin/audit}
+    ui: {entry: /app/admin/audit}
     examples:
       - name: default
         as: member
@@ -931,7 +931,7 @@ actions:
         de: Einstellungen des Protokolls anzeigen (Weiterleitung)
     permission: {key: core.audit.manage, scope: SCOPE_GLOBAL}
     cli: {command: [audit, settings], builtin: true}
-    ui: {entry: /admin/audit}
+    ui: {entry: /app/admin/audit}
     examples:
       - name: default
         as: member
@@ -947,7 +947,7 @@ actions:
     permission: {key: core.audit.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [audit, settings, set], builtin: true}
-    ui: {entry: /admin/audit}
+    ui: {entry: /app/admin/audit}
     examples:
       - name: default
         as: member
@@ -965,7 +965,7 @@ actions:
     permission: {key: core.audit.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [audit, forward-test], builtin: true}
-    ui: {entry: /admin/audit}
+    ui: {entry: /app/admin/audit}
     examples:
       - name: default
         as: member
@@ -986,7 +986,7 @@ actions:
     permission: {key: core.i18n.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [i18n, add], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         as: member
@@ -1004,7 +1004,7 @@ actions:
     permission: {key: core.i18n.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [i18n, remove], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         given: ['core.languages.add#default']
@@ -1022,7 +1022,7 @@ actions:
         de: Texte einer Sprache mit ihrem Stand auflisten (braucht Sprachverwaltung oder Übersetzen dieser Sprache)
     signed_in: true
     cli: {command: [i18n, strings], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         path_params_json: '{"lang": "de"}'
@@ -1038,7 +1038,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [i18n, set], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         path_params_json: '{"lang": "de"}'
@@ -1054,7 +1054,7 @@ actions:
         de: "Texte einer Sprache exportieren (JSON, XLIFF, PO)"
     signed_in: true
     cli: {command: [i18n, export], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         path_params_json: '{"lang": "de"}'
@@ -1071,7 +1071,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [i18n, import], builtin: true}
-    ui: {entry: /admin/languages}
+    ui: {entry: /app/admin/languages}
     examples:
       - name: default
         path_params_json: '{"lang": "de"}'
@@ -1088,7 +1088,7 @@ actions:
         de: Zustand der Lizenz anzeigen
     permission: {key: core.license.manage, scope: SCOPE_GLOBAL}
     cli: {command: [license, show], builtin: true}
-    ui: {entry: /admin/license}
+    ui: {entry: /app/admin/license}
     examples:
       - name: default
         as: member
@@ -1104,7 +1104,7 @@ actions:
     permission: {key: core.license.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [license, install], builtin: true}
-    ui: {entry: /admin/license}
+    ui: {entry: /app/admin/license}
     examples:
       - name: default
         body_json: '{"key": "EWL1.eyJpZCI6IkwtRVhBTVBMRSIsImxpY2Vuc2VlIjoiRXhhbXBsZSBMdGQgKHRlc3Qga2V5KSIsImVkaXRpb24iOiJidXNpbmVzcyIsInVzZXJzIjoxMCwiaXNzdWVkIjoiMjAyNi0wMS0wMSIsImV4cGlyZXMiOiIyMDk5LTEyLTMxIn0.QxV1XedlpkgxTnJfG1qDzcsEau-njJDXTmuyDUWn8SQ_V3tD2GZCYi0SRSB79Qlm1C-XW5N5A_IJKVD9uWMoDg"}'
@@ -1128,7 +1128,7 @@ actions:
     permission: {key: core.license.manage, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true}
     cli: {command: [license, remove], builtin: true}
-    ui: {entry: /admin/license}
+    ui: {entry: /app/admin/license}
     examples:
       - name: default
         given: ['core.license.install#default']
@@ -1144,7 +1144,7 @@ actions:
         de: "Zugewiesene Beobachtungen für Benutzer, Gruppen und Rollen auflisten"
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
     cli: {command: [watch, assign, list], builtin: true}
-    ui: {entry: /admin/watches}
+    ui: {entry: /app/admin/watches}
     examples:
       - name: default
         as: member
@@ -1160,7 +1160,7 @@ actions:
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [watch, assign, add], builtin: true}
-    ui: {entry: /admin/watches}
+    ui: {entry: /app/admin/watches}
     examples:
       - name: default
         given: ['core.users.create#default', 'core.categories.create#default']
@@ -1183,7 +1183,7 @@ actions:
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [watch, assign, update], args: [id]}
-    ui: {entry: /admin/watches}
+    ui: {entry: /app/admin/watches}
     examples:
       - name: default
         given: ['core.watches.assign.add#default', 'core.users.create#default', 'core.categories.create#default']
@@ -1203,7 +1203,7 @@ actions:
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [watch, assign, remove], builtin: true}
-    ui: {entry: /admin/watches}
+    ui: {entry: /app/admin/watches}
     examples:
       - name: default
         given: ['core.watches.assign.add#default']
@@ -1221,7 +1221,7 @@ actions:
         de: "Zustand des Wikis auf einen Blick (Übersicht der Administration): Version, Updates mit den Befehlen zum Einspielen, E-Mail, Warteschlange, fehlgeschlagene Anmeldungen, Plugins, Benutzer, Sicherheit, Lizenz, Datenbank"
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     cli: {command: [status]}
-    ui: {entry: /admin/overview}
+    ui: {entry: /app/admin/overview}
     examples:
       - name: default
   - id: core.demo.status
@@ -1235,7 +1235,7 @@ actions:
         de: "Anzeigen, ob der Demo-Inhalt vorhanden ist"
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     cli: {command: [demo, status], builtin: true}
-    ui: {entry: /admin/demo}
+    ui: {entry: /app/admin/demo}
     examples:
       - name: default
   - id: core.demo.create
@@ -1250,7 +1250,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [demo, create], builtin: true}
-    ui: {entry: /admin/demo}
+    ui: {entry: /app/admin/demo}
     examples:
       - name: default
         given: ['core.demo.remove#cleanup']
@@ -1266,7 +1266,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [demo, remove], builtin: true}
-    ui: {entry: /admin/demo}
+    ui: {entry: /app/admin/demo}
     examples:
       - name: default
         given: ['core.demo.create#default']
@@ -1283,7 +1283,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [demo, reset-site], builtin: true}
-    ui: {entry: /admin/demo}
+    ui: {entry: /app/admin/demo}
     examples:
       - name: wrong_confirmation
         body_json: '{"confirm": "no", "password": "x"}'
@@ -1304,7 +1304,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [auth, provider, preview], args: [id]}
-    ui: {entry: /admin/oidc}
+    ui: {entry: /app/admin/oidc}
     examples:
       - name: ldap
         requires: [ldap]
@@ -1323,7 +1323,7 @@ actions:
         de: "Wartungsmodus anzeigen (nur lesen oder geschlossen für alle außer der Administration)"
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     cli: {command: [maintenance, show]}
-    ui: {entry: /admin/maintenance}
+    ui: {entry: /app/admin/maintenance}
     examples:
       - name: default
         as: admin
@@ -1339,7 +1339,7 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [maintenance, set]}
-    ui: {entry: /admin/maintenance}
+    ui: {entry: /app/admin/maintenance}
     examples:
       - name: default
         as: admin
@@ -1359,7 +1359,7 @@ actions:
         de: "Die Frage nach der Zustimmung zu Cookies und zur Datenschutzerklärung anzeigen"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [consent, settings]}
-    ui: {entry: /admin/consent}
+    ui: {entry: /app/admin/consent}
     examples:
       - name: default
         as: member
@@ -1375,7 +1375,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [consent, set]}
-    ui: {entry: /admin/consent}
+    ui: {entry: /app/admin/consent}
     examples:
       - name: default
         as: member
@@ -1395,7 +1395,7 @@ actions:
         de: "Wer welcher Version der Datenschutzerklärung wann zugestimmt hat (version, limit, offset; format=csv für alle als CSV)"
     permission: {key: core.audit.view, scope: SCOPE_GLOBAL}
     cli: {command: [consent, list]}
-    ui: {entry: /admin/consent}
+    ui: {entry: /app/admin/consent}
     examples:
       - name: default
         as: member

@@ -19,7 +19,7 @@ export function register(): void {
         { key: 'claim_display_name', label: t('auth.oidc.claim_display_name'), placeholder: 'name' },
         { key: 'claim_groups', label: t('auth.oidc.claim_groups'), placeholder: 'groups' },
         { key: 'single_logout', label: t('auth.oidc.single_logout'), type: 'bool', default: true, help: t('auth.oidc.single_logout_help') },
-        { key: 'post_logout_redirect_uri', label: t('auth.oidc.post_logout'), placeholder: `${location.origin}/login?logged_out=1` },
+        { key: 'post_logout_redirect_uri', label: t('auth.oidc.post_logout'), placeholder: `${location.origin}/app/login?logged_out=1` },
         ...MAPPING_FIELDS(),
       ],
       extra: (provider) => {

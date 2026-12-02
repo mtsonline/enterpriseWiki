@@ -34,7 +34,7 @@ export function closedPage(app: HTMLElement): void {
     until ? h('p', null, until) : null,
     state.user
       ? h('p', null, button(t('auth.logout'), async () => { await api.post('auth/logout').catch(() => undefined); location.href = '/'; }))
-      : h('p', null, h('a', { href: '/login', class: 'ew-btn ew-btn--secondary' }, t('maintenance.admin_login')))));
+      : h('p', null, h('a', { href: '/app/login', class: 'ew-btn ew-btn--secondary' }, t('maintenance.admin_login')))));
 }
 
 /** maintenanceBar: the bar at the top while maintenance is on (null: none). */
@@ -49,5 +49,5 @@ export function maintenanceBar(): HTMLElement | null {
       h('p', null, h('strong', null, t(m.mode === 'closed' ? 'maintenance.bar_closed' : 'maintenance.bar_read_only')), own ? ` ${t('maintenance.bar_admin')}` : ''),
       ...(own ? [] : message(m)),
       until ? h('p', null, until) : null),
-    own ? h('a', { href: '/admin/maintenance', class: 'ew-btn ew-btn--secondary' }, t('maintenance.manage')) : null);
+    own ? h('a', { href: '/app/admin/maintenance', class: 'ew-btn ew-btn--secondary' }, t('maintenance.manage')) : null);
 }

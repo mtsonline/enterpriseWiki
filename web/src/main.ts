@@ -49,7 +49,7 @@ import { startTooltips } from './components/tooltip';
 import { categorySettingsView } from './views/categorySettings';
 import { spaceKeyView, spacesView } from './views/spaces';
 import { categoryView, editElementView, elementView, draftEditView, historyView, homeView, newElementView, siteHomeView, registerCategoryPageBlocks, registerElementBlocks } from './views/content';
-import { loginView, notFoundView, profileView, searchView, trashView } from './views/misc';
+import { loginView, logoutView, notFoundView, profileView, searchView, trashView } from './views/misc';
 import { personView } from './views/people';
 
 function pickLanguage(site: Site, user: Principal | null): string {
@@ -60,34 +60,35 @@ function pickLanguage(site: Site, user: Principal | null): string {
 function registerCore(): void {
   registerSourceControls();
   route('/', homeView);
-  route('/start', siteHomeView);
+  route('/app/start', siteHomeView);
   route('/c/:id', categoryView);
   route('/c/:id/new', newElementView);
   route('/c/:id/settings', categorySettingsView);
   route('/s/:key', spaceKeyView);
-  route('/spaces', spacesView);
+  route('/app/spaces', spacesView);
   route('/e/:id', elementView);
   route('/e/:id/edit', editElementView);
   route('/e/:id/history', historyView);
-  route('/d/:id/edit', draftEditView);
-  route('/search', searchView);
-  route('/login', loginView);
-  route('/verify-email', verifyEmailView);
-  route('/register', registerView);
-  route('/register/confirm', registerConfirmView);
-  route('/password-reset', resetView);
-  route('/password-reset/confirm', resetConfirmView);
-  route('/profile', profileView);
-  route('/people/:id', personView);
-  route('/dashboard', dashboardView);
-  route('/tasks', tasksView);
-  route('/notifications', notificationsView);
-  route('/trash', trashView);
-  route('/signatures/verify', signatureVerifyView);
-  route('/media', mediaView);
-  route('/office/:id', officeView);
-  route('/admin', adminView);
-  route('/admin/:section', adminView);
+  route('/app/d/:id/edit', draftEditView);
+  route('/app/search', searchView);
+  route('/app/login', loginView);
+  route('/app/logout', logoutView);
+  route('/app/verify-email', verifyEmailView);
+  route('/app/register', registerView);
+  route('/app/register/confirm', registerConfirmView);
+  route('/app/password-reset', resetView);
+  route('/app/password-reset/confirm', resetConfirmView);
+  route('/app/profile', profileView);
+  route('/app/people/:id', personView);
+  route('/app/dashboard', dashboardView);
+  route('/app/tasks', tasksView);
+  route('/app/notifications', notificationsView);
+  route('/app/trash', trashView);
+  route('/app/signatures/verify', signatureVerifyView);
+  route('/app/media', mediaView);
+  route('/app/office/:id', officeView);
+  route('/app/admin', adminView);
+  route('/app/admin/:section', adminView);
   setNotFound(notFoundView);
 
   registerPageAction({ id: 'core.instance-rights', order: 90, label: () => t('instance.rights'), render: instanceRightsButton });
@@ -179,12 +180,12 @@ async function boot(): Promise<void> {
     return;
   }
   // closed for maintenance: only the page that says so (signing in stays possible)
-  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !location.pathname.startsWith('/login')) {
+  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !location.pathname.startsWith('/app/login')) {
     closedPage(app);
     return;
   }
   // the privacy policy first, where it is asked for (not on the sign-in page)
-  if (!location.pathname.startsWith('/login')) await privacyGate();
+  if (!location.pathname.startsWith('/app/login')) await privacyGate();
   document.documentElement.dataset.site = state.site.name;
   // explanations are shown or hidden for the person, on every page
   watchHelp();

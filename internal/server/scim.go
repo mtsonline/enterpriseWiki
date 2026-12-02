@@ -16,7 +16,7 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
 
-// SCIM 2.0 service provider (RFC 7643, RFC 7644) at /scim/v2: Users and
+// SCIM 2.0 service provider (RFC 7643, RFC 7644) at /app/scim/v2: Users and
 // Groups with filter (attribute eq "value"), paging, PUT and PATCH. The
 // bearer token of a SCIM client authenticates; browser sessions and API
 // keys never do. Data rules: see internal/auth/scim.go.
@@ -32,7 +32,9 @@ const (
 )
 
 // scimInbound reports whether path belongs to the SCIM service provider.
-func scimInbound(path string) bool { return path == "/scim/v2" || strings.HasPrefix(path, "/scim/v2/") }
+func scimInbound(path string) bool {
+	return path == "/app/scim/v2" || strings.HasPrefix(path, "/app/scim/v2/")
+}
 
 type scimName struct {
 	GivenName  string `json:"givenName,omitempty"`
@@ -105,39 +107,39 @@ func scimBad(scimType, format string, a ...any) error {
 func (s *Server) routesSCIM() {
 	for _, r := range []string{
 		// action: core.scim.service_provider_config
-		"GET /scim/v2/ServiceProviderConfig",
+		"GET /app/scim/v2/ServiceProviderConfig",
 		// action: core.scim.resource_types
-		"GET /scim/v2/ResourceTypes",
+		"GET /app/scim/v2/ResourceTypes",
 		// action: core.scim.schemas
-		"GET /scim/v2/Schemas",
+		"GET /app/scim/v2/Schemas",
 		// action: core.scim.users.list
-		"GET /scim/v2/Users",
+		"GET /app/scim/v2/Users",
 		// action: core.scim.users.create
-		"POST /scim/v2/Users",
+		"POST /app/scim/v2/Users",
 		// action: core.scim.users.get
-		"GET /scim/v2/Users/{id}",
+		"GET /app/scim/v2/Users/{id}",
 		// action: core.scim.users.replace
-		"PUT /scim/v2/Users/{id}",
+		"PUT /app/scim/v2/Users/{id}",
 		// action: core.scim.users.patch
-		"PATCH /scim/v2/Users/{id}",
+		"PATCH /app/scim/v2/Users/{id}",
 		// action: core.scim.users.delete
-		"DELETE /scim/v2/Users/{id}",
+		"DELETE /app/scim/v2/Users/{id}",
 		// action: core.scim.groups.list
-		"GET /scim/v2/Groups",
+		"GET /app/scim/v2/Groups",
 		// action: core.scim.groups.create
-		"POST /scim/v2/Groups",
+		"POST /app/scim/v2/Groups",
 		// action: core.scim.groups.get
-		"GET /scim/v2/Groups/{id}",
+		"GET /app/scim/v2/Groups/{id}",
 		// action: core.scim.groups.replace
-		"PUT /scim/v2/Groups/{id}",
+		"PUT /app/scim/v2/Groups/{id}",
 		// action: core.scim.groups.patch
-		"PATCH /scim/v2/Groups/{id}",
+		"PATCH /app/scim/v2/Groups/{id}",
 		// action: core.scim.groups.delete
-		"DELETE /scim/v2/Groups/{id}",
+		"DELETE /app/scim/v2/Groups/{id}",
 	} {
 		h.RecordRoute(r)
 	}
-	s.app.Mux.HandleFunc("/scim/v2/", s.serveSCIM)
+	s.app.Mux.HandleFunc("/app/scim/v2/", s.serveSCIM)
 }
 
 func (s *Server) serveSCIM(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +158,7 @@ func (s *Server) serveSCIM(w http.ResponseWriter, r *http.Request) {
 	}
 	r = r.WithContext(ctx)
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	base := strings.TrimRight(s.app.Config.Get().Server.BaseURL, "/") + "/scim/v2"
+	base := strings.TrimRight(s.app.Config.Get().Server.BaseURL, "/") + "/app/scim/v2"
 	res, status, err := s.scimDispatch(ctx, c, r, base)
 	if err != nil {
 		scimWriteError(w, err)
@@ -187,7 +189,7 @@ func scimLocation(v any) string {
 }
 
 func (s *Server) scimDispatch(ctx context.Context, c *auth.ScimClient, r *http.Request, base string) (any, int, error) {
-	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/scim/v2"), "/")
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/app/scim/v2"), "/")
 	kind, idStr, _ := strings.Cut(rest, "/")
 	if strings.Contains(idStr, "/") {
 		return nil, 0, &scimError{Status: 404, Detail: "not found"}

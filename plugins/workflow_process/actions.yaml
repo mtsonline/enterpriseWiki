@@ -172,7 +172,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [workflow, act], args: [id]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['workflow.process.cases.start#admin']
@@ -201,7 +201,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [workflow, cancel], args: [id]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['workflow.process.cases.start#admin']
@@ -219,7 +219,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [workflow, sign], args: [id]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['core.me.mfa.setup.finish#webauthn', 'workflow.process.cases.start#signed', 'core.categories.acl.add#self_view']
@@ -237,7 +237,7 @@ actions:
         de: Eigene offene Aufgaben und gestartete Fälle auflisten
     signed_in: true
     cli: {command: [workflow, tasks]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['workflow.process.cases.start#admin']
@@ -252,7 +252,7 @@ actions:
         de: Wofür ein Link aus einer Aufgaben-E-Mail steht (mit dem Link-Token)
     public: true
     cli: {command: [workflow, link-info]}
-    ui: {entry: /workflow/link}
+    ui: {entry: /app/workflow/link}
     examples:
       - name: default
         given: ['workflow.process.cases.start#links']
@@ -270,7 +270,7 @@ actions:
     public: true
     safety: {changes: true}
     cli: {command: [workflow, link-act]}
-    ui: {entry: /workflow/link}
+    ui: {entry: /app/workflow/link}
     examples:
       - name: default
         given: ['workflow.process.cases.start#links', 'core.settings.update#links_without_login']
@@ -292,7 +292,7 @@ actions:
         de: Eigene Vertretung anzeigen und für wen Sie vertreten
     signed_in: true
     cli: {command: [workflow, deputy]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         as: self
@@ -308,7 +308,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [workflow, deputy-set]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         as: self
@@ -325,7 +325,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [workflow, deputy-remove]}
-    ui: {entry: /tasks}
+    ui: {entry: /app/tasks}
     examples:
       - name: default
         given: ['workflow.process.deputy.set#default']

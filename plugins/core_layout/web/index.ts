@@ -352,11 +352,11 @@ function loginWidget(root: HTMLElement): void {
   const next = encodeURIComponent(location.pathname + location.search);
   const user = state.user;
   if (!user) {
-    const items: HTMLElement[] = [h('a', { class: 'ewl-cta ewl-cta--primary', href: `/login?next=${next}` }, t('auth.login')) as HTMLElement];
+    const items: HTMLElement[] = [h('a', { class: 'ewl-cta ewl-cta--primary', href: `/app/login?next=${next}` }, t('auth.login')) as HTMLElement];
     if (root.dataset.sso !== '0') {
       for (const p of state.site.auth_providers ?? []) {
         if (p.kind !== 'redirect' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(p.id)) continue;
-        items.push(h('a', { class: 'ewl-cta', href: `/login?via=${encodeURIComponent(p.id)}&next=${next}` }, t('layout.login_with', { name: p.name })) as HTMLElement);
+        items.push(h('a', { class: 'ewl-cta', href: `/app/login?via=${encodeURIComponent(p.id)}&next=${next}` }, t('layout.login_with', { name: p.name })) as HTMLElement);
       }
     }
     actions.replaceChildren(...items);
@@ -369,7 +369,7 @@ function loginWidget(root: HTMLElement): void {
   actions.before(h('p', { class: 'ewl-login-who' }, t('layout.login_as', { name: user.display_name || user.username })));
   if (member) actions.before(h('p', { class: 'ewl-login-text' }, member));
   const items: HTMLElement[] = [];
-  if (root.dataset.dashboard !== '0') items.push(h('a', { class: 'ewl-cta ewl-cta--primary', href: '/dashboard' }, t('layout.login_dashboard')) as HTMLElement);
+  if (root.dataset.dashboard !== '0') items.push(h('a', { class: 'ewl-cta ewl-cta--primary', href: '/app/dashboard' }, t('layout.login_dashboard')) as HTMLElement);
   items.push(out);
   actions.replaceChildren(...items);
 }

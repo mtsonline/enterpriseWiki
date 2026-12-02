@@ -268,7 +268,7 @@ func (s *Service) SetSpace(ctx context.Context, id int64, in SpaceInput) (*Space
 		}
 	}
 	sp.Personal = before.Personal // fixed when created
-	if sp.IsTemplate != before.IsTemplate && !perm.HasP(identity.From(ctx), "core.categories.admin") {
+	if sp.IsTemplate != before.IsTemplate && s.requireTopLevel(ctx) != nil {
 		return nil, apperr.Forbidden("only category administrators offer spaces as templates")
 	}
 	key := before.Key

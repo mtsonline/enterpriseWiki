@@ -47,11 +47,11 @@ Mit systemd: die Datenbank neu anlegen (`dropdb`/`createdb` wie bei der Installa
 
 ### Das Menü der Verwaltung
 
-Die Verwaltung hat oben eine Leiste. Zuerst kommt *Übersicht*; sie ist die Startseite (`/admin`). Danach hat jeder Bereich eine Schaltfläche: Anmeldung, Personen und Rechte, Darstellung, Inhalte, Anbindungen, Sicherheit und Datenschutz, Betrieb und Erweiterungen für Plugins ohne Bereich. Eine Schaltfläche öffnet die Seiten ihres Bereichs als Menü über der Seite; die Seite selbst zeigt nur, was Sie gewählt haben. Escape schließt das Menü, die Pfeiltasten wandern durch die Leiste. Auf dem Handy ist die Leiste eine Schaltfläche, die die aktuelle Seite nennt; sie öffnet die Bereiche untereinander.
+Die Verwaltung hat oben eine Leiste. Zuerst kommt *Übersicht*; sie ist die Startseite (`/app/admin`). Danach hat jeder Bereich eine Schaltfläche: Anmeldung, Personen und Rechte, Darstellung, Inhalte, Anbindungen, Sicherheit und Datenschutz, Betrieb und Erweiterungen für Plugins ohne Bereich. Eine Schaltfläche öffnet die Seiten ihres Bereichs als Menü über der Seite; die Seite selbst zeigt nur, was Sie gewählt haben. Escape schließt das Menü, die Pfeiltasten wandern durch die Leiste. Auf dem Handy ist die Leiste eine Schaltfläche, die die aktuelle Seite nennt; sie öffnet die Bereiche untereinander.
 
 ### Hinweis auf neue Versionen in der Übersicht
 
-Die Startseite der Administration (*Administration → Übersicht*, `/admin`) zeigt, ob eine neue Version des Kerns erschienen ist, mit ihren Änderungen. Sicherheitsupdates sind hervorgehoben: Ihre Abschnitte `## Security` bzw. `## Sicherheit` aus den Release-Notes aller Versionen seit der installierten stehen zuerst (Regel für Release-Notes: [CONTRIBUTING.de.md](../../../CONTRIBUTING.de.md)).
+Die Startseite der Administration (*Administration → Übersicht*, `/app/admin`) zeigt, ob eine neue Version des Kerns erschienen ist, mit ihren Änderungen. Sicherheitsupdates sind hervorgehoben: Ihre Abschnitte `## Security` bzw. `## Sicherheit` aus den Release-Notes aller Versionen seit der installierten stehen zuerst (Regel für Release-Notes: [CONTRIBUTING.de.md](../../../CONTRIBUTING.de.md)).
 
 Einen Knopf zum Einspielen gibt es bewusst nicht: Dafür bräuchte das Wiki Zugriff auf Docker, also Root-Rechte auf dem Server. Die Übersicht zeigt stattdessen den passenden Befehl:
 
@@ -281,7 +281,7 @@ ewiki api POST /api/v1/admin/webhooks/3/test              # Testnachricht senden
 ewiki api GET /api/v1/x/content.events/upcoming        # nächste Termine aller Kalender
 ewiki api GET '/api/v1/elements?q=kalender&type=core.html'   # Elemente suchen (wie Administration → Elemente)
 ewiki api PATCH /api/v1/elements/12 '{"short_url":"kalender"}' # Kurz-URL setzen
-ewiki config set ui.home_element 12                    # Element 12 als Startseite
+ewiki api PUT /api/v1/categories/0/start-page/12 '{"shown":true}'   # Element 12 auf der Startseite / zeigen
 ```
 
 ### Befehle aus dem Aktionsregister

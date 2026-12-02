@@ -23,7 +23,7 @@ export function registerTaskSection(s: TaskSection): void {
 export async function tasksView({ main }: { main: HTMLElement }): Promise<void> {
   const title = h('h1', null, t('tasks.title'));
   if (!state.user) {
-    mount(main, title, h('p', null, h('a', { href: '/login?next=/tasks' }, t('tasks.login'))));
+    mount(main, title, h('p', null, h('a', { href: '/app/login?next=/tasks' }, t('tasks.login'))));
     return;
   }
   const reload = () => void tasksView({ main });

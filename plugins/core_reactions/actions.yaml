@@ -85,7 +85,7 @@ actions:
         de: Gesperrte Emoji anzeigen
     signed_in: true
     cli: {command: [reaction, settings]}
-    ui: {entry: /admin/reactions}
+    ui: {entry: /app/admin/reactions}
     examples:
       - name: default
         as: member
@@ -101,7 +101,7 @@ actions:
     permission: {key: core.reactions.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [reaction, settings-set]}
-    ui: {entry: /admin/reactions}
+    ui: {entry: /app/admin/reactions}
     examples:
       - name: default
         as: member

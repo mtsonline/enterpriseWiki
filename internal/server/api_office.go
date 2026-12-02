@@ -195,7 +195,7 @@ func (s *Server) wopiCheckFileInfo(w http.ResponseWriter, r *http.Request, q *wo
 		"UserCanRename":              false,
 		"UserCanNotWriteRelative":    true,
 		"PostMessageOrigin":          base,
-		"HostEditUrl":                base + "/media?open=" + strconv.FormatInt(m.ID, 10),
+		"HostEditUrl":                base + "/app/media?open=" + strconv.FormatInt(m.ID, 10),
 		"DisablePrint":               t.Restricted,
 		"DisableExport":              t.Restricted,
 		"DisableCopy":                t.Restricted,

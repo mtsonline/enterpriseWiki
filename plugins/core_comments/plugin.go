@@ -424,7 +424,7 @@ func (p *Plugin) notify(ctx context.Context, tx pgx.Tx, c *Comment, cat int64) e
 			}
 		}
 		params := map[string]string{"name": u.Name, "author": c.Author, "page": page, "text": text, "site": cfg.UI.SiteName,
-			"url": fmt.Sprintf("%s/e/%d#comment-%d", base, c.ElementID, c.ID), "profile": base + "/profile"}
+			"url": fmt.Sprintf("%s/e/%d#comment-%d", base, c.ElementID, c.ID), "profile": base + "/app/profile"}
 		if _, err := p.host.Mail.Enqueue(ctx, tx, mail.Message{To: []string{u.Email},
 			Subject: p.host.T(ctx, u.Lang, "core.comments.mail_subject", params), Text: p.host.T(ctx, u.Lang, "core.comments.mail_body", params),
 			Source: "core.comments", Ref: fmt.Sprintf("comment:%d", c.ID)}); err != nil {

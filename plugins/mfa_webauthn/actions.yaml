@@ -10,7 +10,7 @@ actions:
         en: List your passkeys and security keys
         de: Eigene Passkeys und Sicherheitsschlüssel auflisten
     signed_in: true
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Passkeys and security keys are listed and managed only in a browser session (the API answers other callers with 403)."
@@ -32,7 +32,7 @@ actions:
         de: Passkey oder Sicherheitsschlüssel entfernen
     signed_in: true
     safety: {changes: true}
-    ui: {entry: /profile}
+    ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
         reason: "Second factors are set up and removed only in the browser, within 15 minutes after signing in (passkeys need the browser anyway)."

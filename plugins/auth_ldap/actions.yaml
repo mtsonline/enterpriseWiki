@@ -15,7 +15,7 @@ actions:
     success_status: 200
     safety: {secret_fields: [password]}
     cli: {command: [ldap, test]}
-    ui: {entry: /admin/ldap, control: {text: {en: Test sign-in, de: Anmeldung testen}}}
+    ui: {entry: /app/admin/ldap, control: {text: {en: Test sign-in, de: Anmeldung testen}}}
     examples:
       - name: default
         as: member
@@ -48,7 +48,7 @@ actions:
       json: '{"type": "object", "properties": {"instance": {"type": "string"}}}'
     success_status: 200
     cli: {command: [directory, runs], builtin: true}
-    ui: {entry: /admin/ldap}
+    ui: {entry: /app/admin/ldap}
     examples:
       - name: default
         as: admin
@@ -66,7 +66,7 @@ actions:
     success_status: 200
     safety: {changes: true, audit_event: auth.directory.sync}
     cli: {command: [directory, sync], builtin: true}
-    ui: {entry: /admin/ldap, control: {text: {en: Sync now, de: Jetzt abgleichen}}}
+    ui: {entry: /app/admin/ldap, control: {text: {en: Sync now, de: Jetzt abgleichen}}}
     examples:
       - name: dry_run
         as: admin
@@ -92,7 +92,7 @@ actions:
     success_status: 200
     safety: {changes: true, audit_event: auth.directory.adopt}
     cli: {command: [directory, adopt], builtin: true}
-    ui: {entry: /admin/ldap}
+    ui: {entry: /app/admin/ldap}
     examples:
       # adopting a new directory id needs an account whose id changed in the
       # directory: the whole way is in TestRealLDAPDirectorySync

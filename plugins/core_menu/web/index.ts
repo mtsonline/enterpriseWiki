@@ -217,7 +217,7 @@ async function targetControls(r: Draft, all: Menu[], self: number | undefined, b
     const es = await elementSelect({ selected: r.el, allowCreate: true, onChange: (id) => { r.el = id; } });
     box.append(es.el);
   } else if (r.type === 'url') {
-    const url = textInput({ value: r.url, placeholder: '/search?q=…, https://…' });
+    const url = textInput({ value: r.url, placeholder: '/app/search?q=…, https://…' });
     url.addEventListener('input', () => { r.url = url.value; });
     const nt = checkbox(t('core.menu.new_tab'), r.newTab);
     nt.input.addEventListener('change', () => { r.newTab = nt.input.checked; });

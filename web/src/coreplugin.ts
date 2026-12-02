@@ -401,6 +401,8 @@ export interface PlaceableBlock { id: string; label: string; position: string; o
 
 let placementCategory = 0;
 let placementElement = 0;
+// a page in a category is shown (also the category Website, id 0)
+let placementInCategory = false;
 let placementCache: { key: string; levels: Promise<PlacementLevel[]> } | null = null;
 
 /** Sets the category (and element) of the page shown: their placements
@@ -410,10 +412,11 @@ export function shownPage(): { category: number; element: number } {
   return { category: placementCategory, element: placementElement };
 }
 
-export function setPlacementContext(categoryId: number, elementId = 0): void {
-  if (placementCategory === categoryId && placementElement === elementId) return;
+export function setPlacementContext(categoryId: number, elementId = 0, inCategory = categoryId > 0): void {
+  if (placementCategory === categoryId && placementElement === elementId && placementInCategory === inCategory) return;
   placementCategory = categoryId;
   placementElement = elementId;
+  placementInCategory = inCategory;
   // the positions may already be filled for the previous page: fill them
   // again with the placements of this category (once per change; new
   // positions wait for it)
@@ -459,10 +462,10 @@ export function currentPlacementLevels(): Promise<PlacementLevel[]> {
 
 function placementLevels(): Promise<PlacementLevel[]> {
   const tpl = activeTemplate()?.id ?? '';
-  const key = `${tpl}|${placementCategory}|${placementElement}|${state.user?.id ?? 0}`;
+  const key = `${tpl}|${placementInCategory ? placementCategory : '-'}|${placementElement}|${state.user?.id ?? 0}`;
   if (placementCache?.key !== key) {
     const q = new URLSearchParams({ template: tpl });
-    if (placementCategory) q.set('category', String(placementCategory));
+    if (placementInCategory) q.set('category', String(placementCategory));
     if (placementElement) q.set('element', String(placementElement));
     placementCache = { key, levels: api.get<PlacementLevel[]>(`placements?${q}`).catch(() => []) };
   }
@@ -941,7 +944,7 @@ export function listUserAdminFields(): UserAdminField[] {
   return userAdminFields;
 }
 
-/** Adds a page to the administration area (/admin/<id>). */
+/** Adds a page to the administration area (/app/admin/<id>). */
 export function registerAdminPage(p: AdminPage): void {
   adminPages.push(p);
   adminPages.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));

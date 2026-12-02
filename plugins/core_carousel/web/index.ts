@@ -124,7 +124,7 @@ function slideDialog(car: Carousel, s: Slide | null, done: () => void): void {
   const news = s?.kind === 'news';
   const title = textInput({ value: s?.title ?? '', maxlength: 200 });
   const text = textArea({ value: s?.text ?? '', rows: 3 });
-  const link = textInput({ value: s?.link ?? '', placeholder: '/wiki/… https://…' });
+  const link = textInput({ value: s?.link ?? '', placeholder: '/… https://…' });
   let image = s?.image ?? '';
   const preview = h('div', { class: 'ewcar-preview' });
   const showPreview = () => preview.replaceChildren(image ? h('img', { src: image, alt: '' }) : h('span', { class: 'ew-muted' }, t('core.carousel.no_image')));

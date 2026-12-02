@@ -50,7 +50,7 @@ key and permissions) and then `Content` or `SaveFromOffice`.
 The core decides program and mode (`modesFor`): never more than the permissions of the file, watermarks only
 protected, without download only with `Restrict` and the option. Access keys: `media_access_tokens` (SHA-256),
 locks: `media_locks`. In the browser `registerOfficeRenderer(kind, fn)` starts the program (`wopi` in the core,
-`onlyoffice` in the plugin), the page `/office/{id}?viewer=…&mode=…` shows it.
+`onlyoffice` in the plugin), the page `/app/office/{id}?viewer=…&mode=…` shows it.
 
 ## Interface, CLI, API
 

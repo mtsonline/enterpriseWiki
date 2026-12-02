@@ -183,7 +183,7 @@ func (e *env) setup(args []string) error {
 			if err := a.SeedWelcome(ctx, editors); err != nil {
 				return err
 			}
-			e.println("created the welcome space")
+			e.println("created the welcome page")
 		}
 		e.println("\nSetup complete. Start the server with: ewiki serve")
 		return nil

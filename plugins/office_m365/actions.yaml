@@ -12,7 +12,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [office, m365-test]}
-    ui: {entry: /admin/m365}
+    ui: {entry: /app/admin/m365}
     examples:
       # Microsoft serves only wikis of its partner program: the discovery
       # (what it offers, its proof key) is the part that can be tested

@@ -150,7 +150,7 @@ func TestSingleLogoutOIDC(t *testing.T) {
 		t.Fatalf("logout redirect %q", out.Redirect)
 	}
 	q := u.Query()
-	if q.Get("tenant") != "1" || q.Get("client_id") != "wiki" || q.Get("id_token_hint") == "" || q.Get("post_logout_redirect_uri") != e.srv.URL+"/login?logged_out=1" {
+	if q.Get("tenant") != "1" || q.Get("client_id") != "wiki" || q.Get("id_token_hint") == "" || q.Get("post_logout_redirect_uri") != e.srv.URL+"/app/login?logged_out=1" {
 		t.Fatalf("logout parameters %v", q)
 	}
 	if signedIn(a) {
@@ -314,7 +314,7 @@ func TestSingleLogoutSAML(t *testing.T) {
 	}
 	// the LogoutResponse to our own request leads to the login page
 	res, err = b.noRedirect().Get(slo + "?SAMLResponse=bogus")
-	if err != nil || res.StatusCode != 303 || res.Header.Get("Location") != e.srv.URL+"/login?logged_out=1" {
+	if err != nil || res.StatusCode != 303 || res.Header.Get("Location") != e.srv.URL+"/app/login?logged_out=1" {
 		t.Fatalf("logout response: %v %d %s", err, res.StatusCode, res.Header.Get("Location"))
 	}
 }

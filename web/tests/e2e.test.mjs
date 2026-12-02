@@ -3,7 +3,7 @@
 //
 //   EWIKI_E2E_URL=http://localhost:8080 EWIKI_E2E_USER=admin EWIKI_E2E_PASSWORD=... npm run test:e2e
 //
-// The server must have been set up with "ewiki setup" (welcome space).
+// The server must have been set up with "ewiki setup" (welcome page).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -95,7 +95,7 @@ async function chooseEntry(scope, label, name) {
 /**
  * Does what leads to a page (kind 'e') or a category ('c') and waits for its
  * address /e/ID or /c/ID; returns the ID. The wiki replaces that address with
- * the readable path (/wiki/…, on by default) as soon as the page has loaded,
+ * the readable path (/category/…/page, on by default) as soon as the page has loaded,
  * so waiting for the short form afterwards can miss it: the wait starts
  * before the action.
  */
@@ -155,10 +155,13 @@ async function idle() {
   await page.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
 }
 
-test('guest sees the public first level and an accessible page', async () => {
+test('guest at the start page: an accessible page that asks to sign in', async () => {
   await page.goto(BASE + '/');
   await idle();
   await page.waitForSelector('main h1');
+  // the start page is the page of the category Website; by default signed-in
+  // people read it (decision of the project owner, 02.12.2026)
+  await page.locator('main').getByRole('link', { name: /^(sign in|log in|anmelden)$/i }).waitFor();
   assert.ok(await page.locator('a.ew-skip').count(), 'skip link present');
   assert.equal(await page.locator('html').getAttribute('lang') !== null, true);
   await page.keyboard.press('Tab');
@@ -170,7 +173,7 @@ test('guest sees the public first level and an accessible page', async () => {
 });
 
 test('login', async () => {
-  await page.goto(BASE + '/login');
+  await page.goto(BASE + '/app/login');
   await idle();
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill('wrong-password');
@@ -184,9 +187,66 @@ test('login', async () => {
   await checkSkipLink('start page after login', page);
 });
 
+test('the category Website is the root: / shows its pages, its pages live at /name, one namespace with the top level', async () => {
+  // (decision of the project owner, 02.12.2026)
+  await page.goto(BASE + '/');
+  await idle();
+  // a new wiki: its welcome page is a page of the category Website, shown on /
+  await page.locator('main h1').getByText(/welcome|willkommen/i).first().waitFor();
+  assert.equal(new URL(page.url()).pathname, '/', 'the start page stays at /');
+  await a11y('the page of the category Website as the start page');
+  // a page of the category Website: its readable address is /name
+  const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Imprint ${run}`, body: { format: 'html', source: '<p>Imprint text</p>' } });
+  try {
+    const view = await call('GET', `/api/v1/elements/${el.id}`);
+    const addr = view.url;
+    assert.match(addr ?? '', new RegExp(`^/imprint-${run}$`), `address of a page of the category Website: ${addr}`);
+    await page.goto(BASE + addr);
+    await idle();
+    await page.locator('main h1').getByText(`Imprint ${run}`).waitFor();
+    assert.equal(new URL(page.url()).pathname, addr, 'the address bar keeps /name');
+    // one namespace: a top-level category with the same name gets a free variant
+    const dup = await call('POST', '/api/v1/categories', { titles: { en: `Imprint ${run}` } });
+    try {
+      const cv = await call('GET', `/api/v1/categories/${dup.id}`);
+      assert.equal(cv.category.url, `/imprint-${run}-2`, 'the top-level category gets a free address');
+      // … and a short URL with that name is refused, with a free one suggested
+      // (outside the page: the refusal is expected and no error of the page)
+      const res = await page.request.patch(`${BASE}/api/v1/elements/${el.id}`, { headers: { 'X-Requested-With': 'ewiki' }, data: { short_url: `imprint-${run}-2` } });
+      assert.equal(res.status(), 409, `a short URL with the name of a top-level category: ${await res.text()}`);
+    } finally {
+      await call('DELETE', `/api/v1/categories/${dup.id}`);
+    }
+  } finally {
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
+});
+
+test('the pages of the interface lie under /app: /admin and /logout lead there, /app/logout asks first', async () => {
+  // (decision of the project owner, 02.12.2026)
+  await page.goto(BASE + '/admin');
+  await page.waitForURL((u) => u.pathname.startsWith('/app/admin'));
+  await idle();
+  await page.goto(BASE + '/logout');
+  await page.waitForURL((u) => u.pathname === '/app/logout');
+  await idle();
+  await page.locator('main h1').getByText(/^(log out|abmelden)$/i).waitFor();
+  // a link never signs out by itself: still signed in, the button asks
+  await page.locator('main').getByRole('button', { name: /^(log out|abmelden)$/i }).waitFor();
+  assert.ok(await page.locator('.ew-user-menu').count(), 'still signed in');
+  await a11y('sign out page');
+});
+
 test('create a subcategory: the current category is preselected as parent', async () => {
   await page.goto(BASE + '/');
   await idle();
+  // a new wiki has no category of its own (the welcome page lies in the
+  // category Website): the first top-level category
+  if (!(await page.locator('.ew-tree a').count())) {
+    await call('POST', '/api/v1/categories', { titles: { en: 'Handbook', de: 'Handbuch' } });
+    await page.goto(BASE + '/');
+    await idle();
+  }
   // (the name of the category: the heading may be the title of its first default element)
   const first = page.locator('.ew-tree a').first();
   const currentTitle = (await first.innerText()).replace(/^[\d.]+\s*/, '').trim();
@@ -232,7 +292,7 @@ test('create, edit, translate and search a page', async () => {
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
   // search
-  await page.goto(`${BASE}/search?q=quokka${run}`);
+  await page.goto(`${BASE}/app/search?q=quokka${run}`);
   await idle();
   await page.waitForSelector('.ew-result');
   assert.ok(await page.locator('.ew-result mark').count() > 0, 'search hit highlighted');
@@ -248,22 +308,22 @@ test('create, edit, translate and search a page', async () => {
 
 test('administration pages are accessible', async () => {
   // every page the administration offers (from its navigation, so new pages are checked too)
-  await page.goto(`${BASE}/admin`);
+  await page.goto(`${BASE}/app/admin`);
   await idle();
   const nav = page.locator('.ew-admin nav.ew-adminnav');
   const sections = await nav.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(sections.length >= 20, `administration pages: ${sections}`);
   // the menu: the overview first, then a button per area with a panel of its pages
-  assert.equal(await nav.locator('.ew-adminnav-bar > li:first-child > a').getAttribute('href'), '/admin/overview');
+  assert.equal(await nav.locator('.ew-adminnav-bar > li:first-child > a').getAttribute('href'), '/app/admin/overview');
   const areas = await nav.locator('ul[aria-labelledby]').evaluateAll((uls) => uls.map((ul) => ({
     area: document.getElementById(ul.getAttribute('aria-labelledby') ?? '')?.firstChild?.textContent ?? '',
     pages: [...ul.querySelectorAll('a')].map((a) => a.getAttribute('href')),
   })));
   assert.ok(areas.every((a) => a.area && a.pages.length), JSON.stringify(areas));
   const areaOf = (href) => areas.find((a) => a.pages.includes(href))?.area ?? '';
-  for (const [href, area] of [['/admin/oidc', /^(sign-in|anmeldung)$/i], ['/admin/users', /^(people and permissions|personen und rechte)$/i],
-    ['/admin/templates', /^(appearance|darstellung)$/i], ['/admin/workflow', /^(content|inhalte)$/i], ['/admin/webhooks', /^(connections|anbindungen)$/i],
-    ['/admin/audit', /^(security and privacy|sicherheit und datenschutz)$/i], ['/admin/settings', /^(operation|betrieb)$/i]]) {
+  for (const [href, area] of [['/app/admin/oidc', /^(sign-in|anmeldung)$/i], ['/app/admin/users', /^(people and permissions|personen und rechte)$/i],
+    ['/app/admin/templates', /^(appearance|darstellung)$/i], ['/app/admin/workflow', /^(content|inhalte)$/i], ['/app/admin/webhooks', /^(connections|anbindungen)$/i],
+    ['/app/admin/audit', /^(security and privacy|sicherheit und datenschutz)$/i], ['/app/admin/settings', /^(operation|betrieb)$/i]]) {
     assert.match(areaOf(href), area, `${href} in ${areaOf(href) || 'no area'}`);
   }
   // all closed at first; the page shows only the overview
@@ -288,7 +348,7 @@ test('administration pages are accessible', async () => {
   await ops.focus();
   await page.keyboard.press('Enter');
   await nav.getByRole('link', { name: /^(expert settings|experteneinstellungen)$/i }).click();
-  await page.waitForURL(`${BASE}/admin/limits`);
+  await page.waitForURL(`${BASE}/app/admin/limits`);
   await page.locator('.ew-admin-panel h1', { hasText: /^(expert settings|experteneinstellungen)$/i }).waitFor();
   assert.equal(await nav.locator('.ew-adminnav-panel:visible').count(), 0, 'closed on the new page');
   assert.match(await nav.locator('.ew-adminnav-top--current').textContent(), /^(operation|betrieb)/i, 'the area of the page is marked');
@@ -324,7 +384,7 @@ test('administration pages are accessible', async () => {
     await a11y(href.slice(1));
   }
   // the insecure TLS setting of LDAP carries a permanent warning, announced with it
-  await page.goto(`${BASE}/admin/ldap`);
+  await page.goto(`${BASE}/app/admin/ldap`);
   await idle();
   const insecure = page.getByRole('checkbox', { name: /do not verify the tls certificate|tls-zertifikat nicht prüfen/i });
   const described = await insecure.getAttribute('aria-describedby');
@@ -332,12 +392,12 @@ test('administration pages are accessible', async () => {
   const warning = page.locator(`[id="${described.split(' ').pop()}"]`);
   assert.match(await warning.innerText(), /read the passwords|passwörter aller personen mitlesen/i);
   assert.ok(await warning.evaluate((el) => el.classList.contains('ew-notice--warning')));
-  await a11yVariants('licence', '/admin/license');
-  await page.goto(`${BASE}/profile`);
+  await a11yVariants('licence', '/app/admin/license');
+  await page.goto(`${BASE}/app/profile`);
   await idle();
   await a11y('profile');
-  await a11yVariants('profile', '/profile');
-  await page.goto(`${BASE}/trash`);
+  await a11yVariants('profile', '/app/profile');
+  await page.goto(`${BASE}/app/trash`);
   await idle();
   await a11y('trash');
 });
@@ -349,13 +409,12 @@ test('nothing moves while a page loads: layout shift below the limit, as a guest
   await page.goto(BASE + '/');
   await idle();
   const cat = await page.locator('.ew-tree a').first().getAttribute('href');
-  await page.goto(BASE + cat);
-  await idle();
-  const el = await page.locator('main a[href^="/e/"]').first().getAttribute('href');
-  assert.ok(el, 'a page in the first category');
+  // a page: the welcome page of the start page (in the category Website)
+  const el = `/e/${(await call('GET', '/api/v1/categories/0/start-page')).elements[0]}`;
+  assert.ok(!el.endsWith('undefined'), 'a page on the start page');
   const found = [];
   for (const width of [390, 1280]) {
-    for (const [who, paths] of [['guest', ['/', '/login']], ['signed in', ['/', el, `${el}/edit`, '/admin']]]) {
+    for (const [who, paths] of [['guest', ['/', '/app/login']], ['signed in', ['/', el, `${el}/edit`, '/app/admin']]]) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(who === 'guest' ? {} : { storageState: await page.context().storageState() }) });
       try {
         for (const path of paths) {
@@ -372,11 +431,11 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
   const site = await page.evaluate(() => document.documentElement.dataset.site ?? '');
   const heading = async () => (await page.locator('main h1').first().textContent()).trim();
   // a page of the administration: its heading and the site
-  await page.goto(`${BASE}/admin/templates`);
+  await page.goto(`${BASE}/app/admin/templates`);
   await idle();
   assert.equal(await page.title(), `${await heading()} – ${site}`);
   // the editor of a template: the tab chosen comes first; the first tab is the page itself
-  await page.goto(`${BASE}/admin/templates?edit=theme.wiki`);
+  await page.goto(`${BASE}/app/admin/templates?edit=theme.wiki`);
   await idle();
   const edit = await heading();
   assert.equal(await page.title(), `${edit} – ${site}`);
@@ -387,7 +446,7 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
     assert.equal(await page.title(), `${(await tab.textContent()).trim()} – ${edit} – ${site}`);
   }
   // another page of the administration through its menu: the title follows
-  await page.goto(`${BASE}/admin/elements`);
+  await page.goto(`${BASE}/app/admin/elements`);
   await idle();
   const content = await heading();
   assert.equal(await page.title(), `${content} – ${site}`);
@@ -405,7 +464,7 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
-  await page.goto(BASE + '/admin/plugins');
+  await page.goto(BASE + '/app/admin/plugins');
   await idle();
   const install = async (source) => {
     const form = page.locator('form', { has: page.getByRole('heading', { name: /^(install a core plugin|core-plugin installieren)$/i }) });
@@ -515,13 +574,13 @@ test('upload a PDF as file element and find its text', async () => {
   await idle();
   assert.ok(await page.locator('iframe.ew-attachment-pdf').count() > 0, 'pdf preview shown');
   await a11y('file element');
-  await page.goto(`${BASE}/search?q=${text}`);
+  await page.goto(`${BASE}/app/search?q=${text}`);
   await idle();
   await page.waitForSelector('.ew-result');
 });
 
 test('two-factor setup dialog', async () => {
-  await page.goto(BASE + '/profile');
+  await page.goto(BASE + '/app/profile');
   await idle();
   await page.getByRole('button', { name: /^(set up the authenticator app|authenticator-app einrichten)$/i }).click();
   await page.locator('dialog[open] .ew-secret').waitFor();
@@ -531,7 +590,7 @@ test('two-factor setup dialog', async () => {
 });
 
 test('administration of the sign-in factors', async () => {
-  await page.goto(BASE + '/admin/mfa');
+  await page.goto(BASE + '/app/admin/mfa');
   await idle();
   await page.getByRole('heading', { name: /^(sign-in factors|anmeldefaktoren)$/i, level: 1 }).waitFor();
   const cfg = await call('GET', '/api/v1/admin/mfa');
@@ -871,11 +930,11 @@ test('live editing: two editors see each other', async () => {
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second editor: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await page.waitForFunction(() => /nobody|niemand/i.test(document.querySelector('.ewe-live')?.textContent ?? ''), null, { timeout: 15000 });
     await p2.goto(`${BASE}/e/${el.id}/edit`);
@@ -930,11 +989,11 @@ test('shared notes: write together in the page view, saved automatically', async
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second editor: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/e/${el.id}`);
     await page.locator('.ewn .ewe-prose').waitFor();
     await page.waitForFunction(() => /nobody|niemand/i.test(document.querySelector('.ewn .ewe-live')?.textContent ?? ''), null, { timeout: 15000 });
@@ -959,7 +1018,7 @@ test('shared notes: write together in the page view, saved automatically', async
 test('e-mail addresses, sign-ins and invitations', async () => {
   const logged = errors.length;
   // profile: addresses and sign-ins
-  await page.goto(`${BASE}/profile`);
+  await page.goto(`${BASE}/app/profile`);
   await idle();
   await page.locator('#em-h').waitFor();
   assert.ok(await page.locator('#id-h').isVisible(), 'sign-ins section');
@@ -969,7 +1028,7 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   await page.locator('.ew-section form .ew-form-alert', { hasText: /e-mail|e-mail-versand|sending/i }).waitFor();
   await a11y('profile with e-mail addresses and sign-ins');
   // administration: invite somebody and add a confirmed address
-  await page.goto(`${BASE}/admin/users`);
+  await page.goto(`${BASE}/app/admin/users`);
   await idle();
   await page.getByRole('button', { name: /^(invite|einladen)$/i }).click();
   const dlg = page.locator('dialog[open]');
@@ -1003,7 +1062,7 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   await page.keyboard.press('Escape');
   // deleting a person: the confirmation says that the permissions they gave stay as they are
   const gone = await call('POST', '/api/v1/admin/users', { username: `gone${run}`.toLowerCase().slice(0, 30), password: 'Passw0rd!Passw0rd', display_name: `Gone ${run}` });
-  await page.goto(`${BASE}/admin/users?q=${encodeURIComponent(`gone${run}`.toLowerCase().slice(0, 30))}`);
+  await page.goto(`${BASE}/app/admin/users?q=${encodeURIComponent(`gone${run}`.toLowerCase().slice(0, 30))}`);
   await idle();
   await page.locator('tr', { hasText: `Gone ${run}` }).getByRole('button', { name: /^(delete|löschen)/i }).click();
   const delDlg = page.getByRole('dialog').last();
@@ -1013,7 +1072,7 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   await delDlg.getByRole('button', { name: /^(delete|löschen)$/i }).click();
   assert.equal((await deleted).status(), 204);
   // confirmation and link pages with invalid tokens
-  await page.goto(`${BASE}/verify-email?token=invalid`);
+  await page.goto(`${BASE}/app/verify-email?token=invalid`);
   await page.locator('.ew-notice--error').waitFor();
   assert.equal(new URL(page.url()).search, '', 'token removed from the address bar');
   await a11y('e-mail confirmation');
@@ -1026,12 +1085,12 @@ test('sessions: see where one is signed in and sign out elsewhere', async () => 
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`second browser: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
-    await page.goto(`${BASE}/profile`);
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     const sec = page.locator('section', { has: page.locator('#ses-h') });
     await sec.locator('.ew-badge', { hasText: /this session|diese sitzung/i }).waitFor();
@@ -1051,7 +1110,7 @@ test('sessions: see where one is signed in and sign out elsewhere', async () => 
 
 test('sign-in providers: several instances, mapping preview', async () => {
   const logged = errors.length;
-  await page.goto(`${BASE}/admin/oidc`);
+  await page.goto(`${BASE}/app/admin/oidc`);
   await idle();
   const choice = page.getByLabel(/^(provider|anbieter)/i).first();
   await choice.waitFor();
@@ -1083,7 +1142,7 @@ test('SCIM provisioning clients', async () => {
   const oidc = before.config.plugin_settings?.['auth.oidc'] ?? {};
   await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'auth.oidc': { ...oidc, issuer: 'https://idp.example.invalid', client_id: 'wiki' } } });
   try {
-    await page.goto(`${BASE}/admin/scim`);
+    await page.goto(`${BASE}/app/admin/scim`);
     await idle();
     await page.getByRole('button', { name: /^(add scim client|scim-zugang anlegen)$/i }).click();
     const dlg = page.locator('dialog[open]');
@@ -1127,14 +1186,14 @@ test('second factor at sign-in and passkeys', async () => {
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`mfa user: ${e.message}`));
   const login = async () => {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
   };
   try {
     await login();
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // the authenticator app (set up through the API of the signed-in browser)
     const secret = await p2.evaluate(async () => {
       const r = await __e2eFetch('/api/v1/me/mfa/totp/begin', { method: 'POST', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' }, body: '{}' });
@@ -1149,7 +1208,7 @@ test('second factor at sign-in and passkeys', async () => {
     // the virtual authenticator answers passkey requests at once, also the offer
     // in the user name field: switch that off where a person would not pick it
     const presence = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled });
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#mfa-h').waitFor();
     await a11y('sign-in factors in the profile', p2);
     await p2.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
@@ -1170,9 +1229,9 @@ test('second factor at sign-in and passkeys', async () => {
     assert.equal(await p2.locator('input[name=mfa-method]').count(), 0);
     await p2.getByLabel(/code/i).first().fill(totpCode(secret, 1));
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // remove the authenticator app in the profile (the chain would ask it after the passkey too)
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.getByRole('button', { name: /^(remove the authenticator app|authenticator-app entfernen)$/i }).click();
     await p2.locator('dialog[open]').getByRole('button', { name: /^(remove the authenticator app|authenticator-app entfernen)$/i }).click();
     await p2.getByRole('button', { name: /^(set up the authenticator app|authenticator-app einrichten)$/i }).waitFor();
@@ -1181,16 +1240,16 @@ test('second factor at sign-in and passkeys', async () => {
     // the passkey from the suggestions of the user name field (picked at once by the virtual authenticator)
     await logout();
     await presence(true);
-    await p2.goto(BASE + '/login');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.goto(BASE + '/app/login');
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     assert.equal(await me(), name);
     // the passkey button: sign-in without password (offer in the field switched off)
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: '', buttons: {} });
     try {
       await logout();
-      await p2.goto(BASE + '/login');
+      await p2.goto(BASE + '/app/login');
       await p2.getByRole('button', { name: /^(sign in with a passkey|mit passkey anmelden)$/i }).click();
-      await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+      await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
       assert.equal(await me(), name);
     } finally {
       await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: true, auto_redirect: '', buttons: {} });
@@ -1212,7 +1271,7 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
   p2.on('pageerror', (e) => errors.push(`sign-in page: ${e.message}`));
   const user = () => p2.getByLabel(/user ?name|benutzername/i);
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: new RegExp(label) }).waitFor();
     // passkeys in the suggestions of the user name field (where the browser offers it)
     const conditional = await p2.evaluate(async () => !!(await window.PublicKeyCredential?.isConditionalMediationAvailable?.()));
@@ -1220,21 +1279,21 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
     await a11y('sign-in page with a provider button', p2);
     // hidden button, autofill off
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: '', buttons: { oidc: { order: 1, label, hidden: true } } });
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await user().waitFor();
     assert.equal(await user().getAttribute('autocomplete'), 'username');
     assert.equal(await p2.getByRole('link', { name: new RegExp(label) }).count(), 0, 'hidden button');
     // the direct link still leads to the hidden provider (here: back with an error, no loop)
-    await p2.goto(BASE + '/login?via=oidc');
-    await p2.waitForURL((u) => u.pathname === '/login' && u.searchParams.has('error'));
+    await p2.goto(BASE + '/app/login?via=oidc');
+    await p2.waitForURL((u) => u.pathname === '/app/login' && u.searchParams.has('error'));
     await user().waitFor();
     // automatic redirect: straight to the provider, back on errors without a loop
     await call('PUT', '/api/v1/admin/auth/login', { passkey_autofill: false, auto_redirect: 'oidc', buttons: { oidc: { order: 1, label, hidden: true } } });
-    await p2.goto(BASE + '/login');
-    await p2.waitForURL((u) => u.pathname === '/login' && u.searchParams.has('error'));
+    await p2.goto(BASE + '/app/login');
+    await p2.waitForURL((u) => u.pathname === '/app/login' && u.searchParams.has('error'));
     await p2.locator('.ew-form-alert').filter({ hasText: /\S/ }).first().waitFor();
     // emergency access: the full page
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await user().waitFor();
     assert.ok(new URL(p2.url()).searchParams.has('local'), 'stays on the page');
     await a11y('sign-in page, emergency access', p2);
@@ -1242,7 +1301,7 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
     await ctx2.close();
   }
   // the administration: settings of the sign-in page
-  await page.goto(`${BASE}/admin/settings`);
+  await page.goto(`${BASE}/app/admin/settings`);
   await idle();
   const form = page.locator('form[aria-labelledby="ew-login-admin-h"]');
   await form.waitFor();
@@ -1269,7 +1328,7 @@ test('e-mail notifications in the profile: every kind with its name, also those 
   await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMail.config.mail, enabled: true, transport: 'smtp', from: prevMail.config.mail.from || 'wiki@example.invalid',
     smtp: { ...prevMail.config.mail.smtp, host: '127.0.0.1', port: 9, security: 'none', username: '', password: '' } } });
   try {
-    await page.goto(`${BASE}/profile`);
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     const box = page.getByRole('group', { name: /^(notify me about|benachrichtigen bei)/i });
     await box.waitFor();
@@ -1294,11 +1353,11 @@ test('create an account yourself: switched on by the administrators, link by e-m
   p2.on('pageerror', (e) => errors.push(`registration: ${e.message}`));
   try {
     // switched off: no link on the sign-in page
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.locator('input[name=username]').waitFor();
     assert.equal(await p2.getByRole('link', { name: /^(create an account|konto anlegen)$/i }).count(), 0);
     // the administrators switch it on (only this domain)
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     const form = page.locator('form[aria-labelledby="ew-login-admin-h"]');
     await form.getByLabel(/^(people may create a local account|personen dürfen selbst)/i).check();
@@ -1309,7 +1368,7 @@ test('create an account yourself: switched on by the administrators, link by e-m
     const lp = await call('GET', '/api/v1/admin/auth/login');
     assert.deepEqual(lp.registration, { enabled: true, domains: ['example.invalid'], groups: [] });
     // the person registers
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: /^(create an account|konto anlegen)$/i }).click();
     await p2.locator('input[name=email]').waitFor();
     await a11y('registration form', p2);
@@ -1330,18 +1389,18 @@ test('create an account yourself: switched on by the administrators, link by e-m
     // the link from the e-mail creates the account
     // sent before the answer (the link is secret and never queued)
     const mail = smtp.mails.find((m) => m.to.includes(addr));
-    const link = /\/register\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+    const link = /\/app\/register\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
     assert.ok(link, `link in the e-mail: ${mail?.text}`);
     await p2.goto(BASE + link);
     await p2.locator('.ew-notice--ok', { hasText: addr }).waitFor();
     assert.equal(new URL(p2.url()).search, '', 'token left the address bar');
     await a11y('registration confirmed', p2);
     // sign in with the address
-    await p2.locator('main a[href="/login?local=1"]').click();
+    await p2.locator('main a[href="/app/login?local=1"]').click();
     await p2.locator('input[name=username]').fill(addr);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     const me = await p2.evaluate(async () => (await (await __e2eFetch('/api/v1/auth/me')).json()).user);
     assert.equal(me?.email, addr);
     assert.ok(!me?.is_admin, 'no administrator');
@@ -1365,7 +1424,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`password reset: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByRole('link', { name: /^(forgot your password\?|passwort vergessen\?)$/i }).click();
     // (if this fails: where the page went and what it shows)
     await p2.locator('input[name=email]').waitFor().catch(async (e) => {
@@ -1379,7 +1438,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     const deadline = Date.now() + 15000;
     let mail;
     while (!(mail = smtp.mails.find((m) => m.to.includes(addr))) && Date.now() < deadline) await p2.waitForTimeout(50);
-    const link = /\/password-reset\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+    const link = /\/app\/password-reset\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
     assert.ok(link, `link in the e-mail: ${mail?.text}`);
     await p2.goto(BASE + link);
     await p2.locator('input[name=new-password]').waitFor();
@@ -1389,13 +1448,13 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     await p2.locator('input[name=new-password-2]').fill(pw);
     await p2.getByRole('button', { name: /^(save password|passwort speichern)$/i }).click();
     await p2.locator('.ew-notice--ok').waitFor();
-    await p2.locator('main a[href="/login?local=1"]').click();
+    await p2.locator('main a[href="/app/login?local=1"]').click();
     await p2.locator('input[name=username]').fill(addr);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // switched off in the administration: no link any more
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     const form = page.locator('form[aria-labelledby="ew-login-admin-h"]');
     await form.getByLabel(/^(offer .forgot your password|„passwort vergessen)/i).uncheck();
@@ -1405,7 +1464,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     const guest = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
     try {
       const g = await guest.newPage();
-      await g.goto(BASE + '/login');
+      await g.goto(BASE + '/app/login');
       await g.locator('input[name=username]').waitFor();
       assert.equal(await g.getByRole('link', { name: /^(forgot your password\?|passwort vergessen\?)$/i }).count(), 0);
     } finally { await guest.close(); }
@@ -1443,18 +1502,18 @@ test('a decision signed with a passkey, its verification and the verify page', a
     const cdp = await ctx2.newCDPSession(p2);
     await cdp.send('WebAuthn.enable');
     await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // without a passkey the decision cannot be signed yet
     await p2.goto(`${BASE}/e/${wf.id}?case=${x.id}`);
     await p2.locator('dialog[open]').getByRole('button', { name: /^agree$/i }).click();
     await p2.getByText(/cannot sign this decision yet|noch nicht signieren/i).waitFor();
     await a11y('decision without a way to sign', p2);
     // set up the passkey in the profile
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
     const kd = p2.locator('dialog[open]');
     await kd.getByLabel(/^name/i).fill('Virtual');
@@ -1483,7 +1542,7 @@ test('a decision signed with a passkey, its verification and the verify page', a
     const exp = await p2.evaluate(async (id) => (await __e2eFetch(`/api/v1/signatures/${id}/export`)).text(), sig);
     assert.match(exp, /"public_key"/);
     // the verify page: the export is valid, a changed one is not
-    await p2.goto(BASE + '/signatures/verify');
+    await p2.goto(BASE + '/app/signatures/verify');
     await a11y('verify page', p2);
     await p2.getByLabel(/^(exported signature|exportierte signatur)/i).setInputFiles({ name: 'sig.json', mimeType: 'application/json', buffer: Buffer.from(exp) });
     await p2.getByText(/the signature is valid|die signatur ist gültig/i).waitFor();
@@ -1537,11 +1596,11 @@ test('hint on long sentences: offered by the site, chosen by the person, marks w
   const summary = page.locator('.ew-rh-summary');
   try {
     // off by default: no choice in the profile, no hint in the editor
-    await page.goto(`${BASE}/profile`);
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     assert.equal(await pick(RH_PROFILE).count(), 0, 'no choice while the site has it off');
     // the administration offers it
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     await pick(/^(hint|hinweis)$/i).selectOption('offered');
     await a11y('settings with the readability hint');
@@ -1549,7 +1608,7 @@ test('hint on long sentences: offered by the site, chosen by the person, marks w
     await page.locator('.ew-toast', { hasText: /saved|gespeichert/i }).first().waitFor();
     assert.equal((await call('GET', '/api/v1/site')).readability.mode, 'offered');
     // offered: still off for the person until switched on in the profile
-    await page.goto(`${BASE}/profile`);
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     await pick(RH_PROFILE).selectOption('on');
     await page.locator('form').filter({ has: pick(RH_PROFILE) }).getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -1688,7 +1747,7 @@ test('workflow: HR application from template, start and handle a case', async ()
   await note.waitFor();
   await note.locator('button[type=submit]').click();
   await page.waitForFunction(() => /interview|gespräch/i.test(document.querySelector('.ewf-cases tbody')?.textContent ?? ''));
-  await page.goto(BASE + '/tasks');
+  await page.goto(BASE + '/app/tasks');
   await idle();
   await page.waitForSelector('main h1');
   await a11y('my tasks');
@@ -1815,7 +1874,7 @@ test('workflow 2: parallel branches, form of a step, hand-over and deputy', asyn
   await a11y('case with branches');
   await page.keyboard.press('Escape');
   // a branch task: the form of the step asks for the note; hand-over dialog
-  await page.goto(`${BASE}/tasks`);
+  await page.goto(`${BASE}/app/tasks`);
   await idle();
   await page.getByRole('button', { name: tasks[0].title }).click();
   let dlg = page.locator('dialog[open]');
@@ -1840,7 +1899,7 @@ test('workflow 2: parallel branches, form of a step, hand-over and deputy', asyn
   const x = await call('GET', `/api/v1/x/workflow.process/instances/${c.id}`);
   assert.equal(x.step, 'decide', `after both branches: ${x.step}`);
   // deputy in "My tasks"
-  await page.goto(`${BASE}/tasks`);
+  await page.goto(`${BASE}/app/tasks`);
   await idle();
   await page.getByLabel(/deputy \(user name\)|vertretung \(benutzername\)/i).fill(other);
   const until = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
@@ -1867,7 +1926,7 @@ test('workflow 2: decision links in e-mails, test run, evaluation and retention 
   const who = `lnk${run}`;
   await call('POST', '/api/v1/admin/users', { username: who, password: 'Lnk-Passw0rd-1!', display_name: `Linda ${run}`, email: `${who}@example.invalid` });
   // the administrator allows decisions from e-mails without signing in
-  await page.goto(`${BASE}/admin/workflow`);
+  await page.goto(`${BASE}/app/admin/workflow`);
   await idle();
   const allow = page.getByLabel(/decisions from e-mails without signing in|entscheidungen aus e-mails ohne anmeldung/i);
   await allow.check();
@@ -1901,14 +1960,14 @@ test('workflow 2: decision links in e-mails, test run, evaluation and retention 
     assert.ok(tok, `link in the delivered e-mail: ${body}`);
     assert.ok(!(await call('GET', `/api/v1/admin/mail/outbox/${out[0].id}`)).body.includes(tok), 'token gone after delivery');
     // signed in as someone else: the page says so and does not decide
-    await page.goto(`${BASE}/workflow/link?t=${tok}`);
+    await page.goto(`${BASE}/app/workflow/link?t=${tok}`);
     await page.getByText(/sent to another person|an eine andere person/i).waitFor();
     assert.equal(new URL(page.url()).search, '', 'the token leaves the address bar');
     await a11y('decision link of another person');
     // without signing in: confirm the decision
     const guest = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
     try {
-      await guest.goto(`${BASE}/workflow/link?t=${tok}`);
+      await guest.goto(`${BASE}/app/workflow/link?t=${tok}`);
       const confirm = guest.getByRole('button', { name: /^(confirm|bestätigen): agree$/i });
       await confirm.waitFor();
       await guest.getByText(/valid until|gilt bis/i).waitFor();
@@ -1917,7 +1976,7 @@ test('workflow 2: decision links in e-mails, test run, evaluation and retention 
       await guest.getByText(/^(done|erledigt):/i).waitFor();
       await a11y('decision link done', guest);
       // once only
-      await guest.goto(`${BASE}/workflow/link?t=${tok}`);
+      await guest.goto(`${BASE}/app/workflow/link?t=${tok}`);
       await guest.getByRole('alert').waitFor();
     } finally { await guest.close(); }
     const x = await call('GET', `/api/v1/x/workflow.process/instances/${c.id}`);
@@ -1970,7 +2029,7 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
     smtp: { ...prevMail.config.mail.smtp, host: '127.0.0.1', port: smtp.port, security: 'none', username: '', password: '' } } });
   let certID = 0;
   try {
-    await page.goto(`${BASE}/admin/smime`);
+    await page.goto(`${BASE}/app/admin/smime`);
     await idle();
     await page.getByRole('heading', { name: /certificates of the organisation|zertifikate der organisation/i }).waitFor();
     await a11y('S/MIME administration');
@@ -2006,7 +2065,7 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
     files.ssl('smime', '-verify', '-in', 'mail.eml', '-CAfile', 'ca.pem', '-purpose', 'smimesign', '-out', 'content.txt');
     assert.match(readFileSync(join(files.dir, 'content.txt'), 'utf8'), /test message/i);
     // the profile explains personal certificates
-    await page.goto(`${BASE}/profile`);
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     await page.getByRole('heading', { name: /^(s\/mime certificate|s\/mime-zertifikat)$/i }).waitFor();
     await a11y('profile with S/MIME');
@@ -2102,7 +2161,7 @@ test('workflow 3: a new account starts onboarding with permissions, group and ar
   await a11y('case with account steps');
   await page.keyboard.press('Escape');
   // the members of the group: remove and add again in the administration
-  await page.goto(`${BASE}/admin/groups`);
+  await page.goto(`${BASE}/app/admin/groups`);
   await idle();
   await page.getByRole('button', { name: new RegExp(`(members of|mitglieder von) .?newcomers ${run}`, 'i') }).click();
   const md = page.locator('dialog[open]');
@@ -2202,7 +2261,7 @@ test('workflow: the step "Shell command" in the editor, its approval asked for o
   assert.equal(step.shell.command, command);
   assert.deepEqual(step.shell.fields, ['host']);
   // publishing asked for the approval: the command is listed, with where it is used
-  await page.goto(`${BASE}/admin/shell`);
+  await page.goto(`${BASE}/app/admin/shell`);
   await idle();
   const listed = page.locator('tr', { hasText: command });
   await listed.waitFor();
@@ -2372,7 +2431,7 @@ test('workflow 3b: a case writes Word, PDF and Excel files and a calendar entry'
   }
   assert.equal(x.status, 'done', `files and calendar: ${x.status} ${x.last_error ?? ''}`);
   // the files are in the media library with their category
-  await page.goto(`${BASE}/media?category=${recs}`);
+  await page.goto(`${BASE}/app/media?category=${recs}`);
   await idle();
   for (const ext of ['docx', 'pdf', 'xlsx']) await page.getByRole('button', { name: `Record Lea ${run} (${ext.toUpperCase()})` }).waitFor();
   await a11y('media library with generated files');
@@ -2457,7 +2516,7 @@ test('share a page, notification bell, assigned watches', async () => {
   if (!hr) hr = { id: (await call('POST', '/api/v1/admin/groups', { name: 'hr' })).id };
   if (!me.user.groups.includes(hr.id)) await call('PUT', `/api/v1/admin/users/${me.user.id}`, { groups: [...me.user.groups, hr.id] });
   // share dialog on a page (does not change permissions; checks recipients)
-  await page.goto(`${BASE}/search?q=wombat${run}`);
+  await page.goto(`${BASE}/app/search?q=wombat${run}`);
   await idle();
   await page.locator('.ew-result a').first().click();
   await idle();
@@ -2483,13 +2542,13 @@ test('share a page, notification bell, assigned watches', async () => {
   await page.keyboard.press('Escape');
   // assign a watch to the group hr (the test user is a member) and see it in the profile
   const a = await call('POST', '/api/v1/admin/watch-assignments', { subject_type: 'group', subject_id: hr.id, target_type: 'category', target_id: cat, mode: 'link', frequency: 'daily', mandatory: false, note: `note ${run}` });
-  await page.goto(`${BASE}/admin/watches`);
+  await page.goto(`${BASE}/app/admin/watches`);
   await idle();
   await page.getByRole('button', { name: /^(assign watch|beobachtung zuweisen)$/i }).click();
   await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).waitFor();
   await a11y('watch assignment dialog');
   await page.locator('dialog[open]').getByRole('button', { name: /cancel|abbrechen/i }).click();
-  await page.goto(`${BASE}/profile`);
+  await page.goto(`${BASE}/app/profile`);
   await idle();
   const sec = page.locator('section[aria-labelledby=wa-h]');
   await sec.getByText(`note ${run}`).waitFor();
@@ -2503,7 +2562,7 @@ test('choice of several: a long list gets a filter and keys, people appear after
   // more groups than the default of 5 checkboxes
   for (let i = 1; i <= 6; i++) await call('POST', '/api/v1/admin/groups', { name: `Quokka ${run} ${i}` });
   const openShare = async () => {
-    await page.goto(`${BASE}/search?q=wombat${run}`);
+    await page.goto(`${BASE}/app/search?q=wombat${run}`);
     await idle();
     await page.locator('.ew-result a').first().click();
     await idle();
@@ -2567,7 +2626,7 @@ test('choice of several: a long list gets a filter and keys, people appear after
 });
 
 test('comments on a page', async () => {
-  await page.goto(`${BASE}/search?q=quokka${run}`);
+  await page.goto(`${BASE}/app/search?q=quokka${run}`);
   await idle();
   await page.locator('.ew-result a').first().click();
   await idle();
@@ -2583,6 +2642,13 @@ test('comments on a page', async () => {
 });
 
 test('edit category texts and the default page from the category view', async () => {
+  // the first top-level category; a new wiki gives it no default page (the
+  // welcome page lies in the category Website): one is placed on its start page
+  const [top] = await call('GET', '/api/v1/categories?parent=0');
+  if (!(await call('GET', `/api/v1/categories/${top.id}/start-page`)).elements.length) {
+    const el = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'core.html', title: `Start ${run}`, body: { format: 'markdown', source: 'Start text' } });
+    await call('PUT', `/api/v1/categories/${top.id}/start-page/${el.id}`, { shown: true });
+  }
   await page.goto(BASE + '/');
   await idle();
   await page.locator('.ew-tree a').first().click();
@@ -2601,7 +2667,7 @@ test('edit category texts and the default page from the category view', async ()
 
 test('menus, blocks and positions', async () => {
   // menu at a position of the active template, item pointing to a category
-  await page.goto(BASE + '/admin/menus');
+  await page.goto(BASE + '/app/admin/menus');
   await idle();
   await page.getByRole('button', { name: /^(add menu|menü hinzufügen)$/i }).click();
   let dlg = page.locator('dialog[open]').first();
@@ -2644,8 +2710,8 @@ test('menus, blocks and positions', async () => {
   await page.waitForSelector(`.ew-pos--footer .ewb-block:has-text("block${run}")`);
   // the blocks are offered in the placement of the administration
   // the old address of the placement leads to the positions of the site's template
-  await page.goto(BASE + '/admin/placement');
-  await page.waitForURL((u) => u.pathname === '/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'placements');
+  await page.goto(BASE + '/app/admin/placement');
+  await page.waitForURL((u) => u.pathname === '/app/admin/templates' && u.searchParams.has('edit') && u.searchParams.get('tab') === 'placements');
   await page.locator('button.ew-sch-posbtn').first().waitFor();
   // position preview
   await page.goto(BASE + '/?positions=1');
@@ -2654,7 +2720,7 @@ test('menus, blocks and positions', async () => {
   await page.getByRole('button', { name: /^(hide positions|positionen ausblenden)$/i }).click();
   assert.equal(await page.locator('.ew-show-positions').count(), 0);
   // the template in use is marked on the plugin page
-  await page.goto(BASE + '/admin/plugins');
+  await page.goto(BASE + '/app/admin/plugins');
   await idle();
   assert.ok(await page.getByText(/template in use|verwendete vorlage/i).count() >= 1);
   assert.ok(await page.getByRole('button', { name: /^(use as template|als vorlage verwenden):/i }).count() >= 1);
@@ -2759,7 +2825,7 @@ test('templates: a layout that is replaced stops acting (menu open on the phone,
 test('templates: the overview has the tabs for all templates; "Edit" opens the tabs of one template; changes are not lost on leaving', async () => {
   let key = '';
   try {
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     const tabNames = async () => (await page.getByRole('tab').allTextContents()).map((x) => x.trim().toLowerCase());
     const de = (await page.evaluate(() => document.documentElement.lang)).startsWith('de');
@@ -2813,7 +2879,7 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     await ask.getByRole('button', { name: /^(leave without saving|ohne speichern verlassen)$/i }).click();
     await page.waitForURL((u) => !u.searchParams.has('edit'));
     // earlier addresses of the tabs lead to the edit view
-    await page.goto(`${BASE}/admin/templates?tab=positions`);
+    await page.goto(`${BASE}/app/admin/templates?tab=positions`);
     await idle();
     await page.waitForURL((u) => u.searchParams.has('edit') && u.searchParams.get('tab') === 'positions');
   } finally {
@@ -2827,11 +2893,11 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
   try {
     await call('DELETE', url);
     // "Edit" on the card leads to the settings of its template
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: /^(edit|bearbeiten): (website|cms|.*cms.*)/i }).first().click();
     assert.equal(await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).getAttribute('aria-selected'), 'true');
-    await page.goto(`${BASE}/admin/templates?tab=settings&t=theme.cms`);
+    await page.goto(`${BASE}/app/admin/templates?tab=settings&t=theme.cms`);
     await idle();
     const form = page.locator('.ew-tplset-form');
     await form.getByRole('group', { name: /^(colours|farben)$/i }).waitFor();
@@ -2903,7 +2969,7 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
     assert.equal(await page.locator(`.ewc-brand source[srcset="/api/v1/files/${hash}"]`).count(), 1, 'the mark on narrow screens');
     assert.equal(await wikiLogo.evaluate((el) => getComputedStyle(el).height), '60px', 'the height of the settings');
     // back to the default: one setting, then all
-    await page.goto(`${BASE}/admin/templates?tab=settings&t=theme.cms`);
+    await page.goto(`${BASE}/app/admin/templates?tab=settings&t=theme.cms`);
     await idle();
     await form.getByRole('button', { name: /^(back to the default|auf die vorgabe zurücksetzen): (copyright line|copyright-zeile)$/i }).click();
     assert.equal(await form.getByLabel(/^(copyright line|copyright-zeile)/i).inputValue(), '');
@@ -2930,7 +2996,7 @@ test('templates of data: their design values are their settings, checked like th
   const c = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Data settings ${run}`, de: `Daten-Einstellungen ${run}` }, copy_of: 'core.template/example-wiki' });
   const url = `/api/v1/admin/templates/${encodeURIComponent(c.id)}/settings`;
   try {
-    await page.goto(`${BASE}/admin/templates?tab=settings&t=${encodeURIComponent(c.id)}`);
+    await page.goto(`${BASE}/app/admin/templates?tab=settings&t=${encodeURIComponent(c.id)}`);
     await idle();
     const form = page.locator('.ew-tplset-form');
     const primary = form.locator('[data-setting="primary"]');
@@ -2982,7 +3048,7 @@ test('default blocks of a template: the wishes with their state, created and pla
   let applied = null;
   try {
     await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: [{ block: 'core.lang', position: 'footer', sort: 1 }] });
-    await page.goto(`${BASE}/admin/templates?edit=theme.cms&tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?edit=theme.cms&tab=placements`);
     await idle();
     const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
     await box.getByText(/footer links|links im fuß/i).waitFor();
@@ -3019,7 +3085,7 @@ test('default blocks of a template: the wishes with their state, created and pla
 test('default blocks of a template of data: wished for in the designer, saved with the design', async () => {
   const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Wishing ${run}` }, copy_of: 'core.template/example-wiki' });
   try {
-    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
+    await page.goto(`${BASE}/app/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
     const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
     await box.waitFor();
     await box.getByRole('button', { name: /^(add a default block|standard-baustein hinzufügen)$/i }).click();
@@ -3054,10 +3120,10 @@ test('placements belong to their template: each template keeps its own, switchin
     await call('PUT', '/api/v1/placements/site?template=theme.wiki', { placements: [{ block: 'core.lang', position: '' }] });
     await call('PUT', '/api/v1/placements/site?template=theme.cms', { placements: [{ block: 'core.lang', position: 'footer', sort: 1 }] });
     // the tab of each template shows its own
-    await page.goto(`${BASE}/admin/templates?edit=theme.cms&tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?edit=theme.cms&tab=placements`);
     await idle();
     const inCms = await footerCount();
-    await page.goto(`${BASE}/admin/templates?edit=theme.wiki&tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?edit=theme.wiki&tab=placements`);
     await idle();
     assert.equal(await footerCount(), inCms - 1, 'the language is in the footer of the website template only');
     // a page shows the placements of its template
@@ -3088,7 +3154,7 @@ test('the content area of a page in the designer: areas built like the frame, by
   await call('PUT', `/api/v1/categories/${cat.id}`, { template: tpl.id });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Narrow ${run}`, body: { format: 'markdown', source: 'Text.' } });
   try {
-    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
+    await page.goto(`${BASE}/app/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
     const area = page.locator('.ewd-page-structure');
     await area.waitFor();
     await area.scrollIntoViewIfNeeded();
@@ -3149,7 +3215,7 @@ test('the content area of a page in the designer: areas built like the frame, by
     assert.equal(await page.locator('[data-position="element-aside"]').count(), 0, 'no side column on the page');
     assert.equal(await page.locator('[data-page-block="side"] [data-position="element-properties"]').count(), 1);
     // the template warns about the block at the position it lost: on its card and in its placements
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     const card = page.locator(`li[data-template="${tpl.id}"]`);
     await card.locator('.ew-notice--warn').waitFor();
@@ -3157,7 +3223,7 @@ test('the content area of a page in the designer: areas built like the frame, by
     assert.match(await card.locator('.ew-notice--warn li').first().textContent(), /element-aside/);
     await a11y('a template with a block at a position it does not have');
     // the placement offers only its positions
-    await page.goto(`${BASE}/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=placements`);
     await idle();
     await page.locator('.ew-notice--warn').first().waitFor();
     await page.locator('.ew-placement-view').getByRole('button', { name: /^(page|seite)$/i }).click();
@@ -3177,7 +3243,7 @@ test('switching to a template without placements offers to take over those of th
   try {
     // the template of the site has a placement of its own
     await call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(before.template)}`, { placements: [...site.placements, { block: 'core.lang', position: 'footer', sort: 99 }] });
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     const card = page.locator(`li[data-template="${tpl.id}"]`);
     await card.getByRole('button', { name: /^(use for the website|für die website verwenden):/i }).click();
@@ -3239,7 +3305,7 @@ test('templates: placements of a template in the schematic', async () => {
   try {
     // the search, hidden on phones only
     await call('PUT', '/api/v1/placements/site', { placements: [{ block: 'core.search', position: 'footer', sort: 10, options: { hide: ['mobile'] } }] });
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?tab=placements`);
     await idle();
     assert.equal(await page.getByRole('tab', { name: /^(placements|platzierungen)$/i }).getAttribute('aria-selected'), 'true');
     const footer = page.locator('button.ew-sch-posbtn[data-schema-position="footer"]');
@@ -3291,6 +3357,9 @@ test('templates of data look like their templates of code: colours, fonts, headi
   const pairs = [['theme.wiki', 'core.template/example-wiki'], ['theme.cms.modern', 'core.template/example-cms']];
   const devices = [[1280, 800], [820, 1180], [390, 844]];
   const before = { ui: (await call('GET', '/api/v1/admin/settings')).config.ui, viewport: page.viewportSize() };
+  // the welcome page itself: the start page of the category Website is
+  // arranged per template (placements belong to their template)
+  const welcome = `${BASE}/e/${(await call('GET', '/api/v1/categories/0/start-page')).elements[0]}`;
   const look = () => page.evaluate(() => {
     const bg = (el) => {
       for (let e = el; e; e = e.parentElement) {
@@ -3320,7 +3389,7 @@ test('templates of data look like their templates of code: colours, fonts, headi
           const got = {};
           for (const id of [code, data]) {
             await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, template: id } });
-            await page.goto(`${BASE}/`);
+            await page.goto(welcome);
             await idle();
             await page.locator('main h1').first().waitFor();
             got[id] = await look();
@@ -3363,7 +3432,7 @@ test('templates: the schematic of each device shows the positions where the page
   const before = { template: (await call('GET', '/api/v1/admin/settings')).config.ui.template, viewport: page.viewportSize() };
   try {
     // what the schematics say, device by device
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     const schema = {};
     for (const d of Object.keys(devices)) {
@@ -3455,7 +3524,7 @@ async function m6Category() {
 test('multilevel menu: dropdown with a submenu', async () => {
   const cat = await m6Category();
   const sub = await call('POST', '/api/v1/x/core.menu/menus', { name: `Sub ${run}`, location: '', items: [
-    { type: 'category', category_id: cat }, { type: 'url', label: { en: `Deep ${run}` }, url: '/search' }] });
+    { type: 'category', category_id: cat }, { type: 'url', label: { en: `Deep ${run}` }, url: '/app/search' }] });
   await call('POST', '/api/v1/x/core.menu/menus', { name: `Main ${run}`, location: 'header-nav', items: [
     { type: 'heading', label: { en: `Group ${run}` }, children: [{ type: 'menu', menu_id: sub.id, label: { en: `More ${run}` } }] }] });
   await page.goto(BASE + '/');
@@ -3607,11 +3676,11 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`blogger: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     await p2.goto(BASE + `/e/${blog.id}`);
     await p2.getByRole('button', { name: /^(permissions|rechte)$/i }).click();
     const own = p2.locator('dialog[open]');
@@ -3710,7 +3779,7 @@ test('placement: scope for a category – by default only the category itself, p
 test('placement: search in the footer for the site, no category tree in one category, the user menu stays', async () => {
   const cat = await m6Category();
   try {
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?tab=placements`);
     await idle();
     await page.getByRole('heading', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).waitFor();
     await openPosition('header-tools');
@@ -3738,7 +3807,7 @@ test('placement: search in the footer for the site, no category tree in one cate
     // a menu is a block of its own: placed a second time in the footer
     const menu = await call('POST', '/api/v1/x/core.menu/menus', { name: `Placed ${run}`, location: 'sidebar', items: [{ label: { en: 'Home', de: 'Start' }, type: 'url', url: '/' }] });
     try {
-      await page.goto(`${BASE}/admin/templates?tab=placements`);
+      await page.goto(`${BASE}/app/admin/templates?tab=placements`);
       await idle();
       await openPosition('sidebar');
       await page.getByRole('combobox', { name: new RegExp(`^(position of|position von) (menu|menü): placed ${run}$`, 'i') }).waitFor();
@@ -3767,7 +3836,7 @@ test('arrange one page: title hidden (kept for screen readers), share below the 
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Arranged ${run}`, body: { format: 'html', source: '<p>arranged</p>' } });
   try {
     // the site placement offers the positions of a page
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?tab=placements`);
     await idle();
     await openPosition('element-toolbar', /^(page|seite)$/i);
     await page.getByRole('heading', { name: /^(page: toolbar|seite: werkzeugleiste) \(element-toolbar\)$/i }).waitFor();
@@ -3931,7 +4000,7 @@ test('buttons of the formatting toolbar: chosen by a category; saving the settin
     assert.equal(await bar.getByRole('button', { name: /^(image|bild)$/i }).count(), 0, 'image hidden');
     // the general settings keep values the form does not show (personal arrangement, the site's toolbar)
     await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, personal_placement: true, editor_tools: ['*'] }, retention: { ...before.retention, mail_days: 17 } });
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     await page.getByRole('checkbox', { name: /^(allow personal arrangement|persönliche anordnung erlauben)/i }).waitFor();
     assert.equal(await page.getByRole('checkbox', { name: /^(allow personal arrangement|persönliche anordnung erlauben)/i }).isChecked(), true);
@@ -3949,7 +4018,7 @@ test('own dashboard: default tiles, arranged with the dialog and with the mouse,
   const me = (await call('GET', '/api/v1/auth/me')).user;
   const before = (await call('GET', '/api/v1/admin/settings')).config;
   try {
-    await page.goto(`${BASE}/dashboard`);
+    await page.goto(`${BASE}/app/dashboard`);
     await idle();
     await page.getByRole('heading', { level: 1, name: /^(my dashboard|mein dashboard)$/i }).waitFor();
     for (const n of [/^(notifications|benachrichtigungen)$/i, /^(edited by me last|zuletzt von mir bearbeitet)$/i, /^(changed recently|zuletzt geändert)$/i, /^(watched pages|beobachtete seiten)$/i]) {
@@ -3979,14 +4048,14 @@ test('own dashboard: default tiles, arranged with the dialog and with the mouse,
     assert.ok(own.placements.some((p) => p.block === 'core.dash.recent' && p.position === 'dashboard-wide'), 'recent kept over the full width');
     // the administration offers fewer tiles: watched pages disappear
     // (Administration → Appearance → Dashboard, the same for every template)
-    await page.goto(`${BASE}/admin/dashboard`);
+    await page.goto(`${BASE}/app/admin/dashboard`);
     await idle();
     await a11y('administration: dashboard');
     const offered = page.getByRole('group', { name: /^(tiles for the own dashboard|kacheln für das eigene dashboard)$/i });
     await offered.getByRole('checkbox', { name: /^(watched pages|beobachtete seiten)$/i }).uncheck();
     await offered.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.locator('.ew-toast', { hasText: /offered tiles saved|angebotene kacheln gespeichert/i }).first().waitFor();
-    await page.goto(`${BASE}/dashboard`);
+    await page.goto(`${BASE}/app/dashboard`);
     await idle();
     await page.locator('.ew-dashboard').getByRole('heading', { level: 2, name: /^(edited by me last|zuletzt von mir bearbeitet)$/i }).waitFor();
     assert.equal(await page.locator('.ew-dashboard').getByRole('heading', { name: /^(watched pages|beobachtete seiten)$/i }).count(), 0, 'not offered');
@@ -4000,7 +4069,7 @@ test('dashboard as the start page: set under Appearance → Dashboard, tiles of 
   const before = (await call('GET', '/api/v1/admin/settings')).config;
   try {
     // the settings page points there
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     await page.getByRole('link', { name: /^dashboard$/i }).first().click();
     await page.waitForURL(/\/admin\/dashboard$/);
@@ -4026,7 +4095,7 @@ test('dashboard as the start page: set under Appearance → Dashboard, tiles of 
     await a11y('dashboard with all tiles');
     // the start page of the site stays reachable
     // (the start page of the site may lead on to its only category; its address may turn readable at once)
-    const home = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() && /^\/(start|c\/\d+)$/.test(new URL(f.url()).pathname) });
+    const home = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() && /^\/(app\/start|c\/\d+)$/.test(new URL(f.url()).pathname) });
     await page.getByRole('link', { name: /^(go to the start page of the wiki|zur startseite des wikis)$/i }).click();
     await home;
     await idle();
@@ -4388,7 +4457,7 @@ test('layout blocks: a section with options from the macro dialog, an icon box w
   await rocket.click();
   await iconDlg.locator('code', { hasText: 'rocket' }).waitFor();
   await iconDlg.getByLabel(/^(title|titel)/i).fill('Launch');
-  await iconDlg.getByLabel(/^(link \(the whole box\)|link \(der ganze kasten\))/i).fill('/search');
+  await iconDlg.getByLabel(/^(link \(the whole box\)|link \(der ganze kasten\))/i).fill('/app/search');
   await iconDlg.locator('button[type=submit]').click();
   await page.waitForSelector('.ewe-prose .ewe-macro[data-macro="iconbox"]');
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
@@ -4407,7 +4476,7 @@ test('layout blocks: a section with options from the macro dialog, an icon box w
   await page.getByRole('link', { name: 'Launch' }).waitFor();
   // grid, tabs and accordion on one page
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Layout ${run}` } })).id;
-  const src = ':::grid{desktop=3 tablet=2}\nOne\n***\nTwo\n***\nThree\n:::\n\n:::tabs{label="Steps"}\n## First\nText A\n***\n## Second\nText B\n***\n## Third\nText C\n:::\n\n:::accordion{single=true first=true}\n### Question one\nAnswer one\n***\n### Question two\nAnswer two\n:::\n\n::buttons{text1="Start" link1="/" text2="More" link2="/search" layout=full}\n';
+  const src = ':::grid{desktop=3 tablet=2}\nOne\n***\nTwo\n***\nThree\n:::\n\n:::tabs{label="Steps"}\n## First\nText A\n***\n## Second\nText B\n***\n## Third\nText C\n:::\n\n:::accordion{single=true first=true}\n### Question one\nAnswer one\n***\n### Question two\nAnswer two\n:::\n\n::buttons{text1="Start" link1="/" text2="More" link2="/app/search" layout=full}\n';
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Blocks ${run}`, body: { format: 'markdown', source: src } });
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
@@ -4491,7 +4560,7 @@ test('diagrams from text: drawn in a frame without access to the wiki, the text 
   assert.equal(await frames.first().getAttribute('sandbox'), 'allow-scripts', 'a frame without its own origin');
   await page.frameLocator('.ew-content iframe.ew-diagram-frame >> nth=0').locator('svg').getByText('Order okapi').waitFor();
   // the frame reaches neither the page nor the cookies of the wiki
-  const f = page.frames().find((x) => x.url().endsWith('/diagram-frame'));
+  const f = page.frames().find((x) => x.url().endsWith('/app/diagram-frame'));
   assert.ok(f, 'the frame is there');
   const reach = await f.evaluate(() => {
     let parentDoc = true;
@@ -4604,7 +4673,7 @@ test('wiki blocks: include a page chosen by title, a date, page tree with filter
   await a11y('search in a category');
   await only.uncheck();
   await page.getByRole('button', { name: /^(search|suchen)$/i }).last().click();
-  await page.waitForURL((u) => u.pathname === '/search' && !u.search.includes('category='));
+  await page.waitForURL((u) => u.pathname === '/app/search' && !u.search.includes('category='));
   // the button opens a new page in the chapter, filled from the template
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
@@ -4748,7 +4817,7 @@ test('layout of an element type: the pages of one type get the title bar, others
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Typed page ${run}`, body: { format: 'markdown', source: 'x' } });
   try {
     // in the view of the type under Administration → Content, for the active template
-    await page.goto(`${BASE}/admin/elements?type=core.html`);
+    await page.goto(`${BASE}/app/admin/elements?type=core.html`);
     await idle();
     const sec = page.getByRole('region', { name: /^(arrangement of the pages of this type|anordnung der seiten dieses typs)$/i });
     const add = sec.getByRole('group', { name: /^(show a building block|baustein anzeigen)$/i });
@@ -4967,7 +5036,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
   const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Styled ${run}` }, copy_of: 'core.template/example-wiki' });
   try {
     // switched off: the designer says so
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: `${await page.evaluate(() => document.documentElement.lang === 'de' ? 'Bearbeiten' : 'Edit')}: Styled ${run}` }).click();
     await page.getByRole('tab', { name: /^designer$/i }).click();
@@ -4975,7 +5044,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
     await page.getByText(/own css is switched off|eigenes css ist abgeschaltet/i).first().waitFor();
     // switched on in the settings
     await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, custom_css: true } });
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Styled ${run}$`, 'i') }).click();
     await page.getByRole('tab', { name: /^designer$/i }).click();
@@ -5011,7 +5080,7 @@ test('own CSS of a template: switched off by default, checked while typing, used
 test('options of a placed block: background with checked contrast, hidden on the phone, spacing; the wiki shows it', async () => {
   const before = await call('GET', '/api/v1/placements/site');
   try {
-    await page.goto(`${BASE}/admin/templates?tab=placements`);
+    await page.goto(`${BASE}/app/admin/templates?tab=placements`);
     await idle();
     await openPosition('sidebar');
     await page.getByRole('button', { name: /^(options|optionen): (my favorites|meine favoriten)$/i }).first().click();
@@ -5065,7 +5134,7 @@ test('template designer: visual and with the keyboard, room and contrast help, u
   const before = (await call('GET', '/api/v1/admin/settings')).config;
   let key = '';
   try {
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates') && r.request().method() === 'POST');
     await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): (website modern \(data\)|website modern \(daten\))$/i }).click();
@@ -5628,7 +5697,7 @@ test('blocks B, part 5: an external video loads only after consent, from an allo
   await page.route('https://video.example.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>player</title><p>player</p>' }));
   try {
     // an administrator allows the service in the settings (Media)
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     const allow = page.getByLabel(/^(services allowed for external videos and embeds|erlaubte dienste für externe videos und einbettungen)/i);
     await allow.fill('https://video.example.com');
@@ -5712,7 +5781,7 @@ test('newsletter sign-up (external): the browser sends the address straight to a
   });
   try {
     // an administrator allows the provider in the settings (Media)
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     await page.getByLabel(/^(services allowed for newsletter sign-ups|erlaubte dienste für newsletter-anmeldungen)/i).fill('https://news.example.com');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
@@ -5758,7 +5827,7 @@ test('blocks B, part 6: the sign-in box leads guests to the sign-in page and bac
   await box.getByText(/^(signed in as|angemeldet als) /i).waitFor();
   await box.getByText('Welcome back.').waitFor();
   assert.equal(await box.getByText('Log in for more.').count(), 0, 'no guest text for members');
-  assert.equal(await box.getByRole('link', { name: /^(my dashboard|mein dashboard)$/i }).getAttribute('href'), '/dashboard');
+  assert.equal(await box.getByRole('link', { name: /^(my dashboard|mein dashboard)$/i }).getAttribute('href'), '/app/dashboard');
   await box.getByRole('button', { name: /^(log out|abmelden)$/i }).waitFor();
   await a11y('sign-in box, signed in');
   // a guest: through the box to the sign-in page and back to this page; then Log out there
@@ -5768,10 +5837,10 @@ test('blocks B, part 6: the sign-in box leads guests to the sign-in page and bac
     await g.goto(BASE + path);
     const gbox = g.getByRole('region', { name: 'Members' });
     await gbox.getByText('Log in for more.').waitFor();
-    await gbox.locator('a[href^="/login?next="]').waitFor(); // the script gave the way back
+    await gbox.locator('a[href^="/app/login?next="]').waitFor(); // the script gave the way back
     const link = gbox.getByRole('link', { name: /^(log in|anmelden)$/i });
     const here = new URL(g.url()).pathname; // the address of the page (with its name)
-    assert.equal(await link.getAttribute('href'), `/login?next=${encodeURIComponent(here)}`);
+    assert.equal(await link.getAttribute('href'), `/app/login?next=${encodeURIComponent(here)}`);
     assert.equal(await gbox.locator('input').count(), 0, 'the box takes no password itself');
     await link.click();
     await g.locator('input[name=username]').fill(USER);
@@ -5804,7 +5873,7 @@ test('web application firewall: shipped off, switched on it blocks at once, log 
     assert.equal((await call('GET', '/api/v1/x/core.waf/status')).mode, mode);
   };
   try {
-    await page.goto(`${BASE}/admin/waf`);
+    await page.goto(`${BASE}/app/admin/waf`);
     await idle();
     await page.getByRole('heading', { name: /^(web application firewall)$/i }).waitFor();
     // the default: blocking, shown as such
@@ -5831,7 +5900,7 @@ test('template designer, part 3: a warning for standard positions, widths by dra
   const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Behaviour ${run}` }, copy_of: 'core.template/example-wiki' });
   const size = page.viewportSize();
   try {
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Behaviour ${run}$`, 'i') }).click();
     await page.getByRole('tab', { name: /^designer$/i }).click();
@@ -5975,7 +6044,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
   let fontId = 0;
   try {
     // the fonts have their own tab
-    await page.goto(`${BASE}/admin/templates?tab=fonts`);
+    await page.goto(`${BASE}/app/admin/templates?tab=fonts`);
     await idle();
     assert.equal(await page.getByRole('tab', { name: /^(own fonts|eigene schriften)$/i }).getAttribute('aria-selected'), 'true');
     // upload a font: license and confirmation needed
@@ -6018,7 +6087,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     assert.equal((await saved).status(), 200);
     assert.equal((await call('GET', `/api/v1/x/core.template/templates/${tpl.key}`)).template.design.tokens.font, `own-${fontId}`);
     // a used font cannot be removed: the list says where it is used instead
-    await page.goto(`${BASE}/admin/templates?tab=fonts`);
+    await page.goto(`${BASE}/app/admin/templates?tab=fonts`);
     await idle();
     await page.getByRole('region', { name: /^(own fonts|eigene schriften)$/i }).getByText(new RegExp(`(used by|verwendet von) .*Fonts ${run}`)).waitFor();
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
@@ -6034,7 +6103,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     const got = (await call('GET', `/api/v1/x/core.template/templates/${tpl.key}`)).template;
     assert.deepEqual([got.edit_subjects, got.manage_subjects, got.may], [[{ type: 'authenticated' }], [], { edit: true, manage: true }]);
     // only for me: the wiki with this template in this browser, a bar says so
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(only for me|nur für mich): Fonts ${run}$`, 'i') }).click();
     await page.waitForURL(`${BASE}/`);
@@ -6053,7 +6122,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     assert.equal(await bar.count(), 0);
     assert.ok(!(await page.evaluate((k) => document.body.classList.contains(`ewd-${k}`), tpl.key)));
     // tried again, then used for everybody
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(only for me|nur für mich): Fonts ${run}$`, 'i') }).click();
     await page.waitForURL(`${BASE}/`);
@@ -6065,7 +6134,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     await call('PUT', '/api/v1/admin/settings', { ui: before.ui });
     await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`);
     await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}?purge=1`);
-    await page.goto(`${BASE}/admin/templates?tab=fonts`);
+    await page.goto(`${BASE}/app/admin/templates?tab=fonts`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Inter ${run}$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
@@ -6086,7 +6155,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
   const imports = [];
   let key = '';
   try {
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await idle();
     await a11y('administration of templates');
     // copy the shipped wiki template: the text of its design opens
@@ -6235,7 +6304,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
       if (size) await page.setViewportSize(size);
     }
     // export a template, import the file, to the trash, restore, delete for good
-    await page.goto(`${BASE}/admin/templates`);
+    await page.goto(`${BASE}/app/admin/templates`);
     await page.locator('.ew-admin-panel h1').waitFor();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: /^(export|exportieren): (website modern \(data\)|website modern \(daten\))$/i }).click();
@@ -6371,7 +6440,7 @@ test('rights of a page: rules replace those of the category, taking them over, a
   await page.reload();
   await idle();
   await page.getByRole('note').filter({ hasText: /this page has rights of its own|diese seite hat eigene rechte/i }).waitFor();
-  await page.goto(`${BASE}/admin/permissions?subject_type=authenticated`);
+  await page.goto(`${BASE}/app/admin/permissions?subject_type=authenticated`);
   await page.locator('tr.ew-perm-element').filter({ hasText: `Guarded ${run}` }).waitFor();
   await a11y('permission overview with a page rule');
   await page.goto(`${BASE}/e/${el.id}`);
@@ -6573,7 +6642,7 @@ test('event calendar: views, details and registration', async () => {
 });
 
 test('team page and business card', async () => {
-  await page.goto(BASE + '/profile');
+  await page.goto(BASE + '/app/profile');
   await idle();
   await page.getByLabel(/^(job title|funktion)/i).fill('Wiki gardener');
   await page.locator('#card button[type=submit]').click();
@@ -6650,7 +6719,7 @@ test('decisions: a decision in a page, the report of decisions and the data for 
   await page.locator('.ew-decision-meta', { hasText: `${person}, Board` }).waitFor();
   await page.locator('.ew-decisions tr', { hasText: title }).getByText(`${person}, Board`).waitFor();
   await a11y('decision and report');
-  await page.goto(BASE + '/admin/data');
+  await page.goto(BASE + '/app/admin/data');
   await idle();
   await page.getByRole('button', { name: /^(show entries|einträge zeigen): (decisions|entscheidungen)$/i }).click();
   await page.locator('.ew-admin-panel table tr', { hasText: title }).getByText(person, { exact: true }).waitFor();
@@ -6695,7 +6764,7 @@ test('tasks in pages: the report ticks a task (the page is saved), My tasks list
   await report.locator('tr', { hasText: `Feed lynx ${run}` }).getByRole('checkbox').uncheck();
   assert.equal((await saved3).status(), 200);
   // My tasks: the own open tasks in pages
-  await page.goto(`${BASE}/tasks`);
+  await page.goto(`${BASE}/app/tasks`);
   await idle();
   await page.getByRole('heading', { level: 1, name: /^(my tasks|meine aufgaben)$/i }).waitFor();
   const section = page.getByRole('region', { name: /^(my open tasks in pages|meine offenen aufgaben in seiten)$/i });
@@ -6973,7 +7042,7 @@ test('theme blocks B: own text for "page not found", reading progress', async ()
   const cat = await m6Category();
   const own = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Lost ${run}`, body: { format: 'html', source: `<p>Lost okapi ${run}: try the search.</p>` } });
   // the administration chooses the page in the settings
-  await page.goto(`${BASE}/admin/settings`);
+  await page.goto(`${BASE}/app/admin/settings`);
   await idle();
   const box = page.getByLabel(/^(own text for “page not found”|eigener text für „seite nicht gefunden“)/i);
   await box.check();
@@ -7012,7 +7081,7 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Maintenance ${run}` } })).id;
     await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
     const pg = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Moving ${run}`, body: { format: 'html', source: '<p>Lynx and okapi</p>' } });
-    await page.goto(`${BASE}/admin/maintenance`);
+    await page.goto(`${BASE}/app/admin/maintenance`);
     await idle();
     await page.getByLabel(/^(mode|modus)/i).selectOption('read_only');
     await page.getByLabel(/^(message|hinweis) \((english|englisch)\)/i).fill(`Moving the server ${run}.`);
@@ -7043,7 +7112,7 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
     await a11y('closed for maintenance (guest)', guest);
     await ctx.close();
     // off again
-    await page.goto(`${BASE}/admin/maintenance`);
+    await page.goto(`${BASE}/app/admin/maintenance`);
     await idle();
     await page.getByLabel(/^(mode|modus)/i).selectOption('');
     const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/maintenance') && r.request().method() === 'PUT');
@@ -7068,7 +7137,7 @@ test('consent: privacy policy accepted before use, cookie banner with categories
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   try {
     // the administration switches it on
-    await page.goto(`${BASE}/admin/consent`);
+    await page.goto(`${BASE}/app/admin/consent`);
     await idle();
     await page.getByLabel(/^(ask for consent to cookies|nach der zustimmung zu cookies fragen)/i).check();
     await page.getByLabel(/^(consent required|zustimmung zwingend)$/i).first().check();
@@ -7086,7 +7155,7 @@ test('consent: privacy policy accepted before use, cookie banner with categories
     // a person signs in: first the policy, the wiki only after accepting
     const p2 = await ctx.newPage();
     p2.on('pageerror', (e) => errors.push(`consent user: ${e.message}`));
-    await p2.goto(`${BASE}/login`);
+    await p2.goto(`${BASE}/app/login`);
     // the cookie banner (required: modal) comes first, also on the sign-in page
     const cookies = p2.getByRole('dialog', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
     await cookies.waitFor();
@@ -7107,12 +7176,12 @@ test('consent: privacy policy accepted before use, cookie banner with categories
     assert.ok(await dlg.isVisible(), 'Escape does not dismiss the policy');
     await dlg.getByRole('button', { name: /^(accept|zustimmen)$/i }).click();
     await dlg.waitFor({ state: 'detached' });
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await p2.goto(`${BASE}/e/${other.id}`);
     await p2.locator('main').getByText('Lynx notes').waitFor();
     assert.equal(await p2.evaluate(() => JSON.parse(localStorage.getItem('ewiki.consent.cookies')).cats.length), 0);
     // the profile shows it and opens the choice again, with the categories
-    await p2.goto(`${BASE}/profile`);
+    await p2.goto(`${BASE}/app/profile`);
     await p2.getByText(/you accepted the privacy policy \(version 1\)|sie haben der datenschutzerklärung \(version 1\)/i).waitFor();
     await p2.getByRole('button', { name: /^(cookie settings|cookie-einstellungen)$/i }).click();
     const again = p2.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
@@ -7133,7 +7202,7 @@ test('consent: privacy policy accepted before use, cookie banner with categories
     await g.close();
 
     // the administration: asked as well, may postpone; the proof lists the person
-    await page.goto(`${BASE}/admin/consent`);
+    await page.goto(`${BASE}/app/admin/consent`);
     const adlg = page.getByRole('dialog', { name: /^(privacy policy|datenschutzerklärung)$/i });
     await adlg.getByRole('button', { name: /^(later|später)/i }).click();
     const cb = page.getByRole('dialog', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
@@ -7281,7 +7350,7 @@ test('editor: blocks move with the mouse, the buttons and Alt+Arrow keys; their 
 test('menu item pointing to an existing element; new blog from the menu dialog', async () => {
   const cat = await m6Category();
   await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Pickable ${run}`, body: { format: 'html', source: '<p>x</p>' } });
-  await page.goto(BASE + '/admin/menus');
+  await page.goto(BASE + '/app/admin/menus');
   await idle();
   await page.getByRole('button', { name: /^(add menu|menü hinzufügen)$/i }).click();
   const dlg = page.locator('dialog[open]').first();
@@ -7325,7 +7394,7 @@ test('short URL and the elements administration', async () => {
   page.on('request', onReq);
   page.on('response', onRes);
   try {
-    await page.goto(BASE + '/admin/elements?tab=all');
+    await page.goto(BASE + '/app/admin/elements?tab=all');
     await idle();
     await page.getByRole('searchbox', { name: /search element|element suchen/i }).fill(`Shorty ${run}`);
     await page.waitForFunction((n) => document.querySelectorAll('.ew-admin-results tbody tr').length === 1 && document.querySelector('.ew-admin-results tbody')?.textContent?.includes(n), `Shorty ${run}`);
@@ -7361,7 +7430,7 @@ test('content by type: every type in use once, its uses with name and place, fil
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Stock ${run}` } });
   const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Stocked ${run}`, body: { format: 'html', source: '<p>x</p>' } });
   await call('PUT', `/api/v1/categories/${cat.id}/start-page/${el.id}`, { shown: true });
-  await page.goto(BASE + '/admin/elements');
+  await page.goto(BASE + '/app/admin/elements');
   await idle();
   const tab = page.getByRole('tab', { name: /^(by type|nach typ)$/i });
   assert.equal(await tab.getAttribute('aria-selected'), 'true');
@@ -7391,14 +7460,14 @@ test('content by type: every type in use once, its uses with name and place, fil
 });
 
 test('guest cache administration', async () => {
-  await page.goto(BASE + '/admin/cache');
+  await page.goto(BASE + '/app/admin/cache');
   await idle();
   await page.getByRole('button', { name: /clear cache|cache leeren/i }).waitFor();
   await a11y('cache administration');
 });
 
 test('translate the interface: plural forms, filters, import and export', async () => {
-  await page.goto(`${BASE}/admin/languages?edit=de&filter=all&q=inbox.new`);
+  await page.goto(`${BASE}/app/admin/languages?edit=de&filter=all&q=inbox.new`);
   await idle();
   await page.locator('.ew-tr-table tbody tr').first().waitFor();
   await a11y('translation editor');
@@ -7410,7 +7479,7 @@ test('translate the interface: plural forms, filters, import and export', async 
     page.getByRole('button', { name: /^(save|speichern)$/i }).first().click(),
   ]);
   await idle();
-  await page.goto(`${BASE}/admin/languages?edit=de&filter=custom`);
+  await page.goto(`${BASE}/app/admin/languages?edit=de&filter=custom`);
   await idle();
   assert.equal(await page.locator('.ew-tr-table input').first().inputValue(), `{n} neue Nachricht ${run}`);
   // import and export
@@ -7455,7 +7524,7 @@ test('reactions, favorites and page properties', async () => {
   await page.goto(`${BASE}/e/${el.id}`);
   await idle();
   // the address bar shows the readable path
-  await page.waitForFunction(() => location.pathname.startsWith('/wiki/'));
+  await page.waitForFunction((r) => location.pathname.endsWith(`/m11-page-${r}`) && !location.pathname.startsWith('/e/'), run);
   // reactions: picker, keyboard, toggle
   await page.getByRole('button', { name: /^(add reaction|reaktion hinzufügen)/i }).first().click();
   const picker = page.locator('.ewre-picker');
@@ -7507,7 +7576,7 @@ test('reactions, favorites and page properties', async () => {
 test('carousel and mega menu', async () => {
   const cat = await m6Category();
   const c = await call('POST', '/api/v1/x/core.carousel/carousels', { name: `News ${run}`, position: 'content-top', autoplay: 5, enabled: true });
-  await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide A ${run}`, text: 'First', link: '/search' });
+  await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide A ${run}`, text: 'First', link: '/app/search' });
   await call('POST', `/api/v1/x/core.carousel/carousels/${c.id}/slides`, { title: `Slide B ${run}`, text: 'Second' });
   const m = await call('POST', '/api/v1/x/core.menu/menus', { name: `Mega ${run}`, location: 'header-nav', style: 'mega', items: [
     { label: { en: `Mega ${run}`, de: `Mega ${run}` }, type: 'heading', children: [
@@ -7530,7 +7599,7 @@ test('carousel and mega menu', async () => {
   await call('DELETE', `/api/v1/x/core.carousel/carousels/${c.id}`);
   // administration pages
   for (const section of ['carousels', 'reactions']) {
-    await page.goto(`${BASE}/admin/${section}`);
+    await page.goto(`${BASE}/app/admin/${section}`);
     await idle();
     await page.waitForSelector('.ew-admin-panel h1');
     await a11y(`admin/${section}`);
@@ -7538,7 +7607,7 @@ test('carousel and mega menu', async () => {
 });
 
 test('page not found: suggestions', async () => {
-  await page.goto(`${BASE}/wiki/nowhere/m11-page-${run}`);
+  await page.goto(`${BASE}/nowhere-${run}/m11-page-${run}`);
   await idle();
   await page.locator('#ew-nf-sugg').waitFor();
   await a11y('page not found with suggestions');
@@ -7561,7 +7630,7 @@ test('a further site on its own host name: separate content, shared account', as
   const host = `${name}.localhost`;
   const other = new URL(BASE);
   other.hostname = host;
-  await page.goto(`${BASE}/admin/sites`);
+  await page.goto(`${BASE}/app/admin/sites`);
   await idle();
   await page.getByRole('button', { name: /^(New site|Neue Site)$/ }).click();
   const dlg = page.getByRole('dialog');
@@ -7572,7 +7641,7 @@ test('a further site on its own host name: separate content, shared account', as
   await dlg.getByRole('button', { name: /^(Save|Speichern)$/ }).click();
   await page.getByRole('cell', { name: host }).waitFor();
   // the new site answers on its host name, as a separate wiki (no session yet)
-  await page.goto(other.origin + '/login');
+  await page.goto(other.origin + '/app/login');
   await idle();
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
@@ -7585,7 +7654,7 @@ test('a further site on its own host name: separate content, shared account', as
   assert.equal(await hits(other.origin), 0, 'content of another site is not visible');
   await a11y('further site');
   // back on the main site: delete it
-  await page.goto(`${BASE}/admin/sites`);
+  await page.goto(`${BASE}/app/admin/sites`);
   await idle();
   await page.getByRole('button', { name: new RegExp(`^(Delete|Löschen): E2E ${run}$`) }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(Delete|Löschen)$/ }).click();
@@ -7594,7 +7663,7 @@ test('a further site on its own host name: separate content, shared account', as
 
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
-  await page.goto(`${BASE}/media`);
+  await page.goto(`${BASE}/app/media`);
   await idle();
   await a11y('media library');
   await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
@@ -7682,7 +7751,7 @@ test('media library: upload with rights options, details, image editor', async (
 });
 
 test('office programs: default viewer setting, refusal without a configured server', async () => {
-  await page.goto(`${BASE}/admin/settings`);
+  await page.goto(`${BASE}/app/admin/settings`);
   await idle();
   const viewer = page.getByLabel(/^(Default viewer for files|Standard-Anzeige für Dateien)/);
   await viewer.waitFor();
@@ -7705,7 +7774,7 @@ test('office programs: default viewer setting, refusal without a configured serv
     return (await r.json()).id;
   }, `doc-${run}`);
   assert.ok(id > 0);
-  await page.goto(`${BASE}/office/${id}?viewer=office.collabora`);
+  await page.goto(`${BASE}/app/office/${id}?viewer=office.collabora`);
   await idle();
   await page.getByRole('alert').filter({ hasText: /./ }).first().waitFor();
   await a11y('office page refusal');
@@ -7713,7 +7782,7 @@ test('office programs: default viewer setting, refusal without a configured serv
 });
 
 test('demo content: create, browse accessibly, remove', async () => {
-  await page.goto(`${BASE}/admin/demo`);
+  await page.goto(`${BASE}/app/admin/demo`);
   await idle();
   await a11y('demo administration');
   await page.getByRole('button', { name: /^(Create demo|Demo anlegen)$/ }).click();
@@ -7859,7 +7928,7 @@ test('demo content: create, browse accessibly, remove', async () => {
   assert.ok(stations > 20, `stations walked through: ${stations}`);
   assert.ok(explained, 'a station explains where the carousel is');
   await a11y('demo last station');
-  await page.goto(`${BASE}/admin/demo`);
+  await page.goto(`${BASE}/app/admin/demo`);
   await idle();
   await page.getByRole('button', { name: /^(Remove demo|Demo entfernen)$/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(Remove demo|Demo entfernen)$/ }).click();
@@ -7897,7 +7966,7 @@ test('light and dark: block, profile, guest cookie, no flash', async () => {
     await idle();
     assert.deepEqual(await shown(page), ['dark', true], 'dark after reloading');
     // the profile: back to the default of the template
-    await page.goto(`${BASE}/profile`);
+    await page.goto(`${BASE}/app/profile`);
     await idle();
     const sel = page.getByRole('combobox', { name: /^(colour scheme|farbschema)$/i });
     assert.equal(await sel.inputValue(), 'dark');
@@ -7969,7 +8038,7 @@ test('marks of the product: favicon, the logo in the header, powered by, no seal
     await page.emulateMedia({ media: 'screen' });
   }
   // administration: the active item carries the "e"; no seal without a license
-  await page.goto(BASE + '/admin/license');
+  await page.goto(BASE + '/app/admin/license');
   await idle();
   const cur = page.locator('.ew-adminnav-panel a[aria-current="page"]');
   assert.match(await cur.evaluate((a) => getComputedStyle(a).backgroundImage), /brand\/mark\.webp/);
@@ -7995,7 +8064,7 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   await page.getByLabel(/^(own navigation|eigene navigation)/i).check();
   await page.getByRole('button', { name: /^(add shortcut|verknüpfung hinzufügen)$/i }).click();
   await page.getByLabel(/^(label of shortcut 1|bezeichnung der verknüpfung 1)$/i).fill('Search');
-  await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/search');
+  await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/app/search');
   await page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
   await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
   await page.locator('.ew-toast', { hasText: /^(saved\.|gespeichert\.)$/i }).first().waitFor();
@@ -8003,12 +8072,12 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   assert.equal((await call('GET', `/api/v1/categories/${top.id}/settings`)).effective.own_tree, true, 'own navigation saved');
   await page.goto(`${BASE}/s/${key}`);
   await idle();
-  assert.match(page.url(), new RegExp(`/(c/${top.id}|wiki/)`));
+  assert.match(page.url(), new RegExp(`/(c/${top.id}|bereich-|space-)`, "i"));
   const nav = page.locator('.ew-space-nav');
   await nav.waitFor();
   assert.ok(await nav.getByRole('link', { name: 'Search' }).count(), 'shortcut in the space navigation');
   assert.ok(await nav.getByRole('link', { name: /^(.*Inside|.*Innen)$/ }).count(), 'subcategory in the space navigation');
-  await page.goto(BASE + '/spaces');
+  await page.goto(BASE + '/app/spaces');
   await idle();
   await page.getByLabel(/^(filter spaces|bereiche filtern)/i).fill(key);
   assert.equal(await page.locator('.ew-space-card').count(), 1);
@@ -8047,7 +8116,7 @@ test('webhooks: create with a signing key, signed test delivery, deliveries, sen
     return got[n - 1];
   };
   try {
-    await page.goto(`${BASE}/admin/webhooks`);
+    await page.goto(`${BASE}/app/admin/webhooks`);
     await idle();
     await a11y('webhooks');
     await page.getByRole('button', { name: /^(new webhook|neuer webhook)$/i }).click();
@@ -8086,7 +8155,7 @@ test('webhooks: create with a signing key, signed test delivery, deliveries, sen
     assert.equal(again.body, first.body, 'the same message again');
 
     // edit: no longer active
-    await page.goto(`${BASE}/admin/webhooks`);
+    await page.goto(`${BASE}/app/admin/webhooks`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): ${name}$`, 'i') }).click();
     await dialog().getByRole('checkbox', { name: /^(active|aktiv)$/i }).uncheck();
@@ -8119,7 +8188,7 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
   const key = await call('POST', '/api/v1/me/api-keys', { name: `Limited ${run}`, permissions: 1, allow_admin: false, category_id: null,
     expires_at: new Date(Date.now() + 864e5).toISOString(), rate_per_second: null });
   try {
-    await page.goto(`${BASE}/admin/limits`);
+    await page.goto(`${BASE}/app/admin/limits`);
     await idle();
     // a limit: changed, then back to the default
     const days = page.getByLabel(/^(period of the text search|zeitraum der textsuche)/i);
@@ -8149,7 +8218,7 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
 
     // the own limit of an API key, set by the administration (on the page as
     // saved: saving the limits draws the page anew)
-    await page.goto(`${BASE}/admin/limits`);
+    await page.goto(`${BASE}/app/admin/limits`);
     await idle();
     await page.locator('.ew-toast').evaluateAll((els) => els.forEach((e) => e.remove()));
     const label = new RegExp(`Limited ${run}`);
@@ -8164,7 +8233,7 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
     await a11y('expert settings after saving');
 
     // cache
-    await page.goto(`${BASE}/admin/cache`);
+    await page.goto(`${BASE}/app/admin/cache`);
     await idle();
     await page.getByRole('button', { name: /^(clear cache|cache leeren)$/i }).click();
     await toastOn(/cache cleared|cache geleert/i);
@@ -8175,7 +8244,7 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
     const gone = (await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Gone ${run}`, body: { format: 'markdown', source: 'x' } })).id;
     await call('DELETE', `/api/v1/elements/${back}`);
     await call('DELETE', `/api/v1/elements/${gone}`);
-    await page.goto(`${BASE}/trash`);
+    await page.goto(`${BASE}/app/trash`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(restore Back ${run}|Back ${run} wiederherstellen)$`, 'i') }).click();
     await toastOn(/^(restored\.|wiederhergestellt\.)$/i);
@@ -8211,16 +8280,16 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Watched ${run}` } })).id;
     await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
     const g = await ctx2.newPage();
-    await g.goto(BASE + '/login?local=1');
+    await g.goto(BASE + '/app/login?local=1');
     await g.locator('input[name=username]').fill(`outbox${run}`);
     await g.locator('input[type=password]').fill('Outbox-Passw0rd-1!');
     await g.keyboard.press('Enter');
-    await g.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await g.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     assert.ok((await g.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'instant' }) })).status, cat)) < 300);
     await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `News ${run}`, body: { format: 'markdown', source: 'x' } });
     // the watch job collects the change (every 30 s; here run by hand)
-    await page.goto(`${BASE}/admin/mail`);
+    await page.goto(`${BASE}/app/admin/mail`);
     await idle();
     let entry;
     for (const deadline = Date.now() + 20000; !entry && Date.now() < deadline; await page.waitForTimeout(500)) {
@@ -8233,13 +8302,13 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     const subject = entry.subject;
     const esc = subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    await page.goto(`${BASE}/admin/mail?q=${encodeURIComponent(addr)}`);
+    await page.goto(`${BASE}/app/admin/mail?q=${encodeURIComponent(addr)}`);
     await idle();
     await page.getByRole('button', { name: /^(send queued messages now|wartende nachrichten jetzt senden)$/i }).click();
     await toastOn(/finished|ausgeführt/i);
     // failed on the closed port: send again after the server is fixed
     await smtpAt(smtp.port);
-    await page.goto(`${BASE}/admin/mail?q=${encodeURIComponent(addr)}`);
+    await page.goto(`${BASE}/app/admin/mail?q=${encodeURIComponent(addr)}`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(send again|erneut senden): ${esc}$`, 'i') }).click();
     await toastOn(/sent again|erneut gesendet/i);
@@ -8248,7 +8317,7 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     assert.ok(smtp.mails.some((m) => m.to.includes(addr)), 'the message arrived after sending it again');
 
     // details of the message
-    await page.goto(`${BASE}/admin/mail?q=${encodeURIComponent(addr)}`);
+    await page.goto(`${BASE}/app/admin/mail?q=${encodeURIComponent(addr)}`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^${esc}$`) }).first().click();
     await page.getByRole('dialog', { name: subject }).waitFor();
@@ -8278,7 +8347,7 @@ test('property definitions: define, edit, only defined properties in a category,
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const dialog = () => page.getByRole('dialog');
   const name = `Cost ${run}`;
-  await page.goto(`${BASE}/admin/properties`);
+  await page.goto(`${BASE}/app/admin/properties`);
   await idle();
   await page.getByRole('button', { name: /^(define a property|eigenschaft definieren)$/i }).click();
   await dialog().getByLabel(/^(key|schlüssel)/i).fill(`cost_${run}`);
@@ -8304,7 +8373,7 @@ test('property definitions: define, edit, only defined properties in a category,
   await a11y('properties of a category');
 
   // remove the definition (the values stay as free properties)
-  await page.goto(`${BASE}/admin/properties`);
+  await page.goto(`${BASE}/app/admin/properties`);
   await idle();
   await page.getByRole('button', { name: new RegExp(`^(delete|löschen): ${name} total$`, 'i') }).click();
   await dialog().getByRole('button', { name: /^(remove definition|definition entfernen)$/i }).click();
@@ -8360,11 +8429,11 @@ test('forms: a person sends a form with a file; submissions, file, CSV and Excel
   const dir = mkdtempSync(join(tmpdir(), 'ewform-'));
   try {
     writeFileSync(join(dir, 'note.txt'), `attached ${run}\n`);
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     await p2.goto(`${BASE}/e/${form.id}`);
     await p2.getByLabel(/^your name/i).waitFor();
     const opened = Date.now();
@@ -8427,7 +8496,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
       await route.fulfill({ response: res, json: body });
     };
     await page.route('**/api/v1/admin/settings', blocked);
-    await page.goto(`${BASE}/admin/carousels`);
+    await page.goto(`${BASE}/app/admin/carousels`);
     await idle();
     const sw = page.getByRole('checkbox', { name: /^(allow feeds on internal addresses|feeds auf internen adressen erlauben)$/i });
     assert.ok(await sw.isDisabled(), 'the switch is greyed out while config.yaml blocks');
@@ -8435,7 +8504,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await a11y('carousel settings: internal addresses blocked');
     await page.unroute('**/api/v1/admin/settings', blocked);
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'core.carousel': { ...prev, allow_private: true } } });
-    await page.goto(`${BASE}/admin/carousels`);
+    await page.goto(`${BASE}/app/admin/carousels`);
     await idle();
     assert.ok(!(await sw.isDisabled()), 'usable once config.yaml allows it');
     await page.getByRole('button', { name: /^(new carousel|neues karussell)$/i }).click();
@@ -8499,7 +8568,7 @@ test('languages: add, export and import translations, remove', async () => {
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const had = (await call('GET', '/api/v1/site')).languages ?? [];
   assert.equal(had.includes('it'), false, 'Italian not there yet');
-  await page.goto(`${BASE}/admin/languages`);
+  await page.goto(`${BASE}/app/admin/languages`);
   await idle();
   await page.getByLabel(/^(language code|sprachcode)/i).fill('it');
   // the page reloads itself shortly after adding or removing a language: wait for that reload
@@ -8507,7 +8576,7 @@ test('languages: add, export and import translations, remove', async () => {
   await page.getByRole('button', { name: /^(add language|sprache hinzufügen)$/i }).click();
   await toastOn(/language added|sprache hinzugefügt/i);
   await reloaded;
-  await page.goto(`${BASE}/admin/languages?edit=it`);
+  await page.goto(`${BASE}/app/admin/languages?edit=it`);
   await idle();
   const exchange = page.locator('details', { has: page.getByText(/^(import and export|import und export)$/i) });
   await exchange.locator('summary').click();
@@ -8526,7 +8595,7 @@ test('languages: add, export and import translations, remove', async () => {
     await a11y('translations of a language');
   } finally { rmSync(dir, { recursive: true, force: true }); }
   // remove it again
-  await page.goto(`${BASE}/admin/languages`);
+  await page.goto(`${BASE}/app/admin/languages`);
   await idle();
   await page.getByRole('button', { name: /^(remove|entfernen) (italian|italienisch|italiano)$/i }).click();
   reloaded = page.waitForEvent('load');
@@ -8546,17 +8615,17 @@ test('users, groups and roles: created in the administration, the permissions ta
   const clearToasts = () => page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
   const audit = () => p2.evaluate(async () => (await __e2eFetch('/api/v1/admin/audit/search')).status);
   const signIn = async (p = p2) => {
-    await p.goto(BASE + '/login?local=1');
+    await p.goto(BASE + '/app/login?local=1');
     await p.locator('input[name=username]').fill(name);
     await p.locator('input[type=password]').fill(pw);
     await p.keyboard.press('Enter');
-    await p.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   };
   const dialog = () => page.getByRole('dialog');
   const save = async () => { await clearToasts(); await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click(); await toastOn(/^(saved\.|gespeichert\.)$/i); };
   try {
     // a role with one global permission
-    await page.goto(`${BASE}/admin/roles`);
+    await page.goto(`${BASE}/app/admin/roles`);
     await idle();
     await page.getByRole('button', { name: /^(new role|neue rolle)$/i }).click();
     await dialog().getByLabel(/^name/i).fill(`Auditors ${run}`);
@@ -8565,7 +8634,7 @@ test('users, groups and roles: created in the administration, the permissions ta
     await page.getByRole('rowheader', { name: `Auditors ${run}`, exact: true }).waitFor();
     await a11y('roles');
     // a group with that role
-    await page.goto(`${BASE}/admin/groups`);
+    await page.goto(`${BASE}/app/admin/groups`);
     await idle();
     await page.getByRole('button', { name: /^(new group|neue gruppe)$/i }).click();
     await dialog().getByLabel(/^name/i).fill(`Audit team ${run}`);
@@ -8574,7 +8643,7 @@ test('users, groups and roles: created in the administration, the permissions ta
     await page.getByRole('rowheader', { name: `Audit team ${run}`, exact: true }).waitFor();
 
     // a person, created in the administration
-    await page.goto(`${BASE}/admin/users`);
+    await page.goto(`${BASE}/app/admin/users`);
     await idle();
     await page.getByRole('button', { name: /^(new user|neuer benutzer)$/i }).click();
     await dialog().getByLabel(/^(username|benutzername)/i).fill(name);
@@ -8585,7 +8654,7 @@ test('users, groups and roles: created in the administration, the permissions ta
     assert.equal(await audit(), 403, 'no permission yet');
 
     // member of the group: the permission of its role applies
-    await page.goto(`${BASE}/admin/groups`);
+    await page.goto(`${BASE}/app/admin/groups`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(members of|mitglieder von) Audit team ${run}$`, 'i') }).click();
     await dialog().getByLabel(/^(add to the group|zur gruppe hinzufügen)/i).selectOption({ label: `${name}@local` });
@@ -8600,7 +8669,7 @@ test('users, groups and roles: created in the administration, the permissions ta
     await dialog().getByRole('button', { name: /^(close|schließen)$/i }).last().click();
 
     // edit the person: name, user name and the role directly
-    await page.goto(`${BASE}/admin/users${'?q=' + name}`);
+    await page.goto(`${BASE}/app/admin/users${'?q=' + name}`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(edit ${name}@local|${name}@local bearbeiten)$`, 'i') }).click();
     await dialog().getByLabel(/^(display name|anzeigename)/i).fill(`Administered renamed ${run}`);
@@ -8653,24 +8722,24 @@ test('users, groups and roles: created in the administration, the permissions ta
     await dialog().getByRole('button', { name: /^(close|schließen)$/i }).first().click();
 
     // overview of the permissions of the person
-    await page.goto(`${BASE}/admin/permissions`);
+    await page.goto(`${BASE}/app/admin/permissions`);
     await idle();
     await a11y('permission overview');
 
     // the defaults of all signed-in users: changed and set back
-    await page.goto(`${BASE}/admin/roles`);
+    await page.goto(`${BASE}/app/admin/roles`);
     await idle();
     await page.getByRole('button', { name: /^(edit|bearbeiten): (permissions of all signed-in users|rechte aller angemeldeten benutzer)$/i }).click();
     await save();
 
     // delete person, group and role
-    await page.goto(`${BASE}/admin/users${'?q=' + name}`);
+    await page.goto(`${BASE}/app/admin/users${'?q=' + name}`);
     await idle();
     await page.getByRole('button', { name: new RegExp(`^(delete ${name}@local|${name}@local löschen)$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
     await toastOn(/^(deleted\.|gelöscht\.)$/i);
     for (const [path, label] of [['groups', `Audit team ${run}`], ['roles', `Auditors ${run}`]]) {
-      await page.goto(`${BASE}/admin/${path}`);
+      await page.goto(`${BASE}/app/admin/${path}`);
       await idle();
       await page.getByRole('button', { name: new RegExp(`^(delete ${label}|${label} löschen)$`, 'i') }).click();
       await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
@@ -8694,11 +8763,11 @@ test('category administration: a permission for a person takes effect and ends, 
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const sees = async (id) => p2.evaluate(async (id) => (await __e2eFetch(`/api/v1/categories/${id}`)).status, id);
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     assert.notEqual(await sees(top), 200, 'no access before the rule');
 
     // a rule for the person, added in the interface
@@ -8869,16 +8938,18 @@ test('transfer management: a category rule and a page rule go to another person'
 });
 
 test('the category Website: administration page, its content and rules, protected', async () => {
-  await page.goto(`${BASE}/admin/website`);
+  await page.goto(`${BASE}/app/admin/website`);
   await idle();
   await page.getByRole('note').filter({ hasText: /top level above every category|oberste ebene über allen kategorien/i }).waitFor();
   await a11y('administration: website');
   // a page in the Website (category 0)
   const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Footer ${run}`, body: { format: 'html', source: '<p>Imprint</p>' } });
   await page.getByRole('link', { name: /^(content of the website|inhalte der website)$/i }).click();
-  // (the address may turn readable at once)
+  // (the address may turn readable at once; the heading may be the title
+  // of the welcome page on its start page)
   await idle();
-  await page.getByRole('heading', { level: 1, name: /^website$/i }).waitFor();
+  await page.locator('main h1').first().waitFor();
+  assert.match(new URL(page.url()).pathname, /^\/(c\/0)?$/, 'the page of the Website is the root');
   assert.ok((await call('GET', '/api/v1/categories/0')).elements.some((x) => x.id === el.id), 'the page is in the Website');
   // edit mode: no subcategory, move, delete or copy for the Website
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
@@ -8903,14 +8974,14 @@ test('the category Website: administration page, its content and rules, protecte
   await page.locator('.ew-placement').first().waitFor();
   assert.equal(await page.locator('main [role=alert]', { hasText: /\S/ }).count(), 0, 'the editor loads (no error)');
   await a11y('the category Website: placement');
-  await page.goto(`${BASE}/admin/website`);
+  await page.goto(`${BASE}/app/admin/website`);
   await idle();
   assert.equal(await page.getByRole('link', { name: /^(placement of the website|platzierung der website)$/i }).getAttribute('href'), '/c/0/settings?tab=placement');
   // (the server refuses deleting, moving, copying and archiving too: TestSiteCategory)
   await call('DELETE', `/api/v1/elements/${el.id}`);
 });
 test('help texts: explanations hidden by default, shown with "?" or in the profile, notes to fill in always there', async () => {
-  await page.goto(`${BASE}/profile`);
+  await page.goto(`${BASE}/app/profile`);
   await idle();
   const editorHelp = page.locator('.ew-help', { hasText: /^(both editors save markdown|beide editoren speichern markdown)/i });
   const rules = page.locator('.ew-help', { hasText: /^(at least 12 characters|mindestens 12 zeichen)/i });
@@ -8953,11 +9024,11 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
   await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMail.config.mail, enabled: true, transport: 'smtp', from: prevMail.config.mail.from || 'wiki@example.invalid',
     smtp: { ...prevMail.config.mail.smtp, host: '127.0.0.1', port: smtp.port, security: 'none', username: '', password: '' } } });
   const login = async (p, password) => {
-    await p.goto(BASE + '/login?local=1');
+    await p.goto(BASE + '/app/login?local=1');
     await p.locator('input[name=username]').fill(name);
     await p.locator('input[type=password]').fill(password);
     await p.keyboard.press('Enter');
-    await p.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   };
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
@@ -8972,11 +9043,13 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
   try {
     await login(p2, pw);
     await login(p3, pw); // a second session, ended from the profile below
-    // a watch to remove later (set where the category is shown)
-    const cat = (await call('GET', '/api/v1/categories'))[0];
+    // a watch to remove later (set where the category is shown), on a
+    // category the person may see (a new wiki has none for everybody)
+    const cat = await call('POST', '/api/v1/categories', { titles: { en: `Watched ${run}` } });
+    await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'authenticated', permissions: 1 });
     await p2.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'weekly' }) })).status, cat.id);
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     await idle();
 
@@ -9004,7 +9077,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
       const deadline = Date.now() + 15000;
       let mail;
       while (!(mail = smtp.mails.slice(after).find((m) => m.to.includes(a))) && Date.now() < deadline) await p2.waitForTimeout(50);
-      const link = /\/verify-email\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+      const link = /\/app\/verify-email\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
       assert.ok(link, `confirmation link in the e-mail: ${mail?.text}`);
       return link;
     };
@@ -9016,12 +9089,12 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await p2.goto(BASE + await linkFor(addr, before));
     await p2.locator('.ew-notice--ok', { hasText: addr }).waitFor();
     await a11y('e-mail address confirmed', p2);
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     await addMail(addr2);
     await p2.goto(BASE + await linkFor(addr2));
     await p2.locator('.ew-notice--ok', { hasText: addr2 }).waitFor();
-    await p2.goto(BASE + '/profile');
+    await p2.goto(BASE + '/app/profile');
     await p2.locator('#ak-h').waitFor();
     const row = (a) => emails.getByRole('row').filter({ hasText: a });
     await row(addr2).getByRole('button', { name: /^(make primary|als primär festlegen)/i }).click();
@@ -9136,11 +9209,11 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
 
 test('administration overview: tiles with links, update commands, narrow and wide, light and dark', async () => {
   // the start page of the administration is the overview
-  await page.goto(`${BASE}/admin`);
+  await page.goto(`${BASE}/app/admin`);
   await idle();
   await page.waitForSelector('.ew-overview');
   assert.match((await page.locator('.ew-admin-panel h1').textContent()) ?? '', /^(overview|übersicht)$/i);
-  assert.equal(await page.locator('.ew-admin nav.ew-adminnav a[aria-current="page"]').getAttribute('href'), '/admin/overview');
+  assert.equal(await page.locator('.ew-admin nav.ew-adminnav a[aria-current="page"]').getAttribute('href'), '/app/admin/overview');
   for (const id of ['health', 'updates', 'security', 'plugins', 'users', 'license']) {
     assert.equal(await page.locator(`.ew-overview section[aria-labelledby="ov-${id}"]`).count(), 1, `tile ${id}`);
   }
@@ -9185,7 +9258,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   await call('PUT', '/api/v1/admin/settings', { ui: { ...uiBefore, template: 'theme.wiki' } });
   await call('PUT', '/api/v1/scheme', { scheme: 'dark' });
   try {
-    await page.goto(`${BASE}/admin/overview`);
+    await page.goto(`${BASE}/app/admin/overview`);
     await idle();
     await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ov-updates"] [aria-busy="false"]'));
     await a11y('administration overview (dark)');
@@ -9194,7 +9267,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
     await call('PUT', '/api/v1/admin/settings', { ui: uiBefore });
   }
   // the heading of a tile leads to its page
-  await page.goto(`${BASE}/admin`);
+  await page.goto(`${BASE}/app/admin`);
   await idle();
   await page.locator('#ov-users a').click();
   await page.waitForURL(/\/admin\/users$/);
@@ -9259,11 +9332,11 @@ test('all notifications: from the bell, older ones, only unread ones, who caused
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const p2 = await ctx2.newPage();
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(name);
     await p2.getByLabel(/^(password|passwort)/i).fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     // more than one page (30)
     const sent = await p2.evaluate(async ([cat, to, run]) => {
       let n = 0;
@@ -9354,11 +9427,11 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
   const menuOf = (pg) => pg.getByRole('menu', { name: new RegExp(display) });
   const focused = (pg) => pg.evaluate(() => document.activeElement?.textContent ?? '');
   try {
-    await p2.goto(BASE + '/login?local=1');
+    await p2.goto(BASE + '/app/login?local=1');
     await p2.locator('input[name=username]').fill(name);
     await p2.locator('input[type=password]').fill(pw);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((x) => !x.pathname.startsWith('/login'));
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
     const res = await p2.request.post(`${BASE}/api/v1/elements`, { headers: { 'X-Requested-With': 'ewiki' },
       data: { category_id: cat, type: 'core.html', title: `Okapi notes ${run}`, body: { format: 'html', source: '<p>Okapis</p>' } } });
     assert.equal(res.status(), 201);
@@ -9409,7 +9482,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     await page.keyboard.press('Enter');
     await menu.waitFor();
     await page.keyboard.press('Enter');
-    await page.waitForURL(new RegExp(`/people/${u.id}$`));
+    await page.waitForURL(new RegExp(`/app/people/${u.id}$`));
     await idle();
     await page.getByRole('heading', { level: 1, name: display }).waitFor();
     await page.getByText('Keeper of okapis').waitFor();
@@ -9434,7 +9507,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     await p2.keyboard.press('Escape');
     await ownMenu.waitFor({ state: 'detached' });
     // the person hides the address in the profile
-    await p2.goto(`${BASE}/profile`);
+    await p2.goto(`${BASE}/app/profile`);
     await p2.waitForLoadState('networkidle');
     const card = p2.locator('form.ew-card-form');
     await card.getByRole('checkbox', { name: /^(hide my e-mail address|meine e-mail-adresse verbergen)$/i }).check();
@@ -9442,7 +9515,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     await card.getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
     // nobody else gets the address any more: no "Send e-mail"
-    await page.goto(`${BASE}/people/${u.id}`);
+    await page.goto(`${BASE}/app/people/${u.id}`);
     await idle();
     await page.getByRole('heading', { level: 1, name: display }).waitFor();
     assert.equal(await page.locator('a[href^="mailto:"]').count(), 0);
@@ -9465,7 +9538,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
       await menuOf(page).waitFor();
       await a11y('menu on a name (dark)');
       await page.keyboard.press('Escape');
-      await page.goto(`${BASE}/people/${u.id}`);
+      await page.goto(`${BASE}/app/people/${u.id}`);
       await idle();
       await a11y('person page (dark)');
     } finally {
@@ -9479,7 +9552,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     await guest.waitForLoadState('networkidle');
     await guest.locator('footer.ew-meta').getByText(display).waitFor();
     assert.equal(await guest.locator('.ew-person').count(), 0);
-    await guest.goto(`${BASE}/people/${u.id}`);
+    await guest.goto(`${BASE}/app/people/${u.id}`);
     await guest.getByRole('heading', { level: 1, name: /^(please log in|bitte anmelden)$/i }).waitFor();
     assert.equal(await guest.getByText('Keeper of okapis').count(), 0);
 
@@ -9501,7 +9574,7 @@ test('people: the menu on names and the person page – mouse, keyboard, touch, 
     assert.equal(await guest.locator('.ewb-meta .ew-person').count(), 0);
 
     // the settings offer who sees addresses
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     assert.equal(await page.getByLabel(/^(who sees e-mail addresses of people|wer e-mail-adressen von personen sieht)/i).inputValue(), 'users');
     assert.equal(await page.getByRole('checkbox', { name: /^(people may hide their own address|personen dürfen ihre eigene adresse verbergen)/i }).isChecked(), true);
@@ -9540,7 +9613,7 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
     await guest.getByText(`@${name.slice(0, 2)}****`).waitFor();
     assert.equal(await guest.getByText(display).count(), 0);
     // the setting: the display name for others too, still without the menu
-    await page.goto(`${BASE}/admin/settings`);
+    await page.goto(`${BASE}/app/admin/settings`);
     await idle();
     const sel = page.getByLabel(/^(mentions for others|erwähnungen für andere)/i);
     assert.equal(await sel.inputValue(), 'masked');
@@ -9574,12 +9647,12 @@ test('CrowdSec: state, lift a block, allow an address (real Local API)', async (
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(`crowdsec page: ${e.message}`));
   try {
-    await p2.goto(BASE + '/login');
+    await p2.goto(BASE + '/app/login');
     await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
     await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
     await p2.keyboard.press('Enter');
-    await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
-    await p2.goto(`${BASE}/admin/crowdsec`);
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    await p2.goto(`${BASE}/app/admin/crowdsec`);
     await p2.getByText(/^(connected as machine ewiki|verbunden als maschine ewiki)/i).waitFor();
     await a11y('CrowdSec page', p2);
     // lift the block (with a confirmation)
@@ -9618,7 +9691,7 @@ test('CrowdSec: state, lift a block, allow an address (real Local API)', async (
 test('demo: create, remove, create again, reset the site, create and remove again', async () => {
   const site = await call('GET', '/api/v1/admin/demo');
   const createDemo = async () => {
-    await page.goto(`${BASE}/admin/demo`);
+    await page.goto(`${BASE}/app/admin/demo`);
     await idle();
     await page.getByRole('button', { name: /^(Create demo|Demo anlegen)$/ }).click();
     await page.waitForURL(/\/demo$/, { timeout: 90000 });
@@ -9626,7 +9699,7 @@ test('demo: create, remove, create again, reset the site, create and remove agai
     await page.locator('main .ewl-iconbox a[href^="/c/"]').first().waitFor();
   };
   const removeDemo = async () => {
-    await page.goto(`${BASE}/admin/demo`);
+    await page.goto(`${BASE}/app/admin/demo`);
     await idle();
     await page.getByRole('button', { name: /^(Remove demo|Demo entfernen)$/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(Remove demo|Demo entfernen)$/ }).click();
@@ -9637,7 +9710,7 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await removeDemo();
   await createDemo();
   // reset the whole site (with the demo in it)
-  await page.goto(`${BASE}/admin/demo`);
+  await page.goto(`${BASE}/app/admin/demo`);
   await idle();
   await page.getByLabel(/^(to confirm, type the name of the site|zur bestätigung den namen der site eingeben)/i).fill(site.site_name);
   const pw = page.getByLabel(/^(your password|ihr passwort)$/i);
@@ -9649,7 +9722,7 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await page.getByLabel(/user ?name|benutzername/i).fill(USER);
   await page.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
   await page.keyboard.press('Enter');
-  await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+  await page.waitForURL((u) => !u.pathname.startsWith('/app/login'));
   await createDemo();
   await a11y('demo after a reset');
   await removeDemo();

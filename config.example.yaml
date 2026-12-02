@@ -20,7 +20,6 @@ i18n:
 ui:
     site_name: Enterprise Wiki
     template: theme.wiki
-    home_category: 0
 auth:
     order: [local]                # local is always tried first
     session_ttl: 168h

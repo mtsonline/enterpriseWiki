@@ -104,8 +104,8 @@ export async function notificationsView({ main, query }: RouteCtx): Promise<void
     } catch (e) { toast(errorText(e), 'error'); }
   }, { variant: 'secondary' });
   const filter = h('nav', { class: 'ew-notif-filter', 'aria-label': t('notifications.filter') },
-    h('a', { href: '/notifications', 'aria-current': unreadOnly ? undefined : 'page' }, t('notifications.show_all')),
-    h('a', { href: '/notifications?unread=1', 'aria-current': unreadOnly ? 'page' : undefined }, t('notifications.show_unread')));
+    h('a', { href: '/app/notifications', 'aria-current': unreadOnly ? undefined : 'page' }, t('notifications.show_all')),
+    h('a', { href: '/app/notifications?unread=1', 'aria-current': unreadOnly ? 'page' : undefined }, t('notifications.show_unread')));
   more.hidden = true;
   mount(main, pageHeader(t('notifications.title')), h('div', { class: 'ew-notif-tools' }, filter, markAll), status, list, h('div', { class: 'ew-actions' }, more));
   await load(true);

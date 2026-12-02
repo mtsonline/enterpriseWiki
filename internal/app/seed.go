@@ -6,28 +6,16 @@ import (
 	"slices"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
-	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 )
 
-// SeedWelcome creates the welcome space of a new site (category with a page,
-// visible for signed-in users, editable for the role editors) and makes the
-// page the start page.
+// SeedWelcome creates the welcome page of a new site: a page of the
+// category Website (the root "/", decision of the project owner,
+// 02.12.2026), shown on its page – the start page of the site. Signed-in
+// people read it and the role editors edit it (rules of the page; the
+// category Website keeps its own rules, which apply to every category
+// without rules).
 func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
-	c, err := a.Content.CreateCategory(ctx, content.CategoryInput{
-		Titles:       map[string]string{"en": "Welcome", "de": "Willkommen"},
-		Descriptions: map[string]string{"en": "Start here", "de": "Hier geht es los"},
-		Tags:         []string{"start"},
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "authenticated", Permissions: acl.View}); err != nil {
-		return err
-	}
-	if _, err := a.Content.AddRule(ctx, c.ID, content.RuleInput{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Create | acl.Delete}); err != nil {
-		return err
-	}
 	def := a.Config.Get().I18n.DefaultLanguage
 	texts := map[string][2]string{
 		"en": {"Welcome to Enterprise Wiki", `<h2>Welcome!</h2><p>This is your new knowledge base. Content is organised in <strong>categories</strong> (with unlimited subcategories) that contain <strong>elements</strong> such as pages.</p><ul><li>Use <em>Edit</em> to switch on the edit mode (requires permission).</li><li>Every change is versioned and can be restored.</li><li>Pages can be translated into every configured language.</li></ul>`},
@@ -41,7 +29,7 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 		}
 	}
 	body, _ := json.Marshal(map[string]string{"format": "html", "source": first[1]})
-	el, err := a.Content.CreateElement(ctx, content.ElementInput{CategoryID: c.ID, Type: "core.html", Lang: def, Title: first[0], Body: body, Tags: []string{"welcome"}})
+	el, err := a.Content.CreateElement(ctx, content.ElementInput{CategoryID: content.SiteCategory, Type: "core.html", Lang: def, Title: first[0], Body: body, Tags: []string{"welcome"}})
 	if err != nil {
 		return err
 	}
@@ -54,15 +42,17 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 			return err
 		}
 	}
+	for _, r := range []content.ElementRuleInput{
+		{SubjectType: "authenticated", Permissions: acl.View},
+		{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Delete},
+	} {
+		if _, err := a.Content.AddElementRule(ctx, el.ID, r); err != nil {
+			return err
+		}
+	}
 	shown := true
-	// … and on the start page of its category (the box "Show on the category
+	// … on the page of the category Website (the box "Show on the category
 	// start page"; no page becomes a default element by itself)
-	if _, err := a.Content.SetStartPage(ctx, c.ID, el.ID, &shown); err != nil {
-		return err
-	}
-	// the welcome page is the start page of new installations
-	if a.Config.Get().UI.HomeElement == 0 && a.Config.Get().UI.HomeCategory == 0 {
-		return a.Config.Update(func(c *config.Config) error { c.UI.HomeElement = el.ID; return nil })
-	}
-	return nil
+	_, err = a.Content.SetStartPage(ctx, content.SiteCategory, el.ID, &shown)
+	return err
 }

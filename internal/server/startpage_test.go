@@ -151,3 +151,33 @@ func TestCategoryStartPage(t *testing.T) {
 		t.Fatalf("placements after move and trash: %+v", lv.Placements)
 	}
 }
+
+// TestSiteCategoryTemplateStartPage: the category Website (0) arranges its
+// page with its own template like every category (regression: the template
+// of category 0 was ignored, so its start page was placed for the template
+// of the site and the page showed nothing in its own look).
+func TestSiteCategoryTemplateStartPage(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var el elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": 0, "type": "core.html", "title": "Landing", "body": map[string]any{"format": "markdown", "source": "Landing"}}, &el, 201)
+	admin.must("PUT", "/api/v1/categories/0", map[string]any{"template": "theme.cms.modern"}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/0/start-page/%d", el.ID), map[string]any{"shown": true}, nil, 200)
+	var sp struct {
+		Template string  `json:"template"`
+		Elements []int64 `json:"elements"`
+	}
+	admin.must("GET", "/api/v1/categories/0/start-page", nil, &sp, 200)
+	if sp.Template != "theme.cms.modern" || !slices.Contains(sp.Elements, el.ID) {
+		t.Fatalf("start page of the Website with its own template: %+v", sp)
+	}
+	var n int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM placements WHERE level='category' AND target='0' AND template='theme.cms.modern' AND block=$1`,
+		fmt.Sprintf("core.category.element/%d", el.ID)).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("placement for the template of the Website: %d", n)
+	}
+}

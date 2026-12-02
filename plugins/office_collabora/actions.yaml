@@ -12,7 +12,7 @@ actions:
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [office, collabora-test]}
-    ui: {entry: /admin/collabora}
+    ui: {entry: /app/admin/collabora}
     examples:
       - name: default
         as: member

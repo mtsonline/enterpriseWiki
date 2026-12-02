@@ -64,7 +64,7 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     const q = new URLSearchParams({ template: tplId });
     if (level === 'category') q.set('category', target);
     if (level === 'instance') {
-      if (opts.category) q.set('category', String(opts.category));
+      if (opts.category !== undefined) q.set('category', String(opts.category));
       q.set('element', target);
     }
     const above = await api.get<PlacementLevel[]>(`placements?${q}`);

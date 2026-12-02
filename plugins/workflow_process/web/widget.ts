@@ -110,7 +110,7 @@ export async function openCase(id: number, onChange?: () => void, autoAction?: s
         const help = h('p', { class: 'ew-help' }, t(needSign === 'qualified' ? 'workflow.sign.needs_qualified' : 'workflow.sign.needs'));
         if (!usable.length) {
           signBox.replaceChildren(help, h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('workflow.sign.no_method'), ' ',
-            h('a', { href: '/profile' }, t('workflow.sign.setup'))));
+            h('a', { href: '/app/profile' }, t('workflow.sign.setup'))));
           return;
         }
         const sel = select(usable.map((m) => ({ value: m.id, label: `${m.label} (${t(`signature.level.${m.level}`)})` })), method);
@@ -292,7 +292,7 @@ export async function workflowWidget(el: HTMLElement): Promise<void> {
       h('div', { class: 'ew-page-header' }, h('h2', { id: `ewf-h-${element}` }, t('workflow.cases')),
         h('div', { class: 'ew-actions' },
           data.can_start ? button(startLabel(data), () => startDialog(element, data, (id) => void draw(id)), { variant: 'primary' })
-            : state.user ? null : h('a', { href: `/login?next=${encodeURIComponent(location.pathname + location.search)}` }, t('workflow.login')),
+            : state.user ? null : h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname + location.search)}` }, t('workflow.login')),
           data.can_test ? button(t('workflow.test_start'), () => startDialog(element, { ...data, fields: data.fields }, (id) => { filter = 'test'; void draw(id); }, true), { variant: 'secondary' }) : null)),
       state.user ? field(t('workflow.filter'), filterSel, { inline: true }) : null,
       state.user ? (rows.length
