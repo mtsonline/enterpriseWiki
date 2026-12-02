@@ -2631,14 +2631,33 @@ test('share a page, notification bell, assigned watches', async () => {
   const a = await call('POST', '/api/v1/admin/watch-assignments', { subject_type: 'group', subject_id: hr.id, target_type: 'category', target_id: cat, mode: 'link', frequency: 'daily', mandatory: false, note: `note ${run}` });
   await page.goto(`${BASE}/app/admin/watches`);
   await idle();
+  // a second one is assigned in the dialog (the first group and category offered), then removed
+  const before = (await call('GET', '/api/v1/admin/watch-assignments')).length;
   await page.getByRole('button', { name: /^(assign watch|beobachtung zuweisen)$/i }).click();
-  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).waitFor();
+  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).fill(`second ${run}`);
   await a11y('watch assignment dialog');
-  await page.locator('dialog[open]').getByRole('button', { name: /cancel|abbrechen/i }).click();
+  await page.locator('dialog[open] button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  const all = await call('GET', '/api/v1/admin/watch-assignments');
+  assert.equal(all.length, before + 1, 'assigned in the dialog');
+  const second = all.find((x) => x.note === `second ${run}`);
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  const labelOf = (verb, x) => `${verb}: ${x.subject_name} – ${x.target_titles[lang] || x.target_titles.en || Object.values(x.target_titles)[0]}`;
+  await idle();
+  await page.getByRole('button', { name: labelOf(/^de/.test(lang) ? 'Löschen' : 'Delete', second), exact: true }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /deleted|gelöscht/i }).first().waitFor();
+  // the first one: its note changed in the dialog
+  const first = all.find((x) => x.id === a.id);
+  await idle();
+  await page.getByRole('button', { name: labelOf(/^de/.test(lang) ? 'Bearbeiten' : 'Edit', first), exact: true }).click();
+  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).fill(`note ${run} changed`);
+  await page.locator('dialog[open] button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
   await page.goto(`${BASE}/app/profile`);
   await idle();
   const sec = page.locator('section[aria-labelledby=wa-h]');
-  await sec.getByText(`note ${run}`).waitFor();
+  await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
   await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.length);

@@ -59,9 +59,6 @@ core.signatures.export
 core.signatures.get
 core.updates.install
 core.users.identities.unlink
-core.watches.assign.add
-core.watches.assign.remove
-core.watches.assign.update
 example.notice.tones
 macro.shell.add
 macro.shell.approve
