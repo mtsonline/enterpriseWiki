@@ -24,7 +24,6 @@ core.categories.import
 core.elements.macro
 core.favorites.order
 core.feeds.category
-core.groups.update
 core.html.to_markdown
 core.i18n.export
 core.instance.admins.add
@@ -58,12 +57,10 @@ core.properties.views.delete
 core.reactions.remove
 core.reactions.settings.update
 core.retention.run
-core.roles.update
 core.scim.clients.token
 core.share.send
 core.signatures.export
 core.signatures.get
-core.templates.delete
 core.updates.install
 core.users.identities.unlink
 core.watches.assign.add

@@ -2506,6 +2506,10 @@ test('drafts, preview, templates and publishing with options', async () => {
   const changed = (await call('GET', '/api/v1/templates')).find((x) => x.name === `Template ${run} v2`);
   assert.equal(changed?.description, `changed ${run}`, 'description changed');
   assert.match(JSON.stringify((await call('GET', `/api/v1/templates/${changed.id}`)).body), new RegExp(`numbat${run}`), 'content from the editor');
+  // and deleted
+  await mgr.getByRole('button', { name: new RegExp(`^(delete|löschen): Template ${run} v2$`, 'i') }).click();
+  await page.locator('.ew-toast', { hasText: /template deleted|vorlage gelöscht/i }).first().waitFor();
+  assert.equal((await call('GET', '/api/v1/templates')).some((x) => x.id === changed.id), false, 'the template is gone');
   await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
 });
 
@@ -8894,6 +8898,17 @@ test('users, groups and roles: created in the administration, the permissions ta
     await dialog().getByRole('checkbox', { name: `Auditors ${run}` }).check();
     await save();
     await page.getByRole('rowheader', { name: `Audit team ${run}`, exact: true }).waitFor();
+    // both are changed: a description for the group and the role
+    await page.getByRole('button', { name: new RegExp(`^(edit Audit team ${run}|Audit team ${run} bearbeiten)$`, 'i') }).click();
+    await dialog().getByLabel(/^(description|beschreibung)/i).fill('Reads the log');
+    await save();
+    await page.getByRole('cell', { name: 'Reads the log' }).first().waitFor();
+    await page.goto(`${BASE}/app/admin/roles`);
+    await idle();
+    await page.getByRole('button', { name: new RegExp(`^(edit Auditors ${run}|Auditors ${run} bearbeiten)$`, 'i') }).click();
+    await dialog().getByLabel(/^(description|beschreibung)/i).fill('May read the log');
+    await save();
+    await page.getByRole('cell', { name: 'May read the log' }).first().waitFor();
 
     // a person, created in the administration
     await page.goto(`${BASE}/app/admin/users`);
