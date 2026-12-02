@@ -8871,7 +8871,7 @@ test('transfer management: a category rule and a page rule go to another person'
 test('the category Website: administration page, its content and rules, protected', async () => {
   await page.goto(`${BASE}/admin/website`);
   await idle();
-  await page.getByRole('note').filter({ hasText: /without any rules on its path|ohne regeln auf ihrem pfad/i }).waitFor();
+  await page.getByRole('note').filter({ hasText: /top level above every category|oberste ebene über allen kategorien/i }).waitFor();
   await a11y('administration: website');
   // a page in the Website (category 0)
   const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Footer ${run}`, body: { format: 'html', source: '<p>Imprint</p>' } });

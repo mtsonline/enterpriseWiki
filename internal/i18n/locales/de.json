@@ -3344,7 +3344,7 @@
  "site.hidden_help": "Die Kategorie Website bleibt immer neben dem Baum.",
  "site.rules": "Rechte der Website",
  "site.content": "Inhalte der Website",
- "site.rules_note": "Ihre Regeln gelten für jede Kategorie ohne Regeln auf ihrem Pfad. Für eine Kategorie mit eigenen Regeln gelten sie nie. Wer sie verwaltet, verwaltet nur sie und diese Kategorien. Dazu ordnet er die Bausteine der ganzen Website an. Anfangs hat sie keine Regeln, nur die Administration sieht sie. Geben Sie Seiten, die alle sehen sollen (Fußzeile, Menü), eigene Regeln.",
+ "site.rules_note": "Sie ist die oberste Ebene über allen Kategorien. Ihre Regeln gelten für jede Kategorie ohne eigene Regeln. Wer sie verwaltet, verwaltet alle Kategorien und ordnet die Bausteine der ganzen Website an. In der Vorgabe dürfen alle Angemeldeten sie ansehen. Wollen Sie eine Kategorie schützen, geben Sie ihr eigene Regeln.",
  "site.placement": "Platzierung der Website",
  "site.placement_help": "Hier ordnen Sie die Bausteine der ganzen Website an, für ihr Template. Das gilt auf jeder Seite, bis eine Kategorie es ändert. Die Kacheln des Dashboards stehen unter Administration → Darstellung → Dashboard.",
  "site.help": "Die Kategorie Website enthält, was zur ganzen Website gehört, zum Beispiel das Hauptmenü oder eine Seite für die Fußzeile. Sie ist eine echte Kategorie neben dem Baum: Seiten darin haben Rechte, Versionen und einen Papierkorb wie überall. Sie lässt sich nicht löschen, verschieben, kopieren oder archivieren.",

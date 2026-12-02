@@ -522,7 +522,7 @@ Eine Seite wird in **einem Aufbau gelesen und bearbeitet**. Jedes Template bring
 
 ## Die Kategorie Website
 
-Unter *Administration → Inhalt → Website* finden Administratoren die Kategorie Website. Sie enthält, was zur ganzen Website gehört, zum Beispiel das Hauptmenü oder eine Seite für die Fußzeile, und steht neben dem Baum. Seiten darin funktionieren wie überall. Sie lässt sich nicht löschen, verschieben, kopieren oder archivieren. Ihre Regeln gelten für jede Kategorie ohne Regeln auf ihrem Pfad; anfangs hat sie keine, nur die Administration sieht sie. Geben Sie Seiten, die alle sehen sollen, eigene Regeln.
+Unter *Administration → Inhalt → Website* finden Administratoren die Kategorie Website. Sie enthält, was zur ganzen Website gehört, zum Beispiel das Hauptmenü oder eine Seite für die Fußzeile, und steht neben dem Baum. Seiten darin funktionieren wie überall. Sie lässt sich nicht löschen, verschieben, kopieren oder archivieren. Sie ist die oberste Ebene über allen Kategorien. Ihre Regeln gelten für jede Kategorie ohne eigene Regeln; in der Vorgabe dürfen alle Angemeldeten sie ansehen. Wer sie verwaltet, verwaltet alle Kategorien und ordnet die Bausteine der ganzen Website an (*Kategorie-Einstellungen → Platzierung*). Wollen Sie eine Kategorie schützen, geben Sie ihr eigene Regeln.
 
 ## Berechtigungen einer Kategorie
 

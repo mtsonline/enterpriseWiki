@@ -97,7 +97,29 @@ func TestSiteCategory(t *testing.T) {
 	sees := func(c *client, id int64) bool {
 		return c.do("GET", fmt.Sprintf("/api/v1/categories/%d", id), nil, nil) == 200
 	}
-	// by default nobody but the administration sees the category Website
+	// by default signed-in people may view the category Website (the basic
+	// setting of the whole wiki, decision of the project owner, 02.12.2026);
+	// guests not
+	var siteACL struct {
+		Own []struct {
+			ID          int64  `json:"id"`
+			SubjectType string `json:"subject_type"`
+			Permissions int    `json:"permissions"`
+		} `json:"own"`
+	}
+	admin.must("GET", "/api/v1/categories/0/acl", nil, &siteACL, 200)
+	if len(siteACL.Own) != 1 || siteACL.Own[0].SubjectType != "authenticated" || siteACL.Own[0].Permissions != 1 {
+		t.Fatalf("the default rules of the Website: %+v", siteACL.Own)
+	}
+	if !sees(wen, 0) {
+		t.Fatal("a signed-in person does not see the category Website by default")
+	}
+	if sees(e.client(), 0) {
+		t.Fatal("a guest sees the category Website by default")
+	}
+	// for the checks below: the Website without rules, so only the
+	// administration sees it
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", siteACL.Own[0].ID), nil, nil, 204)
 	if sees(wen, 0) {
 		t.Fatal("a person sees the category Website without a rule")
 	}
