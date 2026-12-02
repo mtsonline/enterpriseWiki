@@ -526,6 +526,9 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := s.storeFields(ctx, tx, id, fields); err != nil {
 			return err
 		}
+		if err := creatorManages(ctx, tx, id, in.Type, uid); err != nil {
+			return err
+		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
 			return err
 		}
@@ -535,8 +538,26 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 	if err != nil {
 		return nil, err
 	}
+	if isInstanceType(in.Type) {
+		s.aclChanged(ctx) // the rule of the creator
+	}
 	s.fireNoted(ctx, noted, "create", "element", id)
 	return s.GetElement(ctx, id, in.Lang, true)
+}
+
+// creatorManages gives the person who creates an instance (a form, a
+// workflow, a blog …) the instance permission to manage it, as a rule of
+// the instance: visible under its permissions and revocable there
+// (decision of the project owner, 02.12.2026). Without it, only managers
+// of the category could change it afterwards.
+func creatorManages(ctx context.Context, tx pgx.Tx, id int64, typ string, uid *int64) error {
+	key := instanceKey(typ, "manage")
+	if key == "" || uid == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO instance_rules(element_id, subject_type, subject_id, actions, created_by) VALUES ($1,'user',$2,$3,$2)`,
+		id, *uid, []string{key})
+	return err
 }
 
 // tsvExpr builds the search vector from parameters $4 (title), $6 (tags) and $5 (body).

@@ -43,8 +43,10 @@ var migrations embed.FS
 const TypeID = "content.forms"
 
 const (
-	permCreate      = "content.forms.create"
-	permAdmin       = "content.forms.admin"
+	permCreate = "content.forms.create"
+	// permManage: change and delete the form (instance permission; the
+	// creator gets it as a rule of the form, managers of the category have it)
+	permManage      = "content.forms.manage"
 	permSubmissions = "content.forms.submissions"
 	// permSubmissionsExport exports submissions as CSV and Excel.
 	permSubmissionsExport = "content.forms.submissions_export"
@@ -168,26 +170,27 @@ func (Type) Text(raw json.RawMessage) string {
 	return strings.Join(parts, "\n")
 }
 
-// CheckCreate implements content.Guard.
+// CheckCreate implements content.Guard: "Create forms" in the category (or
+// the permission to manage the forms there).
 func (Type) CheckCreate(ctx context.Context, _ *content.Service, categoryID int64) error {
 	gh := hostOf(ctx)
-	if gh == nil || gh.Can(ctx, categoryID, permCreate) || gh.Can(ctx, categoryID, permAdmin) {
+	if gh == nil || gh.Can(ctx, categoryID, permCreate) || gh.Can(ctx, categoryID, permManage) {
 		return nil
 	}
 	return apperr.Forbidden("creating forms needs the permission %q in this category", "Create forms")
 }
 
-// CheckChange implements content.Guard: the creator (with "Create forms")
-// or a forms administrator; targets need the rights for them.
+// CheckChange implements content.Guard: changing or deleting a form needs
+// the permission to manage it (its creator has it as a rule of the form);
+// targets need the rights for them.
 func (Type) CheckChange(ctx context.Context, _ *content.Service, el *content.Element, _, newBody json.RawMessage) error {
 	gh := hostOf(ctx)
 	if gh == nil {
 		return nil
 	}
-	p := identity.From(ctx)
-	own := p != nil && el.CreatedByID != nil && *el.CreatedByID == p.ID()
-	if !(own && gh.CanElement(ctx, el.ID, el.CategoryID, permCreate)) && !gh.CanElement(ctx, el.ID, el.CategoryID, permAdmin) {
-		return apperr.Forbidden("only the creator of the form or a forms administrator may change it")
+	// el.ID 0: a new form (or a copy) – CheckCreate decided
+	if el.ID != 0 && !can(ctx, gh, el.ID, el.CategoryID, permManage) {
+		return apperr.Forbidden("changing this form needs the permission %q", "Manage the form")
 	}
 	if newBody == nil {
 		return nil
@@ -199,11 +202,22 @@ func (Type) CheckChange(ctx context.Context, _ *content.Service, el *content.Ele
 	return checkTargets(ctx, gh, el.ID, el.CategoryID, f)
 }
 
+// can reports whether the caller has the instance permission key on the
+// form id in category cat (given on the form or, for all forms there, on
+// the category). id 0 (a form being created): the permission on the
+// category decides.
+func can(ctx context.Context, gh *coreplugin.Host, id, cat int64, key string) bool {
+	if id == 0 {
+		return gh.Can(ctx, cat, key)
+	}
+	return gh.ACL.CanInstance(ctx, identity.From(ctx), acl.Instance{ID: id, Type: TypeID, CategoryID: cat}, key)
+}
+
 // checkTargets: e-mail to addresses outside the wiki and webhooks need
 // "Send submissions outside"; the property database and the workflow must
 // be usable by the editor; media categories need the right to upload.
 func checkTargets(ctx context.Context, gh *coreplugin.Host, el, cat int64, f *Form) error {
-	external := gh.CanElement(ctx, el, cat, permExternal)
+	external := can(ctx, gh, el, cat, permExternal)
 	for _, e := range f.Targets.Email {
 		for _, r := range Recipients(e.To) {
 			if !strings.HasPrefix(r, "user:") && !strings.HasPrefix(r, "group:") && !external {

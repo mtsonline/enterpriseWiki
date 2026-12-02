@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "description": "Element type for web forms: a form editor with all usual fields (also uploads, conditions and checks), a layout as accessible grid or placed freely, storage of the submissions and further targets (property database, e-mail, workflow, webhook). Everyone who may see the form may submit it; what happens with a submission is done with the rights of the person who set the form up.",
   "author": "Enterprise Wiki",
-  "kinds": ["element", "macro"],
+  "kinds": [
+    "element",
+    "macro"
+  ],
   "frontend": true,
   "permissions": [
     {
@@ -12,50 +15,74 @@
       "scope": "category",
       "label": "Create forms",
       "description": "Create forms and change or delete the own ones.",
-      "presets": ["editor"]
+      "presets": [
+        "editor"
+      ]
     },
     {
-      "key": "content.forms.admin",
+      "key": "content.forms.manage",
       "scope": "category",
-      "label": "Forms administrator",
-      "description": "Change and delete all forms of the category; includes managing their submissions.",
-      "presets": ["manager"],
-      "implies": ["content.forms.create", "content.forms.submissions_manage"]
+      "instance": "content.forms",
+      "label": "Manage the form",
+      "description": "Change and delete the form and its permissions; includes seeing and exporting its submissions (deleting them needs its own permission). Given on a category, it applies to all forms there and below.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.forms.submissions_export"
+      ]
     },
     {
       "key": "content.forms.submissions",
       "scope": "category",
       "label": "See submissions",
-      "description": "See the submissions of the forms of the category and download their files (the creator of a form always sees its submissions)."
+      "description": "See the submissions of the form and download their files (the creator of a form always sees its submissions).",
+      "instance": "content.forms"
     },
     {
       "key": "content.forms.submissions_export",
       "scope": "category",
       "label": "Export submissions",
-      "description": "Export the submissions of the forms of the category as CSV or Excel file (the creator of a form always may). Includes seeing them.",
-      "implies": ["content.forms.submissions"]
+      "description": "Export the submissions of the form as CSV or Excel file (the creator of a form always may). Includes seeing them.",
+      "implies": [
+        "content.forms.submissions"
+      ],
+      "instance": "content.forms"
     },
     {
       "key": "content.forms.submissions_delete",
       "scope": "category",
       "label": "Delete submissions",
-      "description": "Delete submissions of the forms of the category. Deleted submissions cannot be restored. Includes seeing them.",
-      "implies": ["content.forms.submissions"]
+      "description": "Delete submissions of the form. Deleted submissions cannot be restored. Includes seeing them.",
+      "implies": [
+        "content.forms.submissions"
+      ],
+      "instance": "content.forms"
     },
     {
       "key": "content.forms.submissions_manage",
       "scope": "category",
       "label": "Manage submissions",
-      "description": "See, export and delete the submissions of the forms of the category.",
-      "presets": ["manager"],
-      "implies": ["content.forms.submissions", "content.forms.submissions_export", "content.forms.submissions_delete"]
+      "description": "See, export and delete the submissions of the form.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.forms.submissions",
+        "content.forms.submissions_export",
+        "content.forms.submissions_delete"
+      ],
+      "instance": "content.forms"
     },
     {
       "key": "content.forms.external",
       "scope": "category",
       "label": "Send submissions outside",
       "description": "Send submissions to any e-mail address and to webhooks (without it only to members of the wiki).",
-      "presets": ["manager"]
+      "presets": [
+        "manager"
+      ],
+      "instance": "content.forms"
     }
   ],
   "limits": [
@@ -71,6 +98,9 @@
     }
   ],
   "element_parts": [
-    {"id": "content.forms.submissions", "position": "element-footer"}
+    {
+      "id": "content.forms.submissions",
+      "position": "element-footer"
+    }
   ]
 }

@@ -1674,6 +1674,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
 	},
 	{
+		ID: "forms.create-changes-all", About: "the permission to create forms changes the forms of other people",
+		File: "plugins/content_forms/plugin.go",
+		Old:  "if el.ID != 0 && !can(ctx, gh, el.ID, el.CategoryID, permManage) {",
+		New:  "if el.ID != 0 && !can(ctx, gh, el.ID, el.CategoryID, permManage) && !gh.Can(ctx, el.CategoryID, permCreate) {",
+		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
+	},
+	{
+		ID: "instances.creator-not-managing", About: "who creates an instance does not get the rule to manage it",
+		File: "internal/content/elements.go",
+		Old:  "	if key == \"\" || uid == nil {",
+		New:  "	if true || key == \"\" || uid == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
+	},
+	{
 		ID: "dates.calendar-modes", About: "a calendar takes an excluding page source it cannot apply",
 		File: "plugins/content_events/icsimport.go",
 		Old:  "if x.Mode != \"\" {",
