@@ -184,9 +184,13 @@ func TestCarouselElements(t *testing.T) {
 	}
 	// news to a carousel cara may not view: nothing is added
 	var page elem
-	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": cara.ID, "permissions": 1 | 2 | 4}, nil, 201)
+	// (a category of her own: rules of the Website would let her view
+	// everything, the closed carousel too)
+	var news elem
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "News"}}, &news, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", news.ID), map[string]any{"subject_type": "user", "subject_id": cara.ID, "permissions": 1 | 2 | 4}, nil, 201)
 	var d struct{ ID int64 }
-	cc.must("POST", "/api/v1/drafts", map[string]any{"category_id": 0, "type": "core.html", "title": "Cara news", "body": htmlBody("<p>x</p>")}, &d, 201)
+	cc.must("POST", "/api/v1/drafts", map[string]any{"category_id": news.ID, "type": "core.html", "title": "Cara news", "body": htmlBody("<p>x</p>")}, &d, 201)
 	cc.must("POST", fmt.Sprintf("/api/v1/drafts/%d/publish", d.ID), map[string]any{"options": map[string]any{"core.carousel": map[string]any{"carousels": []int64{board.ID, site.ID}}}}, &page, 200)
 	var n int
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM plugin_carousel_slides WHERE kind='news' AND carousel_element_id=$1`, board.ID).Scan(&n); err != nil || n != 0 {

@@ -313,8 +313,8 @@ export function newCategoryDialog(parent: number): void {
     try { templates = await api.get<Category[]>('categories/templates'); } catch { /* none */ }
     const from = select([{ value: '0', label: t('space.template_none') }, ...templates.map((x) => ({ value: String(x.id), label: pick(x.titles, L(), D()) }))], '0');
     const pages = checkbox(t('space.with_pages'), false, { help: t('space.with_pages_help') });
-    // a new top-level category is read by all signed-in people (the server's
-    // default); its permissions are changed afterwards on its tab
+    // a new top-level category is read by all signed-in people (asked for
+    // here); its permissions are changed afterwards on its tab
     const topNote = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.signed_in_note'));
     const sync = () => {
       const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl;
@@ -331,6 +331,7 @@ export function newCategoryDialog(parent: number): void {
         ? await api.post<Category>('categories/from-template', { template_id: Number(from.value), parent_id: parentId, titles: titles.get(), with_pages: pages.input.checked })
         : await api.post<Category>('categories', {
           parent_id: parentId || null, titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), original_lang: L(),
+          signed_in_view: !parentId,
         });
       invalidateTree();
       toast(t('category.created'));

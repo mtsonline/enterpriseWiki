@@ -12,7 +12,7 @@ import (
 // elements with rules of their own, instances, personal spaces. It has no
 // rules by default and none for everybody; everybody opens it as the shell
 // of the site, its pages show by their own rules. A new top-level category
-// is read by all signed-in people unless asked otherwise; the category
+// is read by all signed-in people when asked for; the category
 // Personal is seen by nobody but holders of rules of the Website, every
 // personal space by its owner.
 func TestSiteAdminRights(t *testing.T) {
@@ -70,8 +70,8 @@ func TestSiteAdminRights(t *testing.T) {
 
 	// a new top-level category: all signed-in people read it; or only the creator
 	var open, closed idOnly
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}, "signed_in_view": false}, &closed, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}, "signed_in_view": true}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}}, &closed, 201)
 	ann.must("GET", fmt.Sprintf("/api/v1/categories/%d", open.ID), nil, nil, 200)
 	if code := ann.do("GET", fmt.Sprintf("/api/v1/categories/%d", closed.ID), nil, nil); code != 404 && code != 403 {
 		t.Fatalf("closed category for a signed-in person: %d", code)

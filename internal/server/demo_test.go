@@ -351,9 +351,11 @@ func TestSiteReset(t *testing.T) {
 	if users != 1 || cats != 1 || elems != 2 || demo != 0 || personalRoot(t, e) == 0 {
 		t.Fatalf("after reset: users=%d categories=%d elements=%d demo=%d", users, cats, elems, demo)
 	}
-	var old int // entries of before the reset (the welcome page logs its own, with its rules and its place on the start page)
+	// entries of before the reset: none (the welcome page and the list of the
+	// spaces log their own, with their rules and their place on the start page)
+	var old int
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE entity_type NOT IN ('category','element','acl','settings','config','site','placements')`).Scan(&old)
-	if old > 0 || audit > 9 {
+	if old > 0 || audit > 11 {
 		rows, _ := e.app.DB.Query(ctx, `SELECT action || ' ' || entity_type FROM audit_log`)
 		list, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 		t.Fatalf("audit entries survived: %v", list)

@@ -1688,6 +1688,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
 	},
 	{
+		ID: "site.rules-only-above-unruled", About: "the rules of the category Website do not reach categories with rules of their own",
+		File: "internal/acl/grant.go",
+		Old:  "	return site | out\n}",
+		New:  "	if ruled >= 0 {\n		return out\n	}\n	return site | out\n}",
+		Pkg:  "./internal/server/", Tests: "^TestSiteAdminRights$",
+	},
+	{
+		ID: "site.element-rules-restrict", About: "rules of an element restrict the rules of the category Website",
+		File: "internal/acl/element.go",
+		Old:  "			out |= s.perms(sn, p, categoryID) & site & ElementBits",
+		New:  "			_ = site",
+		Pkg:  "./internal/server/", Tests: "^TestSiteAdminRights$",
+	},
+	{
+		ID: "site.rule-for-everybody", About: "a rule of the category Website for all signed-in people opens everything",
+		File: "internal/acl/grant.go",
+		Old:  "			if siteWide(*r) {",
+		New:  "			if false && siteWide(*r) {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteAdminRights$",
+	},
+	{
 		ID: "instances.creator-not-managing", About: "who creates an instance does not get the rule to manage it",
 		File: "internal/content/elements.go",
 		Old:  "	if key == \"\" || uid == nil {",
@@ -2761,17 +2782,10 @@ var traps = []trap{
 	},
 	// ---------------------------------------------------------------- the category Website (category 0, 01.12.2026)
 	{
-		ID: "site.rules-everywhere", About: "the rules of the category Website apply also to categories with rules of their own",
-		File: "internal/acl/grant.go",
-		Old:  "func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {\n\tanc = sn.rulePath(anc)\n\tvar out Perm\n\truled := -1\n\tfor i, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {",
-		New:  "func (sn *snapshot) grantedPerms(p *identity.Principal, anc []int64) Perm {\n\tanc = sn.rulePath(anc)\n\tvar out Perm\n\truled := -1\n\tfor i, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 && (ruled < 0 || anc[ruled] != SiteCategory) {",
-		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
-	},
-	{
 		ID: "site.managers-only-ruleless", About: "whoever manages the category Website does not manage the categories with rules of their own (category 0 is the global management, 02.12.2026)",
 		File: "internal/acl/grant.go",
-		Old:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
-		New:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}\n\tfor _, cid := range anc {\n\t\tif len(sn.rules[cid]) > 0 {\n\t\t\treturn anc\n\t\t}\n\t}\n\treturn append([]int64{SiteCategory}, anc...)",
+		Old:  "\tif out&Manage != 0 {\n\t\tout = All\n\t}\n\treturn out, acts",
+		New:  "\treturn out &^ Manage, acts",
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
 	{

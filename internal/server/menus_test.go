@@ -206,7 +206,8 @@ func TestMenuElements(t *testing.T) {
 	if c := moC.do("PUT", fmt.Sprintf("/api/v1/x/core.menu/menus/%d", m.ID), change, nil); c != 403 {
 		t.Fatalf("mo changes a menu without the permission of its element: %d", c)
 	}
-	if c := moC.do("POST", "/api/v1/x/core.menu/menus", change, nil); c != 403 {
+	// (the category Website is closed to mo: refused without telling it apart)
+	if c := moC.do("POST", "/api/v1/x/core.menu/menus", change, nil); c != 403 && c != 404 {
 		t.Fatalf("mo creates a menu in the category Website without its permission: %d", c)
 	}
 	// ed may edit the element (its rule) but has not the permission core.menu.edit
