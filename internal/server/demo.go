@@ -548,7 +548,7 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 	}); err != nil {
 		return err
 	}
-	// roles, the administrator and the welcome space, as "ewiki setup" does
+	// roles, the administrator and the welcome page, as "ewiki setup" does
 	adminRole, err := s.app.Auth.EnsureRole(ctx, "Administrators", "Full access to everything", true)
 	if err != nil {
 		return err

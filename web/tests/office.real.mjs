@@ -107,7 +107,7 @@ test('connection tests of both plugins', async () => {
 test('Collabora: open, save through WOPI (proof keys), new version', async () => {
   const id = await upload('collabora');
   // the page reports Collabora's PostMessage status to the test
-  await page.goto(`${BASE}/office/${id}?viewer=office.collabora&mode=edit`);
+  await page.goto(`${BASE}/app/office/${id}?viewer=office.collabora&mode=edit`);
   const frame = page.locator('iframe.ew-office-frame');
   await frame.waitFor();
   await shot('collabora', () => page.locator('html[data-office-ready]').waitFor({ state: 'attached', timeout: 120000 }));
@@ -125,7 +125,7 @@ test('Collabora: open, save through WOPI (proof keys), new version', async () =>
 
 test('OnlyOffice: open with the API (JWT), edit, close, saved by the callback', async () => {
   const id = await upload('onlyoffice');
-  await page.goto(`${BASE}/office/${id}?viewer=office.onlyoffice&mode=edit`);
+  await page.goto(`${BASE}/app/office/${id}?viewer=office.onlyoffice&mode=edit`);
   await shot('onlyoffice', () => page.locator('html[data-office-ready]').waitFor({ state: 'attached', timeout: 240000 }));
   // type into the document: click into the editor, then write
   const box = await page.locator('iframe[name=frameEditor]').boundingBox();
@@ -134,7 +134,7 @@ test('OnlyOffice: open with the API (JWT), edit, close, saved by the callback', 
   await page.keyboard.type(' edited in OnlyOffice');
   await page.waitForTimeout(5000);
   // leaving the editor: the Document Server saves ~10 s after the last user left
-  await page.goto(`${BASE}/media`);
+  await page.goto(`${BASE}/app/media`);
   const m = await waitVersion(id, 2, 120);
   assert.equal(m.version, 2);
 });

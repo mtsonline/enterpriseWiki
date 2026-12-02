@@ -5,7 +5,7 @@
 //   EWIKI_E2E_URL=http://localhost:8080 EWIKI_E2E_USER=admin EWIKI_E2E_PASSWORD=... npm run test:a11y
 //
 // It starts nothing itself: run it against a wiki set up with "ewiki setup"
-// (welcome space). It changes nothing in the wiki except the colour scheme of
+// (welcome page). It changes nothing in the wiki except the colour scheme of
 // the user, which it sets back at the end.
 //
 // The key pages are also checked in the variants of a11y-lib.mjs (VARIANTS):
@@ -109,12 +109,20 @@ test('login', async () => {
 test('key pages', async () => {
   await page.goto(BASE + '/');
   await idle();
-  const cat = await page.locator('.ew-tree a').first().getAttribute('href');
-  await page.goto(BASE + cat);
-  await idle();
-  // the first page of the first category (the welcome space has some)
-  const el = await page.locator('main a[href^="/e/"]').first().getAttribute('href').catch(() => null);
-  const pages = [['start page', '/'], ['category', cat], ['search', '/app/search?q=wiki'], ['profile', '/app/profile'], ['dashboard', '/app/dashboard'],
+  // the first category, if the wiki has one (a new wiki has only the
+  // welcome page, in the category Website on the start page)
+  const cat = await page.locator('.ew-tree a').first().getAttribute('href', { timeout: 2000 }).catch(() => null);
+  let el = null;
+  if (cat) {
+    await page.goto(BASE + cat);
+    await idle();
+    el = await page.locator('main a[href^="/e/"]').first().getAttribute('href', { timeout: 2000 }).catch(() => null);
+  }
+  if (!el) {
+    const sp = await page.evaluate(async () => (await fetch('/api/v1/categories/0/start-page')).json());
+    if (sp.elements?.length) el = `/e/${sp.elements[0]}`;
+  }
+  const pages = [['start page', '/'], ...(cat ? [['category', cat]] : []), ['search', '/app/search?q=wiki'], ['profile', '/app/profile'], ['dashboard', '/app/dashboard'],
     ['spaces', '/app/spaces'], ['media', '/app/media'], ['tasks', '/app/tasks']];
   if (el) pages.splice(2, 0, ['page', el], ['history', `${el}/history`]);
   const found = [];
@@ -126,7 +134,7 @@ test('key pages', async () => {
 
 test('administration pages', async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`${BASE}/admin`);
+  await page.goto(`${BASE}/app/admin`);
   await idle();
   const sections = await page.locator('.ew-admin nav.ew-adminnav a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(sections.length >= 20, `administration pages: ${sections}`);
