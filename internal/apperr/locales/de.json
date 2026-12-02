@@ -1316,5 +1316,6 @@
  "give subject_id or subject_name, not both": "Geben Sie subject_id oder subject_name an, nicht beides",
  "only users, groups and roles have names to look up": "Nur Personen, Gruppen und Rollen lassen sich über den Namen finden",
  "subject_name is only for users, groups and roles": "subject_name gibt es nur für Personen, Gruppen und Rollen",
- "the name %q fits more than one %s: give the id instead": "Der Name %q passt auf mehrere (%s): Geben Sie stattdessen die ID an"
+ "the name %q fits more than one %s: give the id instead": "Der Name %q passt auf mehrere (%s): Geben Sie stattdessen die ID an",
+ "the tiles of the dashboard are arranged under Appearance → Dashboard (permission core.settings.manage)": "Die Kacheln des Dashboards ordnen Sie unter Darstellung → Dashboard an (Recht core.settings.manage)"
 }
