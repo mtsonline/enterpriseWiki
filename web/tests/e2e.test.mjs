@@ -211,8 +211,9 @@ test('the category Website is the root: / shows its pages, its pages live at /na
       const cv = await call('GET', `/api/v1/categories/${dup.id}`);
       assert.equal(cv.category.url, `/imprint-${run}-2`, 'the top-level category gets a free address');
       // … and a short URL with that name is refused, with a free one suggested
-      const taken = await call('PATCH', `/api/v1/elements/${el.id}`, { short_url: `imprint-${run}-2` }).then(() => '', (e) => String(e));
-      assert.match(taken, /409/, `a short URL with the name of a top-level category: ${taken}`);
+      // (outside the page: the refusal is expected and no error of the page)
+      const res = await page.request.patch(`${BASE}/api/v1/elements/${el.id}`, { headers: { 'X-Requested-With': 'ewiki' }, data: { short_url: `imprint-${run}-2` } });
+      assert.equal(res.status(), 409, `a short URL with the name of a top-level category: ${await res.text()}`);
     } finally {
       await call('DELETE', `/api/v1/categories/${dup.id}`);
     }
