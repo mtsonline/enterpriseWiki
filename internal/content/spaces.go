@@ -6,7 +6,6 @@ import (
 	"errors"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"math"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -24,11 +23,12 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
-// Spaces: every top-level category is a space with its own template, key,
-// sidebar, managers and features.
-// Its settings apply to the whole subtree: key with the address /s/KEY,
-// own navigation with shortcuts, allowed element types, default language.
-// Managing a space needs the permission Manage on its top-level category.
+// Spaces: in everyday words the top-level categories (and the personal
+// spaces in the category Personal, see personal.go). Since 02.12.2026 they
+// are categories like any other (decision of the project owner): every
+// category has the settings below, inherited by its subcategories, and can
+// be offered as a template for new categories. A space has no key of its
+// own any more; its address is its path or a short URL.
 
 // SpaceLink is a shortcut in the navigation of a space.
 type SpaceLink struct {
@@ -36,7 +36,7 @@ type SpaceLink struct {
 	URL   string            `json:"url"`
 }
 
-// Space holds the settings of a space.
+// Space holds the settings of a category (stored in categories.space).
 type Space struct {
 	// OwnTree: the navigation shows only this space (with its shortcuts)
 	OwnTree   bool        `json:"own_tree"`
@@ -51,7 +51,7 @@ type Space struct {
 	Logo   string `json:"logo"`
 	// Language of new elements ("" = the default language of the site)
 	Language string `json:"language"`
-	// IsTemplate: offered as template for new spaces
+	// IsTemplate: offered as template for new categories (not inherited)
 	IsTemplate bool `json:"is_template"`
 	// Personal: the owner of a personal space (set when it is created)
 	Personal int64 `json:"personal,omitempty"`
@@ -60,10 +60,10 @@ type Space struct {
 	Display *CategoryDisplay `json:"display,omitempty"`
 }
 
-// SpaceInfo is a space with its category texts.
+// SpaceInfo is the top-level category of a category (its space) with its
+// texts and the settings that apply there.
 type SpaceInfo struct {
 	ID           int64             `json:"id"`
-	Key          string            `json:"key"`
 	Titles       map[string]string `json:"titles"`
 	Descriptions map[string]string `json:"descriptions"`
 	// Archived: read-only, out of navigation and search (directory: separately)
@@ -78,19 +78,9 @@ type SpaceInfo struct {
 	Space
 }
 
-// SpaceInput changes a space (nil fields stay). The general settings in
-// Space are only taken when Present names them (they can also be set for
-// every category with SetCategorySettings).
-type SpaceInput struct {
-	Key *string `json:"key"`
-	Space
-	Present map[string]bool `json:"-"`
-}
-
 var (
-	spaceKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,15}$`)
-	accentRe   = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	logoRe     = regexp.MustCompile(`^/api/v1/(files|media)/[A-Za-z0-9._/-]{1,200}$`)
+	accentRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	logoRe   = regexp.MustCompile(`^/api/v1/(files|media)/[A-Za-z0-9._/-]{1,200}$`)
 )
 
 // contrastWithWhite is the WCAG contrast ratio of a #rrggbb color with white.
@@ -111,18 +101,15 @@ const maxShortcuts = 30
 
 func (s *Service) loadSpace(ctx context.Context, top int64) (*SpaceInfo, error) {
 	info := &SpaceInfo{ID: top}
-	var key *string
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT space_key, titles, descriptions, space, archived_at IS NOT NULL FROM categories WHERE id=$1 AND parent_id IS NULL AND deleted_at IS NULL AND NOT site`, top).
-		Scan(&key, &info.Titles, &info.Descriptions, &raw, &info.Archived)
+	err := s.pool.QueryRow(ctx, `SELECT c.titles, c.descriptions, c.space, c.archived_at IS NOT NULL FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+		WHERE c.id=$1 AND (c.parent_id IS NULL OR p.personal_root) AND c.deleted_at IS NULL AND NOT c.site`, top).
+		Scan(&info.Titles, &info.Descriptions, &raw, &info.Archived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("space")
 	}
 	if err != nil {
 		return nil, err
-	}
-	if key != nil {
-		info.Key = *key
 	}
 	_ = json.Unmarshal(raw, &info.Space)
 	info.CanManage = s.require(ctx, top, acl.Manage) == nil
@@ -139,10 +126,12 @@ func (s *Service) loadSpace(ctx context.Context, top int64) (*SpaceInfo, error) 
 	return info, nil
 }
 
-// topOf returns the top-level category of a category.
+// topOf returns the space of a category: its top-level category, or in the
+// category Personal the personal space it is in.
 func (s *Service) topOf(ctx context.Context, categoryID int64) (int64, error) {
 	var top int64
-	err := s.pool.QueryRow(ctx, `SELECT split_part(path::text, '.', 1)::bigint FROM categories WHERE id=$1`, categoryID).Scan(&top)
+	err := s.pool.QueryRow(ctx, `SELECT CASE WHEN r.personal_root AND nlevel(c.path) > 1 THEN split_part(c.path::text, '.', 2) ELSE split_part(c.path::text, '.', 1) END::bigint
+		FROM categories c JOIN categories r ON r.id = split_part(c.path::text, '.', 1)::bigint WHERE c.id=$1`, categoryID).Scan(&top)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, apperr.NotFound("category")
 	}
@@ -175,130 +164,6 @@ func (s *Service) SpaceOf(ctx context.Context, categoryID int64) (*SpaceInfo, er
 	info.OwnTree, info.Shortcuts, info.AllowedTypes, info.AllowedMacros = e.OwnTree, e.Shortcuts, e.AllowedTypes, e.AllowedMacros
 	info.Accent, info.Logo, info.Language, info.TreeRoot = e.Accent, e.Logo, e.Language, st.TreeRoot
 	return info, nil
-}
-
-// SpaceByKey finds a space the caller may view by its key.
-func (s *Service) SpaceByKey(ctx context.Context, key string) (*SpaceInfo, error) {
-	var id int64
-	err := s.pool.QueryRow(ctx, `SELECT id FROM categories WHERE space_key=$1 AND parent_id IS NULL AND deleted_at IS NULL`, strings.ToUpper(strings.TrimSpace(key))).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, apperr.NotFound("space")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if s.require(ctx, id, acl.View) != nil {
-		return nil, apperr.NotFound("space")
-	}
-	return s.loadSpace(ctx, id)
-}
-
-// Spaces lists the spaces the caller may view (not hidden ones).
-func (s *Service) Spaces(ctx context.Context) ([]SpaceInfo, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM categories WHERE parent_id IS NULL AND deleted_at IS NULL AND NOT hidden ORDER BY position, id`)
-	if err != nil {
-		return nil, err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return nil, err
-	}
-	if ids, err = s.acl.Filter(ctx, identity.From(ctx), ids, acl.View); err != nil {
-		return nil, err
-	}
-	out := []SpaceInfo{}
-	for _, id := range ids {
-		if info, err := s.loadSpace(ctx, id); err == nil {
-			out = append(out, *info)
-		}
-	}
-	return out, nil
-}
-
-// SetSpace changes the settings of a space (Manage on its top-level category).
-func (s *Service) SetSpace(ctx context.Context, id int64, in SpaceInput) (*SpaceInfo, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
-		return nil, err
-	}
-	if err := notSite(id, errSiteSpace); err != nil {
-		return nil, err
-	}
-	before, err := s.loadSpace(ctx, id)
-	var ae *apperr.Error
-	if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
-		return nil, apperr.BadRequest("only top-level categories are spaces")
-	}
-	if err != nil {
-		return nil, err
-	}
-	sp, err := s.cleanSpace(in.Space)
-	if err != nil {
-		return nil, err
-	}
-	// general settings not sent stay as they are (the tab "Appearance and
-	// content" changes them for every category)
-	if in.Present != nil {
-		keep := func(k string) bool { return !in.Present[k] }
-		if keep("own_tree") {
-			sp.OwnTree = before.OwnTree
-		}
-		if keep("shortcuts") {
-			sp.Shortcuts = before.Shortcuts
-		}
-		if keep("allowed_types") {
-			sp.AllowedTypes = before.AllowedTypes
-		}
-		if keep("allowed_macros") {
-			sp.AllowedMacros = before.AllowedMacros
-		}
-		if keep("accent") {
-			sp.Accent = before.Accent
-		}
-		if keep("logo") {
-			sp.Logo = before.Logo
-		}
-		if keep("language") {
-			sp.Language = before.Language
-		}
-		if keep("is_template") {
-			sp.IsTemplate = before.IsTemplate
-		}
-		if keep("display") {
-			sp.Display = before.Display
-		}
-	}
-	sp.Personal = before.Personal // fixed when created
-	if sp.IsTemplate != before.IsTemplate && s.requireTopLevel(ctx) != nil {
-		return nil, apperr.Forbidden("only category administrators offer spaces as templates")
-	}
-	key := before.Key
-	if in.Key != nil {
-		key = strings.ToUpper(strings.TrimSpace(*in.Key))
-		if key != "" && !spaceKeyRe.MatchString(key) {
-			return nil, apperr.BadRequest("the key has 2–16 letters and digits and starts with a letter (e.g. HR)")
-		}
-	}
-	raw, _ := json.Marshal(sp)
-	var keyArg *string
-	if key != "" {
-		keyArg = &key
-	}
-	var noted int64
-	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE categories SET space_key=$2, space=$3, updated_at=now() WHERE id=$1`, id, keyArg, raw); err != nil {
-			return err
-		}
-		return s.andNote(ctx, tx, &noted, "update", "category", id, audit.Log(ctx, tx, "space.update", "category", id, map[string]any{"key": before.Key, "space": before.Space}, map[string]any{"key": key, "space": sp}))
-	})
-	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "23505" {
-			return nil, apperr.Conflict("the key %s is already used by another space", key)
-		}
-		return nil, err
-	}
-	s.fireNoted(ctx, noted, "update", "category", id)
-	return s.loadSpace(ctx, id)
 }
 
 func (s *Service) cleanSpace(in Space) (Space, error) {
@@ -415,6 +280,9 @@ func (s *Service) SetArchived(ctx context.Context, id int64, on bool) (*Category
 	if err := notSite(id, errSiteArchive); err != nil {
 		return nil, err
 	}
+	if err := s.notPersonal(ctx, id, false, errPersonalArchive); err != nil {
+		return nil, err
+	}
 	q := `UPDATE categories SET archived_at = now(), updated_at = now() WHERE id=$1 AND deleted_at IS NULL AND archived_at IS NULL`
 	if !on {
 		q = `UPDATE categories SET archived_at = NULL, updated_at = now() WHERE id=$1 AND deleted_at IS NULL`
@@ -451,71 +319,82 @@ func (s *Service) notArchived(ctx context.Context, categoryID int64) error {
 	return nil
 }
 
-// NewSpaceInput creates a space from a space template.
-type NewSpaceInput struct {
-	TemplateID int64             `json:"template_id"`
-	Titles     map[string]string `json:"titles"`
-	Key        string            `json:"key"`
+// NewFromTemplate creates a category from a category offered as template.
+type NewFromTemplate struct {
+	TemplateID int64 `json:"template_id"`
+	// ParentID: where the new category goes (0 = the top level)
+	ParentID int64             `json:"parent_id"`
+	Titles   map[string]string `json:"titles"`
 	// WithPages copies the pages too (else only the structure: categories,
-	// permissions, settings and the page templates of the space)
+	// permissions, settings and the page templates of the category)
 	WithPages bool `json:"with_pages"`
 }
 
-// CreateSpaceFrom creates a new space from a space template (category
-// administrators): structure, permissions, website template, settings and
-// page templates of the space; optionally its pages.
-func (s *Service) CreateSpaceFrom(ctx context.Context, in NewSpaceInput) (*SpaceInfo, error) {
-	tpl, err := s.loadSpace(ctx, in.TemplateID)
-	if err != nil || s.require(ctx, in.TemplateID, acl.View) != nil || !tpl.IsTemplate {
-		return nil, apperr.NotFound("space template")
+// CreateCategoryFrom creates a new category from a category offered as
+// template (any category since 02.12.2026): structure, permissions,
+// website template, settings and page templates; optionally its pages. It
+// needs View on the template and the permission to create at the parent
+// (the checks of copying a category).
+func (s *Service) CreateCategoryFrom(ctx context.Context, in NewFromTemplate) (*Category, error) {
+	var raw []byte
+	var descs map[string]string
+	err := s.pool.QueryRow(ctx, `SELECT space, descriptions FROM categories WHERE id=$1 AND deleted_at IS NULL AND NOT site`, in.TemplateID).Scan(&raw, &descs)
+	var sp Space
+	_ = json.Unmarshal(raw, &sp)
+	if err != nil || !sp.IsTemplate || s.require(ctx, in.TemplateID, acl.View) != nil {
+		return nil, apperr.NotFound("category template")
 	}
 	titles, err := s.normalizeTexts(in.Titles, 200, true)
 	if err != nil {
 		return nil, err
 	}
-	key := strings.ToUpper(strings.TrimSpace(in.Key))
-	if key != "" && !spaceKeyRe.MatchString(key) {
-		return nil, apperr.BadRequest("the key has 2–16 letters and digits and starts with a letter (e.g. HR)")
-	}
-	if key != "" {
-		var used bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories WHERE space_key=$1 AND deleted_at IS NULL)`, key).Scan(&used); err != nil {
-			return nil, err
-		}
-		if used {
-			return nil, apperr.Conflict("the key %s is already used by another space", key)
-		}
-	}
-	c, err := s.duplicateCategory(ctx, in.TemplateID, 0, in.WithPages) // checks core.categories.admin
+	c, err := s.duplicateCategory(ctx, in.TemplateID, in.ParentID, in.WithPages) // checks the permissions at the parent
 	if err != nil {
 		return nil, err
 	}
-	sp := tpl.Space
-	sp.IsTemplate = false
-	_, err = s.UpdateCategory(ctx, c.ID, CategoryInput{Titles: titles, Descriptions: tpl.Descriptions})
+	// (the copy is no template itself, see duplicateCategory)
+	_, err = s.UpdateCategory(ctx, c.ID, CategoryInput{Titles: titles, Descriptions: descs})
 	if err == nil {
-		_, err = s.SetSpace(ctx, c.ID, SpaceInput{Key: &key, Space: sp})
+		_, err = s.pool.Exec(ctx, `INSERT INTO element_templates(name, description, type, lang, title, body, tags, space_id, created_by)
+			SELECT name, description, type, lang, title, body, tags, $2, $3 FROM element_templates WHERE space_id=$1`, in.TemplateID, c.ID, nullID(ctx))
 	}
 	if err != nil {
-		// do not leave a half-made space behind
+		// do not leave a half-made category behind
 		_, _ = s.pool.Exec(ctx, `DELETE FROM categories WHERE path <@ (SELECT path FROM categories WHERE id=$1)`, c.ID)
 		s.aclChanged(ctx)
 		return nil, err
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO element_templates(name, description, type, lang, title, body, tags, space_id, created_by)
-		SELECT name, description, type, lang, title, body, tags, $2, $3 FROM element_templates WHERE space_id=$1`, in.TemplateID, c.ID, nullID(ctx)); err != nil {
+	_ = audit.Log(ctx, s.pool, "category.from_template", "category", c.ID, nil, map[string]any{"template": in.TemplateID, "parent": in.ParentID, "pages": in.WithPages})
+	return s.GetCategory(ctx, c.ID)
+}
+
+// CategoryTemplates lists the categories offered as templates that the
+// caller may view (for "New category from template").
+func (s *Service) CategoryTemplates(ctx context.Context) ([]Category, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL AND NOT site AND (space->>'is_template')::boolean IS TRUE ORDER BY path LIMIT $1`, CategoryTemplatesMax)
+	if err != nil {
 		return nil, err
 	}
-	_ = audit.Log(ctx, s.pool, "space.create", "category", c.ID, nil, map[string]any{"template": in.TemplateID, "key": key, "pages": in.WithPages})
-	return s.loadSpace(ctx, c.ID)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	if ids, err = s.acl.Filter(ctx, identity.From(ctx), ids, acl.View); err != nil {
+		return nil, err
+	}
+	return s.CategoriesByID(ctx, ids)
 }
+
+// CategoryTemplatesMax is the most templates the choice offers.
+const CategoryTemplatesMax = 500
 
 type personalSpaceKey struct{}
 
 // CreatePersonalSpace creates the personal space of the caller (permission
 // core.spaces.personal; one per person) or returns the existing one; created
-// tells which. Only its owner has permissions until they share it.
-func (s *Service) CreatePersonalSpace(ctx context.Context) (space *SpaceInfo, created bool, err error) {
+// tells which. It is a subcategory of the category Personal (personal.go);
+// only its owner has permissions until they share it.
+func (s *Service) CreatePersonalSpace(ctx context.Context) (space *Category, created bool, err error) {
 	p := identity.From(ctx)
 	if p == nil || p.ID() <= 0 {
 		return nil, false, apperr.ErrUnauthorized
@@ -524,13 +403,13 @@ func (s *Service) CreatePersonalSpace(ctx context.Context) (space *SpaceInfo, cr
 		return nil, false, err
 	}
 	owner := strconv.FormatInt(p.ID(), 10)
-	existing := func() (*SpaceInfo, bool, error) {
+	existing := func() (*Category, bool, error) {
 		var id int64
-		if err := s.pool.QueryRow(ctx, `SELECT id FROM categories WHERE parent_id IS NULL AND deleted_at IS NULL AND space->>'personal' = $1`, owner).Scan(&id); err != nil {
+		if err := s.pool.QueryRow(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL AND space->>'personal' = $1`, owner).Scan(&id); err != nil {
 			return nil, false, err
 		}
-		sp, err := s.loadSpace(ctx, id)
-		return sp, false, err
+		c, err := s.GetCategory(ctx, id)
+		return c, false, err
 	}
 	sp, _, err := existing()
 	if err == nil {
@@ -547,7 +426,14 @@ func (s *Service) CreatePersonalSpace(ctx context.Context) (space *SpaceInfo, cr
 	for _, l := range s.Languages() {
 		titles[l] = name
 	}
-	c, err := s.CreateCategory(context.WithValue(ctx, personalSpaceKey{}, true), CategoryInput{Titles: titles})
+	if err := s.EnsurePersonalCategory(ctx); err != nil {
+		return nil, false, err
+	}
+	root, err := s.personalRoot(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	c, err := s.CreateCategory(context.WithValue(ctx, personalSpaceKey{}, true), CategoryInput{ParentID: &root, Titles: titles})
 	if err != nil {
 		return nil, false, err
 	}
@@ -563,8 +449,14 @@ func (s *Service) CreatePersonalSpace(ctx context.Context) (space *SpaceInfo, cr
 		return nil, false, err
 	}
 	_ = audit.Log(ctx, s.pool, "space.personal", "category", c.ID, nil, nil)
-	sp, err = s.loadSpace(ctx, c.ID)
-	return sp, err == nil, err
+	c, err = s.GetCategory(ctx, c.ID)
+	return c, err == nil, err
+}
+
+// Member reports whether the caller has rules of their own (as a person, a
+// group or a role) on a category or above it.
+func (s *Service) Member(ctx context.Context, categoryID int64) bool {
+	return s.acl.Member(ctx, identity.From(ctx), categoryID)
 }
 
 // spaceMacros returns the macros allowed in a category (nil: all; see
@@ -583,7 +475,6 @@ func (s *Service) spaceMacros(ctx context.Context, categoryID int64) []string {
 // SpaceBrief is a space as a list of spaces shows it (macro spacelist).
 type SpaceBrief struct {
 	ID          int64  `json:"id"`
-	Key         string `json:"key"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Logo        string `json:"logo"`
@@ -594,16 +485,18 @@ type SpaceBrief struct {
 // SpaceListMax is the most spaces a list of spaces shows.
 const SpaceListMax = 200
 
-// SpaceList lists the spaces the caller may view (not hidden ones; archived
-// and personal ones only if asked), in the order of the navigation, in one
-// query and one check of the permissions.
+// SpaceList lists the spaces the caller may view – the top-level
+// categories, without the category Personal; archived ones and the personal
+// spaces in it only if asked –, not hidden ones, in the order of the
+// navigation, in one query and one check of the permissions.
 func (s *Service) SpaceList(ctx context.Context, lang string, archived, personal bool, max int) ([]SpaceBrief, error) {
 	max = min(max, SpaceListMax)
-	rows, err := s.pool.Query(ctx, `SELECT id, COALESCE(space_key, ''), titles, descriptions, COALESCE(space->>'logo', ''), archived_at IS NOT NULL,
-			COALESCE((space->>'personal')::bigint, 0) > 0
-		FROM categories WHERE parent_id IS NULL AND deleted_at IS NULL AND NOT hidden
-			AND ($1 OR archived_at IS NULL) AND ($2 OR COALESCE((space->>'personal')::bigint, 0) = 0)
-		ORDER BY position, id LIMIT 2000`, archived, personal)
+	rows, err := s.pool.Query(ctx, `SELECT c.id, c.titles, c.descriptions, COALESCE(c.space->>'logo', ''), c.archived_at IS NOT NULL,
+			COALESCE((c.space->>'personal')::bigint, 0) > 0
+		FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+		WHERE c.deleted_at IS NULL AND NOT c.hidden AND NOT c.site AND NOT c.personal_root AND ($1 OR c.archived_at IS NULL)
+			AND (c.parent_id IS NULL OR ($2 AND p.personal_root AND c.space ? 'personal'))
+		ORDER BY c.parent_id IS NOT NULL, c.position, c.id LIMIT 2000`, archived, personal)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +507,7 @@ func (s *Service) SpaceList(ctx context.Context, lang string, archived, personal
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.b.ID, &x.b.Key, &x.titles, &x.descs, &x.b.Logo, &x.b.Archived, &x.b.Personal)
+		return x, r.Scan(&x.b.ID, &x.titles, &x.descs, &x.b.Logo, &x.b.Archived, &x.b.Personal)
 	})
 	if err != nil {
 		return nil, err

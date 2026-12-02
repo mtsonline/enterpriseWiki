@@ -17,9 +17,9 @@ import (
 // navigation (with shortcuts) and the display of the category page – the
 // nearest setting applies; allowed element
 // types and macros – each level can only narrow them (intersection), so
-// managing a subcategory never widens a limit of the space. The parts that
-// make a space (key, directory, template for new spaces, personal space)
-// stay with top-level categories (SetSpace).
+// managing a subcategory never widens a limit above. Not inherited: whether
+// the category is offered as a template for new categories, and the owner
+// of a personal space (set when it is created).
 
 // noneAllowed marks an intersection without any type or macro left: nothing
 // is allowed (an empty list would mean "all").
@@ -85,6 +85,7 @@ func (s *Service) effectiveSettings(ctx context.Context, q db.Querier, categoryI
 		_ = json.Unmarshal(l.raw, &sp)
 		if i == len(levels)-1 {
 			out.Own = general(sp)
+			out.Own.IsTemplate, out.Own.Personal = sp.IsTemplate, sp.Personal
 		}
 		e := &out.Effective
 		if sp.Language != "" {
@@ -138,7 +139,8 @@ func (s *Service) GetCategorySettings(ctx context.Context, id int64) (*CategoryS
 }
 
 // SetCategorySettings changes the general settings of a category (Manage).
-// The parts of a space stay as they are.
+// Whether it is offered as a template (SetCategoryTemplate) and the owner
+// of a personal space stay as they are.
 func (s *Service) SetCategorySettings(ctx context.Context, id int64, in Space) (*CategorySettings, error) {
 	if err := s.require(ctx, id, acl.Manage); err != nil {
 		return nil, err
@@ -159,12 +161,48 @@ func (s *Service) SetCategorySettings(ctx context.Context, id int64, in Space) (
 		var cur Space
 		_ = json.Unmarshal(raw, &cur)
 		next := general(clean)
-		next.IsTemplate, next.Personal = cur.IsTemplate, cur.Personal // parts of a space
+		next.IsTemplate, next.Personal = cur.IsTemplate, cur.Personal
 		b, _ := json.Marshal(next)
 		if _, err := tx.Exec(ctx, `UPDATE categories SET space=$2, updated_at=now() WHERE id=$1`, id, b); err != nil {
 			return err
 		}
 		return s.andNote(ctx, tx, &noted, "update", "category", id, audit.Log(ctx, tx, "category.settings", "category", id, general(cur), general(next)))
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.fireNoted(ctx, noted, "update", "category", id)
+	return s.effectiveSettings(ctx, s.pool, id)
+}
+
+// SetCategoryTemplate offers a category as a template for new categories or
+// takes the offer back (Manage on it). The categories Website and Personal
+// are no templates.
+func (s *Service) SetCategoryTemplate(ctx context.Context, id int64, offered bool) (*CategorySettings, error) {
+	if err := s.require(ctx, id, acl.Manage); err != nil {
+		return nil, err
+	}
+	if offered {
+		if err := notSite(id, errSiteTemplate); err != nil {
+			return nil, err
+		}
+		if err := s.notPersonal(ctx, id, false, errPersonalTemplate); err != nil {
+			return nil, err
+		}
+	}
+	var noted int64
+	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var before bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((space->>'is_template')::boolean, false) FROM categories WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&before); err != nil {
+			return err
+		}
+		if before == offered {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE categories SET space = jsonb_set(space, '{is_template}', to_jsonb($2::boolean)), updated_at=now() WHERE id=$1`, id, offered); err != nil {
+			return err
+		}
+		return s.andNote(ctx, tx, &noted, "update", "category", id, audit.Log(ctx, tx, "category.template", "category", id, map[string]any{"offered": before}, map[string]any{"offered": offered}))
 	})
 	if err != nil {
 		return nil, err

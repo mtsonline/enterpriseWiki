@@ -16,7 +16,7 @@ import { transferRuleDialog, userPicker } from '../components/subjects';
 import { breadcrumbs, can, ctx, invalidateTree, setContext, setSpace } from '../components/widgets';
 import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
-import { appearanceSettings, insightsPanel, spaceSettings } from './spaces';
+import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
 import { forgetFeatured, setShownCategory } from './category';
 
 interface CategoryResponse { category: Category; breadcrumbs: Category[]; elements: ElementSummary[]; space?: SpaceInfo | null }
@@ -38,9 +38,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   const title = pick(c.titles, state.lang, state.site.default_language);
   // tabs of plugins (e.g. properties) where they apply
   const extra = listCategorySettingsTabs().filter((x) => x.visible?.(c) ?? true);
-  // top-level categories are spaces
-  const isSpace = !c.parent_id && !c.site && can('manage');
-  const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance'] : []), ...(isSpace ? ['space'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []), ...extra.map((x) => x.id)];
+  const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance', 'transfer'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (id: string) => extra.find((x) => x.id === id)?.label() ?? t(`category.tab.${id}`);
   const tab = ids.includes(query.get('tab') ?? '') ? query.get('tab')! : 'general';
   const panel = h('div', { class: 'ew-tabpanel', id: 'ew-tabpanel', role: 'region', 'aria-label': tabLabel(tab) });
@@ -53,7 +51,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   pageTitlePart(tab === 'general' ? null : tabLabel(tab));
   if (tab === 'general') general(panel, c, data.elements);
   if (tab === 'appearance' && can('manage')) await appearanceSettings(panel, c, data.breadcrumbs);
-  if (tab === 'space' && isSpace) await spaceSettings(panel, c);
+  if (tab === 'transfer' && can('manage')) transferPanel(panel, c);
   if (tab === 'insights' && can('manage')) await insightsPanel(panel, c);
   // where the building blocks appear in this category and below
   // the category Website is the general level: its placement is the one of

@@ -411,6 +411,14 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.SetTemplatePositionsFunc(a.Kernel.TemplatePositions)
 	a.Content.SetElementPartsFunc(a.Kernel.ElementParts)
 	a.Content.SetTemplateWishesFunc(a.Kernel.TemplateWishes, a.Kernel.BlockPlugin)
+	// the category Personal (it holds the personal spaces) exists in every
+	// wiki, made at the start like the category Website
+	if migrate {
+		if err := a.Content.EnsurePersonalCategory(ctx); err != nil {
+			a.close()
+			return nil, fmt.Errorf("the category Personal: %w", err)
+		}
+	}
 	a.Media.Enabled = a.Kernel.Enabled
 	a.Media.LoadPrincipal = a.Auth.LoadPrincipal
 	if err := a.I18n.Register("core", i18n.CoreLocales()); err != nil {

@@ -33,15 +33,15 @@ const AppPrefix = "app"
 //   - .well-known: fixed by standards (change-password, ACME, …);
 //   - admin, login, logout: lead to the pages under /app, as people expect
 //     from other systems;
-//   - e, c, s: the lasting links /e/12, /c/7 and /s/KEY, stored in pages,
-//     e-mails, feeds and bookmarks.
+//   - e, c: the lasting links /e/12 and /c/7, stored in pages, e-mails,
+//     feeds and bookmarks.
 //
 // Files of the interface (/assets/…, /brand/…, /favicon.ico) have a dot in
 // their name, which no segment of content has: they never collide.
 var reserved = map[string]bool{
 	AppPrefix: true, "api": true, "healthz": true, "readyz": true, "tls-allowed": true, ".well-known": true,
 	"admin": true, "login": true, "logout": true,
-	"e": true, "c": true, "s": true,
+	"e": true, "c": true,
 }
 
 // Reserved reports whether the application uses name as the first segment

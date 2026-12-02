@@ -191,6 +191,28 @@ actions:
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
         body_json: '{"accent": "#ffffff"}'
         status: 400
+  - id: core.categories.template.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/categories/{id}/template
+    success_status: 200
+    summary:
+      text:
+        en: Offer a category as a template for new categories, or take the offer back
+        de: Kategorie als Vorlage für neue Kategorien anbieten oder das Angebot zurücknehmen
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    safety: {changes: true}
+    cli: {command: [category, template], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"offered": true}'
+      - name: website
+        path_params_json: '{"id": "0"}'
+        body_json: '{"offered": true}'
+        status: 400
   - id: core.categories.update
     category: CATEGORY_ACTION
     method: PUT
@@ -306,29 +328,6 @@ actions:
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
         body_json: '{"order": []}'
         status: 204
-  - id: core.categories.space
-    category: CATEGORY_ACTION
-    method: PUT
-    path: /api/v1/categories/{id}/space
-    success_status: 200
-    summary:
-      text:
-        en: Make a category a space or change its space settings
-        de: Kategorie zum Bereich machen oder Bereichs-Einstellungen ändern
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
-    cli: {command: [category, space], args: [id]}
-    ui: {entry: /c/:id/settings}
-    examples:
-      - name: default
-        given: ['core.categories.create#default']
-        as: member
-        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
-        body_json: '{"key": "SP${unique}"}'
-      - name: template
-        given: ['core.categories.create#default']
-        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
-        body_json: '{"key": "TPL${unique}", "is_template": true}'
   - id: core.categories.archive
     category: CATEGORY_ACTION
     method: POST
@@ -1530,55 +1529,38 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.templates.create#default.id}"}'
         status: 204
-  - id: core.spaces.list
+  - id: core.categories.templates
     category: CATEGORY_ACTION
     method: GET
-    path: /api/v1/spaces
+    path: /api/v1/categories/templates
     success_status: 200
     summary:
       text:
-        en: List the spaces (only what you may see)
-        de: "Bereiche auflisten (nur, was Sie sehen dürfen)"
-    public: true
-    cli: {command: [space, list]}
-    ui: {entry: /app/spaces}
+        en: List the categories offered as templates (only what you may see)
+        de: "Kategorien auflisten, die als Vorlage angeboten werden (nur, was Sie sehen dürfen)"
+    signed_in: true
+    cli: {command: [category, templates]}
+    ui: {entry: /c/:id}
     examples:
       - name: default
-        as: guest
-  - id: core.spaces.get
-    category: CATEGORY_ACTION
-    method: GET
-    path: /api/v1/spaces/{key}
-    success_status: 200
-    summary:
-      text:
-        en: Find a space by its key
-        de: Bereich über seinen Schlüssel finden
-    public: true
-    cli: {command: [space, show], args: [key]}
-    ui: {entry: /s/:key}
-    examples:
-      - name: default
-        given: ['core.categories.space#default']
-        as: admin
-        path_params_json: '{"key": "${given.core.categories.space#default.key}"}'
-  - id: core.spaces.create
+        given: ['core.categories.template.set#default']
+  - id: core.categories.from_template
     category: CATEGORY_ACTION
     method: POST
-    path: /api/v1/spaces
+    path: /api/v1/categories/from-template
     success_status: 201
     summary:
       text:
-        en: Create a space from a category or a template (needs manage or category administration)
-        de: Bereich aus einer Kategorie oder Vorlage anlegen (braucht Verwalten bzw. Kategorien-Verwaltung)
+        en: Create a category from a category offered as template (structure, settings, permissions, page templates; optionally the pages)
+        de: Kategorie aus einer als Vorlage angebotenen Kategorie anlegen (Aufbau, Einstellungen, Rechte, Seitenvorlagen; wahlweise die Seiten)
     signed_in: true
     safety: {changes: true}
-    cli: {command: [space, create]}
-    ui: {entry: /app/spaces}
+    cli: {command: [category, from-template]}
+    ui: {entry: /c/:id}
     examples:
       - name: default
-        given: ['core.categories.space#template']
-        body_json: '{"template_id": ${given.core.categories.create#default.id}, "titles": {"en": "Project ${unique}"}, "key": "P${unique}"}'
+        given: ['core.categories.template.set#default']
+        body_json: '{"template_id": ${given.core.categories.create#default.id}, "parent_id": 0, "titles": {"en": "Project ${unique}"}}'
         status: 201
   - id: core.spaces.personal
     category: CATEGORY_ACTION
@@ -1592,7 +1574,7 @@ actions:
     permission: {key: core.spaces.personal, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [space, personal]}
-    ui: {entry: /app/spaces}
+    ui: {entry: /}
     examples:
       - name: default
         as: member

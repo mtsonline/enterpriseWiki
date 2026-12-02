@@ -51,7 +51,8 @@ const api = async (method, path, body) => {
 };
 async function upload(name) {
   // the first category (a new wiki has none of its own: one is created)
-  const cats = await api('GET', '/api/v1/categories');
+  // (not the category Personal, which holds only personal spaces)
+  const cats = (await api('GET', '/api/v1/categories')).filter((c) => !c.personal_root);
   if (!cats.length) cats.push(await api('POST', '/api/v1/categories', { titles: { en: 'Office' } }));
   const r = await page.request.post(BASE + '/api/v1/media', {
     headers: { 'X-Requested-With': 'ewiki' },

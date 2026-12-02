@@ -13,12 +13,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 )
 
-func spaceHref(id int64, key string) string {
-	if key != "" {
-		return "/s/" + key
-	}
-	return fmt.Sprintf("/c/%d", id)
-}
+// spaceHref is the lasting link of a space (the wiki shows its readable
+// address once it is open).
+func spaceHref(id int64) string { return fmt.Sprintf("/c/%d", id) }
 
 // ---------------------------------------------------------------- space list
 
@@ -75,7 +72,7 @@ func (spacelist) Render(ctx context.Context, mc content.MacroContext) (string, e
 			// the name follows: the logo is decoration
 			fmt.Fprintf(&b, `<img class="ew-spacelist-logo" src="%s" alt="" loading="lazy" width="48" height="48">`, esc(sp.Logo))
 		}
-		fmt.Fprintf(&b, `<a class="ew-spacelist-name" href="%s">%s</a>`, esc(spaceHref(sp.ID, sp.Key)), esc(sp.Title))
+		fmt.Fprintf(&b, `<a class="ew-spacelist-name" href="%s">%s</a>`, esc(spaceHref(sp.ID)), esc(sp.Title))
 		if sp.Archived {
 			b.WriteString(` <span class="ew-badge">` + esc(tr(mc.Lang, "archived", "archiviert")) + `</span>`)
 		}
@@ -96,8 +93,8 @@ func (spacedetails) Name() string              { return "spacedetails" }
 func (spacedetails) Group() string             { return "lists" }
 func (spacedetails) Labels() map[string]string { return lm("Details of the space", "Bereichs-Details") }
 func (spacedetails) Description() map[string]string {
-	return lm("Name, key, description and address of the space a page is in (or of a chosen category).",
-		"Name, Kürzel, Beschreibung und Adresse des Bereichs, in dem eine Seite liegt (oder einer gewählten Kategorie).")
+	return lm("Name, description and link of the space a page is in (or of a chosen category).",
+		"Name, Beschreibung und Link des Bereichs, in dem eine Seite liegt (oder einer gewählten Kategorie).")
 }
 func (spacedetails) HasBody() bool { return false }
 func (spacedetails) Params() []content.MacroParam {
@@ -127,10 +124,7 @@ func (spacedetails) Render(ctx context.Context, mc content.MacroContext) (string
 	var b strings.Builder
 	b.WriteString(`<section class="ew-spacedetails" aria-label="` + esc(tr(mc.Lang, "Space", "Bereich")+": "+title) + `"><dl>`)
 	row := func(k, v string) { fmt.Fprintf(&b, `<dt>%s</dt><dd>%s</dd>`, esc(k), v) }
-	row(tr(mc.Lang, "Space", "Bereich"), fmt.Sprintf(`<a href="%s">%s</a>`, esc(spaceHref(sp.ID, sp.Key)), esc(title)))
-	if sp.Key != "" {
-		row(tr(mc.Lang, "Key", "Kürzel"), `<code>`+esc(sp.Key)+`</code>`)
-	}
+	row(tr(mc.Lang, "Space", "Bereich"), fmt.Sprintf(`<a href="%s">%s</a>`, esc(spaceHref(sp.ID)), esc(title)))
 	if strings.TrimSpace(desc) != "" {
 		row(tr(mc.Lang, "Description", "Beschreibung"), esc(desc))
 	}

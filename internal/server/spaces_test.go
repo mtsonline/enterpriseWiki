@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // TestCategoryTemplate covers the website template per category: only
@@ -92,7 +94,6 @@ func TestSpaces(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board"}}, &secret, 201)
 	type space struct {
 		ID           int64    `json:"id"`
-		Key          string   `json:"key"`
 		OwnTree      bool     `json:"own_tree"`
 		AllowedTypes []string `json:"allowed_types"`
 		Language     string   `json:"language"`
@@ -100,15 +101,14 @@ func TestSpaces(t *testing.T) {
 			URL string `json:"url"`
 		} `json:"shortcuts"`
 	}
+	// the settings of a space are those of its top-level category
 	put := func(c *client, id int64, body map[string]any) int {
-		return c.do("PUT", fmt.Sprintf("/api/v1/categories/%d/space", id), body, nil)
+		return c.do("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", id), body, nil)
 	}
 	for name, body := range map[string]map[string]any{
-		"short key":         {"key": "H"},
-		"key with symbols":  {"key": "H-R"},
 		"javascript link":   {"shortcuts": []map[string]any{{"label": map[string]string{"en": "x"}, "url": "javascript:alert(1)"}}},
 		"protocol-relative": {"shortcuts": []map[string]any{{"label": map[string]string{"en": "x"}, "url": "//evil.example"}}},
-		"no label":          {"shortcuts": []map[string]any{{"label": map[string]string{}, "url": "/search"}}},
+		"no label":          {"shortcuts": []map[string]any{{"label": map[string]string{}, "url": "/app/search"}}},
 		"unknown type":      {"allowed_types": []string{"nope"}},
 		"unknown language":  {"language": "xx"},
 	} {
@@ -116,38 +116,27 @@ func TestSpaces(t *testing.T) {
 			t.Fatalf("%s accepted: %d", name, code)
 		}
 	}
-	if code := put(admin, sub.ID, map[string]any{"key": "SUB"}); code != 400 {
-		t.Fatalf("subcategory became a space: %d", code)
+	var st struct {
+		Own space `json:"own"`
 	}
-	var sp space
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", hr.ID), map[string]any{"key": "hr", "own_tree": true, "allowed_types": []string{"core.html"}, "language": "en",
-		"shortcuts": []map[string]any{{"label": map[string]string{"en": "Search"}, "url": "/search"}, {"label": map[string]string{"en": "Intranet"}, "url": "https://example.org/"}}}, &sp, 200)
-	if sp.Key != "HR" || !sp.OwnTree || len(sp.Shortcuts) != 2 || sp.Language != "en" {
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", hr.ID), map[string]any{"own_tree": true, "allowed_types": []string{"core.html"}, "language": "en",
+		"shortcuts": []map[string]any{{"label": map[string]string{"en": "Search"}, "url": "/app/search"}, {"label": map[string]string{"en": "Intranet"}, "url": "https://example.org/"}}}, &st, 200)
+	if sp := st.Own; !sp.OwnTree || len(sp.Shortcuts) != 2 || sp.Language != "en" {
 		t.Fatalf("space: %+v", sp)
 	}
-	if code := put(admin, secret.ID, map[string]any{"key": "HR"}); code != 409 {
-		t.Fatalf("duplicate key: %d", code)
-	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", secret.ID), map[string]any{"key": "BOARD"}, nil, 200)
-	// address and directory: only what the reader may see
-	guest.must("GET", "/api/v1/spaces/hr", nil, &sp, 200)
-	if sp.ID != hr.ID {
-		t.Fatalf("by key: %+v", sp)
-	}
-	if code := guest.do("GET", "/api/v1/spaces/BOARD", nil, nil); code != 404 {
-		t.Fatalf("guest found a hidden space: %d", code)
-	}
-	var dir []space
-	guest.must("GET", "/api/v1/spaces", nil, &dir, 200)
-	if len(dir) != 1 || dir[0].Key != "HR" {
-		t.Fatalf("directory: %+v", dir)
+	// spaces have no key and no directory any more (decision of the project
+	// owner, 02.12.2026): their address is their path
+	for _, p := range []string{"/api/v1/spaces", "/api/v1/spaces/HR"} {
+		if code := admin.do("GET", p, nil, nil); code != 404 && code != 405 {
+			t.Fatalf("%s: %d", p, code)
+		}
 	}
 	// the space comes with every category of it
 	var view struct {
 		Space *space `json:"space"`
 	}
 	guest.must("GET", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, &view, 200)
-	if view.Space == nil || view.Space.ID != hr.ID || view.Space.Key != "HR" {
+	if view.Space == nil || view.Space.ID != hr.ID || !view.Space.OwnTree {
 		t.Fatalf("space of a subcategory: %+v", view.Space)
 	}
 	// allowed element types: also when moving elements in
@@ -168,14 +157,14 @@ func TestSpaces(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "hanna", "password": "Passw0rd!Passw0rd", "display_name": "Hanna", "email": "hanna@example.com"}, &u, 201)
 	hanna := e.client()
 	hanna.login("hanna", "Passw0rd!Passw0rd")
-	if code := put(hanna, hr.ID, map[string]any{"key": "HR", "own_tree": false}); code != 403 {
+	if code := put(hanna, hr.ID, map[string]any{"own_tree": false}); code != 403 {
 		t.Fatalf("reader changed the space: %d", code)
 	}
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", hr.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 31}, nil, 201)
-	if code := put(hanna, hr.ID, map[string]any{"key": "HR", "own_tree": false}); code != 200 {
+	if code := put(hanna, hr.ID, map[string]any{"own_tree": false}); code != 200 {
 		t.Fatalf("space manager: %d", code)
 	}
-	if code := put(hanna, secret.ID, map[string]any{"key": "X1"}); code != 403 && code != 404 {
+	if code := put(hanna, secret.ID, map[string]any{"own_tree": true}); code != 403 && code != 404 {
 		t.Fatalf("manager of another space: %d", code)
 	}
 }
@@ -257,13 +246,15 @@ func TestArchive(t *testing.T) {
 	if len(hits.Elements) != 0 {
 		t.Fatalf("archived page found: %+v", hits)
 	}
-	var dir []struct {
-		ID       int64 `json:"id"`
-		Archived bool  `json:"archived"`
+	// still there to read, marked as archived
+	var arch struct {
+		Category struct {
+			Archived bool `json:"archived"`
+		} `json:"category"`
 	}
-	otto.must("GET", "/api/v1/spaces", nil, &dir, 200)
-	if len(dir) != 1 || !dir[0].Archived {
-		t.Fatalf("directory: %+v", dir)
+	otto.must("GET", fmt.Sprintf("/api/v1/categories/%d", top.ID), nil, &arch, 200)
+	if !arch.Category.Archived {
+		t.Fatalf("archived space: %+v", arch)
 	}
 	// restore
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", top.ID), map[string]any{"archived": false}, &c, 200)
@@ -343,33 +334,50 @@ func TestSpaceFromTemplate(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
 	admin.login("admin", adminPW)
-	var tpl, sub cat
+	var tpl, sub, parent cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Project template"}}, &tpl, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": tpl.ID, "titles": map[string]string{"en": "Meetings"}}, &sub, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Projects"}}, &parent, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "title": "Kick-off", "body": htmlBody("<p>Agenda</p>")}, nil, 201)
 	admin.must("POST", "/api/v1/templates", map[string]any{"name": "Minutes", "type": "core.html", "lang": "en", "title": "Minutes", "body": htmlBody("<p>…</p>"), "space_id": tpl.ID}, nil, 201)
-	newSpace := map[string]any{"template_id": tpl.ID, "titles": map[string]string{"en": "Project Apollo"}, "key": "APOLLO"}
-	if code := admin.do("POST", "/api/v1/spaces", newSpace, nil); code != 404 {
-		t.Fatalf("space that is no template used: %d", code)
+	newCat := map[string]any{"template_id": tpl.ID, "parent_id": 0, "titles": map[string]string{"en": "Project Apollo"}}
+	if code := admin.do("POST", "/api/v1/categories/from-template", newCat, nil); code != 404 {
+		t.Fatalf("category that is no template used: %d", code)
 	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", tpl.ID), map[string]any{"key": "PTPL", "is_template": true, "own_tree": true, "allowed_types": []string{"core.html"}}, nil, 200)
-	var sp struct {
-		ID           int64             `json:"id"`
-		Key          string            `json:"key"`
-		Titles       map[string]string `json:"titles"`
-		OwnTree      bool              `json:"own_tree"`
-		IsTemplate   bool              `json:"is_template"`
-		AllowedTypes []string          `json:"allowed_types"`
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", tpl.ID), map[string]any{"own_tree": true, "allowed_types": []string{"core.html"}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/template", tpl.ID), map[string]any{"offered": true}, nil, 200)
+	// the settings stay when the offer changes, and the other way round
+	type settings struct {
+		Own struct {
+			OwnTree      bool     `json:"own_tree"`
+			IsTemplate   bool     `json:"is_template"`
+			AllowedTypes []string `json:"allowed_types"`
+		} `json:"own"`
 	}
-	admin.must("POST", "/api/v1/spaces", newSpace, &sp, 201)
-	if sp.Key != "APOLLO" || sp.Titles["en"] != "Project Apollo" || !sp.OwnTree || sp.IsTemplate || len(sp.AllowedTypes) != 1 {
-		t.Fatalf("new space: %+v", sp)
+	var st settings
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", tpl.ID), nil, &st, 200)
+	if !st.Own.OwnTree || !st.Own.IsTemplate || len(st.Own.AllowedTypes) != 1 {
+		t.Fatalf("template and settings: %+v", st)
+	}
+	var list []cat
+	admin.must("GET", "/api/v1/categories/templates", nil, &list, 200)
+	if len(list) != 1 || list[0].ID != tpl.ID {
+		t.Fatalf("templates: %+v", list)
+	}
+	var c struct {
+		ID     int64             `json:"id"`
+		Titles map[string]string `json:"titles"`
+	}
+	admin.must("POST", "/api/v1/categories/from-template", newCat, &c, 201)
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", c.ID), nil, &st, 200)
+	if c.Titles["en"] != "Project Apollo" || !st.Own.OwnTree || st.Own.IsTemplate || len(st.Own.AllowedTypes) != 1 {
+		t.Fatalf("new category: %+v %+v", c, st)
 	}
 	var subs []struct {
 		ID           int64 `json:"id"`
 		ElementCount int   `json:"element_count"`
 	}
-	admin.must("GET", fmt.Sprintf("/api/v1/categories?parent=%d", sp.ID), nil, &subs, 200)
+	admin.must("GET", fmt.Sprintf("/api/v1/categories?parent=%d", c.ID), nil, &subs, 200)
 	if len(subs) != 1 || subs[0].ElementCount != 0 {
 		t.Fatalf("structure without pages: %+v", subs)
 	}
@@ -378,18 +386,47 @@ func TestSpaceFromTemplate(t *testing.T) {
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/templates?category=%d", subs[0].ID), nil, &tl, 200)
 	if len(tl) != 1 || tl[0].Name != "Minutes" {
-		t.Fatalf("page templates of the new space: %+v", tl)
+		t.Fatalf("page templates of the new category: %+v", tl)
 	}
-	newSpace["key"], newSpace["with_pages"] = "APOLLO2", true
-	admin.must("POST", "/api/v1/spaces", newSpace, &sp, 201)
-	admin.must("GET", fmt.Sprintf("/api/v1/categories?parent=%d", sp.ID), nil, &subs, 200)
+	// any category can be the place, with the pages if asked
+	newCat["parent_id"], newCat["with_pages"] = parent.ID, true
+	admin.must("POST", "/api/v1/categories/from-template", newCat, &c, 201)
+	admin.must("GET", fmt.Sprintf("/api/v1/categories?parent=%d", c.ID), nil, &subs, 200)
 	if len(subs) != 1 || subs[0].ElementCount != 1 {
 		t.Fatalf("with pages: %+v", subs)
 	}
-	newSpace["key"] = "APOLLO"
-	if code := admin.do("POST", "/api/v1/spaces", newSpace, nil); code != 409 {
-		t.Fatalf("duplicate key: %d", code)
+	// only managers offer a category; a reader of the template uses it only
+	// where she may create
+	var u struct {
+		ID int64 `json:"id"`
 	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "tina", "password": "Passw0rd!Passw0rd"}, &u, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", tpl.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1}, nil, 201)
+	tina := e.client()
+	tina.login("tina", "Passw0rd!Passw0rd")
+	if code := tina.do("PUT", fmt.Sprintf("/api/v1/categories/%d/template", tpl.ID), map[string]any{"offered": false}, nil); code != 403 {
+		t.Fatalf("a reader took the offer back: %d", code)
+	}
+	newCat["parent_id"] = parent.ID
+	if code := tina.do("POST", "/api/v1/categories/from-template", newCat, nil); code != 403 && code != 404 {
+		t.Fatalf("a category from a template where she may not create: %d", code)
+	}
+	// the categories of the wiki itself are no templates
+	for _, id := range []int64{0, personalRoot(t, e)} {
+		if code := admin.do("PUT", fmt.Sprintf("/api/v1/categories/%d/template", id), map[string]any{"offered": true}, nil); code != 400 {
+			t.Fatalf("category %d offered as template: %d", id, code)
+		}
+	}
+}
+
+// personalRoot is the id of the category Personal (it exists in every wiki).
+func personalRoot(t *testing.T, e *env) int64 {
+	t.Helper()
+	var id int64
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT id FROM categories WHERE personal_root`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 // rawBody sends a body as is (e.g. JSON Lines).
@@ -420,7 +457,8 @@ func TestSpaceExportImport(t *testing.T) {
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "lang": "en", "title": "Expenses", "body": htmlBody("<p>Receipts please</p>"), "tags": []string{"finance"}}, &page, 201)
 	zero := 0
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "de", "title": "Spesen", "body": htmlBody("<p>Belege bitte</p>"), "base_rev": zero}, nil, 200)
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", top.ID), map[string]any{"key": "HB", "own_tree": true}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", top.ID), map[string]any{"own_tree": true}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", sub.ID), map[string]any{"language": "de"}, nil, 200)
 	admin.must("POST", "/api/v1/templates", map[string]any{"name": "Trip report", "type": "core.html", "lang": "en", "title": "Trip", "body": htmlBody("<p>Where</p>"), "space_id": top.ID}, nil, 201)
 
 	// readers may not export
@@ -435,10 +473,10 @@ func TestSpaceExportImport(t *testing.T) {
 		t.Fatalf("editor exported: %d", code)
 	}
 	code, pkg := admin.rawBody("GET", fmt.Sprintf("/api/v1/categories/%d/export", top.ID), "")
-	if code != 200 || strings.Count(pkg, "\n") != 5 || !strings.Contains(pkg, `"key":"HB"`) || !strings.Contains(pkg, "Belege bitte") || !strings.Contains(pkg, "Trip report") {
+	if code != 200 || strings.Count(pkg, "\n") != 5 || !strings.Contains(pkg, `"own_tree":true`) || !strings.Contains(pkg, `"language":"de"`) || !strings.Contains(pkg, "Belege bitte") || !strings.Contains(pkg, "Trip report") {
 		t.Fatalf("export %d: %s", code, pkg)
 	}
-	// import as a new space: the key is taken, so it comes without key
+	// import as a new top-level category, with the settings of every category
 	var res struct {
 		CategoryID int64    `json:"category_id"`
 		Categories int      `json:"categories"`
@@ -450,13 +488,27 @@ func TestSpaceExportImport(t *testing.T) {
 		t.Fatalf("editor imported a space: %d %s", code, body)
 	}
 	code, body := admin.rawBody("POST", "/api/v1/categories/import", pkg)
-	if code != 201 || json.Unmarshal([]byte(body), &res) != nil || res.Categories != 2 || res.Elements != 1 || res.Templates != 1 || len(res.Skipped) != 1 {
+	if code != 201 || json.Unmarshal([]byte(body), &res) != nil || res.Categories != 2 || res.Elements != 1 || res.Templates != 1 || len(res.Skipped) != 0 {
 		t.Fatalf("import %d: %s", code, body)
 	}
 	var subs []struct {
 		ID int64 `json:"id"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/categories?parent=%d", res.CategoryID), nil, &subs, 200)
+	var ist struct {
+		Own struct {
+			OwnTree  bool   `json:"own_tree"`
+			Language string `json:"language"`
+		} `json:"own"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", res.CategoryID), nil, &ist, 200)
+	if !ist.Own.OwnTree {
+		t.Fatalf("settings of the imported category: %+v", ist)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", subs[0].ID), nil, &ist, 200)
+	if ist.Own.Language != "de" {
+		t.Fatalf("settings of the imported subcategory: %+v", ist)
+	}
 	var cv struct {
 		Elements []struct {
 			ID int64 `json:"id"`
@@ -501,32 +553,32 @@ func TestSpaceMoves(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
 	admin.login("admin", adminPW)
-	var a, b, sub cat
+	var a, b, sub, deep cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "A"}}, &a, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "B"}}, &b, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": a.ID, "titles": map[string]string{"en": "Sub"}}, &sub, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": b.ID, "titles": map[string]string{"en": "Deep"}}, &deep, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "content.blog", "title": "Blog", "body": map[string]any{"category_id": sub.ID}}, nil, 201)
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", b.ID), map[string]any{"key": "BEE", "allowed_types": []string{"core.html"}, "own_tree": true}, nil, 200)
-	// the blog is not allowed in B
-	if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": b.ID}, nil); code != 400 {
-		t.Fatalf("moved a blog into a space without blogs: %d", code)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", b.ID), map[string]any{"allowed_types": []string{"core.html"}, "own_tree": true}, nil, 200)
+	// the blog is not allowed in B, nor in a category below it
+	for _, target := range []int64{b.ID, deep.ID} {
+		if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": target}, nil); code != 400 {
+			t.Fatalf("moved a blog into a space without blogs: %d", code)
+		}
+		if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/duplicate", sub.ID), map[string]any{"parent_id": target}, nil); code != 400 {
+			t.Fatalf("duplicated a blog into a space without blogs: %d", code)
+		}
 	}
-	if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/duplicate", sub.ID), map[string]any{"parent_id": b.ID}, nil); code != 400 {
-		t.Fatalf("duplicated a blog into a space without blogs: %d", code)
+	// … and not where a category further down limits the types
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", b.ID), map[string]any{"own_tree": true}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", deep.ID), map[string]any{"allowed_types": []string{"core.html"}}, nil, 200)
+	if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": deep.ID}, nil); code != 400 {
+		t.Fatalf("moved a blog below a category without blogs: %d", code)
 	}
-	// a subcategory becomes a space
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": 0}, nil, 200)
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", sub.ID), map[string]any{"key": "SUB"}, nil, 200)
-	admin.must("GET", "/api/v1/spaces/SUB", nil, nil, 200)
-	// a space becomes a subcategory: its key is free again, its settings rest
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": b.ID}, nil, 200)
+	// a space becomes a subcategory: its settings move with it and the
+	// space of its pages is the new top-level category
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/move", b.ID), map[string]any{"parent_id": a.ID}, nil, 200)
-	if code := admin.do("GET", "/api/v1/spaces/BEE", nil, nil); code != 404 {
-		t.Fatalf("key of a former space still works: %d", code)
-	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", a.ID), map[string]any{"key": "BEE"}, nil, 200)
-	if code := admin.do("PUT", fmt.Sprintf("/api/v1/categories/%d/space", b.ID), map[string]any{"key": "X2"}, nil); code != 400 {
-		t.Fatalf("space settings on a subcategory: %d", code)
-	}
 	var view struct {
 		Space *struct {
 			ID int64 `json:"id"`
@@ -536,30 +588,14 @@ func TestSpaceMoves(t *testing.T) {
 	if view.Space == nil || view.Space.ID != a.ID {
 		t.Fatalf("space of the moved category: %+v", view.Space)
 	}
-	// back to the top: the settings apply again (without the old key)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/move", b.ID), map[string]any{"parent_id": 0}, nil, 200)
-	var sp struct {
-		Key          string   `json:"key"`
-		OwnTree      bool     `json:"own_tree"`
-		AllowedTypes []string `json:"allowed_types"`
+	var st struct {
+		Own struct {
+			OwnTree bool `json:"own_tree"`
+		} `json:"own"`
 	}
-	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d", b.ID), nil, &struct {
-		Space *struct{} `json:"space"`
-	}{}, 200)
-	var dir []struct {
-		ID           int64    `json:"id"`
-		Key          string   `json:"key"`
-		OwnTree      bool     `json:"own_tree"`
-		AllowedTypes []string `json:"allowed_types"`
-	}
-	admin.must("GET", "/api/v1/spaces", nil, &dir, 200)
-	for _, d := range dir {
-		if d.ID == b.ID {
-			sp.Key, sp.OwnTree, sp.AllowedTypes = d.Key, d.OwnTree, d.AllowedTypes
-		}
-	}
-	if sp.Key != "" || !sp.OwnTree || len(sp.AllowedTypes) != 1 {
-		t.Fatalf("settings back at the top: %+v", sp)
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", b.ID), nil, &st, 200)
+	if !st.Own.OwnTree {
+		t.Fatalf("settings of the moved category: %+v", st)
 	}
 }
 
@@ -673,12 +709,10 @@ func TestPersonalSpaces(t *testing.T) {
 		t.Fatalf("personal space without permission: %d", code)
 	}
 	type sp struct {
-		ID        int64             `json:"id"`
-		Titles    map[string]string `json:"titles"`
-		Personal  int64             `json:"personal"`
-		Member    bool              `json:"member"`
-		CanManage bool              `json:"can_manage"`
-		OwnTree   bool              `json:"own_tree"`
+		ID          int64             `json:"id"`
+		ParentID    *int64            `json:"parent_id"`
+		Titles      map[string]string `json:"titles"`
+		Permissions []string          `json:"permissions"`
 	}
 	var a, b sp
 	// requests at the same time: one space, created once (201), else returned (200)
@@ -711,34 +745,89 @@ func TestPersonalSpaces(t *testing.T) {
 	}
 	a = got[0]
 	l.must("POST", "/api/v1/spaces/personal", nil, &b, 200)
-	if a.ID != b.ID || a.Personal != lena.ID || a.Titles["en"] != "Lena" || !a.CanManage || !a.OwnTree || !a.Member {
+	// it lies in the category Personal (decision of the project owner,
+	// 02.12.2026), belongs to its owner and has its own navigation
+	root := personalRoot(t, e)
+	if a.ID != b.ID || a.ParentID == nil || *a.ParentID != root || a.Titles["en"] != "Lena" || !slices.Contains(a.Permissions, "manage") {
 		t.Fatalf("personal space: %+v %+v", a, b)
+	}
+	type settings struct {
+		Own struct {
+			Personal int64 `json:"personal"`
+			OwnTree  bool  `json:"own_tree"`
+		} `json:"own"`
+	}
+	var st settings
+	l.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", a.ID), nil, &st, 200)
+	if st.Own.Personal != lena.ID || !st.Own.OwnTree {
+		t.Fatalf("settings of the personal space: %+v", st)
+	}
+	var view struct {
+		Space *struct {
+			ID       int64 `json:"id"`
+			Personal int64 `json:"personal"`
+			Member   bool  `json:"member"`
+		} `json:"space"`
+	}
+	l.must("GET", fmt.Sprintf("/api/v1/categories/%d", a.ID), nil, &view, 200)
+	if view.Space == nil || view.Space.ID != a.ID || view.Space.Personal != lena.ID || !view.Space.Member {
+		t.Fatalf("the space of a personal space: %+v", view.Space)
 	}
 	// only its owner sees it; the owner cannot hand it over by changing settings
 	if code := m.do("GET", fmt.Sprintf("/api/v1/categories/%d", a.ID), nil, nil); code != 404 && code != 403 {
 		t.Fatalf("other user sees the personal space: %d", code)
 	}
-	l.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", a.ID), map[string]any{"key": "LENA", "personal": max.ID}, &b, 200)
-	if b.Personal != lena.ID {
-		t.Fatalf("owner changed: %+v", b)
+	l.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", a.ID), map[string]any{"personal": max.ID, "own_tree": true}, nil, 200)
+	l.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", a.ID), nil, &st, 200)
+	if st.Own.Personal != lena.ID {
+		t.Fatalf("owner changed: %+v", st)
 	}
 	// the owner may create content in it but no further top-level categories
 	l.must("POST", "/api/v1/categories", map[string]any{"parent_id": a.ID, "titles": map[string]string{"en": "Notes"}}, nil, 201)
 	if code := l.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Another top"}}, nil); code != 403 {
 		t.Fatalf("top-level category without permission: %d", code)
 	}
-	// my spaces: member only where own rules exist
+	// the category Personal holds only the personal spaces and stays where it is
+	for _, tc := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/api/v1/categories", map[string]any{"parent_id": root, "titles": map[string]string{"en": "Smuggled"}}},
+		{"POST", fmt.Sprintf("/api/v1/categories/%d/move", a.ID), map[string]any{"parent_id": 0}},
+		{"POST", fmt.Sprintf("/api/v1/categories/%d/move", root), map[string]any{"parent_id": a.ID}},
+		{"POST", fmt.Sprintf("/api/v1/categories/%d/duplicate", root), map[string]any{"parent_id": 0}},
+		{"POST", fmt.Sprintf("/api/v1/categories/%d/archive", root), map[string]any{"archived": true}},
+		{"DELETE", fmt.Sprintf("/api/v1/categories/%d", root), nil},
+	} {
+		if code := admin.do(tc.method, tc.path, tc.body, nil); code != 400 {
+			t.Fatalf("%s %s: %d, want 400", tc.method, tc.path, code)
+		}
+	}
 	var pub cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public"}}, &pub, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
-	var dir []sp
-	l.must("GET", "/api/v1/spaces", nil, &dir, 200)
-	members := map[int64]bool{}
-	for _, d := range dir {
-		members[d.ID] = d.Member
+	if code := admin.do("POST", fmt.Sprintf("/api/v1/categories/%d/move", pub.ID), map[string]any{"parent_id": root}, nil); code != 400 {
+		t.Fatalf("moved a category into the category Personal: %d", code)
 	}
-	if len(dir) != 2 || !members[a.ID] || members[pub.ID] {
-		t.Fatalf("directory of lena: %+v", dir)
+	// the category Personal comes last among the top-level categories
+	var tops []cat
+	admin.must("GET", "/api/v1/categories?parent=0", nil, &tops, 200)
+	if len(tops) < 2 || tops[len(tops)-1].ID != root {
+		t.Fatalf("the category Personal is not the last one: %+v", tops)
+	}
+	// my spaces (the subcategories list with "only mine"): where she has own rules
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	var mine cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team of Lena"}}, &mine, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", mine.ID), map[string]any{"subject_type": "user", "subject_id": lena.ID, "permissions": 1}, nil, 201)
+	var list elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "content.category.subcategories", "title": "My spaces",
+		"body": map[string]any{"category_id": 0, "depth": 1, "layout": "list", "mine": true}}, &list, 201)
+	var lv struct {
+		HTML string `json:"html"`
+	}
+	l.must("GET", fmt.Sprintf("/api/v1/elements/%d", list.ID), nil, &lv, 200)
+	if !strings.Contains(lv.HTML, "Team of Lena") || strings.Contains(lv.HTML, ">Public<") {
+		t.Fatalf("my spaces of lena: %s", lv.HTML)
 	}
 }
 
@@ -911,7 +1000,7 @@ func TestSpaceLook(t *testing.T) {
 	var top cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Brand"}}, &top, 201)
 	put := func(body map[string]any) int {
-		return admin.do("PUT", fmt.Sprintf("/api/v1/categories/%d/space", top.ID), body, nil)
+		return admin.do("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", top.ID), body, nil)
 	}
 	for name, body := range map[string]map[string]any{
 		"too light":     {"accent": "#ffcc00"},
@@ -924,13 +1013,15 @@ func TestSpaceLook(t *testing.T) {
 			t.Fatalf("%s accepted: %d", name, code)
 		}
 	}
-	var sp struct {
-		Accent        string   `json:"accent"`
-		Logo          string   `json:"logo"`
-		AllowedMacros []string `json:"allowed_macros"`
+	var st struct {
+		Own struct {
+			Accent        string   `json:"accent"`
+			Logo          string   `json:"logo"`
+			AllowedMacros []string `json:"allowed_macros"`
+		} `json:"own"`
 	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", top.ID), map[string]any{"accent": "#0B5CAD", "logo": "/api/v1/files/abc123", "allowed_macros": []string{"toc"}}, &sp, 200)
-	if sp.Accent != "#0b5cad" || sp.Logo != "/api/v1/files/abc123" || len(sp.AllowedMacros) != 1 {
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/settings", top.ID), map[string]any{"accent": "#0B5CAD", "logo": "/api/v1/files/abc123", "allowed_macros": []string{"toc"}}, &st, 200)
+	if sp := st.Own; sp.Accent != "#0b5cad" || sp.Logo != "/api/v1/files/abc123" || len(sp.AllowedMacros) != 1 {
 		t.Fatalf("space look: %+v", sp)
 	}
 	// macros that are not allowed are not rendered in the space
@@ -1362,5 +1453,40 @@ func TestMediumSettingsFirst(t *testing.T) {
 	}
 	if c, _, _ := bc.fetch(t, "/api/v1/files/"+hashes[2]); c != 200 {
 		t.Fatalf("open file: %d", c)
+	}
+}
+
+// TestSeedWelcomeIfNew: the setup gives a new wiki its welcome page although
+// the category Personal already exists (regression: the setup saw a
+// category and skipped it), and a second run adds nothing.
+func TestSeedWelcomeIfNew(t *testing.T) {
+	e := setup(t)
+	ctx := identity.With(t.Context(), identity.CLI()) // as the setup runs
+	if err := e.app.Content.EnsurePersonalCategory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	count := func() (n int) {
+		t.Helper()
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM elements WHERE category_id = 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	editors, err := e.app.Auth.EnsureRole(ctx, "Editors", "Create and edit content where granted", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := count()
+	seeded, err := e.app.SeedWelcomeIfNew(ctx, editors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before == 0 && (!seeded || count() == 0) {
+		t.Fatalf("a new wiki with the category Personal got no welcome page: seeded %v, %d pages", seeded, count())
+	}
+	n := count()
+	again, err := e.app.SeedWelcomeIfNew(ctx, editors)
+	if err != nil || again || count() != n {
+		t.Fatalf("a second setup added pages: %v %v, %d → %d", again, err, n, count())
 	}
 }

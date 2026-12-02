@@ -94,11 +94,11 @@ func TestCategorySettings(t *testing.T) {
 	if !has(deep.ID) || !has(sub.ID) || has(top.ID) {
 		t.Fatalf("templates of a category offered in the wrong places")
 	}
-	// the parts of a space: changing only the key keeps the settings
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", top.ID), map[string]any{"key": "TOPS"}, nil, 200)
+	// offering the category as a template keeps the settings
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/template", top.ID), map[string]any{"offered": true}, nil, 200)
 	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/settings", top.ID), nil, &st, 200)
 	if st.Effective.Language != "de" || len(st.Effective.AllowedTypes) != 2 {
-		t.Fatalf("settings lost by the key of the space: %+v", st)
+		t.Fatalf("settings lost by offering the category as template: %+v", st)
 	}
 	// only managers; validated
 	var u obj
@@ -119,5 +119,4 @@ func TestCategorySettings(t *testing.T) {
 	if st.Effective.Accent != "#7a1f1f" || st.Effective.Language != "" || !slices.Equal(st.Effective.AllowedTypes, []string{"content.blog", "content.faq"}) {
 		t.Fatalf("settings after moving to the top level: %+v", st)
 	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/space", sub.ID), map[string]any{"key": "SUBS"}, nil, 200)
 }

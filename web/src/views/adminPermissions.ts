@@ -16,7 +16,7 @@ import { elementRightsDialog } from '../components/elementRights';
 
 interface Source extends Rule { inherited: boolean }
 interface ElementRow { id: number; category_id: number; titles: Record<string, string>; rules: { id: number; permissions: number; actions: string[] }[]; effective: string[] }
-interface Row { id: number; parent_id: number | null; depth: number; titles: Record<string, string>; space_key?: string; personal?: boolean; rules: Rule[]; effective: string[]; sources: Source[]; elements?: ElementRow[] }
+interface Row { id: number; parent_id: number | null; depth: number; titles: Record<string, string>; personal?: boolean; personal_root?: boolean; rules: Rule[]; effective: string[]; sources: Source[]; elements?: ElementRow[] }
 
 const CORE_BITS: Record<string, number> = { view: 1, edit: 2, create: 4, delete: 8, manage: 16, grant: 32 };
 
@@ -91,8 +91,9 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
       const own = r.rules[0];
       return h('tr', null,
         h('th', { scope: 'row', class: 'ew-perm-cat' }, h('span', { class: `ew-indent ew-indent-${Math.min(r.depth, 8)}` }, h('a', { href: `/c/${r.id}/settings?tab=permissions` }, titleOf(r)),
-          // top-level categories are spaces (their permissions are these rules)
-          r.parent_id === null ? h('span', { class: 'ew-badge ew-badge--info ew-space-badge' }, r.personal ? t('space.personal') : r.space_key ? `${t('category.tab.space')} ${r.space_key}` : t('category.tab.space')) : null)),
+          // top-level categories are the spaces, the personal spaces lie in the category Personal
+          r.personal ? h('span', { class: 'ew-badge ew-badge--info ew-space-badge' }, t('space.personal'))
+            : r.parent_id === null && !r.personal_root ? h('span', { class: 'ew-badge ew-badge--info ew-space-badge' }, t('space.badge')) : null)),
         h('td', null, r.rules.length ? r.rules.map((x) => summary(x.permissions, x.actions ?? [], defs) + (x.limited ? ` (${t('acl.limited_short', { perms: summary(x.effective, x.effective_actions ?? [], defs) })})` : '')).join('; ') : '–'),
         h('td', null, sub.type === 'guest' ? '–' : summary(bits, acts, defs)),
         h('td', null, r.sources.length ? r.sources.map(sourceText).join(', ') : '–'),

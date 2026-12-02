@@ -175,14 +175,11 @@ func (e *env) setup(args []string) error {
 		} else {
 			e.println("an administrator already exists")
 		}
-		var cats int
-		if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM categories WHERE NOT site`).Scan(&cats); err != nil {
+		seeded, err := a.SeedWelcomeIfNew(ctx, editors)
+		if err != nil {
 			return err
 		}
-		if cats == 0 {
-			if err := a.SeedWelcome(ctx, editors); err != nil {
-				return err
-			}
+		if seeded {
 			e.println("created the welcome page")
 		}
 		e.println("\nSetup complete. Start the server with: ewiki serve")

@@ -123,7 +123,7 @@ test('key pages', async () => {
     if (sp.elements?.length) el = `/e/${sp.elements[0]}`;
   }
   const pages = [['start page', '/'], ...(cat ? [['category', cat]] : []), ['search', '/app/search?q=wiki'], ['profile', '/app/profile'], ['dashboard', '/app/dashboard'],
-    ['spaces', '/app/spaces'], ['media', '/app/media'], ['tasks', '/app/tasks']];
+    ['media', '/app/media'], ['tasks', '/app/tasks']];
   if (el) pages.splice(2, 0, ['page', el], ['history', `${el}/history`]);
   const found = [];
   for (const [name, path] of pages) {
