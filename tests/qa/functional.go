@@ -355,7 +355,7 @@ func (v *vu) journey(st *sharedState) {
 	v.want("navigation", "category with its elements", c.DoOp("read: category", "GET", p("/api/v1/categories/%d", w.Team), nil), 200)
 	v.want("navigation", "subcategories", c.DoOp("read: categories", "GET", p("/api/v1/categories?parent=%d", w.Team), nil), 200)
 	v.want("navigation", "list of elements (sorted, paged)", c.DoOp("read: element list", "GET", p("/api/v1/elements?category=%d&recursive=1&sort=updated&limit=20", w.Team), nil), 200)
-	v.want("navigation", "spaces directory", c.DoOp("read: spaces", "GET", "/api/v1/spaces", nil), 200)
+	v.want("navigation", "categories offered as templates", c.DoOp("read: category templates", "GET", "/api/v1/categories/templates", nil), 200)
 	v.want("navigation", "element types and macros", c.DoOp("read: element types", "GET", "/api/v1/element-types", nil), 200)
 	v.want("navigation", "macro list", c.DoOp("read: macros", "GET", "/api/v1/macros", nil), 200)
 	v.want("navigation", "UI texts of a language", c.DoOp("read: i18n", "GET", "/api/v1/i18n/de", nil), 200)
