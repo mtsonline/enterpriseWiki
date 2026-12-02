@@ -112,6 +112,17 @@ async function opens(kind, action, pg = page) {
   return id;
 }
 
+/**
+ * Does what leads to an address and waits until the frame showed one that
+ * matches (a URL); like opens, the wait starts before the action, because
+ * the wiki may replace the address with the readable path at once.
+ */
+async function reaches(match, action, pg = page) {
+  const seen = pg.waitForEvent('framenavigated', { predicate: (f) => f === pg.mainFrame() && match(new URL(f.url())) });
+  await action();
+  await seen;
+}
+
 // axe (WCAG 2.2 AA) and the overlap check (no control covered by another
 // element), from the top of the page; see a11y-lib.mjs
 async function a11y(name, pg = page) {
@@ -4212,8 +4223,9 @@ test('handbook: chapters from categories and pages, read in the handbook with na
   await a11y('title page of a handbook');
   // next leads to the first chapter, read in the handbook
   const pagenav = page.getByRole('navigation', { name: /^(previous and next chapter|voriges und nächstes kapitel)$/i });
-  await pagenav.getByRole('link', { name: new RegExp(`Start ${run}`) }).click();
-  await page.waitForURL((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(one.id));
+  // (the address may turn readable at once: the wait starts before the click)
+  await reaches((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(one.id),
+    () => pagenav.getByRole('link', { name: new RegExp(`Start ${run}`) }).click());
   await idle();
   await page.locator('.ew-content', { hasText: `Start ${run} text` }).first().waitFor();
   // the navigation marks the chapter; the path leads through the handbook; previous to the title page
@@ -4235,8 +4247,8 @@ test('handbook: chapters from categories and pages, read in the handbook with na
   await orig.click();
   await idle();
   await page.locator('.ewe-prose').fill(`Loose page ${run} changed`);
-  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
-  await page.waitForURL((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(loose.id));
+  await reaches((u) => u.pathname === `/e/${book.id}` && u.searchParams.get('chapter') === String(loose.id),
+    () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click());
   await idle();
   await page.locator('.ew-content', { hasText: `Loose page ${run} changed` }).first().waitFor();
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
