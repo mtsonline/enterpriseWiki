@@ -195,6 +195,14 @@ func TestCarouselElements(t *testing.T) {
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM plugin_carousel_slides WHERE kind='news' AND carousel_element_id=$1`, site.ID).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("news in the carousel of the Website: %d %v", n, err)
 	}
+	// cara may view the closed carousel now, but not edit it: its slides stay closed to her
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", board.ID), map[string]any{"subject_type": "user", "subject_id": cara.ID, "permissions": 1}, nil, 201)
+	if c := cc.do("POST", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d/slides", board.ID), map[string]any{"title": "Intruder"}, nil); c != 403 {
+		t.Fatalf("cara adds a slide to a carousel she may only view: %d", c)
+	}
+	if c := cc.do("PUT", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d/order", board.ID), map[string]any{"slides": []int64{}}, nil); c != 403 {
+		t.Fatalf("cara orders the slides of a carousel she may only view: %d", c)
+	}
 	// someone with the permission of the element but not core.carousel.manage
 	var ed struct {
 		ID int64 `json:"id"`
