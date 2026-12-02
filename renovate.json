@@ -64,6 +64,18 @@
       "automerge": true
     },
     {
+      "description": "Docker images at once, without the minimum release age and at any time (decision of the project owner, 02.12.2026): new images of the base images carry security fixes of their packages, and Renovate cannot tell them apart from other updates. They stay pinned to their digest; one pull request, merged automatically when CI is green.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "minimumReleaseAge": null,
+      "schedule": [
+        "at any time"
+      ],
+      "groupName": "Docker images",
+      "groupSlug": "docker-images"
+    },
+    {
       "description": "Pinning fixes versions and digests that are already in use (no new versions): no waiting time; Renovate cannot work out an age for it anyway",
       "matchUpdateTypes": [
         "pin",
