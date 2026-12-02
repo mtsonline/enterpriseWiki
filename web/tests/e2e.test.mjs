@@ -2509,6 +2509,62 @@ test('drafts, preview, templates and publishing with options', async () => {
   await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
 });
 
+test('a scheduled draft: its schedule cancelled in the editor, then the draft discarded', async () => {
+  const cat = await m6Category();
+  const d = await call('POST', '/api/v1/drafts', { category_id: cat, type: 'core.html', lang: 'en', title: `Later ${run}`, body: { format: 'html', source: '<p>later</p>' } });
+  await call('POST', `/api/v1/drafts/${d.id}/publish`, { category_id: cat, at: new Date(Date.now() + 7 * 86400000).toISOString(), notify: false, options: {} });
+  await page.goto(`${BASE}/app/d/${d.id}/edit`);
+  await idle();
+  await page.getByRole('button', { name: /^(cancel schedule|veröffentlichung abbrechen|zeitplan aufheben|planung aufheben)/i }).click();
+  await page.locator('.ew-toast', { hasText: /scheduled publication cancelled|geplante veröffentlichung/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/drafts/${d.id}`)).publish_at ?? null, null, 'the schedule is gone');
+  await idle();
+  await page.getByRole('button', { name: /^(discard draft|entwurf verwerfen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /draft discarded|entwurf verworfen/i }).first().waitFor();
+  const gone = await page.evaluate(async (id) => (await __e2eFetch(`/api/v1/drafts/${id}`)).status, d.id);
+  assert.equal(gone, 404, 'the draft is gone');
+});
+
+test('a page duplicated, the copy moved to another category, an older version viewed and restored', async () => {
+  const from = (await call('POST', '/api/v1/categories', { titles: { en: `From ${run}`, de: `Von ${run}` } })).id;
+  const to = (await call('POST', '/api/v1/categories', { titles: { en: `To ${run}`, de: `Nach ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: from, type: 'core.html', title: `Original ${run}`, body: { format: 'html', source: '<p>first text</p>' } });
+  await call('PUT', `/api/v1/elements/${el.id}`, { lang: 'en', title: `Original ${run}`, body: { format: 'html', source: '<p>second text</p>' }, base_rev: 1 });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  // duplicate: the copy opens
+  await page.getByRole('button', { name: /^(duplicate|duplizieren)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /page duplicated|seite dupliziert/i }).first().waitFor();
+  // (the toast comes after the copy was made; it opens at its readable address)
+  const copy = (await call('GET', `/api/v1/categories/${from}`)).elements.find((x) => x.id !== el.id)?.id;
+  assert.ok(copy, 'the copy exists');
+  await page.goto(`${BASE}/e/${copy}`);
+  await idle();
+  // move the copy
+  await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(target category|zielkategorie)/i).selectOption(String(to));
+  await a11y('move a page');
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${copy}`)).category_id, to, 'the copy is in the other category');
+  // the original: view version 1, then restore it
+  await page.goto(`${BASE}/e/${el.id}/history`);
+  await idle();
+  await page.getByRole('button', { name: /^(view version 1|version 1 .* ansehen)/i }).click();
+  await page.locator('dialog[open]').getByText('first text').waitFor();
+  await a11y('an older version');
+  await page.locator('dialog[open]').getByRole('button', { name: /close|schließen/i }).first().click();
+  await page.getByRole('button', { name: /^(restore version 1|version 1 .* wiederherstellen)/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(restore|wiederherstellen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /version restored|version wiederhergestellt/i }).first().waitFor();
+  assert.match((await call('GET', `/api/v1/elements/${el.id}`)).html, /first text/, 'version 1 is current again');
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
 test('share a page, notification bell, assigned watches', async () => {
   const cat = await m6Category();
   // the test user is a member of the group hr (also when the workflow test did not get that far)
@@ -2640,6 +2696,17 @@ test('comments on a page', async () => {
   await page.locator('.ewcm-item form button[type=submit]').click();
   await page.waitForSelector('.ewcm-replies .ewcm-item');
   await a11y('comments');
+  // the reply is changed, then deleted
+  const reply = page.locator('.ewcm-replies .ewcm-item').first();
+  await reply.getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
+  await reply.getByLabel(/^(edit comment|kommentar bearbeiten)/i).fill('A changed reply');
+  await reply.locator('form button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /comment saved|kommentar gespeichert/i }).first().waitFor();
+  await page.locator('.ewcm-replies .ewcm-item', { hasText: 'A changed reply' }).waitFor();
+  await page.locator('.ewcm-replies .ewcm-item').first().getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /comment deleted|kommentar gelöscht/i }).first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('.ewcm-list')?.textContent?.includes('A changed reply'));
 });
 
 test('edit category texts and the default page from the category view', async () => {

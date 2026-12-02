@@ -21,15 +21,7 @@ core.audit.settings.get
 core.audit.settings.update
 core.categories.export
 core.categories.import
-core.comments.delete
-core.comments.update
-core.drafts.delete
-core.drafts.unschedule
-core.elements.duplicate
 core.elements.macro
-core.elements.move
-core.elements.restore
-core.elements.revision
 core.favorites.order
 core.feeds.category
 core.groups.update
