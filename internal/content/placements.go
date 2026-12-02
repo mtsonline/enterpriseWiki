@@ -587,10 +587,14 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 		return template, nil
 	}
 	site := s.cfg.Get().UI.Template
+	// the category whose template applies; the category Website (0) is a
+	// category like the others and may have a template of its own
 	var cat int64
+	hasCat := false
 	switch level {
 	case LevelCategory:
-		cat, _ = strconv.ParseInt(target, 10, 64)
+		c, err := strconv.ParseInt(target, 10, 64)
+		cat, hasCat = c, err == nil && c >= 0
 	case LevelInstance:
 		id, _ := strconv.ParseInt(target, 10, 64)
 		// the permission to arrange the element was checked before
@@ -598,9 +602,9 @@ func (s *Service) placementTemplate(ctx context.Context, level, target, template
 		if err != nil {
 			return "", err
 		}
-		cat = c
+		cat, hasCat = c, true
 	}
-	if cat > 0 {
+	if hasCat {
 		c, err := s.loadCategory(ctx, s.pool, cat, false)
 		if err != nil {
 			return "", err

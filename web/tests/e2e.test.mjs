@@ -1388,7 +1388,7 @@ test('create an account yourself: switched on by the administrators, link by e-m
     // the link from the e-mail creates the account
     // sent before the answer (the link is secret and never queued)
     const mail = smtp.mails.find((m) => m.to.includes(addr));
-    const link = /\/register\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+    const link = /\/app\/register\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
     assert.ok(link, `link in the e-mail: ${mail?.text}`);
     await p2.goto(BASE + link);
     await p2.locator('.ew-notice--ok', { hasText: addr }).waitFor();
@@ -1437,7 +1437,7 @@ test('forgot your password: link by e-mail, new password, switch off in the admi
     const deadline = Date.now() + 15000;
     let mail;
     while (!(mail = smtp.mails.find((m) => m.to.includes(addr))) && Date.now() < deadline) await p2.waitForTimeout(50);
-    const link = /\/password-reset\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+    const link = /\/app\/password-reset\/confirm\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
     assert.ok(link, `link in the e-mail: ${mail?.text}`);
     await p2.goto(BASE + link);
     await p2.locator('input[name=new-password]').waitFor();
@@ -2641,6 +2641,13 @@ test('comments on a page', async () => {
 });
 
 test('edit category texts and the default page from the category view', async () => {
+  // the first top-level category; a new wiki gives it no default page (the
+  // welcome page lies in the category Website): one is placed on its start page
+  const [top] = await call('GET', '/api/v1/categories?parent=0');
+  if (!(await call('GET', `/api/v1/categories/${top.id}/start-page`)).elements.length) {
+    const el = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'core.html', title: `Start ${run}`, body: { format: 'markdown', source: 'Start text' } });
+    await call('PUT', `/api/v1/categories/${top.id}/start-page/${el.id}`, { shown: true });
+  }
   await page.goto(BASE + '/');
   await idle();
   await page.locator('.ew-tree a').first().click();
@@ -3349,6 +3356,9 @@ test('templates of data look like their templates of code: colours, fonts, headi
   const pairs = [['theme.wiki', 'core.template/example-wiki'], ['theme.cms.modern', 'core.template/example-cms']];
   const devices = [[1280, 800], [820, 1180], [390, 844]];
   const before = { ui: (await call('GET', '/api/v1/admin/settings')).config.ui, viewport: page.viewportSize() };
+  // the welcome page itself: the start page of the category Website is
+  // arranged per template (placements belong to their template)
+  const welcome = `${BASE}/e/${(await call('GET', '/api/v1/categories/0/start-page')).elements[0]}`;
   const look = () => page.evaluate(() => {
     const bg = (el) => {
       for (let e = el; e; e = e.parentElement) {
@@ -3378,7 +3388,7 @@ test('templates of data look like their templates of code: colours, fonts, headi
           const got = {};
           for (const id of [code, data]) {
             await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, template: id } });
-            await page.goto(`${BASE}/`);
+            await page.goto(welcome);
             await idle();
             await page.locator('main h1').first().waitFor();
             got[id] = await look();
@@ -8061,7 +8071,7 @@ test('spaces: settings, own navigation, /s/KEY, directory, archive', async () =>
   assert.equal((await call('GET', `/api/v1/categories/${top.id}/settings`)).effective.own_tree, true, 'own navigation saved');
   await page.goto(`${BASE}/s/${key}`);
   await idle();
-  assert.match(page.url(), new RegExp(`/(c/${top.id}|wiki/)`));
+  assert.match(page.url(), new RegExp(`/(c/${top.id}|bereich-|space-)`, "i"));
   const nav = page.locator('.ew-space-nav');
   await nav.waitFor();
   assert.ok(await nav.getByRole('link', { name: 'Search' }).count(), 'shortcut in the space navigation');
@@ -9062,7 +9072,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
       const deadline = Date.now() + 15000;
       let mail;
       while (!(mail = smtp.mails.slice(after).find((m) => m.to.includes(a))) && Date.now() < deadline) await p2.waitForTimeout(50);
-      const link = /\/verify-email\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
+      const link = /\/app\/verify-email\?token=[A-Za-z0-9_-]+/.exec(mail?.text ?? '')?.[0];
       assert.ok(link, `confirmation link in the e-mail: ${mail?.text}`);
       return link;
     };
