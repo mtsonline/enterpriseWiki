@@ -1228,8 +1228,8 @@ var traps = []trap{
 	{
 		ID: "blocks.refs", About: "the placements of a block deleted for good stay",
 		File: "internal/content/refs.go",
-		Old:  "\t\tOR block = ANY(SELECT $4 || x::text FROM unnest($2::bigint[]) x)`",
-		New:  "\t\tOR $4 = ''`",
+		Old:  "\t\tOR block = ANY(SELECT p || x::text FROM unnest($3::text[]) p, unnest($2::bigint[]) x)`",
+		New:  "\t\tOR $3::text[] IS NULL`",
 		Pkg:  "./internal/server/", Tests: "^TestBlockElements$",
 	},
 	{
