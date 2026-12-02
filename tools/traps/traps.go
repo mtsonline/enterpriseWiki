@@ -2796,10 +2796,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
 	{
-		ID: "site.rules-nowhere", About: "the rules of the category Website do not apply to categories without rules",
+		ID: "site.rules-nowhere", About: "the rules of the category Website do not apply below it",
 		File: "internal/acl/grant.go",
-		Old:  "\tif _, ok := sn.ancestors[SiteCategory]; !ok {\n\t\treturn anc\n\t}",
-		New:  "\tif _, ok := sn.ancestors[SiteCategory]; ok {\n\t\treturn anc\n\t}",
+		Old:  "\treturn site | out\n}",
+		New:  "\t_ = site\n\treturn out\n}",
 		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
 	},
 	{
