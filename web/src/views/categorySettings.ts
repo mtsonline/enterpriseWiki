@@ -56,7 +56,14 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   if (tab === 'space' && isSpace) await spaceSettings(panel, c);
   if (tab === 'insights' && can('manage')) await insightsPanel(panel, c);
   // where the building blocks appear in this category and below
-  if (tab === 'placement' && can('manage')) {
+  // the category Website is the general level: its placement is the one of
+  // the whole website, for the template of the website (decision of the
+  // project owner, 02.12.2026); the dashboard has its own page
+  if (tab === 'placement' && can('manage') && c.site) {
+    panel.append(h('p', { class: 'ew-help' }, t('site.placement_help')),
+      await placementEditor('site', '', { schematic: true, kinds: ['site', 'element'] }));
+  }
+  if (tab === 'placement' && can('manage') && !c.site) {
     // the start page of this category (its default elements are offered)
     // and, on request, its pages and subcategories
     setShownCategory({ category: c, elements: data.elements, subs: [] });

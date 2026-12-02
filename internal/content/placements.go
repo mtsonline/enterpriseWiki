@@ -216,9 +216,11 @@ func (s *Service) ResolvedPlacements(ctx context.Context, templateID string, cat
 	return out, nil
 }
 
-// requirePlacementLevel checks who may change a level: template and site
-// need the permission to change settings, a category its Manage permission,
-// a user level only the person and only with personal placement on.
+// requirePlacementLevel checks who may change a level: a template needs the
+// permission to change settings; the site is the level of the category
+// Website (category 0): whoever manages it or may change settings; a
+// category its Manage permission, a user level only the person and only
+// with personal placement on.
 func (s *Service) requirePlacementLevel(ctx context.Context, level, target string) error {
 	p := identity.From(ctx)
 	if p == nil {
@@ -239,6 +241,11 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 	case LevelSite:
 		if target != "" {
 			return apperr.BadRequest("the site level has no target")
+		}
+		// category 0 is the general level: managing it is managing the
+		// website (decision of the project owner, 02.12.2026)
+		if perm.Has(ctx, "core.settings.manage") || s.require(ctx, acl.SiteCategory, acl.Manage) == nil {
+			return nil
 		}
 		return perm.Require(ctx, "core.settings.manage")
 	case LevelCategory:
@@ -488,6 +495,18 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('placements:' || $1 || ':' || $2))`, level, target); err != nil {
 			return err
 		}
+		// the tiles of the dashboard belong to Appearance → Dashboard: whoever
+		// arranges the website only as manager of category 0 keeps them as
+		// they are (read again under the lock)
+		if level == LevelSite && !perm.Has(ctx, "core.settings.manage") {
+			now, err := placementsOfTx(ctx, tx, level, target, tpl)
+			if err != nil {
+				return err
+			}
+			if !sameDashboard(now.Placements, in) {
+				return apperr.Forbidden("the tiles of the dashboard are arranged under Appearance → Dashboard (permission core.settings.manage)")
+			}
+		}
 		// the rows read with placementsOf: those of this template (and the
 		// dashboard tiles of the site or the own); the other templates keep theirs
 		if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE level=$1 AND target=$2 AND (level='template' OR template=$3 OR (level IN ('site', 'user') AND template='' AND position LIKE 'dashboard-%'))`, level, target, tpl); err != nil {
@@ -505,6 +524,22 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		return nil, err
 	}
 	return s.placementsOf(ctx, level, target, tpl)
+}
+
+// sameDashboard reports whether two lists of placements have the same
+// tiles of the dashboard (block, position, order, required, options).
+func sameDashboard(a, b []Placement) bool {
+	tiles := func(in []Placement) []string {
+		var out []string
+		for _, pl := range in {
+			if strings.HasPrefix(pl.Position, DashboardPositionPrefix) {
+				out = append(out, pl.Block+"@"+pl.Position+"#"+strconv.Itoa(pl.Sort)+"/"+strconv.FormatBool(pl.Required)+"/"+string(optionsJSON(pl.Options)))
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(tiles(a), tiles(b))
 }
 
 // CorePosition: a position of the core that no template brings – those of

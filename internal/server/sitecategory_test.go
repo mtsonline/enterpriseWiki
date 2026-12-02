@@ -117,8 +117,38 @@ func TestSiteCategory(t *testing.T) {
 	if sees(wen, open.ID) || sees(wen, sub.ID) {
 		t.Fatal("setup: wen sees a category without any rule")
 	}
+	// the placement of the website: before, only with the settings permission
+	sitePl := func(c *client, pls []map[string]any) int {
+		return c.do("PUT", "/api/v1/placements/site", map[string]any{"placements": pls}, nil)
+	}
+	if code := sitePl(wen, []map[string]any{}); code != 403 {
+		t.Fatalf("wen arranges the website without managing category 0: %d", code)
+	}
+	// the administration sets a tile of the dashboard
+	tile := map[string]any{"block": "core.dash.recent", "position": "dashboard-1", "sort": 0, "required": false}
+	admin.must("PUT", "/api/v1/placements/site", map[string]any{"placements": []map[string]any{tile}}, nil, 200)
 	// wen manages the Website: every category without rules, not "Closed"
 	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["wen"], "permissions": 1 | 16}, nil, 201)
+	// category 0 is the general level: its manager arranges the whole
+	// website (decision of the project owner, 02.12.2026), required blocks
+	// too; the tiles of the dashboard stay with the settings permission, and
+	// so does copying the placements of every level to another template
+	wen.must("GET", "/api/v1/placements/site", nil, nil, 200)
+	if code := sitePl(wen, []map[string]any{tile, {"block": "core.search", "position": "footer", "sort": 10, "required": true}}); code != 200 {
+		t.Fatalf("the manager of category 0 cannot arrange the website: %d", code)
+	}
+	if code := sitePl(wen, []map[string]any{{"block": "core.search", "position": "footer", "sort": 10}}); code != 403 {
+		t.Fatalf("the manager of category 0 removes a tile of the dashboard: %d", code)
+	}
+	if code := sitePl(wen, []map[string]any{tile, {"block": "core.dash.tasks", "position": "dashboard-1", "sort": 1}, {"block": "core.search", "position": "footer"}}); code != 403 {
+		t.Fatalf("the manager of category 0 adds a tile of the dashboard: %d", code)
+	}
+	if code := wen.do("POST", "/api/v1/placements/copy", map[string]any{"from": "theme.wiki", "to": "theme.cms"}, nil); code != 403 {
+		t.Fatalf("the manager of category 0 copies the placements of every level: %d", code)
+	}
+	if code := sitePl(mia, []map[string]any{}); code != 403 {
+		t.Fatalf("mia arranges the website: %d", code)
+	}
 	if !sees(wen, 0) || !sees(wen, open.ID) || !sees(wen, sub.ID) {
 		t.Fatal("the rules of the Website do not apply to the categories without rules")
 	}

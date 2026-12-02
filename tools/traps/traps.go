@@ -2797,4 +2797,26 @@ var traps = []trap{
 		New:  "\tif _, err := exec.LookPath(\"node\"); err != nil && false {",
 		Pkg:  "./internal/pluginmgr/", Tests: "^TestBuildNeedsNpmOnlyWithoutModules$",
 	},
+	// ---------------------------------------------------------------- placement of the website = category 0 (02.12.2026)
+	{
+		ID: "site.placement-not-for-k0", About: "the manager of category 0 cannot arrange the website",
+		File: "internal/content/placements.go",
+		Old:  "if perm.Has(ctx, \"core.settings.manage\") || s.require(ctx, acl.SiteCategory, acl.Manage) == nil {",
+		New:  "if perm.Has(ctx, \"core.settings.manage\") || (s.require(ctx, acl.SiteCategory, acl.Manage) == nil && false) {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.dashboard-by-k0", About: "the manager of category 0 changes the tiles of the dashboard",
+		File: "internal/content/placements.go",
+		Old:  "\t\t\tif !sameDashboard(now.Placements, in) {",
+		New:  "\t\t\tif !sameDashboard(now.Placements, in) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
+	{
+		ID: "site.copy-by-k0", About: "the manager of category 0 copies the placements of every level (categories with rules of their own too)",
+		File: "internal/content/placementcopy.go",
+		Old:  "\tif err := perm.Require(ctx, \"core.settings.manage\"); err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "\tif err := perm.Require(ctx, \"core.settings.manage\"); err != nil && s.requirePlacementLevel(ctx, LevelSite, \"\") != nil {\n\t\treturn nil, err\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSiteCategory$",
+	},
 }
