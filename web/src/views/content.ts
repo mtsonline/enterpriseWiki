@@ -15,7 +15,7 @@ import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
 import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
-import { placementEditor } from '../components/placement';
+import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
@@ -629,6 +629,7 @@ export function registerElementBlocks(): void {
   part('core.editor.fields', 'element-fields', 20, true); // required properties must stay reachable
   part('core.editor.original', 'element-fields', 30);
   part('core.editor.comment', 'element-fields', 40);
+  part('core.editor.placement', 'element-fields', 50);
   part('core.editor.actions', 'element-controls', 10, true);
 }
 
@@ -723,7 +724,7 @@ function arrangeButton(el: ElementView): HTMLElement | null {
   const b = button(t('placement.arrange'), () => {
     void (async () => {
       let handle: { close: () => void } | null = null;
-      const editor = await placementEditor('instance', String(el.id), { heading: false, category: el.category_id, onSaved: () => handle?.close() });
+      const editor = await placementEditor('instance', String(el.id), { heading: false, category: el.category_id, elementType: el.type, onSaved: () => handle?.close() });
       handle = openDialog(t('placement.title_instance', { title: el.title }), editor, [], { wide: true });
     })();
   }, { variant: 'secondary' });
@@ -931,6 +932,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
   let draftId: number | null = null;
   let editor: EditorInstance;
   const fields = editFields({ type: el.type, categoryId: el.category_id, elementId: id, lang });
+  const placement = editorPlacement({ elementId: id, categoryId: el.category_id, type: el.type });
   const current = (): EditorState => ({ type: el.type, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, baseRev, elementId: id, categoryId: el.category_id, fields: fields.values() });
   const valid = (): boolean => checkAll(alert, title, editorBox, editor, fields);
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
@@ -949,6 +951,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       fields: fields.el,
       original,
       comment: field(t('element.comment'), comment, { help: t('element.comment_help') }),
+      placement: placement.el,
       actions: editorActions({
       cancelHref: backTo(id), publishLabel: t('publish.now_button'),
       onDraft: () => { if (valid()) void run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }); },
@@ -966,6 +969,8 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
         void run(async () => {
           const c = await publishDialog(current(), false);
           if (!c) return;
+          // the placement first: if it fails, the page stays open with all that was typed
+          await placement.saveTo(id);
           const res = await publishVia(draftId, current(), c);
           editor.destroy?.();
           if (!res.scheduled) toast(t('common.saved'));
@@ -999,6 +1004,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
     ev.preventDefault();
     if (!valid()) return;
     void run(async () => {
+      await placement.saveTo(id);
       const saved = await api.put<ElementView>(`elements/${id}`, { lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, base_rev: baseRev, fields: fields.values() });
       editor.saved?.(saved.rev);
       if (draftId) await api.del(`drafts/${draftId}`).catch(() => undefined); // published directly: the draft is obsolete
@@ -1007,6 +1013,35 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       navigate(backTo(id), { force: true });
     });
   });
+}
+
+/** The part "Placement" of the editing: where the title, buttons and
+ * sections of this page stand (its own level, as "Arrange page"), saved
+ * together with the page; for a new page once it exists. Shown to those who
+ * may arrange the page (a type with permissions of its own, a blog …: who
+ * manages it; others: who edits it; the server checks it on saving). Built
+ * when opened. */
+function editorPlacement(page: { elementId: number | null; categoryId: number; type: string }): { el: HTMLElement | null; saveTo: (id: number) => Promise<void> } {
+  const none = { el: null, saveTo: async () => undefined };
+  const instance = !!state.site.element_types.find((x) => x.id === page.type)?.instance;
+  // a new page of such a type: only who manages the category manages it from the start
+  if (!state.user || (page.elementId === null && instance && !can('manage'))) return none;
+  let editor: DeferredPlacement | null = null;
+  const box = h('div');
+  const el = h('details', { class: 'ew-editor-placement' }, h('summary', null, t('placement.editor_tab')),
+    h('p', { class: 'ew-help' }, t('placement.editor_help')), box);
+  el.addEventListener('toggle', () => {
+    if (!el.open || editor || box.childElementCount) return;
+    box.append(loading());
+    void placementEditor('instance', page.elementId ? String(page.elementId) : '', { heading: false, category: page.categoryId, elementType: page.type, deferSave: true })
+      .then((p) => { editor = p; box.replaceChildren(p); });
+  });
+  if (page.elementId && instance) {
+    // managing the instance is checked by the server: show it only if allowed
+    el.hidden = true;
+    void api.get(`placements/instance?target=${page.elementId}`).then(() => { el.hidden = false; }, () => undefined);
+  }
+  return { el, saveTo: async (id) => { if (editor) await editor.saveTo!(String(id)); } };
 }
 
 /** Where the editor of a page goes back to: the page, or – edited from a
@@ -1076,6 +1111,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const ret = query.get('return');
   const back = ret?.startsWith('/') && !ret.startsWith('//') ? ret : `/c/${catId}`;
   const fields = editFields({ type: typeId, categoryId: catId, elementId: null, lang }, draft?.fields);
+  const placement = editorPlacement({ elementId: null, categoryId: catId, type: typeId });
   const current = (): EditorState => ({ type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), categoryId: catId, fields: fields.values(), via: via || undefined });
   const valid = (): boolean => checkAll(alert, title, editorBox, editor, fields);
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
@@ -1085,7 +1121,9 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     draftId = d.id;
     keep.mark();
   };
-  const finish = (elementId?: number, scheduled?: string) => {
+  const finish = async (elementId?: number, scheduled?: string) => {
+    // the page exists now: its placement (the page is kept if this fails)
+    if (elementId) await placement.saveTo(elementId).catch((e: unknown) => toast(t('placement.not_saved', { error: errorText(e) }), 'error'));
     editor.destroy?.();
     invalidateTree();
     if (scheduled) { navigate(`/c/${catId}`, { force: true }); return; }
@@ -1108,6 +1146,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       fields: fields.el,
       original: null,
       comment: null,
+      placement: placement.el,
       actions: h('div', null, editorActions({
       cancelHref: back, publishLabel: t('publish.now_button'),
       onDraft: () => {
@@ -1129,7 +1168,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
           const c = await publishDialog(current(), true);
           if (!c) return;
           const res = await publishVia(draftId, current(), c);
-          finish(res.elementId, res.scheduled);
+          await finish(res.elementId, res.scheduled);
         });
       },
       }),
@@ -1167,11 +1206,11 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     void run(async () => {
       if (draftId) {
         const res = await publishVia(draftId, current(), { categoryId: catId, at: null, notify: true, options: {} });
-        finish(res.elementId);
+        await finish(res.elementId);
         return;
       }
       const el = await api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined });
-      finish(el.id);
+      await finish(el.id);
     });
   });
 }

@@ -68,6 +68,7 @@ var CoreElementParts = []ElementPart{
 	{ID: "core.editor.fields", Position: "element-fields"},
 	{ID: "core.editor.original", Position: "element-fields"},
 	{ID: "core.editor.comment", Position: "element-fields"},
+	{ID: "core.editor.placement", Position: "element-fields"},
 	{ID: "core.editor.actions", Position: "element-controls"},
 }
 

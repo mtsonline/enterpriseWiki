@@ -38,9 +38,24 @@ export interface PlacementEditorOptions {
    * (website, category page, page, editor, dashboard) and a device; a click
    * shows what is at that position */
   schematic?: boolean;
+  /** saved together with something else (the editor of a page): no own
+   * button; the caller saves with saveTo, also for a page that does not
+   * exist yet (target '') */
+  deferSave?: boolean;
+  /** one page (instance): its element type; parts of other types are left
+   * out (the server refuses them as well) */
+  elementType?: string;
 }
 
-export async function placementEditor(level: 'site' | 'type' | 'category' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<HTMLElement> {
+/** A placement editor saved by its caller (deferSave). */
+export type DeferredPlacement = HTMLElement & {
+  /** whether the rows differ from the saved ones */
+  changed?: () => boolean;
+  /** saves the rows for the target (the id of the new page), if changed */
+  saveTo?: (target: string) => Promise<void>;
+};
+
+export async function placementEditor(level: 'site' | 'type' | 'category' | 'instance' | 'user', target: string, opts: PlacementEditorOptions = {}): Promise<DeferredPlacement> {
   // the own level without personal placement: only the own dashboard
   const kinds: PositionKind[] | undefined = opts.kinds ?? (level === 'user' && !state.site.personal_placement ? ['dashboard'] : level === 'instance' || level === 'type' ? ['element'] : undefined);
   const kindOK = (k: PositionKind) => !kinds || kinds.includes(k);
@@ -48,9 +63,9 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   const tpl = resolveTemplate(tplId, tplId);
   const box = h('section', { class: 'ew-placement', 'aria-labelledby': uid('pl') });
   // the level of this template: every template keeps placements of its own
-  const levelURL = () => {
+  const levelURL = (to = target) => {
     const q = new URLSearchParams();
-    if (target) q.set('target', target);
+    if (to) q.set('target', to);
     if (tplId) q.set('template', tplId);
     return `placements/${level}${q.size ? `?${q}` : ''}`;
   };
@@ -59,17 +74,21 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
   let resolvedAbove = new Map<string, { position: string; sort: number; options?: BlockOptions }[]>();
   let blocks: PlaceableBlock[] = [];
   try {
-    current = await api.get<PlacementLevel>(levelURL());
+    // a page not created yet has no placements of its own
+    current = target || level !== 'instance' ? await api.get<PlacementLevel>(levelURL()) : { level, target, placements: [] };
     // what the levels above say (to show the inherited state)
     const q = new URLSearchParams({ template: tplId });
     if (level === 'category') q.set('category', target);
     if (level === 'instance') {
       if (opts.category !== undefined) q.set('category', String(opts.category));
-      q.set('element', target);
+      if (target) q.set('element', target);
     }
     const above = await api.get<PlacementLevel[]>(`placements?${q}`);
     // one page arranges only the blocks of a page; the own dashboard only offered tiles
-    blocks = (await placeableBlocks()).filter((b) => kindOK(b.kind) && (b.kind !== 'dashboard' || level !== 'user' || tileOffered(b.id)));
+    // a part of the pages of another element type does not show here
+    const partType = new Map((state.site?.element_parts ?? []).map((p) => [p.id, p.type ?? '']));
+    const ofThisType = (id: string) => !opts.elementType || !partType.get(id) || partType.get(id) === opts.elementType;
+    blocks = (await placeableBlocks()).filter((b) => kindOK(b.kind) && ofThisType(b.id) && (b.kind !== 'dashboard' || level !== 'user' || tileOffered(b.id)));
     resolvedAbove = resolvePlacements(above.filter((l) => !(l.level === level && l.target === target)), blocks, { personal: !!state.site.personal_placement });
   } catch (e) {
     box.append(h('p', { role: 'alert' }, errorText(e)));
@@ -336,21 +355,33 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
     own.set(b, eff.length ? eff.map((x) => { order.set(`${b}@${x.position}`, x.sort); return { block: b, position: x.position, required: false, options: x.options }; }) : [{ block: b, position: '', required: false }]);
   };
   draw();
-  const save = button(t('common.save'), async () => {
+  const rows = (): Placement[] => {
     const out: Placement[] = [];
-    for (const [b, rows] of own) for (const r of rows) out.push({ block: b, position: r.position, sort: order.get(`${b}@${r.position}`) ?? 50, required: r.required || undefined, options: r.position && r.options ? r.options : undefined,
+    for (const [b, rs] of own) for (const r of rs) out.push({ block: b, position: r.position, sort: order.get(`${b}@${r.position}`) ?? 50, required: r.required || undefined, options: r.position && r.options ? r.options : undefined,
       include_pages: level === 'category' && r.pages ? true : undefined, include_subcategories: level === 'category' && r.subs ? true : undefined });
+    return out;
+  };
+  let saved = JSON.stringify(rows());
+  const store = async (to: string) => {
+    const out = rows();
+    await api.put(levelURL(to), { placements: out });
+    saved = JSON.stringify(out);
+    invalidatePlacements();
+    await refreshPositions();
+  };
+  const save = opts.deferSave ? null : button(t('common.save'), async () => {
     try {
-      await api.put(levelURL(), { placements: out });
-      invalidatePlacements();
-      await refreshPositions();
+      await store(target);
       toast(t('placement.saved'));
       opts.onSaved?.();
     } catch (e) { toast(errorText(e), 'error'); }
   }, { variant: 'primary' });
+  const result = box as DeferredPlacement;
+  result.changed = () => JSON.stringify(rows()) !== saved;
+  result.saveTo = async (to: string) => { if (result.changed!()) await store(to); };
   if (opts.heading === false) box.removeAttribute('aria-labelledby');
   else box.append(h('h2', { id: headingId }, t(`placement.title_${level}`)));
-  box.append(h('p', { class: 'ew-help' }, t(`placement.help_${level}`)), status, list, h('div', { class: 'ew-actions' }, save));
-  return box;
+  box.append(h('p', { class: 'ew-help' }, t(`placement.help_${level}`)), status, list, save ? h('div', { class: 'ew-actions' }, save) : '');
+  return result;
 }
 
