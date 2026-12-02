@@ -9009,7 +9009,13 @@ test('transfer management: a category rule and a page rule go to another person'
   const pageRule = (await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.find((r) => r.id === pr.id);
   assert.equal(pageRule.subject_id, from.id, 'the page rule is now for xfrom');
   // close the dialogs, then leave the edit mode as it was
-  for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) await page.keyboard.press('Escape');
+  // (one Escape at a time: each waits until its dialog has closed, also on a slow machine)
+  for (let i = 0; i < 5; i++) {
+    const open = await page.locator('dialog[open]').count();
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((n) => document.querySelectorAll('dialog[open]').length < n, open, { timeout: 5000 }).catch(() => undefined);
+  }
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await idle();
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
