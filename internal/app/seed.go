@@ -9,6 +9,19 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 )
 
+// SeedWelcomeIfNew creates the welcome page (SeedWelcome) only for a new
+// wiki: no category of its own (the category Personal is made at the
+// start) and nothing in the category Website yet. A second run of the
+// setup adds nothing. It reports whether it created the page.
+func (a *App) SeedWelcomeIfNew(ctx context.Context, editors int64) (bool, error) {
+	var used bool
+	if err := a.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories WHERE NOT site AND NOT personal_root)
+		OR EXISTS (SELECT 1 FROM elements WHERE category_id = 0)`).Scan(&used); err != nil || used {
+		return false, err
+	}
+	return true, a.SeedWelcome(ctx, editors)
+}
+
 // SeedWelcome creates the welcome page of a new site: a page of the
 // category Website (the root "/", decision of the project owner,
 // 02.12.2026), shown on its page – the start page of the site. Signed-in

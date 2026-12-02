@@ -2946,4 +2946,18 @@ var traps = []trap{
 		New:  "\t\tif sp, ok := settings[c.ID]; ok && c.ID == src.ID {",
 		Pkg:  "./internal/server/", Tests: "^TestSpaceExportImport$",
 	},
+	{
+		ID: "seed.personal-counts", About: "the setup skips the welcome page because the category Personal exists",
+		File: "internal/app/seed.go",
+		Old:  "WHERE NOT site AND NOT personal_root)",
+		New:  "WHERE NOT site)",
+		Pkg:  "./internal/server/", Tests: "^TestSeedWelcomeIfNew$",
+	},
+	{
+		ID: "seed.twice", About: "a second run of the setup creates the welcome page again",
+		File: "internal/app/seed.go",
+		Old:  "\t\tOR EXISTS (SELECT 1 FROM elements WHERE category_id = 0)`).Scan(&used); err != nil || used {",
+		New:  "\t\tOR false`).Scan(&used); err != nil || used {",
+		Pkg:  "./internal/server/", Tests: "^TestSeedWelcomeIfNew$",
+	},
 }

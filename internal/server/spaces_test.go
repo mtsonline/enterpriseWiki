@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // TestCategoryTemplate covers the website template per category: only
@@ -1451,5 +1453,40 @@ func TestMediumSettingsFirst(t *testing.T) {
 	}
 	if c, _, _ := bc.fetch(t, "/api/v1/files/"+hashes[2]); c != 200 {
 		t.Fatalf("open file: %d", c)
+	}
+}
+
+// TestSeedWelcomeIfNew: the setup gives a new wiki its welcome page although
+// the category Personal already exists (regression: the setup saw a
+// category and skipped it), and a second run adds nothing.
+func TestSeedWelcomeIfNew(t *testing.T) {
+	e := setup(t)
+	ctx := identity.With(t.Context(), identity.CLI()) // as the setup runs
+	if err := e.app.Content.EnsurePersonalCategory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	count := func() (n int) {
+		t.Helper()
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM elements WHERE category_id = 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	editors, err := e.app.Auth.EnsureRole(ctx, "Editors", "Create and edit content where granted", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := count()
+	seeded, err := e.app.SeedWelcomeIfNew(ctx, editors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before == 0 && (!seeded || count() == 0) {
+		t.Fatalf("a new wiki with the category Personal got no welcome page: seeded %v, %d pages", seeded, count())
+	}
+	n := count()
+	again, err := e.app.SeedWelcomeIfNew(ctx, editors)
+	if err != nil || again || count() != n {
+		t.Fatalf("a second setup added pages: %v %v, %d → %d", again, err, n, count())
 	}
 }
