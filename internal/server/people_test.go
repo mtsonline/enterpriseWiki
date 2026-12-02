@@ -284,7 +284,8 @@ func TestPeopleInLists(t *testing.T) {
 	guest := e.client()
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Lists"}}, &c, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 15}, nil, 201)
+	// (adding events to a calendar is a permission of its own: contribute)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 15, "actions": []string{"content.events.contribute"}}, nil, 201)
 
 	// drafts
 	cl["carla"].must("POST", "/api/v1/drafts", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Draft", "body": map[string]any{"format": "html", "source": "<p>d</p>"}}, nil, 201)

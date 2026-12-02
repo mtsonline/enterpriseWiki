@@ -1185,7 +1185,7 @@
  "audit.action.element.view": "Page viewed",
  "audit.action.role.save": "Role saved",
  "audit.action.user.update": "User changed",
- "audit.action.workflow.admin_change": "Workflow changed by an administrator",
+ "audit.action.workflow.admin_change": "Workflow of another person changed",
  "audit.area.access": "Access",
  "audit.area.acl": "Category rights",
  "audit.area.apikey": "API keys",

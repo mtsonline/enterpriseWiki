@@ -25,9 +25,9 @@ actions:
     success_status: 201
     summary:
       text:
-        en: Create an event in a calendar (as the calendar allows)
-        de: Termin in einem Kalender anlegen (wie der Kalender es erlaubt)
-    permission: {key: core.category.create, scope: SCOPE_CATEGORY, category_param: "element:id"}
+        en: Create an event in a calendar (permission to contribute to the calendar)
+        de: Termin in einem Kalender anlegen (Recht, zum Kalender beizutragen)
+    permission: {key: content.events.contribute, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [event, create], args: [id]}
     ui: {entry: /e/:id}
@@ -83,8 +83,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Change an event (own ones or as manager of the calendar)
-        de: Termin ändern (eigene oder als Verwalter des Kalenders)
+        en: Change an event (own ones with contribute, all with edit)
+        de: Termin ändern (eigene mit „Beitragen“, alle mit „Alle bearbeiten“)
     signed_in: true
     safety: {changes: true}
     cli: {command: [event, update], args: [id]}
@@ -101,8 +101,8 @@ actions:
     success_status: 204
     summary:
       text:
-        en: Delete an event (own ones or as manager of the calendar)
-        de: Termin löschen (eigene oder als Verwalter des Kalenders)
+        en: Delete an event (own ones with contribute, all with edit)
+        de: Termin löschen (eigene mit „Beitragen“, alle mit „Alle bearbeiten“)
     signed_in: true
     safety: {changes: true}
     cli: {command: [event, delete], args: [id]}
@@ -171,8 +171,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: List the registrations of an event (managers of the event)
-        de: Anmeldungen zu einem Termin auflisten (Verwalter des Termins)
+        en: List the registrations of an event (its organiser, or the permission to see participants)
+        de: Anmeldungen zu einem Termin auflisten (Organisator oder Recht, Teilnehmende zu sehen)
     signed_in: true
     cli: {command: [event, registrations], args: [id]}
     ui: {entry: /e/:id}

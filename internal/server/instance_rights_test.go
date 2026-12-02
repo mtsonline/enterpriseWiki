@@ -137,7 +137,7 @@ func TestInstanceRights(t *testing.T) {
 	// managing the category by a rule includes all instance permissions;
 	// the global category administration (structure only) does not
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["ann"], "permissions": 1 | 16}, nil, 201)
-	if r := mine(ann); !r.Manage || len(r.Mine) != 3 {
+	if r := mine(ann); !r.Manage || len(r.Mine) != 4 { // admin, manage, edit, contribute
 		t.Fatalf("category manager: %+v", r)
 	}
 	if r := mine(dan); r.Manage || len(r.Mine) != 1 {

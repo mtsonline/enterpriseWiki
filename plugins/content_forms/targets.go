@@ -209,7 +209,7 @@ func (p *Plugin) sendWebhook(ctx context.Context, f *Form, cat int64, d *due, ti
 	if t == nil {
 		return nil
 	}
-	if !p.host.CanElement(ctx, d.element, cat, permExternal) {
+	if !can(ctx, p.host, d.element, cat, permExternal) {
 		return errors.New("the creator of the form may no longer send submissions outside")
 	}
 	if p.host.ACL.ElementClassification(ctx, d.element, cat) >= acl.Confidential {

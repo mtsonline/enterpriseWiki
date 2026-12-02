@@ -58,7 +58,7 @@ const (
 )
 
 // subRights maps what the caller wants to the permission it needs
-// (content.forms.submissions_manage and content.forms.admin imply them).
+// (content.forms.submissions_manage and content.forms.manage imply them).
 var subRights = map[string]string{subView: permSubmissions, subExport: permSubmissionsExport, subDelete: permSubmissionsDelete}
 
 // canSee reports whether the caller sees the submissions of form element id
@@ -89,7 +89,7 @@ func (p *Plugin) mayHandle(ctx context.Context, id int64, what string) (int64, e
 	if key == "" {
 		return 0, apperr.ErrForbidden
 	}
-	if what != subDelete && creator != nil && *creator == me.ID() || p.host.CanElement(ctx, id, cat, key) {
+	if what != subDelete && creator != nil && *creator == me.ID() || can(ctx, p.host, id, cat, key) {
 		return cat, nil
 	}
 	return 0, apperr.Forbidden("this needs the permission %q", key)
@@ -142,7 +142,7 @@ func (p *Plugin) recentForms(ctx context.Context, limit int) ([]RecentForm, erro
 		if p.host.Content.ElementPerms(ctx, c.ElementID, c.cat)&acl.View == 0 {
 			continue
 		}
-		if (c.creator == nil || *c.creator != me.ID()) && !p.host.CanElement(ctx, c.ElementID, c.cat, permSubmissions) {
+		if (c.creator == nil || *c.creator != me.ID()) && !can(ctx, p.host, c.ElementID, c.cat, permSubmissions) {
 			continue
 		}
 		if c.Titles == nil {

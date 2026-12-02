@@ -233,7 +233,7 @@ func TestPermissionModel(t *testing.T) {
 	for _, p := range catalog.Permissions {
 		keys = append(keys, p.Key)
 	}
-	for _, k := range []string{"core.categories.admin", "workflow.process.admin", "content.events.attendees", "core.comments.moderate", "core.menu.edit"} {
+	for _, k := range []string{"core.categories.admin", "workflow.process.manage", "content.events.attendees", "core.comments.moderate", "core.menu.edit"} {
 		if !slices.Contains(keys, k) {
 			t.Fatalf("permission %s not declared: %v", k, keys)
 		}

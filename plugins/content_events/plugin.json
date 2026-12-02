@@ -10,10 +10,58 @@
   "frontend": true,
   "permissions": [
     {
+      "key": "content.events.admin",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Calendar administrator",
+      "description": "Everything for the calendar: settings, permissions, all events and their participants.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.events.manage",
+        "content.events.edit",
+        "content.events.contribute",
+        "content.events.attendees"
+      ]
+    },
+    {
+      "key": "content.events.manage",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Manage the calendar",
+      "description": "Change the settings, sources and permissions of the calendar; includes editing all its events and seeing their participants.",
+      "implies": [
+        "content.events.edit",
+        "content.events.attendees"
+      ]
+    },
+    {
+      "key": "content.events.edit",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Edit all events",
+      "description": "Create, change and delete all events of the calendar.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "content.events.contribute"
+      ]
+    },
+    {
+      "key": "content.events.contribute",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Contribute events",
+      "description": "Create new events and change or delete the own ones."
+    },
+    {
       "key": "content.events.attendees",
       "scope": "category",
+      "instance": "content.events",
       "label": "See participants",
-      "description": "See and export the participants of all events of the calendars in the category (organizers always see the participants of their own events).",
+      "description": "See and export the participants of all events of the calendar (organizers always see the participants of their own events).",
       "presets": [
         "editor"
       ]

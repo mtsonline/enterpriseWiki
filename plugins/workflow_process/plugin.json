@@ -4,14 +4,17 @@
   "version": "1.0.0",
   "description": "Element type for processes with steps, assignees and actions (e.g. an HR application process): a form starts a case, each step is handled by a user, group or role, every decision is recorded.",
   "author": "Enterprise Wiki",
-  "kinds": ["workflow", "element"],
+  "kinds": [
+    "workflow",
+    "element"
+  ],
   "frontend": true,
   "permissions": [
     {
       "key": "workflow.process.create",
       "scope": "category",
       "label": "Create workflows",
-      "description": "Create workflows and change or delete your own ones (with their steps and assignees).",
+      "description": "Create workflows. Whoever creates a workflow manages it (a rule of the workflow, which can be taken back).",
       "presets": [
         "editor"
       ]
@@ -19,13 +22,24 @@
     {
       "key": "workflow.process.admin",
       "scope": "category",
+      "instance": "workflow.process",
       "label": "Workflow administrator",
-      "description": "Change and delete all workflows of the category. Every change is logged in detail and the creator is notified.",
+      "description": "Everything for the workflow: its definition, permissions and all its cases.",
       "presets": [
         "manager"
       ],
       "implies": [
-        "workflow.process.create",
+        "workflow.process.manage",
+        "workflow.process.cases"
+      ]
+    },
+    {
+      "key": "workflow.process.manage",
+      "scope": "category",
+      "instance": "workflow.process",
+      "label": "Manage the workflow",
+      "description": "Change and delete the workflow and its permissions; includes managing its cases. Changes to the workflow of someone else are logged in detail and its creator is notified. Given on a category, it applies to all workflows there.",
+      "implies": [
         "workflow.process.cases"
       ]
     },
@@ -33,10 +47,11 @@
       "key": "workflow.process.cases",
       "scope": "category",
       "label": "Manage cases",
-      "description": "See all cases of the workflows, cancel them and decide about failed steps. Who carries out a step is defined only by its assignee.",
+      "description": "See all cases of the workflow, cancel them and decide about failed steps. Who carries out a step is defined only by its assignee.",
       "presets": [
         "manager"
-      ]
+      ],
+      "instance": "workflow.process"
     }
   ],
   "limits": [

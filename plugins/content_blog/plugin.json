@@ -11,14 +11,26 @@
   "frontend": true,
   "permissions": [
     {
+      "key": "content.blog.admin",
+      "scope": "category",
+      "instance": "content.blog",
+      "label": "Blog administrator",
+      "description": "Everything for the blog: settings, sections, permissions and all posts.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "content.blog.manage",
+        "content.blog.edit",
+        "content.blog.contribute"
+      ]
+    },
+    {
       "key": "content.blog.manage",
       "scope": "category",
       "instance": "content.blog",
       "label": "Manage the blog",
       "description": "Change the settings, sections and permissions of the blog; includes editing all its posts.",
-      "presets": [
-        "manager"
-      ],
       "implies": [
         "content.blog.edit"
       ]
@@ -55,9 +67,25 @@
     "content.blog.older"
   ],
   "element_parts": [
-    {"id": "content.blog.search", "position": "element-header", "type": "content.blog"},
-    {"id": "content.blog.new-post", "position": "element-toolbar", "type": "content.blog"},
-    {"id": "content.blog.new-category", "position": "element-toolbar", "type": "content.blog"},
-    {"id": "content.blog.feed", "position": "element-toolbar", "type": "content.blog"}
+    {
+      "id": "content.blog.search",
+      "position": "element-header",
+      "type": "content.blog"
+    },
+    {
+      "id": "content.blog.new-post",
+      "position": "element-toolbar",
+      "type": "content.blog"
+    },
+    {
+      "id": "content.blog.new-category",
+      "position": "element-toolbar",
+      "type": "content.blog"
+    },
+    {
+      "id": "content.blog.feed",
+      "position": "element-toolbar",
+      "type": "content.blog"
+    }
   ]
 }

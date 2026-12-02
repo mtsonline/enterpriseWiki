@@ -2,13 +2,14 @@ package workflow_process
 
 // Permissions of workflows (declared in plugin.json):
 //
-//   - workflow.process.create: create workflows and change or delete the
-//     own ones (with their steps and assignees);
-//   - workflow.process.admin: change and delete all workflows of the
-//     category – every change is logged in detail and the creator of the
-//     workflow is notified;
-//   - workflow.process.cases: see all cases, cancel them and decide about
-//     failed steps.
+//   - workflow.process.create: create workflows (in a category); whoever
+//     creates one manages it through a rule of the workflow;
+//   - workflow.process.manage: change and delete the workflow (instance
+//     permission: on the workflow or for all workflows of a category) –
+//     changes to the workflow of someone else are logged in detail and its
+//     creator is notified;
+//   - workflow.process.cases: see all cases of the workflow, cancel them and
+//     decide about failed steps (instance permission).
 //
 // Who may carry out a step is defined only by the assignee of the step.
 
@@ -19,6 +20,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -29,9 +31,20 @@ import (
 
 const (
 	permCreate = "workflow.process.create"
-	permAdmin  = "workflow.process.admin"
+	// permManage: change and delete the workflow (instance permission; the
+	// creator gets it as a rule of the workflow, managers of the category
+	// have it). Changes to the workflow of someone else are logged in
+	// detail and its creator is told.
+	permManage = "workflow.process.manage"
 	permCases  = "workflow.process.cases"
 )
+
+// can reports whether the caller has the instance permission key on the
+// workflow id in category cat (given on the workflow or, for all workflows
+// there, on the category).
+func can(ctx context.Context, gh *coreplugin.Host, id, cat int64, key string) bool {
+	return gh.ACL.CanInstance(ctx, identity.From(ctx), acl.Instance{ID: id, Type: "workflow.process", CategoryID: cat}, key)
+}
 
 // guardHosts are the hosts of the apps, set in Setup (the element type is
 // registered once per process, the plugin once per app).
@@ -48,26 +61,30 @@ func (Type) CheckCreate(ctx context.Context, _ *content.Service, categoryID int6
 	if gh == nil {
 		return nil
 	}
-	if gh.Can(ctx, categoryID, permCreate) || gh.Can(ctx, categoryID, permAdmin) {
+	if gh.Can(ctx, categoryID, permCreate) || gh.Can(ctx, categoryID, permManage) {
 		return nil
 	}
 	return apperr.Forbidden("creating workflows needs the permission %q in this category", "Create workflows")
 }
 
-// CheckChange implements content.Guard: the creator (with permCreate) or a
-// workflow administrator (permAdmin; logged in detail, creator notified).
+// CheckChange implements content.Guard: changing or deleting a workflow
+// needs the permission to manage it (its creator has it as a rule of the
+// workflow). Who changes the workflow of someone else is logged in detail
+// and its creator is told.
 func (Type) CheckChange(ctx context.Context, _ *content.Service, el *content.Element, oldBody, newBody json.RawMessage) error {
 	gh := guardHost(ctx)
 	if gh == nil {
 		return nil
 	}
-	p := identity.From(ctx)
-	own := p != nil && el.CreatedByID != nil && *el.CreatedByID == p.ID()
-	if own && (gh.CanElement(ctx, el.ID, el.CategoryID, permCreate) || gh.CanElement(ctx, el.ID, el.CategoryID, permAdmin)) {
-		return nil
+	if el.ID == 0 {
+		return nil // a new workflow (or a copy): CheckCreate decided
 	}
-	if !gh.CanElement(ctx, el.ID, el.CategoryID, permAdmin) {
-		return apperr.Forbidden("only the creator of the workflow or a workflow administrator may change it")
+	if !can(ctx, gh, el.ID, el.CategoryID, permManage) {
+		return apperr.Forbidden("changing this workflow needs the permission %q", "Manage the workflow")
+	}
+	p := identity.From(ctx)
+	if p != nil && el.CreatedByID != nil && *el.CreatedByID == p.ID() {
+		return nil
 	}
 	// workflow administrator changes a workflow of someone else
 	changes := diffDefinitions(oldBody, newBody)
