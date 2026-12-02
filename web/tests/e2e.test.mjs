@@ -3919,6 +3919,56 @@ test('arrange one page: title hidden (kept for screen readers), share below the 
   }
 });
 
+test('placement in the editor: set while creating a page, changed while editing, only the parts of its type', async () => {
+  const cat = await m6Category();
+  let id = 0;
+  try {
+    await page.goto(`${BASE}/c/${cat}/new`);
+    await idle();
+    await page.getByLabel(/^(title|titel)/i).fill(`Placed ${run}`);
+    await page.locator('.ewe-prose').click();
+    await page.keyboard.type('placed text');
+    const section = page.locator('details.ew-editor-placement');
+    await section.locator('summary').click();
+    const title = section.getByRole('combobox', { name: /^(position of title of the page|position von titel der seite)$/i });
+    await title.waitFor();
+    // a page of the type "page": the parts of the blog are not offered
+    assert.equal(await section.getByRole('combobox', { name: /blog/i }).count(), 0, 'no parts of another type');
+    await title.selectOption('');
+    await section.getByRole('combobox', { name: /^(position of share|position von teilen)$/i }).selectOption('element-footer');
+    await a11y('placement in the editor of a new page');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+    await page.waitForURL(/\/e\/\d+$/);
+    id = Number(new URL(page.url()).pathname.split('/').pop());
+    await idle();
+    // saved for the page that was created
+    let lv = await call('GET', `/api/v1/placements/instance?target=${id}`);
+    assert.deepEqual(lv.placements.map((x) => `${x.block}@${x.position}`).sort(), ['core.element.title@', 'core.share@element-footer']);
+    await page.locator('.ew-pos--element-footer').getByRole('button', { name: /^(share|teilen)/i }).waitFor();
+    assert.equal(await page.locator('.ew-pos--element-header h1').count(), 0, 'no visible title');
+    // editing: the section shows the own placement; changed with the page
+    await page.goto(`${BASE}/e/${id}/edit`);
+    await idle();
+    await page.locator('details.ew-editor-placement summary').click();
+    const share = page.locator('details.ew-editor-placement').getByRole('combobox', { name: /^(position of share|position von teilen)$/i });
+    assert.equal(await share.inputValue(), 'element-footer');
+    await share.selectOption('element-toolbar');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+    await page.waitForURL(new RegExp(`/e/${id}$`));
+    lv = await call('GET', `/api/v1/placements/instance?target=${id}`);
+    assert.deepEqual(lv.placements.map((x) => `${x.block}@${x.position}`).sort(), ['core.element.title@', 'core.share@element-toolbar']);
+    // not opened: saving the page leaves the placement as it is
+    await page.goto(`${BASE}/e/${id}/edit`);
+    await idle();
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+    await page.waitForURL(new RegExp(`/e/${id}$`));
+    lv = await call('GET', `/api/v1/placements/instance?target=${id}`);
+    assert.equal(lv.placements.length, 2);
+  } finally {
+    if (id) await call('DELETE', `/api/v1/elements/${id}`).catch(() => undefined);
+  }
+});
+
 test('one layout for reading and editing: empty areas take no room in every template, on every device', async () => {
   const before = (await call('GET', '/api/v1/admin/settings')).config.ui;
   const cat = await m6Category();
