@@ -73,6 +73,8 @@ if want fast; then
 	say "quick checks"
 	out="$(gofmt -l . | grep -v '^web/node_modules/' || true)"
 	[ -z "$out" ] || fail "gofmt: $out"
+	out="$(git ls-files -s | awk '$1 == "120000" {print $4}')"
+	[ -z "$out" ] || fail "symbolic links in the repository (they point into one machine): $out"
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
 	(cd sdk && go vet ./... && go run ./tools/protocheck) || fail "plugin contract (sdk/tools/protocheck)"
