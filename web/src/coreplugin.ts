@@ -386,6 +386,10 @@ export interface SlotDef {
    * own default position (empty: not placed) that the placement levels can
    * change, hide or repeat. */
   instances?: () => Promise<SlotInstance[]>;
+  /** Creating a new instance while placing (a menu, a carousel …): shown in
+   * the placement for whoever has the permission; run asks what it needs
+   * (a name) and returns the new instance, or null when cancelled. */
+  create?: { label: () => string; permission: string; run: (position: string) => Promise<SlotInstance | null> };
   /** Renders the block (an instance: its key) at a position. */
   render: (position: string, key?: string, ctx?: PageContext) => Node | null | Promise<Node | null>;
 }
@@ -952,6 +956,35 @@ export function registerAdminPage(p: AdminPage): void {
 
 export function listAdminPages(): AdminPage[] {
   return adminPages;
+}
+
+/** The management of the elements of one type in Administration →
+ * Content → By type (menus, carousels …: decision of the project owner,
+ * 01.12.2026); listed there also before the first one exists. */
+export interface TypeAdmin {
+  /** the element type */
+  type: string;
+  /** global permission needed to manage them (declared in plugin.json) */
+  permission: string;
+  /** renders the management (new, edit, delete …) below the heading of the type */
+  render: (box: HTMLElement) => Promise<void> | void;
+}
+
+const typeAdmins: TypeAdmin[] = [];
+
+/** Registers the management of an element type (see TypeAdmin). */
+export function registerTypeAdmin(a: TypeAdmin): void {
+  typeAdmins.push(a);
+}
+
+/** The management of an element type, if a plugin registered one. */
+export function typeAdmin(type: string): TypeAdmin | undefined {
+  return typeAdmins.find((a) => a.type === type);
+}
+
+/** Every registered management of an element type. */
+export function listTypeAdmins(): TypeAdmin[] {
+  return typeAdmins;
 }
 
 /** Element type label in the current language. */

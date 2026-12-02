@@ -822,6 +822,7 @@
  "inventory.kind_block": "Block",
  "inventory.uses_more": "{n} and {more} more",
  "inventory.back": "Back to all types",
+ "inventory.manage": "Manage",
  "inventory.uses": "Uses",
  "inventory.search": "Search name or place",
  "inventory.default_short": "default position",

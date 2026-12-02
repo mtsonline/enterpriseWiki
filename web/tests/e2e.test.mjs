@@ -2705,6 +2705,34 @@ test('menus, blocks and positions', async () => {
   await idle();
   await page.waitForSelector(`.ew-pos--footer a:has-text("Item ${run}")`);
   assert.equal((await call('GET', `/api/v1/elements/${made.id}/revisions`)).length, 2, 'the change is a version of the menu');
+  // the old address leads to the menus under Content → By type, items as a table
+  await page.goto(BASE + '/app/admin/menus');
+  await page.waitForURL((u) => u.pathname === '/app/admin/elements' && u.searchParams.get('type') === 'core.menu');
+  await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten) Menu ${run}$`, 'i') }).click();
+  dlg = page.locator('dialog[open]').first();
+  await dlg.locator('table.ewm-edit-table').getByRole('rowheader', { name: new RegExp(`Item ${run}`) }).waitFor();
+  await a11y('menu items as a table');
+  await page.keyboard.press('Escape');
+  // a new menu while placing: created in the category Website and placed at once
+  const before = await call('GET', '/api/v1/placements/site');
+  try {
+    await page.goto(`${BASE}/app/admin/templates?tab=placements`);
+    await idle();
+    await openPosition('footer');
+    await page.getByRole('button', { name: /^(new menu here|neues menü hier) …$/i }).click();
+    const nd = page.locator('dialog[open]').last();
+    await nd.getByLabel(/^(menu name|menüname)/i).fill(`Placed new ${run}`);
+    await nd.locator('button[type=submit]').click();
+    await page.locator('.ew-placement-pos').getByText(new RegExp(`Placed new ${run}`)).first().waitFor();
+    await page.getByRole('region', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    const created = (await call('GET', '/api/v1/x/core.menu/menus?all=1')).find((m) => m.name === `Placed new ${run}`);
+    assert.ok(created && created.category_id === 0, 'the new menu lies in the category Website');
+    assert.ok((await call('GET', '/api/v1/placements/site')).placements.some((p) => p.block === `core.menu/${created.id}` && p.position === 'footer'), 'placed where it was created');
+    await call('DELETE', `/api/v1/x/core.menu/menus/${created.id}`);
+  } finally {
+    await call('PUT', '/api/v1/placements/site', { placements: before.placements });
+  }
   // a block: an element of the type Block, placed from its own page
   const bcat = await call('POST', '/api/v1/categories', { titles: { en: `Blocks ${run}` } });
   const blk = await call('POST', '/api/v1/elements', { category_id: bcat.id, type: 'core.block', title: `Contact ${run}`, body: { format: 'html', source: `<p><strong>Contact</strong> block${run}</p>` } });
@@ -8549,11 +8577,11 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await dialog().getByLabel(/^(external feeds|externe feeds)/i).fill(feed);
     await sw.check();
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.getByRole('rowheader', { name }).waitFor();
+    await page.locator('.ew-type-admin').getByRole('rowheader', { name }).waitFor();
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): ${name}$`, 'i') }).click();
     await dialog().getByLabel(/^name/i).fill(`${name} 2`);
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.getByRole('rowheader', { name: `${name} 2` }).waitFor();
+    await page.locator('.ew-type-admin').getByRole('rowheader', { name: `${name} 2` }).waitFor();
     // a carousel is an element of the category Website: its settings on its own page as well
     {
       const car = (await call('GET', '/api/v1/x/core.carousel/carousels')).find((c) => c.name === `${name} 2`);
@@ -8575,7 +8603,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
       await page.getByRole('button', { name: /^(add slide|folie hinzufügen)$/i }).click();
       await dialog().getByLabel(/^(title|titel)/i).first().fill(title);
       await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
-      await page.getByRole('rowheader', { name: title }).waitFor();
+      await page.locator('.ew-type-admin').getByRole('rowheader', { name: title }).waitFor();
     }
     await a11y('carousel slides');
     await page.getByRole('button', { name: new RegExp(`^(up|nach oben): Slide B ${run}$`, 'i') }).click();
@@ -8587,7 +8615,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await other.getByLabel(/^(title|titel)/i).fill(`Folie A2 ${run}`);
     await other.getByLabel(/^(text)/i).fill('Zweite Sprache');
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.getByRole('rowheader', { name: `Slide A2 ${run}` }).waitFor();
+    await page.locator('.ew-type-admin').getByRole('rowheader', { name: `Slide A2 ${run}` }).waitFor();
     {
       const car = (await call('GET', '/api/v1/x/core.carousel/carousels')).find((c) => c.name === `${name} 2`);
       const site = await call('GET', '/api/v1/site');
@@ -8597,7 +8625,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     }
     await page.getByRole('button', { name: new RegExp(`^(remove|entfernen): Slide A2 ${run}$`, 'i') }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: /^(remove|entfernen)$/i }).click();
-    await page.getByRole('rowheader', { name: `Slide A2 ${run}` }).waitFor({ state: 'detached' });
+    await page.locator('.ew-type-admin').getByRole('rowheader', { name: `Slide A2 ${run}` }).waitFor({ state: 'detached' });
 
     // the feed, fetched now
     await page.getByRole('button', { name: /^(fetch feeds now|feeds jetzt abrufen)$/i }).click();
@@ -8609,7 +8637,7 @@ test('carousel: create, edit, slides added, ordered, edited and removed, a feed 
     await page.getByRole('button', { name: /^(back to carousels|zurück zu den karussells)$/i }).click();
     await page.getByRole('button', { name: new RegExp(`^(delete|löschen): ${name} 2$`, 'i') }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: /^(delete|löschen)$/i }).click();
-    await page.getByRole('rowheader', { name: `${name} 2` }).waitFor({ state: 'detached' });
+    await page.locator('.ew-type-admin').getByRole('rowheader', { name: `${name} 2` }).waitFor({ state: 'detached' });
   } finally {
     rss.close();
   }
@@ -8981,7 +9009,13 @@ test('transfer management: a category rule and a page rule go to another person'
   const pageRule = (await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.find((r) => r.id === pr.id);
   assert.equal(pageRule.subject_id, from.id, 'the page rule is now for xfrom');
   // close the dialogs, then leave the edit mode as it was
-  for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) await page.keyboard.press('Escape');
+  // (one Escape at a time: each waits until its dialog has closed, also on a slow machine)
+  for (let i = 0; i < 5; i++) {
+    const open = await page.locator('dialog[open]').count();
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((n) => document.querySelectorAll('dialog[open]').length < n, open, { timeout: 5000 }).catch(() => undefined);
+  }
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await idle();
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');

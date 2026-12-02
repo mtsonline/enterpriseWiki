@@ -1,4 +1,6 @@
 {
+ "core.carousel.new_here": "New carousel here …",
+ "core.carousel.new_here_help": "An empty carousel, shown where you place it. Add slides and feeds afterwards under Content → Carousel.",
  "core.carousel.carousel": "carousel",
  "core.carousel.slide": "slide",
  "core.carousel.slide_of": "{n} of {total}",

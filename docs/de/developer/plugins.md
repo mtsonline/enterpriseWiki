@@ -96,6 +96,8 @@ Im Frontend: `hasPerm('acme.kanban.export')` für globale Rechte, `el.permission
 
 Admin-Seiten (`registerAdminPage`) geben mit `permission: 'acme.kanban.export'` an, wer sie sieht; ohne Angabe nur Administratoren. Mit `area` wählen sie, wo das Menü der Verwaltung sie aufführt: `auth` (Anmeldung), `people` (Personen und Rechte), `appearance` (Darstellung), `content` (Inhalte), `integrations` (Anbindungen), `security` (Sicherheit und Datenschutz) oder `operations` (Betrieb); ohne Angabe stehen sie unter *Erweiterungen*.
 
+Elementtypen, deren Elemente an einer Stelle verwaltet werden (Menüs, Karussells), melden diese Verwaltung mit `registerTypeAdmin({ type, permission, render })` an: Sie erscheint unter *Administration → Inhalte → Nach Typ* über den Verwendungen des Typs, auch bevor es das erste Element gibt. Ein Baustein mit Instanzen kann beim Platzieren anbieten, eine neue anzulegen (`registerSlot({ …, create: { label, permission, run } })`; `run` liefert die neue Instanz, die gleich platziert wird).
+
 ### Erweiterungspunkte im Frontend
 
 | Funktion | Wofür |

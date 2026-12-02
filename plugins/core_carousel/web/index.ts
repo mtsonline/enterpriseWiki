@@ -3,7 +3,7 @@
 // region with aria-roledescription, previous/next and slide buttons, a
 // pause button for automatic rotation (which also stops on hover, focus and
 // with prefers-reduced-motion), live announcements only when not rotating.
-import { activeTemplate, positionLabel, api, button, checkbox, confirmDialog, errorText, field, fmtDate, formDialog, h, mount, pageHeader, positionOptions, registerAdminPage, registerEditor, registerPublishOption, registerSlot, select, state, t, textArea, textInput, toast, uid, uploadFile, sourcesEditor, type EditorInstance } from '@ewiki/coreplugin';
+import { activeTemplate, positionLabel, api, button, checkbox, confirmDialog, errorText, field, fmtDate, formDialog, h, hasPerm, mount, positionOptions, registerEditor, registerPublishOption, registerSlot, registerTypeAdmin, rerender, select, state, t, textArea, textInput, toast, uid, uploadFile, sourcesEditor, type EditorInstance, type SlotInstance } from '@ewiki/coreplugin';
 import './style.css';
 
 const BASE = 'x/core.carousel';
@@ -215,7 +215,8 @@ async function slidesPanel(panel: HTMLElement, car: Carousel, back: () => void):
   const now = Date.now();
   const slideState = (s: Slide) => (s.ends_at && Date.parse(s.ends_at) < now ? t('core.carousel.expired') : s.starts_at && Date.parse(s.starts_at) > now ? t('core.carousel.scheduled') : t('core.carousel.active'));
   panel.replaceChildren(...[
-    pageHeader(t('core.carousel.slides_of', { name: car.name }), button(t('core.carousel.add_slide'), () => slideDialog(car, null, reload), { variant: 'primary' })),
+    h('h4', null, t('core.carousel.slides_of', { name: car.name })),
+    h('p', null, button(t('core.carousel.add_slide'), () => slideDialog(car, null, reload), { variant: 'primary' })),
     h('p', null, button(t('core.carousel.back'), back, { variant: 'link' })),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('core.carousel.slides_of', { name: car.name })),
       h('thead', null, h('tr', null, ...[t('core.carousel.slide_title'), t('core.carousel.kind'), t('common.status'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -247,9 +248,12 @@ async function slidesPanel(panel: HTMLElement, car: Carousel, back: () => void):
 async function adminPage(panel: HTMLElement): Promise<void> {
   const list = await api.get<Carousel[]>(`${BASE}/carousels`);
   const reload = () => void adminPage(panel);
+  // a carousel created, changed or deleted: the whole view of the type
+  // (also its list of uses) shows the new state
+  const changed = () => void rerender();
   const positions = new Set(activeTemplate()?.positions ?? []);
   panel.replaceChildren(
-    pageHeader(t('core.carousel.admin'), button(t('core.carousel.create'), () => void carouselDialog(null, reload), { variant: 'primary' })),
+    h('p', null, button(t('core.carousel.create'), () => void carouselDialog(null, changed), { variant: 'primary' })),
     h('p', null, t('core.carousel.admin_help')),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('core.carousel.admin')),
       h('thead', null, h('tr', null, ...[t('core.carousel.name'), t('core.carousel.position'), t('core.carousel.audience'), t('common.status'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -260,21 +264,40 @@ async function adminPage(panel: HTMLElement): Promise<void> {
         h('td', null, c.enabled ? t('core.carousel.on') : t('core.carousel.off')),
         h('td', { class: 'ew-actions' },
           button(t('core.carousel.slides'), () => void slidesPanel(panel, c, reload), { variant: 'link', ariaLabel: `${t('core.carousel.slides')}: ${c.name}` }),
-          button(t('common.edit'), () => void carouselDialog(c, reload), { variant: 'link', ariaLabel: `${t('common.edit')}: ${c.name}` }),
+          button(t('common.edit'), () => void carouselDialog(c, changed), { variant: 'link', ariaLabel: `${t('common.edit')}: ${c.name}` }),
           button(t('common.delete'), async () => {
             if (!(await confirmDialog(t('core.carousel.delete_confirm', { name: c.name }), t('common.delete'), true))) return;
-            try { await api.del(`${BASE}/carousels/${c.id}`); cache.clear(); reload(); } catch (e) { toast(errorText(e), 'error'); }
+            try { await api.del(`${BASE}/carousels/${c.id}`); cache.clear(); changed(); } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${c.name}` })))) : [h('tr', null, h('td', { colspan: '5' }, t('core.carousel.none')))]))));
+}
+
+/** Creates an empty carousel while placing it (only its name; slides and
+ * feeds are added under Content → Carousel). */
+function createWhilePlacing(): Promise<SlotInstance | null> {
+  return new Promise((resolve) => {
+    let made: SlotInstance | null = null;
+    const name = textInput({ maxlength: 100 });
+    formDialog(t('core.carousel.new_here'), [field(t('core.carousel.name'), name, { required: true }), h('p', { class: 'ew-help' }, t('core.carousel.new_here_help'))], t('common.create'), async () => {
+      const c = await api.post<Carousel>(`${BASE}/carousels`, { name: name.value, position: '', enabled: true });
+      cache.clear();
+      made = { key: String(c.id), label: `${t('core.carousel.block')}: ${c.name}`, position: '' };
+    }, { onClose: () => resolve(made) });
+  });
 }
 
 export function register(): void {
   registerSlot({
     id: 'core.carousel', position: '*', order: 5, label: () => t('core.carousel.block'), render: widget,
     // every carousel is a block of its own; its position is the default
-    instances: async () => (await shown()).map((c) => ({ key: String(c.id), label: `${t('core.carousel.block')}: ${c.name}`, position: c.position, order: 5 + c.order })),
+    // (who manages them sees also those without slides yet)
+    instances: async () => (hasPerm('core.carousel.manage') ? await api.get<Carousel[]>(`${BASE}/carousels`).catch(() => [] as Carousel[]) : await shown())
+      .map((c) => ({ key: String(c.id), label: `${t('core.carousel.block')}: ${c.name}`, position: c.position, order: 5 + c.order })),
+    // a new carousel while placing: in the category Website, shown where it is placed
+    create: { label: () => t('core.carousel.new_here'), permission: 'core.carousel.manage', run: createWhilePlacing },
   });
   registerEditor('core.carousel', createCarouselEditor);
-  registerAdminPage({ id: 'carousels', area: 'content', label: () => t('core.carousel.admin'), permission: 'core.carousel.manage', render: adminPage });
+  // carousels are elements: managed in Administration → Content → By type
+  registerTypeAdmin({ type: 'core.carousel', permission: 'core.carousel.manage', render: adminPage });
   // "as news" when publishing: only carousels placed in the active template
   registerPublishOption({
     id: 'core.carousel',

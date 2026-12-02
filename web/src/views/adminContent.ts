@@ -10,7 +10,7 @@ import { h, mount, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { newest } from '../core/newest';
 import { hasPerm, state } from '../core/state';
-import { listTemplates, placeableBlocks, positionLabel, slotLabel, templateLabel, typeLabel } from '../coreplugin';
+import { listTemplates, listTypeAdmins, placeableBlocks, positionLabel, slotLabel, templateLabel, typeAdmin, typeLabel } from '../coreplugin';
 import { button, errorText, field, pageHeader, select, textInput } from '../components/ui';
 import { placementEditor } from '../components/placement';
 import { elementsAdmin } from './adminElements';
@@ -92,6 +92,8 @@ async function typesList(body: HTMLElement, choose: (type: string) => void): Pro
   const [types, defaults] = await Promise.all([api.get<InventoryType[]>('admin/content'), defaultPositions()]);
   // blocks only at their default position are in use too
   for (const id of defaults.keys()) if (!types.some((x) => x.id === id)) types.push({ id, kind: 'block', uses: 0, hidden: 0 });
+  // types managed here (menus, carousels …) also before the first one exists
+  for (const a of listTypeAdmins()) if (hasPerm(a.permission) && !types.some((x) => x.id === a.type)) types.push({ id: a.type, kind: 'element', uses: 0, hidden: 0 });
   const q = textInput({ type: 'search' });
   const tbody = h('tbody');
   const status = h('p', { role: 'status', class: 'ew-help' });
@@ -131,7 +133,8 @@ function templateSelect(value: string, all: boolean): HTMLSelectElement {
  * to the place where it is managed. */
 function placeOf(u: Use): Node {
   const link = (href: string, text: string) => h('a', { href }, text);
-  if (u.kind === 'element') return link(`/c/${u.category_id}`, (u.category_path ?? []).join(' › '));
+  // (an element of the category Website, id 0: its page is the root)
+  if (u.kind === 'element') return u.category_id ? link(`/c/${u.category_id}`, (u.category_path ?? []).join(' › ')) : link('/', t('inventory.place_site'));
   if (u.kind === 'instance') return document.createTextNode(u.instance_place ? positionLabel(u.instance_place) : '–');
   switch (u.level) {
     case 'template': return link(editAddress(u.target ?? '', 'placements'), t('inventory.place_template', { name: templateLabel(u.target ?? '') }));
@@ -164,6 +167,9 @@ async function typeView(body: HTMLElement, type: string, template?: string): Pro
   const name = h('span', null, type);
   const heading = h('h2', null, name, ' ', h('code', { class: 'ew-meta' }, type));
   const layout = h('div');
+  // the management of the elements of the type, when a plugin brings one
+  const admin = typeAdmin(type);
+  const manage = admin && hasPerm(admin.permission) ? h('div', { class: 'ew-type-admin' }) : null;
   let offset = 0;
   let timer = 0;
   let kind = '';
@@ -206,12 +212,17 @@ async function typeView(body: HTMLElement, type: string, template?: string): Pro
   });
   sort.addEventListener('change', () => { offset = 0; void load(); });
   const hid = uid('uses');
+  const mid = uid('manage');
   body.replaceChildren(h('p', null, h('a', { href: '/app/admin/elements' }, t('inventory.back'))), heading,
+    ...(manage ? [h('section', { class: 'ew-section', 'aria-labelledby': mid }, h('h3', { id: mid }, t('inventory.manage')), manage)] : []),
     h('section', { class: 'ew-section', 'aria-labelledby': hid }, h('h3', { id: hid }, t('inventory.uses')),
       h('div', { class: 'ew-filters', role: 'search' }, field(t('inventory.search'), q), field(t('inventory.template'), tpl), field(t('elements.sort'), sort)),
       def ? h('p', { class: 'ew-help' }, t('inventory.default', { position: positionLabel(def) })) : null,
       status, results, more),
     layout);
+  if (admin && manage) {
+    try { await admin.render(manage); } catch (e) { mount(manage, h('p', { role: 'alert' }, errorText(e))); }
+  }
   await load();
 }
 
