@@ -1688,6 +1688,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
 	},
 	{
+		ID: "workflow.create-changes-all", About: "the permission to create workflows changes the workflows of other people",
+		File: "plugins/workflow_process/guard.go",
+		Old:  "if !can(ctx, gh, el.ID, el.CategoryID, permManage) {",
+		New:  "if !can(ctx, gh, el.ID, el.CategoryID, permManage) && !gh.Can(ctx, el.CategoryID, permCreate) {",
+		Pkg:  "./internal/server/", Tests: "^TestWorkflowRights$",
+	},
+	{
 		ID: "dates.calendar-modes", About: "a calendar takes an excluding page source it cannot apply",
 		File: "plugins/content_events/icsimport.go",
 		Old:  "if x.Mode != \"\" {",

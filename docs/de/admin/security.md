@@ -74,7 +74,7 @@ Plugins bringen eigene Rechte mit (z. B. *Workflows anlegen*, *Kommentare moderi
 | Erstellen | Seiten anlegen |
 | Löschen / verschieben | Seiten in den Papierkorb legen, verschieben, zurücksetzen |
 | Verwalten | die **Kategorie selbst**: Texte, Einstellungen, Unterkategorien anlegen/verschieben/löschen, Berechtigungen (nur Rechte, die man selbst hat) |
-| Plugin-Rechte | z. B. *Workflows anlegen*, *Workflow-Administrator*, *Teilnehmerlisten sehen*, *Eigene Aufgaben in Berichten abhaken* (`core.html.task_done_own`: Personen, die ein Aufgabenpunkt mit `@Name` nennt, haken ihn in Berichten und unter *Meine Aufgaben* ab, auch ohne das Recht, die Seite zu bearbeiten; die Seite wird mit ihnen als zuletzt ändernder Person gespeichert, die Autorin oder der Autor bleibt; in der Vorlage *Leser* und darüber) |
+| Plugin-Rechte | z. B. *Workflows anlegen*, *Workflow verwalten*, *Teilnehmerlisten sehen*, *Eigene Aufgaben in Berichten abhaken* (`core.html.task_done_own`: Personen, die ein Aufgabenpunkt mit `@Name` nennt, haken ihn in Berichten und unter *Meine Aufgaben* ab, auch ohne das Recht, die Seite zu bearbeiten; die Seite wird mit ihnen als zuletzt ändernder Person gespeichert, die Autorin oder der Autor bleibt; in der Vorlage *Leser* und darüber) |
 
 Für die Vergabe gibt es Vorlagen:
 
@@ -114,7 +114,7 @@ Grundsätze:
 
 ### Workflows
 
-Workflows ändern und löschen nur ihr **Ersteller** (Recht *Workflows anlegen*) und **Workflow-Administratoren**. Ändert ein Administrator einen fremden Workflow, wird jede Änderung ausführlich protokolliert und der Ersteller benachrichtigt. Zuständige Gruppen und Rollen werden als `#ID` gespeichert (bleiben beim Umbenennen gültig; Namen gehen weiterhin). Schritte eines Vorgangs führen **nur die beim Schritt eingetragenen Zuständigen** aus – auch Administratoren nicht, solange sie nicht zuständig sind. *Vorgänge verwalten* erlaubt, alle Vorgänge zu sehen, abzubrechen und über fehlgeschlagene Schritte zu entscheiden.
+Workflows ändert und löscht nur, wer sie **verwaltet** (Recht *Workflow verwalten*, am Workflow oder für alle Workflows einer Kategorie). Wer einen Workflow anlegt (Recht *Workflows anlegen*), bekommt dafür eine Regel am Workflow, die sich entziehen lässt. Ändert jemand einen fremden Workflow, wird jede Änderung ausführlich protokolliert und der Ersteller benachrichtigt. Zuständige Gruppen und Rollen werden als `#ID` gespeichert (bleiben beim Umbenennen gültig; Namen gehen weiterhin). Schritte eines Vorgangs führen **nur die beim Schritt eingetragenen Zuständigen** aus – auch Administratoren nicht, solange sie nicht zuständig sind. *Vorgänge verwalten* erlaubt, alle Vorgänge zu sehen, abzubrechen und über fehlgeschlagene Schritte zu entscheiden.
 
 ### Entwürfe
 

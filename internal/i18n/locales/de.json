@@ -1208,7 +1208,7 @@
  "audit.action.acl.delete": "Recht entfernt",
  "audit.action.role.save": "Rolle gespeichert",
  "audit.action.user.update": "Benutzer geändert",
- "audit.action.workflow.admin_change": "Workflow durch Admin geändert",
+ "audit.action.workflow.admin_change": "Workflow einer anderen Person geändert",
  "audit.action.audit.settings": "Protokoll-Einstellungen geändert",
  "audit.action.audit.export": "Protokoll exportiert",
  "audit.type.element": "Element",

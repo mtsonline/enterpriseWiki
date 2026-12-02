@@ -73,7 +73,7 @@ Plugins bring their own permissions (e.g. *Create workflows*, *Moderate comments
 | Create | create pages |
 | Delete / move | put pages in the trash, move them, reset them |
 | Manage | the **category itself**: texts, settings, create/move/delete sub-categories, permissions (only permissions you have yourself) |
-| Plugin permissions | e.g. *Create workflows*, *Workflow administrator*, *See participant lists*, *Tick own tasks in reports* (`core.html.task_done_own`: people named in a task item with `@name` tick it in reports and under *My tasks* without the permission to edit the page; the page is saved with them as the person who changed it last, the author stays; in the template *Reader* and above) |
+| Plugin permissions | e.g. *Create workflows*, *Manage the workflow*, *See participant lists*, *Tick own tasks in reports* (`core.html.task_done_own`: people named in a task item with `@name` tick it in reports and under *My tasks* without the permission to edit the page; the page is saved with them as the person who changed it last, the author stays; in the template *Reader* and above) |
 
 There are templates for granting them:
 
@@ -113,7 +113,7 @@ Principles:
 
 ### Workflows
 
-Only their **creator** (permission *Create workflows*) and **workflow administrators** change and delete workflows. If an administrator changes someone else's workflow, every change is logged in detail and the creator is notified. Responsible groups and roles are stored as `#ID` (they stay valid when renamed; names still work). Steps of a case are carried out **only by the people responsible entered at the step** – not even by administrators as long as they are not responsible. *Manage cases* allows seeing all cases, cancelling them and deciding on failed steps.
+Only those who **manage** a workflow change and delete it (permission *Manage the workflow*, on the workflow or for all workflows of a category). Whoever creates a workflow (permission *Create workflows*) gets a rule of the workflow for this, which can be taken back. If someone changes someone else's workflow, every change is logged in detail and the creator is notified. Responsible groups and roles are stored as `#ID` (they stay valid when renamed; names still work). Steps of a case are carried out **only by the people responsible entered at the step** – not even by administrators as long as they are not responsible. *Manage cases* allows seeing all cases, cancelling them and deciding on failed steps.
 
 ### Drafts
 

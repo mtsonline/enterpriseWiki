@@ -74,9 +74,9 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Show figures of a workflow (creator of the workflow or workflow administrator)
-        de: "Kennzahlen eines Workflows anzeigen (wer ihn angelegt hat oder Workflow-Administrator)"
-    permission: {key: workflow.process.admin, scope: SCOPE_CATEGORY, category_param: "element:id"}
+        en: Show figures of a workflow (permission to manage the workflow)
+        de: "Kennzahlen eines Workflows anzeigen (Recht, den Workflow zu verwalten)"
+    permission: {key: workflow.process.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     cli: {command: [workflow, stats], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -91,9 +91,9 @@ actions:
     success_status: 200
     summary:
       text:
-        en: List the triggers of a workflow (creator of the workflow or workflow administrator)
-        de: "Auslöser eines Workflows auflisten (wer ihn angelegt hat oder Workflow-Administrator)"
-    permission: {key: workflow.process.admin, scope: SCOPE_CATEGORY, category_param: "element:id"}
+        en: List the triggers of a workflow (permission to manage the workflow)
+        de: "Auslöser eines Workflows auflisten (Recht, den Workflow zu verwalten)"
+    permission: {key: workflow.process.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     cli: {command: [workflow, triggers], args: [id]}
     ui: {entry: /e/:id/edit}
     examples:
@@ -108,9 +108,9 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Create a new secret for a webhook trigger (creator of the workflow or workflow administrator)
-        de: "Neues Geheimnis für einen Webhook-Auslöser erzeugen (wer den Workflow angelegt hat oder Workflow-Administrator)"
-    permission: {key: workflow.process.admin, scope: SCOPE_CATEGORY, category_param: "element:id"}
+        en: Create a new secret for a webhook trigger (permission to manage the workflow)
+        de: "Neues Geheimnis für einen Webhook-Auslöser erzeugen (Recht, den Workflow zu verwalten)"
+    permission: {key: workflow.process.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [workflow, trigger-secret], args: [id, trigger]}
     ui: {entry: /e/:id/edit}

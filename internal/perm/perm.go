@@ -4,7 +4,7 @@
 //
 //   - global permissions ("Funktionsrechte") are granted to roles (and to
 //     all signed-in users) and allow functions of the whole system, e.g.
-//     core.users.manage or workflow.process.admin;
+//     core.users.manage or workflow.process.manage;
 //   - category permissions are granted in the permissions of a category to
 //     users, groups and roles (optionally inherited by subcategories), e.g.
 //     content.events.attendees. The five core category permissions view,
@@ -46,7 +46,7 @@ const (
 
 // Def declares a permission.
 type Def struct {
-	Key         string `json:"key"`   // <plugin id>.<name>, e.g. workflow.process.admin
+	Key         string `json:"key"`   // <plugin id>.<name>, e.g. workflow.process.manage
 	Scope       string `json:"scope"` // global or category
 	Label       string `json:"label"` // English; translated with the UI key perm.<key>
 	Description string `json:"description,omitempty"`

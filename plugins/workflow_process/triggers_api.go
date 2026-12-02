@@ -14,28 +14,24 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
-	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
-// mayChange reports whether the caller may change the workflow (its
-// creator with the create permission, or a workflow administrator).
+// mayChange reports whether the caller may change the workflow (the
+// permission to manage it).
 func (pl *Plugin) mayChange(ctx context.Context, element int64) (int64, error) {
 	cat, err := pl.host.Content.ElementCategory(ctx, element, acl.View)
 	if err != nil {
 		return 0, err
 	}
-	var created *int64
 	var typ string
 	// acl: checked above (ElementCategory)
-	if err := pl.host.DB.QueryRow(ctx, `SELECT created_by, type FROM elements WHERE id=$1`, element).Scan(&created, &typ); err != nil || typ != "workflow.process" {
+	if err := pl.host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, element).Scan(&typ); err != nil || typ != "workflow.process" {
 		return 0, apperr.NotFound("workflow")
 	}
-	p := identity.From(ctx)
-	own := p != nil && created != nil && *created == p.ID()
-	if (own && (pl.host.CanElement(ctx, element, cat, permCreate) || pl.host.CanElement(ctx, element, cat, permAdmin))) || pl.host.CanElement(ctx, element, cat, permAdmin) {
+	if can(ctx, pl.host, element, cat, permManage) {
 		return cat, nil
 	}
-	return 0, apperr.Forbidden("only the creator of the workflow or a workflow administrator may do this")
+	return 0, apperr.Forbidden("changing this workflow needs the permission %q", "Manage the workflow")
 }
 
 // TriggerStatus describes a saved trigger for its editor.

@@ -335,10 +335,10 @@ func (pl *Plugin) decorate(ctx context.Context, w *who, x *Instance, manage bool
 	}
 }
 
-// manage reports whether the caller manages the cases of a category
-// (permission workflow.process.cases or workflow administrator).
+// manage reports whether the caller manages the cases of a workflow
+// (permission workflow.process.cases, included in managing the workflow).
 func (pl *Plugin) manage(ctx context.Context, element, category int64) bool {
-	return pl.host.CanElement(ctx, element, category, permCases)
+	return can(ctx, pl.host, element, category, permCases)
 }
 
 func (pl *Plugin) load(ctx context.Context, id int64) (*Instance, *who, bool, error) {
