@@ -425,6 +425,8 @@ When editing a menu you only see the list of entries with target. **Edit** opens
 
 Menus without a place ("only as sub-menu") can be hooked into several menus. In the header, sub-menus open as drop-down menus (by mouse, keyboard, Esc closes), in the sidebar as an expandable tree, in the footer completely.
 
+**A menu is an element** in the category *Website*. That is why it has versions like a page: under *Versions* on the page of the menu you bring back an earlier state. Deleted menus lie in the trash and come back from there with their placements. On the page of the menu, *Edit* opens the same fields as the menu dialog. The name is the title of the element.
+
 ## Watching
 
 With **Watch** (on every page and category, for signed-in people) you receive an e-mail when something changes, for categories if desired also for all sub-categories. You choose whether the e-mail contains **only the link** or **link and new content**. Several changes in quick succession come collected in one e-mail. Instead of **immediately** you can choose a **daily** or **weekly summary**; it comes at the time set by the administration (default 7 am, weekly on Mondays). Your own changes are not reported, and only content you may see is reported. You manage your watches under *My profile → Watches*.

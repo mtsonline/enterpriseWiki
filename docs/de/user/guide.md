@@ -423,6 +423,8 @@ Beim Bearbeiten eines Menüs sehen Sie nur die Liste der Einträge mit Ziel. **B
 
 Menüs ohne Platz („nur als Untermenü“) können in mehreren Menüs eingehängt werden. In der Kopfzeile öffnen sich Untermenüs als Ausklapp-Menüs (per Maus, Tastatur, Esc schließt), in der Seitenleiste als aufklappbarer Baum, im Fußbereich vollständig.
 
+**Ein Menü ist ein Element** in der Kategorie *Website*. Darum hat es Versionen wie eine Seite: Unter *Versionen* auf der Seite des Menüs holen Sie eine frühere Fassung zurück. Gelöschte Menüs liegen im Papierkorb und kommen von dort mit ihren Platzierungen zurück. Auf der Seite des Menüs öffnet *Bearbeiten* dieselben Felder wie der Menü-Dialog. Der Name ist der Titel des Elements.
+
 ## Beobachten
 
 Mit **Beobachten** (auf jeder Seite und Kategorie, für angemeldete Personen) erhalten Sie eine E-Mail, wenn sich etwas ändert, bei Kategorien auf Wunsch auch für alle Unterkategorien. Sie wählen, ob die E-Mail **nur den Link** oder **Link und neuen Inhalt** enthält. Mehrere Änderungen kurz hintereinander kommen gesammelt in einer E-Mail. Statt **sofort** können Sie eine **tägliche** oder **wöchentliche Zusammenfassung** wählen; sie kommt zur von der Administration eingestellten Uhrzeit (Standard 7 Uhr, wöchentlich montags). Eigene Änderungen werden nicht gemeldet, und es werden nur Inhalte gemeldet, die Sie sehen dürfen. Ihre Beobachtungen verwalten Sie unter *Mein Profil → Beobachtungen*.

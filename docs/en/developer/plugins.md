@@ -20,7 +20,7 @@ Complete examples in the repository:
 |---|---|
 | `plugins/example_notice` | element type that inherits from `core.html`, own API route, translations, frontend editor that reuses the base editor |
 | `plugins/theme_cms_modern` | template that inherits from another template (`theme.cms`) with defaults of its own |
-| `plugins/core_menu` | migrations, CRUD API with admin check, widgets at template positions, own admin page |
+| `plugins/core_menu` | an element type with its own API (menus are elements, `element.go`), guard with a permission of the plugin, widgets at template positions, own admin page |
 | `plugins/auth_local` | sign-in method |
 
 ## Manifest (`plugin.json`)

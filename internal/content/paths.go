@@ -104,6 +104,7 @@ type slugState struct {
 	titles  map[string]string
 	orig    string
 	deleted bool
+	typ     string // the type of an element
 }
 
 func (s *Service) slugState(ctx context.Context, q db.Querier, etype string, id int64) (*slugState, error) {
@@ -111,8 +112,8 @@ func (s *Service) slugState(ctx context.Context, q db.Querier, etype string, id 
 	var err error
 	if etype == "element" {
 		// acl: internal – segments of a target
-		err = q.QueryRow(ctx, `SELECT category_id, titles, original_lang, deleted_at IS NOT NULL FROM elements WHERE id=$1`, id).
-			Scan(&st.parent, &st.titles, &st.orig, &st.deleted)
+		err = q.QueryRow(ctx, `SELECT category_id, titles, original_lang, deleted_at IS NOT NULL, type FROM elements WHERE id=$1`, id).
+			Scan(&st.parent, &st.titles, &st.orig, &st.deleted, &st.typ)
 	} else {
 		var parent *int64
 		err = q.QueryRow(ctx, `SELECT parent_id, titles, original_lang, deleted_at IS NOT NULL FROM categories WHERE id=$1`, id).
@@ -144,6 +145,13 @@ func (s *Service) syncSlug(ctx context.Context, etype string, id int64, oldParen
 		}
 		st, err := s.slugState(ctx, tx, etype, id)
 		if err != nil || st.deleted {
+			return err
+		}
+		// elements that are never listed (blocks, menus …) are shown where
+		// they are placed and have no readable address: in the category
+		// Website they would take names at the root
+		if etype == "element" && s.unlisted(st.typ) {
+			_, err := tx.Exec(ctx, `DELETE FROM path_slugs WHERE target_type='element' AND target_id=$1`, id)
 			return err
 		}
 		cur := map[string]string{}

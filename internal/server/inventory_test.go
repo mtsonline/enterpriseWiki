@@ -36,12 +36,13 @@ func TestInventory(t *testing.T) {
 	}
 	admin.must("PUT", "/api/v1/placements/category?target="+fmt.Sprint(open.ID)+"&template=theme.cms", map[string]any{"placements": []map[string]any{
 		{"block": "core.search", "position": "header-tools", "sort": 3}}}, nil, 200)
-	// a menu, placed on the secret category
+	// a menu of the secret category (an element there), placed on that category
 	var menu obj
-	admin.must("POST", "/api/v1/x/core.menu/menus", map[string]any{"name": "Inv menu", "location": "sidebar", "items": []any{}}, &menu, 201)
+	admin.must("POST", "/api/v1/x/core.menu/menus", map[string]any{"name": "Inv menu", "category_id": secret.ID, "location": "sidebar", "items": []any{}}, &menu, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/placements/category?target=%d&template=theme.wiki", secret.ID), map[string]any{"placements": []map[string]any{
 		{"block": "core.search", "position": "header-tools", "sort": 3}, {"block": fmt.Sprintf("core.menu/%d", menu.ID), "position": "sidebar", "sort": 4}}}, nil, 200)
 	// and on the whole site, a level ria sees: the menu stays hidden from her
+	// (she may not view its element)
 	admin.must("PUT", "/api/v1/placements/site?template=theme.wiki", map[string]any{"placements": []map[string]any{
 		{"block": fmt.Sprintf("core.menu/%d", menu.ID), "position": "sidebar", "sort": 4}}}, nil, 200)
 
@@ -93,7 +94,7 @@ func TestInventory(t *testing.T) {
 		return m
 	}
 	all, mine := types(admin), types(ria)
-	if all["core.html"].Kind != "element" || all["core.search"].Kind != "block" || all["core.menu"].Kind != "block" {
+	if all["core.html"].Kind != "element" || all["core.search"].Kind != "block" || all["core.menu"].Kind != "element" {
 		t.Fatalf("kinds: %+v", all)
 	}
 	// ria: the pages in Open and the placed welcome page; the minutes, the
@@ -171,15 +172,13 @@ func TestInventory(t *testing.T) {
 			t.Fatalf("ria sees a placement on Secret: %+v", x)
 		}
 	}
-	// the menu: the admin sees it with its placement, ria counts it only
+	// the menu, an element of Secret: the admin sees it with its placements,
+	// ria counts it only
 	m := uses(admin, "core.menu", "template=theme.wiki")
 	found := 0
 	for _, x := range m.Items {
-		if x.Instance == fmt.Sprint(menu.ID) && x.Name == "Inv menu" {
+		if x.ElementID == menu.ID && x.Name == "Inv menu" && (x.Kind == "element" || x.Block == fmt.Sprintf("core.menu/%d", menu.ID)) {
 			found++
-			if x.Kind == "instance" && x.Href != "/app/admin/menus" {
-				t.Fatalf("the menu without its page: %+v", x)
-			}
 		}
 	}
 	if found != 3 {

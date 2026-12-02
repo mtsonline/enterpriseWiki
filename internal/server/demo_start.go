@@ -200,7 +200,7 @@ func demoOutside(d *demoRun, r *demoRefs) {
 		entry := func(en, de string, id int64, descEN, descDE string) map[string]any {
 			return map[string]any{"label": d.tr(en, de), "category_id": id, "description": d.tr(descEN, descDE)}
 		}
-		d.create("menu", "/api/v1/x/core.menu/menus", map[string]any{"name": "Demo", "location": "header-nav", "style": "mega", "items": []map[string]any{
+		d.create("element", "/api/v1/x/core.menu/menus", map[string]any{"name": "Demo", "location": "header-nav", "style": "mega", "items": []map[string]any{
 			{"label": d.tr("Example company", "Beispiel-Firma"), "category_id": r.company, "children": []map[string]any{
 				{"label": d.tr("Stay informed", "Informiert bleiben"), "type": "heading", "children": []map[string]any{
 					entry("News", "Neuigkeiten", r.news, "The blog of the company", "Der Blog der Firma"),

@@ -31,12 +31,12 @@ func RemoveRefs(ctx context.Context, tx db.Querier, elements, categories []int64
 	if len(elements) == 0 && len(categories) == 0 {
 		return nil
 	}
-	// placements of the categories and instances that go away
-	// (and the featured pages that go away)
+	// placements of the categories and instances that go away, and of the
+	// blocks the elements are (featured pages, block elements, menus …)
 	if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE (level = 'category' AND target = ANY($1::bigint[]::text[]))
-		OR (level='instance' AND target = ANY($2::bigint[]::text[])) OR block = ANY(SELECT $3 || x::text FROM unnest($2::bigint[]) x)
-		OR block = ANY(SELECT $4 || x::text FROM unnest($2::bigint[]) x)`,
-		categories, elements, FeaturedBlockPrefix, ElementBlockPrefix); err != nil {
+		OR (level='instance' AND target = ANY($2::bigint[]::text[]))
+		OR block = ANY(SELECT p || x::text FROM unnest($3::text[]) p, unnest($2::bigint[]) x)`,
+		categories, elements, ElementBlockPrefixes()); err != nil {
 		return err
 	}
 	// labels of the instances that go away (UI texts "<key>@<plugin>/<id>")

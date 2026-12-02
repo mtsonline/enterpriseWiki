@@ -20,7 +20,7 @@ Vollständige Beispiele im Repository:
 |---|---|
 | `plugins/example_notice` | Elementtyp, der von `core.html` erbt, eigene API-Route, Übersetzungen, Frontend-Editor, der den Basis-Editor wiederverwendet |
 | `plugins/theme_cms_modern` | Template, das von einem anderen Template erbt (`theme.cms`), mit eigenen Vorgaben |
-| `plugins/core_menu` | Migrationen, CRUD-API mit Admin-Prüfung, Widgets an Template-Positionen, eigene Admin-Seite |
+| `plugins/core_menu` | Elementtyp mit eigener API (Menüs sind Elemente, `element.go`), Wächter mit einem Recht des Plugins, Widgets an Template-Positionen, eigene Admin-Seite |
 | `plugins/auth_local` | Anmeldeverfahren |
 
 ## Manifest (`plugin.json`)

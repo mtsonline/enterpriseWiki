@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,8 +100,16 @@ type KindInstance struct {
 	Visible bool
 }
 
-// elementBlockRe takes the element out of the block of a placed element.
-const elementBlockRe = `'^(?:core\.category\.element|core\.blocks)/([0-9]+)$'`
+// elementBlockRe is the SQL pattern that takes the element out of the block
+// of a placed element (the prefixes of RegisterElementBlock, which are
+// checked to be plain block ids).
+func elementBlockRe() string {
+	alts := make([]string, 0, 4)
+	for _, p := range ElementBlockPrefixes() {
+		alts = append(alts, regexp.QuoteMeta(strings.TrimSuffix(p, "/")))
+	}
+	return `'^(?:` + strings.Join(alts, "|") + `)/([0-9]+)$'`
+}
 
 // invVis is the SQL condition under which the caller may see a placement
 // (alias p): on a category or one element page only if they may view it,
@@ -185,9 +194,9 @@ func (s *Service) InventoryTypes(ctx context.Context) ([]InventoryType, error) {
 		SELECT e.type AS typ, 'element' AS kind, `+ef+` AS v FROM elements e WHERE e.deleted_at IS NULL
 		UNION ALL
 		SELECT e.type, 'element', (`+ef+`) AND `+vis+` FROM placements p
-			JOIN elements e ON e.id = substring(p.block from `+elementBlockRe+`)::bigint AND e.deleted_at IS NULL
+			JOIN elements e ON e.id = substring(p.block from `+elementBlockRe()+`)::bigint AND e.deleted_at IS NULL
 		UNION ALL
-		SELECT split_part(p.block, '/', 1), 'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p WHERE substring(p.block from `+elementBlockRe+`) IS NULL
+		SELECT split_part(p.block, '/', 1), 'block', `+vis+` AND NOT (p.block = ANY(`+arg(hiddenBlocks)+`::text[])) FROM placements p WHERE substring(p.block from `+elementBlockRe()+`) IS NULL
 	) u GROUP BY typ, kind`, args...)
 	if err != nil {
 		return nil, err
@@ -301,7 +310,7 @@ func (s *Service) InventoryUses(ctx context.Context, typ string, o InventoryOpti
 		FROM elements e WHERE e.deleted_at IS NULL AND e.type = ` + T + `
 		UNION ALL
 		SELECT 'placement', e.id, e.category_id, '', '', '', p.block, p.level, p.target, p.template, p.position, ` + title + `, ` + place + `, (` + ef + `) AND ` + vis + `
-		FROM placements p JOIN elements e ON e.id = substring(p.block from ` + elementBlockRe + `)::bigint AND e.deleted_at IS NULL
+		FROM placements p JOIN elements e ON e.id = substring(p.block from ` + elementBlockRe() + `)::bigint AND e.deleted_at IS NULL
 		WHERE e.type = ` + T + `
 		UNION ALL
 		SELECT 'instance', 0, 0, i.key, i.href, i.place, '', '', '', '', '', i.name, i.place, i.v
@@ -310,7 +319,7 @@ func (s *Service) InventoryUses(ctx context.Context, typ string, o InventoryOpti
 		SELECT 'placement', 0, 0, split_part(p.block, '/', 2), '', '', p.block, p.level, p.target, p.template, p.position,
 			COALESCE((SELECT n FROM unnest(` + arg(keys) + `::text[], ` + arg(names) + `::text[]) AS k(key, n) WHERE k.key = split_part(p.block, '/', 2)), ''), ` + place + `,
 			` + vis + ` AND NOT (split_part(p.block, '/', 2) = ANY(` + arg(hiddenKeys) + `::text[]))
-		FROM placements p WHERE split_part(p.block, '/', 1) = ` + T + ` AND substring(p.block from ` + elementBlockRe + `) IS NULL`
+		FROM placements p WHERE split_part(p.block, '/', 1) = ` + T + ` AND substring(p.block from ` + elementBlockRe() + `) IS NULL`
 	tplCond := `(` + TPL + ` = '' OR u.template = '' OR u.template = ` + TPL + `)`
 	q := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(o.Q), "%", ""), "_", "")
 	Q := arg(q)

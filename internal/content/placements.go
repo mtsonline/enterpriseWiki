@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -113,6 +114,37 @@ func pluginOf(id string) string {
 		return id[:i]
 	}
 	return id
+}
+
+// elementBlockPrefixRe: a block id and a slash (used in SQL patterns).
+var elementBlockPrefixRe = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,60}/$`)
+
+var (
+	elementBlocksMu sync.Mutex
+	elementBlocks   = []string{FeaturedBlockPrefix, ElementBlockPrefix}
+)
+
+// RegisterElementBlock names the prefix of blocks that are elements: the
+// block prefix + the element id (e.g. "core.menu/"). When such an element
+// is deleted for good, its placements go with it (RemoveRefs). Plugins call
+// it in their setup.
+func RegisterElementBlock(prefix string) {
+	if !elementBlockPrefixRe.MatchString(prefix) {
+		panic("content: invalid element block prefix " + prefix) // a programming error of a plugin
+	}
+	elementBlocksMu.Lock()
+	defer elementBlocksMu.Unlock()
+	if !slices.Contains(elementBlocks, prefix) {
+		elementBlocks = append(elementBlocks, prefix)
+	}
+}
+
+// ElementBlockPrefixes returns the prefixes of blocks that are elements
+// (see RegisterElementBlock).
+func ElementBlockPrefixes() []string {
+	elementBlocksMu.Lock()
+	defer elementBlocksMu.Unlock()
+	return slices.Clone(elementBlocks)
 }
 
 // RemovePlacementsTx removes the placements of a block (e.g. of a deleted

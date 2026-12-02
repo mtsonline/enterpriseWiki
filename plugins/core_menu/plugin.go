@@ -1,14 +1,14 @@
-// Package core_menu provides menus. A menu is placed at a position offered
-// by the template (header, sidebar, footer, ...) and contains nested items
-// that point to a category, an element of any type, a URL or another menu
-// (a submenu, for multilevel menus). Category and element items are only
-// shown to users who may view them.
+// Package core_menu provides menus. A menu is an element of the type
+// core.menu (see element.go), placed at a position offered by the template
+// (header, sidebar, footer, ...); it contains nested items that point to a
+// category, an element of any type, a URL or another menu (a submenu, for
+// multilevel menus). A menu is shown only to who may view its element, and
+// its category and element items only to users who may view them.
 package core_menu
 
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -19,14 +19,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
-	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
-	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -35,22 +31,16 @@ import (
 //go:embed plugin.json
 var manifest []byte
 
-//go:embed migrations/*.sql
-var migrations embed.FS
-
 //go:embed locales/*.json
 var locales embed.FS
 
 // Plugin is the menu plugin.
-type Plugin struct{}
+type Plugin struct{ host *coreplugin.Host }
 
 func init() { coreplugin.Register(&Plugin{}) }
 
 // Manifest implements coreplugin.Plugin.
 func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifest(manifest) }
-
-// Migrations implements coreplugin.MigrationsPlugin.
-func (p *Plugin) Migrations() fs.FS { sub, _ := fs.Sub(migrations, "migrations"); return sub }
 
 // Locales implements coreplugin.LocalesPlugin.
 func (p *Plugin) Locales() fs.FS { sub, _ := fs.Sub(locales, "locales"); return sub }
@@ -81,12 +71,15 @@ type Item struct {
 	Submenu bool   `json:"submenu,omitempty"`
 }
 
-// Menu is a menu. Menus with an empty location are not placed anywhere;
-// they are used as submenus of other menus.
+// Menu is a menu as the API shows it: its element (id, category, title as
+// name) and its body. Menus with an empty location are not placed anywhere
+// by default; they are used as submenus of other menus.
 type Menu struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Location string `json:"location"`
+	ID int64 `json:"id"`
+	// CategoryID is the category of the element (default: the category Website, 0)
+	CategoryID int64  `json:"category_id"`
+	Name       string `json:"name"`
+	Location   string `json:"location"`
 	// Style of horizontal menus: "" (dropdowns) or a style of a plugin (e.g. "mega")
 	Style     string    `json:"style"`
 	Position  int       `json:"position"`
@@ -192,14 +185,15 @@ func menuRefs(items []Item, out map[int64]bool) {
 }
 
 // checkSubmenus verifies that referenced menus exist and that no cycle
-// arises (a menu that contains itself).
-func checkSubmenus(ctx context.Context, q querier, id int64, items []Item) error {
+// arises (a menu that contains itself). It looks at every menu, also those
+// the caller may not view: it only answers whether the items are valid.
+func (p *Plugin) checkSubmenus(ctx context.Context, id int64, items []Item) error {
 	refs := map[int64]bool{}
 	menuRefs(items, refs)
 	if len(refs) == 0 {
 		return nil
 	}
-	all, err := list(ctx, q, "")
+	all, err := p.list(ctx, p.host.DB, false)
 	if err != nil {
 		return err
 	}
@@ -400,84 +394,44 @@ func (r *resolver) resolve(items []Item, depth int, visited map[int64]bool) []It
 	return out
 }
 
-type querier interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}
-
-func list(ctx context.Context, q querier, location string) ([]Menu, error) {
-	rows, err := q.Query(ctx, `SELECT id, name, location, style, position, items, updated_at FROM plugin_menus
-		WHERE $1 = '*' OR location = $1 OR ($1 = '' AND location <> '') ORDER BY location, position, id`, location)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Menu, error) {
-		var m Menu
-		return m, r.Scan(&m.ID, &m.Name, &m.Location, &m.Style, &m.Position, &m.Items, &m.UpdatedAt)
-	})
-}
-
-// Setup registers the API.
+// Setup registers the element type, the instance kind and the API.
 func (p *Plugin) Setup(hs *coreplugin.Host) error {
-	// an empty menu for the wishes of templates (without items)
-	hs.Content.RegisterInstanceKind(content.InstanceKind{ID: "core.menu", Plugin: hs.Manifest.ID,
+	p.host = hs
+	hs.RegisterElementType(&Type{p: p})
+	// a deleted menu takes its placements with it
+	content.RegisterElementBlock(TypeID + "/")
+	// an empty menu for the wishes of templates (without items), in the
+	// category Website
+	hs.Content.RegisterInstanceKind(content.InstanceKind{ID: TypeID, Plugin: hs.Manifest.ID,
 		Create: func(ctx context.Context, in content.InstanceRequest) (string, error) {
-			if err := perm.Require(ctx, "core.menu.edit"); err != nil {
+			m, err := p.create(ctx, Menu{CategoryID: content.SiteCategory, Name: in.Name, Location: in.Position, Items: []Item{}})
+			if err != nil {
 				return "", err
 			}
-			if !locRe.MatchString(in.Position) {
-				return "", apperr.BadRequest("invalid location %q", in.Position)
-			}
-			var id int64
-			if err := hs.DB.QueryRow(ctx, `INSERT INTO plugin_menus(name, location, position, items, style) VALUES ($1,$2,0,'[]','') RETURNING id`,
-				in.Name, in.Position).Scan(&id); err != nil {
-				return "", err
-			}
-			_ = audit.Log(ctx, hs.DB, "menu.save", "menu", id, nil, map[string]any{"name": in.Name, "location": in.Position, "via": "template wish"})
-			return strconv.FormatInt(id, 10), nil
+			return strconv.FormatInt(m.ID, 10), nil
 		},
 		Exists: func(ctx context.Context, key string) bool {
 			var ok bool
-			// acl: internal – whether a menu created for a wish is still there
-			return hs.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_menus WHERE id::text=$1)`, key).Scan(&ok) == nil && ok
+			// acl: internal – whether a menu created for a wish is still there (not in the trash)
+			return hs.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elements WHERE id::text=$1 AND type=$2 AND deleted_at IS NULL)`, key, TypeID).Scan(&ok) == nil && ok
 		},
-		// the menus for Administration → Content: names only for those who
-		// edit them
-		List: func(ctx context.Context, max int) ([]content.KindInstance, error) {
-			see := perm.Has(ctx, "core.menu.edit")
-			// acl: names only with core.menu.edit, otherwise only counted
-			rows, err := hs.DB.Query(ctx, `SELECT id, name, location FROM plugin_menus ORDER BY id LIMIT $1`, max)
-			if err != nil {
-				return nil, err
-			}
-			return pgx.CollectRows(rows, func(r pgx.CollectableRow) (content.KindInstance, error) {
-				var id int64
-				var x content.KindInstance
-				err := r.Scan(&id, &x.Name, &x.Place)
-				x.Key, x.Visible = strconv.FormatInt(id, 10), see
-				if see {
-					x.Href = "/app/admin/menus"
-				} else {
-					x.Name, x.Place = "", ""
-				}
-				return x, err
-			})
-		}})
-	// Public: placed menus (of one location), resolved for the caller:
-	// permissions applied, labels and links filled, submenus expanded.
-	// all=1 (admins): every menu as stored, including submenu-only menus.
+		// (Administration → Content lists menus as elements of their type,
+		// with the permissions of elements: no list of instances)
+	})
+	// Public: the menus the caller may view with a location, resolved for
+	// the caller: permissions of the targets applied, labels and links
+	// filled, submenus expanded. all=1 (who edits menus): every menu the
+	// caller may view as stored, including submenu-only menus.
 	// action: core.menu.list
 	hs.Handle("GET", "/menus", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		ctx := r.Context()
-		all, err := list(ctx, hs.DB, "*")
+		all, err := p.list(ctx, hs.DB, true)
 		if err != nil {
 			return nil, err
 		}
 		if r.URL.Query().Get("all") == "1" {
-			if err := perm.Require(r.Context(), "core.menu.edit"); err != nil {
+			if err := perm.Require(ctx, EditPerm); err != nil {
 				return nil, err
-			}
-			for i := range all {
-				_ = normalize(all[i].Items, 1) // fills the type of older items
 			}
 			return all, nil
 		}
@@ -498,124 +452,178 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	})
 	// action: core.menu.get
 	hs.Handle("GET", "/menus/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if err := perm.Require(r.Context(), "core.menu.edit"); err != nil {
+		if err := perm.Require(r.Context(), EditPerm); err != nil {
 			return nil, err
 		}
 		id, err := h.PathID(r, "id")
 		if err != nil {
 			return nil, err
 		}
-		all, err := list(r.Context(), hs.DB, "*")
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range all {
-			if m.ID == id {
-				_ = normalize(m.Items, 1)
-				return m, nil
-			}
-		}
-		return nil, apperr.NotFound("menu")
+		return p.get(r.Context(), id)
 	})
 	save := func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if err := perm.Require(r.Context(), "core.menu.edit"); err != nil {
+		ctx := r.Context()
+		if err := perm.Require(ctx, EditPerm); err != nil {
 			return nil, err
 		}
 		var in Menu
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		in.Name = strings.TrimSpace(in.Name)
-		if in.Name == "" || !locRe.MatchString(in.Location) {
-			return nil, apperr.BadRequest("a name and a valid location (e.g. header-nav, sidebar; empty for a submenu) are required")
-		}
-		if !styleRe.MatchString(in.Style) {
-			return nil, apperr.BadRequest("invalid style")
-		}
-		if in.Items == nil {
-			in.Items = []Item{}
-		}
-		if err := normalize(in.Items, 1); err != nil {
-			return nil, err
-		}
-		ctx := r.Context()
-		var mid int64
-		if r.PathValue("id") != "" {
-			var err error
-			if mid, err = h.PathID(r, "id"); err != nil {
-				return nil, err
-			}
-		}
-		if err := checkSubmenus(ctx, hs.DB, mid, in.Items); err != nil {
-			return nil, err
-		}
-		items, _ := json.Marshal(in.Items)
-		if mid != 0 {
-			tag, err := hs.DB.Exec(ctx, `UPDATE plugin_menus SET name=$2, location=$3, position=$4, items=$5, style=$6, updated_at=now() WHERE id=$1`,
-				mid, in.Name, in.Location, in.Position, items, in.Style)
+		if r.PathValue("id") == "" {
+			m, err := p.create(ctx, in)
 			if err != nil {
 				return nil, err
 			}
-			if tag.RowsAffected() == 0 {
-				return nil, apperr.NotFound("menu")
-			}
-			in.ID = mid
-		} else if err := hs.DB.QueryRow(ctx, `INSERT INTO plugin_menus(name, location, position, items, style) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-			in.Name, in.Location, in.Position, items, in.Style).Scan(&in.ID); err != nil {
+			return h.Created{V: m}, nil
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, hs.DB, "menu.save", "menu", in.ID, nil, in)
-		if mid == 0 {
-			return h.Created{V: in}, nil
-		}
-		return in, nil
+		return p.update(ctx, id, in)
 	}
 	// action: core.menu.create
 	hs.Handle("POST", "/menus", save)
 	// action: core.menu.update
 	hs.Handle("PUT", "/menus/{id}", save)
+	// DELETE moves the menu to the trash (restorable with its placements);
+	// a menu used as a submenu of another one is not deleted.
 	// action: core.menu.delete
 	hs.Handle("DELETE", "/menus/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if err := perm.Require(r.Context(), "core.menu.edit"); err != nil {
+		ctx := r.Context()
+		if err := perm.Require(ctx, EditPerm); err != nil {
 			return nil, err
 		}
 		id, err := h.PathID(r, "id")
 		if err != nil {
 			return nil, err
 		}
-		all, err := list(r.Context(), hs.DB, "*")
-		if err != nil {
+		if _, err := p.get(ctx, id); err != nil {
 			return nil, err
 		}
-		var users []string
-		for _, m := range all {
-			refs := map[int64]bool{}
-			menuRefs(m.Items, refs)
-			if m.ID != id && refs[id] {
-				users = append(users, m.Name)
-			}
+		if err := p.checkUnused(ctx, id); err != nil {
+			return nil, err
 		}
-		if len(users) > 0 {
-			return nil, apperr.Conflict("the menu is used as a submenu in: %s", strings.Join(users, ", "))
-		}
-		// the menu, its placements and the audit entry together
-		err = db.Tx(r.Context(), hs.DB, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(r.Context(), `DELETE FROM plugin_menus WHERE id=$1`, id)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return apperr.NotFound("menu")
-			}
-			if err := content.RemovePlacementsTx(r.Context(), tx, fmt.Sprintf("core.menu/%d", id)); err != nil {
-				return err
-			}
-			return audit.Log(r.Context(), tx, "menu.delete", "menu", id, nil, nil)
-		})
-		if err != nil {
+		if err := hs.Content.DeleteElement(ctx, id); err != nil {
 			return nil, err
 		}
 		return h.NoContent{}, nil
 	})
+	return nil
+}
+
+// checked validates a menu sent to the API (name, location, style, items,
+// submenus); id is the menu changed (0 for a new one).
+func (p *Plugin) checked(ctx context.Context, id int64, in *Menu) error {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || !locRe.MatchString(in.Location) {
+		return apperr.BadRequest("a name and a valid location (e.g. header-nav, sidebar; empty for a submenu) are required")
+	}
+	if !styleRe.MatchString(in.Style) {
+		return apperr.BadRequest("invalid style")
+	}
+	if in.Items == nil {
+		in.Items = []Item{}
+	}
+	if err := normalize(in.Items, 1); err != nil {
+		return err
+	}
+	return p.checkSubmenus(ctx, id, in.Items)
+}
+
+// create makes a menu an element of its category (default: the category
+// Website, which gets the rule that everybody may view it; see guestView).
+// The permissions to create in the category and EditPerm are checked by
+// the content service and the element type.
+func (p *Plugin) create(ctx context.Context, in Menu) (*Menu, error) {
+	if err := p.checked(ctx, 0, &in); err != nil {
+		return nil, err
+	}
+	lang := p.host.Config.Get().I18n.DefaultLanguage
+	el, err := p.host.Content.CreateElement(ctx, content.ElementInput{CategoryID: in.CategoryID, Type: TypeID, Lang: lang, Title: in.Name, Body: menuBody(in)})
+	if err != nil {
+		return nil, err
+	}
+	if in.CategoryID == content.SiteCategory {
+		if _, err := p.host.Content.AddElementRule(ctx, el.ID, guestView); err != nil {
+			// without its rule nobody but the administration would see it:
+			// not a menu that half exists
+			_ = p.host.Content.DeleteElement(ctx, el.ID)
+			return nil, err
+		}
+	}
+	return p.get(ctx, el.ID)
+}
+
+// update saves a new version of a menu (in its language, see Type).
+func (p *Plugin) update(ctx context.Context, id int64, in Menu) (*Menu, error) {
+	cur, err := p.host.Content.GetElement(ctx, id, "", false)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Type != TypeID {
+		return nil, apperr.NotFound("menu")
+	}
+	if err := p.checked(ctx, id, &in); err != nil {
+		return nil, err
+	}
+	if _, err := p.host.Content.SaveElement(ctx, id, content.SaveInput{Lang: cur.OriginalLang, Title: in.Name, Body: menuBody(in)}); err != nil {
+		return nil, err
+	}
+	return p.get(ctx, id)
+}
+
+// get returns a menu the caller may view, as stored.
+func (p *Plugin) get(ctx context.Context, id int64) (*Menu, error) {
+	el, err := p.host.Content.GetElement(ctx, id, "", true)
+	if err != nil {
+		return nil, err
+	}
+	if el.Type != TypeID {
+		return nil, apperr.NotFound("menu")
+	}
+	b, err := decodeBody(el.Body)
+	if err != nil {
+		return nil, err
+	}
+	return &Menu{ID: el.ID, CategoryID: el.CategoryID, Name: el.Title, Location: b.Location, Style: b.Style, Position: b.Position, Items: b.Items, UpdatedAt: el.UpdatedAt}, nil
+}
+
+// checkUnused refuses to delete a menu that another menu uses as a
+// submenu; it names the menus the caller may view, the others are counted.
+func (p *Plugin) checkUnused(ctx context.Context, id int64) error {
+	all, err := p.list(ctx, p.host.DB, false)
+	if err != nil {
+		return err
+	}
+	mine, err := p.list(ctx, p.host.DB, true)
+	if err != nil {
+		return err
+	}
+	visible := map[int64]bool{}
+	for _, m := range mine {
+		visible[m.ID] = true
+	}
+	var names []string
+	hidden := 0
+	for _, m := range all {
+		refs := map[int64]bool{}
+		menuRefs(m.Items, refs)
+		if m.ID == id || !refs[id] {
+			continue
+		}
+		if visible[m.ID] {
+			names = append(names, m.Name)
+		} else {
+			hidden++
+		}
+	}
+	if hidden > 0 {
+		names = append(names, fmt.Sprintf("%d more", hidden))
+	}
+	if len(names) > 0 {
+		return apperr.Conflict("the menu is used as a submenu in: %s", strings.Join(names, ", "))
+	}
 	return nil
 }
