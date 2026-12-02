@@ -27,14 +27,15 @@ const D = () => state.site.default_language;
 
 /** Shows an error page for API errors (401 offers login). */
 /**
- * Shows the readable path (/wiki/…) in the address bar instead of /e/12 or
- * /c/7, so copied links are readable (the page is not reloaded).
+ * Shows the readable path (/category/…/page, / for the category Website) in
+ * the address bar instead of /e/12 or /c/7, so copied links are readable
+ * (the page is not reloaded).
  */
 export function showReadableURL(urls: Record<string, string> | undefined, fallback?: string): void {
   const url = urls?.[L()] || fallback;
   if (!url || url === location.pathname) return;
   // only technical addresses and readable paths (e.g. after switching the language), never a chosen short URL
-  if (!/^\/(e|c)\/\d+\/?$/.test(location.pathname) && !location.pathname.startsWith('/wiki/')) return;
+  if (!/^\/(e|c)\/\d+\/?$/.test(location.pathname) && !Object.values(urls ?? {}).includes(location.pathname)) return;
   history.replaceState(history.state, '', url + location.search + location.hash);
 }
 

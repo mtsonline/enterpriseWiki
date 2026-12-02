@@ -18,16 +18,20 @@ import (
 // (from its title in that language; the original language where a
 // translation is missing), unique among the children of its parent category
 // (subcategories and elements share the namespace, across all languages).
-// The path of an element is /wiki/<category segments>/<element segment>, of
-// a category /wiki/<category segments>. Paths in every language resolve.
+// The category Website (category 0) is the root "/" and has no segment of
+// its own (decision of the project owner, 02.12.2026): its pages and the
+// top-level categories are /<segment>, a page further down
+// /<category segments>/<element segment>. Paths in every language resolve.
+//
+// The top level is one namespace with the short URLs and the names the
+// application uses itself (Reserved): a segment there is never reserved and
+// never the first segment of another short URL (current or former), and a
+// short URL never starts with a segment of the top level.
 //
 // When a slug changes (new title) or something moves, the old segment is
 // kept as an alias (url_aliases, scope "path": parent + slug), so old links
 // keep working and are redirected. The same applies to short URLs (scope
 // "short").
-
-// PathPrefix is the first segment of readable paths.
-const PathPrefix = "/wiki/"
 
 // slugFor is the segment of a title (fallback: type and id).
 func slugFor(title, fallback string) string {
@@ -38,8 +42,19 @@ func slugFor(title, fallback string) string {
 }
 
 // slugTaken reports whether slug is used by another target among the
-// children of parent (in any language; deleted targets free their segments).
+// children of parent (in any language; deleted targets free their segments);
+// at the top level also when the application uses the name or a short URL
+// (current or former) of another target starts with it.
 func slugTaken(ctx context.Context, q db.Querier, parent int64, slug, selfType string, selfID int64) (bool, error) {
+	if parent == 0 {
+		if Reserved(slug) {
+			return true, nil
+		}
+		taken, err := shortStartTaken(ctx, q, slug, selfType, selfID)
+		if err != nil || taken {
+			return taken, err
+		}
+	}
 	var n int
 	// acl: internal – uniqueness of segments
 	err := q.QueryRow(ctx, `SELECT count(*) FROM path_slugs p
@@ -119,6 +134,10 @@ func (s *Service) slugState(ctx context.Context, q db.Querier, etype string, id 
 // category after a change. Former segments (old parent and slug) become
 // aliases. oldParent is the parent before a move (-1 = unchanged).
 func (s *Service) syncSlug(ctx context.Context, etype string, id int64, oldParent int64) error {
+	// the category Website is the root "/": no segment of its own
+	if etype == "category" && id == SiteCategory {
+		return nil
+	}
 	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('ewiki.slugs'))`); err != nil {
 			return err
@@ -289,6 +308,13 @@ func (s *Service) Paths(ctx context.Context, etype string, id int64) map[string]
 		}
 	} else {
 		cat = id
+		// the category Website is the root
+		if id == SiteCategory {
+			for _, l := range s.Languages() {
+				out[l] = "/"
+			}
+			return out
+		}
 	}
 	rows, err := s.pool.Query(ctx, `SELECT c.id, c.original_lang FROM categories c, categories t WHERE t.id=$1 AND c.path @> t.path ORDER BY nlevel(c.path)`, cat)
 	if err != nil {
@@ -311,6 +337,9 @@ func (s *Service) Paths(ctx context.Context, etype string, id int64) map[string]
 	segs := make([]map[string]string, 0, len(chain)+1)
 	origs := make([]string, 0, len(chain)+1)
 	for _, n := range chain {
+		if n.id == SiteCategory {
+			continue // the root: no segment
+		}
 		m, err := s.slugsOf(ctx, "category", n.id)
 		if err != nil {
 			return out
@@ -347,14 +376,15 @@ func (s *Service) Paths(ctx context.Context, etype string, id int64) map[string]
 			parts = append(parts, sl)
 		}
 		if len(parts) > 0 {
-			out[l] = PathPrefix + strings.Join(parts, "/")
+			out[l] = "/" + strings.Join(parts, "/")
 		}
 	}
 	return out
 }
 
-// resolvePath finds the target of /wiki/a/b/c (segments in any language,
-// former segments too). lang is the language of the last matched segment.
+// resolvePath finds the target of /a/b/c (segments in any language, former
+// segments too; a page of the category Website or a top-level category
+// first). lang is the language of the last matched segment.
 func (s *Service) resolvePath(ctx context.Context, segs []string) (*Resolved, bool, string, error) {
 	parent := int64(0)
 	var res *Resolved
@@ -374,7 +404,7 @@ func (s *Service) resolvePath(ctx context.Context, segs []string) (*Resolved, bo
 			WHERE p.parent_id=$1 AND p.slug=$2 AND ($3 OR p.target_type='category')
 			  AND COALESCE(e.deleted_at, c.deleted_at) IS NULL AND (e.id IS NOT NULL OR c.id IS NOT NULL)
 			  AND NOT COALESCE(e.short_only AND e.short_url IS NOT NULL, c.short_only AND c.short_url IS NOT NULL, false)
-			ORDER BY (p.target_type='category') DESC, p.target_id LIMIT 1`, parent, seg, last && parent != 0).Scan(&t, &id, &l)
+			ORDER BY (p.target_type='category') DESC, p.target_id LIMIT 1`, parent, seg, last).Scan(&t, &id, &l)
 		if err == nil {
 			res, lang = &Resolved{Type: t, ID: id}, l
 			if t == "category" {
@@ -494,7 +524,7 @@ func (s *Service) NotFound(ctx context.Context, path, etype string, id int64, la
 		words = append(words, title)
 	}
 	if path != "" {
-		p := strings.TrimPrefix(strings.Trim(path, "/"), strings.Trim(PathPrefix, "/")+"/")
+		p := strings.Trim(path, "/")
 		segs := strings.Split(p, "/")
 		words = append(words, strings.ReplaceAll(segs[len(segs)-1], "-", " "))
 		// a deleted page with this address (its slug or a former one)

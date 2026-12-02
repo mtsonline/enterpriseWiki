@@ -57,7 +57,6 @@ func absURL(base, u string) string {
 }
 
 // paths of the single page app that are not content pages
-var reservedPaths = map[string]bool{"search": true, "login": true, "profile": true, "trash": true, "admin": true, "assets": true, "api": true, "favicon.ico": true, "apple-touch-icon.png": true, "brand": true, "robots.txt": true}
 
 // guestLang picks the language for a guest: ?lang=, Accept-Language, default.
 func (s *Server) guestLang(r *http.Request) string {
@@ -138,7 +137,7 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 				p.Canonical = strings.TrimRight(c.Server.BaseURL, "/") + u
 			}
 		}
-	case !reservedPaths[segs[0]] && !strings.Contains(urlPath, "."):
+	case !content.Reserved(segs[0]) && !strings.Contains(urlPath, "."):
 		res, rerr := s.app.Content.Resolve(ctx, strings.Trim(urlPath, "/"))
 		if rerr != nil {
 			return nil

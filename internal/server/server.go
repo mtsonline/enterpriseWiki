@@ -19,6 +19,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/collab"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -137,7 +138,7 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 	// content, not even whether a page exists)
 	closed := s.app.Config.Get().Maintenance.Mode == config.MaintenanceClosed && !identity.From(r.Context()).Admin()
 	// former readable paths and short URLs: permanent redirect to the current address
-	if p != "" && !closed && !reservedPaths[strings.SplitN(p, "/", 2)[0]] && !strings.Contains(p, ".") {
+	if p != "" && !closed && !content.Reserved(strings.SplitN(p, "/", 2)[0]) && !strings.Contains(p, ".") {
 		if res, err := s.app.Content.Resolve(r.Context(), p); err == nil && res.Redirect && res.Path != "" && res.Path != "/"+p {
 			target := res.Path
 			if r.URL.RawQuery != "" {

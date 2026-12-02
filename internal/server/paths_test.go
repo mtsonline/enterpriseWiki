@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestReadablePaths covers /wiki/… paths, former paths and short URLs
+// TestReadablePaths covers readable paths (/category/…/page), former paths and short URLs
 // (redirects) and the help on "page not found".
 func TestReadablePaths(t *testing.T) {
 	e := setup(t)
@@ -33,48 +33,48 @@ func TestReadablePaths(t *testing.T) {
 		URL string `json:"url"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &v, 200)
-	if v.URL != "/wiki/human-resources/leave/request-holidays" {
+	if v.URL != "/human-resources/leave/request-holidays" {
 		t.Fatalf("path: %q", v.URL)
 	}
-	if r, _ := resolve("wiki/human-resources/leave/request-holidays"); r.ID != page.ID || r.Redirect {
+	if r, _ := resolve("human-resources/leave/request-holidays"); r.ID != page.ID || r.Redirect {
 		t.Fatalf("resolve: %+v", r)
 	}
-	if r, _ := resolve("wiki/human-resources/leave"); r.Type != "category" || r.ID != leave.ID {
+	if r, _ := resolve("human-resources/leave"); r.Type != "category" || r.ID != leave.ID {
 		t.Fatalf("resolve category: %+v", r)
 	}
 	// same title in the same category: -2
 	var twin elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": leave.ID, "type": "core.html", "title": "Request holidays", "body": htmlBody("<p>x</p>")}, &twin, 201)
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", twin.ID), nil, &v, 200)
-	if v.URL != "/wiki/human-resources/leave/request-holidays-2" {
+	if v.URL != "/human-resources/leave/request-holidays-2" {
 		t.Fatalf("twin path: %q", v.URL)
 	}
 	// new title: new path, the old one redirects
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Holiday requests", "body": htmlBody("<p>v2</p>"), "base_rev": 1}, nil, 200)
-	if r, _ := resolve("wiki/human-resources/leave/request-holidays"); r.ID != page.ID || !r.Redirect || r.Path != "/wiki/human-resources/leave/holiday-requests" {
+	if r, _ := resolve("human-resources/leave/request-holidays"); r.ID != page.ID || !r.Redirect || r.Path != "/human-resources/leave/holiday-requests" {
 		t.Fatalf("former path: %+v", r)
 	}
 	// renamed category: former paths below it still work
-	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", hr.ID), map[string]any{"titles": map[string]string{"en": "People"}}, nil, 200)
-	if r, _ := resolve("wiki/human-resources/leave/holiday-requests"); r.ID != page.ID || r.Path != "/wiki/people/leave/holiday-requests" {
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", hr.ID), map[string]any{"titles": map[string]string{"en": "Staff"}}, nil, 200)
+	if r, _ := resolve("human-resources/leave/holiday-requests"); r.ID != page.ID || r.Path != "/staff/leave/holiday-requests" {
 		t.Fatalf("after renaming the category: %+v", r)
 	}
 	// moved page
 	var other cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Archive"}}, &other, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/move", page.ID), map[string]any{"category_id": other.ID}, nil, 200)
-	if r, _ := resolve("wiki/people/leave/holiday-requests"); r.ID != page.ID || r.Path != "/wiki/archive/holiday-requests" {
+	if r, _ := resolve("staff/leave/holiday-requests"); r.ID != page.ID || r.Path != "/archive/holiday-requests" {
 		t.Fatalf("after moving: %+v", r)
 	}
 	// the server redirects former addresses (301)
 	noRedir := &http.Client{Jar: admin.http.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, _ := http.NewRequest("GET", e.srv.URL+"/wiki/human-resources/leave/request-holidays?lang=en", nil)
+	req, _ := http.NewRequest("GET", e.srv.URL+"/human-resources/leave/request-holidays?lang=en", nil)
 	res, err := noRedir.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != 301 || res.Header.Get("Location") != "/wiki/archive/holiday-requests?lang=en" {
+	if res.StatusCode != 301 || res.Header.Get("Location") != "/archive/holiday-requests?lang=en" {
 		t.Fatalf("redirect: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	// short URLs: the former one redirects to the new one
@@ -88,7 +88,7 @@ func TestReadablePaths(t *testing.T) {
 	}
 	// deleted page: "deleted" with restore for who may restore, and suggestions
 	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", twin.ID), nil, nil, 204)
-	if _, code := resolve("wiki/people/leave/request-holidays-2"); code != 404 {
+	if _, code := resolve("staff/leave/request-holidays-2"); code != 404 {
 		t.Fatalf("deleted page resolved: %d", code)
 	}
 	var nf struct {
@@ -101,15 +101,15 @@ func TestReadablePaths(t *testing.T) {
 			Path string `json:"path"`
 		} `json:"suggestions"`
 	}
-	admin.must("GET", "/api/v1/not-found?path=wiki/people/leave/request-holidays-2", nil, &nf, 200)
+	admin.must("GET", "/api/v1/not-found?path=staff/leave/request-holidays-2", nil, &nf, 200)
 	if nf.Deleted == nil || nf.Deleted.ID != twin.ID || !nf.Deleted.CanRestore {
 		t.Fatalf("deleted info: %+v", nf)
 	}
 	nf.Deleted, nf.Suggestions = nil, nil
-	admin.must("GET", "/api/v1/not-found?path=wiki/old/holiday-request", nil, &nf, 200)
+	admin.must("GET", "/api/v1/not-found?path=old/holiday-request", nil, &nf, 200)
 	found := false
 	for _, s := range nf.Suggestions {
-		found = found || (s.ID == page.ID && strings.HasPrefix(s.Path, "/wiki/"))
+		found = found || (s.ID == page.ID && strings.HasPrefix(s.Path, "/"))
 	}
 	if !found {
 		t.Fatalf("suggestions: %+v", nf.Suggestions)
@@ -120,7 +120,7 @@ func TestReadablePaths(t *testing.T) {
 		Deleted     any   `json:"deleted"`
 		Suggestions []any `json:"suggestions"`
 	}
-	guest.must("GET", "/api/v1/not-found?path=wiki/people/leave/request-holidays-2", nil, &gnf, 200)
+	guest.must("GET", "/api/v1/not-found?path=staff/leave/request-holidays-2", nil, &gnf, 200)
 	if gnf.Deleted != nil || len(gnf.Suggestions) != 0 {
 		t.Fatalf("guest not-found info: %+v", gnf)
 	}
@@ -155,33 +155,33 @@ func TestReadablePathsPerLanguage(t *testing.T) {
 		URLs map[string]string `json:"urls"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", page.ID), nil, &v, 200)
-	if v.URLs["de"] != "/wiki/unser-team/ueber-mich" || v.URLs["en"] != "/wiki/our-team/about-me" || v.URL != "/wiki/our-team/about-me" {
+	if v.URLs["de"] != "/unser-team/ueber-mich" || v.URLs["en"] != "/our-team/about-me" || v.URL != "/our-team/about-me" {
 		t.Fatalf("paths: %+v", v)
 	}
 	// French has no translation: the original (German) segments
-	if v.URLs["fr"] != "/wiki/unser-team/ueber-mich" {
+	if v.URLs["fr"] != "/unser-team/ueber-mich" {
 		t.Fatalf("fallback path: %q", v.URLs["fr"])
 	}
-	for p, lang := range map[string]string{"wiki/unser-team/ueber-mich": "de", "wiki/our-team/about-me": "en"} {
+	for p, lang := range map[string]string{"unser-team/ueber-mich": "de", "our-team/about-me": "en"} {
 		if r, _ := resolve(p); r.ID != page.ID || r.Redirect || r.Lang != lang {
 			t.Fatalf("%s: %+v", p, r)
 		}
 	}
 	// mixed languages: valid, but redirected to one language
-	if r, _ := resolve("wiki/our-team/ueber-mich"); r.ID != page.ID || !r.Redirect || r.Path != "/wiki/unser-team/ueber-mich" {
+	if r, _ := resolve("our-team/ueber-mich"); r.ID != page.ID || !r.Redirect || r.Path != "/unser-team/ueber-mich" {
 		t.Fatalf("mixed: %+v", r)
 	}
 	// a new English title: the former English path still works
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "About us", "body": htmlBody("<p>Hello</p>"), "base_rev": 1}, nil, 200)
-	if r, _ := resolve("wiki/our-team/about-me"); r.ID != page.ID || !r.Redirect || r.Path != "/wiki/our-team/about-us" {
+	if r, _ := resolve("our-team/about-me"); r.ID != page.ID || !r.Redirect || r.Path != "/our-team/about-us" {
 		t.Fatalf("former English path: %+v", r)
 	}
 	// only the short URL
 	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"short_url": "about", "short_only": true}, nil, 200)
-	if _, code := resolve("wiki/unser-team/ueber-mich"); code != 404 {
+	if _, code := resolve("unser-team/ueber-mich"); code != 404 {
 		t.Fatalf("readable path of a short-only page: %d", code)
 	}
-	if _, code := resolve("wiki/our-team/about-me"); code != 404 {
+	if _, code := resolve("our-team/about-me"); code != 404 {
 		t.Fatalf("former path of a short-only page: %d", code)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", page.ID), nil, &v, 200)
@@ -194,7 +194,7 @@ func TestReadablePathsPerLanguage(t *testing.T) {
 	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"short_only": false}, nil, 200)
 	// readable paths switched off
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": map[string]any{"readable_urls": false}}, nil, 200)
-	if _, code := resolve("wiki/unser-team/ueber-mich"); code != 404 {
+	if _, code := resolve("unser-team/ueber-mich"); code != 404 {
 		t.Fatalf("readable paths off: %d", code)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", page.ID), nil, &v, 200)

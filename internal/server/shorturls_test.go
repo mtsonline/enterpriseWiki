@@ -65,7 +65,7 @@ func TestShortURLsListingAndOverview(t *testing.T) {
 		Redirect bool   `json:"redirect"`
 	}
 	admin.must("GET", "/api/v1/resolve?path=protokoll", nil, &rr, 200)
-	if rr.ID != secret.ID || !rr.Redirect || !strings.HasPrefix(rr.Path, "/wiki/") {
+	if rr.ID != secret.ID || !rr.Redirect || rr.Path == "/protokoll" || !strings.HasPrefix(rr.Path, "/") {
 		t.Fatalf("removed short url: %+v", rr)
 	}
 	// menus link to short URLs
