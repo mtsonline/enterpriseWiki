@@ -1688,10 +1688,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestFormRights$",
 	},
 	{
-		ID: "workflow.create-changes-all", About: "the permission to create workflows changes the workflows of other people",
-		File: "plugins/workflow_process/guard.go",
-		Old:  "if !can(ctx, gh, el.ID, el.CategoryID, permManage) {",
-		New:  "if !can(ctx, gh, el.ID, el.CategoryID, permManage) && !gh.Can(ctx, el.CategoryID, permCreate) {",
+		ID: "workflow.create-changes-all", About: "the permission to create workflows changes the triggers of the workflows of other people",
+		File: "plugins/workflow_process/triggers_api.go",
+		Old:  "if can(ctx, pl.host, element, cat, permManage) {",
+		New:  "if can(ctx, pl.host, element, cat, permManage) || pl.host.Can(ctx, cat, permCreate) {",
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowRights$",
 	},
 	{
