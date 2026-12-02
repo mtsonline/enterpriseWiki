@@ -3714,7 +3714,9 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /permissions saved|rechte gespeichert/i }).first().waitFor();
   const r = await call('GET', `/api/v1/elements/${blog.id}/rights`);
-  assert.deepEqual(r.rules.map((x) => [x.subject_id, x.actions]), [[u.id, ['content.blog.edit']]]);
+  assert.deepEqual(r.rules.filter((x) => x.subject_id === u.id).map((x) => [x.subject_id, x.actions]), [[u.id, ['content.blog.edit']]]);
+  // whoever created the blog manages it by a rule of the blog
+  assert.deepEqual(r.rules.filter((x) => x.subject_id !== u.id).map((x) => x.actions), [['content.blog.manage']]);
   // the person sees their own permissions (no rules of others)
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   const p2 = await ctx2.newPage();
