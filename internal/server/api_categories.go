@@ -328,6 +328,9 @@ func (s *Server) routesCategories() {
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
+		if err := s.subjectByName(r.Context(), in.SubjectType, &in.SubjectID, in.SubjectName); err != nil {
+			return nil, err
+		}
 		rule, err := s.app.Content.AddRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})

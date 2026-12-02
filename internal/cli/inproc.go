@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -85,23 +87,40 @@ func isAPICode(err error, code string) bool {
 }
 
 // lookupUser finds the id of an account by name (NAME or NAME@provider),
-// e-mail address or wiki user name. Only a read to turn what people type
-// into the id the API expects; every action then goes through the API.
+// confirmed e-mail address or wiki user name. Only a read to turn what
+// people type into the id the API expects; every action then goes through
+// the API. An unconfirmed address never counts: anybody can add any address
+// to their own account, and the command would then act on that account. A
+// name that fits more than one account (user names differing only in upper
+// and lower case) is refused.
 func lookupUser(ctx context.Context, a *app.App, name string) (int64, error) {
 	n, prov, _ := strings.Cut(name, "@")
 	if prov == "" {
 		prov = "local"
 	}
-	var id int64
-	err := a.DB.QueryRow(ctx, `SELECT id FROM users WHERE lower(username)=lower($1) AND provider=$2`, n, prov).Scan(&id)
-	if err != nil {
-		err = a.DB.QueryRow(ctx, `SELECT user_id FROM user_emails WHERE email=lower($1) ORDER BY verified DESC LIMIT 1`, name).Scan(&id)
+	queries := []struct {
+		sql  string
+		args []any
+	}{
+		{`SELECT id FROM users WHERE lower(username)=lower($1) AND provider=$2 LIMIT 2`, []any{n, prov}},
+		{`SELECT user_id FROM user_emails WHERE email=lower($1) AND verified LIMIT 2`, []any{name}},
+		{`SELECT id FROM users WHERE lower(alias)=lower($1) LIMIT 2`, []any{name}},
 	}
-	if err != nil {
-		err = a.DB.QueryRow(ctx, `SELECT id FROM users WHERE lower(alias)=lower($1)`, name).Scan(&id)
+	for _, q := range queries {
+		rows, err := a.DB.Query(ctx, q.sql, q.args...)
+		if err != nil {
+			return 0, err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return 0, err
+		}
+		switch len(ids) {
+		case 1:
+			return ids[0], nil
+		case 2:
+			return 0, fmt.Errorf("user %s fits more than one account: give NAME@provider or the id", name)
+		}
 	}
-	if err != nil {
-		return 0, fmt.Errorf("user %s not found", name)
-	}
-	return id, nil
+	return 0, fmt.Errorf("user %s not found", name)
 }

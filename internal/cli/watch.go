@@ -73,11 +73,11 @@ func (e *env) watchCmd(args []string) error {
 // watchAssignCmd manages centrally assigned watches.
 //
 //	ewiki watch assign list
-//	ewiki watch assign add user|group|role SUBJECT_ID category|element TARGET_ID
+//	ewiki watch assign add user|group|role SUBJECT category|element TARGET_ID
 //	                   [--mode link|content] [--frequency instant|daily|weekly] [--no-recursive] [--mandatory] [--note TEXT]
 //	ewiki watch assign remove ID
 func (e *env) watchAssignCmd(args []string) error {
-	usage := errors.New("usage: ewiki watch assign list | add SUBJECT_TYPE SUBJECT_ID TARGET_TYPE TARGET_ID [--mode M] [--frequency F] [--no-recursive] [--mandatory] [--note TEXT] | remove ID")
+	usage := errors.New("usage: ewiki watch assign list | add SUBJECT_TYPE SUBJECT TARGET_TYPE TARGET_ID [--mode M] [--frequency F] [--no-recursive] [--mandatory] [--note TEXT] | remove ID")
 	flags, pos, err := flagArgs(args, "no-recursive", "mandatory")
 	if err != nil {
 		return err
@@ -91,15 +91,21 @@ func (e *env) watchAssignCmd(args []string) error {
 	case pos[0] == "remove" && len(pos) == 2:
 		return e.api(append([]string{"DELETE", "/api/v1/admin/watch-assignments/" + pos[1]}, asArgs(flags)...))
 	case pos[0] == "add" && len(pos) == 5:
-		sid, err1 := strconv.ParseInt(pos[2], 10, 64)
-		tid, err2 := strconv.ParseInt(pos[4], 10, 64)
-		if err1 != nil || err2 != nil {
+		tid, err := strconv.ParseInt(pos[4], 10, 64)
+		if err != nil {
 			return usage
 		}
 		rec := flags["no-recursive"] != "true"
-		in := map[string]any{"subject_type": pos[1], "subject_id": sid, "target_type": pos[3], "target_id": tid,
+		in := map[string]any{"subject_type": pos[1], "target_type": pos[3], "target_id": tid,
 			"mode": def(flags["mode"], "link"), "frequency": def(flags["frequency"], "instant"), "recursive": rec,
 			"mandatory": flags["mandatory"] == "true", "note": flags["note"]}
+		// the subject by id or by name (user name, e-mail address, group or
+		// role name)
+		if sid, err := strconv.ParseInt(pos[2], 10, 64); err == nil {
+			in["subject_id"] = sid
+		} else {
+			in["subject_name"] = pos[2]
+		}
 		body, _ := json.Marshal(in)
 		return e.api(append([]string{"POST", "/api/v1/admin/watch-assignments", string(body)}, asArgs(flags)...))
 	}

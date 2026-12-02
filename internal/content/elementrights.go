@@ -39,8 +39,11 @@ type ElementACL struct {
 
 // ElementRuleInput adds or changes a rule of an element.
 type ElementRuleInput struct {
-	SubjectType string   `json:"subject_type"`
-	SubjectID   *int64   `json:"subject_id"`
+	SubjectType string `json:"subject_type"`
+	SubjectID   *int64 `json:"subject_id"`
+	// SubjectName names the user, group or role instead of SubjectID
+	// (resolved by the route, see auth.ResolveSubject).
+	SubjectName string   `json:"subject_name,omitempty"`
 	Permissions acl.Perm `json:"permissions"`
 	// Actions are named category permissions of plugins (comments …).
 	Actions []string `json:"actions"`

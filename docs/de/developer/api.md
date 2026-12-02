@@ -327,6 +327,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 
 ### Kategorien & Berechtigungen
 
+**Namen statt IDs:** Wo eine Regel, das Übertragen, eine zugewiesene Beobachtung oder die Rechteübersicht eine Person, Gruppe oder Rolle mit `subject_id` nennt, geht stattdessen `subject_name`: der Benutzername (`lea`, oder mit dem Anmeldeanbieter `lea@local`), der Wiki-Benutzername, die bestätigte Haupt-Adresse, wo Sie sie sehen dürfen, oder der Name einer Gruppe oder Rolle (Groß- und Kleinschreibung egal). Gefunden werden nur Personen, Gruppen und Rollen, die Sie auflisten dürfen; jeder andere Name bekommt dieselbe Antwort wie ein Name, den es nicht gibt. Ein Name, der auf mehrere passt, wird abgelehnt: Geben Sie dann die ID an.
+
 | Methode | Pfad |
 |---|---|
 | `GET` | `/api/v1/categories` |

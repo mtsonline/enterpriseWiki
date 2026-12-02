@@ -61,9 +61,13 @@ func (s *Server) routesPermissions() {
 		if err := h.Decode(r, &to); err != nil {
 			return nil, err
 		}
+		if err := s.subjectByName(r.Context(), to.SubjectType, &to.SubjectID, to.SubjectName); err != nil {
+			return nil, err
+		}
 		return s.app.Content.TransferRule(r.Context(), id, to)
 	})
-	// GET /api/v1/permissions/overview?subject_type=user&subject_id=3 – the
+	// GET /api/v1/permissions/overview?subject_type=user&subject_id=3 (or
+	// &subject_name=lea) – the
 	// categories the caller may manage with the rules and effective
 	// permissions of one user, group or role
 	// action: core.permissions.overview
@@ -81,7 +85,11 @@ func (s *Server) routesPermissions() {
 			}
 			sid = &n
 		}
-		// only for people, groups and roles the caller may list
+		// only for people, groups and roles the caller may list (by id or by
+		// subject_name)
+		if err := s.subjectByName(r.Context(), typ, &sid, r.URL.Query().Get("subject_name")); err != nil {
+			return nil, err
+		}
 		if err := s.subjectVisible(r.Context(), typ, sid); err != nil {
 			return nil, err
 		}
@@ -240,6 +248,33 @@ func (s *Server) permissionOverview(ctx context.Context, me *identity.Principal,
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// subjectByName sets *id from name (subject_name: user name, wiki user
+// name, visible confirmed e-mail address, group or role name;
+// auth.ResolveSubject) when one is given. Only subjects the caller may list
+// are found; any other name gets the same answer as a name nobody has.
+func (s *Server) subjectByName(ctx context.Context, kind string, id **int64, name string) error {
+	if name == "" {
+		return nil
+	}
+	if *id != nil {
+		return apperr.BadRequest("give subject_id or subject_name, not both")
+	}
+	switch kind {
+	case "user", "group", "role":
+	default:
+		return apperr.BadRequest("subject_name is only for users, groups and roles")
+	}
+	n, err := s.app.Auth.ResolveSubject(ctx, kind, name)
+	if errors.Is(err, auth.ErrNotInView) {
+		return content.SubjectUnavailable(kind, name)
+	}
+	if err != nil {
+		return err
+	}
+	*id = &n
+	return nil
 }
 
 // subjectVisible refuses a person, group or role the caller may not list

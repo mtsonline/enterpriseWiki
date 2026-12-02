@@ -26,6 +26,9 @@ import (
 type Subject struct {
 	SubjectType string `json:"subject_type"`
 	SubjectID   *int64 `json:"subject_id"`
+	// SubjectName names the user, group or role instead of SubjectID
+	// (resolved by the route, see auth.ResolveSubject).
+	SubjectName string `json:"subject_name,omitempty"`
 }
 
 // sameSubject reports whether a rule for typ/id is already for to.

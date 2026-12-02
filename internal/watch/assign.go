@@ -52,6 +52,9 @@ type Assignment struct {
 type AssignmentInput struct {
 	SubjectType string `json:"subject_type"`
 	SubjectID   int64  `json:"subject_id"`
+	// SubjectName names the user, group or role instead of SubjectID
+	// (resolved by the route, see auth.ResolveSubject).
+	SubjectName string `json:"subject_name,omitempty"`
 	TargetType  string `json:"target_type"`
 	TargetID    int64  `json:"target_id"`
 	Mode        string `json:"mode"`
