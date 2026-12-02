@@ -8088,7 +8088,7 @@ test('spaces: own navigation, offered as template, new category from it, persona
   await a11y('new category from a template');
   // (the address of the parent may already be readable: wait until it changes)
   const atParent = new URL(page.url()).pathname;
-  await dialog.getByRole('button', { name: /^(create|anlegen)$/i }).click();
+  await dialog.getByRole('button', { name: /^(create|erstellen)$/i }).click();
   await page.waitForURL((u) => u.pathname !== atParent);
   await idle();
   const made = (await call('GET', `/api/v1/categories?parent=${parent.id}`)).find((c) => c.titles.en === `From template ${run}`);
