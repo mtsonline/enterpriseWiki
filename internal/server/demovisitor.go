@@ -230,6 +230,6 @@ func (s *Server) registerDemoRebuild() {
 			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
-			return s.rebuildDemo(ctx)
+			return s.demoLocked(ctx, func() error { return s.rebuildDemo(ctx) })
 		}})
 }

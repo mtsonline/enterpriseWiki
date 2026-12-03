@@ -353,7 +353,8 @@ and dark.
   person is no administrator any more, it is refused. **Every day:** with `demo.rebuild_at: "03:00"`
   (*Administration → Demo → Build anew every day*, `PUT /api/v1/admin/demo/settings`) the job `demo.rebuild` does
   this once a day at that time of the server (a missed time follows the same day; in a cluster only once). Off by
-  default.
+  default. Creating, removing and building anew never overlap: a second request waits until the first is done
+  (also by hand while the daily rebuild runs, and across the nodes of a cluster).
 - Everything the demo creates is noted in `demo_objects`. **Remove demo** deletes exactly that, completely:
   content with versions, translations, addresses, comments, reactions, favourites, notifications,
   media and stored files, accounts and groups of the demo and their entries in the audit log. Own content
