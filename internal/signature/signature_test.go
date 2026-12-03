@@ -26,13 +26,20 @@ func TestSealVerify(t *testing.T) {
 	RegisterVerifier("test.ok", func(digest []byte, proof json.RawMessage) []Check {
 		return []Check{{Name: "test", OK: string(proof) == `{"ok":true}`}}
 	})
-	seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)
-	_, _ = rand.Read(seed)
-	k, err := pair(seed)
+	edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	k.id, k.pub.ID = 7, 7
+	mlKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := struct {
+		id  int64
+		ed  ed25519.PrivateKey
+		ml  *mldsa.PrivateKey
+		pub PublicKey
+	}{id: 7, ed: edKey, ml: mlKey, pub: PublicKey{ID: 7, Ed25519: edPub, MLDSA: mlKey.PublicKey().Bytes(), Fingerprint: fingerprint(edPub, mlKey.PublicKey().Bytes())}}
 	rec, digest, _ := Canonical(map[string]any{"decision": "approve", "note": "fine"})
 	e := Evidence{Version: 1, Purpose: "p", Ref: "r:1", Signer: Signer{ID: 3, Name: "Ana"}, Method: "test.ok", Level: LevelAdvanced,
 		Digest: hex.EncodeToString(digest), Record: rec, Proof: json.RawMessage(`{"ok":true}`), SignedAt: time.Now().UTC().Truncate(time.Millisecond)}
@@ -68,8 +75,9 @@ func TestSealVerify(t *testing.T) {
 	tamper("ml-dsa", func(z *Export) { s := append([]byte{}, z.Seal.MLDSA...); s[3] ^= 1; z.Seal.MLDSA = s })
 	tamper("proof", func(z *Export) { z.Proof = json.RawMessage(`{"ok":false}`) })
 	// a key that is not this wiki's
-	other, _ := pair(append(make([]byte, 0), make([]byte, len(seed))...))
-	if Valid(Verify(&y, []PublicKey{{ID: 7, Ed25519: other.pub.Ed25519, MLDSA: other.pub.MLDSA}})) {
+	otherEd, _, _ := ed25519.GenerateKey(rand.Reader)
+	otherML, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	if Valid(Verify(&y, []PublicKey{{ID: 7, Ed25519: otherEd, MLDSA: otherML.PublicKey().Bytes()}})) {
 		t.Fatal("foreign key accepted")
 	}
 }

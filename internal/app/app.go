@@ -71,6 +71,8 @@ type App struct {
 	Signatures *signature.Service
 	// Keys is the inventory of keys, certificates and secrets.
 	Keys *keys.Registry
+	// KeyStore holds the keys of the core and the plugins (table keys).
+	KeyStore *keys.Store
 	// AuditForward sends the audit log to other systems.
 	AuditForward *audit.Forwarder
 	Cache        *pagecache.Cache
@@ -399,6 +401,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Notify = notify.New(pool, cfg, a.Mail)
 	a.Signatures = signature.New(pool)
 	a.Signatures.Box = in.Secrets
+	a.KeyStore = keys.NewStore(func() *secrets.Box { return in.Secrets })
+	a.Signatures.KeyStore = a.KeyStore
 	a.Workers.Register(worker.Job{Name: "views.flush", Interval: time.Minute, Run: a.Content.FlushViews})
 	a.Workers.Register(worker.Job{Name: "notifications.cleanup", Interval: 24 * time.Hour, Run: func(ctx context.Context) error { return a.Notify.Cleanup(ctx, 90) }})
 	// scheduled publication of drafts (with the permissions of who scheduled it)

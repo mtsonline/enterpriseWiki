@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/license"
@@ -11,12 +10,14 @@ import (
 )
 
 // registerCoreKeys names the keys and secrets of the core in the inventory
-// (internal/keys): the seal keys of signatures, the vault, the columns of
+// (internal/keys): the keys of the key store (the seal of signatures), the vault, the columns of
 // secrets registered by the core and plugins, the keys that check license
 // keys and the SSH keys of the users (counted, for information).
 func (a *App) registerCoreKeys(box *secrets.Box) {
 	a.Keys.Register("core", func(ctx context.Context) ([]keys.Item, error) {
-		items, err := a.sealKeys(ctx)
+		// the key store: the seal key of signatures and, step by step,
+		// the keys of the plugins (each listed under its owner)
+		items, err := a.KeyStore.Inventory(ctx, a.DB)
 		if err != nil {
 			return nil, err
 		}
@@ -38,33 +39,6 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 		}
 		return append(items, ssh...), nil
 	})
-}
-
-// sealKeys: the keys that seal the evidence of signatures (one active,
-// older ones only verify).
-func (a *App) sealKeys(ctx context.Context) ([]keys.Item, error) {
-	rows, err := a.DB.Query(ctx, `SELECT id, private, created_at, retired_at FROM signature_keys ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []keys.Item{}
-	for rows.Next() {
-		var id int64
-		var private []byte
-		var created time.Time
-		var retired *time.Time
-		if err := rows.Scan(&id, &private, &created, &retired); err != nil {
-			return nil, err
-		}
-		it := keys.Item{ID: fmt.Sprintf("core/seal@%d", id), Kind: "key", Purpose: "keys.purpose.seal", Algorithm: "Ed25519 + ML-DSA-65",
-			Store: keys.StoreDatabase, Protected: secrets.Sealed(private), Created: &created, Retired: retired, Light: keys.Green}
-		if !it.Protected {
-			it.Advice = "keys.advice.not_sealed"
-		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
 }
 
 // vaultKey: the key of the vault (secrets.mode). In the mode plain there

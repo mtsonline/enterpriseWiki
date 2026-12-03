@@ -121,7 +121,11 @@ func (r *Registry) Inventory(ctx context.Context) ([]Item, error) {
 				return nil, fmt.Errorf("keys of %s: %w", owner, err)
 			}
 			for _, it := range items {
-				it.Owner = owner
+				// a plugin names only its own entries; the core also lists
+				// the key store, whose entries carry their owner
+				if owner != "core" || it.Owner == "" {
+					it.Owner = owner
+				}
 				out = append(out, it)
 			}
 		}

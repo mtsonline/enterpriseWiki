@@ -271,17 +271,29 @@ CREATE INDEX search_docs_tsv ON search_docs USING gin(tsv);
 
 -- Change log of the search index. External search engines (plugins) follow
 -- it to stay in sync with search_docs; PostgreSQL stays the source of truth.
--- Signatures (internal/signature): seal keys of the wiki (private part
--- sealed with secrets), started signatures and the evidence. Record and
--- proof are kept as the exact text that was signed.
-CREATE TABLE signature_keys (
-    id         bigserial PRIMARY KEY,
-    public_ed  bytea NOT NULL,
-    public_ml  bytea NOT NULL,
-    private    bytea NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    retired_at timestamptz
+-- Key store (internal/keys, concept "key management" K1c): the keys of the
+-- core and the plugins by name (owner/name, e.g. core/seal) and version.
+-- The secret part is sealed by the vault, bound to its row (AAD keys:<id>),
+-- and never leaves package keys; public part and certificate are open.
+CREATE TABLE keys (
+    id          bigserial PRIMARY KEY,
+    name        text NOT NULL CHECK (name ~ '^[a-z0-9._-]+/[a-z0-9._-]+$'),
+    version     int NOT NULL CHECK (version > 0),
+    algorithm   text NOT NULL,
+    store       text NOT NULL DEFAULT 'db-sealed',
+    public      bytea NOT NULL,
+    private     bytea NOT NULL,
+    certificate text,
+    purpose     text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    not_after   timestamptz,
+    retired_at  timestamptz,
+    UNIQUE (name, version)
 );
+
+-- Signatures (internal/signature): started signatures and the evidence,
+-- sealed with the key core/seal of the key store. Record and proof are kept
+-- as the exact text that was signed.
 CREATE TABLE signature_pending (
     token_hash bytea PRIMARY KEY,
     user_id    bigint NOT NULL,
@@ -306,7 +318,7 @@ CREATE TABLE signatures (
     digest     text NOT NULL,      -- hex SHA-256 of the record
     record     text NOT NULL,
     proof      text NOT NULL,
-    key_id     bigint NOT NULL REFERENCES signature_keys(id),
+    key_id     bigint NOT NULL REFERENCES keys(id),  -- the seal key (core/seal)
     seal_ed    bytea NOT NULL,
     seal_ml    bytea NOT NULL,
     seal_cms   bytea,              -- optional seal with the certificate of the organisation (CMS, plugin signature.smime)
