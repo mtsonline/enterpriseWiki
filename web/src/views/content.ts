@@ -10,6 +10,7 @@ import { initialRulesEditor, type DraftRule } from '../components/initialRules';
 import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/instanceRights';
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
+import { moreActions } from '../components/moreActions';
 import { breadcrumbs, can, categoryPicker, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
 import { elementRightsDialog, elementRightsNote } from '../components/elementRights';
@@ -234,7 +235,9 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
 }
 
 /** The buttons to manage a category (edit mode): for editors the new
- * element, for managers the category itself and the arrangement of its page. */
+ * element, for managers a new subcategory, the settings (one page with
+ * tabs) and the other actions in "More actions" (decision of the project
+ * owner, 03.12.2026). */
 function categoryManage(cp: CategoryPage): HTMLElement | null {
   if (!state.editMode) return null;
   const c = cp.category;
@@ -245,18 +248,18 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
     // the top-level categories; it is never moved, deleted or copied (the
     // server refuses it too)
     actions.push(button(c.site ? t('category.new_root') : t('category.new_sub'), () => newCategoryDialog(c.site ? 0 : c.id), { variant: 'secondary' }));
-    actions.push(button(t('category.edit'), () => editCategoryDialog(c), { variant: 'secondary' }));
-    if (state.site.languages.length > 1) {
-      actions.push(button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
-        () => categoryTranslationsDialog(c), { variant: 'secondary', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }));
-    }
     actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
-    if (!c.site) {
-      actions.push(button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'secondary' }));
-      actions.push(button(t('common.move'), () => moveCategoryDialog(c), { variant: 'secondary' }));
-      actions.push(button(t('common.delete'), () => void deleteCategory(c), { variant: 'danger' }));
-      actions.push(button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'secondary' }));
-    }
+    const more = moreActions(t('common.more_actions'), [
+      state.site.languages.length > 1 ? button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
+        () => categoryTranslationsDialog(c), { variant: 'link', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }) : null,
+      ...(c.site ? [] : [
+        button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'link' }),
+        button(t('common.move'), () => moveCategoryDialog(c), { variant: 'link' }),
+        button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'link' }),
+        button(t('common.delete'), () => void deleteCategory(c), { variant: 'link' }),
+      ]),
+    ]);
+    if (more) actions.push(more);
   }
   return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }
@@ -363,26 +366,6 @@ export function newCategoryDialog(parent: number): void {
       navigate(`/c/${c.id}`);
     }, { wide: true });
   })();
-}
-
-/** Edits title, description and tags of a category. */
-function editCategoryDialog(c: Category): void {
-  const titles = langFields(t('common.title'), c.titles, { required: true });
-  const descs = langFields(t('common.description'), c.descriptions, { multiline: true });
-  const tags = textInput({ value: c.tags.join(', ') });
-  const short = shortURLInput(c.short_url);
-  const only = shortOnlyBox(!!c.short_only);
-  const orig = select(state.site.languages.map((l) => ({ value: l, label: langName(l) })), c.original_lang || D());
-  formDialog(t('category.edit_title', { title: pick(c.titles, L(), D()) }), [titles.el, descs.el,
-    state.site.languages.length > 1 ? field(t('translation.original_lang'), orig, { help: t('translation.original_lang_help') }) : null,
-    field(t('common.tags'), tags, { help: t('common.tags_help') }),
-    field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el,
-    h('p', { class: 'ew-help' }, t('category.edit_more'), ' ', h('a', { href: `/c/${c.id}/settings` }, t('category.settings')))], t('common.save'), async () => {
-    await api.put(`categories/${c.id}`, { titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, original_lang: orig.value });
-    invalidateTree();
-    toast(t('common.saved'));
-    navigate(location.pathname, { replace: true });
-  }, { wide: true });
 }
 
 /** Translation state of a category: progress per language, translate, confirm. */

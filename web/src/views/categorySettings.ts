@@ -1,19 +1,21 @@
-// Category settings: texts, default page, permissions, history and rollback.
+// Category settings: one page with tabs (texts, appearance, transfer,
+// permissions, history and rollback, placement, insights, tabs of plugins).
+// The settings are one unit: Save and Cancel below every tab.
 import { editorToolsField } from '../components/editorTools';
-import { personName } from '../components/person';
-import { placementEditor } from '../components/placement';
+import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { api } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { pick, pluginName, t } from '../core/i18n';
-import { navigate, pageTitlePart, rerender, type RouteCtx } from '../core/router';
+import { guardLeave, navigate, pageTitlePart, rerender, type RouteCtx } from '../core/router';
 import { state } from '../core/state';
-import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/permissions';
-import { type AuditEntry, type Category, type ElementSummary, type Group, type SpaceInfo, type Role, type Rule } from '../core/types';
+import { ruleEditor } from '../components/permissions';
+import { type AuditEntry, type Category, type ElementSummary, type SpaceInfo, type Rule } from '../core/types';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, select, textInput } from '../components/ui';
-import { transferRuleDialog, userPicker } from '../components/subjects';
-import { breadcrumbs, can, ctx, invalidateTree, setContext, setSpace } from '../components/widgets';
+import { tabs } from '../components/tabs';
+import { permissionsSection, type SettingsSection } from './categoryRules';
+import { breadcrumbs, can, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
 import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
 import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
@@ -39,52 +41,169 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   // tabs of plugins (e.g. properties) where they apply
   const extra = listCategorySettingsTabs().filter((x) => x.visible?.(c) ?? true);
   const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance', 'transfer'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []), ...extra.map((x) => x.id)];
-  const tabLabel = (id: string) => extra.find((x) => x.id === id)?.label() ?? t(`category.tab.${id}`);
-  const tab = ids.includes(query.get('tab') ?? '') ? query.get('tab')! : 'general';
-  const panel = h('div', { class: 'ew-tabpanel', id: 'ew-tabpanel', role: 'region', 'aria-label': tabLabel(tab) });
+  const tabLabel = (tb: string) => extra.find((x) => x.id === tb)?.label() ?? t(`category.tab.${tb}`);
+  const initial = Math.max(0, ids.indexOf(query.get('tab') ?? 'general'));
+  // the settings are one unit (decision of the project owner, 03.12.2026):
+  // the tabs only switch the view, changes in every tab stay until Save or
+  // Cancel, which stand below every tab; a tab with changes says so
+  const sections = new Map<string, SettingsSection>();
+  const filled = new Set<string>();
+  const panels = ids.map(() => h('div', { class: 'ew-tabpanel' }));
+  const dirty = () => [...sections.values()].some((x) => x.dirty());
+  const marks = () => ids.forEach((tb, i) => ui.setLabel(i, sections.get(tb)?.dirty() ? t('settings.tab_changed', { tab: tabLabel(tb) }) : tabLabel(tb)));
+  const fill = async (i: number) => {
+    const tb = ids[i];
+    if (filled.has(tb)) return;
+    filled.add(tb);
+    const panel = panels[i];
+    try {
+      const sec = await renderTab(tb, panel, c, data, marks, dirty, extra);
+      if (sec) sections.set(tb, sec);
+    } catch (e) {
+      panel.append(h('p', { role: 'alert' }, errorText(e)));
+    }
+  };
+  const ui = tabs(t('category.settings'), ids.map((tb, i) => ({ label: tabLabel(tb), panel: panels[i] })), initial, (i) => {
+    // the address names the tab, without drawing the page anew
+    const q = new URLSearchParams(location.search);
+    q.set('tab', ids[i]);
+    window.history.replaceState(window.history.state, '', `${location.pathname}?${q}`);
+    pageTitlePart(ids[i] === 'general' ? null : tabLabel(ids[i]));
+    void fill(i);
+  });
+  const alert = h('div', { class: 'ew-form-alert', role: 'alert', tabindex: '-1' });
+  const showError = (msg: string) => {
+    alert.textContent = msg;
+    alert.scrollIntoView({ block: 'nearest' });
+    alert.focus();
+  };
+  let saving = false;
+  const saveAll = async () => {
+    if (saving) return;
+    alert.textContent = '';
+    const todo = ids.filter((tb) => sections.get(tb)?.dirty());
+    if (!todo.length) {
+      toast(t('settings.nothing_changed'));
+      return;
+    }
+    saving = true;
+    save.disabled = true;
+    try {
+      // one part after the other; on an error that tab is shown with the
+      // message, the parts saved before show their saved state again and
+      // the parts not saved yet keep their changes
+      const done: string[] = [];
+      for (const tb of todo) {
+        try {
+          await sections.get(tb)!.save();
+          done.push(tb);
+        } catch (e) {
+          for (const d of done) {
+            const i = ids.indexOf(d);
+            sections.delete(d);
+            filled.delete(d);
+            panels[i].replaceChildren();
+            await fill(i);
+          }
+          ui.choose(ids.indexOf(tb));
+          showError(t('settings.save_failed', { tab: tabLabel(tb), error: errorText(e) }));
+          marks();
+          return;
+        }
+      }
+      invalidateTree();
+      toast(t('common.saved'));
+      navigate(location.pathname + location.search, { replace: true, force: true });
+    } finally {
+      saving = false;
+      save.disabled = false;
+    }
+  };
+  const save = button(t('common.save'), () => void saveAll(), { variant: 'primary' });
+  const cancel = button(t('common.cancel'), async () => {
+    if (dirty() && !(await confirmDialog(t('settings.discard_confirm'), t('settings.discard'), true))) return;
+    navigate(`/c/${c.id}`, { force: true });
+  });
+  const root = h('div', { class: 'ew-settings' }, ...ui.nodes,
+    h('div', { class: 'ew-settings-actions' }, alert, h('div', { class: 'ew-form-actions' }, save, cancel)));
+  // changes typed anywhere mark their tab; Enter in a form saves the whole unit
+  root.addEventListener('input', marks);
+  root.addEventListener('change', marks);
+  // removing a row (a shortcut) changes no field: look after every click
+  root.addEventListener('click', () => queueMicrotask(marks));
+  root.addEventListener('submit', (ev) => {
+    if (!(ev.target as HTMLElement).closest('.ew-settings-unit')) return;
+    ev.preventDefault();
+    void saveAll();
+  });
+  // a link to another tab of these settings only switches the tab
+  root.addEventListener('click', (ev) => {
+    const a = (ev.target as HTMLElement).closest('a');
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.pathname !== location.pathname) return;
+    const i = ids.indexOf(u.searchParams.get('tab') ?? 'general');
+    if (i < 0) return;
+    ev.preventDefault();
+    ui.choose(i, true);
+  }, true);
   mount(main,
     breadcrumbs([{ title: t('nav.home'), href: '/' }, { title, href: `/c/${c.id}` }, { title: t('category.settings') }]),
     h('h1', null, t('category.settings_title', { title })),
-    h('nav', { class: 'ew-tabs', 'aria-label': t('category.settings') },
-      h('ul', null, ...ids.map((tb) => h('li', null, h('a', { href: `/c/${c.id}/settings?tab=${tb}`, 'aria-current': tb === tab ? 'page' : undefined }, tabLabel(tb)))))),
-    panel);
-  pageTitlePart(tab === 'general' ? null : tabLabel(tab));
-  if (tab === 'general') general(panel, c, data.elements);
-  if (tab === 'appearance' && can('manage')) await appearanceSettings(panel, c, data.breadcrumbs);
+    root);
+  guardLeave(dirty, () => confirmDialog(t('settings.leave_confirm'), t('settings.discard'), true));
+}
+
+/** renderTab fills the panel of one tab; a tab that changes settings
+ * returns its part of the unit (saved with the button Save). */
+async function renderTab(tab: string, panel: HTMLElement, c: Category, data: CategoryResponse, changed: () => void, pageDirty: () => boolean,
+  extra: ReturnType<typeof listCategorySettingsTabs>): Promise<SettingsSection | null> {
+  if (tab === 'general') return general(panel, c, pageDirty);
+  if (tab === 'appearance' && can('manage')) return appearanceSettings(panel, c, data.breadcrumbs);
   if (tab === 'transfer' && can('manage')) transferPanel(panel, c);
   if (tab === 'insights' && can('manage')) await insightsPanel(panel, c);
   // where the building blocks appear in this category and below
   // the category Website is the general level: its placement is the one of
   // the whole website, for the template of the website (decision of the
   // project owner, 02.12.2026); the dashboard has its own page
-  if (tab === 'placement' && can('manage') && c.site) {
-    panel.append(h('p', { class: 'ew-help' }, t('site.placement_help')),
-      await placementEditor('site', '', { schematic: true, kinds: ['site', 'element'] }));
+  if (tab === 'placement' && can('manage')) {
+    let ed: DeferredPlacement;
+    if (c.site) {
+      ed = await placementEditor('site', '', { schematic: true, kinds: ['site', 'element'], deferSave: true });
+      panel.append(h('p', { class: 'ew-help' }, t('site.placement_help')), ed);
+    } else {
+      // the start page of this category (its default elements are offered)
+      // and, on request, its pages and subcategories
+      setShownCategory({ category: c, elements: data.elements, subs: [] });
+      invalidatePlacements();
+      ed = await placementEditor('category', String(c.id), { schematic: true, deferSave: true });
+      panel.append(h('p', { class: 'ew-help' }, t('category.arrange_help')), ed);
+    }
+    return {
+      dirty: () => ed.changed?.() ?? false,
+      save: async () => {
+        await ed.saveTo!(c.site ? '' : String(c.id));
+        if (!c.site) forgetFeatured();
+      },
+    };
   }
-  if (tab === 'placement' && can('manage') && !c.site) {
-    // the start page of this category (its default elements are offered)
-    // and, on request, its pages and subcategories
-    setShownCategory({ category: c, elements: data.elements, subs: [] });
-    invalidatePlacements();
-    panel.append(h('p', { class: 'ew-help' }, t('category.arrange_help')),
-      await placementEditor('category', String(c.id), { schematic: true, onSaved: forgetFeatured }));
-  }
-  if (tab === 'permissions') await permissions(panel, c);
+  if (tab === 'permissions') return permissionsSection(panel, c, changed, pageDirty);
   if (tab === 'history') await history(panel, c);
   const x = extra.find((e) => e.id === tab);
-  if (x) {
-    try { await x.render(panel, c); } catch (e) { panel.append(h('p', { role: 'alert' }, errorText(e))); }
-  }
+  if (x) await x.render(panel, c);
+  return null;
 }
 
-function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): void {
+/** The tab General: texts, address, visibility, template, toolbar,
+ * classification and file protection (formerly also the dialog "Edit"). */
+function general(panel: HTMLElement, c: Category, pageDirty: () => boolean): SettingsSection | null {
   if (!can('manage')) {
     panel.append(h('p', null, t('error.forbidden')));
-    return;
+    return null;
   }
   // the category Website is never archived
-  if (!c.site) panel.append(archiveSection(c));
-  if (c.archived) return; // read-only: texts and settings stay as they are
+  if (!c.site) panel.append(archiveSection(c, pageDirty));
+  if (c.archived) return null; // read-only: texts and settings stay as they are
   const titles = langFields(t('common.title'), c.titles, { required: true });
   const descs = langFields(t('common.description'), c.descriptions, { multiline: true });
   const tags = textInput({ value: c.tags.join(', ') });
@@ -112,8 +231,9 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
   // (what applies above is only known while this category inherits)
   const parentTools = c.editor_tools ? undefined : (c.effective_editor_tools ?? state.site.editor_tools ?? ['*']);
   const tools = editorToolsField(c.editor_tools, { inherit: true, inherited: parentTools });
-  const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
-  const form = h('form', { class: 'ew-form', novalidate: true }, alert, titles.el, descs.el,
+  const orig = select(state.site.languages.map((l) => ({ value: l, label: langName(l) })), c.original_lang || state.site.default_language);
+  const form = h('form', { class: 'ew-form ew-settings-unit', novalidate: true }, titles.el, descs.el,
+    state.site.languages.length > 1 ? field(t('translation.original_lang'), orig, { help: t('translation.original_lang_help') }) : null,
     field(t('common.tags'), tags, { help: t('common.tags_help') }),
     field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el, hidden.el,
     // the start page: its default elements are placements (decision of the project owner, 30.11.2026)
@@ -123,28 +243,26 @@ function general(panel: HTMLElement, c: Category, elements: ElementSummary[]): v
     tools.el,
     field(t('class.label'), cls, { help: t('class.help') }),
     field(t('protect.wm'), wm, { help: t('protect.wm_help') }),
-    field(t('protect.dl'), dl, { help: t('protect.dl_help') }),
-    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    alert.textContent = '';
-    try {
-      const saved = await api.put<Category>(`categories/${c.id}`, { titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, hidden: hidden.input.checked, feed: feed.value, template: tpl.value, editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value });
-      invalidateTree();
+    field(t('protect.dl'), dl, { help: t('protect.dl_help') }));
+  const payload = () => ({ titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, hidden: hidden.input.checked,
+    feed: feed.value, template: tpl.value, editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value, original_lang: orig.value });
+  const initial = JSON.stringify(payload());
+  panel.append(form);
+  return {
+    // a choice that cannot be saved (no toolbar button) counts as a change: Save says why
+    dirty: () => { try { return JSON.stringify(payload()) !== initial; } catch { return true; } },
+    save: async () => {
+      const saved = await api.put<Category>(`categories/${c.id}`, payload());
       c.template = saved.template;
       ctx.template = saved.effective_template ?? '';
       document.dispatchEvent(new CustomEvent('ewiki:template'));
-      toast(t('common.saved'));
-    } catch (e) {
-      alert.textContent = errorText(e);
-    }
-  });
-  panel.append(form);
+    },
+  };
 }
 
 
 /** Archive (read-only, out of navigation and search) or restore. */
-function archiveSection(c: Category): HTMLElement {
+function archiveSection(c: Category, pageDirty: () => boolean): HTMLElement {
   const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-archive-h' }, h('h2', { id: 'ew-archive-h' }, t('archive.title')));
   if (c.archived && !c.archived_at) {
     sec.append(h('p', null, t('archive.above')));
@@ -153,6 +271,8 @@ function archiveSection(c: Category): HTMLElement {
   const on = !c.archived_at;
   sec.append(h('p', null, on ? t('archive.help') : t('archive.restore_help')),
     button(on ? t('archive.archive') : t('archive.restore'), async () => {
+      // an action of its own, saved at once: not while settings wait
+      if (pageDirty()) { toast(t('settings.save_first'), 'error'); return; }
       if (on && !(await confirmDialog(t('archive.confirm'), t('archive.archive')))) return;
       try {
         await api.post(`categories/${c.id}/archive`, { archived: on });
@@ -166,104 +286,6 @@ function archiveSection(c: Category): HTMLElement {
   return sec;
 }
 
-async function permissions(panel: HTMLElement, c: Category): Promise<void> {
-  if (!can('manage')) {
-    panel.append(h('p', null, t('error.forbidden')));
-    return;
-  }
-  let acl: { own: Rule[]; inherited: Rule[]; users?: Record<string, { handle: string; display_name: string }> };
-  let groups: Group[] = [];
-  let roles: Role[] = [];
-  let defs: PermDef[] = [];
-  try {
-    let catalog;
-    [acl, groups, roles, catalog] = await Promise.all([api.get<typeof acl>(`categories/${c.id}/acl`), api.get<Group[]>('groups'), api.get<Role[]>('roles'), loadCatalog()]);
-    defs = catalog.permissions;
-  } catch (e) {
-    panel.append(h('p', { role: 'alert' }, errorText(e)));
-    return;
-  }
-  const users = new Map<number, string>(Object.entries(acl.users ?? {}).map(([id, u]) => [Number(id), u.display_name ? `${u.display_name} (${u.handle})` : u.handle]));
-  const subject = (r: Rule): string => {
-    switch (r.subject_type) {
-      case 'guest': return t('acl.guest');
-      case 'authenticated': return t('acl.authenticated');
-      case 'group': return `${t('acl.group')}: ${groups.find((g) => g.id === r.subject_id)?.name ?? r.subject_id}`;
-      case 'role': return `${t('acl.role')}: ${roles.find((x) => x.id === r.subject_id)?.name ?? r.subject_id}`;
-      default: return `${t('acl.user')}: ${users.get(r.subject_id!) ?? '#' + r.subject_id}`;
-    }
-  };
-  const grantor = (r: Rule): string => r.grantor_gone ? t('acl.grantor_gone') : r.granted_by == null ? t('acl.grantor_system') : users.get(r.granted_by) ?? `#${r.granted_by}`;
-  const table = (rules: Rule[], own: boolean, caption: string) => h('table', { class: 'ew-table' },
-    h('caption', null, caption),
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')), h('th', { scope: 'col' }, t('acl.granted_by')),
-      own ? h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))) : h('th', { scope: 'col' }, t('acl.from')))),
-    h('tbody', null, ...(rules.length ? rules.map((r) => h('tr', null,
-      h('th', { scope: 'row' }, subject(r)),
-      // a rule never gives more than its grantor has here: say so when it gives less
-      h('td', null, summary(r.permissions, r.actions ?? [], defs),
-        r.limited ? h('p', { class: 'ew-help ew-rule-limited' }, r.effective ? t('acl.limited', { perms: summary(r.effective, r.effective_actions ?? [], defs), grantor: grantor(r) })
-          : t('acl.limited_none', { grantor: grantor(r) })) : null),
-      h('td', null, grantor(r)),
-      own ? h('td', { class: 'ew-actions' }, button(t('common.edit'), () => void editRuleDialog(r, subject(r)), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }),
-        // a rule that lets someone manage can go to someone else
-        r.permissions & 16 ? button(t('acl.transfer'), () => void transferRuleDialog('category', r.id, subject(r), () => navigate(location.pathname + location.search, { replace: true })), { variant: 'link', ariaLabel: t('acl.transfer_rule', { subject: subject(r) }) }) : null,
-        button(t('common.remove'), async () => {
-        if (!(await confirmDialog(t('acl.remove_confirm', { subject: subject(r) }), t('common.remove'), true))) return;
-        try {
-          await api.del(`acl/${r.id}`);
-          toast(t('acl.removed'));
-          navigate(location.pathname + location.search, { replace: true });
-        } catch (e) { toast(errorText(e), 'error'); }
-      }, { variant: 'link', ariaLabel: t('acl.remove_rule', { subject: subject(r) }) }))
-        : h('td', null, h('a', { href: `/c/${r.category_id}/settings?tab=permissions` }, `#${r.category_id}`)))) : [h('tr', null, h('td', { colspan: '4' }, t('acl.none')))])));
-  // own rules replace the inherited ones: say which apply, and offer to take
-  // them over to restrict them here
-  const site = c.id === 0;
-  const adopt = !site && !acl.own.length && acl.inherited.some((r) => r.category_id !== 0) ? button(t('acl.adopt'), async () => {
-    try {
-      await api.post(`categories/${c.id}/acl/adopt`);
-      toast(t('acl.adopted'));
-      navigate(location.pathname + location.search, { replace: true });
-    } catch (e) { toast(errorText(e), 'error'); }
-  }, { variant: 'secondary' }) : null;
-  panel.append(
-    h('p', null, t('acl.help')),
-    // the category Website: administrator permissions that apply everywhere
-    h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t(site ? 'site.rules_note' : acl.own.length ? 'acl.own_replace' : 'acl.from_above')),
-    (await accessRequests(c)) ?? '',
-    h('div', { class: 'ew-actions' }, button(t('acl.add'), () => void addRuleDialog(c, groups, roles), { variant: 'primary' }), adopt),
-    table(acl.own, true, t('acl.own_rules')),
-    table(acl.inherited, false, t('acl.inherited_rules')));
-}
-
-/** Open access requests: grant (a permission rule for the person) or decline. */
-async function accessRequests(c: Category): Promise<HTMLElement | null> {
-  let list: { id: number; user: string; user_id?: number; message: string; created_at: string }[] = [];
-  try { list = await api.get<typeof list>(`categories/${c.id}/access-requests`); } catch { return null; }
-  if (!list.length) return null;
-  const sec = h('section', { class: 'ew-section ew-access-requests', 'aria-labelledby': 'ew-ar-h' }, h('h2', { id: 'ew-ar-h' }, t('access.open', { n: list.length })));
-  const ul = h('ul', { class: 'ew-plain-list' });
-  for (const r of list) {
-    const answer = async (grant: boolean, preset?: string) => {
-      try {
-        await api.post(`access-requests/${r.id}`, { grant, preset });
-        toast(grant ? t('access.granted', { user: r.user }) : t('access.declined'));
-        void rerender();
-      } catch (e) { toast(errorText(e), 'error'); }
-    };
-    ul.append(h('li', { class: 'ew-access-request' },
-      h('p', null, h('strong', null, personName(r.user, r.user_id)), ' · ', fmtDate(r.created_at, state.lang)),
-      r.message ? h('blockquote', null, r.message) : null,
-      h('div', { class: 'ew-actions', role: 'group', 'aria-label': t('access.answer_for', { user: r.user }) },
-        button(t('access.grant_read'), () => void answer(true, 'reader'), { variant: 'primary', ariaLabel: `${t('access.grant_read')}: ${r.user}` }),
-        button(t('access.grant_edit'), () => void answer(true, 'editor'), { variant: 'secondary', ariaLabel: `${t('access.grant_edit')}: ${r.user}` }),
-        button(t('access.decline'), () => void answer(false), { variant: 'link', ariaLabel: `${t('access.decline')}: ${r.user}` }))));
-  }
-  sec.append(ul);
-  return sec;
-}
-
 /** editRuleDialog changes the permissions of a rule. */
 export async function editRuleDialog(r: Rule, subjectName: string, done?: () => void): Promise<void> {
   const ed = await ruleEditor(r.permissions, r.actions ?? [], { guest: r.subject_type === 'guest' });
@@ -273,40 +295,6 @@ export async function editRuleDialog(r: Rule, subjectName: string, done?: () => 
     await api.put(`acl/${r.id}`, v);
     toast(t('common.saved'));
     if (done) done(); else navigate(location.pathname + location.search, { replace: true });
-  });
-}
-
-async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promise<void> {
-  // on the category Website never for everybody (the server refuses it too)
-  const site = c.id === 0;
-  const type = select((site ? ['group', 'role', 'user'] : ['group', 'role', 'user', 'authenticated', 'guest']).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
-  const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })));
-  const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
-  const subjectWrap = h('div');
-  const showSubject = () => {
-    subjectWrap.replaceChildren(
-      type.value === 'group' ? field(t('acl.group'), groupSel) : type.value === 'role' ? field(t('acl.role'), roleSel)
-        : type.value === 'user' ? user.el : h('span'));
-  };
-  type.addEventListener('change', showSubject);
-  showSubject();
-  const ed = await ruleEditor(1, []);
-  type.addEventListener('change', () => ed.setGuest(type.value === 'guest'));
-  formDialog(t('acl.add'), [field(t('acl.subject_type'), type, site ? { help: t('acl.site_everybody') } : undefined), subjectWrap, ed.el], t('acl.add'), async () => {
-    let subjectId: number | null = null;
-    if (type.value === 'group') subjectId = Number(groupSel.value);
-    if (type.value === 'role') subjectId = Number(roleSel.value);
-    if (type.value === 'user') {
-      subjectId = user.value()[0] ?? null;
-      if (!subjectId) throw new Error(t('acl.user_not_found'));
-    }
-    const v = ed.value();
-    if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
-    if (type.value === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
-    await api.post(`categories/${c.id}/acl`, { subject_type: type.value, subject_id: subjectId, ...v });
-    toast(t('acl.added'));
-    navigate(location.pathname + location.search, { replace: true });
   });
 }
 

@@ -466,7 +466,7 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
   const cat = await call('POST', '/api/v1/categories', { titles: { en: `Titles ${run}` } });
   await page.goto(`${BASE}/c/${cat.id}/settings?tab=permissions`);
   await idle();
-  assert.equal(await page.title(), `${(await page.locator('nav.ew-tabs a[aria-current=page]').textContent()).trim()} – ${await heading()} – ${site}`);
+  assert.equal(await page.title(), `${(await page.locator('[role=tab][aria-selected=true]').textContent()).trim()} – ${await heading()} – ${site}`);
   await call('DELETE', `/api/v1/categories/${cat.id}`);
 });
 
@@ -2783,12 +2783,17 @@ test('edit category texts and the default page from the category view', async ()
   await idle();
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(edit category|kategorie bearbeiten)$/i }).click();
-  const dlg = page.locator('dialog[open]');
-  await dlg.waitFor();
-  await dlg.getByLabel(/^(tags)/i).fill(`start, e2e${run}`);
-  await a11y('edit category dialog');
-  await dlg.locator('button[type=submit]').click();
+  // texts are in the settings (tab General), saved with the settings
+  const at = new URL(page.url()).pathname;
+  await page.locator('main').getByRole('link', { name: /^(category settings|kategorie-einstellungen)$/i }).click();
+  await page.getByRole('tab', { name: /^(general|allgemein)$/i, selected: true }).waitFor();
+  await idle();
+  await page.getByLabel(/^(tags)/i).fill(`start, e2e${run}`);
+  await page.getByRole('tab', { name: /^(general|allgemein) \((changed|geändert)\)$/i }).waitFor();
+  await a11y('category settings with a change');
+  await saveSettings();
+  await page.goto(BASE + at);
+  await idle();
   await page.waitForSelector(`.ew-tags a[href*="e2e${run}"]`);
   assert.ok(await page.locator('.ew-default-element').getByRole('link', { name: /^(edit page|seite bearbeiten)$/i }).count() === 1, 'edit button for the default page');
 });
@@ -3665,6 +3670,23 @@ test('templates: the schematic of each device shows the positions where the page
 /** Opens a position in the schematic of the placements (Administration →
  * Templates → Positions and placements, or the placement of a category),
  * first choosing the page shown in the content when given. */
+/** saveSettings saves the category settings (one unit: the button Save
+ * below the tabs) and waits until the page shows the saved state. */
+/** moreAction chooses an action of a category in "More actions" (edit mode). */
+async function moreAction(name) {
+  const more = page.locator('main').getByRole('button', { name: /^(more actions|weitere aktionen)$/i });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  await page.locator('main .ew-more-panel').getByRole('button', { name }).click();
+}
+
+async function saveSettings() {
+  const loaded = page.waitForResponse((r) => /\/api\/v1\/categories\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET');
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)\.?$/i }).first().waitFor();
+  await loaded;
+  await idle();
+}
+
 async function openPosition(pos, view) {
   if (view) await page.locator('.ew-placement-view').getByRole('button', { name: view }).click();
   const b = page.locator(`button.ew-sch-posbtn[data-schema-position="${pos}"]`).first();
@@ -3895,8 +3917,7 @@ test('placement: scope for a category – by default only the category itself, p
     await page.locator('[aria-live=polite]', { hasText: /subcategories|unterkategorien/i }).waitFor({ state: 'attached' });
     assert.ok(!(await pages.isChecked()) && !(await subs.isChecked()), 'both unchecked after redrawing');
     await a11y('scope of a placement');
-    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveSettings();
     const stored = (await call('GET', `/api/v1/placements/category?target=${cat}`)).placements.find((p) => p.block === 'core.search');
     assert.ok(!stored.include_pages && !stored.include_subcategories, 'stored with its scope');
     // the page of the category: search in the footer
@@ -3925,8 +3946,7 @@ test('placement: scope for a category – by default only the category itself, p
     await hpages.check();
     await page.locator('[aria-live=polite]', { hasText: /pages|seiten/i }).waitFor({ state: 'attached' });
     await a11y('scope of a hidden block');
-    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveSettings();
     const hiddenRow = (await call('GET', `/api/v1/placements/category?target=${cat}`)).placements.find((p) => p.block === 'core.search');
     assert.ok(hiddenRow && hiddenRow.position === '' && hiddenRow.include_pages && !hiddenRow.include_subcategories, 'stored hidden, with its pages, without the subcategories');
     await page.goto(`${BASE}/c/${cat}`);
@@ -3941,8 +3961,7 @@ test('placement: scope for a category – by default only the category itself, p
     await idle();
     await hidden.getByRole('button', { name: /^(show as above again|wieder wie darüber anzeigen): (search|suche)$/i }).click();
     assert.equal(await hidden.count(), 0, 'nothing hidden any more');
-    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveSettings();
     assert.equal((await call('GET', `/api/v1/placements/category?target=${cat}`)).placements.length, 0, 'nothing of its own');
   } finally {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
@@ -3968,8 +3987,7 @@ test('placement: search in the footer for the site, no category tree in one cate
     await openPosition('sidebar');
     await page.getByRole('combobox', { name: /^(position of category tree|position von kategoriebaum)$/i }).selectOption('');
     await a11y('placement of a category');
-    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveSettings();
     await page.goto(`${BASE}/c/${cat}`);
     await idle();
     await page.locator('.ew-pos--footer form[role=search]').waitFor();
@@ -4360,7 +4378,7 @@ test('category display: cards set in the settings, tree, featured page arranged 
   await fs.getByLabel(/^(kind|art)$/i).selectOption('cards');
   await a11y('category display settings');
   const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${top.id}/settings`) && r.request().method() === 'PUT');
-  await page.locator('form.ew-form button[type=submit]').first().click();
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await put).status(), 200);
   assert.equal((await call('GET', `/api/v1/categories/${top.id}/settings`)).own.display.view, 'cards');
   // the overview on the start page shows cards (as set in the category); the subcategory inherits them
@@ -4392,7 +4410,7 @@ test('category display: cards set in the settings, tree, featured page arranged 
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
   // (the placement of the category, its start page first)
-  await page.getByRole('button', { name: /^(place|platzieren)$/i }).click();
+  await moreAction(/^(place|platzieren)$/i);
   const dlg = page.locator('dialog[open]');
   assert.equal(await dlg.locator('.ew-placement-view button[data-key="view:category"]').getAttribute('aria-pressed'), 'true');
   await dlg.locator('button.ew-sch-posbtn[data-schema-position="element-aside"]').click();
@@ -4574,7 +4592,7 @@ test('category display: table with a property column, accordion, tabs with the k
   await fs.getByLabel(/^(kind|art)$/i).selectOption('table');
   await fs.getByRole('checkbox', { name: 'Room' }).check();
   const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${c.id}/settings`) && r.request().method() === 'PUT');
-  await page.locator('form.ew-form button[type=submit]').first().click();
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await put).status(), 200);
   assert.deepEqual((await call('GET', `/api/v1/categories/${c.id}/settings`)).own.display.columns, ['room']);
   const q = page.waitForResponse((r) => r.url().includes('/api/v1/x/core.properties/query'));
@@ -7727,7 +7745,7 @@ test('translate a category', async () => {
   await idle();
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(translations|übersetzungen)/i }).click();
+  await moreAction(/^(translations|übersetzungen)/i);
   const dlg = page.locator('dialog[open]');
   await dlg.locator('table').waitFor();
   await a11y('category translations');
@@ -8367,8 +8385,8 @@ test('spaces: own navigation, offered as template, new category from it, persona
   await page.getByLabel(/^(address of shortcut 1|adresse der verknüpfung 1)$/i).fill('/app/search');
   await page.getByLabel(/^(offer as template|als vorlage anbieten)/i).check();
   await page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((e) => e.remove()));
-  await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
-  await page.locator('.ew-toast', { hasText: /^(saved\.|gespeichert\.)$/i }).first().waitFor();
+  await saveSettings();
+  await page.getByRole('tab', { name: /^(appearance|darstellung)/i, selected: true }).waitFor();
   await a11y('appearance and content of a category');
   const st = await call('GET', `/api/v1/categories/${top.id}/settings`);
   assert.equal(st.effective.own_tree, true, 'own navigation saved');
@@ -9124,7 +9142,8 @@ test('category administration: a permission for a person takes effect and ends, 
     await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     assert.notEqual(await sees(top), 200, 'no access before the rule');
 
-    // a rule for the person, added in the interface
+    // a rule for the person, added in the interface: it waits in the table
+    // until the settings are saved
     await page.goto(`${BASE}/c/${top}/settings?tab=permissions`);
     await idle();
     await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
@@ -9132,9 +9151,27 @@ test('category administration: a permission for a person takes effect and ends, 
     await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('user');
     await pickPerson(dlg, `${name}@local`);
     await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
-    await toastOn(/permission added|berechtigung hinzugefügt/i);
     // the rule names the person, not only an id
     const subject = `Cat User ${run} (${name}@local)`;
+    const personRow = page.getByRole('row', { name: new RegExp(subject.replace(/[()]/g, '\\$&')) });
+    await personRow.getByRole('cell', { name: /^(new|neu)$/i }).waitFor();
+    await page.getByRole('tab', { name: /(changed|geändert)\)$/i, selected: true }).waitFor();
+    await a11y('category permissions with a change not saved yet');
+    assert.notEqual(await sees(top), 200, 'nothing applies before saving');
+    // Cancel drops the change (after asking)
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard changes|änderungen verwerfen)$/i }).click();
+    // back on the category (its address may be a readable path)
+    await page.waitForURL((x) => !x.pathname.endsWith('/settings'));
+    assert.equal((await call('GET', `/api/v1/categories/${top}/acl`)).own.filter((r) => r.subject_type === 'user' && r.subject_id === u.id).length, 0, 'cancelled: no rule');
+    await page.goto(`${BASE}/c/${top}/settings?tab=permissions`);
+    await idle();
+    await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+    dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('user');
+    await pickPerson(dlg, `${name}@local`);
+    await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+    await saveSettings();
     await page.getByRole('rowheader', { name: new RegExp(subject.replace(/[()]/g, '\\$&')) }).waitFor();
     await a11y('category permissions');
     assert.equal(await sees(top), 200, 'the rule gives access');
@@ -9159,18 +9196,25 @@ test('category administration: a permission for a person takes effect and ends, 
     await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('guest');
     await a11y('new rule for guests');
     await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
-    await toastOn(/permission added|berechtigung hinzugefügt/i);
+    await saveSettings();
     const guestRule = (await call('GET', `/api/v1/categories/${top}/acl`)).own.find((r) => r.subject_type === 'guest');
     assert.deepEqual([guestRule.permissions, guestRule.actions ?? []], [1, []], 'guests: view only');
-    await call('DELETE', `/api/v1/acl/${guestRule.id}`);
-    await page.reload();
-    await idle();
+    // removed in the table, kept again, removed and saved
+    await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
+    const guestRow = page.getByRole('row', { name: /^(guests|gäste)/i });
+    await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).waitFor();
+    await guestRow.getByRole('button', { name: /^(keep the rule|regel für)/i }).click();
+    assert.equal(await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).count(), 0, 'kept again');
+    await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
+    await saveSettings();
+    assert.equal((await call('GET', `/api/v1/categories/${top}/acl`)).own.filter((r) => r.subject_type === 'guest').length, 0, 'guest rule removed');
     // the rule changed: also edit (the one who changes it gives it from now on)
     await page.getByRole('button', { name: new RegExp(`^(edit permissions of|rechte von) .*${name}`, 'i') }).click();
     dlg = page.getByRole('dialog');
     await dlg.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
-    await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await toastOn(/^(saved|gespeichert)/i);
+    await dlg.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+    await personRow.getByRole('cell', { name: /^(changed|geändert)$/i }).waitFor();
+    await saveSettings();
     const changed = (await call('GET', `/api/v1/categories/${top}/acl`)).own.find((r) => r.subject_type === 'user' && r.subject_id === u.id);
     assert.equal(changed.permissions & 3, 3, 'view and edit');
     assert.equal(await sees(one), 200, 'the subcategory without rules uses those from above');
@@ -9179,22 +9223,43 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await page.getByRole('note').filter({ hasText: /no rules of its own|keine eigenen regeln/i }).waitFor();
     await page.getByRole('button', { name: /^(take over the rules from above|regeln von oben übernehmen)$/i }).click();
-    await toastOn(/rules from above are taken over|regeln von oben sind übernommen/i);
     await page.getByRole('note').filter({ hasText: /has rules of its own|hat eigene regeln/i }).waitFor();
     await a11y('category permissions with own rules');
     await page.getByRole('button', { name: new RegExp(`^(remove rule for|regel für) .*${name}`, 'i') }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
-    await toastOn(/permission removed|berechtigung entfernt/i);
+    await saveSettings();
     assert.equal(await sees(top), 200, 'still on the category above');
     assert.notEqual(await sees(one), 200, 'the own rules of the subcategory replace the rule from above');
     assert.equal(await sees(two), 200, 'the other subcategory still uses the rules from above');
     await page.goto(`${BASE}/c/${top}/settings?tab=permissions`);
     await idle();
-    // remove it: the access ends at once
+    // remove it: the access ends with saving
     await page.getByRole('button', { name: new RegExp(`^(remove rule for|regel für) .*${name}`, 'i') }).click();
+    await saveSettings();
+    assert.notEqual(await sees(top), 200, 'access ends with the rule');
+    // a subcategory taken over as it is: the plain taking over
+    await page.goto(`${BASE}/c/${two}/settings?tab=permissions`);
+    await idle();
+    await page.getByRole('button', { name: /^(take over the rules from above|regeln von oben übernehmen)$/i }).click();
+    await saveSettings();
+    const topRules = (await call('GET', `/api/v1/categories/${top}/acl`)).own;
+    assert.equal((await call('GET', `/api/v1/categories/${two}/acl`)).own.length, topRules.length, 'the rules from above are its own now');
+
+    // the overview of a person's permissions: grant, change and remove a
+    // rule there (saved at once, each its own action)
+    await page.goto(`${BASE}/app/admin/permissions?subject_type=user&subject_id=${u.id}&user=${encodeURIComponent(name)}`);
+    await idle();
+    await page.getByRole('button', { name: new RegExp(`^(grant permissions in Admin ${run}|rechte in Admin ${run} vergeben)$`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(grant permissions|rechte vergeben)$/i }).click();
+    await toastOn(/permission added|berechtigung hinzugefügt/i);
+    assert.equal(await sees(top), 200, 'granted in the overview');
+    await page.getByRole('button', { name: new RegExp(`^(edit permissions in Admin ${run}|rechte in Admin ${run} bearbeiten)$`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
+    await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await toastOn(/^(saved|gespeichert)/i);
+    await page.getByRole('button', { name: new RegExp(`^(remove permissions in Admin ${run}|rechte in Admin ${run} entfernen)$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
     await toastOn(/permission removed|berechtigung entfernt/i);
-    assert.notEqual(await sees(top), 200, 'access ends with the rule');
+    assert.notEqual(await sees(top), 200, 'removed in the overview');
 
     // insights of the category
     const insights = page.waitForResponse((r) => r.url().includes(`/api/v1/categories/${top}/insights`) && r.ok());
@@ -9222,7 +9287,7 @@ test('category administration: a permission for a person takes effect and ends, 
     // move Two into One, duplicate One to the top level
     await page.goto(`${BASE}/c/${two}`);
     await idle();
-    await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
+    await moreAction(/^(move|verschieben)$/i);
     dlg = page.getByRole('dialog');
     await dlg.locator('select').selectOption(String(one));
     await dlg.getByRole('button', { name: /^(move|verschieben)$/i }).click();
@@ -9230,7 +9295,7 @@ test('category administration: a permission for a person takes effect and ends, 
     assert.equal((await call('GET', `/api/v1/categories/${two}`)).category.parent_id, one);
     await page.goto(`${BASE}/c/${one}`);
     await idle();
-    await page.getByRole('button', { name: /^(duplicate|duplizieren)$/i }).click();
+    await moreAction(/^(duplicate|duplizieren)$/i);
     dlg = page.getByRole('dialog');
     await dlg.locator('select').selectOption(String(top));
     const duplicated = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${one}/duplicate`) && r.status() < 300);
@@ -9359,7 +9424,7 @@ test('the category Website: administration page, its content and rules, protecte
   // its placement is the placement of the whole website (decision of the
   // project owner, 02.12.2026): the editor of the site level, without the
   // dashboard (rights of its managers: TestSiteCategory)
-  await page.locator('nav.ew-tabs').getByRole('link', { name: /^(placement|platzierung)$/i }).click();
+  await page.getByRole('tab', { name: /^(placement|platzierung)$/i }).click();
   await page.locator('.ew-help', { hasText: /blocks of the whole website|bausteine der ganzen website/i }).waitFor();
   await page.locator('.ew-placement').first().waitFor();
   assert.equal(await page.locator('main [role=alert]', { hasText: /\S/ }).count(), 0, 'the editor loads (no error)');
