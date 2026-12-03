@@ -3860,8 +3860,10 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   const rule = dlg.getByRole('group', { name: new RegExp(`Blogger ${run}`) });
   await rule.getByRole('checkbox', { name: /^(edit all posts|alle beiträge bearbeiten)/i }).check();
   await a11y('permissions of an instance');
+  await dlg.getByRole('tab', { name: /(changed|geändert)\)$/i }).waitFor();
   await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
-  await page.locator('.ew-toast', { hasText: /permissions saved|rechte gespeichert/i }).first().waitFor();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  await dlg.waitFor({ state: 'detached' });
   const r = await call('GET', `/api/v1/elements/${blog.id}/rights`);
   assert.deepEqual(r.rules.filter((x) => x.subject_id === u.id).map((x) => [x.subject_id, x.actions]), [[u.id, ['content.blog.edit']]]);
   // whoever created the blog manages it by a rule of the blog
@@ -6629,57 +6631,78 @@ test('rights of a page: rules replace those of the category, taking them over, a
   await idle();
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
-  let dlg = page.locator('dialog[open]');
+  const openRights = async () => {
+    await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
+    const d = page.getByRole('dialog', { name: /^(rights of|rechte von)/i });
+    await d.getByRole('table').waitFor();
+    return d;
+  };
+  const saveRights = async (d) => {
+    await d.getByRole('button', { name: /^(save|speichern)$/i }).last().click();
+    await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+    await d.waitFor({ state: 'detached' });
+  };
+  let dlg = await openRights();
   // without rules of its own the rights of the category apply; they can be taken over
   await dlg.getByText(/the rights of the category apply|es gelten die rechte der kategorie/i).waitFor();
   await a11y('element rights');
+  // the classification and the rules are saved together, with the button of the dialog
   await dlg.getByLabel(/^(classification of the page|einstufung der seite)/i).selectOption('1');
-  await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
-  await page.getByText(/^(applies|es gilt): (internal|intern)/i).waitFor();
+  await dlg.getByRole('tab', { name: /(changed|geändert)\)$/i }).waitFor();
+  // closing with changes asks first; keep editing
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').last().getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await saveRights(dlg);
   const acl = await call('GET', `/api/v1/elements/${el.id}/acl`);
   assert.equal(acl.classification, 1);
   assert.equal(acl.rules.length, 0);
-  // take over the rights of the category: the rules of the category become those of the page
-  dlg = page.locator('dialog[open]').last();
+  // take over the rights of the category: shown as taken over, given with Save
+  dlg = await openRights();
   await dlg.getByRole('button', { name: /^(take over the rights of the category|rechte der kategorie übernehmen)$/i }).click();
-  await page.locator('dialog[open]').last().getByText(/these rules replace|diese regeln ersetzen/i).waitFor();
+  await dlg.getByText(/these rules replace|diese regeln ersetzen/i).waitFor();
+  await dlg.getByRole('cell', { name: /^(taken over|übernommen)$/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.length, 0, 'nothing before saving');
+  await saveRights(dlg);
   const taken = await call('GET', `/api/v1/elements/${el.id}/acl`);
   assert.ok(taken.rules.length >= 1, 'rules taken over');
-  for (const r of taken.rules) await call('DELETE', `/api/v1/element-acl/${r.id}`);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
-  // a rule for all signed-in people, view only
-  dlg = page.locator('dialog[open]');
+  for (const x of taken.rules) await call('DELETE', `/api/v1/element-acl/${x.id}`);
+  dlg = await openRights();
   // beside the rules the tab of the additional permissions: a page has none
   await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
   await dlg.getByText(/^(no additional permissions available|keine zusätzlichen rechte vorhanden)\.$/i).waitFor();
   await a11y('element rights: additional permissions');
   await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).press('ArrowLeft');
   assert.equal(await dlg.getByRole('tab', { name: /^(permissions|rechte)$/i }).getAttribute('aria-selected'), 'true');
+  // a rule for all signed-in people, view only
   await dlg.getByRole('button', { name: /^(add rule|regel hinzufügen)$/i }).click();
   const add = page.locator('dialog[open]').last();
   await add.getByLabel(/^(applies to|gilt für)/i).selectOption('authenticated');
   await a11y('element rights: add a rule');
   await add.locator('button[type=submit]').click();
-  await page.locator('dialog[open] table').getByText(/logged-in users|angemeldeten benutzer/i).first().waitFor();
-  const after = await call('GET', `/api/v1/elements/${el.id}/acl`);
-  assert.equal(after.rules.length, 1);
-  assert.equal(after.rules[0].subject_type, 'authenticated');
-  // change the rule: also edit
-  await page.locator('dialog[open]').last().getByRole('button', { name: /^(edit permissions of|rechte von .* bearbeiten)/i }).click();
+  await dlg.getByRole('cell', { name: /^(new|neu)$/i }).waitFor();
+  // change it before saving: also edit
+  await dlg.getByRole('button', { name: /^(edit permissions of|rechte von .* bearbeiten)/i }).click();
   const ed = page.locator('dialog[open]').last();
   await ed.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
   await a11y('element rights: edit a rule');
   await ed.locator('button[type=submit]').click();
-  await page.locator('dialog[open]').last().locator('table').getByText(/^(view, edit|ansehen, bearbeiten)$/i).waitFor();
-  assert.equal((await call('GET', `/api/v1/elements/${el.id}/acl`)).rules[0].permissions, 3);
-  // remove it
-  await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
-  await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove|entfernen)$/i }).click();
-  await page.locator('dialog[open]').last().locator('table').getByText(/^(no rules|keine (eigenen )?regeln)/i).waitFor();
+  await dlg.locator('table').getByText(/^(view, edit|ansehen, bearbeiten)$/i).waitFor();
+  await saveRights(dlg);
+  const after = await call('GET', `/api/v1/elements/${el.id}/acl`);
+  assert.deepEqual(after.rules.map((x) => [x.subject_type, x.permissions]), [['authenticated', 3]]);
+  // remove it: marked, kept again, removed and saved
+  dlg = await openRights();
+  await dlg.getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
+  await dlg.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).waitFor();
+  // Cancel drops it (after asking)
+  await dlg.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await page.getByRole('dialog').last().getByRole('button', { name: /^(discard changes|änderungen verwerfen)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.length, 1, 'cancelled: the rule stays');
+  dlg = await openRights();
+  await dlg.getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
+  await saveRights(dlg);
   assert.equal((await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.length, 0);
-  await page.keyboard.press('Escape');
   await page.reload();
   await idle();
   // the central overview lists the rule on the page; the page notes its own rights

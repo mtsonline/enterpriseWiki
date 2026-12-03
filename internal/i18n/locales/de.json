@@ -3557,5 +3557,7 @@
  "demo.daily": "Die Demo jeden Tag neu aufbauen",
  "demo.daily_help": "Zur gewählten Uhrzeit des Servers wird die Demo entfernt und neu angelegt. Was Besucher geändert haben, ist danach weg. Das Besucher-Konto bleibt.",
  "demo.daily_at": "Uhrzeit",
- "demo.last_rebuild": "Zuletzt neu aufgebaut: {date}"
+ "demo.last_rebuild": "Zuletzt neu aufgebaut: {date}",
+ "erights.pending": "Die Änderungen gelten erst nach „Speichern“ unten.",
+ "erights.edit_pending": "Die Änderung gilt erst nach „Speichern“ im Dialog Rechte."
 }

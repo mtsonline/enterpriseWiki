@@ -606,8 +606,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Set the classification of a page (the stricter classification of the page and its categories applies)
-        de: Die Einstufung einer Seite setzen (es gilt die strengere Einstufung von Seite und Kategorien)
+        en: Set the classification of a page (the stricter classification of the page and its categories applies) and, with rules, replace its rules in the same transaction (own rules by id, rules of the category taken over by from, new ones without either)
+        de: Die Einstufung einer Seite setzen (es gilt die strengere Einstufung von Seite und Kategorien) und mit rules ihre Regeln in derselben Transaktion ersetzen (eigene Regeln mit id, übernommene der Kategorie mit from, neue ohne beides)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [element, acl, set], args: [id]}
@@ -619,6 +619,16 @@ actions:
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"classification": 2}'
         expect_json: '{"classification": 2, "effective_classification": 2}'
+      - name: rules
+        given: ['core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"rules": [{"subject_type": "authenticated", "permissions": 1}]}'
+        expect_json: '{"rules": [{"subject_type": "authenticated", "permissions": 1}]}'
+      - name: rules_guest_edit
+        given: ['core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"rules": [{"subject_type": "guest", "permissions": 3}]}'
+        status: 400
       - name: invalid_classification
         given: ['core.elements.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
