@@ -50,11 +50,15 @@ export async function settingsTab(panel: HTMLElement, ctx: TemplateTabContext): 
     panel.replaceChildren(head, h('p', null, t('sitetpl.settings_none')));
     return;
   }
-  panel.replaceChildren(head, await settingsForm(id, cur, () => ctx.open('settings')));
+  // in the edit view the tab is a part of the unit (ctx.unit): Save below
+  // the tabs stores the changed values; then the tab is drawn anew
+  const reload = ctx.unit ? () => void settingsTab(panel, ctx) : () => ctx.open('settings');
+  panel.replaceChildren(head, await settingsForm(id, cur, reload, ctx.unit, ctx.unitDirty));
 }
 
-/** The form of the settings of one template with its preview. */
-async function settingsForm(id: string, cur: SettingsState, reload: () => void): Promise<HTMLElement> {
+/** The form of the settings of one template with its preview. With unit
+ * the form has no save button: it registers its part instead. */
+async function settingsForm(id: string, cur: SettingsState, reload: () => void, unit?: TemplateTabContext['unit'], unitDirty?: () => boolean): Promise<HTMLElement> {
   const draft: Record<string, unknown> = { ...cur.values };
   // keys changed in this form: a value, or null for "back to the default"
   const edits = new Map<string, unknown>();
@@ -219,15 +223,20 @@ async function settingsForm(id: string, cur: SettingsState, reload: () => void):
     return h('fieldset', { class: 'ew-fieldset', 'aria-labelledby': gid }, h('legend', { id: gid }, t(`sitetpl.group_${g}`)),
       ...cur.settings.filter((s) => s.group === g).map(fieldOf));
   });
-  const save = button(t('common.save'), async () => {
+  // the values to store (null: back to the default); throws what the server refuses
+  const store = () => api.put(`admin/templates/${encodeURIComponent(id)}/settings`, { values: Object.fromEntries(edits) });
+  unit?.({ dirty: () => edits.size > 0, save: async () => { await store(); reload(); } });
+  const save = unit ? null : button(t('common.save'), async () => {
     if (!edits.size) { toast(t('sitetpl.nothing_changed')); return; }
     try {
-      await api.put(`admin/templates/${encodeURIComponent(id)}/settings`, { values: Object.fromEntries(edits) });
+      await store();
       toast(t('sitetpl.saved'));
       reload();
     } catch (e) { toast(errorText(e), 'error'); }
   }, { variant: 'primary' });
   const resetAll = button(t('sitetpl.reset_all'), async () => {
+    // an immediate action: unsaved changes are saved or dropped first
+    if (unit && (edits.size || unitDirty?.())) { toast(t('settings.save_first'), 'error'); return; }
     if (!(await confirmDialog(t('sitetpl.reset_all_confirm', { name: templateLabel(id) }), t('sitetpl.reset_all'), true))) return;
     try {
       await api.del(`admin/templates/${encodeURIComponent(id)}/settings`);

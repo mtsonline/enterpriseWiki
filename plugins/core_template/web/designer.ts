@@ -6,7 +6,7 @@
 // while designing (POST /check), with the same limits the engine uses.
 import {
   DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, slotLabel, state, t, textArea, textInput, toast, uiLang, uid,
-  type PageBlock, type PageLayout,
+  type PageBlock, type PageLayout, type TemplateTabContext,
 } from '@ewiki/coreplugin';
 import type { Block, Design, Palette, Row, View, ViewName, Wish } from './engine';
 import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, designPositions, normalized } from './engine';
@@ -99,7 +99,7 @@ function shapeOK(d: unknown): d is Design {
     && (x.page === undefined || isPageLayout(x.page));
 }
 
-export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void): Promise<void> {
+export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void, unit?: TemplateTabContext['unit']): Promise<void> {
   const [{ template: tpl, used_by: used }, ownFonts, placeable] = await Promise.all([
     api.get<{ template: Tpl; used_by: string[] }>(`${BASE}/templates/${key}`),
     api.get<{ token: string; name: string }[]>(`${BASE}/fonts`),
@@ -1029,15 +1029,29 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   });
 
   // ------------------------------------------------------------ save, versions
-  const save = button(t('common.save'), () => void (async () => {
-    if (!(await check())) { (mode === 'text' ? text : problems).focus?.(); return; }
+  // stores the design after the check; throws what the check or the server refuses
+  const store = async (): Promise<Tpl> => {
+    if (!(await check())) {
+      (mode === 'text' ? text : problems).focus?.();
+      throw new Error(problems.querySelector('p')?.textContent || t('template.problems', { n: 1 }));
+    }
+    const design = mode === 'text' ? JSON.parse(text.value) as Design : draft;
+    const r = await api.put<Tpl>(`${BASE}/templates/${key}`, { names: names.get(), design, version });
+    version = r.version;
+    savedJSON = JSON.stringify(design);
+    savedNames = JSON.stringify(names.get());
+    saved(r);
+    return r;
+  };
+  // whether the design or the names differ from the saved ones
+  const dirty = () => JSON.stringify(mode === 'text' ? (() => { try { return JSON.parse(text.value) as unknown; } catch { return text.value; } })() : draft) !== savedJSON
+    || JSON.stringify(names.get()) !== savedNames;
+  // in the edit view the designer is a part of the unit (unit): Save below
+  // the tabs stores it; without it the designer has its own button
+  unit?.({ dirty, save: async () => { await store(); void showVersions(); } });
+  const save = unit ? null : button(t('common.save'), () => void (async () => {
     try {
-      const design = mode === 'text' ? JSON.parse(text.value) as Design : draft;
-      const r = await api.put<Tpl>(`${BASE}/templates/${key}`, { names: names.get(), design, version });
-      version = r.version;
-      savedJSON = JSON.stringify(design);
-      savedNames = JSON.stringify(names.get());
-      saved(r);
+      const r = await store();
       toast(t('template.saved', { version: r.version }));
       void showVersions();
     } catch (e) { toast(errorText(e), 'error'); }
@@ -1085,9 +1099,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   // leaving the designer (another tab, back to the overview) asks first
   // while there are changes that are not saved: nothing typed is lost
   guard(async () => {
-    const dirty = JSON.stringify(mode === 'text' ? (() => { try { return JSON.parse(text.value) as unknown; } catch { return text.value; } })() : draft) !== savedJSON
-      || JSON.stringify(names.get()) !== savedNames;
-    if (dirty && !(await confirmDialog(t('template.d_leave'), t('template.d_leave_ok'), true))) return false;
+    if (dirty() && !(await confirmDialog(t('template.d_leave'), t('template.d_leave_ok'), true))) return false;
     delete window.__ewdDraft;
     return true;
   });
@@ -1105,7 +1117,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       problems,
       h('div', { class: 'ewd-work' }, h('div', { class: 'ewd-edit' }, visual, textBox), previewBox),
       limitsBox,
-      h('div', { class: 'ew-actions' }, save)),
+      save ? h('div', { class: 'ew-actions' }, save) : null),
     versionsBox,
   ] as (HTMLElement | null)[]).filter((n): n is HTMLElement => !!n));
   void check();

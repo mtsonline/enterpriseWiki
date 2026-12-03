@@ -2856,8 +2856,7 @@ test('menus, blocks and positions', async () => {
     await nd.getByLabel(/^(menu name|menüname)/i).fill(`Placed new ${run}`);
     await nd.locator('button[type=submit]').click();
     await page.locator('.ew-placement-pos').getByText(new RegExp(`Placed new ${run}`)).first().waitFor();
-    await page.getByRole('region', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     const created = (await call('GET', '/api/v1/x/core.menu/menus?all=1')).find((m) => m.name === `Placed new ${run}`);
     assert.ok(created && created.category_id === 0, 'the new menu lies in the category Website');
     assert.ok((await call('GET', '/api/v1/placements/site')).placements.some((p) => p.block === `core.menu/${created.id}` && p.position === 'footer'), 'placed where it was created');
@@ -3040,19 +3039,26 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     assert.deepEqual(await tabNames(), de ? ['einstellungen', 'positionen', 'platzierungen', 'designer'] : ['settings', 'positions', 'placements', 'designer']);
     assert.equal(await page.getByRole('tab', { name: /^designer$/i }).getAttribute('aria-selected'), 'true');
     assert.equal(new URL(page.url()).searchParams.get('edit'), tpl.id);
-    // a change that is not saved: another tab and "All templates" ask first
+    // the edit view is one unit: Save and Cancel below every tab, no own
+    // button in the designer; a change that is not saved stays while the
+    // tabs change, its tab says so, and leaving the view asks first
+    assert.equal(await page.locator('.ewd-designer .ew-actions').count(), 0, 'no own save button in the designer');
     const nameField = page.locator('.ewd-designer input[type=text]').first();
     await nameField.fill(`Unsaved ${run}`);
     await nameField.dispatchEvent('change');
+    await page.getByRole('tab', { name: /^designer \((changed|geändert)\)$/i }).waitFor();
     await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).click();
-    const ask = page.locator('dialog[open]');
-    await ask.getByText(/(changes that are not saved|änderungen, die nicht gespeichert sind)/i).waitFor();
-    await a11y('leaving the designer with changes');
-    await ask.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
-    assert.equal(await page.getByRole('tab', { name: /^designer$/i }).getAttribute('aria-selected'), 'true');
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).waitFor();
+    await page.getByRole('tab', { name: /^designer/i }).click();
     assert.equal(await nameField.inputValue(), `Unsaved ${run}`, 'the change is still there');
     await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
-    await ask.getByRole('button', { name: /^(leave without saving|ohne speichern verlassen)$/i }).click();
+    const ask = page.locator('dialog[open]');
+    await ask.getByText(/(not saved yet|noch nicht gespeichert)/i).waitFor();
+    await a11y('leaving the edit view of a template with changes');
+    await ask.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    assert.equal(await nameField.inputValue(), `Unsaved ${run}`, 'the change is still there after cancel');
+    await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
+    await ask.getByRole('button', { name: /^(discard changes|änderungen verwerfen)$/i }).click();
     await page.waitForURL((u) => !u.searchParams.has('edit'));
     // earlier addresses of the tabs lead to the edit view
     await page.goto(`${BASE}/app/admin/templates?tab=positions`);
@@ -3116,8 +3122,7 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
     // the image appears in the form too, with the size the server read
     await form.locator('[data-setting="logo"] img[width="8"][height="6"]').waitFor();
     await a11y('the settings of a template with its preview');
-    await form.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /settings saved|einstellungen gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     let cur = await call('GET', url);
     assert.deepEqual([...cur.changed].sort(), ['color_scheme', 'copyright', 'font', 'logo', 'page_bg_dark', 'primary_color']);
     assert.equal(cur.values.logo.width, 8, 'the size of the file');
@@ -3149,8 +3154,7 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
     await idle();
     await form.getByRole('button', { name: /^(back to the default|auf die vorgabe zurücksetzen): (copyright line|copyright-zeile)$/i }).click();
     assert.equal(await form.getByLabel(/^(copyright line|copyright-zeile)/i).inputValue(), '');
-    await form.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /settings saved|einstellungen gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     cur = await call('GET', url);
     assert.deepEqual([...cur.changed].sort(), ['color_scheme', 'font', 'logo', 'page_bg_dark', 'primary_color']);
     await page.locator('.ew-tplset-form').getByRole('button', { name: /^(reset all|alles zurücksetzen)$/i }).click();
@@ -3198,8 +3202,7 @@ test('templates of data: their design values are their settings, checked like th
     await form.locator('[data-setting="mark"] input[type=file]').setInputFiles({ name: 'mark.png', mimeType: 'image/png', buffer: png });
     await form.locator('[data-setting="mark"] img[width="8"][height="6"]').waitFor();
     await a11y('the settings of a template of data');
-    await form.getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /settings saved|einstellungen gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     const cur = await call('GET', url);
     assert.deepEqual([...cur.changed].sort(), ['logo', 'mark', 'primary']);
     // the website with this template: its colour, its logo and on narrow screens its mark
@@ -3273,7 +3276,7 @@ test('default blocks of a template of data: wished for in the designer, saved wi
     await page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i }).locator('fieldset.ewd-wish').first().getByLabel(/^position$/i).selectOption('sidebar');
     await a11y('default blocks in the designer');
     const saved = page.waitForResponse((r) => r.url().includes(`/api/v1/x/core.template/templates/${tpl.key}`) && r.request().method() === 'PUT');
-    await page.locator('.ewd-designer > .ew-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
     const ws = await call('GET', `/api/v1/admin/templates/wishes?template=${encodeURIComponent(tpl.id)}`);
     assert.deepEqual(ws.map((w) => [w.instance, w.names?.en, w.position, w.state]), [['core.menu', `Side ${run}`, 'sidebar', 'todo']]);
@@ -3372,7 +3375,7 @@ test('the content area of a page in the designer: areas built like the frame, by
     // a block in the side column before the design loses it
     await call('PUT', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`, { placements: [{ block: 'core.element.watch', position: 'element-aside' }] });
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/templates/${tpl.key}`) && r.request().method() === 'PUT');
-    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
     const design = (await call('GET', `/api/v1/x/core.template/templates/${tpl.key}`)).template.design;
     const side = design.page.rows.flatMap((r) => r.blocks).find((b) => b.id === 'side');
@@ -3667,11 +3670,6 @@ test('templates: the schematic of each device shows the positions where the page
   }
 });
 
-/** Opens a position in the schematic of the placements (Administration →
- * Templates → Positions and placements, or the placement of a category),
- * first choosing the page shown in the content when given. */
-/** saveSettings saves the category settings (one unit: the button Save
- * below the tabs) and waits until the page shows the saved state. */
 /** moreAction chooses an action of a category in "More actions" (edit mode). */
 async function moreAction(name) {
   const more = page.locator('main').getByRole('button', { name: /^(more actions|weitere aktionen)$/i });
@@ -3679,6 +3677,8 @@ async function moreAction(name) {
   await page.locator('main .ew-more-panel').getByRole('button', { name }).click();
 }
 
+/** saveSettings saves the category settings (one unit: the button Save
+ * below the tabs) and waits until the page shows the saved state. */
 async function saveSettings() {
   const loaded = page.waitForResponse((r) => /\/api\/v1\/categories\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET');
   await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -3687,6 +3687,18 @@ async function saveSettings() {
   await idle();
 }
 
+/** saveTemplateView saves the edit view of a template (one unit: the
+ * button Save below the tabs) and waits until no tab has changes left. */
+async function saveTemplateView() {
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)\.?$/i }).first().waitFor();
+  await page.waitForFunction(() => ![...document.querySelectorAll('main [role=tab]')].some((x) => /\((changed|geändert)\)$/.test(x.textContent ?? '')));
+  await idle();
+}
+
+/** Opens a position in the schematic of the placements (Administration →
+ * Templates → Positions and placements, or the placement of a category),
+ * first choosing the page shown in the content when given. */
 async function openPosition(pos, view) {
   if (view) await page.locator('.ew-placement-view').getByRole('button', { name: view }).click();
   const b = page.locator(`button.ew-sch-posbtn[data-schema-position="${pos}"]`).first();
@@ -3979,8 +3991,7 @@ test('placement: search in the footer for the site, no category tree in one cate
     await openPosition('header-tools');
     await a11y('placement administration');
     await page.getByRole('combobox', { name: /^(position of search|position von suche)$/i }).selectOption('footer');
-    await page.getByRole('region', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     await page.locator('.ew-pos--footer form[role=search]').waitFor();
     assert.equal(await page.locator('.ew-pos--header-tools form[role=search]').count(), 0, 'search left the header');
     // a category without the category tree (its subcategories too)
@@ -5296,6 +5307,16 @@ test('own CSS of a template: switched off by default, checked while typing, used
     await css.fill('h1 { letter-spacing: 3px; }\n@import "https://evil.example/x.css";');
     await page.getByText(/^(line 2: @import is not allowed|zeile 2: @import ist nicht erlaubt)$/i).waitFor();
     await a11y('own CSS with a problem');
+    // the unit is not saved while the designer has problems: the message
+    // names the tab, gets the focus, and the change stays
+    await css.dispatchEvent('change');
+    await page.getByRole('tab', { name: /^(settings|einstellungen)$/i }).click();
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    const failed = page.locator('.ew-settings-actions [role=alert]');
+    await failed.getByText(/^(“designer” was not saved|„designer“ wurde nicht gespeichert)/i).waitFor();
+    assert.ok(await failed.evaluate((el) => el === document.activeElement), 'the message has the focus');
+    assert.equal(await page.getByRole('tab', { name: /^designer/i }).getAttribute('aria-selected'), 'true', 'the tab with the problem is shown');
+    assert.match(await css.inputValue(), /@import/);
     await css.fill('h1 { letter-spacing: 3px; }');
     await css.dispatchEvent('change');
     await page.getByText(/^(no problems|keine probleme)/i).first().waitFor();
@@ -5351,7 +5372,7 @@ test('options of a placed block: background with checked contrast, hidden on the
     await dlg.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
     await page.getByRole('button', { name: /^(options \(set\)|optionen \(gesetzt\)): (my favorites|meine favoriten)$/i }).first().waitFor();
     const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/v1/placements/site') && r.request().method() === 'PUT');
-    await page.locator('.ew-placement').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
     // the wiki: the block in its frame with the options
     await page.goto(`${BASE}/`);

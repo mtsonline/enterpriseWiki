@@ -881,6 +881,22 @@ export interface TemplateTabContext {
   /** a check before the tab is left (another tab, another view): false
    * stays, e.g. while the designer has changes that are not saved */
   guard: (mayLeave: () => Promise<boolean>) => void;
+  /** the edit view of a template is one unit (decision of the project
+   * owner, 03.12.2026): a tab that changes something registers its part
+   * here and has no save button of its own; Save and Cancel below every
+   * tab save or drop all parts. Undefined in the overview. */
+  unit?: (part: TemplateUnitPart) => void;
+  /** whether any part of the unit has changes: an immediate action (reset
+   * all, restore a version) refuses then. Undefined in the overview. */
+  unitDirty?: () => boolean;
+}
+
+/** A part of the edit view of a template saved with its button Save. */
+export interface TemplateUnitPart {
+  /** whether the part has changes not saved yet */
+  dirty(): boolean;
+  /** saves the changes; throws with a message the person can act on */
+  save(): Promise<void>;
 }
 
 /** A tab of Administration → Templates added by a plugin. A tab for all

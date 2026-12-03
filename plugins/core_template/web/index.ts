@@ -153,7 +153,7 @@ const designsChanged = () => { designList = null; };
 async function designerTab(panel: HTMLElement, ctx: TemplateTabContext): Promise<void> {
   const x = (await designs()).find((y) => y.id === ctx.template);
   if (!x) { ctx.overview(); return; }
-  await designer(panel, x.key, ctx.guard, (saved) => { designsChanged(); addDesign(saved); });
+  await designer(panel, x.key, ctx.guard, (saved) => { designsChanged(); addDesign(saved); }, ctx.unit);
 }
 
 /** The tab "Import": a template file becomes a new template of data. */
