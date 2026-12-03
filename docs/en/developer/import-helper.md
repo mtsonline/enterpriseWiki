@@ -15,7 +15,7 @@ It can do three things:
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 3. **Import file:** the export converted into the format the wiki imports, with all content and files. Format and specification for the wiki: [import-file.md](import-file.md). The wiki itself cannot import the file yet.
 
-The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the import file and the anonymized copy for exports made of tables, the conversion of the old wiki markup (such bodies are kept as text), blog posts, and further systems.
+The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the import file and the anonymized copy for exports made of tables, blog posts, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -164,4 +164,5 @@ Sources:
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): structure of the report and text output.
 - [`tools/importhelper/importfile/importfile.go`](../../../tools/importhelper/importfile/importfile.go): format of the import file, writing and complete check.
 - [`tools/importhelper/confluence/build.go`](../../../tools/importhelper/confluence/build.go): builds the import file: page tree to categories, versions, files, comments, permissions.
+- [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki.

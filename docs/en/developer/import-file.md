@@ -46,10 +46,10 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `user` | `ref`, `username`, `display_name`, `email`. Also people the export only mentions; then fields are missing. |
 | `group` | `ref`, `name`, `members` (references to `user`). |
 | `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
-| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
-| `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. |
+| `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
 | `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category`, `name`, `title`, `description`, `body`. |
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
@@ -60,6 +60,14 @@ Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`.
 ### Languages
 
 When a page holds language macros at its top level, there is one `revision` line per language with the same `number` and the field `lang` (for example `de`, `en-us`). Content outside the language macros is in every language. The wiki creates the translations of the page from them. Without `lang` the page has one language: that of the target.
+
+### Properties of an element
+
+`properties` on an `element` line is a list of `name`, `value`, `group` and `hidden`. It comes from the “page properties” boxes in the body of the current version. `value` is HTML like a body, with the same addresses for links, people and files. `group` names the box when the page has several. `hidden` says that the source does not show the box to readers. The box itself also stays in the body until the wiki has a block for it.
+
+### Comments on a piece of text
+
+`anchor` names the `ref` of the block `import-comment-anchor` in the body of the page. `quote` is the marked text. `resolved` says that the comment is closed. Replies hang on the comment through `parent`.
 
 ### Rights
 

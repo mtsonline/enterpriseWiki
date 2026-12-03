@@ -80,6 +80,9 @@ type builder struct {
 	iUsers    map[string]string   // internal user id -> name
 	iGroups   map[string]string
 	templates []*Node
+	pageProps map[string][]importfile.Property // current page -> properties found in its body
+	props     map[string][2]string             // content property id -> name, value
+	propsOf   map[string][]string              // comment id -> ids of its properties
 
 	// derived
 	pageCat  map[string]string // current page -> category it lies in
@@ -119,7 +122,8 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
 		labels: map[string][2]string{}, labelOf: map[string][]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
-		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{}}
+		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{},
+		pageProps: map[string][]importfile.Property{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
 	source := map[string]string{"system": "confluence", "format": "xml", "timezone": "UTC"}
 	lines, err := e.readDescriptor()
@@ -333,6 +337,14 @@ func (b *builder) collect(n *Node) error {
 		b.restr = append(b.restr, r)
 	case "PageTemplate":
 		b.templates = append(b.templates, n)
+	case "ContentProperty":
+		switch name := n.Prop("name"); name {
+		case "inline-comment", "inline-marker-ref", "inline-original-selection", "status":
+			b.props[id] = [2]string{name, n.Prop("stringValue")}
+			if _, owner := n.Ref("content"); owner != "" {
+				b.propsOf[owner] = append(b.propsOf[owner], id)
+			}
+		}
 	case "Page", "BlogPost", "Comment", "Attachment":
 		c := &bContent{id: id, class: class, title: n.Prop("title"), status: n.Prop("contentStatus"), comment: n.Prop("versionComment"),
 			created: n.Prop("creationDate"), modified: n.Prop("lastModificationDate")}
@@ -350,6 +362,16 @@ func (b *builder) collect(n *Node) error {
 		c.position, c.hasPosition = atoi(n.Prop("position"))
 		if _, c.container = n.Ref("containerContent"); c.container == "" {
 			_, c.container = n.Ref("content")
+		}
+		if class == "Comment" {
+			// newer exports list the properties of a comment inside it
+			if col := n.Child("collection", "contentProperties"); col != nil {
+				for _, k := range col.Kids {
+					if k.Node != nil {
+						b.propsOf[id] = append(b.propsOf[id], k.Node.ID())
+					}
+				}
+			}
 		}
 		if class == "Attachment" {
 			if c.title == "" {
@@ -492,23 +514,31 @@ func (b *builder) convertBody(n *Node) error {
 		}
 	}
 	text := n.Prop("body")
+	if n.Prop("bodyType") != "2" {
+		if blank(text) {
+			return nil
+		}
+		// the old wiki markup becomes the storage format first
+		text = wikiToStorage(text)
+		b.conv.lose("body in the old wiki markup (converted; please compare such pages with the source)")
+	}
 	var out []langBody
-	switch {
-	case n.Prop("bodyType") == "2" && c.class == "Comment":
+	if c.class == "Comment" {
 		html, err := b.conv.convert(text)
 		if err != nil {
 			return err
 		}
 		out = []langBody{{"", html}}
-	case n.Prop("bodyType") == "2":
+	} else {
 		var err error
+		b.conv.props = nil
 		if out, err = b.conv.convertPage(text); err != nil {
 			return err
 		}
-	case !blank(text):
-		// the old wiki markup is not converted yet: the text is kept as it is
-		out = []langBody{{"", "<pre><code>" + esc(text) + "</code></pre>"}}
-		b.conv.lose("body in the old wiki markup (kept as text)")
+		// the properties of an element are those of its current version
+		if c.class == "Page" && c.orig == "" {
+			b.pageProps[owner] = b.conv.props
+		}
 	}
 	for _, lb := range out {
 		nw, err := b.spool.WriteString(lb.html)
@@ -712,7 +742,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 		isElement[c.id] = true
 		if err := add(importfile.Line{Kind: "element", Ref: "e-" + c.id, Category: b.pageCat[c.id], Type: "core.html", StartPage: b.ownCat[c.id] != "",
-			State: state, Position: position[c.id], CreatedBy: first.creator, CreatedAt: b.when(c.created), Tags: b.tags(c.id),
+			State: state, Position: position[c.id], CreatedBy: first.creator, CreatedAt: b.when(c.created), Tags: b.tags(c.id), Properties: b.pageProps[c.id],
 			Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title, Space: key}}); err != nil {
 			return err
 		}
@@ -840,6 +870,17 @@ func (b *builder) write(w *importfile.Writer) error {
 			}
 			if written[c.parent] {
 				l.Parent = "k-" + c.parent
+			}
+		}
+		// a comment on a piece of text names the marker in the body of the page
+		for _, pid := range b.propsOf[id] {
+			switch prop := b.props[pid]; prop[0] {
+			case "inline-marker-ref":
+				l.Anchor = prop[1]
+			case "inline-original-selection":
+				l.Quote = prop[1]
+			case "status":
+				l.Resolved = prop[1] == "resolved"
 			}
 		}
 		var err error

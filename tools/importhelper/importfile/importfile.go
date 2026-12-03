@@ -123,6 +123,17 @@ type FileVersion struct {
 	Comment string `json:"comment,omitempty"`
 }
 
+// Property is a named value of an element. Value is HTML like a body
+// (links, people and dates inside it use the same addresses). Group names
+// the box of the source the property stood in, when the page has several;
+// Hidden says that the source did not show the box to readers.
+type Property struct {
+	Group  string `json:"group,omitempty"`
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
 // Source says where a line comes from in the source system.
 type Source struct {
 	Kind  string `json:"kind"`
@@ -176,6 +187,12 @@ type Line struct {
 
 	// comment (Element, Parent, Author, At, Body)
 	File string `json:"file,omitempty"`
+	// comment on a piece of text: Anchor is the ref of the block
+	// import-comment-anchor in the body of the page, Quote the text that
+	// was marked, Resolved whether the comment was closed.
+	Anchor   string `json:"anchor,omitempty"`
+	Quote    string `json:"quote,omitempty"`
+	Resolved bool   `json:"resolved,omitempty"`
 
 	// permission (Category or Element)
 	Subject      string   `json:"subject,omitempty"` // ref of a user or group, "authenticated" or "anonymous"
@@ -193,6 +210,8 @@ type Line struct {
 
 	// element, file: labels
 	Tags []string `json:"tags,omitempty"`
+	// element: properties read from the content of the page
+	Properties []Property `json:"properties,omitempty"`
 
 	// skipped
 	Reason string `json:"reason,omitempty"`

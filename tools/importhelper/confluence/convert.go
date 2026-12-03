@@ -59,6 +59,8 @@ type converter struct {
 	losses  map[string]int
 	rawHTML bool
 	anchors bool
+	// props are the page properties found in the body that is converted
+	props []importfile.Property
 }
 
 func newConverter(wiki *capabilities.List, mapping *Mapping, res resolver) *converter {
@@ -228,6 +230,9 @@ func (c *converter) children(b *strings.Builder, n *node, inline bool) {
 }
 
 func (c *converter) inner(n *node, inline bool) string {
+	if n == nil { // a macro without the body it should have
+		return ""
+	}
 	var b strings.Builder
 	c.children(&b, n, inline)
 	return b.String()
@@ -707,6 +712,8 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		}
 		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "section", "widths": widths, "params": params}}, strings.Join(cells, "<hr>"), false)
 		return
+	case "details":
+		c.details(n, params)
 	case "column":
 		// a column outside a section has no effect in the source either
 		b.WriteString(body)
@@ -911,6 +918,80 @@ func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, param
 		return false
 	}
 	return true
+}
+
+// details reads the page properties of the source: a table with the name
+// in the first cell of a row and the value in the second, or a row of
+// names above a row of values. They become properties of the element; the
+// box itself is converted like every other macro.
+func (c *converter) details(n *node, params map[string]string) {
+	table := findElement(n.child("ac:rich-text-body"), "table", 0)
+	if table == nil {
+		return
+	}
+	var rows [][]*node
+	var collect func(*node)
+	collect = func(parent *node) {
+		for _, k := range parent.kids {
+			switch k.name {
+			case "tbody", "thead":
+				collect(k)
+			case "tr":
+				var cells []*node
+				for _, cell := range k.kids {
+					if cell.name == "th" || cell.name == "td" {
+						cells = append(cells, cell)
+					}
+				}
+				rows = append(rows, cells)
+			}
+		}
+	}
+	collect(table)
+	// the values are rendered a second time here: count their losses once
+	losses, needs := c.losses, c.needs
+	c.losses, c.needs = map[string]int{}, map[string]bool{}
+	defer func() { c.losses, c.needs = losses, needs }()
+	add := func(name, value *node) {
+		if key := strings.Join(strings.Fields(name.plain()), " "); key != "" {
+			c.props = append(c.props, importfile.Property{Group: params["id"], Name: key, Value: strings.TrimSpace(c.inner(value, true)), Hidden: params["hidden"] == "true"})
+		}
+	}
+	across := len(rows) >= 2 && len(rows[0]) > 0
+	for _, cell := range rows[0:min(1, len(rows))] {
+		for _, k := range cell {
+			across = across && k.name == "th"
+		}
+	}
+	if across && len(rows[0]) != 1 {
+		for i, name := range rows[0] {
+			if i < len(rows[1]) {
+				add(name, rows[1][i])
+			}
+		}
+		return
+	}
+	for _, cells := range rows {
+		if len(cells) >= 2 {
+			add(cells[0], cells[1])
+		}
+	}
+}
+
+// findElement returns the first element with this name inside a node.
+func findElement(n *node, name string, depth int) *node {
+	if n == nil || depth > 50 {
+		return nil
+	}
+	for _, k := range n.kids {
+		if k.name == name {
+			return k
+		}
+		if found := findElement(k, name, depth+1); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 // treeMacros show pages below a page.

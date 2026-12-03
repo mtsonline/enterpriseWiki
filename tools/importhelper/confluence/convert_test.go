@@ -28,6 +28,7 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`<div data-macro="tabs"`, q(`"label":"One"`), `<h3>One</h3><p>first</p><hr><h3>Two &amp; more</h3><p>second</p>`}, nil},
 		{"steps", mac("ui-steps", "", mac("ui-step", par("title", "A"), `<p>a</p>`)+mac("ui-step", par("title", "B"), `<p>b</p>`)),
 			[]string{`data-macro="timeline"`, q(`"direction":"vertical"`), `<h3>A</h3><p>a</p><hr><h3>B</h3><p>b</p>`}, nil},
+		{"column without a body", mac("section", "", mac("column", "", "")+mac("column", "", `<p>b</p>`)), []string{`data-macro="grid"`, `<hr><p>b</p>`}, nil},
 		{"part outside its container", mac("card", par("label", "L"), `<p>alone</p>`), []string{`<p>alone</p>`}, []string{"data-macro"}},
 		{"message box", mac("auimessage", par("type", "error")+par("title", "T"), `<p>x</p>`),
 			[]string{`data-macro="panel"`, q(`"type":"warning"`), q(`"title":"T"`), q(`"params":{"type":"error"}`)}, nil},
@@ -100,5 +101,31 @@ func TestConvertPageLanguages(t *testing.T) {
 	one, _ := testConverter(t).convertPage(`<p>plain</p>`)
 	if len(one) != 1 || one[0].lang != "" {
 		t.Errorf("a page without languages: %+v", one)
+	}
+}
+
+// The rows of a page properties box become properties of the element.
+func TestConvertPageProperties(t *testing.T) {
+	c := testConverter(t)
+	body := mac("details", par("id", "facts")+par("hidden", "true"), `<table><tbody><tr><th>Owner </th><td><ac:link><ri:user ri:userkey="k"/></ac:link></td></tr>`+
+		`<tr><th>Status</th><td>`+mac("status", par("title", "OK")+par("colour", "Green"), "")+`</td></tr><tr><td>ignored</td></tr></tbody></table>`) +
+		mac("details", "", `<table><tbody><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></tbody></table>`)
+	out, err := c.convert(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "<td>1</td>") {
+		t.Errorf("the box itself must stay in the page: %s", out)
+	}
+	if len(c.props) != 4 {
+		t.Fatalf("properties: %+v", c.props)
+	}
+	p := c.props
+	if p[0].Group != "facts" || p[0].Name != "Owner" || !p[0].Hidden || p[0].Value != `<a href="/.ewiki-import/user/u-1">@</a>` ||
+		p[1].Name != "Status" || !strings.Contains(p[1].Value, `data-macro="status"`) || p[2].Name != "A" || p[2].Value != "1" || p[3].Name != "B" || p[3].Value != "2" || p[2].Hidden {
+		t.Errorf("properties: %+v", p)
+	}
+	if c.losses["macro status"] > 1 || len(c.losses) == 0 {
+		t.Errorf("losses: %v", c.losses)
 	}
 }

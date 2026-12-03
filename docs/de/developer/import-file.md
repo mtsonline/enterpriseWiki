@@ -46,10 +46,10 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
 | `group` | `ref`, `name`, `members` (Verweise auf `user`). |
 | `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
-| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
-| `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. |
+| `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |
 | `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category`, `name`, `title`, `description`, `body`. |
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
@@ -60,6 +60,14 @@ Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`
 ### Sprachen
 
 Enthält eine Seite auf oberster Ebene Sprach-Makros, steht je Sprache eine Zeile `revision` mit derselben `number` und dem Feld `lang` (zum Beispiel `de`, `en-us`). Inhalt außerhalb der Sprach-Makros steht in jeder Sprache. Das Wiki legt daraus die Übersetzungen der Seite an. Ohne `lang` hat die Seite eine Sprache: die des Ziels.
+
+### Eigenschaften eines Elements
+
+`properties` an einer Zeile `element` ist eine Liste aus `name`, `value`, `group` und `hidden`. Sie stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
+
+### Kommentare zu einer Textstelle
+
+`anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.
 
 ### Rechte
 

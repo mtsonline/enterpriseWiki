@@ -140,7 +140,7 @@ func TestBuildImportFile(t *testing.T) {
 		t.Error("the content of the file is not stored under its sum")
 	}
 	comments := ofKind(lines, "comment")
-	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(comments[0].Body.Source, "h1. SECRET wiki {toc}") {
+	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(comments[0].Body.Source, `<h1>SECRET wiki <`) || !strings.Contains(comments[0].Body.Source, `data-macro="toc"`) {
 		t.Errorf("comments: %+v", comments)
 	}
 	perms := ofKind(lines, "permission")
@@ -233,5 +233,36 @@ func TestBuildPageTree(t *testing.T) {
 	}
 	if !onPage || !onCategory {
 		t.Errorf("restriction on the page: %v, on its category: %v", onPage, onCategory)
+	}
+}
+
+// A comment on a piece of text names its marker, the marked text and
+// whether it was resolved.
+func TestBuildInlineComment(t *testing.T) {
+	const pages, core = "com.atlassian.confluence.pages", "com.atlassian.confluence.core"
+	prop := func(id, name, value string) string {
+		return obj("ContentProperty", "com.atlassian.confluence.content", id, str("name", name)+str("stringValue", value))
+	}
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+		obj("BodyContent", core, "2", str("body", `<p>a <ac:inline-comment-marker ac:ref="m-1">marked</ac:inline-comment-marker></p>`)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+		obj("Comment", pages, "3", str("contentStatus", "current")+ref("containerContent", "Page", "1")+
+			`<collection name="contentProperties" class="java.util.Collection"><element class="ContentProperty" package="x"><id name="id">10</id></element>`+
+			`<element class="ContentProperty" package="x"><id name="id">11</id></element><element class="ContentProperty" package="x"><id name="id">12</id></element></collection>`) +
+		prop("10", "inline-marker-ref", "m-1") + prop("11", "inline-original-selection", "marked") + prop("12", "status", "resolved") +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	m, lines, _ := readImport(t, out)
+	c := ofKind(lines, "comment")
+	if len(c) != 1 || c[0].Anchor != "m-1" || c[0].Quote != "marked" || !c[0].Resolved {
+		t.Fatalf("comment: %+v", c)
+	}
+	rev := ofKind(lines, "revision")
+	if !strings.Contains(rev[0].Body.Source, `data-macro="import-comment-anchor" data-params="{&#34;ref&#34;:&#34;m-1&#34;}">marked</span>`) {
+		t.Errorf("body: %s", rev[0].Body.Source)
+	}
+	if !contains(m.Questions, "inline_comments") {
+		t.Errorf("questions: %v", m.Questions)
 	}
 }
