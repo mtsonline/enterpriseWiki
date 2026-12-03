@@ -88,6 +88,7 @@ type builder struct {
 	templates  []*Node
 	marks      []bMark
 	pageProps  map[string][]importfile.Property // current page -> properties found in its body
+	pageForms  map[string][]formDef             // current page -> forms found in its body
 	props      map[string][2]string             // content property id -> name, value
 	propsOf    map[string][]string              // comment id -> ids of its properties
 
@@ -132,7 +133,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
 		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
 		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{},
-		pageProps: map[string][]importfile.Property{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
+		pageProps: map[string][]importfile.Property{}, pageForms: map[string][]formDef{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
 	source := map[string]string{"system": "confluence", "format": "xml", "timezone": "UTC"}
 	lines, err := e.readDescriptor()
@@ -194,6 +195,13 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	if b.conv.anchors {
 		m.Questions = append(m.Questions, "inline_comments")
+	}
+	for _, forms := range b.pageForms {
+		for _, f := range forms {
+			if f.mail {
+				m.Questions = appendOnce(m.Questions, "form_mail")
+			}
+		}
 	}
 	for _, c := range b.content {
 		if c.orig == "" && c.class == "Page" && c.status == "draft" {
@@ -595,10 +603,18 @@ func (b *builder) convertBody(n *Node) error {
 		out = []langBody{{"", html}}
 	} else {
 		var err error
-		b.conv.props = nil
+		// the forms of the current version of a page become elements
+		b.conv.props, b.conv.forms, b.conv.formPrefix = nil, nil, ""
+		if c.orig == "" && current(c) && (c.class == "Page" || c.class == "BlogPost") {
+			b.conv.formPrefix = owner
+		}
 		if out, err = b.conv.convertPage(text); err != nil {
 			return err
 		}
+		if len(b.conv.forms) > 0 {
+			b.pageForms[owner] = b.conv.forms
+		}
+		b.conv.formPrefix = ""
 		// the properties of an element are those of its current version
 		if c.class == "Page" && c.orig == "" {
 			b.pageProps[owner] = b.conv.props
@@ -827,6 +843,19 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 
+	// forms that stood inside pages: form elements next to their page
+	for _, id := range sortedKeys(b.pageForms) {
+		if !isElement[id] {
+			continue
+		}
+		for _, f := range b.pageForms[id] {
+			if err := add(importfile.Line{Kind: "element", Ref: f.ref, Category: b.pageCat[id], Type: "content.forms", State: "current",
+				Position: len(position) + 2, Source: &importfile.Source{Kind: "form", ID: id}}); err != nil {
+				return err
+			}
+		}
+	}
+
 	// the blog of a space: a blog element of the wiki where the blog was
 	// (in the category of the space); it shows the category with the posts
 	for _, id := range sortedKeys(b.blogs) {
@@ -841,6 +870,17 @@ func (b *builder) write(w *importfile.Writer) error {
 	}
 
 	// revisions, oldest first
+	for _, id := range sortedKeys(b.pageForms) {
+		if !isElement[id] {
+			continue
+		}
+		for _, f := range b.pageForms[id] {
+			if err := add(importfile.Line{Kind: "revision", Element: f.ref, Number: 1, Title: f.title,
+				Body: &importfile.Body{Format: "config", Source: f.config}}); err != nil {
+				return err
+			}
+		}
+	}
 	for _, id := range sortedKeys(b.blogs) {
 		if b.spaces[id] == nil {
 			continue

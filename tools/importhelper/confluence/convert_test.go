@@ -44,6 +44,7 @@ func TestConvertMacrosOfApps(t *testing.T) {
 		{"element", mac("highlight", "", `text`), []string{`<mark>text</mark>`}, nil},
 		{"symbol", `<p>` + mac("copyright", "", "") + ` 2026</p>`, []string{`<p>© 2026</p>`}, nil},
 		{"diagram", mac("drawio", par("diagramName", "plan")+par("width", "300"), ""), []string{`data-macro="import-missing"`, q(`"diagram":true`), `<img src="/.ewiki-import/file/f-1" alt="">`, q(`"diagramName":"plan"`)}, nil},
+		{"diagram of another page", mac("gliffy", par("name", "net")+par("page", "Other")+par("space", "KEY"), ""), []string{q(`"diagram":true`), `<img src="/.ewiki-import/file/f-other" alt="">`}, nil},
 		{"formula", `<ac:structured-macro ac:name="mathblock"><ac:plain-text-body><![CDATA[a < b \\ c]]></ac:plain-text-body></ac:structured-macro>`,
 			[]string{`data-macro="math"`, q(`"display":"block"`), q(`"tex":"a \u003c b \\\\ c"`)}, nil},
 		{"inline formula", `<p>` + mac("mathinline", par("body", "x^2"), "") + `</p>`, []string{`<span data-macro="math"`, q(`"tex":"x^2"`), q(`"display":"inline"`)}, nil},

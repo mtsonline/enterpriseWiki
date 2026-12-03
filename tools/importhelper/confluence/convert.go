@@ -65,6 +65,10 @@ type converter struct {
 	anchors bool
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
+	// forms are the forms found in the body; formPrefix makes their refs
+	// and is only set for bodies whose forms become elements
+	forms      []formDef
+	formPrefix string
 }
 
 func newConverter(wiki *capabilities.List, mapping *Mapping, res resolver) *converter {
@@ -321,6 +325,7 @@ func (c *converter) render(b *strings.Builder, n *node, inline bool) {
 var (
 	dateOnly   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	digitsOnly = regexp.MustCompile(`^\d{1,5}$`)
+	digitsID   = regexp.MustCompile(`^\d{1,20}$`)
 	urlForm    = regexp.MustCompile(`^(https?://|mailto:)[^\s<>"]+$`)
 	anchorName = regexp.MustCompile(`^[^\s<>"#]{1,200}$`)
 )
@@ -722,6 +727,10 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		return
 	case "details":
 		c.details(n, params)
+	case "mail-form":
+		if c.formPrefix != "" && c.form(b, n, params, body) {
+			return
+		}
 	case "column":
 		// a column outside a section has no effect in the source either
 		b.WriteString(body)
@@ -925,11 +934,27 @@ func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, param
 		if mm.State != StateMapped {
 			c.lose("macro " + safe + " (its text is kept as code, not shown as in the source)")
 		}
+	case AsMarkdown:
+		root, err := parseBody(markdownToStorage(plainBody))
+		if err != nil {
+			return false
+		}
+		c.children(b, root, false)
 	case AsDiagram:
+		// the diagram can live on another page: named by title and space,
+		// or by the number the page had in the source
+		pageRef := ""
+		if params["page"] != "" {
+			pageRef = c.res.page(params["space"], params["page"])
+		} else if digitsID.MatchString(params["pageId"]) {
+			pageRef = "e-" + params["pageId"]
+		}
 		file := ""
 		for _, p := range mm.Preview {
 			if v := params[p]; v != "" {
-				file = c.res.file("", v+".png")
+				if file = c.res.file(pageRef, v+".png"); file == "" && pageRef != "" {
+					file = c.res.file("", v+".png")
+				}
 				break
 			}
 		}

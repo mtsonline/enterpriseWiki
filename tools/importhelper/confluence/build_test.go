@@ -405,3 +405,58 @@ func TestBuildRefusesGaps(t *testing.T) {
 		t.Error("a refused build left a file")
 	}
 }
+
+// A form inside a page becomes a form element next to the page; the page
+// keeps a marked block with a link to it.
+func TestBuildForm(t *testing.T) {
+	const pages, core = "com.atlassian.confluence.pages", "com.atlassian.confluence.core"
+	form := `<ac:structured-macro ac:name="mail-form"><ac:parameter ac:name="subject">Contact us</ac:parameter><ac:parameter ac:name="destination">office@example.com</ac:parameter><ac:rich-text-body>` +
+		`<p>Your name <ac:structured-macro ac:name="mail-input"><ac:parameter ac:name="name">Your Name</ac:parameter><ac:parameter ac:name="required">true</ac:parameter></ac:structured-macro></p>` +
+		`<ac:structured-macro ac:name="mail-input"><ac:parameter ac:name="name">from</ac:parameter><ac:parameter ac:name="type">hidden</ac:parameter><ac:parameter ac:name="vtlValue">$!user.email</ac:parameter></ac:structured-macro>` +
+		`<ac:structured-macro ac:name="mail-textarea"><ac:parameter ac:name="name">message</ac:parameter></ac:structured-macro>` +
+		`<ac:structured-macro ac:name="dropdown-list"><ac:parameter ac:name="name">topic</ac:parameter></ac:structured-macro>` +
+		`</ac:rich-text-body></ac:structured-macro>`
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+		obj("BodyContent", core, "2", str("body", form)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	m, lines, _ := readImport(t, out)
+	var el importfile.Line
+	for _, e := range ofKind(lines, "element") {
+		if e.Type == "content.forms" {
+			el = e
+		}
+	}
+	if el.Ref == "" || el.Category != "c-s100" {
+		t.Fatalf("form element: %+v", ofKind(lines, "element"))
+	}
+	var config, page string
+	for _, r := range ofKind(lines, "revision") {
+		if r.Element == el.Ref {
+			config = r.Body.Source
+			if r.Title != "Contact us" || r.Body.Format != "config" {
+				t.Errorf("revision of the form: %+v", r)
+			}
+		} else {
+			page = r.Body.Source
+		}
+	}
+	for _, want := range []string{
+		`{"id":"your_name","type":"text","label":"Your Name","required":true}`,
+		`{"id":"from","type":"hidden","label":"from","prefill":"user.email"}`,
+		`{"id":"message","type":"textarea","label":"message","rows":5}`,
+		`"email":[{"body":"{{all}}","subject":"Contact us","to":"office@example.com"}]`, `"store":true`,
+	} {
+		if !strings.Contains(config, want) {
+			t.Errorf("settings lack %s\n%s", want, config)
+		}
+	}
+	if !strings.Contains(page, `<a href="/.ewiki-import/ref/`+el.Ref+`">Contact us</a>`) || !strings.Contains(page, `&#34;complete&#34;:false`) || !strings.Contains(page, "macro dropdown-list") {
+		t.Errorf("page: %s", page)
+	}
+	if !contains(m.Questions, "form_mail") || !contains(m.Needs, "type:content.forms") {
+		t.Errorf("questions %v needs %v", m.Questions, m.Needs)
+	}
+}

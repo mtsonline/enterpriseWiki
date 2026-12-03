@@ -82,6 +82,7 @@ const (
 	AsCode       = "code"       // the plain body as a code block
 	AsLanguage   = "language"   // the content of the page in one language
 	AsDiagram    = "diagram"    // a diagram stored in a file; its picture is shown
+	AsMarkdown   = "markdown"   // Markdown in the plain body; converted like the rest of the page
 )
 
 // DroppedParam marks a parameter that is left out on purpose.
@@ -190,7 +191,7 @@ func (m *Mapping) Check(wiki *capabilities.List) []string {
 		}
 		seen[mm.Source] = true
 		switch mm.As {
-		case "", AsUnwrap, AsHidden, AsRestricted, AsPart, AsText, AsCode, AsLanguage, AsDiagram:
+		case "", AsUnwrap, AsHidden, AsRestricted, AsPart, AsText, AsCode, AsLanguage, AsDiagram, AsMarkdown:
 		case AsElement:
 			if !wiki.HTML.KeepsElement(mm.Element) {
 				bad("the wiki does not keep the element %q", mm.Element)

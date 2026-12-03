@@ -68,6 +68,10 @@ Der Blog eines Bereichs wird ein Blog-Element des Wikis an der Stelle, an der de
 
 In Parametern, die Quellen in der Textform des Wikis nennen (zum Beispiel `source` am Baustein `blog`), steht dieselbe Adresse an der Stelle der Nummer: `category:/.ewiki-import/ref/<ref>`.
 
+### Formulare
+
+Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element des Wikis: eine Zeile `element` mit `type` `content.forms` in der Kategorie der Seite, dazu eine Zeile `revision` mit `format` `config`. Die Einstellungen nennen `fields` (je `id`, `type`, `label`, dazu `required`, `default`, `prefill`, `help`, `rows`) und `targets` (`store`, und bei einer E-Mail-Adresse als Ziel `email` mit `to`, `subject`, `body`). In der Seite steht an der Stelle des Formulars ein Block `import-missing` mit einem Link auf das Element, dem Feld `form` (dieselbe Adresse) und `complete` (ob alle Felder und Ziele umgewandelt wurden).
+
 ### Eigenschaften eines Elements
 
 `properties` an einer Zeile `element` ist eine Liste aus `name`, `value`, `group` und `hidden`. Sie stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
@@ -128,6 +132,7 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `raw_html` | Rohes HTML: bereinigt übernehmen, vollständig in einem abgeschotteten Rahmen übernehmen (mit Warnung), oder weglassen. |
 | `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
 | `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
+| `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |
 
 ## So importiert das Wiki
 

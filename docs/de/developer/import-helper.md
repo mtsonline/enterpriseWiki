@@ -89,6 +89,7 @@ Ein Makro wird nicht immer zu einem Block des Wikis. Das Feld `as` der Zuordnung
 | `code` | Der reine Textinhalt als Code-Block. |
 | `language` | Der Inhalt der Seite in einer Sprache. Auf oberster Ebene der Seite wird daraus je Sprache eine Übersetzung. |
 | `diagram` | Ein Diagramm, das als Datei an der Seite hängt. Gezeigt wird sein Bild; die Datei bleibt angehängt. |
+| `markdown` | Markdown im Textinhalt; wird wie der Rest der Seite umgewandelt. |
 
 Weitere Felder: `parts` (welche Makros im Inhalt die Teile sind und welcher Parameter ihr Titel ist), `body_to` (Parameter des Ziels, der den Textinhalt bekommt), `values` (Übersetzung von Werten eines Parameters), `preview` (Parameter, die die Datei eines Diagramms nennen).
 

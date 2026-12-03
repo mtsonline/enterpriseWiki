@@ -68,6 +68,10 @@ The blog of a space becomes a blog element of the wiki at the place where the bl
 
 In parameters that name sources in the text form of the wiki (for example `source` of the block `blog`), the same address stands in the place of the number: `category:/.ewiki-import/ref/<ref>`.
 
+### Forms
+
+A form that stood inside a page of the source becomes a form element of the wiki: an `element` line with `type` `content.forms` in the category of the page, and a `revision` line with `format` `config`. The settings name `fields` (each `id`, `type`, `label`, and `required`, `default`, `prefill`, `help`, `rows`) and `targets` (`store`, and for an e-mail address as destination `email` with `to`, `subject`, `body`). In the page a block `import-missing` stands in the place of the form, with a link to the element, the field `form` (the same address) and `complete` (whether all fields and targets were converted).
+
 ### Properties of an element
 
 `properties` on an `element` line is a list of `name`, `value`, `group` and `hidden`. It comes from the “page properties” boxes in the body of the current version. `value` is HTML like a body, with the same addresses for links, people and files. `group` names the box when the page has several. `hidden` says that the source does not show the box to readers. The box itself also stays in the body until the wiki has a block for it.
@@ -128,6 +132,7 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `raw_html` | Raw HTML: carry over cleaned, carry over completely in a sandboxed frame (with a warning), or leave out. |
 | `inline_comments` | Comments on a piece of text: carry over as comments on the page with a quote, as long as the wiki has no comments on a piece of text. |
 | `drafts`, `trash` | Carry over drafts and the trash or not. |
+| `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |
 
 ## How the wiki imports
 

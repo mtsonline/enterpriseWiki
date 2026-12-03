@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.5",
+ "version": "2026-12-03.7",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -1551,7 +1551,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Shows a diagram of another page or from an address (see drawio).",
+   "note": "Shows a diagram of another page (pageId, diagramName) or from an address. The picture of a diagram of another page is shown when that page is in the export; a diagram from an address is not found.",
    "preview": [
     "diagramName"
    ],
@@ -1563,7 +1563,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Diagram, stored as a file attached to the page (parameter name, without extension) with a picture next to it (name and .png). The picture is shown. A diagram of another page (parameters space, page) is not found yet.",
+   "note": "Diagram, stored as a file attached to the page (parameter name, without extension) with a picture next to it (name and .png). The picture is shown, also for a diagram of another page (parameters space, page).",
    "preview": [
     "name"
    ],
@@ -1591,13 +1591,12 @@
   },
   {
    "source": "markdown",
-   "state": "design",
+   "state": "partial",
    "target": null,
    "params": {},
    "set": null,
-   "note": "Markdown inside a page. The text is kept as code; the wiki knows Markdown only as the format of a whole page. Planned: convert it to HTML while building the import file.",
-   "as": "code",
-   "lang": "markdown"
+   "note": "Markdown inside a page. Converted: headings, paragraphs, emphasis, code, lists, quotes, rules, links, images, simple tables. HTML inside the Markdown stays visible as text; links with relative addresses lose their target.",
+   "as": "markdown"
   },
   {
    "source": "scroll-ignore",
@@ -2492,7 +2491,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "The form: becomes a form element of the wiki (content.forms) next to the page, with the fields the conversion knows (mail-input, mail-textarea, hidden-field-macro, mail-date-picker, star-rating), keeping submissions and, for an e-mail address as destination, sending them by e-mail. The page keeps a marked block with a link to the form and everything of the source. Not converted yet: fields with choices (drop-down, radio, checkboxes, matrix), people pickers, file uploads, conditional fields, a form id or a user name as destination. The parameter names label, description and required of the fields follow the labels in the vendor documentation and are not confirmed by an export."
   },
   {
    "source": "mail-input",

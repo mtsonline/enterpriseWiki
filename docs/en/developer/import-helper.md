@@ -89,6 +89,7 @@ A macro does not always become a block of the wiki. The field `as` of the mappin
 | `code` | The plain text content as a code block. |
 | `language` | The content of the page in one language. At the top level of the page every language becomes a translation. |
 | `diagram` | A diagram stored as a file attached to the page. Its picture is shown; the file stays attached. |
+| `markdown` | Markdown in the text content; converted like the rest of the page. |
 
 Further fields: `parts` (which macros in the body are the parts and which parameter is their title), `body_to` (parameter of the target that gets the text content), `values` (translation of the values of a parameter), `preview` (parameters that name the file of a diagram).
 
