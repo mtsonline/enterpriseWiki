@@ -174,6 +174,7 @@ async function elementRulesPanel(id: number, title: string, done: (() => void) |
     type.addEventListener('change', show);
     show();
     const ed = await ruleEditor(1, [], { element: true, mine });
+    type.addEventListener('change', () => ed.setGuest(type.value === 'guest'));
     formDialog(t('erights.add'), [field(t('acl.subject_type'), type), who, ed.el], t('acl.add'), async () => {
       const st = type.value;
       const sid = st === 'group' ? Number(groupSel.value) || null : st === 'role' ? Number(roleSel.value) || null : st === 'user' ? user.value()[0] ?? null : null;

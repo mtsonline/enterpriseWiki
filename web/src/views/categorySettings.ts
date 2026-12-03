@@ -292,6 +292,7 @@ async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promi
   type.addEventListener('change', showSubject);
   showSubject();
   const ed = await ruleEditor(1, []);
+  type.addEventListener('change', () => ed.setGuest(type.value === 'guest'));
   formDialog(t('acl.add'), [field(t('acl.subject_type'), type, site ? { help: t('acl.site_everybody') } : undefined), subjectWrap, ed.el], t('acl.add'), async () => {
     let subjectId: number | null = null;
     if (type.value === 'group') subjectId = Number(groupSel.value);
