@@ -446,6 +446,35 @@ actions:
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
         body_json: '{"subject_type": "user", "subject_id": ${self.id}, "permissions": 1}'
         status: 201
+  - id: core.categories.acl.replace
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/categories/{id}/acl
+    success_status: 200
+    summary:
+      text:
+        en: Save the own permission rules of a category at once (own rules by id, rules taken over from above by from, new ones without either; missing own rules are removed; one transaction)
+        de: Die eigenen Rechte-Regeln einer Kategorie auf einmal speichern (eigene Regeln mit id, von oben übernommene mit from, neue ohne beides; fehlende eigene Regeln werden entfernt; eine Transaktion)
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    safety: {changes: true}
+    cli: {command: [category, acl, set], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"rules": [{"subject_type": "authenticated", "permissions": 1}]}'
+      - name: twice
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"rules": [{"subject_type": "authenticated", "permissions": 1}, {"subject_type": "authenticated", "permissions": 3}]}'
+        status: 400
+      - name: guests_view_only
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"rules": [{"subject_type": "guest", "permissions": 3}]}'
+        status: 400
   - id: core.instances.rights.get
     category: CATEGORY_ACTION
     method: GET

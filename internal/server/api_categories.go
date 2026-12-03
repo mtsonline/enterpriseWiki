@@ -332,6 +332,31 @@ func (s *Server) routesCategories() {
 		rule, err := s.app.Content.AddRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})
+	// action: core.categories.acl.replace
+	s.handle("PUT /api/v1/categories/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Rules []content.RuleItem `json:"rules"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if len(in.Rules) > content.MaxCategoryRules {
+			return nil, apperr.BadRequest("at most %d rules", content.MaxCategoryRules)
+		}
+		for i := range in.Rules {
+			x := &in.Rules[i]
+			if x.ID == nil && x.From == nil {
+				if err := s.subjectByName(r.Context(), x.SubjectType, &x.SubjectID, x.SubjectName); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return s.app.Content.ReplaceRules(r.Context(), id, in.Rules)
+	})
 	// action: core.categories.acl.adopt
 	s.handle("POST /api/v1/categories/{id}/acl/adopt", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
