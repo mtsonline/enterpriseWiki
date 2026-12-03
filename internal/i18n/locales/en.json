@@ -1045,6 +1045,7 @@
  "acl.transfer_help": "The rule goes with the same permissions to the person, group or role you choose. You only see the people, groups and roles you may choose. Whoever gave the rule stays its grantor.",
  "acl.transferred": "Management transferred",
  "acl.guest_view_only": "Guests can only view.",
+ "acl.guest_view_only_help": "Guests can only get “View”. With it, they may also submit forms.",
  "acl.inherited_short": "inherited",
  "admin.permissions": "Permissions",
  "admin.role_permissions": "Global permissions",

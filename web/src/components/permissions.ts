@@ -63,7 +63,13 @@ function byGroup(defs: PermDef[]): Map<string, PermDef[]> {
   return m;
 }
 
-export interface RuleEditor { el: HTMLElement; value: () => { permissions: number; actions: string[] } }
+export interface RuleEditor {
+  el: HTMLElement;
+  value: () => { permissions: number; actions: string[] };
+  /** setGuest switches to a rule for guests: they may only view (the server
+   * refuses anything else), so only that box stays, checked. */
+  setGuest: (guest: boolean) => void;
+}
 
 /** ruleEditor edits the permissions of a category rule: a preset or single permissions. */
 export async function ruleEditor(bits: number, actions: string[], opts: { guest?: boolean; element?: boolean; mine?: number; mineActions?: string[] } = {}): Promise<RuleEditor> {
@@ -98,22 +104,35 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
     for (const a of acts) if (!a.cb.input.disabled) a.cb.input.checked = (p.actions ?? []).includes(a.d.key);
   });
   for (const x of [...core.map((c) => c.cb.input), ...acts.map((a) => a.cb.input)]) x.addEventListener('change', () => { preset.value = presetOf(); });
-  if (opts.guest) { // guests may only view
-    for (const c of core) if (c.p.key !== 'view') c.cb.el.hidden = true;
-    for (const a of acts) a.cb.el.hidden = true;
-  }
   const groups = [...byGroup(defs).entries()];
-  const el = h('div', { class: 'ew-perm-editor' },
-    opts.guest ? null : field(t('acl.preset'), preset, { help: t('acl.preset_help') }),
-    h('fieldset', null, h('legend', null, t('acl.core_permissions')), ...core.map((c) => c.cb.el)),
-    ...(opts.guest ? [] : groups.map(([g, list]) => h('fieldset', null, h('legend', null, groupLabel(g)),
-      ...acts.filter((a) => list.includes(a.d)).map((a) => a.cb.el)))));
+  const presetField = field(t('acl.preset'), preset, { help: t('acl.preset_help') });
+  const guestNote = h('p', { class: 'ew-help' }, t('acl.guest_view_only_help'));
+  const actionSets = groups.map(([g, list]) => h('fieldset', null, h('legend', null, groupLabel(g)),
+    ...acts.filter((a) => list.includes(a.d)).map((a) => a.cb.el)));
+  const el = h('div', { class: 'ew-perm-editor' }, guestNote, presetField,
+    h('fieldset', null, h('legend', null, t('acl.core_permissions')), ...core.map((c) => c.cb.el)), ...actionSets);
+  let guest = false;
+  const setGuest = (on: boolean) => {
+    guest = on;
+    guestNote.hidden = !on;
+    presetField.hidden = on;
+    for (const f of actionSets) f.hidden = on;
+    for (const c of core) {
+      c.cb.el.hidden = on && c.p.key !== 'view';
+      if (on) c.cb.input.checked = c.p.key === 'view';
+    }
+    if (on) for (const a of acts) a.cb.input.checked = false;
+    preset.value = presetOf();
+  };
+  setGuest(!!opts.guest);
   return {
     el,
+    // for guests only what is shown counts (view), never a hidden box
     value: () => ({
-      permissions: core.filter((c) => c.cb.input.checked).reduce((a, c) => a | c.p.bit, 0),
-      actions: acts.filter((a) => a.cb.input.checked).map((a) => a.d.key),
+      permissions: core.filter((c) => c.cb.input.checked && !(guest && c.p.key !== 'view')).reduce((a, c) => a | c.p.bit, 0),
+      actions: guest ? [] : acts.filter((a) => a.cb.input.checked).map((a) => a.d.key),
     }),
+    setGuest,
   };
 }
 

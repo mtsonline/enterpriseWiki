@@ -183,10 +183,12 @@ export function confirmDialog(message: string, confirmLabel = t('common.confirm'
 
 /**
  * A dialog with a form. onSubmit may throw; the error is shown inside the
- * dialog (role=alert) and the dialog stays open.
+ * dialog (role=alert) and the dialog stays open. The message gets the focus
+ * and is scrolled into view: it stands above the fields, often outside the
+ * visible part of a long dialog, and a screen reader reads it out for sure.
  */
 export function formDialog(title: string, fields: Child, submitLabel: string, onSubmit: (form: HTMLFormElement) => Promise<void>, opts: { wide?: boolean; onClose?: () => void } = {}): DialogHandle {
-  const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
+  const alert = h('div', { class: 'ew-form-alert', role: 'alert', tabindex: '-1' });
   const submit = button(submitLabel, () => undefined, { variant: 'primary', type: 'submit' });
   const form = h('form', { class: 'ew-form', novalidate: true }, alert, fields, h('div', { class: 'ew-dialog-actions' }, button(t('common.cancel'), () => handle.close()), submit));
   const handle = openDialog(title, form, [], opts);
@@ -208,6 +210,8 @@ export function formDialog(title: string, fields: Child, submitLabel: string, on
       handle.close();
     } catch (e) {
       alert.textContent = errorText(e);
+      alert.scrollIntoView({ block: 'nearest' });
+      alert.focus();
     } finally {
       submit.disabled = false;
     }

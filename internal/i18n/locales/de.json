@@ -1116,6 +1116,7 @@
  "acl.transfer_help": "Die Regel geht mit denselben Rechten an die Person, Gruppe oder Rolle, die Sie wählen. Sie sehen nur die Personen, Gruppen und Rollen, die Sie wählen dürfen. Wer die Regel vergeben hat, bleibt ihr Vergeber.",
  "acl.transferred": "Verwaltungsrechte übertragen",
  "acl.guest_view_only": "Gäste können nur ansehen.",
+ "acl.guest_view_only_help": "Gäste können nur „Ansehen“ bekommen. Damit dürfen sie auch Formulare absenden.",
  "acl.inherited_short": "geerbt",
  "admin.permissions": "Berechtigungen",
  "admin.role_permissions": "Funktionsrechte",

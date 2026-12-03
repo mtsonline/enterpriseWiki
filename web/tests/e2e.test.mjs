@@ -9138,6 +9138,33 @@ test('category administration: a permission for a person takes effect and ends, 
     await page.getByRole('rowheader', { name: new RegExp(subject.replace(/[()]/g, '\\$&')) }).waitFor();
     await a11y('category permissions');
     assert.equal(await sees(top), 200, 'the rule gives access');
+    // an error in the dialog gets the focus (a screen reader reads it out)
+    await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+    dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('user');
+    await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+    const err = dlg.getByRole('alert').filter({ hasText: /\S/ });
+    await err.waitFor();
+    assert.ok(await err.evaluate((el) => el === document.activeElement), 'the message has the focus');
+    // guests: only "view" is offered (the server allows nothing else), with a note
+    await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('guest');
+    const editBox = dlg.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i });
+    assert.equal(await editBox.isVisible(), false, 'no edit for guests');
+    assert.equal(await dlg.getByLabel(/^(template|vorlage)/i).isVisible(), false, 'no presets for guests');
+    assert.ok(await dlg.getByRole('checkbox', { name: /^(view|ansehen)$/i }).isChecked());
+    await dlg.getByText(/guests can only get|gäste können nur/i).waitFor();
+    await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('group');
+    assert.equal(await editBox.isVisible(), true, 'all permissions again for a group');
+    await editBox.check();
+    await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('guest');
+    await a11y('new rule for guests');
+    await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+    await toastOn(/permission added|berechtigung hinzugefügt/i);
+    const guestRule = (await call('GET', `/api/v1/categories/${top}/acl`)).own.find((r) => r.subject_type === 'guest');
+    assert.deepEqual([guestRule.permissions, guestRule.actions ?? []], [1, []], 'guests: view only');
+    await call('DELETE', `/api/v1/acl/${guestRule.id}`);
+    await page.reload();
+    await idle();
     // the rule changed: also edit (the one who changes it gives it from now on)
     await page.getByRole('button', { name: new RegExp(`^(edit permissions of|rechte von) .*${name}`, 'i') }).click();
     dlg = page.getByRole('dialog');
