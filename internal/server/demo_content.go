@@ -371,6 +371,9 @@ func buildDemo(d *demoRun) {
 		}
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", r.root), set, nil)
 	})
+	if d.visitor {
+		demoVisitor(d, r)
+	}
 }
 
 // demoPeople: demo accounts (no sign-in possible) in groups; the

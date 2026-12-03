@@ -211,6 +211,7 @@ var globalActions = map[string]bool{
 	"core.license.install": true, "core.license.remove": true, "core.license.get": true,
 	"core.secrets.rewrap": true, "core.cache.clear": true, "core.retention.run": true, "core.jobs.run": true,
 	"core.demo.create": true, "core.demo.remove": true, "core.demo.reset": true, "core.demo.status": true,
+	"core.demo.rebuild": true, "core.demo.settings": true, "core.auth.demo_visitor": true,
 	"core.instance.sites.create": true, "core.instance.sites.update": true, "core.instance.sites.delete": true,
 	"core.instance.admins.add": true, "core.instance.admins.remove": true,
 	"core.mail.status": true, "core.mail.test": true, "core.mail.list": true, "core.mail.get": true,

@@ -932,6 +932,13 @@ CREATE TABLE demo_objects (
     UNIQUE (kind, ref)
 );
 
+-- The days the demo was built anew by the setting demo.rebuild_at: one
+-- row per day, so that the rebuild runs once a day, also in a cluster.
+CREATE TABLE demo_rebuilds (
+    day        date PRIMARY KEY,
+    at         timestamptz NOT NULL DEFAULT now()
+);
+
 
 -- External feeds (RSS/Atom) of reading plugins and macros: the items as
 -- last fetched; a worker refreshes feeds in use every 10 minutes.

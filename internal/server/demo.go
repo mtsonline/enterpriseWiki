@@ -58,9 +58,44 @@ type demoStatus struct {
 	// Skipped: parts of the demo left out when it was created (a plugin
 	// switched off, no permission); only in the answer to the creation
 	Skipped []string `json:"skipped,omitempty"`
+	// Visitor: the demo has the visitor account (demovisitor.go)
+	Visitor bool `json:"visitor"`
+	// RebuildAt: the daily rebuild (demo.rebuild_at, "" = never)
+	RebuildAt string `json:"rebuild_at"`
+	// LastRebuild: the day of the last daily rebuild
+	LastRebuild *time.Time `json:"last_rebuild,omitempty"`
 }
 
 func (s *Server) routesDemo() {
+	s.registerDemoRebuild()
+	// action: core.demo.rebuild
+	s.handle("POST /api/v1/admin/demo/rebuild", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		if err := s.rebuildDemo(r.Context()); err != nil {
+			return nil, err
+		}
+		return s.demoStatus(r.Context())
+	})
+	// action: core.demo.settings
+	s.handle("PUT /api/v1/admin/demo/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in config.Demo
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if _, _, ok := config.ParseClock(in.RebuildAt); in.RebuildAt != "" && !ok {
+			return nil, apperr.BadRequest("rebuild_at must be a time HH:MM (24 hours) or empty")
+		}
+		if err := s.app.Config.Update(func(c *config.Config) error { c.Demo = in; return nil }); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "demo.settings", "site", 0, nil, in)
+		return s.demoStatus(r.Context())
+	})
 	// action: core.demo.status
 	s.handle("GET /api/v1/admin/demo", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
@@ -73,7 +108,16 @@ func (s *Server) routesDemo() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		skipped, err := s.createDemo(r.Context())
+		// optional: {"visitor": true} also creates the visitor account
+		var in struct {
+			Visitor bool `json:"visitor"`
+		}
+		if r.ContentLength != 0 {
+			if err := h.Decode(r, &in); err != nil {
+				return nil, err
+			}
+		}
+		skipped, err := s.createDemo(r.Context(), in.Visitor)
 		if err != nil {
 			return nil, err
 		}
@@ -123,7 +167,7 @@ func (s *Server) demoStatus(ctx context.Context) (*demoStatus, error) {
 		if err := rows.Scan(&k, &n, &at); err != nil {
 			return nil, err
 		}
-		if k != "home" { // the start page set by the demo is not an object
+		if k != "home" && k != "creator" { // the start page set by the demo and who created it are no objects
 			st.Objects[k] = n
 		}
 		if st.CreatedAt == nil || at.Before(*st.CreatedAt) {
@@ -131,7 +175,16 @@ func (s *Server) demoStatus(ctx context.Context) (*demoStatus, error) {
 		}
 	}
 	st.Installed = len(st.Objects) > 0
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	st.RebuildAt = s.app.Config.Get().Demo.RebuildAt
+	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN demo_objects o ON o.kind='user' AND o.ref=u.id::text WHERE u.demo_visitor),
+		(SELECT max(at) FROM demo_rebuilds)`).Scan(&st.Visitor, &st.LastRebuild); err != nil {
+		return nil, err
+	}
+	return st, nil
 }
 
 // ---------------------------------------------------------------- creating
@@ -147,6 +200,8 @@ type demoRun struct {
 	skipped []string // optional parts that were not possible
 	// the start pages of the categories (see demoStartPages)
 	pages demoPages
+	// visitor: also the visitor account (demovisitor.go)
+	visitor bool
 }
 
 // optional runs a part of the demo that depends on plugins, settings or
@@ -250,7 +305,7 @@ func multipartFile(meta any, name string, data []byte) *multipartBody {
 	return &multipartBody{buf: buf, ct: mw.FormDataContentType()}
 }
 
-func (s *Server) createDemo(ctx context.Context) ([]string, error) {
+func (s *Server) createDemo(ctx context.Context, visitor bool) ([]string, error) {
 	p := identity.From(ctx)
 	if p == nil || p.UserID == 0 {
 		return nil, apperr.BadRequest("the demo needs an administrator account (CLI: --as USER)")
@@ -264,10 +319,12 @@ func (s *Server) createDemo(ctx context.Context) ([]string, error) {
 	}
 	dp := *p
 	dp.Via = "demo" // in-process, exactly the administrator's rights
-	d := &demoRun{s: s, ctx: identity.With(ctx, &dp)}
+	d := &demoRun{s: s, ctx: identity.With(ctx, &dp), visitor: visitor}
 	cfg := s.app.Config.Get()
 	d.langs = append([]string{cfg.I18n.DefaultLanguage}, slices.DeleteFunc(slices.Clone(cfg.I18n.Languages), func(l string) bool { return l == cfg.I18n.DefaultLanguage })...)
 	start := time.Now().Add(-time.Second)
+	// who created it: a daily rebuild runs with this administrator's rights
+	d.track("creator", p.UserID)
 	buildDemo(d)
 	// files the demo uploaded (removed together with the demo)
 	if d.err == nil {
@@ -322,6 +379,11 @@ func (s *Server) removeDemo(ctx context.Context) error {
 			}
 		}
 		return out
+	}
+	// the visitor account: deleted as every account is (its rules and the
+	// rules it gave are cleaned up like those of any person)
+	if err := s.removeDemoVisitor(ctx, ids("user")); err != nil {
+		return err
 	}
 	err = pgx.BeginFunc(ctx, s.app.DB, func(tx pgx.Tx) error {
 		// the whole demo area: also what others added inside it

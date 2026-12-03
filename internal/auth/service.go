@@ -789,7 +789,8 @@ func (s *Service) principalCols() string {
 		ARRAY(SELECT DISTINCT x FROM roles r, unnest(r.permissions) x WHERE r.id IN ` + roleSet + `),
 		` + instance + `,
 		EXISTS(SELECT 1 FROM permission_defaults WHERE subject='authenticated'),
-		COALESCE((SELECT permissions FROM permission_defaults WHERE subject='authenticated'), '{}')`
+		COALESCE((SELECT permissions FROM permission_defaults WHERE subject='authenticated'), '{}'),
+		u.demo_visitor`
 }
 
 // scanPrincipal reads a row of principalCols followed by more columns.
@@ -806,7 +807,7 @@ func (s *Service) scanAccount(row pgx.Row, withDisabled bool, more ...any) (*ide
 	var disabled, hasDefaults bool
 	var perms, defaults []string
 	dst := append([]any{&p.UserID, &p.Username, &p.Alias, &p.AliasSource, &p.Provider, &p.DisplayName, &p.Email, &p.Language, &disabled, &p.Prefs,
-		&p.Groups, &p.Roles, &p.IsAdmin, &perms, &p.InstanceAdmin, &hasDefaults, &defaults}, more...)
+		&p.Groups, &p.Roles, &p.IsAdmin, &perms, &p.InstanceAdmin, &hasDefaults, &defaults, &p.DemoVisitor}, more...)
 	if err := row.Scan(dst...); err != nil {
 		return nil, err
 	}
@@ -873,13 +874,13 @@ func (l *LocalProvider) Authenticate(ctx context.Context, username, password str
 	var id int64
 	var hash *string
 	var locked *time.Time
-	var disabled bool
+	var disabled, visitor bool
 	var ext ExternalIdentity
 	// the user name, or a confirmed e-mail address of a local account
-	err := l.s.pool.QueryRow(ctx, `SELECT id, password_hash, locked_until, disabled, subject, display_name, email FROM users
+	err := l.s.pool.QueryRow(ctx, `SELECT id, password_hash, locked_until, disabled, subject, display_name, email, demo_visitor FROM users
 		WHERE provider='local' AND (lower(username)=lower($1)
 			OR id = (SELECT user_id FROM user_emails WHERE email=lower($1) AND verified))
-		ORDER BY lower(username)=lower($1) DESC LIMIT 1`, username).Scan(&id, &hash, &locked, &disabled, &ext.Subject, &ext.DisplayName, &ext.Email)
+		ORDER BY lower(username)=lower($1) DESC LIMIT 1`, username).Scan(&id, &hash, &locked, &disabled, &ext.Subject, &ext.DisplayName, &ext.Email, &visitor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		VerifyPassword(dummyHash, password)
 		return nil, ErrUnknownUser
@@ -895,6 +896,11 @@ func (l *LocalProvider) Authenticate(ctx context.Context, username, password str
 		return nil, apperr.TooMany("account temporarily locked after repeated failed logins")
 	}
 	if !VerifyPassword(*hash, password) {
+		if visitor {
+			// the password of the demo visitor is known to all: locking the
+			// account after failed sign-ins would only lock out other visitors
+			return nil, ErrBadCredentials
+		}
 		cfg := l.s.cfg.Get().Auth
 		_, _ = l.s.pool.Exec(ctx, `UPDATE users SET failed_logins = failed_logins + 1,
 			locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(secs => $3) ELSE locked_until END
