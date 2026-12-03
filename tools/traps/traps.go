@@ -1723,6 +1723,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowRights$",
 	},
 	{
+		ID: "keys.store-owner-unchecked", About: "a plugin signs with a key of another owner",
+		File: "internal/keys/store.go",
+		Old:  "	if OwnerOf(k.Name) != owner {\n		return HybridSignature{}, ErrNotOwner\n	}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestKeyStore$",
+	},
+	{
+		ID: "keys.store-seal-unbound", About: "the secret part of a key opens at another row",
+		File: "internal/keys/store.go",
+		Old:  "func aad(id int64) string { return secrets.AAD(\"keys\", strconv.FormatInt(id, 10)) }",
+		New:  "func aad(id int64) string { _ = id; return secrets.AAD(\"keys\", \"all\") }",
+		Pkg:  "./internal/server/", Tests: "^TestKeyStore$",
+	},
+	{
 		ID: "keys.view-not-enough", About: "the permission to view keys does not open the inventory (administrators only)",
 		File: "internal/server/api.go",
 		Old:  "	{\"/api/v1/admin/keys\", \"core.keys.view\"},\n",

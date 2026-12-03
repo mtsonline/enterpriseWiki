@@ -9104,6 +9104,9 @@ test('transfer management: a category rule and a page rule go to another person'
   await toastOn(/management transferred|verwaltungsrechte übertragen/i);
   const pageRule = (await call('GET', `/api/v1/elements/${el.id}/acl`)).rules.find((r) => r.id === pr.id);
   assert.equal(pageRule.subject_id, from.id, 'the page rule is now for xfrom');
+  // the permissions open again with the new rule (loaded in the background):
+  // wait for them, so no dialog opens after the ones closed below
+  await page.locator('dialog[open]').getByRole('button', { name: new RegExp(`^(transfer management|verwaltungsrechte übertragen): .*xfrom${run}`, 'i') }).waitFor();
   // close the dialogs, then leave the edit mode as it was
   // (one Escape at a time: each waits until its dialog has closed, also on a slow machine)
   for (let i = 0; i < 5; i++) {

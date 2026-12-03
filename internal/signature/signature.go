@@ -15,7 +15,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -35,6 +34,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
@@ -121,10 +121,13 @@ type Service struct {
 	Box     *secrets.Box
 	Enabled func(pluginID string) bool
 
+	// KeyStore holds the seal key (set by the app; one sealing with Box
+	// otherwise).
+	KeyStore *keys.Store
+
 	mu      sync.RWMutex
 	methods map[string]Method
 	viewers map[string]Viewer
-	keys    *keyPair
 	cms     CMSSealer
 }
 
@@ -408,12 +411,9 @@ func (e *Evidence) sealed() ([]byte, error) {
 
 // ---------------------------------------------------------------- keys
 
-type keyPair struct {
-	id  int64
-	ed  ed25519.PrivateKey
-	ml  *mldsa.PrivateKey
-	pub PublicKey
-}
+// sealKey is the name of the seal key in the key store (internal/keys):
+// Ed25519 together with ML-DSA-65, its secret part sealed by the vault.
+const sealKey = "core/seal"
 
 // PublicKey is a seal key of the wiki.
 type PublicKey struct {
@@ -429,100 +429,33 @@ func fingerprint(ed, ml []byte) string {
 	return hex.EncodeToString(d[:16])
 }
 
-func init() {
-	secrets.Register(secrets.Column{Table: "signature_keys", Key: "id::text", Value: "private", OwnEntry: true})
-}
-
-// current returns the active seal key, creating one the first time.
-func (s *Service) current(ctx context.Context, tx pgx.Tx) (*keyPair, error) {
-	s.mu.RLock()
-	k := s.keys
-	s.mu.RUnlock()
-	if k != nil {
-		return k, nil
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('signature_keys'))`); err != nil {
-		return nil, err
-	}
-	var id int64
-	var priv []byte
-	var created time.Time
-	err := tx.QueryRow(ctx, `SELECT id, private, created_at FROM signature_keys WHERE retired_at IS NULL ORDER BY id DESC LIMIT 1`).Scan(&id, &priv, &created)
-	if errors.Is(err, pgx.ErrNoRows) {
-		seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)
-		if _, err := rand.Read(seed); err != nil {
-			return nil, err
-		}
-		kp, err := pair(seed)
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO signature_keys(public_ed, public_ml, private) VALUES ($1,$2,'') RETURNING id, created_at`,
-			kp.pub.Ed25519, kp.pub.MLDSA).Scan(&id, &created); err != nil {
-			return nil, err
-		}
-		box := s.Box
-		if box == nil {
-			box = secrets.Plain()
-		}
-		sealed, err := box.Seal(seed, secrets.AAD("signature_keys", fmt.Sprint(id)))
-		if err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE signature_keys SET private=$2 WHERE id=$1`, id, sealed); err != nil {
-			return nil, err
-		}
-		priv = sealed
-	} else if err != nil {
-		return nil, err
-	}
-	box := s.Box
-	if box == nil {
-		box = secrets.Plain()
-	}
-	seed, err := box.Open(priv, secrets.AAD("signature_keys", fmt.Sprint(id)))
-	if err != nil {
-		return nil, fmt.Errorf("signature key: %w", err)
-	}
-	k, err = pair(seed)
-	if err != nil {
-		return nil, err
-	}
-	k.id, k.pub.ID, k.pub.CreatedAt = id, id, created
+// store returns the key store (one sealing with Box when none was set).
+func (s *Service) store() *keys.Store {
 	s.mu.Lock()
-	s.keys = k
-	s.mu.Unlock()
-	return k, nil
+	defer s.mu.Unlock()
+	if s.KeyStore == nil {
+		s.KeyStore = keys.NewStore(func() *secrets.Box { return s.Box })
+	}
+	return s.KeyStore
 }
 
-func pair(seed []byte) (*keyPair, error) {
-	if len(seed) != ed25519.SeedSize+mldsa.PrivateKeySize {
-		return nil, errors.New("signature key: wrong size")
-	}
-	ed := ed25519.NewKeyFromSeed(seed[:ed25519.SeedSize])
-	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed[ed25519.SeedSize:])
-	if err != nil {
-		return nil, err
-	}
-	edPub := ed.Public().(ed25519.PublicKey)
-	mlPub := ml.PublicKey().Bytes()
-	return &keyPair{ed: ed, ml: ml, pub: PublicKey{Ed25519: edPub, MLDSA: mlPub, Fingerprint: fingerprint(edPub, mlPub)}}, nil
-}
-
+// seal signs the evidence with the current seal key (made the first time).
 func (s *Service) seal(ctx context.Context, tx pgx.Tx, e *Evidence) error {
-	k, err := s.current(ctx, tx)
+	st := s.store()
+	k, err := st.EnsureHybrid(ctx, tx, "core", sealKey, "keys.purpose.seal")
 	if err != nil {
 		return err
 	}
-	e.Seal.Key = k.id
+	e.Seal.Key = k.ID
 	msg, err := e.sealed()
 	if err != nil {
 		return err
 	}
-	e.Seal.Ed25519 = ed25519.Sign(k.ed, msg)
-	if e.Seal.MLDSA, err = k.ml.Sign(rand.Reader, msg, &mldsa.Options{Context: sealContext}); err != nil {
+	sig, err := st.SignHybrid(ctx, tx, "core", k, msg, sealContext)
+	if err != nil {
 		return err
 	}
+	e.Seal.Ed25519, e.Seal.MLDSA = sig.Ed25519, sig.MLDSA
 	s.mu.RLock()
 	cms := s.cms
 	s.mu.RUnlock()
@@ -536,16 +469,19 @@ func (s *Service) seal(ctx context.Context, tx pgx.Tx, e *Evidence) error {
 
 // Keys lists the public seal keys of the wiki (also retired ones).
 func (s *Service) Keys(ctx context.Context) ([]PublicKey, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, public_ed, public_ml, created_at FROM signature_keys ORDER BY id`)
+	all, err := s.store().Versions(ctx, s.pool, sealKey)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PublicKey, error) {
-		var k PublicKey
-		err := r.Scan(&k.ID, &k.Ed25519, &k.MLDSA, &k.CreatedAt)
-		k.Fingerprint = fingerprint(k.Ed25519, k.MLDSA)
-		return k, err
-	})
+	out := make([]PublicKey, 0, len(all))
+	for _, k := range all {
+		ed, ml, err := keys.SplitHybrid(k.Public)
+		if err != nil {
+			return nil, fmt.Errorf("seal key %s: %w", k.Ref(), err)
+		}
+		out = append(out, PublicKey{ID: k.ID, Ed25519: ed, MLDSA: ml, CreatedAt: k.Created, Fingerprint: fingerprint(ed, ml)})
+	}
+	return out, nil
 }
 
 // ---------------------------------------------------------------- reading and verifying
