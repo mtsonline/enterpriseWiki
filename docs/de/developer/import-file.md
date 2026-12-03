@@ -84,6 +84,8 @@ Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element 
 
 `rights` nennt die Rechte des Wikis. `source_rights` nennt die Rechte der Quelle im Original, auch die ohne Entsprechung. So kann eine spätere Version des Wikis sie nachträglich vergeben.
 
+Der Import-Helper vergibt ein Recht nur an ein Subjekt, das die Quelle eindeutig nennt. Ein abgeschaltetes Recht, ein Recht ohne lesbares Subjekt und eine gelöschte Zuweisung ergeben keine Zeile `permission`, sondern eine Zeile `skipped` mit dem Grund. Rollen der Cloud-Variante werden in ihre einzelnen Rechte aufgelöst: je Zuweisung an eine Person oder Gruppe die Rechte der Rolle. Eine Zuweisung an eine Benutzerklasse, eine App oder ein Team steht als `skipped` (Art „role assignment“) in der Datei und vergibt nichts.
+
 `restrict: true` ist eine Einschränkung: Auf dem Ziel behalten nur die Subjekte solcher Zeilen das Recht. Ohne `restrict` kommt das Recht hinzu.
 
 ## Inhalte (`body`)

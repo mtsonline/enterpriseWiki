@@ -52,7 +52,13 @@ type bSpace struct{ id, key, name, home, status, kind string }
 
 type bUser struct{ ref, name, display, email string }
 
-type bPerm struct{ space, kind, group, user, all string }
+// bPerm is one permission in a space. unknown says why its subject cannot
+// be named; such a permission is never granted.
+type bPerm struct{ space, kind, group, user, all, unknown string }
+
+// bAssignment gives a role of the Cloud variant to a person or a group in
+// a space.
+type bAssignment struct{ id, space, role, kind, principal, group string }
 
 type bRestriction struct{ set, kind, user, group string }
 
@@ -80,6 +86,10 @@ type builder struct {
 	labelOwner map[string]string   // label id -> name of its owner (personal labels)
 	descSpace  map[string]string   // description of a space -> space
 	perms      []bPerm
+	roles      map[string]string   // role of the Cloud variant -> name
+	rolePerms  map[string][]string // role -> permissions
+	assigned   []bAssignment
+	extGroups  map[string]string    // id of a group in the directory of the Cloud -> name
 	sets       map[string][2]string // restriction set -> owner, kind
 	restr      []bRestriction
 	groups     map[string]bool
@@ -131,7 +141,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
-		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
+		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, roles: map[string]string{}, rolePerms: map[string][]string{}, extGroups: map[string]string{}, groups: map[string]bool{},
 		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{}, fileStore: map[string]string{}, mediaType: map[string]string{},
 		pageProps: map[string][]importfile.Property{}, pageForms: map[string][]formDef{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
@@ -365,8 +375,58 @@ func (b *builder) collect(n *Node) error {
 		}
 		if p.group != "" {
 			b.groups[p.group] = true
+			if ext := n.Prop("externalGroup"); ext != "" {
+				b.extGroups[ext] = p.group
+			}
+		}
+		// Security: a permission that is switched off grants nothing, and
+		// neither does one whose subject the export does not name. Only
+		// the XML format writes the permission of visitors without a
+		// subject; a row of a table without one is not read as "everyone".
+		if off := strings.ToLower(n.Prop("active")); off == "f" || off == "false" || off == "0" {
+			b.skip("permission", id, p.kind, "the permission is switched off in the source")
+			return nil
+		}
+		if p.group == "" && p.user == "" && p.all == "" {
+			if n.Attr("package") == "table" {
+				p.unknown = "the permission names no subject"
+				if n.Prop("externalGroup") != "" {
+					p.unknown = "the permission names a group only by an id of the directory"
+				}
+			} else {
+				// a subject that is there but could not be read must not
+				// turn the permission into one for visitors
+				for _, name := range []string{"userSubject", "userName", "group", "allUsersSubject"} {
+					if c := n.Child("property", name); c != nil {
+						if v, _ := c.Value(); v != "" || !c.Leaf() {
+							p.unknown = "the permission names a subject that cannot be read"
+						}
+					}
+				}
+			}
 		}
 		b.perms = append(b.perms, p)
+	case "SpaceRole":
+		if n.Prop("deleted") == "" {
+			name := n.Prop("name")
+			if name == "" {
+				name = n.Prop("tag")
+			}
+			b.roles[id] = name
+		}
+	case "SpaceRolePermission":
+		if n.Prop("deleted") == "" {
+			b.rolePerms[n.Prop("role")] = append(b.rolePerms[n.Prop("role")], n.Prop("permission"))
+		}
+	case "SpaceRoleAssignment":
+		if n.Prop("deleted") == "" {
+			_, space := n.Ref("space")
+			a := bAssignment{id: id, space: space, role: n.Prop("role"), kind: strings.ToUpper(n.Prop("principalType")), principal: n.Prop("principal"), group: n.Prop("group")}
+			if a.kind == "GROUP" && a.group != "" {
+				b.groups[a.group] = true
+			}
+			b.assigned = append(b.assigned, a)
+		}
 	case "ContentPermissionSet":
 		_, owner := n.Ref("owningContent")
 		b.sets[id] = [2]string{owner, n.Prop("type")}
@@ -700,6 +760,49 @@ func (b *builder) when(s string) string {
 		}
 	}
 	return ""
+}
+
+// rolePermissions turns the roles of the Cloud variant into permissions:
+// every assignment gives its subject the permissions of the role.
+//
+// Security: only a person or a group the export names gets them. Any
+// other subject (a class of users, an app, a team) and any role the export
+// does not describe is written down as skipped and grants nothing.
+func (b *builder) rolePermissions() {
+	for _, a := range b.assigned {
+		if b.spaces[a.space] == nil {
+			continue
+		}
+		p := bPerm{space: a.space}
+		role, known := b.roles[a.role]
+		switch {
+		case !known:
+			p.unknown = "the role of the assignment is not in the export"
+		case a.kind == "USER":
+			if _, ok := b.userByKey[a.principal]; ok {
+				p.user = a.principal
+			} else {
+				p.unknown = "the role is assigned to a person the export does not name"
+			}
+		case a.kind == "GROUP":
+			if p.group = a.group; p.group == "" {
+				p.group = b.extGroups[a.principal]
+			}
+			if p.group == "" {
+				p.unknown = "the role is assigned to a group the export names only by an id"
+			}
+		default:
+			p.unknown = "the role is assigned to a kind of subject without a counterpart (" + identifier(kToken, a.kind) + ")"
+		}
+		if p.unknown != "" {
+			b.skip("role assignment", a.id, identifier(kToken, role), p.unknown)
+			continue
+		}
+		for _, kind := range b.rolePerms[a.role] {
+			p.kind = kind
+			b.perms = append(b.perms, p)
+		}
+	}
 }
 
 func (b *builder) skip(kind, id, title, reason string) {
@@ -1131,8 +1234,13 @@ func (b *builder) write(w *importfile.Writer) error {
 	type target struct{ cat, subject string }
 	grants := map[target]*importfile.Line{}
 	var order []target
+	b.rolePermissions()
 	for _, p := range b.perms {
 		if b.spaces[p.space] == nil {
+			continue
+		}
+		if p.unknown != "" {
+			b.skip("permission", "", p.kind, p.unknown)
 			continue
 		}
 		subject := ""

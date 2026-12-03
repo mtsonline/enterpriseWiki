@@ -51,8 +51,16 @@ var tableClasses = []struct {
 	{"label", tableClass{class: "Label", id: "labelid", props: map[string]string{"name": "name", "namespace": "namespace"}}},
 	{"content_label", tableClass{class: "Labelling", id: "id", props: map[string]string{"creationdate": "creationDate"},
 		refs: map[string][2]string{"labelid": {"label", "Label"}, "contentid": {"content", "Page"}, "owner": {"owningUser", userClass}}}},
-	{"spacepermissions", tableClass{class: "SpacePermission", id: "permid", props: map[string]string{"permtype": "type", "permgroupname": "group", "permalluserssubject": "allUsersSubject"},
-		refs: map[string][2]string{"spaceid": {"space", "Space"}, "permusername": {"userSubject", userClass}}}},
+	{"spacepermissions", tableClass{class: "SpacePermission", id: "permid",
+		props: map[string]string{"permtype": "type", "permgroupname": "group", "permalluserssubject": "allUsersSubject", "externalgroupid": "externalGroup", "active": "active"},
+		refs:  map[string][2]string{"spaceid": {"space", "Space"}, "permusername": {"userSubject", userClass}}}},
+	// roles of the Cloud variant: a role is a set of permissions, an
+	// assignment gives a role to a person or a group in one space
+	{"spaceroles", tableClass{class: "SpaceRole", id: "role_id", props: map[string]string{"name": "name", "translation_tag": "tag", "deleted_id": "deleted"}}},
+	{"spacerole_permissions", tableClass{class: "SpaceRolePermission", id: "row_id", props: map[string]string{"role_id": "role", "permission_id": "permission", "deleted_id": "deleted"}}},
+	{"spacerole_assignments", tableClass{class: "SpaceRoleAssignment", id: "row_id",
+		props: map[string]string{"principal_id": "principal", "principal_type": "principalType", "role_id": "role", "groupname": "group", "deleted_id": "deleted"},
+		refs:  map[string][2]string{"space_id": {"space", "Space"}}}},
 	{"content_perm_set", tableClass{class: "ContentPermissionSet", id: "id", props: map[string]string{"cont_perm_type": "type"}, refs: map[string][2]string{"content_id": {"owningContent", "Page"}}}},
 	{"content_perm", tableClass{class: "ContentPermission", id: "id", props: map[string]string{"cp_type": "type", "groupname": "groupName"},
 		refs: map[string][2]string{"username": {"userSubject", userClass}, "cps_id": {"owningSet", "ContentPermissionSet"}}}},

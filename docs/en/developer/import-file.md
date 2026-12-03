@@ -84,6 +84,8 @@ A form that stood inside a page of the source becomes a form element of the wiki
 
 `rights` names the rights of the wiki. `source_rights` names the rights of the source in the original, also those without a counterpart. A later version of the wiki can grant them afterwards.
 
+The import helper grants a right only to a subject that the source names unambiguously. A right that is switched off, a right without a readable subject and a deleted assignment give no `permission` line but a `skipped` line with the reason. Roles of the Cloud variant are resolved into their single rights: for every assignment to a person or a group the rights of the role. An assignment to a user class, an app or a team is in the file as `skipped` (kind "role assignment") and grants nothing.
+
 `restrict: true` is a restriction: on the target only the subjects of such lines keep the right. Without `restrict` the right is added.
 
 ## Content (`body`)

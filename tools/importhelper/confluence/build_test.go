@@ -516,7 +516,18 @@ func TestBuildFromTables(t *testing.T) {
 			"500,CUSTOM,thing,1,k1,,k1,,,current,200,100,\n",
 		"contentproperties.csv": "propertyid,propertyname,stringval,contentid\n1,MEDIA_TYPE,application/pdf,400\n2,FILESTORE_ID,abc-store,400\n",
 		"bodycontent.csv":       "bodycontentid,body,contentid,bodytypeid\n300,\"<p>new, with \"\"quotes\"\"</p>\",200,2\n301,<p>old</p>,201,2\n302,<p>draft</p>,202,2\n",
-		"spacepermissions.csv":  "permid,spaceid,permtype,permgroupname,permusername,permalluserssubject\n1,100,VIEWSPACE,,,all-licensed-users\n2,100,VIEWSPACE,,k1,\n",
+		// Security: a switched-off permission (3), one without a subject (4)
+		// and one for a group named only by an id (5) grant nothing
+		"spacepermissions.csv": "permid,spaceid,permtype,permgroupname,externalgroupid,permusername,permalluserssubject,active\n" +
+			"1,100,VIEWSPACE,,,,all-licensed-users,t\n2,100,VIEWSPACE,,,k1,,true\n" +
+			"3,100,REMOVEPAGE,,,k1,,f\n4,100,EDITSPACE,,,,,t\n5,100,EDITSPACE,,ext-9,,,t\n6,100,VIEWSPACE,staff,ext-1,,,t\n",
+		"spaceroles.csv":            "role_id,spacerole_type,name,translation_tag,deleted_id\nr1,SYSTEM,,system.collaborator,\nr2,CUSTOM,Old,,gone\n",
+		"spacerole_permissions.csv": "row_id,role_id,permission_id,deleted_id\na,r1,VIEWSPACE,\nb,r1,EDITSPACE,\nc,r1,REMOVEPAGE,gone\nd,r2,REMOVEPAGE,\n",
+		// the role goes to a group by its id (1), to a person (2); a deleted
+		// assignment (3), a deleted role (4), a class of users (5) and an
+		// unknown person (6) grant nothing
+		"spacerole_assignments.csv": "row_id,principal_id,principal_type,role_id,space_id,deleted_id\n" +
+			"1,ext-1,GROUP,r1,100,\n2,jdoe,USER,r1,100,\n3,ext-1,GROUP,r1,100,gone\n4,jdoe,USER,r2,100,\n5,anonymous-users,ACCESS_CLASS,r1,100,\n6,nobody,USER,r1,100,\n",
 		"notifications.csv":     "notificationid,contentid,spaceid,username,creationdate\n9,200,,k1,2024-04-02 14:50:39.473+00\n",
 		"attachments/abc-store": "file bytes",
 	} {
@@ -568,12 +579,13 @@ func TestBuildFromTables(t *testing.T) {
 	if u := ofKind(lines, "user"); len(u) != 1 || u[0].Username != "jdoe" {
 		t.Errorf("users: %+v", u)
 	}
-	perms := map[string]bool{}
+	perms := map[string]string{}
 	for _, p := range ofKind(lines, "permission") {
-		perms[p.Subject] = true
+		perms[p.Subject] = strings.Join(p.SourceRights, " ")
 	}
-	if !perms["authenticated"] || len(perms) != 2 {
-		t.Errorf("permissions: %+v", ofKind(lines, "permission"))
+	user := ofKind(lines, "user")[0].Ref
+	if len(perms) != 3 || perms["authenticated"] != "VIEWSPACE" || perms[user] != "EDITSPACE VIEWSPACE" || perms["g-"+shortHash("staff")] != "EDITSPACE VIEWSPACE" {
+		t.Errorf("permissions (nothing switched off, deleted or without a known subject may be granted): %v", perms)
 	}
 	if w := ofKind(lines, "watch"); len(w) != 1 || w[0].Element != el["Home"].Ref {
 		t.Errorf("watches: %+v", w)
@@ -582,7 +594,34 @@ func TestBuildFromTables(t *testing.T) {
 	for _, s := range ofKind(lines, "skipped") {
 		skipped[s.Source.Kind]++
 	}
-	if skipped["unpublished changes"] != 1 {
+	if skipped["unpublished changes"] != 1 || skipped["permission"] != 3 || skipped["role assignment"] != 3 {
 		t.Errorf("skipped: %v", skipped)
+	}
+}
+
+// Security: only a permission that truly names no subject is the one of
+// visitors. A subject that is there but cannot be read grants nothing.
+func TestBuildPermissionSubjects(t *testing.T) {
+	space := ref("space", "Space", "100")
+	_, out := buildTestFile(t, `<hibernate-generic>`+
+		obj("Space", "s", "100", str("name", "Space")+str("key", "KEY"))+
+		obj("Page", "p", "200", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+space)+
+		obj("SpacePermission", "s", "700", str("type", "VIEWSPACE")+space)+
+		obj("SpacePermission", "s", "701", str("type", "EDITSPACE")+space+`<property name="userSubject" class="SomethingElse"><name>who</name></property>`)+
+		obj("SpacePermission", "s", "702", str("type", "REMOVEPAGE")+space+str("allUsersSubject", "all-product-admins"))+
+		`</hibernate-generic>`)
+	_, lines, _ := readImport(t, out)
+	perms := ofKind(lines, "permission")
+	if len(perms) != 1 || perms[0].Subject != "anonymous" || strings.Join(perms[0].SourceRights, " ") != "VIEWSPACE" {
+		t.Errorf("permissions: %+v", perms)
+	}
+	n := 0
+	for _, s := range ofKind(lines, "skipped") {
+		if s.Source.Kind == "permission" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("skipped permissions: %d, want 2", n)
 	}
 }
