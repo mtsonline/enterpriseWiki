@@ -3495,5 +3495,11 @@
  "erights.tab_rules": "Rechte",
  "erights.tab_extra": "Zusätzliche Rechte",
  "erights.tabs": "Rechte des Elements",
- "instance.rights_no_extra": "Keine zusätzlichen Rechte vorhanden."
+ "instance.rights_no_extra": "Keine zusätzlichen Rechte vorhanden.",
+ "media.ratio": "Seitenverhältnis",
+ "media.ratio_free": "Frei",
+ "media.angle": "Winkel in Grad",
+ "media.angle_help": "Im Uhrzeigersinn, von -180 bis 180, auch mit Kommastellen. Die Ecken werden durchsichtig, bei JPEG weiß.",
+ "media.rotate_by": "Um den Winkel drehen",
+ "media.angle_range": "Bitte einen Winkel von -180 bis 180 Grad."
 }

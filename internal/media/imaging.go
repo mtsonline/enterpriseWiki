@@ -54,7 +54,9 @@ func Encode(img image.Image, format string) ([]byte, string, error) {
 	mime := "image/png"
 	switch format {
 	case "jpeg", "jpg":
-		err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88})
+		// JPEG has no transparency: transparent parts (e.g. the corners of
+		// a turned image) become white, not black
+		err = jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: 88})
 		mime = "image/jpeg"
 	case "gif":
 		err = gif.Encode(&buf, img, nil)
@@ -63,6 +65,18 @@ func Encode(img image.Image, format string) ([]byte, string, error) {
 		err = png.Encode(&buf, img)
 	}
 	return buf.Bytes(), mime, err
+}
+
+// onWhite puts an image with transparent parts on a white background.
+func onWhite(img image.Image) image.Image {
+	if o, ok := img.(interface{ Opaque() bool }); ok && o.Opaque() {
+		return img
+	}
+	b := img.Bounds()
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	stddraw.Draw(out, out.Bounds(), image.White, image.Point{}, stddraw.Src)
+	stddraw.Draw(out, out.Bounds(), img, b.Min, stddraw.Over)
+	return out
 }
 
 func toRGBA(img image.Image) *image.RGBA {
@@ -120,8 +134,73 @@ func Crop(img image.Image, x, y, w, h int) image.Image {
 	return out
 }
 
-// Rotate turns img by 90, 180 or 270 degrees clockwise.
-func Rotate(img image.Image, deg int) image.Image {
+// Rotate turns img clockwise by deg degrees. Right angles turn exactly;
+// any other angle (to straighten a photo) turns with bilinear sampling on
+// a canvas that holds the whole turned image, with transparent corners.
+func Rotate(img image.Image, deg float64) (image.Image, error) {
+	if q := math.Mod(deg, 90); q == 0 {
+		return RotateRight(img, int(deg)), nil
+	}
+	return rotateFree(img, deg)
+}
+
+// rotateFree turns img by any angle (see Rotate). The canvas grows to the
+// bounding box of the turned image, limited by MaxPixels.
+func rotateFree(img image.Image, deg float64) (image.Image, error) {
+	src := toRGBA(img)
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	rad := deg * math.Pi / 180
+	sin, cos := math.Sin(rad), math.Cos(rad)
+	ow := int(math.Ceil(math.Abs(float64(w)*cos) + math.Abs(float64(h)*sin)))
+	oh := int(math.Ceil(math.Abs(float64(w)*sin) + math.Abs(float64(h)*cos)))
+	if ow < 1 || oh < 1 || int64(ow)*int64(oh) > MaxPixels {
+		return nil, ErrTooLarge
+	}
+	out := image.NewRGBA(image.Rect(0, 0, ow, oh))
+	cx, cy := float64(w)/2, float64(h)/2
+	ox, oy := float64(ow)/2, float64(oh)/2
+	for y := 0; y < oh; y++ {
+		for x := 0; x < ow; x++ {
+			// the source point of this pixel (its centre), turned back
+			dx, dy := float64(x)+0.5-ox, float64(y)+0.5-oy
+			sx := dx*cos + dy*sin + cx - 0.5
+			sy := -dx*sin + dy*cos + cy - 0.5
+			if sx < -1 || sy < -1 || sx > float64(w) || sy > float64(h) {
+				continue // outside: stays transparent
+			}
+			out.SetRGBA(x, y, bilinear(src, sx, sy))
+		}
+	}
+	return out, nil
+}
+
+// bilinear samples src at (x, y) between four pixels; pixels outside the
+// image count as transparent (soft edges). image.RGBA holds premultiplied
+// colours, so mixing them is correct for transparency too.
+func bilinear(src *image.RGBA, x, y float64) color.RGBA {
+	x0, y0 := math.Floor(x), math.Floor(y)
+	fx, fy := x-x0, y-y0
+	at := func(px, py int) [4]float64 {
+		if !(image.Point{px, py}.In(src.Rect)) {
+			return [4]float64{}
+		}
+		c := src.RGBAAt(px, py)
+		return [4]float64{float64(c.R), float64(c.G), float64(c.B), float64(c.A)}
+	}
+	ix, iy := int(x0), int(y0)
+	a, b, c, d := at(ix, iy), at(ix+1, iy), at(ix, iy+1), at(ix+1, iy+1)
+	var v [4]uint8
+	for i := range 4 {
+		top := a[i]*(1-fx) + b[i]*fx
+		bottom := c[i]*(1-fx) + d[i]*fx
+		v[i] = uint8(math.Round(top*(1-fy) + bottom*fy))
+	}
+	return color.RGBA{R: v[0], G: v[1], B: v[2], A: v[3]}
+}
+
+// RotateRight turns img by 90, 180 or 270 degrees clockwise (any other
+// value leaves it as it is).
+func RotateRight(img image.Image, deg int) image.Image {
 	deg = ((deg % 360) + 360) % 360
 	if deg != 90 && deg != 180 && deg != 270 {
 		return img
@@ -376,8 +455,9 @@ type Op struct {
 	Y    int    `json:"y,omitempty"`
 	W    int    `json:"w,omitempty"`
 	H    int    `json:"h,omitempty"`
-	// Deg: rotation; Vertical: flip direction; Radius: blur
-	Deg        int     `json:"deg,omitempty"`
+	// Deg: rotation clockwise (any angle from -360 to 360, also with
+	// decimals); Vertical: flip direction; Radius: blur
+	Deg        float64 `json:"deg,omitempty"`
 	Vertical   bool    `json:"vertical,omitempty"`
 	Radius     int     `json:"radius,omitempty"`
 	Brightness float64 `json:"brightness,omitempty"`
@@ -408,7 +488,13 @@ func Apply(img image.Image, ops []Op) (image.Image, error) {
 			}
 			img = Resize(img, o.W, o.H)
 		case "rotate":
-			img = Rotate(img, o.Deg)
+			if math.IsNaN(o.Deg) || o.Deg < -360 || o.Deg > 360 {
+				return nil, errors.New("rotate: an angle from -360 to 360 degrees")
+			}
+			var err error
+			if img, err = Rotate(img, o.Deg); err != nil {
+				return nil, err
+			}
 		case "flip":
 			img = Flip(img, o.Vertical)
 		case "adjust":

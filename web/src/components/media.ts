@@ -246,11 +246,13 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
         n.height = Math.max(1, Math.round(hh));
         c.drawImage(cur, x, y, w, hh, 0, 0, n.width, n.height);
       } else if (o.type === 'rotate') {
-        const quarter = Number(o.deg) % 180 !== 0;
-        n.width = quarter ? cur.height : cur.width;
-        n.height = quarter ? cur.width : cur.height;
+        // any angle: the canvas holds the whole turned image (as on the server)
+        const rad = (Number(o.deg) * Math.PI) / 180;
+        const [sin, cos] = [Math.abs(Math.sin(rad)), Math.abs(Math.cos(rad))];
+        n.width = Math.max(1, Math.ceil(cur.width * cos + cur.height * sin - 1e-9));
+        n.height = Math.max(1, Math.ceil(cur.width * sin + cur.height * cos - 1e-9));
         c.translate(n.width / 2, n.height / 2);
-        c.rotate((Number(o.deg) * Math.PI) / 180);
+        c.rotate(rad);
         c.drawImage(cur, -cur.width / 2, -cur.height / 2);
       } else if (o.type === 'flip') {
         n.width = cur.width;
@@ -311,6 +313,19 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
   const cy = textInput({ type: 'number', value: '0' });
   const cw = textInput({ type: 'number', value: String(m.width) });
   const ch = textInput({ type: 'number', value: String(m.height) });
+  // a fixed aspect ratio for the crop (free by default): the mouse keeps
+  // it, and the height follows the width in the fields
+  const ratio = select([{ value: '', label: t('media.ratio_free') }, ...['1:1', '4:3', '3:2', '16:9', '3:4', '2:3', '9:16'].map((r) => ({ value: r, label: r }))], '');
+  const ratioOf = (): number | null => {
+    const [a, b] = ratio.value.split(':').map(Number);
+    return a && b ? a / b : null;
+  };
+  const keepRatio = () => {
+    const r = ratioOf();
+    if (r) ch.value = String(Math.max(1, Math.round(Number(cw.value) / r)));
+  };
+  cw.addEventListener('input', keepRatio);
+  ratio.addEventListener('change', keepRatio);
   let start: { x: number; y: number } | null = null;
   const pos = (ev: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
@@ -320,6 +335,12 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
   canvas.addEventListener('pointermove', (ev) => {
     if (!start) return;
     const p = pos(ev);
+    const r = ratioOf();
+    if (r) {
+      // the height follows the width, in the direction of the mouse
+      const w = Math.abs(p.x - start.x);
+      p.y = start.y + Math.sign(p.y - start.y || 1) * (w / r);
+    }
     crop = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
     const s = scale();
     [cx.value, cy.value, cw.value, ch.value] = [crop.x, crop.y, crop.w, crop.h].map((v) => String(Math.round(v / s)));
@@ -333,12 +354,16 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
   const sat = textInput({ type: 'range', value: '0' });
   for (const r of [bright, contrast, sat]) { r.min = '-100'; r.max = '100'; }
   const blur = textInput({ type: 'number', value: '2' });
+  // a free angle (e.g. to straighten a photo), in steps of a tenth of a degree
+  const angle = textInput({ type: 'number', value: '0' });
+  Object.assign(angle, { min: '-180', max: '180', step: '0.1' });
   const rw = textInput({ type: 'number', value: String(m.width) });
   const redactMode = select([{ value: 'fill', label: t('media.redact_fill') }, { value: 'pixelate', label: t('media.redact_pixelate') }], 'fill');
   const note = textInput({ placeholder: t('media.version_note') });
 
   const tools = h('div', { class: 'ew-imged-tools' },
     h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('media.op.crop')), h('p', { class: 'ew-help' }, t('media.crop_help')),
+      field(t('media.ratio'), ratio),
       h('div', { class: 'ew-imged-row' }, field('X', cx), field('Y', cy), field(t('media.width'), cw), field(t('media.height'), ch)),
       button(t('media.op.crop'), () => add({ type: 'crop', x: +cx.value, y: +cy.value, w: +cw.value, h: +ch.value }))),
     h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('media.op.redact')), h('p', { class: 'ew-help' }, t('media.redact_help')),
@@ -348,6 +373,12 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
       button(t('media.rotate_left'), () => add({ type: 'rotate', deg: 270 })), button(t('media.rotate_right'), () => add({ type: 'rotate', deg: 90 })),
       button(t('media.flip_h'), () => add({ type: 'flip' })), button(t('media.flip_v'), () => add({ type: 'flip', vertical: true })),
       button(t('media.op.grayscale'), () => add({ type: 'grayscale' }))),
+    h('div', { class: 'ew-imged-row' }, field(t('media.angle'), angle, { help: t('media.angle_help') }),
+      button(t('media.rotate_by'), () => {
+        const deg = Number(angle.value);
+        if (!Number.isFinite(deg) || deg < -180 || deg > 180) { toast(t('media.angle_range'), 'error'); return; }
+        if (deg) add({ type: 'rotate', deg });
+      })),
     h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('media.op.adjust')),
       field(t('media.brightness'), bright), field(t('media.contrast'), contrast), field(t('media.saturation'), sat),
       button(t('common.apply'), () => add({ type: 'adjust', brightness: +bright.value, contrast: +contrast.value, saturation: +sat.value }))),

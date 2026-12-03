@@ -1,8 +1,10 @@
 package media
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	_ "image/jpeg"
 	"testing"
 )
 
@@ -136,4 +138,62 @@ func TestRedact(t *testing.T) {
 			t.Errorf("%+v accepted", op)
 		}
 	}
+}
+
+// a free angle turns on a canvas holding the whole image, with transparent
+// corners; a right angle stays exact; JPEG gets white corners, not black
+func TestRotateFreeAngle(t *testing.T) {
+	img := testImage(200, 100)
+	out, err := Apply(img, []Op{{Type: "rotate", Deg: 30}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// bounding box: 200·cos30 + 100·sin30 = 223.2 → 224; 200·sin30 + 100·cos30 = 186.6 → 187
+	if b := out.Bounds(); b.Dx() != 224 || b.Dy() != 187 {
+		t.Fatalf("size %v", b)
+	}
+	r := toRGBA(out)
+	if c := r.RGBAAt(0, 0); c.A != 0 {
+		t.Fatalf("corner not transparent: %v", c)
+	}
+	if c := r.RGBAAt(112, 93); c.A != 255 {
+		t.Fatalf("centre not opaque: %v", c)
+	}
+	// the centre keeps its colour (turned about it)
+	want := img.RGBAAt(100, 50)
+	if c := r.RGBAAt(112, 93); absDiff(c.R, want.R) > 4 || absDiff(c.G, want.G) > 4 {
+		t.Fatalf("centre colour %v, want about %v", c, want)
+	}
+	// a decimal angle and a negative one
+	if _, err := Apply(img, []Op{{Type: "rotate", Deg: -2.5}}); err != nil {
+		t.Fatal(err)
+	}
+	// right angles: exact, no transparency
+	q, err := Apply(img, []Op{{Type: "rotate", Deg: -90}})
+	if err != nil || q.Bounds().Dx() != 100 || q.Bounds().Dy() != 200 || toRGBA(q).RGBAAt(0, 0).A != 255 {
+		t.Fatalf("right angle: %v %v", q.Bounds(), err)
+	}
+	for _, d := range []float64{361, -400} {
+		if _, err := Apply(img, []Op{{Type: "rotate", Deg: d}}); err == nil {
+			t.Fatalf("angle %v accepted", d)
+		}
+	}
+	b, mime, err := Encode(out, "jpeg")
+	if err != nil || mime != "image/jpeg" {
+		t.Fatal(err)
+	}
+	back, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := color.RGBAModel.Convert(back.At(0, 0)).(color.RGBA); c.R < 240 || c.G < 240 || c.B < 240 {
+		t.Fatalf("JPEG corner not white: %v", c)
+	}
+}
+
+func absDiff(a, b uint8) uint8 {
+	if a > b {
+		return a - b
+	}
+	return b - a
 }

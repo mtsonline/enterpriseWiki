@@ -7789,11 +7789,22 @@ test('media library: upload with rights options, details, image editor', async (
   await details.getByRole('button', { name: /^(Edit image|Bild bearbeiten)$/ }).click();
   const editor = page.getByRole('dialog', { name: /(Edit image|Bild bearbeiten):/ });
   await editor.getByRole('button', { name: /^(Rotate right|Nach rechts drehen)$/ }).click();
+  // a fixed aspect ratio: the height follows the width
+  await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('16:9');
+  await editor.getByLabel(/^(width|breite)$/i).first().fill('32');
+  assert.equal(await editor.getByLabel(/^(height|höhe)$/i).first().inputValue(), '18');
+  await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('');
+  // a free angle: out of range refused, 45 degrees turned (6×8 → 10×10)
+  await editor.getByLabel(/^(angle in degrees|winkel in grad)/i).fill('200');
+  await editor.getByRole('button', { name: /^(rotate by the angle|um den winkel drehen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /from -180 to 180|von -180 bis 180/i }).first().waitFor();
+  await editor.getByLabel(/^(angle in degrees|winkel in grad)/i).fill('45');
+  await editor.getByRole('button', { name: /^(rotate by the angle|um den winkel drehen)$/i }).click();
   await a11y('image editor');
   await editor.getByRole('button', { name: /^(Save as new version|Als neue Version speichern)$/ }).click();
   await editor.waitFor({ state: 'detached' });
-  // version 2, now 6×8
-  await details.getByText(/6×8/).first().waitFor();
+  // version 2, turned right (6×8) and by 45 degrees: 10×10
+  await details.getByText(/10×10/).first().waitFor();
   const inner = () => page.getByRole('dialog').last();
   // texts
   await details.getByRole('button', { name: /^(edit texts|texte bearbeiten)$/i }).click();
