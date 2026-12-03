@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03",
+ "version": "2026-12-03.2",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -87,7 +87,7 @@
    "params": {
     "title": "title"
    },
-   "note": "Border and colours (borderStyle, borderColor, borderWidth, bgColor, titleBGColor, titleColor) have to become block options of the wiki (border, background); the conversion of the values is not designed yet. The wiki panel always has a type; a neutral panel needs a decision."
+   "note": "Decided 2026-12-03: the wiki panel gets a type without icon and meaning (neutral); background and border go to the block options, the colours of the title line to two new values; a colour that fails the contrast check is replaced by the nearest one that passes and named in the import report. Waits for the wiki."
   },
   {
    "source": "expand",
@@ -190,7 +190,7 @@
    "state": "design",
    "target": "children",
    "params": {},
-   "note": "Depends on the decision how the tree of pages becomes categories and pages. Missing in any case: depth, excerpts, list style, sorting, first n."
+   "note": "Decided 2026-12-03: a page with children becomes a category with the page as its start page, so the root is that category. Missing: depth, excerpts, heading style, sorting, first n, another root."
   },
   {
    "source": "pagetree",
@@ -200,7 +200,7 @@
     "startDepth": "depth",
     "searchBox": "search"
    },
-   "note": "Depends on the decision how the tree of pages becomes categories and pages (root). Missing: excerpts, expand and collapse all, sorting."
+   "note": "Decided 2026-12-03: the root page becomes a category (see children). Missing: excerpts, expand and collapse all, sorting, depth above 4."
   },
   {
    "source": "pagetreesearch",
@@ -210,7 +210,7 @@
    "set": {
     "scope": "category"
    },
-   "note": "Depends on the same decision (root page becomes a category)."
+   "note": "Decided 2026-12-03: the root page becomes a category (see children); the search box is limited to it."
   },
   {
    "source": "livesearch",
@@ -229,7 +229,7 @@
    "source": "search",
    "state": "missing",
    "params": {},
-   "note": "Shows the results of a fixed search on the page."
+   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists."
   },
   {
    "source": "recently-updated",
@@ -279,30 +279,32 @@
    "source": "contentbylabel",
    "state": "design",
    "params": {},
-   "note": "Lists content by label. Candidates in the wiki: recent or news with a source by tag. Needs a decision; filters by space, type, author, operator, excerpts and sorting are open."
+   "note": "Decided 2026-12-03: a new block of the wiki (an extended copy of recent) with all filters of an advanced search and several layouts shows it. Waits for the wiki."
   },
   {
    "source": "content-by-user",
    "state": "missing",
-   "params": {}
+   "params": {},
+   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists."
   },
   {
    "source": "content-report-table",
    "state": "missing",
-   "params": {}
+   "params": {},
+   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists."
   },
   {
    "source": "details",
    "state": "design",
    "params": {},
-   "note": "Page properties are a table inside the page. In the wiki they become properties of the element. Needs the design of the conversion (keys, types, several macros per page with id)."
+   "note": "Decided 2026-12-03: every row becomes a property of the element; at the place of the macro a new block of the wiki shows the chosen properties (all or selected, several blocks per page). hidden leaves the block out. Waits for the wiki."
   },
   {
    "source": "detailssummary",
    "state": "design",
    "target": "properties",
    "params": {},
-   "note": "Report over page properties. Becomes the properties report of the wiki once details is designed (label, CQL filter, columns, sorting)."
+   "note": "Decided 2026-12-03: becomes the properties report of the wiki. Missing there: columns for comment count, reaction count, creator, last change and tags, title of the first column, page size; filters given as a query (cql) have to be split into filters."
   },
   {
    "source": "chart",
@@ -453,13 +455,13 @@
    "set": {
     "format": "html"
    },
-   "note": "Needs a decision: the wiki sanitizes foreign HTML."
+   "note": "Decided 2026-12-03: handled like html (the import asks); complete means the sandboxed frame with the address, only for services the administration allows."
   },
   {
    "source": "html",
    "state": "design",
    "params": {},
-   "note": "Raw HTML with scripts is deliberately not possible in the wiki. Needs a decision per export (convert to sanitized content or refuse)."
+   "note": "Decided 2026-12-03: the import asks. Answers: sanitized (becomes normal content), complete (shown in a sandboxed frame without access to the wiki, a new block), or left out. Waits for the wiki."
   },
   {
    "source": "multimedia",
