@@ -9161,7 +9161,8 @@ test('category administration: a permission for a person takes effect and ends, 
     // Cancel drops the change (after asking)
     await page.locator('.ew-settings-actions').getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(discard changes|änderungen verwerfen)$/i }).click();
-    await page.waitForURL((x) => x.pathname === `/c/${top}`);
+    // back on the category (its address may be a readable path)
+    await page.waitForURL((x) => !x.pathname.endsWith('/settings'));
     assert.equal((await call('GET', `/api/v1/categories/${top}/acl`)).own.filter((r) => r.subject_type === 'user' && r.subject_id === u.id).length, 0, 'cancelled: no rule');
     await page.goto(`${BASE}/c/${top}/settings?tab=permissions`);
     await idle();
