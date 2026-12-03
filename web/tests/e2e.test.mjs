@@ -51,6 +51,13 @@ function recordContext(ctx) {
     if (!url.pathname.startsWith('/api/') || req.headers()[DIRECT.toLowerCase()]) return;
     uiRequests.push({ method: req.method(), path: url.pathname, status: res.status() });
   });
+  // a link that downloads (e.g. the export of the audit log) gives no
+  // response event: a download that arrived counts as a successful GET
+  ctx.on('page', (p) => p.on('download', async (d) => {
+    const url = new URL(d.url());
+    if (!url.pathname.startsWith('/api/')) return;
+    if ((await d.failure()) === null) uiRequests.push({ method: 'GET', path: url.pathname, status: 200 });
+  }));
 }
 
 before(async () => {
