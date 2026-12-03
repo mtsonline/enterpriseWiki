@@ -101,9 +101,14 @@ Languages are added or removed in the interface under *Administration → Langua
 |---|---|---|
 | `revisions_keep_days` | delete older versions after this many days (`0` = never) | `0` |
 | `revisions_keep_min` | always keep at least this many versions per page and language (≥ 1) | `50` |
+| `revisions_all_days` | keep all versions up to this many days | `30` |
+| `revisions_daily_days` | keep the last version per day up to this many days | `90` |
+| `revisions_weekly_days` | keep the last version per week up to this many days, after that the last one per month | `365` |
 | `trash_days` | delete trash entries finally after this many days (`0` = never) | `30` |
 | `audit_days` | delete log entries after this many days (`0` = never) | `0` |
 | `mail_days` | delete sent e-mails from the outbox after this many days (`0` = never) | `90` |
+
+Older versions are thinned out, for pages and for media: up to `revisions_all_days` all stay, up to `revisions_daily_days` the last one per day, up to `revisions_weekly_days` the last one per week, after that the last one per month. It must hold that `1 ≤ revisions_all_days ≤ revisions_daily_days ≤ revisions_weekly_days`; all three `0` turn thinning off. Here too the newest `revisions_keep_min` versions, the current version, versions a translation is based on and versions that were restored from are kept.
 
 The current version is never deleted. Only items in the trash are deleted. The rules run every hour or at once with *Settings → Apply retention now* or `ewiki retention run`.
 

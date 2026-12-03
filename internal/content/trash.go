@@ -664,8 +664,10 @@ func (s *Service) CategoryHistory(ctx context.Context, id int64, limit int) ([]a
 // RetentionResult reports what the retention job removed.
 type RetentionResult struct {
 	Revisions int64 `json:"revisions"`
-	Trash     int   `json:"trash"`
-	Audit     int64 `json:"audit"`
+	// MediaVersions: versions of media removed by the thinning
+	MediaVersions int64 `json:"media_versions"`
+	Trash         int   `json:"trash"`
+	Audit         int64 `json:"audit"`
 }
 
 // RunRetention applies the configured retention rules. The latest revision
@@ -683,6 +685,14 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 			return res, err
 		}
 		res.Revisions = tag.RowsAffected()
+	}
+	if cfg.RevisionsAllDays > 0 {
+		n, m, err := s.thinVersions(ctx, cfg.RevisionsAllDays, cfg.RevisionsDailyDays, cfg.RevisionsWeeklyDays, cfg.RevisionsKeepMin)
+		if err != nil {
+			return res, err
+		}
+		res.Revisions += n
+		res.MediaVersions = m
 	}
 	if cfg.TrashDays > 0 {
 		// acl: internal – retention (system)
@@ -721,6 +731,52 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 		s.aclChanged(ctx)
 	}
 	return res, nil
+}
+
+// thinVersions thins old versions of pages and media (decision of the
+// project owner, 03.12.2026): all of them up to allDays, then only the last
+// one of each day up to dailyDays, of each week up to weeklyDays and of
+// each month after that (in the time zone of the wiki, see the database
+// connection), so that going back to a point in time finds the state at
+// the end of that period. Never thinned: the newest keepMin versions of
+// each page language and medium (the current one among them), a version a
+// translation is based on (source_rev) and one that was restored
+// (restored_from) while the restoring version is there. Versions with a
+// note are not treated otherwise. One statement per table: the windows
+// are computed by the database, never page by page.
+func (s *Service) thinVersions(ctx context.Context, allDays, dailyDays, weeklyDays, keepMin int) (revisions, media int64, err error) {
+	const bucket = `CASE
+			WHEN created_at >= now() - make_interval(days => $1) THEN NULL
+			WHEN created_at >= now() - make_interval(days => $2) THEN date_trunc('day', created_at)
+			WHEN created_at >= now() - make_interval(days => $3) THEN date_trunc('week', created_at)
+			ELSE date_trunc('month', created_at) END`
+	tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions x USING (
+			SELECT id, row_number() OVER (PARTITION BY element_id, lang, b ORDER BY rev DESC) AS nb, n
+			FROM (SELECT id, element_id, lang, rev, `+bucket+` AS b,
+				row_number() OVER (PARTITION BY element_id, lang ORDER BY rev DESC) AS n FROM element_revisions) r
+			WHERE b IS NOT NULL) ranked
+		WHERE x.id = ranked.id AND ranked.nb > 1 AND ranked.n > $4
+		AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang <> x.lang AND t.source_rev = x.rev)
+		AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang = x.lang AND t.restored_from = x.rev)`,
+		allDays, dailyDays, weeklyDays, keepMin)
+	if err != nil {
+		return 0, 0, err
+	}
+	revisions = tag.RowsAffected()
+	// media: never the current version (media.current); files without a
+	// version left go with the clean-up of files
+	tag, err = s.pool.Exec(ctx, `DELETE FROM media_versions x USING (
+			SELECT media_id, version, row_number() OVER (PARTITION BY media_id, b ORDER BY version DESC) AS nb, n
+			FROM (SELECT media_id, version, `+bucket+` AS b,
+				row_number() OVER (PARTITION BY media_id ORDER BY version DESC) AS n FROM media_versions) r
+			WHERE b IS NOT NULL) ranked
+		WHERE x.media_id = ranked.media_id AND x.version = ranked.version AND ranked.nb > 1 AND ranked.n > $4
+		AND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = x.media_id AND m.current = x.version)`,
+		allDays, dailyDays, weeklyDays, keepMin)
+	if err != nil {
+		return revisions, 0, err
+	}
+	return revisions, tag.RowsAffected(), nil
 }
 
 // isNotFound reports whether err means that something does not exist.
