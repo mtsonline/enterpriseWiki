@@ -3559,5 +3559,13 @@
  "demo.daily_at": "Time",
  "demo.last_rebuild": "Last built anew: {date}",
  "erights.pending": "The changes apply only after “Save” below.",
- "erights.edit_pending": "The change applies only after “Save” in the dialog Rights."
+ "erights.edit_pending": "The change applies only after “Save” in the dialog Rights.",
+ "common.ok": "OK",
+ "wait.long_title": "This takes a while",
+ "demo.creating": "The demo is being created …",
+ "demo.creating_note": "The demo is being created. This takes a while; it is created in any case. You may close this note – it closes itself when the demo is ready.",
+ "demo.rebuilding": "The demo is being built anew …",
+ "demo.rebuilding_note": "The demo is being built anew. This takes a while; it is done in any case. You may close this note – it closes itself when the demo is ready.",
+ "demo.removing": "The demo is being removed …",
+ "demo.removing_note": "The demo is being removed. This takes a while; it is done in any case. You may close this note – it closes itself when the demo is gone."
 }

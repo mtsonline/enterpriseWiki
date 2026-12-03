@@ -181,8 +181,16 @@ export function openDialog(title: string, content: Child, actions: Child[] = [],
 /**
  * Asks whether to keep waiting for the answer to a change or to cancel it
  * (see core/api: setWaitPrompt). Closing the dialog means "keep waiting".
+ * With a note (a change known to take long, api.long) there is nothing to
+ * decide: the note with OK, which only closes it.
  */
-export function waitDialog(keepWaiting: () => void, cancel: () => void): { close: () => void } {
+export function waitDialog(keepWaiting: () => void, cancel: () => void, note?: string): { close: () => void } {
+  if (note) {
+    const n = openDialog(t('wait.long_title'), h('p', null, note), [button(t('common.ok'), () => n.close(), { variant: 'primary' })],
+      { onClose: keepWaiting });
+    n.dialog.setAttribute('role', 'alertdialog');
+    return { close: () => n.close() };
+  }
   let decided = false;
   const d = openDialog(t('wait.title'), h('p', null, t('wait.text')), [
     button(t('wait.keep'), () => d.close(), { variant: 'primary' }),

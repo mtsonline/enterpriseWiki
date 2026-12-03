@@ -1056,41 +1056,48 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     : t('demo.not_installed'));
   // the visitor account "demo" (password "demo"): for a public demo
   const visitor = checkbox(t('demo.visitor'), false, { help: t('demo.visitor_help') });
+  // while the demo is created, built anew or removed: the status says so
+  // (announced), the buttons wait; the server finishes the work anyway
+  const statusText = status.textContent ?? '';
+  const busy = (on: boolean, text = statusText) => {
+    status.textContent = text;
+    for (const b of [create, remove, rebuildNow]) { b.disabled = on; b.toggleAttribute('aria-busy', on); }
+  };
   const create = button(t('demo.create'), async () => {
-    create.disabled = true;
-    create.setAttribute('aria-busy', 'true');
+    busy(true, t('demo.creating'));
     try {
-      const res = await api.post<DemoStatus>('admin/demo', { visitor: visitor.input.checked });
+      const res = await api.long<DemoStatus>('POST', 'admin/demo', t('demo.creating_note'), { visitor: visitor.input.checked });
       // parts that were not possible (a plugin switched off, no permission) are named
       if (res?.skipped?.length) toast(t('demo.created_without', { parts: res.skipped.join(', ') }));
       else toast(t('demo.created'));
       navigate(state.site.site === 'main' ? '/demo' : `/demo-${state.site.site}`);
     } catch (e) {
       toast(errorText(e), 'error');
-      create.disabled = false;
-      create.removeAttribute('aria-busy');
+      busy(false);
     }
   }, { variant: 'primary' });
   const remove = button(t('demo.remove'), async () => {
     if (!(await confirmDialog(t('demo.remove_confirm'), t('demo.remove'), true))) return;
+    busy(true, t('demo.removing'));
     try {
-      await api.del('admin/demo');
+      await api.long('DELETE', 'admin/demo', t('demo.removing_note'));
       toast(t('demo.removed'));
       reload();
-    } catch (e) { toast(errorText(e), 'error'); }
+    } catch (e) {
+      toast(errorText(e), 'error');
+      busy(false);
+    }
   }, { variant: 'danger' });
   const rebuildNow = button(t('demo.rebuild'), async () => {
     if (!(await confirmDialog(t('demo.rebuild_confirm'), t('demo.rebuild'), true))) return;
-    rebuildNow.disabled = true;
-    rebuildNow.setAttribute('aria-busy', 'true');
+    busy(true, t('demo.rebuilding'));
     try {
-      await api.post('admin/demo/rebuild');
+      await api.long('POST', 'admin/demo/rebuild', t('demo.rebuilding_note'));
       toast(t('demo.rebuilt'));
       reload();
     } catch (e) {
       toast(errorText(e), 'error');
-      rebuildNow.disabled = false;
-      rebuildNow.removeAttribute('aria-busy');
+      busy(false);
     }
   }, { variant: 'secondary' });
   // every day at a time of the server ('' = never)

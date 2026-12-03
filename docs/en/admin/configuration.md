@@ -421,7 +421,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `workflow.process.assignees` | plugin *Workflow*: entries among the assignees of a step (people, groups, roles and the person who started the case together; 1–200) | 20 |
 | `core.audit.value_guest_bytes` | longest value in the audit log for events without a signed-in user | 1024 bytes |
 | `core.audit.value_bytes` | longest before/after value for events of signed-in users | 65536 bytes |
-| `core.ui.wait_notice_s` | after this time without an answer to a change, the interface asks "keep waiting or cancel"; the input is kept in both cases | 5 s |
+| `core.ui.wait_notice_s` | after this time without an answer to a change, the interface asks "keep waiting or cancel"; the input is kept in both cases. Work that runs to its end anyway (creating, building anew or removing the demo) only shows a note with *OK* that closes itself when the work is done | 5 s |
 | `core.ui.readability_kb` | how much of a text the hint on long sentences checks while writing; the rest is not checked, and the hint says so | 512 KB |
 
 Too large requests get `413`, too many `429` with `Retry-After`.

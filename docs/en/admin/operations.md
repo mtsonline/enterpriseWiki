@@ -304,7 +304,8 @@ ewiki file upload --file file=@notes.txt    # upload (multipart): --form NAME=VA
 ## Demo content and reset
 
 Under *Administration → Demo* (administrators only) **Create demo** creates a space "Demo: Enterprise Wiki"
-(key `DEMO`, short URL `/demo`) with two ways into the wiki:
+(key `DEMO`, short URL `/demo`) with two ways into the wiki (while it is built, the page says "The demo is being created …";
+after a few seconds a note says that it takes a while, with *OK* to close it – the demo is created in any case):
 
 - **Example company** ("Enterprise IT Services", a fictional IT service company): an intranet the way a company uses it – start
   page with quick links, news (blog with a comment, @mention and reaction), events with registration and a series,

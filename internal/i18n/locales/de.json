@@ -3559,5 +3559,13 @@
  "demo.daily_at": "Uhrzeit",
  "demo.last_rebuild": "Zuletzt neu aufgebaut: {date}",
  "erights.pending": "Die Änderungen gelten erst nach „Speichern“ unten.",
- "erights.edit_pending": "Die Änderung gilt erst nach „Speichern“ im Dialog Rechte."
+ "erights.edit_pending": "Die Änderung gilt erst nach „Speichern“ im Dialog Rechte.",
+ "common.ok": "OK",
+ "wait.long_title": "Das dauert etwas",
+ "demo.creating": "Die Demo wird angelegt …",
+ "demo.creating_note": "Die Demo wird angelegt. Das dauert etwas, sie wird auf jeden Fall angelegt. Sie können diesen Hinweis schließen – er schließt sich von selbst, wenn die Demo fertig ist.",
+ "demo.rebuilding": "Die Demo wird neu aufgebaut …",
+ "demo.rebuilding_note": "Die Demo wird neu aufgebaut. Das dauert etwas, es geschieht auf jeden Fall. Sie können diesen Hinweis schließen – er schließt sich von selbst, wenn die Demo fertig ist.",
+ "demo.removing": "Die Demo wird entfernt …",
+ "demo.removing_note": "Die Demo wird entfernt. Das dauert etwas, es geschieht auf jeden Fall. Sie können diesen Hinweis schließen – er schließt sich von selbst, wenn die Demo entfernt ist."
 }
