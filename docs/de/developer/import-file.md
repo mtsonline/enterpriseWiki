@@ -45,7 +45,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 |---|---|
 | `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
 | `group` | `ref`, `name`, `members` (Verweise auf `user`). |
-| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `blog`, `source`. |
+| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
@@ -55,7 +55,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
 | `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
 
-Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`.
+Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`; bei Elementtypen, deren Inhalt Einstellungen sind, `{"format":"config","source":"{…}"}` (siehe Blog).
 
 ### Sprachen
 
@@ -63,7 +63,9 @@ Enthält eine Seite auf oberster Ebene Sprach-Makros, steht je Sprache eine Zeil
 
 ### Blog
 
-Eine Kategorie mit `blog: true` enthält die Blog-Beiträge der Kategorie darüber. Die Beiträge sind normale Elemente (`type` `core.html`) mit dem Tag des Beitrags in `created_at`. Das Wiki legt in dieser Kategorie ein Blog-Element an, das sie zeigt, neueste zuerst.
+Der Blog eines Bereichs wird ein Blog-Element des Wikis an der Stelle, an der der Blog war: eine Zeile `element` mit `type` `content.blog` in der Kategorie des Bereichs. Die Beiträge liegen als normale Elemente (`type` `core.html`) in einer eigenen Kategorie „Blog“ darunter, mit dem Tag des Beitrags in `created_at`. Die Zeile `revision` des Blog-Elements hat einen Inhalt mit `format` `config`: ein JSON-Objekt mit den Einstellungen, die von den Vorgaben des Typs abweichen. `category` nennt darin die Kategorie mit den Beiträgen als Adresse `/.ewiki-import/ref/<ref>`; das Wiki setzt daraus die Kategorie des Blogs und ergänzt den Rest aus den Vorgaben.
+
+In Parametern, die Quellen in der Textform des Wikis nennen (zum Beispiel `source` am Baustein `blog`), steht dieselbe Adresse an der Stelle der Nummer: `category:/.ewiki-import/ref/<ref>`.
 
 ### Eigenschaften eines Elements
 

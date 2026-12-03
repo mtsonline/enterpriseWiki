@@ -25,6 +25,7 @@ func (fakeResolver) page(_, title string) string {
 	return "e-1"
 }
 func (fakeResolver) post(_, _ string) string       { return "e-2" }
+func (fakeResolver) blog(_ string) string          { return "c-b1" }
 func (fakeResolver) file(_, _ string) string       { return "f-1" }
 func (fakeResolver) user(_, _ string) string       { return "u-1" }
 func (fakeResolver) space(_ string) string         { return "c-s1" }
@@ -123,8 +124,8 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 			if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
 				t.Fatal(err)
 			}
-			if l.Body == nil {
-				continue
+			if l.Body == nil || l.Body.Format != "html" {
+				continue // settings of an element type are not HTML
 			}
 			bodies++
 			if got := sanitize(policy, l.Body.Source); got != l.Body.Source {

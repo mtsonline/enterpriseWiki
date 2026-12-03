@@ -488,6 +488,18 @@ func (b *builder) post(space, title string) string {
 	return b.posts[[2]string{strings.ToLower(space), strings.ToLower(title)}]
 }
 
+func (b *builder) blog(space string) string {
+	if space == "" {
+		space = b.curSpace
+	}
+	for id, s := range b.spaces {
+		if strings.EqualFold(s.key, space) && b.blogs[id] {
+			return "c-b" + id
+		}
+	}
+	return ""
+}
+
 func (b *builder) file(pageRef, name string) string {
 	page := b.curPage
 	if pageRef != "" {
@@ -693,7 +705,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		if b.spaces[id] == nil {
 			continue
 		}
-		if err := add(importfile.Line{Kind: "category", Ref: "c-b" + id, Parent: "c-s" + id, Title: "Blog", Blog: true,
+		if err := add(importfile.Line{Kind: "category", Ref: "c-b" + id, Parent: "c-s" + id, Title: "Blog",
 			Source: &importfile.Source{Kind: "blog", Space: b.spaces[id].key}}); err != nil {
 			return err
 		}
@@ -785,7 +797,30 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 
+	// the blog of a space: a blog element of the wiki where the blog was
+	// (in the category of the space); it shows the category with the posts
+	for _, id := range sortedKeys(b.blogs) {
+		if b.spaces[id] == nil {
+			continue
+		}
+		b.conv.needs["type:content.blog"] = true
+		if err := add(importfile.Line{Kind: "element", Ref: "e-blog" + id, Category: "c-s" + id, Type: "content.blog", State: "current",
+			Position: len(position) + 1, Source: &importfile.Source{Kind: "blog", Space: b.spaces[id].key}}); err != nil {
+			return err
+		}
+	}
+
 	// revisions, oldest first
+	for _, id := range sortedKeys(b.blogs) {
+		if b.spaces[id] == nil {
+			continue
+		}
+		config, _ := json.Marshal(map[string]any{"category": importfile.RefPrefix + "ref/c-b" + id, "recursive": false, "order": "created"})
+		if err := add(importfile.Line{Kind: "revision", Element: "e-blog" + id, Number: 1, Title: "Blog",
+			Body: &importfile.Body{Format: "config", Source: string(config)}}); err != nil {
+			return err
+		}
+	}
 	for _, c := range pages {
 		if !isElement[c.id] {
 			continue

@@ -274,7 +274,7 @@ func TestBuildBlog(t *testing.T) {
 	entities := `<hibernate-generic>` +
 		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
 		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
-		obj("BodyContent", core, "2", str("body", `<p><ac:link><ri:blog-post ri:content-title="News" ri:posting-day="2024/05/06"/></ac:link></p>`)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+		obj("BodyContent", core, "2", str("body", `<p><ac:link><ri:blog-post ri:content-title="News" ri:posting-day="2024/05/06"/></ac:link></p><ac:structured-macro ac:name="blog-posts"><ac:parameter ac:name="max">5</ac:parameter></ac:structured-macro>`)+ref("content", "Page", "1")+raw("bodyType", "2")) +
 		obj("BlogPost", pages, "5", str("title", "News")+raw("version", "2")+str("contentStatus", "current")+ref("space", "Space", "100")+raw("creationDate", "2024-05-06 08:00:00.000")) +
 		obj("BlogPost", pages, "6", str("title", "News")+raw("version", "1")+str("contentStatus", "current")+ref("originalVersion", "BlogPost", "5")+ref("space", "Space", "100")) +
 		obj("BodyContent", core, "7", str("body", `<p>post</p>`)+ref("content", "BlogPost", "5")+raw("bodyType", "2")) +
@@ -284,29 +284,48 @@ func TestBuildBlog(t *testing.T) {
 	_, lines, _ := readImport(t, out)
 	var blog importfile.Line
 	for _, c := range ofKind(lines, "category") {
-		if c.Blog {
+		if c.Source.Kind == "blog" {
 			blog = c
 		}
 	}
 	if blog.Ref == "" || blog.Parent != "c-s100" {
 		t.Fatalf("categories: %+v", ofKind(lines, "category"))
 	}
-	var post importfile.Line
+	var post, element importfile.Line
 	for _, e := range ofKind(lines, "element") {
-		if e.Source.Kind == "blog post" {
+		switch e.Source.Kind {
+		case "blog post":
 			post = e
+		case "blog":
+			element = e
 		}
+	}
+	// the blog element stands where the blog was, in the category of the
+	// space, and shows the category with the posts
+	if element.Type != "content.blog" || element.Category != "c-s100" {
+		t.Fatalf("blog element: %+v", element)
 	}
 	if post.Category != blog.Ref || post.CreatedAt != "2024-05-06T08:00:00Z" || post.StartPage {
 		t.Fatalf("post: %+v", post)
 	}
-	revs, home := 0, ""
+	revs, home, config := 0, "", ""
 	for _, r := range ofKind(lines, "revision") {
-		if r.Element == post.Ref {
+		switch r.Element {
+		case post.Ref:
 			revs++
-		} else {
+		case element.Ref:
+			if r.Body.Format == "config" {
+				config = r.Body.Source
+			}
+		default:
 			home = r.Body.Source
 		}
+	}
+	if !strings.Contains(config, `"category":"/.ewiki-import/ref/`+blog.Ref+`"`) {
+		t.Errorf("settings of the blog element: %s", config)
+	}
+	if !strings.Contains(home, `&#34;source&#34;:&#34;category:/.ewiki-import/ref/`+blog.Ref+`&#34;`) {
+		t.Errorf("the list of posts does not name the blog category: %s", home)
 	}
 	if revs != 2 || !strings.Contains(home, `<a href="/.ewiki-import/ref/`+post.Ref+`">News</a>`) {
 		t.Errorf("revisions of the post: %d, link on the home page: %s", revs, home)

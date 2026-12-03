@@ -40,6 +40,8 @@ type resolver interface {
 	page(space, title string) string
 	// post returns the ref of the blog post with this title in a space.
 	post(space, title string) string
+	// blog returns the ref of the category with the blog posts of a space.
+	blog(space string) string
 	// file returns the ref of a file of a page (pageRef "" = current page).
 	file(pageRef, name string) string
 	// user returns the ref of a person by key or by name.
@@ -781,6 +783,13 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		}
 		if ref := c.res.categoryOf("", root); ref != "" {
 			out["category"] = importfile.RefPrefix + "ref/" + ref
+		}
+	}
+	// the posts of a space lie in a category of their own; the source of
+	// the list is written in the text form of the wiki ("category:<id>")
+	if name == "blog-posts" && target.Param("source") != nil && out["source"] == nil {
+		if ref := c.res.blog(""); ref != "" {
+			out["source"] = "category:" + importfile.RefPrefix + "ref/" + ref
 		}
 	}
 	if mm.State == StateDesign {

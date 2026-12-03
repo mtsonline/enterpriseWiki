@@ -107,9 +107,13 @@ type Loss struct {
 // only refers to lines before it.
 var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "permission", "template", "redirect", "skipped"}
 
-// Body is the content of a revision in the format of the wiki.
+// Body is the content of a revision. Format "html" is the HTML of a page.
+// Format "config" is for element types whose content is settings (for
+// example a blog): Source is a JSON object with the settings that differ
+// from the defaults of the type; a value that names a category is an
+// address under RefPrefix.
 type Body struct {
-	Format string `json:"format"` // html
+	Format string `json:"format"` // html | config
 	Source string `json:"source"`
 }
 
@@ -162,9 +166,6 @@ type Line struct {
 	Position int    `json:"position,omitempty"`
 	Archived bool   `json:"archived,omitempty"`
 	Personal bool   `json:"personal,omitempty"`
-	// Blog: the category holds the blog posts of its parent; the wiki
-	// adds a blog element that shows them, newest first.
-	Blog bool `json:"blog,omitempty"`
 
 	// element (Title also names a category)
 	Category  string `json:"category,omitempty"`

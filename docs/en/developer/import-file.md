@@ -45,7 +45,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 |---|---|
 | `user` | `ref`, `username`, `display_name`, `email`. Also people the export only mentions; then fields are missing. |
 | `group` | `ref`, `name`, `members` (references to `user`). |
-| `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `blog`, `source`. |
+| `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
@@ -55,7 +55,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 
-Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`.
+Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`; for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog).
 
 ### Languages
 
@@ -63,7 +63,9 @@ When a page holds language macros at its top level, there is one `revision` line
 
 ### Blog
 
-A category with `blog: true` holds the blog posts of the category above it. The posts are normal elements (`type` `core.html`) with the day of the post in `created_at`. The wiki creates a blog element in this category that shows them, newest first.
+The blog of a space becomes a blog element of the wiki at the place where the blog was: an `element` line with `type` `content.blog` in the category of the space. The posts are normal elements (`type` `core.html`) in a category “Blog” of their own below it, with the day of the post in `created_at`. The `revision` line of the blog element has a body with `format` `config`: a JSON object with the settings that differ from the defaults of the type. In it `category` names the category with the posts as the address `/.ewiki-import/ref/<ref>`; the wiki sets the category of the blog from it and takes the rest from the defaults.
+
+In parameters that name sources in the text form of the wiki (for example `source` of the block `blog`), the same address stands in the place of the number: `category:/.ewiki-import/ref/<ref>`.
 
 ### Properties of an element
 
