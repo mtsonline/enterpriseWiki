@@ -636,3 +636,59 @@ func TestElementsAndTheWiki(t *testing.T) {
 		}
 	}
 }
+
+// The tree of pages, versions, comments and permissions are counted, and
+// every kind of permission gets its rights in the wiki.
+func TestStructureAndPermissions(t *testing.T) {
+	entities := strings.Replace(testEntities(), "</hibernate-generic>",
+		obj("Page", "p", "202", str("title", "SECRET child")+str("contentStatus", "current")+ref("parent", "Page", "200")+ref("space", "Space", "100"))+
+			obj("Page", "p", "203", str("title", "SECRET grandchild")+str("contentStatus", "current")+ref("parent", "Page", "202"))+
+			obj("Comment", "p", "211", str("contentStatus", "current")+ref("parent", "Comment", "210"))+
+			obj("SpacePermission", "s", "701", str("type", "SOMETHINGNEW"))+
+			obj("ContentPermission", "s", "702", str("type", "View")+str("groupName", "SECRET-group"))+
+			"</hibernate-generic>", 1)
+	r := analyzeFile(t, writeTestExport(t, entities))
+	st := r.Structure
+	if st.Spaces != 1 || st.Pages != 3 || st.PagesWithChildren != 2 || st.MaxDepth != 3 || st.MaxChildren != 1 {
+		t.Errorf("tree: %+v", st)
+	}
+	if st.MaxVersions != 2 || st.Comments != 2 || st.CommentReplies != 1 || st.Labels != 1 || st.Users != 1 {
+		t.Errorf("versions, comments, labels, users: %+v", st)
+	}
+	found := map[string]report.PermissionUse{}
+	for _, pu := range st.Permissions {
+		found[pu.Kind+"/"+pu.Type] = pu
+	}
+	if v := found["space/VIEWSPACE"]; v.Wiki.State != StateMapped || v.Wiki.Target != "view" {
+		t.Errorf("VIEWSPACE: %+v", v)
+	}
+	if v := found["space/SOMETHINGNEW"]; v.Wiki.State != StateMissing {
+		t.Errorf("an unknown permission must be missing: %+v", v)
+	}
+	if v := found["content/View"]; v.Count != 1 || v.Wiki.State != StateDesign {
+		t.Errorf("restriction: %+v", v)
+	}
+	if r.Readiness.PermissionsOpen != 2 {
+		t.Errorf("open kinds of permissions: %d", r.Readiness.PermissionsOpen)
+	}
+
+	// every right the mapping names exists in the wiki
+	wiki, err := capabilities.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapping, err := LoadPermissionMapping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pm := range mapping {
+		for _, right := range pm.Rights {
+			if !wiki.Permissions.Has(right) {
+				t.Errorf("%s: the wiki has no right %q", pm.Type, right)
+			}
+		}
+		if pm.State == StateMapped && len(pm.Rights) == 0 {
+			t.Errorf("%s: mapped without rights", pm.Type)
+		}
+	}
+}

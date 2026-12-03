@@ -28,6 +28,30 @@ type List struct {
 	Macros       []Macro       `json:"macros"`
 	ElementTypes []ElementType `json:"element_types"`
 	HTML         HTML          `json:"html"`
+	Permissions  Permissions   `json:"permissions"`
+}
+
+// Permissions are the rights the wiki can grant: the core rights on a
+// category (view, edit …) and the named permissions of the core and the
+// plugins with their scope (global or category).
+type Permissions struct {
+	Category []string     `json:"category"`
+	Named    []Permission `json:"named"`
+}
+
+// Permission is a named permission.
+type Permission struct {
+	Key   string `json:"key"`
+	Scope string `json:"scope"`
+}
+
+// Has reports whether the wiki knows a right: a core right on a category
+// or the key of a named permission.
+func (p *Permissions) Has(right string) bool {
+	if slices.Contains(p.Category, right) {
+		return true
+	}
+	return slices.ContainsFunc(p.Named, func(n Permission) bool { return n.Key == right })
 }
 
 // HTML says which markup the wiki keeps in the text of a page: the

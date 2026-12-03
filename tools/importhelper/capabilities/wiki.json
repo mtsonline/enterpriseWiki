@@ -3340,5 +3340,329 @@
     "title"
    ]
   }
+ },
+ "permissions": {
+  "category": [
+   "create",
+   "delete",
+   "edit",
+   "grant",
+   "manage",
+   "view"
+  ],
+  "named": [
+   {
+    "key": "content.blog.admin",
+    "scope": "category"
+   },
+   {
+    "key": "content.blog.contribute",
+    "scope": "category"
+   },
+   {
+    "key": "content.blog.edit",
+    "scope": "category"
+   },
+   {
+    "key": "content.blog.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.admin",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.attendees",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.contribute",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.edit",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.admin",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.contribute",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.edit",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.admin",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.create",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.external",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.submissions",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.submissions_delete",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.submissions_export",
+    "scope": "category"
+   },
+   {
+    "key": "content.forms.submissions_manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.team.public",
+    "scope": "global"
+   },
+   {
+    "key": "core.audit.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.audit.view",
+    "scope": "global"
+   },
+   {
+    "key": "core.blocks.edit",
+    "scope": "global"
+   },
+   {
+    "key": "core.carousel.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.carousel.publish",
+    "scope": "global"
+   },
+   {
+    "key": "core.categories.admin",
+    "scope": "global"
+   },
+   {
+    "key": "core.comments.moderate",
+    "scope": "category"
+   },
+   {
+    "key": "core.elements.admin",
+    "scope": "global"
+   },
+   {
+    "key": "core.favorites.use",
+    "scope": "global"
+   },
+   {
+    "key": "core.groups.list_all",
+    "scope": "global"
+   },
+   {
+    "key": "core.groups.list_own",
+    "scope": "global"
+   },
+   {
+    "key": "core.groups.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.html.task_done_own",
+    "scope": "category"
+   },
+   {
+    "key": "core.i18n.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.i18n.translate.de",
+    "scope": "global"
+   },
+   {
+    "key": "core.i18n.translate.en",
+    "scope": "global"
+   },
+   {
+    "key": "core.i18n.translate.fr",
+    "scope": "global"
+   },
+   {
+    "key": "core.keys.view",
+    "scope": "global"
+   },
+   {
+    "key": "core.license.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.mail.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.mentions.use",
+    "scope": "global"
+   },
+   {
+    "key": "core.menu.edit",
+    "scope": "global"
+   },
+   {
+    "key": "core.people.email",
+    "scope": "global"
+   },
+   {
+    "key": "core.people.view",
+    "scope": "global"
+   },
+   {
+    "key": "core.photos.view",
+    "scope": "global"
+   },
+   {
+    "key": "core.plugins.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.properties.admin",
+    "scope": "global"
+   },
+   {
+    "key": "core.properties.define",
+    "scope": "category"
+   },
+   {
+    "key": "core.properties.free",
+    "scope": "category"
+   },
+   {
+    "key": "core.reactions.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.reactions.use",
+    "scope": "global"
+   },
+   {
+    "key": "core.roles.list_all",
+    "scope": "global"
+   },
+   {
+    "key": "core.roles.list_own",
+    "scope": "global"
+   },
+   {
+    "key": "core.roles.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.settings.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.share.use",
+    "scope": "global"
+   },
+   {
+    "key": "core.spaces.personal",
+    "scope": "global"
+   },
+   {
+    "key": "core.system.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.template.design",
+    "scope": "global"
+   },
+   {
+    "key": "core.templates.global",
+    "scope": "global"
+   },
+   {
+    "key": "core.trash.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.users.list_all",
+    "scope": "global"
+   },
+   {
+    "key": "core.users.list_own",
+    "scope": "global"
+   },
+   {
+    "key": "core.users.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.waf.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.watches.assign",
+    "scope": "global"
+   },
+   {
+    "key": "core.webhooks.manage",
+    "scope": "global"
+   },
+   {
+    "key": "macro.shell.manage",
+    "scope": "global"
+   },
+   {
+    "key": "search.external.manage",
+    "scope": "global"
+   },
+   {
+    "key": "security.crowdsec.manage",
+    "scope": "global"
+   },
+   {
+    "key": "security.crowdsec.view",
+    "scope": "global"
+   },
+   {
+    "key": "signature.smime.manage",
+    "scope": "global"
+   },
+   {
+    "key": "workflow.process.admin",
+    "scope": "category"
+   },
+   {
+    "key": "workflow.process.cases",
+    "scope": "category"
+   },
+   {
+    "key": "workflow.process.create",
+    "scope": "category"
+   },
+   {
+    "key": "workflow.process.manage",
+    "scope": "category"
+   }
+  ]
  }
 }

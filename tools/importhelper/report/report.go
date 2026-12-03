@@ -27,6 +27,7 @@ type Report struct {
 	Macros      []Macro        `json:"macros"`
 	Elements    []Element      `json:"elements"`
 	Attachments Attachments    `json:"attachments"`
+	Structure   Structure      `json:"structure"`
 	Findings    []Finding      `json:"findings"`
 }
 
@@ -57,6 +58,47 @@ type Readiness struct {
 	// ElementsOpen counts the kinds of elements in use that have no
 	// complete place in the wiki.
 	ElementsOpen int `json:"elements_open"`
+	// PermissionsOpen counts the kinds of permissions in use without a
+	// complete place in the wiki.
+	PermissionsOpen int `json:"permissions_open"`
+}
+
+// Structure counts what an export holds besides the text of its content:
+// the tree of pages, versions, comments, labels, people and permissions.
+type Structure struct {
+	Spaces         int `json:"spaces"`
+	SpacesArchived int `json:"spaces_archived"`
+	SpacesPersonal int `json:"spaces_personal"`
+	// Pages are the current pages. PagesWithChildren become categories in
+	// the wiki; MaxDepth is the longest chain of parents, MaxChildren the
+	// largest number of pages directly below one page.
+	Pages             int `json:"pages"`
+	PagesWithChildren int `json:"pages_with_children"`
+	MaxDepth          int `json:"max_depth"`
+	MaxChildren       int `json:"max_children"`
+	BlogPosts         int `json:"blog_posts"`
+	// MaxVersions is the largest number of versions of one content object.
+	MaxVersions    int `json:"max_versions"`
+	Comments       int `json:"comments"`
+	CommentReplies int `json:"comment_replies"`
+	Labels         int `json:"labels"`
+	Labellings     int `json:"labellings"`
+	Users          int `json:"users"`
+	Groups         int `json:"groups"`
+	Memberships    int `json:"memberships"`
+	Templates      int `json:"templates"`
+	// Restrictions are the sets of restrictions on single pages.
+	Restrictions int             `json:"restrictions"`
+	Permissions  []PermissionUse `json:"permissions"`
+}
+
+// PermissionUse is a kind of permission in the export with its place in
+// the wiki (Target names the rights of the wiki).
+type PermissionUse struct {
+	Kind  string    `json:"kind"` // space | content
+	Type  string    `json:"type"`
+	Count int       `json:"count"`
+	Wiki  MacroWiki `json:"wiki"`
 }
 
 // Element is an element of the bodies with its attributes (names and
@@ -222,8 +264,13 @@ var labels = map[string][2]string{ // en, de
 	"att_line":       {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
 	"findings":       {"Findings", "Befunde"},
 	"none":           {"(none)", "(keine)"},
-	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing; kinds of elements without a complete place: %d", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen; Arten von Elementen ohne vollständigen Platz: %d"},
-	"readiness_note": {"Macros and the elements of bodies are compared; versions, comments, permissions and users are not yet, and the conversion is not built.", "Verglichen werden Makros und die Elemente der Inhaltskörper; Versionen, Kommentare, Rechte und Benutzer noch nicht, und die Umwandlung ist noch nicht gebaut."},
+	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing; kinds of elements without a complete place: %d, kinds of permissions: %d", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen; Arten von Elementen ohne vollständigen Platz: %d, Arten von Rechten: %d"},
+	"readiness_note": {"Macros, the elements of bodies and the kinds of permissions are compared; the conversion is not built yet.", "Verglichen werden Makros, die Elemente der Inhaltskörper und die Arten von Rechten; die Umwandlung ist noch nicht gebaut."},
+	"structure":      {"Structure and permissions (count, kind, type, rights in the wiki)", "Aufbau und Rechte (Anzahl, Art, Typ, Rechte im Wiki)"},
+	"st_spaces":      {"spaces %d (archived %d, personal %d)", "Bereiche %d (archiviert %d, persönlich %d)"},
+	"st_pages":       {"pages %d, of these with child pages %d (become categories), deepest level %d, most children %d; blog posts %d", "Seiten %d, davon mit Unterseiten %d (werden Kategorien), tiefste Ebene %d, meiste Unterseiten %d; Blog-Beiträge %d"},
+	"st_versions":    {"most versions of one object %d; comments %d (replies %d); labels %d (assignments %d)", "meiste Versionen eines Objekts %d; Kommentare %d (Antworten %d); Schlagwörter %d (Zuweisungen %d)"},
+	"st_people":      {"users %d, groups %d, memberships %d; templates %d; page restrictions %d", "Benutzer %d, Gruppen %d, Mitgliedschaften %d; Vorlagen %d; Einschränkungen an Seiten %d"},
 	"missing_attrs":  {"attributes the wiki does not keep", "Attribute, die das Wiki nicht behält"},
 	"missing_params": {"parameters without a place in the wiki", "Parameter ohne Platz im Wiki"},
 	"nocontent":      {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
@@ -233,6 +280,7 @@ var labels = map[string][2]string{ // en, de
 // always carries the English message.
 var findingsDE = map[string]string{
 	"macros-not-covered":         "Genutzte Makros ohne vollständigen Platz im Wiki (Zustand partial, design oder missing oder mit fehlenden Parametern); die Liste der Makros nennt jedes mit dem, was fehlt",
+	"permissions-not-covered":    "Arten von Rechten ohne vollständigen Platz im Wiki; der Abschnitt Aufbau und Rechte nennt jede",
 	"elements-not-covered":       "Arten von Elementen in Inhaltskörpern ohne vollständigen Platz im Wiki (Element fehlt, braucht eine Entscheidung, oder das Wiki behält genutzte Attribute nicht); die Liste der Elemente nennt jedes",
 	"macros-not-in-catalog":      "Makros, die der Katalog nicht dokumentiert (Katalog „unknown“ oder „observed“: Apps, selbst gebaute oder neuere Makros); jedes braucht Recherche",
 	"wiki-markup-bodies":         "Inhaltskörper von Seiten, Beiträgen oder Kommentaren in der alten Wiki-Syntax; sie brauchen eine eigene Umwandlung",
@@ -260,7 +308,7 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 	p("%s", l("nocontent"))
 	p("%s: %s (%s), %s %s, catalog %s, mapping %s, wiki %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog, r.Tool.Mapping, r.Tool.Capabilities)
 	rd := r.Readiness
-	p("%s: %s – "+l("readiness_line"), l("readiness"), rd.State, rd.Mapped, rd.Partial, rd.Design, rd.Missing, rd.ElementsOpen)
+	p("%s: %s – "+l("readiness_line"), l("readiness"), rd.State, rd.Mapped, rd.Partial, rd.Design, rd.Missing, rd.ElementsOpen, rd.PermissionsOpen)
 	p("  %s", l("readiness_note"))
 
 	head("descriptor")
@@ -316,6 +364,19 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 		if len(c.Wiki.MissingParameters) > 0 {
 			p("      %s: %s", l("missing_attrs"), strings.Join(quoted(c.Wiki.MissingParameters), ", "))
 		}
+	}
+	head("structure")
+	st := r.Structure
+	p("  "+l("st_spaces"), st.Spaces, st.SpacesArchived, st.SpacesPersonal)
+	p("  "+l("st_pages"), st.Pages, st.PagesWithChildren, st.MaxDepth, st.MaxChildren, st.BlogPosts)
+	p("  "+l("st_versions"), st.MaxVersions, st.Comments, st.CommentReplies, st.Labels, st.Labellings)
+	p("  "+l("st_people"), st.Users, st.Groups, st.Memberships, st.Templates, st.Restrictions)
+	for _, pu := range st.Permissions {
+		target := pu.Wiki.State
+		if pu.Wiki.Target != "" {
+			target += " -> " + pu.Wiki.Target
+		}
+		p("  %8d  %-8s %-28s %s", pu.Count, pu.Kind, pu.Type, target)
 	}
 	head("attachments")
 	a := r.Attachments

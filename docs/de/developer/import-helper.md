@@ -14,7 +14,7 @@ Sie kann zwei Dinge:
 1. **Bericht:** Was enthält der Export? Objekte oder Tabellen, Makros mit ihren Parametern, Elemente des Speicherformats, Anhänge, Befunde. Der Bericht enthält nie Inhalte.
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Noch nicht gebaut sind: derselbe Abgleich für Versionen, Kommentare, Rechte und Benutzer, die Umwandlung und die Import-Datei für das Wiki, die anonymisierte Kopie eines Exports aus Tabellen und weitere Systeme.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Umwandlung und die Import-Datei für das Wiki, die anonymisierte Kopie eines Exports aus Tabellen und weitere Systeme.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -43,6 +43,7 @@ Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export s
 - **Objekte:** jede Klasse mit Anzahl und ihren Eigenschaften (Name, Art der Werte). Werte zeigt der Bericht nur bei Aufzählungen, Medientypen und Schlüsseln von Plugins.
 - **Inhalte:** Seiten, Beiträge, Kommentare und Anhänge nach Zustand, getrennt nach aktuell und alten Versionen.
 - **Makros:** Name, Anzahl (in aktuellen Inhalten und insgesamt), Art des Körpers, Parameter mit der Art ihrer Werte, umgebende Makros. Jedes Makro ist gegen den Katalog geprüft: `builtin` oder `app` (dokumentiert), `observed` (in öffentlichen Beispielen gesehen, noch nicht recherchiert) oder `unknown`.
+- **Aufbau und Rechte:** Bereiche, Seiten und wie viele davon Unterseiten haben (sie werden Kategorien), Tiefe des Seitenbaums, Versionen, Kommentare und Antworten, Schlagwörter, Benutzer, Gruppen, Vorlagen, Einschränkungen an Seiten; dazu jede Art von Recht mit Anzahl und den Rechten des Wikis, die sie abbilden.
 - **Anhänge:** Objekte, Dateien, Zuordnung, Dateiendungen und Medientypen.
 - **Befunde:** was eine Entwicklerin oder ein Entwickler ansehen muss, zum Beispiel Makros außerhalb des Katalogs oder Inhalte in der alten Wiki-Syntax.
 
@@ -52,9 +53,10 @@ Namen von Makros, Parametern, Klassen und Eigenschaften gehören zur Struktur un
 
 Der Bericht vergleicht jedes genutzte Makro mit dem Wiki. Dazu trägt das Programm zwei Dateien in sich:
 
-- **Fähigkeitsliste** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): jedes Makro des Wikis mit seinen Parametern, jeder Elementtyp und die HTML-Elemente und Attribute, die das Wiki im Text einer Seite behält. Das HTML ist gemessen, nicht erklärt: Der Test schickt jedes Paar aus Element und Attribut durch die Bereinigung des Wikis und hält fest, was übrig bleibt. Der Test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) schreibt sie aus einem laufenden Wiki und schlägt in der CI fehl, sobald Wiki und Datei auseinanderlaufen. Neu schreiben: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
+- **Fähigkeitsliste** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): jedes Makro des Wikis mit seinen Parametern, jeder Elementtyp, die Rechte, die das Wiki vergeben kann, und die HTML-Elemente und Attribute, die das Wiki im Text einer Seite behält. Das HTML ist gemessen, nicht erklärt: Der Test schickt jedes Paar aus Element und Attribut durch die Bereinigung des Wikis und hält fest, was übrig bleibt. Der Test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) schreibt sie aus einem laufenden Wiki und schlägt in der CI fehl, sobald Wiki und Datei auseinanderlaufen. Neu schreiben: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
 - **Zuordnung** [`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json): für jedes Makro des Quellsystems, welches Makro des Wikis es zeigt, welcher Parameter wohin gehört und was fehlt. Hier hält die Entwicklung ihre Entscheidungen fest. Ein Test prüft, dass jedes Ziel und jeder Ziel-Parameter in der Fähigkeitsliste steht.
 - **Zuordnung der Elemente** [`tools/importhelper/confluence/elements.json`](../../../tools/importhelper/confluence/elements.json): dasselbe für die Elemente des Speicherformats, die kein HTML sind (Links, Bilder, Aufgaben, Layouts, Emoticons, Variablen von Vorlagen). HTML-Elemente brauchen keinen Eintrag; für sie gilt die Messung in der Fähigkeitsliste.
+- **Zuordnung der Rechte** [`tools/importhelper/confluence/permissions.json`](../../../tools/importhelper/confluence/permissions.json): für jedes Recht auf Bereichen, jedes globale Recht und jede Einschränkung an Seiten die Rechte des Wikis. Die Fähigkeitsliste nennt dafür die Rechte, die das Wiki vergeben kann.
 
 Die Zustände einer Zuordnung:
 
@@ -65,7 +67,7 @@ Die Zustände einer Zuordnung:
 | `design` | Braucht eine Entscheidung oder den Entwurf der Umwandlung. |
 | `missing` | Nichts im Wiki zeigt es. Auch jedes Makro ohne Eintrag. |
 
-Der Bericht nennt je Makro den Zustand, das Ziel und die genutzten Parameter ohne Platz im Wiki. Ein genutzter Parameter ohne Platz macht aus `mapped` ein `partial`. Für jedes Element in den Inhaltskörpern nennt der Bericht Anzahl, Attribute (nur Namen) und seinen Platz im Wiki; bei HTML auch die genutzten Attribute, die das Wiki entfernt (zum Beispiel `style`). Die Bereitschaft ist `blocked`, solange ein genutztes Makro oder Element nicht vollständig abgebildet ist, sonst `content-covered`. Noch nicht verglichen werden Versionen, Kommentare, Rechte und Benutzer; die Umwandlung selbst ist noch nicht gebaut. Kein Zustand bedeutet deshalb schon, dass der Import laufen kann.
+Der Bericht nennt je Makro den Zustand, das Ziel und die genutzten Parameter ohne Platz im Wiki. Ein genutzter Parameter ohne Platz macht aus `mapped` ein `partial`. Für jedes Element in den Inhaltskörpern nennt der Bericht Anzahl, Attribute (nur Namen) und seinen Platz im Wiki; bei HTML auch die genutzten Attribute, die das Wiki entfernt (zum Beispiel `style`). Die Bereitschaft ist `blocked`, solange ein genutztes Makro, Element oder Recht nicht vollständig abgebildet ist, sonst `content-covered`. Die Umwandlung selbst ist noch nicht gebaut. Kein Zustand bedeutet deshalb schon, dass der Import laufen kann.
 
 Wer ein Makro im Wiki baut oder ändert: Fähigkeitsliste neu schreiben, den Eintrag in der Zuordnung anpassen, beides committen.
 

@@ -8,14 +8,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 )
 
 // TestImportCapabilities keeps the list of what the wiki can show, which
 // the import helper carries to hosts without a wiki, in step with the wiki:
-// every macro of every plugin with its parameters, every element type, and
-// the HTML elements and attributes the sanitizer keeps in the text of a page.
+// every macro of every plugin with its parameters, every element type, the
+// HTML elements and attributes the sanitizer keeps in the text of a page,
+// and the rights that can be granted.
 // A new or changed macro makes this test fail until the list is written
 // again:
 //
@@ -58,8 +61,17 @@ func TestImportCapabilities(t *testing.T) {
 			list.HTML.Elements = append(list.HTML.Elements, el)
 		}
 	}
-	if len(list.Macros) == 0 || len(list.ElementTypes) == 0 || len(list.HTML.Elements) == 0 {
-		t.Fatal("the wiki reports no macros, no element types or keeps no HTML")
+	list.Permissions = capabilities.Permissions{Category: []string{}, Named: []capabilities.Permission{}}
+	for _, name := range acl.Names {
+		list.Permissions.Category = append(list.Permissions.Category, name)
+	}
+	sort.Strings(list.Permissions.Category)
+	for _, d := range perm.All() {
+		list.Permissions.Named = append(list.Permissions.Named, capabilities.Permission{Key: d.Key, Scope: d.Scope})
+	}
+	sort.Slice(list.Permissions.Named, func(i, j int) bool { return list.Permissions.Named[i].Key < list.Permissions.Named[j].Key })
+	if len(list.Macros) == 0 || len(list.ElementTypes) == 0 || len(list.HTML.Elements) == 0 || len(list.Permissions.Named) == 0 {
+		t.Fatal("the wiki reports no macros, no element types, no permissions or keeps no HTML")
 	}
 
 	want, err := capabilities.Encode(list)

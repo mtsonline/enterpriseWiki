@@ -90,6 +90,34 @@ func LoadElementMapping() (map[string]*ElementMapping, error) {
 	return out, nil
 }
 
+// The mapping of permissions does the same for the permissions on spaces
+// (and the global ones a site backup holds) and for the restrictions of
+// single pages: which rights of the wiki each becomes.
+
+//go:embed permissions.json
+var permissionsJSON []byte
+
+// PermissionMapping maps one permission of the source. Kind is "space" or
+// "content" (restriction of a page).
+type PermissionMapping struct {
+	Kind   string   `json:"kind"`
+	Type   string   `json:"type"`
+	State  string   `json:"state"`
+	Rights []string `json:"rights"`
+	Note   string   `json:"note"`
+}
+
+// LoadPermissionMapping returns the built-in mapping of permissions.
+func LoadPermissionMapping() ([]PermissionMapping, error) {
+	var f struct {
+		Permissions []PermissionMapping `json:"permissions"`
+	}
+	if err := json.Unmarshal(permissionsJSON, &f); err != nil {
+		return nil, err
+	}
+	return f.Permissions, nil
+}
+
 // LoadMapping returns the built-in mapping.
 func LoadMapping() (*Mapping, error) {
 	var m Mapping

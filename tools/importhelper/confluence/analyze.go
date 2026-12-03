@@ -13,7 +13,7 @@ import (
 // ToolName and ToolVersion identify the program in reports.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.4.0"
+	ToolVersion = "0.5.0"
 )
 
 // contentInfo is what the analysis remembers about one content object so
@@ -51,7 +51,10 @@ type analysis struct {
 	macros  map[string]*macroTotal
 	elems   map[string]int
 	attrs   map[string]map[string]int
-	wiki    int // bodies of pages, posts or comments in the old wiki markup
+	parents map[string]string // current page -> its parent page
+	history map[string]int    // latest version -> number of old versions
+	replies int               // comments that answer a comment
+	wiki    int               // bodies of pages, posts or comments in the old wiki markup
 }
 
 type macroTotal struct {
@@ -70,7 +73,7 @@ func Analyze(e *Export) (*report.Report, error) {
 		stable: map[string]string{}, states: map[[2]string]*report.ContentCount{}, store: map[string]string{},
 		ext: map[string]int{}, media: map[string]int{},
 		bodies: map[[2]string]*report.BodyCount{}, macros: map[string]*macroTotal{}, elems: map[string]int{},
-		attrs: map[string]map[string]int{},
+		attrs: map[string]map[string]int{}, parents: map[string]string{}, history: map[string]int{},
 	}
 	var size int64
 	if e.Format() == "csv" {
@@ -112,6 +115,7 @@ func (a *analysis) addContent(id, class, status, original string) (current bool)
 	a.content[id] = contentInfo{class: class, current: current}
 	if original != "" {
 		a.stable[id] = original
+		a.history[original]++
 	}
 	key := [2]string{class, identifier(kToken, status)}
 	if status == "" {
@@ -128,6 +132,22 @@ func (a *analysis) addContent(id, class, status, original string) (current bool)
 		c.Historical++
 	}
 	return current
+}
+
+// addParent records the place of a current page in the tree of pages and
+// counts the comments that answer another comment.
+func (a *analysis) addParent(id, class, parent string, current bool) {
+	if !current {
+		return
+	}
+	switch class {
+	case "Page":
+		a.parents[id] = parent
+	case "Comment":
+		if parent != "" {
+			a.replies++
+		}
+	}
 }
 
 func (a *analysis) addAttachment(at attachmentInfo, title, mediaType string) {
@@ -191,6 +211,8 @@ func (a *analysis) object(n *Node) error {
 	}
 	id := n.ID()
 	current := a.addContent(id, class, status, orig)
+	_, parent := n.Ref("parent")
+	a.addParent(id, class, parent, current)
 	if class == "Attachment" {
 		_, container := n.Ref("containerContent")
 		if container == "" {
@@ -389,6 +411,7 @@ func (a *analysis) readTables() (int64, error) {
 			}
 			id := rec["contentid"]
 			current := a.addContent(id, class, rec["content_status"], rec["prevver"])
+			a.addParent(id, class, rec["parentid"]+rec["parentcommentid"], current)
 			if class == "Attachment" {
 				a.addAttachment(attachmentInfo{id: id, container: rec["pageid"], original: rec["prevver"], version: rec["version"], current: current},
 					rec["title"], media[id])
@@ -521,7 +544,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	r.Attachments.MediaTypes = report.SortedCounts(a.media)
 
 	for class, cs := range a.classes {
-		oc := report.ObjectClass{Class: class, Package: cs.pkg, Count: cs.count}
+		oc := report.ObjectClass{Class: class, Package: cs.pkg, Count: cs.count, Properties: []report.Property{}}
 		for _, p := range cs.props {
 			oc.Properties = append(oc.Properties, *p)
 		}
@@ -615,12 +638,19 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		return r.Macros[i].Name < r.Macros[j].Name
 	})
 
+	if err := a.structure(r, wiki); err != nil {
+		return nil, err
+	}
 	r.Readiness.State = "content-covered"
-	r.Readiness.Reason = "every macro and element in use has a place in the wiki; versions, comments, permissions and users are not compared yet and the conversion is not built"
+	r.Readiness.Reason = "every macro, element and kind of permission in use has a place in the wiki; the conversion is not built"
 	if r.Readiness.ElementsOpen > 0 {
 		r.Readiness.State = "blocked"
 		r.Readiness.Reason = "elements in use have no complete place in the wiki"
 		add("blocker", "elements-not-covered", "kinds of elements in bodies without a complete place in the wiki (the element is missing, needs a decision, or the wiki does not keep attributes in use); the list of elements names each", r.Readiness.ElementsOpen)
+	}
+	if r.Readiness.PermissionsOpen > 0 {
+		r.Readiness.State = "blocked"
+		add("blocker", "permissions-not-covered", "kinds of permissions without a complete place in the wiki; the section structure and permissions names each", r.Readiness.PermissionsOpen)
 	}
 	if open := r.Readiness.Partial + r.Readiness.Design + r.Readiness.Missing; open > 0 {
 		r.Readiness.State = "blocked"
@@ -700,4 +730,115 @@ func elementPlace(name string, attrs map[string]int, targets map[string]*Element
 		w.Note = "the wiki removes these attributes from this element"
 	}
 	return w
+}
+
+// structure fills the part of the report about the tree of pages, versions,
+// comments, labels, people and permissions. Most numbers come from the
+// statistics of classes and tables; the two formats name them differently.
+func (a *analysis) structure(r *report.Report, wiki *capabilities.List) error {
+	count := func(names ...string) int {
+		n := 0
+		for _, name := range names {
+			if cs := a.classes[name]; cs != nil {
+				n += cs.count
+			}
+		}
+		return n
+	}
+	values := func(pairs ...string) map[string]int {
+		out := map[string]int{}
+		for i := 0; i+1 < len(pairs); i += 2 {
+			if cs := a.classes[pairs[i]]; cs != nil && cs.props[pairs[i+1]] != nil {
+				addCounts(out, cs.props[pairs[i+1]].Values)
+			}
+		}
+		return out
+	}
+	st := &r.Structure
+	st.Spaces = count("Space", "table:spaces")
+	st.SpacesArchived = values("Space", "spaceStatus", "table:spaces", "spacestatus")["ARCHIVED"]
+	st.SpacesPersonal = values("Space", "spaceType", "table:spaces", "spacetype")["personal"]
+	st.Labels = count("Label", "table:label")
+	st.Labellings = count("Labelling", "table:content_label")
+	st.Users = max(count("ConfluenceUserImpl", "table:user_mapping"), count("InternalUser"))
+	st.Groups = count("InternalGroup")
+	st.Memberships = count("HibernateMembership")
+	st.Templates = count("PageTemplate", "table:pagetemplates")
+	st.Restrictions = count("ContentPermissionSet", "table:content_perm_set")
+	st.CommentReplies = a.replies
+	for key, c := range a.states {
+		if key[1] != "current" {
+			continue
+		}
+		switch key[0] {
+		case "Page":
+			st.Pages = c.Current
+		case "BlogPost":
+			st.BlogPosts = c.Current
+		case "Comment":
+			st.Comments = c.Current
+		}
+	}
+	for _, n := range a.history {
+		st.MaxVersions = max(st.MaxVersions, n+1)
+	}
+	if st.MaxVersions == 0 && len(a.content) > 0 {
+		st.MaxVersions = 1
+	}
+
+	// the tree of pages
+	children := map[string]int{}
+	for id, parent := range a.parents {
+		if _, ok := a.parents[parent]; ok && parent != id {
+			children[parent]++
+		}
+	}
+	st.PagesWithChildren = len(children)
+	for _, n := range children {
+		st.MaxChildren = max(st.MaxChildren, n)
+	}
+	for id := range a.parents {
+		depth := 1
+		for p := a.parents[id]; p != ""; p = a.parents[p] {
+			if _, ok := a.parents[p]; !ok || depth > len(a.parents) { // parent outside the export, or a loop
+				break
+			}
+			depth++
+		}
+		st.MaxDepth = max(st.MaxDepth, depth)
+	}
+
+	// permissions
+	mapping, err := LoadPermissionMapping()
+	if err != nil {
+		return err
+	}
+	target := map[[2]string]*PermissionMapping{}
+	for i := range mapping {
+		target[[2]string{mapping[i].Kind, mapping[i].Type}] = &mapping[i]
+	}
+	st.Permissions = []report.PermissionUse{}
+	add := func(kind string, used map[string]int) {
+		for _, c := range report.SortedCounts(used) {
+			pu := report.PermissionUse{Kind: kind, Type: c.Name, Count: c.Count}
+			if pm := target[[2]string{kind, c.Name}]; pm != nil {
+				pu.Wiki = report.MacroWiki{State: pm.State, Target: strings.Join(pm.Rights, ", "), Note: pm.Note}
+				for _, right := range pm.Rights {
+					if !wiki.Permissions.Has(right) {
+						pu.Wiki.State = StateMissing
+						pu.Wiki.Note = "the wiki no longer has the right " + right
+					}
+				}
+			} else {
+				pu.Wiki = report.MacroWiki{State: StateMissing, Note: "not in the mapping of permissions yet"}
+			}
+			if pu.Wiki.State != StateMapped {
+				r.Readiness.PermissionsOpen++
+			}
+			st.Permissions = append(st.Permissions, pu)
+		}
+	}
+	add("space", values("SpacePermission", "type", "table:spacepermissions", "permtype"))
+	add("content", values("ContentPermission", "type", "table:content_perm", "cp_type"))
+	return nil
 }

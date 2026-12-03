@@ -1,0 +1,334 @@
+{
+ "system": "confluence",
+ "version": "2026-12-03",
+ "permissions": [
+  {
+   "kind": "space",
+   "type": "VIEWSPACE",
+   "state": "mapped",
+   "rights": [
+    "view"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "EDITSPACE",
+   "state": "mapped",
+   "rights": [
+    "create",
+    "edit"
+   ],
+   "note": "Add and edit pages."
+  },
+  {
+   "kind": "space",
+   "type": "EDIT_NATIVE_CONTENT",
+   "state": "mapped",
+   "rights": [
+    "edit"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEPAGE",
+   "state": "mapped",
+   "rights": [
+    "delete"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEOWNCONTENT",
+   "state": "design",
+   "rights": [],
+   "note": "Delete only what one created oneself. The wiki has delete for everything in the category; a right for own content needs a decision."
+  },
+  {
+   "kind": "space",
+   "type": "EDITBLOG",
+   "state": "design",
+   "rights": [
+    "content.blog.contribute"
+   ],
+   "note": "Add blog posts. In the wiki a blog is an element with its own rights; depends on how the blog of a space becomes a blog of the category."
+  },
+  {
+   "kind": "space",
+   "type": "CREATE_BLOG",
+   "state": "design",
+   "rights": [
+    "content.blog.contribute"
+   ],
+   "note": "See EDITBLOG."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEBLOG",
+   "state": "design",
+   "rights": [
+    "content.blog.manage"
+   ],
+   "note": "Delete blog posts; see EDITBLOG."
+  },
+  {
+   "kind": "space",
+   "type": "COMMENT",
+   "state": "design",
+   "rights": [],
+   "note": "Add comments. The list of rights of the wiki has no right of its own for writing comments; which right allows it has to be checked, and whether it can be granted apart from editing."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVECOMMENT",
+   "state": "mapped",
+   "rights": [
+    "core.comments.moderate"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "DELETE_OWN_COMMENT",
+   "state": "design",
+   "rights": [],
+   "note": "Delete one's own comments; to be checked against the comments of the wiki."
+  },
+  {
+   "kind": "space",
+   "type": "CREATEATTACHMENT",
+   "state": "design",
+   "rights": [],
+   "note": "Add attachments. The wiki has no right of its own for files of a page; today this is part of editing."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEATTACHMENT",
+   "state": "design",
+   "rights": [],
+   "note": "Delete attachments; see CREATEATTACHMENT."
+  },
+  {
+   "kind": "space",
+   "type": "SETPAGEPERMISSIONS",
+   "state": "partial",
+   "rights": [
+    "grant"
+   ],
+   "note": "Restrict pages. In the wiki, grant allows giving rights on the category and its elements; a right limited to single pages does not exist."
+  },
+  {
+   "kind": "space",
+   "type": "SETSPACEPERMISSIONS",
+   "state": "mapped",
+   "rights": [
+    "manage",
+    "grant"
+   ],
+   "note": "Administer the space."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORTSPACE",
+   "state": "design",
+   "rights": [],
+   "note": "Export pages or the space. The wiki has no right of its own for exporting; who may export has to be decided."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORTPAGE",
+   "state": "design",
+   "rights": [],
+   "note": "Export pages or the space. The wiki has no right of its own for exporting; who may export has to be decided."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORT_CONTENT",
+   "state": "design",
+   "rights": [],
+   "note": "Export pages or the space. The wiki has no right of its own for exporting; who may export has to be decided."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEMAIL",
+   "state": "design",
+   "rights": [],
+   "note": "Delete archived mail of the space. The wiki has no mail archive; proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "ARCHIVEPAGE",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "ARCHIVE_SPACE",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "DELETE_SPACE",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_TEMPLATES",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_CONTENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_LOOK_AND_FEEL",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_PUBLIC_LINKS",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "USER_MANAGEMENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "GUEST_USER_MANAGEMENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "NONLICENSED_USER_MANAGEMENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "ACCESSANALYTICS",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "USECONFLUENCE",
+   "state": "design",
+   "rights": [],
+   "note": "May use the site at all (global). Becomes: the person may sign in; depends on the import of users."
+  },
+  {
+   "kind": "space",
+   "type": "ADMINISTRATECONFLUENCE",
+   "state": "design",
+   "rights": [],
+   "note": "Administrator of the site (global). Becomes a role with the administrative permissions of the wiki; needs a decision which."
+  },
+  {
+   "kind": "space",
+   "type": "SYSTEMADMINISTRATOR",
+   "state": "design",
+   "rights": [],
+   "note": "System administrator (global); see ADMINISTRATECONFLUENCE."
+  },
+  {
+   "kind": "space",
+   "type": "CREATESPACE",
+   "state": "design",
+   "rights": [
+    "core.categories.admin"
+   ],
+   "note": "May create spaces (global). The wiki has the administration of categories; a right only for creating top categories needs a decision."
+  },
+  {
+   "kind": "space",
+   "type": "PERSONALSPACE",
+   "state": "mapped",
+   "rights": [
+    "core.spaces.personal"
+   ],
+   "note": "May have a personal space (global)."
+  },
+  {
+   "kind": "space",
+   "type": "PROFILEATTACHMENTS",
+   "state": "design",
+   "rights": [],
+   "note": "May attach files to the own profile (global); proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "UPDATEUSERSTATUS",
+   "state": "design",
+   "rights": [],
+   "note": "May post status updates (global), a function later versions removed; proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "USECONFLUENCEQUESTIONS",
+   "state": "design",
+   "rights": [],
+   "note": "May use an app for questions and answers (global); depends on that app."
+  },
+  {
+   "kind": "content",
+   "type": "View",
+   "state": "design",
+   "rights": [
+    "view"
+   ],
+   "note": "Restriction of a single page: only the listed people and groups may view it, and the restriction is inherited by the pages below. Becomes rights on the element (and on the category when the page becomes one); the narrowing and the inheritance have to be checked against the rights of the wiki."
+  },
+  {
+   "kind": "content",
+   "type": "Edit",
+   "state": "design",
+   "rights": [
+    "edit"
+   ],
+   "note": "Restriction of a single page: only the listed people and groups may edit it (not inherited). See View."
+  }
+ ]
+}
