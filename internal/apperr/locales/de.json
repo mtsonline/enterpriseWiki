@@ -1327,5 +1327,7 @@
  "the category Website cannot be a template": "Die Kategorie Website kann keine Vorlage sein",
  "the rules of the category Website apply everywhere and cannot be restricted: give them to people, groups or roles, and give access for everybody on the top-level categories": "Die Rechte der Kategorie Website gelten überall und lassen sich nicht einschränken. Vergeben Sie sie an Personen, Gruppen oder Rollen; Zugriff für alle vergeben Sie auf den obersten Kategorien.",
  "there is no key pair yet": "Es gibt noch kein Schlüsselpaar",
- "no new key pair is prepared": "Es ist kein neues Schlüsselpaar vorbereitet"
+ "no new key pair is prepared": "Es ist kein neues Schlüsselpaar vorbereitet",
+ "at most %d rules for a new category": "Höchstens %d Regeln für eine neue Kategorie",
+ "a subject appears twice in the rules": "Eine Person, Gruppe oder Rolle steht zweimal in den Regeln"
 }

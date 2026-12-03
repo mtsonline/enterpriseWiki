@@ -372,6 +372,8 @@ Wird eine Kategorie an die oberste Stelle verschoben, wird sie zum Bereich; wird
 
 **Archivieren** (*Kategorie-Einstellungen → Allgemein → Archivieren*): Die Kategorie mit allem darunter wird für alle nur noch lesbar – auch für Administratoren –, verschwindet aus Navigation, Übersichten und Suche und zeigt einen Hinweis. Direkte Links funktionieren weiter; die *Bereichs-Liste* zeigt archivierte Bereiche auf Wunsch mit. *Wiederherstellen* macht alles wieder bearbeitbar.
 
+**Rechte beim Anlegen:** Der Dialog *Neue Kategorie* hat die Tabs *Allgemein* und *Rechte*. Im Tab *Rechte* stehen die ersten Regeln der neuen Kategorie, wie später in ihren Einstellungen. Auf der obersten Ebene ist *Lesen* für alle Angemeldeten vorbelegt; wer den Tab nicht öffnet, bekommt genau das. Bei einer Unterkategorie gelten ohne eigene Regeln die Regeln von oben. Sie können Regeln hinzufügen, ändern und entfernen, bevor Sie die Kategorie anlegen.
+
 **Neue Kategorie aus einer Vorlage:** Beim Anlegen einer Kategorie (oder eines Bereichs auf der obersten Ebene) wählen Sie unter *Aus Vorlage* eine als Vorlage angebotene Kategorie, die Sie sehen dürfen. Die neue Kategorie bekommt deren Unterkategorien, Rechte, Einstellungen, Website-Vorlage und Seitenvorlagen – auf Wunsch auch die Seiten. Anlegen dürfen Sie dort, wo Sie auch sonst Kategorien anlegen dürfen.
 
 **Rechte eines Bereichs** sind die ganz normalen Rechte seiner obersten Kategorie (*Kategorie-Einstellungen → Berechtigungen*) und erscheinen deshalb auch in *Administration → Rechte* – dort sind Bereiche gekennzeichnet. Wer Rechte als Person, über eine Gruppe oder eine Rolle hat, ist **Mitglied**; die *Unterkategorien-Liste* mit *Nur meine* zeigt diese Bereiche.

@@ -3492,7 +3492,6 @@
  "feed.delete_all_user_confirm": "Delete all feed keys of {name}? None of their personal feed or calendar links works any more.",
  "feed.deleted_all": "All feed keys deleted",
  "acl.site_everybody": "There are no rules here for all signed-in people or for guests: they would open everything, also the personal spaces.",
- "category.signed_in_note": "All signed-in people may read a new top-level category. You can change this afterwards on the tab “Permissions”.",
  "erights.tab_rules": "Permissions",
  "erights.tab_extra": "Additional permissions",
  "erights.tabs": "Permissions of the element",
@@ -3503,5 +3502,16 @@
  "media.angle_help": "Clockwise, from -180 to 180, decimals allowed. The corners become transparent, white for JPEG.",
  "media.rotate_by": "Rotate by the angle",
  "media.angle_range": "Please give an angle from -180 to 180 degrees.",
- "media.ratio_original": "Original"
+ "media.ratio_original": "Original",
+ "category.tabs": "New category",
+ "category.tab_general": "General",
+ "category.tab_rights": "Permissions",
+ "category.rules_help": "The first rules of the new category. Later you change them in the settings of the category, on the tab “Permissions”.",
+ "category.rules_top_note": "Filled in: all signed-in people may read the new category. Change it here if you want it otherwise.",
+ "category.rules_sub_note": "Without rules of its own, the rules of the parent category apply. The first own rule replaces them.",
+ "category.rules_caption": "First rules",
+ "category.rules_none_top": "No rules: only you see the new category.",
+ "category.rules_none_sub": "No rules of its own: the rules from above apply.",
+ "category.rules_from_template": "The permissions come from the template.",
+ "category.title_required": "Please enter a title (tab “General”)."
 }

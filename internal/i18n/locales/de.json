@@ -3492,7 +3492,6 @@
  "feed.delete_all_user_confirm": "Alle Feed-Schlüssel von {name} löschen? Keiner ihrer persönlichen Feed- oder Kalender-Links gilt dann mehr.",
  "feed.deleted_all": "Alle Feed-Schlüssel gelöscht",
  "acl.site_everybody": "Für alle Angemeldeten und für Gäste gibt es hier keine Regeln: Sie würden alles öffnen, auch die persönlichen Bereiche.",
- "category.signed_in_note": "Eine neue oberste Kategorie dürfen alle Angemeldeten lesen. Das können Sie danach im Tab „Rechte“ ändern.",
  "erights.tab_rules": "Rechte",
  "erights.tab_extra": "Zusätzliche Rechte",
  "erights.tabs": "Rechte des Elements",
@@ -3503,5 +3502,16 @@
  "media.angle_help": "Im Uhrzeigersinn, von -180 bis 180, auch mit Kommastellen. Die Ecken werden durchsichtig, bei JPEG weiß.",
  "media.rotate_by": "Um den Winkel drehen",
  "media.angle_range": "Bitte einen Winkel von -180 bis 180 Grad.",
- "media.ratio_original": "Original"
+ "media.ratio_original": "Original",
+ "category.tabs": "Neue Kategorie",
+ "category.tab_general": "Allgemein",
+ "category.tab_rights": "Rechte",
+ "category.rules_help": "Die ersten Regeln der neuen Kategorie. Später ändern Sie sie in den Einstellungen der Kategorie im Tab „Rechte“.",
+ "category.rules_top_note": "Vorbelegt: Alle Angemeldeten dürfen die neue Kategorie lesen. Ändern Sie das hier, wenn Sie es anders wollen.",
+ "category.rules_sub_note": "Ohne eigene Regeln gelten die Regeln der übergeordneten Kategorie. Die erste eigene Regel ersetzt sie.",
+ "category.rules_caption": "Erste Regeln",
+ "category.rules_none_top": "Keine Regeln: Nur Sie sehen die neue Kategorie.",
+ "category.rules_none_sub": "Keine eigenen Regeln: Es gelten die Regeln von oben.",
+ "category.rules_from_template": "Die Rechte kommen aus der Vorlage.",
+ "category.title_required": "Bitte geben Sie einen Titel ein (Tab „Allgemein“)."
 }

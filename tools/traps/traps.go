@@ -19,6 +19,20 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "categories.first-rules-unchecked", About: "the first rules of a new category give permissions the creator does not have",
+		File: "internal/content/categories.go",
+		Old:  "		if !free {\n			if r.Permissions&^mine != 0 {",
+		New:  "		if false {\n			if r.Permissions&^mine != 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestNewCategoryRules$",
+	},
+	{
+		ID: "categories.first-rules-subject", About: "the first rules of a new category take any subject",
+		File: "internal/content/categories.go",
+		Old:  "		if err := s.checkSubject(ctx, &r); err != nil {\n			return nil, err\n		}\n		key := r.SubjectType",
+		New:  "		key := r.SubjectType",
+		Pkg:  "./internal/server/", Tests: "^TestNewCategoryRules$",
+	},
+	{
 		ID: "media.rotate-black-jpeg", About: "the corners of a turned JPEG become black",
 		File: "internal/media/imaging.go",
 		Old:  "err = jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: 88})",

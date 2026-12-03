@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
@@ -27,6 +28,16 @@ func (s *Server) routesCategories() {
 		var in content.CategoryInput
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
+		}
+		// the first rules may name people, groups and roles (subject_name):
+		// one look-up each, at most MaxInitialRules
+		if len(in.Rules) > content.MaxInitialRules {
+			return nil, apperr.BadRequest("at most %d rules for a new category", content.MaxInitialRules)
+		}
+		for i := range in.Rules {
+			if err := s.subjectByName(r.Context(), in.Rules[i].SubjectType, &in.Rules[i].SubjectID, in.Rules[i].SubjectName); err != nil {
+				return nil, err
+			}
 		}
 		c, err := s.app.Content.CreateCategory(r.Context(), in)
 		return h.Created{V: c}, err

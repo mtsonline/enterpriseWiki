@@ -6,6 +6,8 @@ import { guardLeave, navigate, type RouteCtx } from '../core/router';
 import { state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
+import { initialRulesEditor } from '../components/initialRules';
+import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { breadcrumbs, can, categoryPicker, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
@@ -325,25 +327,35 @@ export function newCategoryDialog(parent: number): void {
     try { templates = await api.get<Category[]>('categories/templates'); } catch { /* none */ }
     const from = select([{ value: '0', label: t('space.template_none') }, ...templates.map((x) => ({ value: String(x.id), label: pick(x.titles, L(), D()) }))], '0');
     const pages = checkbox(t('space.with_pages'), false, { help: t('space.with_pages_help') });
-    // a new top-level category is read by all signed-in people (asked for
-    // here); its permissions are changed afterwards on its tab
-    const topNote = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.signed_in_note'));
+    // the tab "Permissions" as for an existing category (decision of the
+    // project owner, 03.12.2026): on the top level reading by all signed-in
+    // people is filled in; a template brings its own permissions
+    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0);
+    const fromTemplate = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.rules_from_template'));
     const sync = () => {
       const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl;
-      topNote.hidden = tpl || (Number(parentSel.value) || 0) !== 0;
+      rules.el.hidden = tpl; fromTemplate.hidden = !tpl;
+      rules.setTopLevel((Number(parentSel.value) || 0) === 0);
     };
     from.addEventListener('change', sync);
     parentSel.addEventListener('change', sync);
     sync();
-    formDialog(t('category.new'), [field(t('category.parent'), parentSel),
+    const general = h('div', null, field(t('category.parent'), parentSel),
       templates.length ? field(t('space.from_template'), from, { help: t('space.from_template_help') }) : null, templates.length ? pages.el : null,
-      titles.el, descs.el, tagsField, topNote], t('common.create'), async () => {
+      titles.el, descs.el, tagsField);
+    const tabbed = tabs(t('category.tabs'), [{ label: t('category.tab_general'), panel: general }, { label: t('category.tab_rights'), panel: h('div', null, rules.el, fromTemplate) }]);
+    formDialog(t('category.new'), tabbed.nodes, t('common.create'), async () => {
+      // the title is on the first tab: show it when it is missing
+      if (!Object.values(titles.get()).some((v) => v.trim())) {
+        tabbed.choose(0);
+        throw new Error(t('category.title_required'));
+      }
       const parentId = Number(parentSel.value) || 0;
       const c = from.value !== '0'
         ? await api.post<Category>('categories/from-template', { template_id: Number(from.value), parent_id: parentId, titles: titles.get(), with_pages: pages.input.checked })
         : await api.post<Category>('categories', {
           parent_id: parentId || null, titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), original_lang: L(),
-          signed_in_view: !parentId,
+          rules: rules.value().map(({ subject_type, subject_id, permissions, actions }) => ({ subject_type, subject_id, permissions, actions })),
         });
       invalidateTree();
       toast(t('category.created'));
