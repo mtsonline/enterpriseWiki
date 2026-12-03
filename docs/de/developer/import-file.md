@@ -1,0 +1,123 @@
+# Import-Datei: Format und Vorgabe für den Import im Wiki
+
+Die Import-Datei ist das, was der [Import-Helper](import-helper.md) aus dem Export eines anderen Systems macht. Sie ist für jedes Quellsystem gleich. Das Wiki liest nur dieses eine Format.
+
+## Stand
+
+- **Gebaut:** Der Import-Helper schreibt die Datei aus XML-Exporten von Confluence (`-build`) und prüft sie vollständig (`-verify`). Code: [`tools/importhelper/importfile/`](../../../tools/importhelper/importfile/).
+- **Noch nicht gebaut:** der Import im Wiki. Dieses Dokument ist die Vorgabe dafür. Der Abschnitt „So importiert das Wiki“ beschreibt, was das Wiki tun muss.
+
+Die Datei enthält alle Inhalte und persönlichen Daten. Sie wird mit dem Modus 0600 angelegt und gehört nie in ein Repository.
+
+## Aufbau
+
+Eine zip-Datei (Endung `.ewikiimport`) mit genau diesen Einträgen:
+
+| Eintrag | Inhalt |
+|---|---|
+| `manifest.json` | Format, Version, Herkunft, Zählungen, Prüfsummen, Voraussetzungen, Fragen, Verluste. Ohne Inhalte. |
+| **content.jsonl** | Jede Zeile ein Objekt als JSON. Die Reihenfolge der Arten ist fest. |
+| `files/<sha256>` | Jede Datei einmal, unter ihrer SHA-256-Summe, unkomprimiert. |
+| `report.json` | Der Bericht des Import-Helpers zu diesem Export. Ohne Inhalte. |
+
+Andere Einträge sind ein Fehler.
+
+## Manifest
+
+| Feld | Bedeutung |
+|---|---|
+| `format`, `version` | `ewiki-import`, `1`. Ein Leser lehnt unbekannte Versionen ab. |
+| `created_at`, `tool` | Zeitpunkt (UTC) und Programm mit Version. |
+| `source` | Quellsystem, Format und Angaben aus dem Export ohne Inhalte (zum Beispiel Art des Exports, Build-Nummer, Zeitzone). |
+| `wiki` | Versionen der Fähigkeiten-Liste und der Zuordnung, mit denen die Datei gebaut wurde. |
+| `counts` | Zeilen je Art. |
+| `entries` | SHA-256 und Größe von **content.jsonl** und `report.json`. |
+| `files` | Anzahl und Gesamtgröße der Dateien unter `files/`. |
+| `needs` | Was das Wiki haben muss: `macro:<Name>`, `right:<Name>`, `type:<Elementtyp>`, `block:<Import-Block>`. |
+| `questions` | Entscheidungen, die der Import vor dem Schreiben braucht (siehe unten). |
+| `losses` | Was nicht vollständig übernommen wurde, als Art und Anzahl. |
+
+## Zeilen
+
+Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
+
+| Art | Felder |
+|---|---|
+| `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
+| `group` | `ref`, `name`, `members` (Verweise auf `user`). |
+| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
+| `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
+| `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
+| `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. |
+| `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
+| `template` | `category`, `name`, `title`, `description`, `body`. |
+| `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
+| `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
+
+Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`.
+
+### Rechte
+
+`rights` nennt die Rechte des Wikis. `source_rights` nennt die Rechte der Quelle im Original, auch die ohne Entsprechung. So kann eine spätere Version des Wikis sie nachträglich vergeben.
+
+`restrict: true` ist eine Einschränkung: Auf dem Ziel behalten nur die Subjekte solcher Zeilen das Recht. Ohne `restrict` kommt das Recht hinzu.
+
+## Inhalte (`body`)
+
+Der Inhalt ist HTML, wie das Wiki es speichert. Der Import-Helper schreibt nur, was der Sanitizer des Wikis behält. Ein Test prüft das gegen `core_html.Policy()`: Der Sanitizer ändert einen umgewandelten Inhalt nicht (er ergänzt nur `rel` und `target` an Links).
+
+- **Blöcke** stehen als `<div data-macro="name" data-params='{…}'>…</div>`, im Fließtext als `span`. Teile eines Blocks (Spalten, Reiter) trennt `<hr>`.
+- **Aufgaben** stehen als `<ul data-type="taskList"><li data-checked="true">`.
+- **Code** steht als `<pre data-lang="go"><code>`.
+
+### Adressen, die der Import ersetzt
+
+| Adresse | wird zu |
+|---|---|
+| `/.ewiki-import/ref/<ref>` | Adresse des Elements oder der Kategorie. Ein Anker (`#…`) bleibt erhalten. |
+| `/.ewiki-import/file/<ref>` | Adresse der Datei (in `src` und `href`). |
+| `/.ewiki-import/user/<ref>` | Erwähnung der Person. Ein Link mit dem Text `@` wird zur Erwähnung des zugeordneten Kontos. |
+
+Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `category`, `user`). Die Adressen sind absichtlich relative Pfade: Der Sanitizer behält relative Adressen und entfernt unbekannte Schemata.
+
+### Parameter `_import`
+
+Ein Block kann den Parameter `_import` tragen: `{"source":"<Makro der Quelle>","params":{…}}`. Darin stehen die Parameter der Quelle, für die der Block des Wikis noch keinen Platz hat. Mit `"open":true` ist die für diesen Block beschlossene Erweiterung des Wikis noch nicht gebaut; dann stehen alle Parameter der Quelle darin. `_import_body` enthält den Inhalt eines Makros, dessen Block im Wiki keinen Inhalt hat.
+
+Das Wiki muss `_import` und `_import_body` beim Speichern und Bearbeiten unverändert erhalten und darf sie ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
+
+### Blöcke, die es nur in der Import-Datei gibt
+
+| Block | Bedeutung | Parameter |
+|---|---|---|
+| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target` |
+| `import-raw-html` | Rohes HTML der Quelle. | `source`, `html`, `address` |
+| `import-comment-anchor` | Die Textstelle, zu der ein Kommentar gehört. | `ref` (Kennung der Markierung in der Quelle) |
+
+Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für Bearbeitende den Hinweis „aus dem Import, nicht abgebildet: …“ trägt und alle Parameter erhält. Ein Bericht in der Verwaltung listet alle solchen Blöcke.
+
+## Fragen (`questions`)
+
+| Frage | Bedeutung |
+|---|---|
+| `target` | Wohin: neue Kategorie auf oberster Ebene oder unter einer bestehenden. |
+| `users` | Zuordnung der Personen und Gruppen zu Konten des Wikis (nach E-Mail, nach Name, anlegen, einem Platzhalter zuordnen). |
+| `permissions` | Rechte übernehmen oder die des Ziels gelten lassen. |
+| `raw_html` | Rohes HTML: bereinigt übernehmen, vollständig in einem abgeschotteten Rahmen übernehmen (mit Warnung), oder weglassen. |
+| `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
+| `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
+
+## So importiert das Wiki
+
+1. **Prüfen ohne zu schreiben:** Format und Version, Prüfsummen aller Einträge und Dateien, Form und Reihenfolge der Zeilen, alle Verweise, Zählungen (wie `importfile.Verify`). Die SHA-256-Summe der ganzen Datei gibt der Mensch beim Import an; sie steht in der Ausgabe von `-build`.
+2. **Voraussetzungen:** Jeder Eintrag in `needs` muss vorhanden sein. Fehlt etwas, nennt der Import es und bricht ab, außer der Mensch lässt Lücken ausdrücklich zu.
+3. **Probelauf:** zeigt Zählungen, Verluste, Fragen und Konflikte (gleiche Titel im Ziel), ohne zu schreiben.
+4. **Schreiben** in der Reihenfolge der Zeilen. Jeder Inhalt geht durch denselben Sanitizer und dieselben Prüfungen wie über die API; die Datei gilt als feindliche Eingabe. Dateien gehen durch dieselben Prüfungen wie ein Upload.
+5. **Versionen und Zeitpunkte:** Autor und Zeitpunkt jeder Version, jedes Kommentars und jeder Datei bleiben die der Quelle. Der Import selbst steht im Audit.
+6. **Keine Folgen nach außen:** keine Benachrichtigungen, E-Mails oder Webhooks für importierte Stände.
+7. **Fortsetzen und Zurücknehmen:** Der Import merkt sich je `ref`, was angelegt wurde. Ein abgebrochener Import setzt fort, ohne etwas doppelt anzulegen. Ein Import lässt sich als Ganzes zurücknehmen.
+8. **Alte Adressen:** Aus `redirect` entstehen Weiterleitungen von den alten Adressen der Quelle.
+9. **Abschluss:** Bericht mit Zählungen je Art, allen `skipped`, allen `import-missing` und den Antworten auf die Fragen.
+
+Der Import ist über API, CLI und Oberfläche erreichbar und braucht ein eigenes Recht.

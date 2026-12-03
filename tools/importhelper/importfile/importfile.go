@@ -1,0 +1,569 @@
+// Package importfile writes and checks the file the wiki imports: one zip
+// with a manifest, every object as a line of JSON and every file once under
+// its SHA-256 sum. The format is the same for every source system; an
+// adapter (for example the one for Confluence) turns an export into lines.
+//
+// The file holds content and personal data. It is created with the mode
+// 0600 and must never be put into a repository.
+package importfile
+
+import (
+	"archive/zip"
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"os"
+	"sort"
+	"strings"
+)
+
+// Format and Version identify the format in the manifest.
+const (
+	Format  = "ewiki-import"
+	Version = 1
+)
+
+// Names of the entries of the zip.
+const (
+	ManifestName = "manifest.json"
+	ContentName  = "content.jsonl"
+	ReportName   = "report.json"
+	FilesDir     = "files/"
+)
+
+// The prefix of addresses inside bodies that the wiki replaces while
+// importing: RefPrefix+"ref/<ref>" for an element or a category,
+// "file/<ref>" for a file, "user/<ref>" for a person. The addresses are
+// relative on purpose: the sanitizer of the wiki keeps relative addresses
+// and removes unknown schemes.
+const RefPrefix = "/.ewiki-import/"
+
+// Blocks that only exist inside an import file. The wiki replaces each of
+// them while importing (see the documentation of the format).
+const (
+	BlockMissing       = "import-missing"        // a macro or element of the source without a place in the wiki
+	BlockRawHTML       = "import-raw-html"       // raw HTML of the source; the import asks what to do with it
+	BlockCommentAnchor = "import-comment-anchor" // the text a comment belongs to
+)
+
+// Manifest describes an import file.
+type Manifest struct {
+	Format    string            `json:"format"`
+	Version   int               `json:"version"`
+	CreatedAt string            `json:"created_at"`
+	Tool      Tool              `json:"tool"`
+	Source    map[string]string `json:"source"`
+	Wiki      Wiki              `json:"wiki"`
+	Counts    map[string]int    `json:"counts"`
+	Entries   map[string]Entry  `json:"entries"`
+	Files     Files             `json:"files"`
+	// Needs lists what the wiki must have: "macro:<name>", "right:<name>",
+	// "type:<element type>", "block:<import block>".
+	Needs []string `json:"needs"`
+	// Questions lists the decisions the import needs before it writes.
+	Questions []string `json:"questions"`
+	// Losses counts what the conversion could not carry over in full (kinds
+	// only, never content). What a line says is lost is named there too.
+	Losses []Loss `json:"losses"`
+}
+
+// Tool names the program that wrote the file.
+type Tool struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Wiki names the versions of the list of capabilities and of the mapping
+// the file was built with.
+type Wiki struct {
+	Capabilities string `json:"capabilities"`
+	Mapping      string `json:"mapping"`
+}
+
+// Entry is the checksum and size of an entry of the zip.
+type Entry struct {
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// Files counts the files under files/.
+type Files struct {
+	Count int   `json:"count"`
+	Bytes int64 `json:"bytes"`
+}
+
+// Loss is a kind of thing that was not carried over in full.
+type Loss struct {
+	What  string `json:"what"`
+	Count int    `json:"count"`
+}
+
+// The kinds of lines, in the order they must appear in the file: a line
+// only refers to lines before it.
+var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "permission", "template", "redirect", "skipped"}
+
+// Body is the content of a revision in the format of the wiki.
+type Body struct {
+	Format string `json:"format"` // html
+	Source string `json:"source"`
+}
+
+// FileVersion is one version of a file.
+type FileVersion struct {
+	Number  int    `json:"number"`
+	SHA256  string `json:"sha256"`
+	Bytes   int64  `json:"bytes"`
+	Author  string `json:"author,omitempty"`
+	At      string `json:"at,omitempty"`
+	Comment string `json:"comment,omitempty"`
+}
+
+// Source says where a line comes from in the source system.
+type Source struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id,omitempty"`
+	Title string `json:"title,omitempty"`
+	Space string `json:"space,omitempty"`
+}
+
+// Line is one object of content.jsonl. Which fields are set depends on
+// Kind; references name the Ref of an earlier line.
+type Line struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref,omitempty"`
+
+	// user
+	Username    string `json:"username,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Email       string `json:"email,omitempty"`
+
+	// group
+	Name    string   `json:"name,omitempty"`
+	Members []string `json:"members,omitempty"`
+
+	// category
+	Parent   string `json:"parent,omitempty"`
+	Position int    `json:"position,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
+	Personal bool   `json:"personal,omitempty"`
+
+	// element (Title also names a category)
+	Category  string `json:"category,omitempty"`
+	Type      string `json:"type,omitempty"`
+	StartPage bool   `json:"start_page,omitempty"`
+	State     string `json:"state,omitempty"` // current | draft | trash
+	CreatedBy string `json:"created_by,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
+
+	// revision
+	Element string `json:"element,omitempty"`
+	Number  int    `json:"number,omitempty"`
+	Lang    string `json:"lang,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Body    *Body  `json:"body,omitempty"`
+	Author  string `json:"author,omitempty"`
+	At      string `json:"at,omitempty"`
+	Comment string `json:"comment,omitempty"`
+
+	// file
+	MediaType string        `json:"media_type,omitempty"`
+	Versions  []FileVersion `json:"versions,omitempty"`
+
+	// comment (Element, Parent, Author, At, Body)
+	File string `json:"file,omitempty"`
+
+	// permission (Category or Element)
+	Subject      string   `json:"subject,omitempty"` // ref of a user or group, "authenticated" or "anonymous"
+	Rights       []string `json:"rights,omitempty"`
+	SourceRights []string `json:"source_rights,omitempty"`
+	// Restrict: only the subjects of such lines keep the right on the
+	// target (a restriction of the source), instead of an added right.
+	Restrict bool `json:"restrict,omitempty"`
+
+	// template (Category, Name, Title, Body)
+	Description string `json:"description,omitempty"`
+
+	// redirect
+	To string `json:"to,omitempty"`
+
+	// element, file: labels
+	Tags []string `json:"tags,omitempty"`
+
+	// skipped
+	Reason string `json:"reason,omitempty"`
+
+	Source *Source `json:"source,omitempty"`
+}
+
+// Writer builds an import file.
+type Writer struct {
+	path    string
+	out     *os.File
+	zw      *zip.Writer
+	content *os.File // lines are collected here and added to the zip at the end
+	lines   *bufio.Writer
+	hash    hash.Hash
+	bytes   int64
+	counts  map[string]int
+	files   map[string]int64 // sha256 -> size
+	lastIdx int
+}
+
+// Create starts a new import file. path must not exist.
+func Create(path string) (*Writer, error) {
+	// #nosec G304 -- the path is given by the person running the tool
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create import file: %w", err)
+	}
+	// #nosec G304 -- next to the import file
+	content, err := os.OpenFile(path+".content.tmp", os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		_ = out.Close()
+		_ = os.Remove(path)
+		return nil, err
+	}
+	w := &Writer{path: path, out: out, zw: zip.NewWriter(out), content: content, hash: sha256.New(),
+		counts: map[string]int{}, files: map[string]int64{}}
+	w.lines = bufio.NewWriterSize(io.MultiWriter(content, w.hash), 1<<20)
+	return w, nil
+}
+
+func kindIndex(kind string) int {
+	for i, k := range Kinds {
+		if k == kind {
+			return i
+		}
+	}
+	return -1
+}
+
+// Add appends a line. Lines must come in the order of Kinds.
+func (w *Writer) Add(l *Line) error {
+	idx := kindIndex(l.Kind)
+	if idx < 0 {
+		return fmt.Errorf("unknown kind %q", l.Kind)
+	}
+	if idx < w.lastIdx {
+		return fmt.Errorf("line of kind %q after a line of kind %q", l.Kind, Kinds[w.lastIdx])
+	}
+	w.lastIdx = idx
+	data, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	n, err := w.lines.Write(data)
+	w.bytes += int64(n)
+	w.counts[l.Kind]++
+	return err
+}
+
+// AddFile stores a file and returns its SHA-256 sum and size. The same
+// content is stored once.
+func (w *Writer) AddFile(r io.Reader) (sum string, size int64, err error) {
+	// #nosec G304 -- next to the import file
+	tmp, err := os.OpenFile(w.path+".file.tmp", os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+	h := sha256.New()
+	if size, err = io.Copy(io.MultiWriter(tmp, h), r); err != nil {
+		return "", 0, err
+	}
+	sum = hex.EncodeToString(h.Sum(nil))
+	if _, ok := w.files[sum]; ok {
+		return sum, size, nil
+	}
+	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
+		return "", 0, err
+	}
+	// files are stored, not compressed: most are compressed already
+	zf, err := w.zw.CreateHeader(&zip.FileHeader{Name: FilesDir + sum, Method: zip.Store})
+	if err != nil {
+		return "", 0, err
+	}
+	if _, err = io.Copy(zf, tmp); err != nil {
+		return "", 0, err
+	}
+	w.files[sum] = size
+	return sum, size, nil
+}
+
+// Abort removes the unfinished file.
+func (w *Writer) Abort() {
+	_ = w.content.Close()
+	_ = os.Remove(w.content.Name())
+	_ = w.out.Close()
+	_ = os.Remove(w.path)
+}
+
+// Close writes the lines, the report and the manifest and finishes the
+// file. It fills the counts, entries and files of the manifest.
+func (w *Writer) Close(m *Manifest, report []byte) error {
+	err := w.finish(m, report)
+	_ = w.content.Close()
+	_ = os.Remove(w.content.Name())
+	if cerr := w.out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(w.path)
+	}
+	return err
+}
+
+func (w *Writer) finish(m *Manifest, report []byte) error {
+	if err := w.lines.Flush(); err != nil {
+		return err
+	}
+	if _, err := w.content.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	zf, err := w.zw.Create(ContentName)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(zf, w.content); err != nil {
+		return err
+	}
+	m.Format, m.Version = Format, Version
+	m.Counts = w.counts
+	m.Entries = map[string]Entry{ContentName: {SHA256: hex.EncodeToString(w.hash.Sum(nil)), Bytes: w.bytes}}
+	if report != nil {
+		zf, err := w.zw.Create(ReportName)
+		if err != nil {
+			return err
+		}
+		if _, err := zf.Write(report); err != nil {
+			return err
+		}
+		sum := sha256.Sum256(report)
+		m.Entries[ReportName] = Entry{SHA256: hex.EncodeToString(sum[:]), Bytes: int64(len(report))}
+	}
+	m.Files = Files{Count: len(w.files)}
+	for _, size := range w.files {
+		m.Files.Bytes += size
+	}
+	sort.Strings(m.Needs)
+	sort.Strings(m.Questions)
+	data, err := json.MarshalIndent(m, "", " ")
+	if err != nil {
+		return err
+	}
+	if zf, err = w.zw.Create(ManifestName); err != nil {
+		return err
+	}
+	if _, err := zf.Write(data); err != nil {
+		return err
+	}
+	return w.zw.Close()
+}
+
+// ErrInvalid is wrapped by every error Verify finds in a file.
+var ErrInvalid = errors.New("import file is not valid")
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, a...)...)
+}
+
+// Verify reads an import file completely and checks everything a reader
+// can check without the wiki: the manifest, the checksums of every entry
+// and every file, the form and order of the lines, that every reference
+// names an earlier line and every file version a stored file, and that the
+// counts are those of the manifest. maxLine limits one line.
+func Verify(path string, maxLine int) (*Manifest, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, invalid("%v", err)
+	}
+	defer zr.Close()
+	entries := map[string]*zip.File{}
+	for _, f := range zr.File {
+		name := f.Name
+		ok := name == ManifestName || name == ContentName || name == ReportName ||
+			strings.HasPrefix(name, FilesDir) && len(name) == len(FilesDir)+64 && !strings.ContainsAny(name[len(FilesDir):], "/\\.")
+		if !ok || entries[name] != nil {
+			return nil, invalid("unexpected or double entry %q", name)
+		}
+		entries[name] = f
+	}
+	var m Manifest
+	if err := readJSON(entries[ManifestName], 16<<20, &m); err != nil {
+		return nil, invalid("manifest: %v", err)
+	}
+	if m.Format != Format || m.Version != Version {
+		return nil, invalid("format %q version %d", m.Format, m.Version)
+	}
+	for name, e := range m.Entries {
+		sum, size, err := sumOf(entries[name])
+		if err != nil || sum != e.SHA256 || size != e.Bytes {
+			return nil, invalid("entry %s does not match the manifest", name)
+		}
+	}
+	if _, ok := m.Entries[ContentName]; !ok {
+		return nil, invalid("the manifest does not name %s", ContentName)
+	}
+	files, bytes := 0, int64(0)
+	for name, f := range entries {
+		if !strings.HasPrefix(name, FilesDir) {
+			continue
+		}
+		sum, size, err := sumOf(f)
+		if err != nil || sum != name[len(FilesDir):] {
+			return nil, invalid("file %s does not have this checksum", name)
+		}
+		files++
+		bytes += size
+	}
+	if files != m.Files.Count || bytes != m.Files.Bytes {
+		return nil, invalid("files: %d with %d bytes, the manifest says %d with %d", files, bytes, m.Files.Count, m.Files.Bytes)
+	}
+
+	rc, err := entries[ContentName].Open()
+	if err != nil {
+		return nil, invalid("%v", err)
+	}
+	defer rc.Close()
+	sc := bufio.NewScanner(rc)
+	sc.Buffer(make([]byte, 0, 1<<16), maxLine)
+	refs := map[string]string{} // ref -> kind
+	counts := map[string]int{}
+	last, n := 0, 0
+	for sc.Scan() {
+		n++
+		var l Line
+		dec := json.NewDecoder(strings.NewReader(sc.Text()))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&l); err != nil {
+			return nil, invalid("line %d: %v", n, err)
+		}
+		idx := kindIndex(l.Kind)
+		if idx < last {
+			return nil, invalid("line %d: kind %q is out of order", n, l.Kind)
+		}
+		last = idx
+		counts[l.Kind]++
+		if err := checkLine(&l, refs, entries); err != nil {
+			return nil, invalid("line %d (%s): %v", n, l.Kind, err)
+		}
+		if l.Ref != "" {
+			if refs[l.Ref] != "" {
+				return nil, invalid("line %d: ref %q is used twice", n, l.Ref)
+			}
+			refs[l.Ref] = l.Kind
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, invalid("%v", err)
+	}
+	for kind, c := range counts {
+		if m.Counts[kind] != c {
+			return nil, invalid("%d lines of kind %s, the manifest says %d", c, kind, m.Counts[kind])
+		}
+	}
+	for kind, c := range m.Counts {
+		if counts[kind] != c {
+			return nil, invalid("the manifest counts %d lines of kind %s, the file has %d", c, kind, counts[kind])
+		}
+	}
+	return &m, nil
+}
+
+// checkLine checks the references of one line.
+func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) error {
+	need := func(field, ref string, kinds ...string) error {
+		if ref == "" {
+			return nil
+		}
+		got := refs[ref]
+		for _, k := range kinds {
+			if got == k {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s %q does not name an earlier line of kind %s", field, ref, strings.Join(kinds, " or "))
+	}
+	person := func(field, ref string) error { return need(field, ref, "user") }
+	checks := []error{person("created_by", l.CreatedBy), person("author", l.Author)}
+	switch l.Kind {
+	case "user", "skipped", "redirect":
+		checks = append(checks, need("to", l.To, "element", "category"))
+	case "group":
+		for _, m := range l.Members {
+			checks = append(checks, person("member", m))
+		}
+	case "category":
+		checks = append(checks, need("parent", l.Parent, "category"))
+	case "element", "template":
+		if l.Category == "" {
+			return errors.New("without a category")
+		}
+		checks = append(checks, need("category", l.Category, "category"))
+	case "revision":
+		if l.Element == "" || l.Body == nil || l.Number < 1 {
+			return errors.New("needs element, number and body")
+		}
+		checks = append(checks, need("element", l.Element, "element"))
+	case "file":
+		checks = append(checks, need("element", l.Element, "element"))
+		if len(l.Versions) == 0 {
+			return errors.New("without versions")
+		}
+		for _, v := range l.Versions {
+			if entries[FilesDir+v.SHA256] == nil {
+				return fmt.Errorf("version %d names a file that is not stored", v.Number)
+			}
+			checks = append(checks, person("author", v.Author))
+		}
+	case "comment":
+		if (l.Element == "") == (l.File == "") {
+			return errors.New("needs an element or a file")
+		}
+		checks = append(checks, need("element", l.Element, "element"), need("file", l.File, "file"), need("parent", l.Parent, "comment"))
+	case "permission":
+		if (l.Category == "") == (l.Element == "") {
+			return errors.New("needs a category or an element")
+		}
+		checks = append(checks, need("category", l.Category, "category"), need("element", l.Element, "element"))
+		if l.Subject != "authenticated" && l.Subject != "anonymous" {
+			checks = append(checks, need("subject", l.Subject, "user", "group"))
+		}
+	}
+	return errors.Join(checks...)
+}
+
+func readJSON(f *zip.File, limit int64, v any) error {
+	if f == nil {
+		return errors.New("missing")
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	return json.NewDecoder(io.LimitReader(rc, limit)).Decode(v)
+}
+
+func sumOf(f *zip.File) (string, int64, error) {
+	if f == nil {
+		return "", 0, errors.New("missing")
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return "", 0, err
+	}
+	defer rc.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, rc) // #nosec G110 -- hashing a stream, nothing is kept
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}

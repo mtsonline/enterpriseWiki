@@ -1,0 +1,123 @@
+# Import file: format and specification for the import in the wiki
+
+The import file is what the [import helper](import-helper.md) makes of the export of another system. It is the same for every source system. The wiki reads only this one format.
+
+## Status
+
+- **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`tools/importhelper/importfile/`](../../../tools/importhelper/importfile/).
+- **Not built yet:** the import in the wiki. This document is the specification for it. The section “How the wiki imports” describes what the wiki has to do.
+
+The file holds all content and personal data. It is created with the mode 0600 and never belongs in a repository.
+
+## Structure
+
+A zip file (extension `.ewikiimport`) with exactly these entries:
+
+| Entry | Content |
+|---|---|
+| `manifest.json` | Format, version, origin, counts, checksums, requirements, questions, losses. Without content. |
+| **content.jsonl** | Every line is an object as JSON. The order of the kinds is fixed. |
+| `files/<sha256>` | Every file once, under its SHA-256 sum, not compressed. |
+| `report.json` | The report of the import helper about this export. Without content. |
+
+Other entries are an error.
+
+## Manifest
+
+| Field | Meaning |
+|---|---|
+| `format`, `version` | `ewiki-import`, `1`. A reader refuses unknown versions. |
+| `created_at`, `tool` | Time (UTC) and program with version. |
+| `source` | Source system, format and facts from the export without content (for example kind of export, build number, time zone). |
+| `wiki` | Versions of the list of capabilities and of the mapping the file was built with. |
+| `counts` | Lines per kind. |
+| `entries` | SHA-256 and size of **content.jsonl** and `report.json`. |
+| `files` | Number and total size of the files under `files/`. |
+| `needs` | What the wiki must have: `macro:<name>`, `right:<name>`, `type:<element type>`, `block:<import block>`. |
+| `questions` | Decisions the import needs before it writes (see below). |
+| `losses` | What was not carried over in full, as kind and count. |
+
+## Lines
+
+Every line has `kind`. The kinds come in this order: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `permission`, `template`, `redirect`, `skipped`. A line only refers to lines before it. References name the field `ref` of the other line. A `ref` occurs only once.
+
+| Kind | Fields |
+|---|---|
+| `user` | `ref`, `username`, `display_name`, `email`. Also people the export only mentions; then fields are missing. |
+| `group` | `ref`, `name`, `members` (references to `user`). |
+| `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
+| `revision` | `element`, `number` (from 1, without gaps, oldest first), `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
+| `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
+| `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. |
+| `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
+| `template` | `category`, `name`, `title`, `description`, `body`. |
+| `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
+| `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
+
+Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`.
+
+### Rights
+
+`rights` names the rights of the wiki. `source_rights` names the rights of the source in the original, also those without a counterpart. A later version of the wiki can grant them afterwards.
+
+`restrict: true` is a restriction: on the target only the subjects of such lines keep the right. Without `restrict` the right is added.
+
+## Content (`body`)
+
+The content is HTML as the wiki stores it. The import helper only writes what the sanitizer of the wiki keeps. A test checks this against `core_html.Policy()`: the sanitizer does not change a converted body (it only adds `rel` and `target` to links).
+
+- **Blocks** are written as `<div data-macro="name" data-params='{…}'>…</div>`, inside a line of text as `span`. Parts of a block (columns, tabs) are separated by `<hr>`.
+- **Tasks** are written as `<ul data-type="taskList"><li data-checked="true">`.
+- **Code** is written as `<pre data-lang="go"><code>`.
+
+### Addresses the import replaces
+
+| Address | becomes |
+|---|---|
+| `/.ewiki-import/ref/<ref>` | Address of the element or the category. An anchor (`#…`) is kept. |
+| `/.ewiki-import/file/<ref>` | Address of the file (in `src` and `href`). |
+| `/.ewiki-import/user/<ref>` | Mention of the person. A link with the text `@` becomes the mention of the mapped account. |
+
+The same addresses occur in parameters of blocks (for example `page`, `category`, `user`). The addresses are relative paths on purpose: the sanitizer keeps relative addresses and removes unknown schemes.
+
+### Parameter `_import`
+
+A block can carry the parameter `_import`: `{"source":"<macro of the source>","params":{…}}`. It holds the parameters of the source the block of the wiki has no place for yet. With `"open":true` the extension of the wiki decided for this block is not built yet; then it holds all parameters of the source. `_import_body` holds the body of a macro whose block in the wiki has no body.
+
+The wiki must keep `_import` and `_import_body` unchanged when saving and editing and may ignore them. A later version can evaluate them (catching up without a new import).
+
+### Blocks that only exist in the import file
+
+| Block | Meaning | Parameters |
+|---|---|---|
+| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target` |
+| `import-raw-html` | Raw HTML of the source. | `source`, `html`, `address` |
+| `import-comment-anchor` | The text a comment belongs to. | `ref` (identifier of the marker in the source) |
+
+For `import-missing` the wiki needs a block that shows the content, carries the note “from the import, not mapped: …” for editors and keeps all parameters. A report in the administration lists all such blocks.
+
+## Questions (`questions`)
+
+| Question | Meaning |
+|---|---|
+| `target` | Where to: a new category on the top level or below an existing one. |
+| `users` | Mapping of people and groups to accounts of the wiki (by e-mail, by name, create, map to a placeholder). |
+| `permissions` | Carry over the rights or let those of the target apply. |
+| `raw_html` | Raw HTML: carry over cleaned, carry over completely in a sandboxed frame (with a warning), or leave out. |
+| `inline_comments` | Comments on a piece of text: carry over as comments on the page with a quote, as long as the wiki has no comments on a piece of text. |
+| `drafts`, `trash` | Carry over drafts and the trash or not. |
+
+## How the wiki imports
+
+1. **Check without writing:** format and version, checksums of all entries and files, form and order of the lines, all references, counts (like `importfile.Verify`). The person gives the SHA-256 sum of the whole file to the import; it is in the output of `-build`.
+2. **Requirements:** Every entry in `needs` must exist. If something is missing, the import names it and stops, unless the person explicitly allows gaps.
+3. **Dry run:** shows counts, losses, questions and conflicts (same titles in the target) without writing.
+4. **Writing** in the order of the lines. Every body goes through the same sanitizer and the same checks as through the API; the file counts as hostile input. Files go through the same checks as an upload.
+5. **Versions and times:** Author and time of every version, every comment and every file stay those of the source. The import itself is in the audit.
+6. **No effects to the outside:** no notifications, e-mails or webhooks for imported states.
+7. **Resume and undo:** The import remembers per `ref` what was created. An interrupted import resumes without creating anything twice. An import can be undone as a whole.
+8. **Old addresses:** `redirect` lines become redirects from the old addresses of the source.
+9. **End:** a report with counts per kind, all `skipped`, all `import-missing` and the answers to the questions.
+
+The import is reachable through API, CLI and interface and needs a right of its own.

@@ -82,3 +82,13 @@ func TestLimit(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// "]] >" inside code is content, not the end of the section.
+func TestSpacedCDATAEndInsideCode(t *testing.T) {
+	sc := NewString(`<![CDATA[a[b[0]] > 1]] ></x>`)
+	sc.SpacedCDATAEnd = true
+	tok, err := sc.Next()
+	if err != nil || tok.Kind != CDATA || string(tok.Data) != "a[b[0]] > 1" {
+		t.Fatalf("got %q (%v), %v", tok.Data, tok.Kind, err)
+	}
+}

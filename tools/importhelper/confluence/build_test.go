@@ -1,0 +1,237 @@
+package confluence
+
+import (
+	"archive/zip"
+	"bufio"
+	"encoding/json"
+	"errors"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+)
+
+// readImport returns the manifest and the lines of an import file.
+func readImport(t *testing.T, path string) (*importfile.Manifest, []importfile.Line, map[string]string) {
+	t.Helper()
+	m, err := importfile.Verify(path, 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	var lines []importfile.Line
+	files := map[string]string{}
+	for _, zf := range zr.File {
+		rc, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case zf.Name == importfile.ContentName:
+			sc := bufio.NewScanner(rc)
+			sc.Buffer(nil, 16<<20)
+			for sc.Scan() {
+				var l importfile.Line
+				if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+					t.Fatal(err)
+				}
+				lines = append(lines, l)
+			}
+		default:
+			data, _ := io.ReadAll(rc)
+			files[zf.Name] = string(data)
+		}
+		_ = rc.Close()
+	}
+	return m, lines, files
+}
+
+func ofKind(lines []importfile.Line, kind string) []importfile.Line {
+	var out []importfile.Line
+	for _, l := range lines {
+		if l.Kind == kind {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func buildTestFile(t *testing.T, entities string) (*BuildResult, string) {
+	t.Helper()
+	e, err := Open(writeTestExport(t, entities), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	out := filepath.Join(t.TempDir(), "out.ewikiimport")
+	if _, err := Build(e, out, false); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("an export the wiki does not cover was built without -allow-gaps: %v", err)
+	}
+	res, err := Build(e, out, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, out
+}
+
+func TestBuildImportFile(t *testing.T) {
+	res, out := buildTestFile(t, testEntities())
+	m, lines, files := readImport(t, out)
+	if res.SHA256 == "" || m.Source["system"] != "confluence" || m.Source["exportType"] != "space" {
+		t.Errorf("manifest: %+v", m.Source)
+	}
+	if _, ok := m.Source["spaceKey"]; ok {
+		t.Error("the manifest names the key of the space outside the lines")
+	}
+
+	cats := ofKind(lines, "category")
+	if len(cats) != 1 || cats[0].Title != "SECRET Space" || cats[0].Source.Space != "SECRETKEY" {
+		t.Fatalf("categories: %+v", cats)
+	}
+	els := ofKind(lines, "element")
+	if len(els) != 1 || els[0].Category != cats[0].Ref || !els[0].StartPage || els[0].Type != "core.html" || els[0].CreatedBy == "" {
+		t.Fatalf("elements: %+v", els)
+	}
+	users := ofKind(lines, "user")
+	if len(users) != 1 || users[0].Username != "secret.person" || users[0].Email != "secret.person@secret.example.org" || users[0].Ref != els[0].CreatedBy {
+		t.Errorf("users: %+v", users)
+	}
+
+	revs := ofKind(lines, "revision")
+	if len(revs) != 2 || revs[0].Number != 1 || revs[1].Number != 2 || revs[1].Comment != "SECRET comment on version" {
+		t.Fatalf("revisions: %+v", revs)
+	}
+	if !strings.Contains(revs[0].Body.Source, `<p>SECRET old</p><div data-macro="toc"`) {
+		t.Errorf("old revision: %s", revs[0].Body.Source)
+	}
+	body := revs[1].Body.Source
+	for _, want := range []string{
+		`<p>SECRET text with <strong>SECRET bold</strong> &amp; more</p>`,
+		`<div data-macro="toc" data-params="{&#34;levels&#34;:&#34;3&#34;}"></div>`,
+		`data-macro="panel"`, `&#34;type&#34;:&#34;info&#34;`, `&#34;title&#34;:&#34;SECRET title of box&#34;`,
+		`<pre data-lang="secretlang"><code>if (a[b[0]] &gt; 1) { SECRET_code(); } &lt;secretTag&gt;</code></pre>`,
+		`data-macro="import-missing"`, `macro inhouse-secretproject-macro`, `&#34;customer&#34;:&#34;SECRET customer&#34;`,
+		`<a href="/.ewiki-import/ref/` + els[0].Ref + `">SECRET link text</a>`,
+		`<a href="/.ewiki-import/user/` + users[0].Ref + `">@</a>`,
+		`<img src="/.ewiki-import/file/f-400" alt="SECRET alt" width="200">`,
+		`<a href="https://secret.example.org/SECRET">SECRET</a>`,
+		`&#34;type&#34;:&#34;note&#34;`,
+		`<td colspan="2">SECRET cell</td>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the converted body lacks %s\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "SECRET comment -->") || strings.Contains(body, "background-image") {
+		t.Errorf("a comment of the markup or a style got into the body: %s", body)
+	}
+
+	fl := ofKind(lines, "file")
+	if len(fl) != 1 || fl[0].Name != "SECRET plan.PDF" || fl[0].Element != els[0].Ref || len(fl[0].Versions) != 1 {
+		t.Fatalf("files: %+v", fl)
+	}
+	if files[importfile.FilesDir+fl[0].Versions[0].SHA256] != "SECRET bytes!" {
+		t.Error("the content of the file is not stored under its sum")
+	}
+	comments := ofKind(lines, "comment")
+	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(comments[0].Body.Source, "h1. SECRET wiki {toc}") {
+		t.Errorf("comments: %+v", comments)
+	}
+	perms := ofKind(lines, "permission")
+	groups := ofKind(lines, "group")
+	if len(perms) != 1 || len(groups) != 1 || perms[0].Subject != groups[0].Ref || groups[0].Name != "SECRET-group" ||
+		len(perms[0].Rights) != 1 || perms[0].Rights[0] != "view" || perms[0].SourceRights[0] != "VIEWSPACE" {
+		t.Errorf("permissions: %+v groups: %+v", perms, groups)
+	}
+	if red := ofKind(lines, "redirect"); len(red) != 1 || red[0].To != els[0].Ref || red[0].Source.Title != "SECRET Page One" {
+		t.Errorf("redirects: %+v", red)
+	}
+	// the attachment without a file is named, not dropped silently
+	found := false
+	for _, s := range ofKind(lines, "skipped") {
+		found = found || s.Source.Kind == "attachment version" && s.Source.ID == "401"
+	}
+	if !found {
+		t.Errorf("the attachment without a file is not among the skipped: %+v", ofKind(lines, "skipped"))
+	}
+
+	// nothing but kinds, counts and the names of macros outside the lines and files
+	for name, data := range files {
+		if (name == importfile.ManifestName || name == importfile.ReportName) && secret.MatchString(strings.ReplaceAll(data, "inhouse-secretproject-macro", "")) {
+			t.Errorf("%s holds content: %s", name, data)
+		}
+	}
+	for _, need := range []string{"macro:toc", "macro:panel", "block:import-missing", "right:view", "type:core.html"} {
+		if !contains(m.Needs, need) {
+			t.Errorf("needs lack %s: %v", need, m.Needs)
+		}
+	}
+}
+
+// A page with child pages becomes a category with the page as its start
+// page; the other pages lie in the category of their parent.
+func TestBuildPageTree(t *testing.T) {
+	const pages = "com.atlassian.confluence.pages"
+	page := func(id, title, parent string, position string) string {
+		inner := str("title", title) + raw("version", "1") + str("contentStatus", "current") + ref("space", "Space", "100")
+		if parent != "" {
+			inner += ref("parent", "Page", parent)
+		}
+		if position != "" {
+			inner += raw("position", position)
+		}
+		return obj("Page", pages, id, inner)
+	}
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		page("1", "Home", "", "") + page("2", "Chapter", "1", "2") + page("3", "Leaf B", "2", "1") + page("4", "Leaf A", "2", "0") +
+		page("5", "Single", "1", "1") + page("6", "Orphan", "", "") +
+		obj("ContentPermissionSet", "x", "50", str("type", "View")+ref("owningContent", "Page", "2")) +
+		obj("ContentPermission", "x", "51", str("type", "View")+str("groupName", "team")+ref("owningSet", "ContentPermissionSet", "50")) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	_, lines, _ := readImport(t, out)
+
+	cat := map[string]importfile.Line{}
+	for _, c := range ofKind(lines, "category") {
+		cat[c.Title] = c
+	}
+	if len(cat) != 2 || cat["Chapter"].Parent != cat["S"].Ref {
+		t.Fatalf("categories: %+v", cat)
+	}
+	in := map[string]importfile.Line{}
+	for _, e := range ofKind(lines, "element") {
+		in[e.Source.Title] = e
+	}
+	want := map[string]struct {
+		cat   string
+		start bool
+	}{"Home": {"S", true}, "Chapter": {"Chapter", true}, "Leaf A": {"Chapter", false}, "Leaf B": {"Chapter", false}, "Single": {"S", false}, "Orphan": {"S", false}}
+	for title, w := range want {
+		if in[title].Category != cat[w.cat].Ref || in[title].StartPage != w.start {
+			t.Errorf("%s: category %s start %v, want %s %v", title, in[title].Category, in[title].StartPage, cat[w.cat].Ref, w.start)
+		}
+	}
+	if in["Leaf A"].Position >= in["Leaf B"].Position || in["Single"].Position >= in["Chapter"].Position {
+		t.Error("the order of the pages is not the one of the source")
+	}
+	// the restriction of the chapter holds for the page and the pages below
+	var onPage, onCategory bool
+	for _, p := range ofKind(lines, "permission") {
+		if p.Restrict && p.Element == in["Chapter"].Ref {
+			onPage = true
+		}
+		if p.Restrict && p.Category == cat["Chapter"].Ref {
+			onCategory = true
+		}
+	}
+	if !onPage || !onCategory {
+		t.Errorf("restriction on the page: %v, on its category: %v", onPage, onCategory)
+	}
+}

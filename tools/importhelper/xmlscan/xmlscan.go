@@ -64,7 +64,8 @@ type Scanner struct {
 	buf []byte
 	// Max is the largest size of one token in bytes.
 	Max int
-	// SpacedCDATAEnd also accepts "]] >" as the end of a CDATA section.
+	// SpacedCDATAEnd also accepts "]] >" as the end of a CDATA section,
+	// when a tag or the end of the input follows.
 	// Bodies stored inside a CDATA section of an export are written that
 	// way, because "]]>" would end the outer section.
 	SpacedCDATAEnd bool
@@ -191,7 +192,12 @@ func (s *Scanner) cdata() (Token, error) {
 		if bytes.HasSuffix(s.buf, []byte("]]>")) {
 			end = 3
 		} else if s.SpacedCDATAEnd && len(s.buf) >= len(open)+4 && bytes.HasSuffix(s.buf, []byte("]] >")) {
-			end = 4
+			// "]] >" can also be content (code such as a[b[0]] > 1). The
+			// section of a body is followed by the end tag of its element,
+			// so only "]] >" before a tag or the end of the input ends it.
+			if next, _ := s.r.Peek(1); len(next) == 0 || next[0] == '<' {
+				end = 4
+			}
 		}
 		if end > 0 {
 			raw := s.raw()

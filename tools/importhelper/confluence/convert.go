@@ -1,0 +1,760 @@
+package confluence
+
+import (
+	"encoding/json"
+	"errors"
+	"html"
+	"io"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
+)
+
+// The conversion turns a body in storage format into the HTML the wiki
+// stores for a page: the HTML its sanitizer keeps, and blocks (macros) as
+//
+//	<div data-macro="name" data-params='{"key":"value"}'>body</div>
+//
+// Rules:
+//   - Only elements and attributes the list of capabilities names are
+//     written; everything else is counted as a loss.
+//   - A macro with a target in the mapping becomes that block. Parameters
+//     without a place are not dropped: they travel in the parameter
+//     "_import" of the block, so that a later import can still use them.
+//   - A macro or element without a place becomes the block import-missing
+//     with its name, its parameters and its converted body. Nothing of the
+//     text is lost.
+//   - Links, files and people become addresses under importfile.RefPrefix
+//     that the wiki replaces while importing.
+
+// resolver finds the targets of links inside one export.
+type resolver interface {
+	// page returns the ref of the page with this title in a space ("" =
+	// the space of the page that is converted).
+	page(space, title string) string
+	// file returns the ref of a file of a page (pageRef "" = current page).
+	file(pageRef, name string) string
+	// user returns the ref of a person by key or by name.
+	user(key, name string) string
+	// space returns the ref of the category of a space.
+	space(key string) string
+	// categoryOf returns the ref of the category a page stands for: its
+	// own category when it has child pages, else the one it lies in.
+	// title "" is the page that is converted.
+	categoryOf(space, title string) string
+}
+
+// converter converts bodies; it collects what the result needs and loses.
+type converter struct {
+	wiki    *capabilities.List
+	macros  map[string]*MacroMapping
+	res     resolver
+	needs   map[string]bool
+	losses  map[string]int
+	rawHTML bool
+	anchors bool
+}
+
+func newConverter(wiki *capabilities.List, mapping *Mapping, res resolver) *converter {
+	return &converter{wiki: wiki, macros: mapping.bySource(), res: res, needs: map[string]bool{}, losses: map[string]int{}}
+}
+
+// node is an element of a body or a piece of text (name "").
+type node struct {
+	name  string
+	attrs map[string]string
+	kids  []*node
+	text  string
+}
+
+func (n *node) attr(name string) string { return n.attrs[name] }
+
+// child returns the first child element with one of the names.
+func (n *node) child(names ...string) *node {
+	for _, k := range n.kids {
+		for _, name := range names {
+			if k.name == name {
+				return k
+			}
+		}
+	}
+	return nil
+}
+
+// plain returns the text of a node without markup.
+func (n *node) plain() string {
+	if n.name == "" {
+		return n.text
+	}
+	var b strings.Builder
+	for _, k := range n.kids {
+		b.WriteString(k.plain())
+	}
+	return b.String()
+}
+
+var voidElements = setOf(`br hr img col`)
+
+// parseBody builds the tree of a body. Broken markup is read as far as it
+// goes: an end tag without a start is ignored, open elements are closed at
+// the end.
+func parseBody(body string) (*node, error) {
+	sc := xmlscan.NewString(body)
+	sc.SpacedCDATAEnd = true
+	root := &node{name: "#root"}
+	stack := []*node{root}
+	top := func() *node { return stack[len(stack)-1] }
+	for {
+		tok, err := sc.Next()
+		if errors.Is(err, io.EOF) {
+			return root, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch tok.Kind {
+		case xmlscan.Text:
+			top().kids = append(top().kids, &node{text: html.UnescapeString(string(tok.Raw))})
+		case xmlscan.CDATA:
+			top().kids = append(top().kids, &node{text: string(tok.Data)})
+		case xmlscan.StartTag:
+			n := &node{name: tok.Name, attrs: map[string]string{}}
+			for _, a := range tok.Attrs {
+				n.attrs[a.Name] = html.UnescapeString(a.Value)
+			}
+			top().kids = append(top().kids, n)
+			if !tok.SelfClosing && !voidElements[tok.Name] {
+				stack = append(stack, n)
+			}
+		case xmlscan.EndTag:
+			for i := len(stack) - 1; i > 0; i-- {
+				if stack[i].name == tok.Name {
+					stack = stack[:i]
+					break
+				}
+			}
+		}
+	}
+}
+
+// convert returns the HTML of the wiki for a body in storage format.
+func (c *converter) convert(body string) (string, error) {
+	root, err := parseBody(body)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	c.children(&b, root, false)
+	return b.String(), nil
+}
+
+// newlines turns the line ends of other systems into the one HTML knows.
+var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func esc(s string) string { return html.EscapeString(newlines.Replace(s)) }
+
+func (c *converter) lose(what string) { c.losses[what]++ }
+
+// children renders the children of a node. inline says that the result is
+// inside a line of text.
+func (c *converter) children(b *strings.Builder, n *node, inline bool) {
+	for _, k := range n.kids {
+		c.render(b, k, inline)
+	}
+}
+
+func (c *converter) inner(n *node, inline bool) string {
+	var b strings.Builder
+	c.children(&b, n, inline)
+	return b.String()
+}
+
+// inlineParents are the elements whose content is a line of text.
+var inlineParents = setOf(`p span a strong em b i u s sub sup code h1 h2 h3 h4 h5 h6 small del ins cite q abbr mark`)
+
+func (c *converter) render(b *strings.Builder, n *node, inline bool) {
+	switch {
+	case n.name == "":
+		b.WriteString(esc(n.text))
+	case n.name == "ac:structured-macro" || n.name == "ac:macro":
+		c.macro(b, n, inline)
+	case n.name == "ac:link":
+		c.link(b, n)
+	case n.name == "ac:image":
+		c.image(b, n)
+	case n.name == "ac:task-list":
+		b.WriteString(`<ul data-type="taskList">`)
+		for _, task := range n.kids {
+			if task.name != "ac:task" {
+				continue
+			}
+			checked := "false"
+			if st := task.child("ac:task-status"); st != nil && strings.TrimSpace(st.plain()) == "complete" {
+				checked = "true"
+			}
+			b.WriteString(`<li data-checked="` + checked + `">`)
+			if body := task.child("ac:task-body"); body != nil {
+				c.children(b, body, true)
+			}
+			b.WriteString(`</li>`)
+		}
+		b.WriteString(`</ul>`)
+	case n.name == "ac:layout":
+		c.children(b, n, false)
+	case n.name == "ac:layout-section":
+		var cells []string
+		for _, k := range n.kids {
+			if k.name == "ac:layout-cell" {
+				cells = append(cells, c.inner(k, false))
+			}
+		}
+		if len(cells) < 2 {
+			b.WriteString(strings.Join(cells, ""))
+			return
+		}
+		if len(cells) > 5 {
+			c.lose("layout with more than 5 cells")
+		}
+		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "layout", "type": n.attr("ac:type")}}, strings.Join(cells, "<hr>"), false)
+	case n.name == "ac:emoticon":
+		b.WriteString(esc(emoticon(n)))
+	case n.name == "ac:inline-comment-marker":
+		c.anchors = true
+		c.block(b, importfile.BlockCommentAnchor, map[string]any{"ref": n.attr("ac:ref")}, c.inner(n, true), true)
+	case n.name == "time":
+		if d := n.attr("datetime"); dateOnly.MatchString(d) {
+			c.block(b, "date", map[string]any{"value": d}, "", true)
+		} else {
+			b.WriteString(esc(n.plain()))
+		}
+	case n.name == "ac:adf-extension":
+		// content of the newer editor of the Cloud variant: the fallback
+		// is what the storage format offers to everyone else
+		if fb := n.child("ac:adf-fallback"); fb != nil {
+			c.lose("node of the Cloud editor replaced by its fallback")
+			c.children(b, fb, inline)
+			return
+		}
+		c.missing(b, n, "element "+n.name, inline)
+	case htmlElements[n.name]:
+		c.html(b, n, inline)
+	case strings.HasPrefix(n.name, "ri:"), n.name == "ac:parameter", n.name == "ac:default-parameter":
+		// part of a link, an image or a macro; rendered there
+	default:
+		c.missing(b, n, "element "+n.name, inline)
+	}
+}
+
+var (
+	dateOnly   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	digitsOnly = regexp.MustCompile(`^\d{1,5}$`)
+	urlForm    = regexp.MustCompile(`^(https?://|mailto:)[^\s<>"]+$`)
+	anchorName = regexp.MustCompile(`^[^\s<>"#]{1,200}$`)
+)
+
+// html renders an HTML element: the element and the attributes the wiki
+// keeps. An element the wiki removes leaves its content.
+func (c *converter) html(b *strings.Builder, n *node, inline bool) {
+	if !c.wiki.HTML.KeepsElement(n.name) {
+		c.lose("element " + n.name + " (content kept)")
+		c.children(b, n, inline)
+		return
+	}
+	name := n.name
+	if name == "a" {
+		if href := n.attrs["href"]; !(strings.HasPrefix(href, "#") && anchorName.MatchString(href[1:])) && !safeURL(href) {
+			// the wiki removes a link without an address it accepts
+			if href != "" {
+				c.lose("link with an address that is not http, https or mailto (text kept)")
+			}
+			c.children(b, n, true)
+			return
+		}
+	}
+	in := inline || inlineParents[name]
+	inner := ""
+	if !voidElements[name] {
+		inner = c.inner(n, in)
+		// a block inside a paragraph is not valid HTML: the paragraph
+		// becomes a plain container
+		if name == "p" && strings.Contains(inner, "<div data-macro=") {
+			name = "div"
+		}
+	}
+	b.WriteString("<" + name)
+	names := make([]string, 0, len(n.attrs))
+	for a := range n.attrs {
+		names = append(names, a)
+	}
+	sort.Strings(names)
+	written := map[string]bool{}
+	for _, a := range names {
+		v := n.attrs[a]
+		switch {
+		case a == "style":
+			// the wiki keeps no styles; what has an attribute is carried over
+			for _, prop := range sortedKeys(styleProps(v)) {
+				val := styleProps(v)[prop]
+				attr, ok := styleAttr(prop, val)
+				if ok && c.wiki.HTML.KeepsAttribute(n.name, attr) && n.attrs[attr] == "" && !written[attr] {
+					written[attr] = true
+					if m := pixels.FindStringSubmatch(val); m != nil {
+						val = m[1] // whole pixels or percent
+						if m[3] == "%" {
+							val += "%"
+						}
+					}
+					b.WriteString(" " + attr + `="` + esc(val) + `"`)
+					continue
+				}
+				c.lose("style " + styleName(prop) + " on " + n.name)
+			}
+			continue
+		case !c.wiki.HTML.KeepsAttribute(n.name, a) || silentAttrs[a]:
+			if !silentAttrs[a] {
+				c.lose("attribute " + elementAttr(a) + " on " + n.name)
+			}
+			continue
+		case a == "href" || a == "src":
+			if strings.HasPrefix(v, "#") && anchorName.MatchString(v[1:]) {
+				break
+			}
+			if !safeURL(v) {
+				c.lose("address that is not http, https or mailto")
+				continue
+			}
+		}
+		b.WriteString(" " + a + `="` + esc(v) + `"`)
+	}
+	if name == "img" {
+		if _, ok := n.attrs["alt"]; !ok {
+			b.WriteString(` alt=""`)
+			c.lose("image without alternative text")
+		}
+	}
+	b.WriteString(">")
+	if voidElements[name] {
+		return
+	}
+	b.WriteString(inner + "</" + name + ">")
+}
+
+// silentAttrs mean nothing outside the source system: classes and ids of
+// its style sheets and the ids its editor gives to paragraphs.
+var silentAttrs = setOf(`class id local-id data-local-id`)
+
+var (
+	styleProp = regexp.MustCompile(`^[a-z-]{1,40}$`)
+	pixels    = regexp.MustCompile(`^(\d{1,5})(\.\d{1,4})?(px|%)?$`)
+	alignment = setOf(`left right center justify`)
+)
+
+// styleProps reads the properties of a style attribute.
+func styleProps(style string) map[string]string {
+	out := map[string]string{}
+	for _, part := range strings.Split(style, ";") {
+		name, value, ok := strings.Cut(part, ":")
+		name, value = strings.ToLower(strings.TrimSpace(name)), strings.ToLower(strings.TrimSpace(value))
+		if ok && name != "" && value != "" {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+// styleAttr names the attribute that says the same as a style property.
+func styleAttr(prop, value string) (string, bool) {
+	switch {
+	case prop == "text-align" && alignment[value]:
+		return "align", true
+	case (prop == "width" || prop == "height") && pixels.MatchString(value):
+		return prop, true
+	}
+	return "", false
+}
+
+// styleName is the name of a style property for the list of losses.
+func styleName(prop string) string {
+	if styleProp.MatchString(prop) {
+		return prop
+	}
+	return unknownAttr
+}
+
+// block writes a block of the wiki.
+func (c *converter) block(b *strings.Builder, name string, params map[string]any, body string, inline bool) {
+	tag := "div"
+	if inline {
+		tag = "span"
+	}
+	if strings.HasPrefix(name, "import-") {
+		c.needs["block:"+name] = true
+	} else {
+		c.needs["macro:"+name] = true
+	}
+	data, _ := json.Marshal(params) // a map of strings and maps of strings
+	b.WriteString("<" + tag + ` data-macro="` + name + `" data-params="` + esc(string(data)) + `">` + body + "</" + tag + ">")
+}
+
+// missing writes the block for something without a place in the wiki.
+func (c *converter) missing(b *strings.Builder, n *node, what string, inline bool) {
+	// the list of losses must not hold content: a name that is not a
+	// known one is not printed
+	c.lose("element " + elementName(n.name) + " (kept as " + importfile.BlockMissing + ")")
+	c.block(b, importfile.BlockMissing, map[string]any{"source": what, "attributes": n.attrs}, c.inner(n, inline), inline)
+}
+
+// macroParams reads the parameters of a macro: text, or the address of
+// what a parameter refers to.
+func (c *converter) macroParams(n *node) map[string]string {
+	params := map[string]string{}
+	for _, k := range n.kids {
+		name, ok := "", false
+		switch k.name {
+		case "ac:parameter":
+			name, ok = k.attr("ac:name"), true
+		case "ac:default-parameter":
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		value := strings.TrimSpace(k.plain())
+		if ref := c.target(k); ref != "" {
+			value = ref
+		}
+		params[name] = value
+	}
+	return params
+}
+
+// target returns the import address of the first reference inside a node
+// (page, file, person, space), or "".
+func (c *converter) target(n *node) string {
+	for _, k := range n.kids {
+		switch k.name {
+		case "ri:page":
+			if ref := c.res.page(k.attr("ri:space-key"), k.attr("ri:content-title")); ref != "" {
+				return importfile.RefPrefix + "ref/" + ref
+			}
+		case "ri:attachment":
+			pageRef := ""
+			if p := k.child("ri:page"); p != nil {
+				pageRef = c.res.page(p.attr("ri:space-key"), p.attr("ri:content-title"))
+			}
+			if ref := c.res.file(pageRef, k.attr("ri:filename")); ref != "" {
+				return importfile.RefPrefix + "file/" + ref
+			}
+		case "ri:user":
+			if ref := c.res.user(k.attr("ri:userkey")+k.attr("ri:account-id"), k.attr("ri:username")); ref != "" {
+				return importfile.RefPrefix + "user/" + ref
+			}
+		case "ri:space":
+			if ref := c.res.space(k.attr("ri:space-key")); ref != "" {
+				return importfile.RefPrefix + "ref/" + ref
+			}
+		case "ri:url":
+			if v := k.attr("ri:value"); safeURL(v) {
+				return v
+			}
+		default:
+			if r := c.target(k); r != "" {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+// safeURL reports whether an address is one the wiki keeps as it is.
+func safeURL(v string) bool { return len(v) <= 2000 && urlForm.MatchString(v) }
+
+var codeLang = regexp.MustCompile(`^[A-Za-z0-9+#._-]{1,30}$`)
+
+// macro converts one macro of the source.
+func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
+	name := n.attr("ac:name")
+	params := c.macroParams(n)
+	body, plainBody := "", ""
+	if rb := n.child("ac:rich-text-body"); rb != nil {
+		body = c.inner(rb, false)
+	} else if pb := n.child("ac:plain-text-body"); pb != nil {
+		plainBody = pb.plain()
+		body = esc(plainBody)
+	}
+
+	switch name {
+	case "code", "noformat":
+		// a code block of the wiki text: <pre data-lang><code>
+		b.WriteString("<pre")
+		if lang := strings.ToLower(params["language"]); codeLang.MatchString(lang) && lang != "none" {
+			b.WriteString(` data-lang="` + lang + `"`)
+		}
+		b.WriteString("><code>" + body + "</code></pre>")
+		for p := range params {
+			if p != "language" {
+				c.lose("parameter " + name + "/" + p)
+			}
+		}
+		return
+	case "html", "html-include":
+		c.rawHTML = true
+		c.block(b, importfile.BlockRawHTML, map[string]any{"source": name, "html": plainBody, "address": params["url"]}, "", false)
+		return
+	case "section":
+		var cells, widths []string
+		for _, k := range descendants(n.child("ac:rich-text-body"), "column") {
+			cells = append(cells, c.inner(k.child("ac:rich-text-body"), false))
+			widths = append(widths, c.macroParams(k)["width"])
+		}
+		if len(cells) < 2 {
+			// a section without columns, or with one, is a plain container
+			b.WriteString(body)
+			return
+		}
+		if len(cells) > 5 {
+			c.lose("section with more than 5 columns (the grid wraps after 5)")
+		}
+		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "section", "widths": widths, "params": params}}, strings.Join(cells, "<hr>"), false)
+		return
+	case "column":
+		// a column outside a section has no effect in the source either
+		b.WriteString(body)
+		return
+	}
+
+	mm := c.macros[name]
+	if mm == nil || mm.Target == "" || c.wiki.Macro(mm.Target) == nil || mm.State == StateMissing {
+		c.lose("macro " + identifier(kMacroName, name) + " (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, body, inline && body == "")
+		return
+	}
+	target := c.wiki.Macro(mm.Target)
+	out := map[string]any{}
+	lost := map[string]string{}
+	for p, v := range params {
+		to, ok := mm.Params[p]
+		switch {
+		case !ok:
+			lost[p] = v
+			c.lose("parameter " + identifier(kMacroName, name) + "/" + identifier(kParamName, p))
+		case to != DroppedParam:
+			out[to] = c.paramValue(target.Param(to), to, v)
+		}
+	}
+	for k, v := range mm.Set {
+		out[k] = v
+	}
+	// blocks that show a part of the page tree: the page they start at
+	// became a category
+	if target.Param("category") != nil && out["category"] == nil && treeMacros[name] {
+		root := params["root"] + params["page"] + params[""]
+		if strings.HasPrefix(root, "@") || strings.HasPrefix(root, importfile.RefPrefix) {
+			root = ""
+		}
+		if ref := c.res.categoryOf("", root); ref != "" {
+			out["category"] = importfile.RefPrefix + "ref/" + ref
+		}
+	}
+	if mm.State == StateDesign {
+		// the wiki has the block, but not yet everything that was decided
+		// for it: all parameters of the source travel with the block, so
+		// that a later version of the wiki can still use them
+		c.lose("macro " + identifier(kMacroName, name) + " (converted to " + mm.Target + "; the planned extension of the wiki is not there yet)")
+		out["_import"] = map[string]any{"source": name, "params": params, "open": true}
+	} else if len(lost) > 0 {
+		out["_import"] = map[string]any{"source": name, "params": lost}
+	}
+	if !target.HasBody {
+		if strings.TrimSpace(body) != "" {
+			c.lose("body of macro " + identifier(kMacroName, name))
+			out["_import_body"] = body
+		}
+		body = ""
+	}
+	c.block(b, mm.Target, out, body, target.Inline)
+}
+
+// treeMacros show pages below a page.
+var treeMacros = setOf(`children pagetree pagetreesearch`)
+
+// paramValue fits a value to a parameter of the wiki: options are matched
+// without regard to case; a parameter that names a person, a page or a
+// category gets the address the import replaces.
+func (c *converter) paramValue(p *capabilities.Param, name, v string) string {
+	if strings.HasPrefix(v, importfile.RefPrefix) {
+		return v
+	}
+	switch name {
+	case "user":
+		if ref := c.res.user("", v); ref != "" && v != "" {
+			return importfile.RefPrefix + "user/" + ref
+		}
+	case "page":
+		space, title := "", v
+		if i := strings.Index(v, ":"); i > 0 && c.res.space(v[:i]) != "" {
+			space, title = v[:i], v[i+1:]
+		}
+		if ref := c.res.page(space, title); ref != "" {
+			return importfile.RefPrefix + "ref/" + ref
+		}
+	case "category":
+		if ref := c.res.space(v); ref != "" {
+			return importfile.RefPrefix + "ref/" + ref
+		}
+	}
+	if p == nil || len(p.Options) == 0 {
+		return v
+	}
+	for _, o := range p.Options {
+		if strings.EqualFold(o, v) {
+			return o
+		}
+	}
+	return v
+}
+
+// descendants returns the macros with this name directly inside a body
+// (white space and paragraphs around them are skipped).
+func descendants(n *node, macro string) []*node {
+	if n == nil {
+		return nil
+	}
+	var out []*node
+	for _, k := range n.kids {
+		if (k.name == "ac:structured-macro" || k.name == "ac:macro") && k.attr("ac:name") == macro {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// link converts a link of the storage format.
+func (c *converter) link(b *strings.Builder, n *node) {
+	text := ""
+	if lb := n.child("ac:link-body"); lb != nil {
+		text = c.inner(lb, true)
+	} else if pl := n.child("ac:plain-text-link-body"); pl != nil {
+		text = esc(pl.plain())
+	}
+	href := c.target(n)
+	anchor := n.attr("ac:anchor")
+	if href == "" && anchor != "" && len(n.kids) == 0 || href == "" && anchor != "" && n.child("ri:page", "ri:attachment", "ri:user", "ri:space", "ri:url", "ri:blog-post", "ri:content-entity") == nil {
+		href = "#"
+	}
+	if href == "" {
+		// the target is not part of the export: the text stays, the
+		// target travels in the block
+		if text == "" {
+			text = esc(linkTitle(n))
+		}
+		c.lose("link to something outside the export (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "link", "target": linkTarget(n)}, text, true)
+		return
+	}
+	if anchor != "" && anchorName.MatchString(anchor) {
+		href = strings.TrimSuffix(href, "#") + "#" + anchor
+	}
+	if text == "" {
+		text = esc(linkTitle(n))
+	}
+	if strings.HasPrefix(href, importfile.RefPrefix+"user/") && !strings.HasPrefix(text, "@") {
+		text = "@" + text
+	}
+	b.WriteString(`<a href="` + esc(href) + `">` + text + `</a>`)
+}
+
+// linkTitle is the text of a link without a body: what it points to.
+func linkTitle(n *node) string {
+	for _, k := range n.kids {
+		for _, a := range []string{"ri:content-title", "ri:filename", "ri:username", "ri:space-key", "ri:value"} {
+			if v := k.attr(a); v != "" {
+				return v
+			}
+		}
+	}
+	return n.attr("ac:anchor")
+}
+
+func linkTarget(n *node) map[string]string {
+	out := map[string]string{}
+	for _, k := range n.kids {
+		if strings.HasPrefix(k.name, "ri:") {
+			out["kind"] = strings.TrimPrefix(k.name, "ri:")
+			for a, v := range k.attrs {
+				out[strings.TrimPrefix(a, "ri:")] = v
+			}
+		}
+	}
+	return out
+}
+
+// image converts an image of the storage format.
+func (c *converter) image(b *strings.Builder, n *node) {
+	src := c.target(n)
+	if src == "" {
+		c.lose("image whose file is not in the export (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "image", "target": linkTarget(n), "attributes": n.attrs}, "", true)
+		return
+	}
+	img := `<img src="` + esc(src) + `" alt="` + esc(n.attr("ac:alt")) + `"`
+	if _, ok := n.attrs["ac:alt"]; !ok {
+		c.lose("image without alternative text")
+	}
+	for _, a := range []string{"width", "height"} {
+		if v := n.attr("ac:" + a); digitsOnly.MatchString(v) {
+			img += " " + a + `="` + v + `"`
+		}
+	}
+	if v := n.attr("ac:title"); v != "" {
+		img += ` title="` + esc(v) + `"`
+	}
+	img += ">"
+	for a := range n.attrs {
+		switch a {
+		case "ac:alt", "ac:width", "ac:height", "ac:title", "ac:original-width", "ac:original-height", "ac:custom-width":
+		default:
+			c.lose("attribute " + elementAttr(a) + " on ac:image")
+		}
+	}
+	if capt := n.child("ac:caption"); capt != nil {
+		b.WriteString("<figure>" + img + "<figcaption>" + c.inner(capt, true) + "</figcaption></figure>")
+		return
+	}
+	b.WriteString(img)
+}
+
+func elementAttr(a string) string {
+	if htmlAttrs[a] || prefixedAttr.MatchString(a) {
+		return a
+	}
+	return unknownAttr
+}
+
+// emoticons maps the names of the classic emoticons to characters.
+var emoticons = map[string]string{
+	"smile": "🙂", "sad": "🙁", "cheeky": "😛", "laugh": "😀", "wink": "😉", "thumbs-up": "👍", "thumbs-down": "👎",
+	"information": "ℹ️", "tick": "✅", "cross": "❌", "warning": "⚠️", "plus": "➕", "minus": "➖", "question": "❓",
+	"light-on": "💡", "light-off": "💡", "yellow-star": "⭐", "red-star": "⭐", "green-star": "⭐", "blue-star": "⭐",
+	"heart": "❤️", "broken-heart": "💔",
+}
+
+func emoticon(n *node) string {
+	if fb := n.attr("ac:emoji-fallback"); fb != "" && !strings.HasPrefix(fb, ":") {
+		return fb
+	}
+	if ch, ok := emoticons[n.attr("ac:name")]; ok {
+		return ch
+	}
+	if sn := n.attr("ac:emoji-shortname"); sn != "" {
+		return sn
+	}
+	return ":" + n.attr("ac:name") + ":"
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

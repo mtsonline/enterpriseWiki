@@ -23,6 +23,7 @@ import (
 	"sort"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/confluence"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
 func main() {
@@ -42,6 +43,9 @@ func run(args []string) error {
 	lang := fs.String("lang", "en", "language of the summary on the screen (en, de)")
 	maxXML := fs.Int64("max-xml-gb", 64, "largest size of the object file inside the export in GiB")
 	catalog := fs.Bool("catalog", false, "print the catalog of known macros as JSON and exit")
+	build := fs.String("build", "", "write the import file for the wiki to this file (must not exist); holds all content")
+	allowGaps := fs.Bool("allow-gaps", false, "write the import file even when the wiki does not cover everything; what is missing is marked in the file")
+	verify := fs.String("verify", "", "check an import file completely and exit")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -51,6 +55,19 @@ func run(args []string) error {
 			return err
 		}
 		return writeJSON(os.Stdout, c)
+	}
+	if *verify != "" {
+		m, err := importfile.Verify(*verify, 64<<20)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ok: %s version %d, %d files\n", m.Format, m.Version, m.Files.Count)
+		for _, kind := range importfile.Kinds {
+			if n := m.Counts[kind]; n > 0 {
+				fmt.Printf("  %-11s %d\n", kind, n)
+			}
+		}
+		return nil
 	}
 	if *in == "" {
 		fs.Usage()
@@ -92,6 +109,11 @@ func run(args []string) error {
 			return err
 		}
 	}
+	if *build != "" {
+		if err := buildFile(exp, *build, *allowGaps, *lang); err != nil {
+			return err
+		}
+	}
 	if *anonymize == "" {
 		return nil
 	}
@@ -110,6 +132,49 @@ func run(args []string) error {
 		fmt.Println("    " + n)
 	}
 	return nil
+}
+
+// buildFile writes the import file and prints what it holds: counts and
+// kinds only, never content.
+func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) error {
+	res, err := confluence.Build(exp, out, allowGaps)
+	if err != nil {
+		return err
+	}
+	text := buildTexts[lang]
+	m := res.Manifest
+	fmt.Printf("\n== %s ==\n  "+text[1]+"\n", text[0], out, res.Bytes, res.SHA256)
+	for _, kind := range importfile.Kinds {
+		if n := m.Counts[kind]; n > 0 {
+			fmt.Printf("    %-11s %d\n", kind, n)
+		}
+	}
+	fmt.Printf("    %-11s %d\n", "files", m.Files.Count)
+	if len(m.Losses) > 0 {
+		fmt.Println("  " + text[2])
+		for _, l := range m.Losses {
+			fmt.Printf("    %6d  %s\n", l.Count, l.What)
+		}
+	}
+	fmt.Println("  " + text[3])
+	return nil
+}
+
+// buildTexts are the texts about the import file by language: heading,
+// summary, heading of the losses, warning.
+var buildTexts = map[string][4]string{
+	"en": {
+		"Import file",
+		"%s: %d bytes, checked after writing\n  SHA-256 (give it to the import): %s",
+		"not carried over in full (kept in the file as marked):",
+		"The import file holds all content and personal data. Protect it like the export.",
+	},
+	"de": {
+		"Import-Datei",
+		"%s: %d Bytes, nach dem Schreiben geprüft\n  SHA-256 (beim Import angeben): %s",
+		"nicht vollständig übernommen (in der Datei markiert erhalten):",
+		"Die Import-Datei enthält alle Inhalte und persönlichen Daten. Schützen Sie sie wie den Export.",
+	},
 }
 
 // copyTexts are the texts about the anonymized copy by language: heading,

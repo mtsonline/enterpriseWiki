@@ -1,0 +1,947 @@
+package confluence
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
+)
+
+// Build writes the import file for an XML export (see package importfile
+// and the documentation of the format). It reads the export twice: first
+// everything but the bodies, to know the tree of pages and the targets of
+// links, then the bodies, which it converts and keeps in a temporary file
+// next to the result until their place in the file comes.
+//
+// What has no place in the wiki is not dropped: it travels as the block
+// import-missing or as a line of the kind "skipped", and the manifest
+// counts it under losses.
+
+// BuildResult says what the import file holds.
+type BuildResult struct {
+	Manifest *importfile.Manifest
+	SHA256   string // of the whole file; to be given to the import
+	Bytes    int64
+}
+
+// ErrBlocked is returned when the report says that the wiki does not cover
+// the export and gaps were not allowed.
+var ErrBlocked = errors.New("the wiki does not cover everything in this export; see the report, or allow gaps to write the file with what is missing marked in it")
+
+type bContent struct {
+	id, class, title, status, orig, parent, space string
+	creator, modifier, created, modified, comment string
+	version, position                             int
+	hasPosition                                   bool
+	// attachments
+	container, media string
+}
+
+type bSpace struct{ id, key, name, home, status, kind string }
+
+type bUser struct{ ref, name, display, email string }
+
+type bPerm struct{ space, kind, group, user, all string }
+
+type bRestriction struct{ set, kind, user, group string }
+
+type bodyAt struct {
+	off, n int64
+	raw    bool // not storage format
+}
+
+type builder struct {
+	e    *Export
+	wiki *capabilities.List
+	conv *converter
+	loc  *time.Location
+
+	content   map[string]*bContent // every version of pages, posts, comments, attachments
+	spaces    map[string]*bSpace
+	users     map[string]*bUser // by ref
+	userByKey map[string]string // key or name -> ref
+	labels    map[string][2]string
+	labelOf   map[string][]string // content id -> label ids
+	perms     []bPerm
+	sets      map[string][2]string // restriction set -> owner, kind
+	restr     []bRestriction
+	groups    map[string]bool
+	members   map[string][]string // group name -> user names
+	iUsers    map[string]string   // internal user id -> name
+	iGroups   map[string]string
+	templates []*Node
+
+	// derived
+	pageCat  map[string]string // current page -> category it lies in
+	ownCat   map[string]string // current page with children (or home page) -> its category
+	titles   map[[2]string]string
+	files    map[[2]string]string
+	curSpace string
+	curPage  string
+
+	spool  *os.File
+	spoolN int64
+	bodies map[string]bodyAt // content id -> converted body
+
+	skipped []importfile.Line
+}
+
+// Build writes the import file to out (must not exist).
+func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
+	if e.Format() != "xml" {
+		return nil, errors.New("the import file can only be built from XML exports so far")
+	}
+	rep, err := Analyze(e)
+	if err != nil {
+		return nil, err
+	}
+	if rep.Readiness.State == "blocked" && !allowGaps {
+		return nil, ErrBlocked
+	}
+	wiki, err := capabilities.Load()
+	if err != nil {
+		return nil, err
+	}
+	mapping, err := LoadMapping()
+	if err != nil {
+		return nil, err
+	}
+	b := &builder{e: e, wiki: wiki, loc: time.UTC,
+		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
+		labels: map[string][2]string{}, labelOf: map[string][]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
+		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string]bodyAt{}}
+	b.conv = newConverter(wiki, mapping, b)
+	source := map[string]string{"system": "confluence", "format": "xml", "timezone": "UTC"}
+	lines, err := e.readDescriptor()
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range lines {
+		if l.Comment {
+			continue
+		}
+		if l.Key == "timezoneId" {
+			if loc, err := time.LoadLocation(l.Value); err == nil {
+				b.loc, source["timezone"] = loc, l.Value
+			}
+		}
+		if descriptorStructural(l.Key, l.Value) && !strings.HasPrefix(l.Key, "ao.") {
+			source[l.Key] = l.Value
+		}
+	}
+
+	ignore := func(xmlscan.Token) error { return nil }
+	if _, err := e.stream(ignore, b.collect); err != nil {
+		return nil, err
+	}
+	b.tree()
+	// #nosec G304 -- next to the import file
+	if b.spool, err = os.OpenFile(out+".bodies.tmp", os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600); err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = b.spool.Close()
+		_ = os.Remove(b.spool.Name())
+	}()
+	if _, err := e.stream(ignore, b.convertBody); err != nil {
+		return nil, err
+	}
+
+	w, err := importfile.Create(out)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.write(w); err != nil {
+		w.Abort()
+		return nil, err
+	}
+	m := &importfile.Manifest{
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		Tool:      importfile.Tool{Name: ToolName, Version: ToolVersion},
+		Source:    source,
+		Wiki:      importfile.Wiki{Capabilities: capabilities.Version(), Mapping: mapping.Version},
+		Needs:     []string{"type:core.html"},
+		Questions: []string{"target", "users", "permissions"},
+	}
+	for need := range b.conv.needs {
+		m.Needs = append(m.Needs, need)
+	}
+	if b.conv.rawHTML {
+		m.Questions = append(m.Questions, "raw_html")
+	}
+	if b.conv.anchors {
+		m.Questions = append(m.Questions, "inline_comments")
+	}
+	for _, c := range b.content {
+		if c.orig == "" && c.class == "Page" && c.status == "draft" {
+			m.Questions = appendOnce(m.Questions, "drafts")
+		}
+		if c.orig == "" && c.class == "Page" && c.status == "deleted" {
+			m.Questions = appendOnce(m.Questions, "trash")
+		}
+	}
+	for what, n := range b.conv.losses {
+		m.Losses = append(m.Losses, importfile.Loss{What: what, Count: n})
+	}
+	sort.Slice(m.Losses, func(i, j int) bool { return m.Losses[i].What < m.Losses[j].What })
+	report, err := json.MarshalIndent(rep, "", " ")
+	if err != nil {
+		w.Abort()
+		return nil, err
+	}
+	if err := w.Close(m, report); err != nil {
+		return nil, err
+	}
+	// the finished file is read again as the wiki will read it
+	if _, err := importfile.Verify(out, 64<<20); err != nil {
+		_ = os.Remove(out)
+		return nil, fmt.Errorf("the import file failed its own check and was removed: %w", err)
+	}
+	sum, size, err := fileSum(out)
+	if err != nil {
+		return nil, err
+	}
+	return &BuildResult{Manifest: m, SHA256: sum, Bytes: size}, nil
+}
+
+func appendOnce(list []string, s string) []string {
+	for _, v := range list {
+		if v == s {
+			return list
+		}
+	}
+	return append(list, s)
+}
+
+func fileSum(path string) (string, int64, error) {
+	f, err := os.Open(path) // #nosec G304 -- the file just written
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := f.WriteTo(h)
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+func shortHash(s string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(s)))
+	return hex.EncodeToString(sum[:8])
+}
+
+// userRef returns the ref of a person given by key (newer exports) or by
+// name (older ones); people the export only mentions get a line as well.
+func (b *builder) userRef(key, name string) string {
+	id := key
+	if id == "" {
+		id = name
+	}
+	if id == "" {
+		return ""
+	}
+	if ref, ok := b.userByKey[id]; ok {
+		return ref
+	}
+	ref := "u-" + shortHash(id)
+	b.userByKey[id] = ref
+	b.users[ref] = &bUser{ref: ref, name: name}
+	return ref
+}
+
+// person reads who created or changed an object.
+func (b *builder) person(n *Node, ref, name string) string {
+	_, key := n.Ref(ref)
+	return b.userRef(key, n.Prop(name))
+}
+
+func atoi(s string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	return n, err == nil
+}
+
+// collect reads everything but the bodies.
+func (b *builder) collect(n *Node) error {
+	class := n.Attr("class")
+	id := n.ID()
+	switch class {
+	case "Space":
+		_, home := n.Ref("homePage")
+		b.spaces[id] = &bSpace{id: id, key: n.Prop("key"), name: n.Prop("name"), home: home, status: n.Prop("spaceStatus"), kind: n.Prop("spaceType")}
+	case "ConfluenceUserImpl":
+		ref := b.userRef(id, n.Prop("name"))
+		u := b.users[ref]
+		u.name, u.email = n.Prop("name"), n.Prop("email")
+		if u.name != "" {
+			b.userByKey[u.name] = ref
+		}
+	case "InternalUser":
+		b.iUsers[id] = n.Prop("name")
+		ref := b.userRef("", n.Prop("name"))
+		if u := b.users[ref]; u != nil {
+			u.display = n.Prop("displayName")
+			if u.email == "" {
+				u.email = n.Prop("emailAddress")
+			}
+		}
+	case "InternalGroup":
+		b.iGroups[id] = n.Prop("name")
+		b.groups[n.Prop("name")] = true
+	case "HibernateMembership":
+		_, g := n.Ref("parentGroup")
+		_, u := n.Ref("userMember")
+		b.members[g] = append(b.members[g], u) // ids; resolved when writing
+	case "Label":
+		b.labels[id] = [2]string{n.Prop("name"), n.Prop("namespace")}
+	case "Labelling":
+		_, label := n.Ref("label")
+		_, content := n.Ref("content")
+		b.labelOf[content] = append(b.labelOf[content], label)
+	case "SpacePermission":
+		_, space := n.Ref("space")
+		_, user := n.Ref("userSubject")
+		p := bPerm{space: space, kind: n.Prop("type"), group: n.Prop("group"), user: user, all: n.Prop("allUsersSubject")}
+		if p.user == "" {
+			p.user = n.Prop("userName")
+		}
+		if p.group != "" {
+			b.groups[p.group] = true
+		}
+		b.perms = append(b.perms, p)
+	case "ContentPermissionSet":
+		_, owner := n.Ref("owningContent")
+		b.sets[id] = [2]string{owner, n.Prop("type")}
+	case "ContentPermission":
+		_, set := n.Ref("owningSet")
+		_, user := n.Ref("userSubject")
+		r := bRestriction{set: set, kind: n.Prop("type"), user: user, group: n.Prop("groupName")}
+		if r.user == "" {
+			r.user = n.Prop("userName")
+		}
+		if r.group != "" {
+			b.groups[r.group] = true
+		}
+		b.restr = append(b.restr, r)
+	case "PageTemplate":
+		b.templates = append(b.templates, n)
+	case "Page", "BlogPost", "Comment", "Attachment":
+		c := &bContent{id: id, class: class, title: n.Prop("title"), status: n.Prop("contentStatus"), comment: n.Prop("versionComment"),
+			created: n.Prop("creationDate"), modified: n.Prop("lastModificationDate")}
+		if _, c.orig = n.Ref("originalVersion"); c.orig == "" {
+			c.orig = n.Prop("originalVersionId")
+		}
+		_, c.parent = n.Ref("parent")
+		_, c.space = n.Ref("space")
+		c.creator = b.person(n, "creator", "creatorName")
+		c.modifier = b.person(n, "lastModifier", "lastModifierName")
+		c.version, _ = atoi(n.Prop("version"))
+		if c.version == 0 {
+			c.version, _ = atoi(n.Prop("attachmentVersion"))
+		}
+		c.position, c.hasPosition = atoi(n.Prop("position"))
+		if _, c.container = n.Ref("containerContent"); c.container == "" {
+			_, c.container = n.Ref("content")
+		}
+		if class == "Attachment" {
+			if c.title == "" {
+				c.title = n.Prop("fileName")
+			}
+			c.media = n.Prop("mediaType") + n.Prop("contentType")
+			if c.comment == "" {
+				c.comment = n.Prop("comment")
+			}
+		}
+		b.content[id] = c
+	}
+	return nil
+}
+
+func (b *builder) stable(id string) string {
+	if c := b.content[id]; c != nil && c.orig != "" {
+		return c.orig
+	}
+	return id
+}
+
+func current(c *bContent) bool { return c.orig == "" && (c.status == "current" || c.status == "") }
+
+// tree turns the tree of pages into categories and elements: a space is a
+// category, a page with child pages is a category with the page as its
+// start page, every other page lies in the category of its parent. The
+// home page of a space is the start page of the category of the space.
+func (b *builder) tree() {
+	b.pageCat, b.ownCat = map[string]string{}, map[string]string{}
+	b.titles, b.files = map[[2]string]string{}, map[[2]string]string{}
+	children := map[string]int{}
+	for _, c := range b.content {
+		if c.class == "Page" && current(c) {
+			if p := b.content[c.parent]; p != nil && p.class == "Page" && current(p) {
+				children[c.parent]++
+			}
+		}
+	}
+	home := map[string]bool{}
+	for _, s := range b.spaces {
+		home[s.home] = true
+	}
+	for id, c := range b.content {
+		if c.class != "Page" || !current(c) {
+			continue
+		}
+		switch {
+		case home[id]:
+			b.ownCat[id] = "c-s" + c.space
+		case children[id] > 0:
+			b.ownCat[id] = "c-p" + id
+		}
+	}
+	for id, c := range b.content {
+		if c.class != "Page" || c.orig != "" {
+			continue
+		}
+		cat := "c-s" + c.space
+		switch {
+		case b.ownCat[id] != "":
+			cat = b.ownCat[id]
+		case current(c) && b.ownCat[c.parent] != "":
+			cat = b.ownCat[c.parent]
+		}
+		b.pageCat[id] = cat
+		if current(c) {
+			key := ""
+			if s := b.spaces[c.space]; s != nil {
+				key = s.key
+			}
+			b.titles[[2]string{strings.ToLower(key), strings.ToLower(c.title)}] = "e-" + id
+		}
+	}
+	for id, c := range b.content {
+		if c.class == "Attachment" && current(c) && b.pageCat[b.stable(c.container)] != "" {
+			b.files[[2]string{b.stable(c.container), strings.ToLower(c.title)}] = "f-" + id
+		}
+	}
+}
+
+// resolver: the targets of links inside the export
+func (b *builder) page(space, title string) string {
+	if space == "" {
+		space = b.curSpace
+	}
+	return b.titles[[2]string{strings.ToLower(space), strings.ToLower(title)}]
+}
+
+func (b *builder) file(pageRef, name string) string {
+	page := b.curPage
+	if pageRef != "" {
+		page = strings.TrimPrefix(pageRef, "e-")
+	}
+	return b.files[[2]string{page, strings.ToLower(name)}]
+}
+
+func (b *builder) user(key, name string) string { return b.userRef(key, name) }
+
+func (b *builder) space(key string) string {
+	for _, s := range b.spaces {
+		if strings.EqualFold(s.key, key) {
+			return "c-s" + s.id
+		}
+	}
+	return ""
+}
+
+func (b *builder) categoryOf(space, title string) string {
+	id := b.curPage
+	if title != "" {
+		id = strings.TrimPrefix(b.page(space, title), "e-")
+	}
+	if cat := b.ownCat[id]; cat != "" {
+		return cat
+	}
+	return b.pageCat[id]
+}
+
+// convertBody converts the body of a page version or a comment and keeps
+// it in the temporary file.
+func (b *builder) convertBody(n *Node) error {
+	if n.Attr("class") != "BodyContent" {
+		return nil
+	}
+	_, owner := n.Ref("content")
+	c := b.content[owner]
+	if c == nil || c.class == "Attachment" {
+		return nil
+	}
+	// the page a body belongs to decides what "this space" and "this page" mean
+	page := b.stable(owner)
+	if c.class == "Comment" {
+		page = b.stable(c.container)
+	}
+	b.curPage, b.curSpace = page, ""
+	if p := b.content[page]; p != nil {
+		if s := b.spaces[p.space]; s != nil {
+			b.curSpace = s.key
+		}
+	}
+	text := n.Prop("body")
+	out, raw := "", false
+	if n.Prop("bodyType") == "2" {
+		var err error
+		if out, err = b.conv.convert(text); err != nil {
+			return err
+		}
+	} else if !blank(text) {
+		// the old wiki markup is not converted yet: the text is kept as it is
+		raw = true
+		out = "<pre><code>" + esc(text) + "</code></pre>"
+		b.conv.lose("body in the old wiki markup (kept as text)")
+	}
+	nw, err := b.spool.WriteString(out)
+	if err != nil {
+		return err
+	}
+	b.bodies[owner] = bodyAt{off: b.spoolN, n: int64(nw), raw: raw}
+	b.spoolN += int64(nw)
+	return nil
+}
+
+func (b *builder) body(id string) (*importfile.Body, error) {
+	at, ok := b.bodies[id]
+	if !ok {
+		return &importfile.Body{Format: "html"}, nil
+	}
+	buf := make([]byte, at.n)
+	if _, err := b.spool.ReadAt(buf, at.off); err != nil {
+		return nil, err
+	}
+	return &importfile.Body{Format: "html", Source: string(buf)}, nil
+}
+
+// when turns a date of the export into UTC.
+func (b *builder) when(s string) string {
+	for _, layout := range []string{"2006-01-02 15:04:05.000", "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, s, b.loc); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
+}
+
+func (b *builder) skip(kind, id, title, reason string) {
+	b.skipped = append(b.skipped, importfile.Line{Kind: "skipped", Reason: reason, Source: &importfile.Source{Kind: kind, ID: id, Title: title}})
+}
+
+func (b *builder) tags(id string) []string {
+	var out []string
+	for _, l := range b.labelOf[id] {
+		label := b.labels[l]
+		switch label[1] {
+		case "", "global":
+			out = appendOnce(out, label[0])
+		default:
+			b.conv.lose("label of the kind " + identifier(kToken, label[1]) + " (personal or team labels are not carried over)")
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// write emits all lines in the order of the format.
+func (b *builder) write(w *importfile.Writer) error {
+	add := func(l importfile.Line) error { return w.Add(&l) }
+
+	// people and groups
+	for _, ref := range sortedKeys(b.users) {
+		u := b.users[ref]
+		if err := add(importfile.Line{Kind: "user", Ref: ref, Username: u.name, DisplayName: u.display, Email: u.email}); err != nil {
+			return err
+		}
+	}
+	groupRef := func(name string) string { return "g-" + shortHash(name) }
+	groupID := map[string]string{}
+	for id, name := range b.iGroups {
+		groupID[name] = id
+	}
+	// names that only differ in case are one group
+	groupLines := map[string]*importfile.Line{}
+	for _, name := range sortedKeys(b.groups) {
+		if name == "" {
+			continue
+		}
+		l := groupLines[groupRef(name)]
+		if l == nil {
+			l = &importfile.Line{Kind: "group", Ref: groupRef(name), Name: name}
+			groupLines[l.Ref] = l
+		}
+		for _, uid := range b.members[groupID[name]] {
+			if un := b.iUsers[uid]; un != "" {
+				l.Members = appendOnce(l.Members, b.userRef("", un))
+			}
+		}
+	}
+	for _, ref := range sortedKeys(groupLines) {
+		sort.Strings(groupLines[ref].Members)
+		if err := add(*groupLines[ref]); err != nil {
+			return err
+		}
+	}
+
+	// categories: spaces, then pages with children, parents first
+	for _, id := range sortedKeys(b.spaces) {
+		s := b.spaces[id]
+		if err := add(importfile.Line{Kind: "category", Ref: "c-s" + id, Title: s.name, Archived: s.status == "ARCHIVED", Personal: s.kind == "personal",
+			Source: &importfile.Source{Kind: "space", ID: id, Space: s.key}}); err != nil {
+			return err
+		}
+	}
+	pages := []*bContent{}
+	for _, c := range b.content {
+		if c.class == "Page" && c.orig == "" {
+			pages = append(pages, c)
+		}
+	}
+	sort.Slice(pages, func(i, j int) bool {
+		a, c := pages[i], pages[j]
+		if a.hasPosition != c.hasPosition {
+			return a.hasPosition
+		}
+		if a.position != c.position {
+			return a.position < c.position
+		}
+		if a.title != c.title {
+			return a.title < c.title
+		}
+		return a.id < c.id
+	})
+	position := map[string]int{}
+	for _, c := range pages {
+		position[c.id] = len(position) + 1
+	}
+	done := map[string]bool{}
+	var category func(c *bContent) error
+	category = func(c *bContent) error {
+		ref := b.ownCat[c.id]
+		if ref == "" || strings.HasPrefix(ref, "c-s") || done[ref] {
+			return nil
+		}
+		done[ref] = true
+		parent := "c-s" + c.space
+		if p := b.content[c.parent]; p != nil && b.ownCat[c.parent] != "" {
+			if err := category(p); err != nil {
+				return err
+			}
+			parent = b.ownCat[c.parent]
+		}
+		return add(importfile.Line{Kind: "category", Ref: ref, Parent: parent, Title: c.title, Position: position[c.id],
+			Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title}})
+	}
+	for _, c := range pages {
+		if b.spaces[c.space] == nil {
+			continue
+		}
+		if err := category(c); err != nil {
+			return err
+		}
+	}
+
+	// elements
+	history := map[string][]*bContent{}
+	for _, c := range b.content {
+		if c.orig != "" {
+			history[c.orig] = append(history[c.orig], c)
+		}
+	}
+	isElement := map[string]bool{}
+	for _, c := range pages {
+		if b.spaces[c.space] == nil {
+			b.skip("page", c.id, c.title, "the space of the page is not in the export")
+			continue
+		}
+		state := "current"
+		switch c.status {
+		case "draft":
+			state = "draft"
+		case "deleted":
+			state = "trash"
+		}
+		key := b.spaces[c.space].key
+		// the creator is the one of the oldest version that names one
+		first := c
+		for _, h := range history[c.id] {
+			if h.creator != "" && (first.creator == "" || h.version < first.version) {
+				first = h
+			}
+		}
+		isElement[c.id] = true
+		if err := add(importfile.Line{Kind: "element", Ref: "e-" + c.id, Category: b.pageCat[c.id], Type: "core.html", StartPage: b.ownCat[c.id] != "",
+			State: state, Position: position[c.id], CreatedBy: first.creator, CreatedAt: b.when(c.created), Tags: b.tags(c.id),
+			Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title, Space: key}}); err != nil {
+			return err
+		}
+	}
+	for _, c := range b.content {
+		if c.class == "BlogPost" && c.orig == "" {
+			b.skip("blog post", c.id, c.title, "blog posts are not converted yet")
+		}
+	}
+
+	// revisions, oldest first
+	for _, c := range pages {
+		if !isElement[c.id] {
+			continue
+		}
+		versions := append([]*bContent{c}, history[c.id]...)
+		sort.Slice(versions, func(i, j int) bool {
+			if versions[i].version != versions[j].version {
+				return versions[i].version < versions[j].version
+			}
+			return versions[i].modified < versions[j].modified
+		})
+		for i, v := range versions {
+			body, err := b.body(v.id)
+			if err != nil {
+				return err
+			}
+			author := v.modifier
+			if author == "" {
+				author = v.creator
+			}
+			if err := add(importfile.Line{Kind: "revision", Element: "e-" + c.id, Number: i + 1, Title: v.title, Body: body, Author: author,
+				At: b.when(v.modified), Comment: v.comment, Source: &importfile.Source{Kind: "version", ID: v.id, Title: strconv.Itoa(v.version)}}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// files
+	fileNames := map[string]string{}
+	for _, zf := range b.e.zr.File {
+		fileNames[zf.Name] = zf.Name
+	}
+	isFile := map[string]bool{}
+	for _, id := range sortedKeys(b.content) {
+		c := b.content[id]
+		if c.class != "Attachment" || c.orig != "" {
+			continue
+		}
+		page := b.stable(c.container)
+		if !isElement[page] {
+			b.skip("attachment", id, c.title, "the attachment does not belong to a page that is imported")
+			continue
+		}
+		l := importfile.Line{Kind: "file", Ref: "f-" + id, Element: "e-" + page, Name: c.title, MediaType: c.media, Tags: b.tags(id),
+			Source: &importfile.Source{Kind: "attachment", ID: id}}
+		versions := append([]*bContent{c}, history[id]...)
+		sort.Slice(versions, func(i, j int) bool { return versions[i].version < versions[j].version })
+		for _, v := range versions {
+			name := ""
+			for _, cand := range []string{page + "/" + v.id + "/", page + "/" + id + "/", v.container + "/" + v.id + "/", v.container + "/" + id + "/"} {
+				if n := "attachments/" + cand + strconv.Itoa(v.version); fileNames[n] != "" {
+					name = n
+					break
+				}
+			}
+			if name == "" {
+				b.skip("attachment version", v.id, c.title, "the export holds no file for version "+strconv.Itoa(v.version))
+				continue
+			}
+			rc, err := b.e.zr.Open(name)
+			if err != nil {
+				return err
+			}
+			sum, size, err := w.AddFile(rc)
+			_ = rc.Close()
+			if err != nil {
+				return err
+			}
+			l.Versions = append(l.Versions, importfile.FileVersion{Number: len(l.Versions) + 1, SHA256: sum, Bytes: size,
+				Author: v.creator, At: b.when(v.modified), Comment: v.comment})
+		}
+		if len(l.Versions) == 0 {
+			continue
+		}
+		isFile[id] = true
+		if err := add(l); err != nil {
+			return err
+		}
+	}
+
+	// comments, a comment before its answers
+	comments := map[string]*bContent{}
+	for id, c := range b.content {
+		if c.class == "Comment" && current(c) {
+			comments[id] = c
+		}
+	}
+	written := map[string]bool{}
+	var comment func(id string, depth int) error
+	comment = func(id string, depth int) error {
+		c := comments[id]
+		if c == nil || written[id] || depth > 1000 {
+			return nil
+		}
+		written[id] = true
+		owner := b.stable(c.container)
+		l := importfile.Line{Kind: "comment", Ref: "k-" + id, Author: c.creator, At: b.when(c.created), Source: &importfile.Source{Kind: "comment", ID: id}}
+		switch {
+		case isElement[owner]:
+			l.Element = "e-" + owner
+		case isFile[owner]:
+			l.File = "f-" + owner
+		default:
+			b.skip("comment", id, "", "the comment does not belong to a page or file that is imported")
+			return nil
+		}
+		if comments[c.parent] != nil {
+			if err := comment(c.parent, depth+1); err != nil {
+				return err
+			}
+			if written[c.parent] {
+				l.Parent = "k-" + c.parent
+			}
+		}
+		var err error
+		if l.Body, err = b.body(id); err != nil {
+			return err
+		}
+		return add(l)
+	}
+	for _, id := range sortedKeys(comments) {
+		if err := comment(id, 0); err != nil {
+			return err
+		}
+	}
+
+	// permissions on spaces
+	mapping, err := LoadPermissionMapping()
+	if err != nil {
+		return err
+	}
+	rights := map[string]*PermissionMapping{}
+	for i := range mapping {
+		rights[mapping[i].Kind+"/"+mapping[i].Type] = &mapping[i]
+	}
+	type target struct{ cat, subject string }
+	grants := map[target]*importfile.Line{}
+	var order []target
+	for _, p := range b.perms {
+		if b.spaces[p.space] == nil {
+			continue
+		}
+		subject := ""
+		switch {
+		case p.group != "":
+			subject = groupRef(p.group)
+		case p.user != "":
+			subject = b.userByKey[p.user]
+		case p.all != "":
+			subject = "anonymous"
+		}
+		if subject == "" {
+			b.skip("permission", "", p.kind, "the permission names a person the export does not describe")
+			continue
+		}
+		t := target{"c-s" + p.space, subject}
+		l := grants[t]
+		if l == nil {
+			l = &importfile.Line{Kind: "permission", Category: t.cat, Subject: subject}
+			grants[t] = l
+			order = append(order, t)
+		}
+		l.SourceRights = appendOnce(l.SourceRights, p.kind)
+		if pm := rights["space/"+p.kind]; pm != nil && pm.State == StateMapped {
+			for _, r := range pm.Rights {
+				l.Rights = appendOnce(l.Rights, r)
+				b.conv.needs["right:"+r] = true
+			}
+		} else {
+			b.conv.lose("permission " + identifier(kToken, p.kind) + " (kept as source right, not granted)")
+		}
+	}
+	for _, t := range order {
+		sort.Strings(grants[t].Rights)
+		sort.Strings(grants[t].SourceRights)
+		if err := add(*grants[t]); err != nil {
+			return err
+		}
+	}
+	// restrictions of single pages
+	for _, r := range b.restr {
+		set := b.sets[r.set]
+		page := b.stable(set[0])
+		if !isElement[page] {
+			continue
+		}
+		subject := ""
+		if r.group != "" {
+			subject = groupRef(r.group)
+		} else {
+			subject = b.userByKey[r.user]
+		}
+		right := strings.ToLower(r.kind)
+		if subject == "" || right != "view" && right != "edit" {
+			b.skip("restriction", set[0], r.kind, "the restriction names nobody the export describes, or an unknown kind")
+			continue
+		}
+		b.conv.needs["right:"+right] = true
+		if err := add(importfile.Line{Kind: "permission", Element: "e-" + page, Subject: subject, Rights: []string{right}, SourceRights: []string{r.kind}, Restrict: true}); err != nil {
+			return err
+		}
+		// viewing is restricted for the pages below as well
+		if cat := b.ownCat[page]; right == "view" && strings.HasPrefix(cat, "c-p") {
+			if err := add(importfile.Line{Kind: "permission", Category: cat, Subject: subject, Rights: []string{right}, SourceRights: []string{r.kind}, Restrict: true}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// templates
+	for _, n := range b.templates {
+		_, space := n.Ref("space")
+		if b.spaces[space] == nil {
+			b.skip("template", n.ID(), n.Prop("name"), "global templates and templates of other spaces are not carried over yet")
+			continue
+		}
+		b.curSpace, b.curPage = b.spaces[space].key, ""
+		html, err := b.conv.convert(n.Prop("content"))
+		if err != nil {
+			return err
+		}
+		if err := add(importfile.Line{Kind: "template", Category: "c-s" + space, Name: n.Prop("name"), Description: n.Prop("description"), Title: n.Prop("name"),
+			Body: &importfile.Body{Format: "html", Source: html}, Source: &importfile.Source{Kind: "template", ID: n.ID()}}); err != nil {
+			return err
+		}
+	}
+
+	// old addresses
+	for _, c := range pages {
+		if isElement[c.id] && current(c) {
+			if err := add(importfile.Line{Kind: "redirect", To: "e-" + c.id, Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title, Space: b.spaces[c.space].key}}); err != nil {
+				return err
+			}
+		}
+	}
+	for i := range b.skipped {
+		if err := w.Add(&b.skipped[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

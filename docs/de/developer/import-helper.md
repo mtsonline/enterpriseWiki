@@ -6,15 +6,16 @@ Der Import-Helper ist ein eigenständiges Programm. Es läuft auf einem Rechner 
 
 Diese Version liest Exporte von Confluence in zwei Formaten:
 
-- **XML** (Bereichs-Export und Site-Sicherung von Server und Data Center; auch die Cloud-Variante schreibt dieses Format noch): Bericht und anonymisierte Kopie.
+- **XML** (Bereichs-Export und Site-Sicherung von Server und Data Center; auch die Cloud-Variante schreibt dieses Format noch): Bericht, anonymisierte Kopie und Import-Datei.
 - **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): nur der Bericht.
 
-Sie kann zwei Dinge:
+Sie kann drei Dinge:
 
 1. **Bericht:** Was enthält der Export? Objekte oder Tabellen, Makros mit ihren Parametern, Elemente des Speicherformats, Anhänge, Befunde. Der Bericht enthält nie Inhalte.
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
+3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Umwandlung und die Import-Datei für das Wiki, die anonymisierte Kopie eines Exports aus Tabellen und weitere Systeme.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Import-Datei und die anonymisierte Kopie für Exporte aus Tabellen, die Umwandlung der alten Wiki-Auszeichnung (solche Inhalte bleiben als Text erhalten), Blog-Beiträge und weitere Systeme.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -24,6 +25,8 @@ Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Be
 CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 ./ewiki-import-helper -in export.zip -report bericht.json -lang de
 ./ewiki-import-helper -in export.zip -anonymize kopie.zip
+./ewiki-import-helper -in export.zip -build bereich.ewikiimport
+./ewiki-import-helper -verify bereich.ewikiimport
 ```
 
 | Schalter | Bedeutung |
@@ -32,6 +35,9 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-report` | Schreibt den vollständigen Bericht als JSON. Die Datei darf noch nicht existieren. |
 | `-anonymize` | Schreibt die anonymisierte Kopie (nur XML). Die Datei darf noch nicht existieren. |
 | `-keep-dates` | Behält Datum und Uhrzeit in der Kopie. Ohne den Schalter wird jedes Datum derselbe Tag. |
+| `-build` | Schreibt die Import-Datei (nur XML). Die Datei darf noch nicht existieren. Sie enthält alle Inhalte. Nach dem Schreiben wird sie vollständig geprüft. |
+| `-allow-gaps` | Schreibt die Import-Datei auch, wenn das Wiki nicht alles abbildet. Was fehlt, steht markiert in der Datei (`import-missing`) und gezählt im Manifest. Ohne den Schalter bricht `-build` dann ab. |
+| `-verify` | Prüft eine Import-Datei vollständig und endet. |
 | `-lang` | Sprache der Übersicht am Bildschirm: `en` oder `de`. |
 | `-max-xml-gb` | Größte erlaubte Größe der Objektdatei im Export (Vorgabe 64 GiB). |
 | `-catalog` | Gibt den Katalog der bekannten Makros als JSON aus. |
@@ -139,3 +145,6 @@ Quellen:
 - [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): lädt und prüft die Zuordnung.
 - [`tools/importhelper/confluence/catalog.go`](../../../tools/importhelper/confluence/catalog.go): lädt den Katalog.
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): Aufbau des Berichts und Textausgabe.
+- [`tools/importhelper/importfile/importfile.go`](../../../tools/importhelper/importfile/importfile.go): Format der Import-Datei, Schreiben und vollständige Prüfung.
+- [`tools/importhelper/confluence/build.go`](../../../tools/importhelper/confluence/build.go): baut die Import-Datei: Seitenbaum zu Kategorien, Versionen, Dateien, Kommentare, Rechte.
+- [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um.
