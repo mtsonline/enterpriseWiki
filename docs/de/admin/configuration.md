@@ -101,9 +101,14 @@ Sprachen werden in der Oberfläche unter *Administration → Sprachen* hinzugef�
 |---|---|---|
 | `revisions_keep_days` | ältere Versionen nach so vielen Tagen löschen (`0` = nie) | `0` |
 | `revisions_keep_min` | je Seite und Sprache immer mindestens so viele Versionen behalten (≥ 1) | `50` |
+| `revisions_all_days` | bis zu so vielen Tagen alle Versionen behalten | `30` |
+| `revisions_daily_days` | bis zu so vielen Tagen die letzte Version je Tag behalten | `90` |
+| `revisions_weekly_days` | bis zu so vielen Tagen die letzte Version je Woche behalten, danach die letzte je Monat | `365` |
 | `trash_days` | Papierkorb-Einträge nach so vielen Tagen endgültig löschen (`0` = nie) | `30` |
 | `audit_days` | Protokolleinträge nach so vielen Tagen löschen (`0` = nie) | `0` |
 | `mail_days` | gesendete E-Mails nach so vielen Tagen aus dem Postausgang löschen (`0` = nie) | `90` |
+
+Ältere Versionen werden ausgedünnt, bei Seiten wie bei Medien: bis `revisions_all_days` bleiben alle, bis `revisions_daily_days` die letzte je Tag, bis `revisions_weekly_days` die letzte je Woche, danach die letzte je Monat. Es muss gelten `1 ≤ revisions_all_days ≤ revisions_daily_days ≤ revisions_weekly_days`; alle drei `0` schalten das Ausdünnen aus. Auch hier bleiben die neuesten `revisions_keep_min` Versionen, die aktuelle Version, Versionen, auf denen eine Übersetzung beruht, und Versionen, aus denen wiederhergestellt wurde.
 
 Die jeweils aktuelle Version wird nie gelöscht. Gelöscht wird nur aus dem Papierkorb. Die Regeln laufen stündlich oder sofort über *Einstellungen → Aufbewahrung jetzt anwenden* bzw. `ewiki retention run`.
 

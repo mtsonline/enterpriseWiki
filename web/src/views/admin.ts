@@ -675,7 +675,7 @@ interface Settings {
     ui: { site_name: string; template: string; prerender: boolean; preview_image: string; readable_urls: boolean; editor?: string; collaboration?: boolean; personal_placement?: boolean; custom_css?: boolean; editor_tools?: string[]; dashboard_home?: boolean; choice_checkboxes?: number; not_found_element?: number; forbidden_element?: number; readability?: { mode?: string; sentence_words?: number; word_letters?: number } };
     i18n: { default_language: string; languages: string[] };
     auth: { order: string[]; session_ttl: string; session_idle?: string; photo_visibility?: string; photo_visibility_max?: string; photo_visibility_fixed?: boolean; api_key_max_ttl: string; ssh_token_ttl: string; max_login_failures: number; lockout_duration: string; min_password_length: number };
-    retention: { revisions_keep_days: number; revisions_keep_min: number; trash_days: number; audit_days: number };
+    retention: { revisions_keep_days: number; revisions_keep_min: number; revisions_all_days: number; revisions_daily_days: number; revisions_weekly_days: number; trash_days: number; audit_days: number };
     media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null };
     lists?: { max_items?: number };
     people?: { email_visibility?: string; email_hide_allowed?: boolean; mention_display?: string };
@@ -742,6 +742,10 @@ async function settings(panel: HTMLElement): Promise<void> {
   const minPw = num(c.auth.min_password_length);
   const keepDays = num(c.retention.revisions_keep_days);
   const keepMin = num(c.retention.revisions_keep_min);
+  // thinning of old versions (all / one per day / one per week, then one per month)
+  const allDays = num(c.retention.revisions_all_days);
+  const dailyDays = num(c.retention.revisions_daily_days);
+  const weeklyDays = num(c.retention.revisions_weekly_days);
   const trashDays = num(c.retention.trash_days);
   const auditDays = num(c.retention.audit_days);
   const viewers = await api.get<MediaViewers>('/api/v1/media/viewers').catch(() => null);
@@ -801,14 +805,21 @@ async function settings(panel: HTMLElement): Promise<void> {
       field(t('settings.choice_checkboxes'), choiceBoxes, { help: t('settings.choice_checkboxes_help') })),
     fs(t('settings.lists'), field(t('settings.lists_max'), listsMax, { help: t('settings.lists_max_help') })),
     fs(t('settings.retention'), h('p', { class: 'ew-help' }, t('settings.retention_help')), field(t('settings.revisions_keep_days'), keepDays, { help: t('settings.zero_forever') }), field(t('settings.revisions_keep_min'), keepMin),
+      h('p', { class: 'ew-help' }, t('settings.revisions_thin_help')), field(t('settings.revisions_all_days'), allDays), field(t('settings.revisions_daily_days'), dailyDays), field(t('settings.revisions_weekly_days'), weeklyDays),
       field(t('settings.trash_days'), trashDays, { help: t('settings.zero_never') }), field(t('settings.audit_days'), auditDays, { help: t('settings.zero_forever') })),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' }),
       button(t('settings.run_retention'), async () => {
-        try { const r = await api.post<{ revisions: number; trash: number; audit: number }>('admin/retention/run'); toast(t('settings.retention_done', r)); } catch (e) { toast(errorText(e), 'error'); }
+        try { const r = await api.post<{ revisions: number; media_versions: number; trash: number; audit: number }>('admin/retention/run'); toast(t('settings.retention_done', r)); } catch (e) { toast(errorText(e), 'error'); }
       })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     alert.textContent = '';
+    const thin = [allDays, dailyDays, weeklyDays].map((x) => Number(x.value));
+    if (thin.some((x) => x !== 0) && !(thin[0] >= 1 && thin[0] <= thin[1] && thin[1] <= thin[2])) {
+      alert.textContent = t('settings.revisions_thin_order');
+      allDays.focus();
+      return;
+    }
     try {
       await api.put('admin/settings', {
         // each section complete: fields this form does not show are kept
@@ -817,7 +828,7 @@ async function settings(panel: HTMLElement): Promise<void> {
         i18n: { default_language: defLang.value, languages: c.i18n.languages },
         auth: { ...c.auth, order: order.value.split(',').map((x) => x.trim()).filter(Boolean), session_ttl: sessionTTL.value, session_idle: sessionIdle.value.trim(),
           photo_visibility: photoDef.value, photo_visibility_max: photoMax.value, photo_visibility_fixed: photoFixed.input.checked, api_key_max_ttl: keyTTL.value, ssh_token_ttl: sshTTL.value, max_login_failures: Number(fails.value), lockout_duration: lockout.value, min_password_length: Number(minPw.value) },
-        retention: { ...c.retention, revisions_keep_days: Number(keepDays.value), revisions_keep_min: Number(keepMin.value), trash_days: Number(trashDays.value), audit_days: Number(auditDays.value) },
+        retention: { ...c.retention, revisions_keep_days: Number(keepDays.value), revisions_keep_min: Number(keepMin.value), revisions_all_days: thin[0], revisions_daily_days: thin[1], revisions_weekly_days: thin[2], trash_days: Number(trashDays.value), audit_days: Number(auditDays.value) },
         media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean) },
         lists: { ...c.lists, max_items: Number(listsMax.value) || 0 },
         people: { ...c.people, email_visibility: mailVis.value, email_hide_allowed: mailHide.input.checked, mention_display: mentionShow.value },

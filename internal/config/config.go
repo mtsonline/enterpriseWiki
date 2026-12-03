@@ -544,8 +544,15 @@ func (l Login) Autofill() bool { return l.PasskeyAutofill == nil || *l.PasskeyAu
 type Retention struct {
 	RevisionsKeepDays int `yaml:"revisions_keep_days" json:"revisions_keep_days"` // 0 = keep forever
 	RevisionsKeepMin  int `yaml:"revisions_keep_min" json:"revisions_keep_min"`
-	TrashDays         int `yaml:"trash_days" json:"trash_days"` // 0 = never purge
-	AuditDays         int `yaml:"audit_days" json:"audit_days"` // 0 = keep forever
+	// Thinning of old versions (pages and media, decision of the project
+	// owner, 03.12.2026): every version up to RevisionsAllDays, then the
+	// last one of each day up to RevisionsDailyDays, of each week up to
+	// RevisionsWeeklyDays, and of each month after that. All three 0: off.
+	RevisionsAllDays    int `yaml:"revisions_all_days" json:"revisions_all_days"`
+	RevisionsDailyDays  int `yaml:"revisions_daily_days" json:"revisions_daily_days"`
+	RevisionsWeeklyDays int `yaml:"revisions_weekly_days" json:"revisions_weekly_days"`
+	TrashDays           int `yaml:"trash_days" json:"trash_days"` // 0 = never purge
+	AuditDays           int `yaml:"audit_days" json:"audit_days"` // 0 = keep forever
 	// MailDays removes sent e-mails from the outbox after this many days (0 = keep).
 	MailDays int `yaml:"mail_days" json:"mail_days"`
 }
@@ -743,11 +750,12 @@ func Defaults() *Config {
 			Order: []string{"local"}, SessionTTL: "168h", SessionIdle: "12h", PhotoVisibility: "users", PhotoVisibilityMax: "public", APIKeyMaxTTL: "8760h", SSHTokenTTL: "1h",
 			MaxLoginFails: 10, LockoutDuration: "15m", MinPasswordLen: 12,
 		},
-		Retention: Retention{RevisionsKeepDays: 0, RevisionsKeepMin: 50, TrashDays: 30, AuditDays: 0, MailDays: 90},
-		Mail:      Mail{Transport: "auto", FromName: "Enterprise Wiki", SMTP: SMTP{Security: "starttls"}, DigestHour: 7, DigestWeekday: 1},
-		Plugins:   Plugins{Dir: "./plugins"},
-		Sites:     Sites{Accounts: "shared"},
-		Cache:     Cache{Enabled: false, TTLSeconds: 300, MaxEntries: 5000, MaxMB: 128},
+		Retention: Retention{RevisionsKeepDays: 0, RevisionsKeepMin: 50, RevisionsAllDays: 30, RevisionsDailyDays: 90, RevisionsWeeklyDays: 365,
+			TrashDays: 30, AuditDays: 0, MailDays: 90},
+		Mail:    Mail{Transport: "auto", FromName: "Enterprise Wiki", SMTP: SMTP{Security: "starttls"}, DigestHour: 7, DigestWeekday: 1},
+		Plugins: Plugins{Dir: "./plugins"},
+		Sites:   Sites{Accounts: "shared"},
+		Cache:   Cache{Enabled: false, TTLSeconds: 300, MaxEntries: 5000, MaxMB: 128},
 	}
 }
 
@@ -1181,6 +1189,11 @@ func Validate(c *Config) error {
 	}
 	if c.Retention.RevisionsKeepMin < 1 {
 		return errors.New("retention.revisions_keep_min must be >= 1")
+	}
+	if r := c.Retention; r.RevisionsAllDays != 0 || r.RevisionsDailyDays != 0 || r.RevisionsWeeklyDays != 0 {
+		if r.RevisionsAllDays < 1 || r.RevisionsDailyDays < r.RevisionsAllDays || r.RevisionsWeeklyDays < r.RevisionsDailyDays {
+			return errors.New("retention: 1 <= revisions_all_days <= revisions_daily_days <= revisions_weekly_days (all three 0: no thinning)")
+		}
 	}
 	if c.Auth.MinPasswordLen < 8 {
 		return errors.New("auth.min_password_length must be >= 8")

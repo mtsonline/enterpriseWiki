@@ -38,7 +38,7 @@ func (s *Server) routesSettings() {
 			return nil, err
 		}
 		files, err := s.app.Files.GC(r.Context())
-		return map[string]any{"revisions": res.Revisions, "trash": res.Trash, "audit": res.Audit, "files": files}, err
+		return map[string]any{"revisions": res.Revisions, "media_versions": res.MediaVersions, "trash": res.Trash, "audit": res.Audit, "files": files}, err
 	})
 }
 
