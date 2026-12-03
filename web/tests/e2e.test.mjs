@@ -51,6 +51,13 @@ function recordContext(ctx) {
     if (!url.pathname.startsWith('/api/') || req.headers()[DIRECT.toLowerCase()]) return;
     uiRequests.push({ method: req.method(), path: url.pathname, status: res.status() });
   });
+  // a link that downloads (e.g. the export of the audit log) gives no
+  // response event: a download that arrived counts as a successful GET
+  ctx.on('page', (p) => p.on('download', async (d) => {
+    const url = new URL(d.url());
+    if (!url.pathname.startsWith('/api/')) return;
+    if ((await d.failure()) === null) uiRequests.push({ method: 'GET', path: url.pathname, status: 200 });
+  }));
 }
 
 before(async () => {
@@ -2506,7 +2513,93 @@ test('drafts, preview, templates and publishing with options', async () => {
   const changed = (await call('GET', '/api/v1/templates')).find((x) => x.name === `Template ${run} v2`);
   assert.equal(changed?.description, `changed ${run}`, 'description changed');
   assert.match(JSON.stringify((await call('GET', `/api/v1/templates/${changed.id}`)).body), new RegExp(`numbat${run}`), 'content from the editor');
+  // and deleted
+  await mgr.getByRole('button', { name: new RegExp(`^(delete|löschen): Template ${run} v2$`, 'i') }).click();
+  await page.locator('.ew-toast', { hasText: /template deleted|vorlage gelöscht/i }).first().waitFor();
+  assert.equal((await call('GET', '/api/v1/templates')).some((x) => x.id === changed.id), false, 'the template is gone');
   await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
+});
+
+test('a scheduled draft: its schedule cancelled in the editor, then the draft discarded', async () => {
+  const cat = await m6Category();
+  const d = await call('POST', '/api/v1/drafts', { category_id: cat, type: 'core.html', lang: 'en', title: `Later ${run}`, body: { format: 'html', source: '<p>later</p>' } });
+  await call('POST', `/api/v1/drafts/${d.id}/publish`, { category_id: cat, at: new Date(Date.now() + 7 * 86400000).toISOString(), notify: false, options: {} });
+  await page.goto(`${BASE}/app/d/${d.id}/edit`);
+  await idle();
+  await page.getByRole('button', { name: /^(cancel schedule|veröffentlichung abbrechen|zeitplan aufheben|planung aufheben)/i }).click();
+  await page.locator('.ew-toast', { hasText: /scheduled publication cancelled|geplante veröffentlichung/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/drafts/${d.id}`)).publish_at ?? null, null, 'the schedule is gone');
+  await idle();
+  await page.getByRole('button', { name: /^(discard draft|entwurf verwerfen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /draft discarded|entwurf verworfen/i }).first().waitFor();
+  const gone = await page.evaluate(async (id) => (await __e2eFetch(`/api/v1/drafts/${id}`)).status, d.id);
+  assert.equal(gone, 404, 'the draft is gone');
+});
+
+test('a page duplicated, the copy moved to another category, an older version viewed and restored', async () => {
+  const from = (await call('POST', '/api/v1/categories', { titles: { en: `From ${run}`, de: `Von ${run}` } })).id;
+  const to = (await call('POST', '/api/v1/categories', { titles: { en: `To ${run}`, de: `Nach ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: from, type: 'core.html', title: `Original ${run}`, body: { format: 'html', source: '<p>first text</p>' } });
+  await call('PUT', `/api/v1/elements/${el.id}`, { lang: 'en', title: `Original ${run}`, body: { format: 'html', source: '<p>second text</p>' }, base_rev: 1 });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  // duplicate: the copy opens
+  await page.getByRole('button', { name: /^(duplicate|duplizieren)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /page duplicated|seite dupliziert/i }).first().waitFor();
+  // (the toast comes after the copy was made; it opens at its readable address)
+  const copy = (await call('GET', `/api/v1/categories/${from}`)).elements.find((x) => x.id !== el.id)?.id;
+  assert.ok(copy, 'the copy exists');
+  await page.goto(`${BASE}/e/${copy}`);
+  await idle();
+  // move the copy
+  await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(target category|zielkategorie)/i).selectOption(String(to));
+  await a11y('move a page');
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${copy}`)).category_id, to, 'the copy is in the other category');
+  // the original: view version 1, then restore it
+  await page.goto(`${BASE}/e/${el.id}/history`);
+  await idle();
+  await page.getByRole('button', { name: /^(view version 1|version 1 .* ansehen)/i }).click();
+  await page.locator('dialog[open]').getByText('first text').waitFor();
+  await a11y('an older version');
+  await page.locator('dialog[open]').getByRole('button', { name: /close|schließen/i }).first().click();
+  await page.getByRole('button', { name: /^(restore version 1|version 1 .* wiederherstellen)/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(restore|wiederherstellen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /version restored|version wiederhergestellt/i }).first().waitFor();
+  assert.match((await call('GET', `/api/v1/elements/${el.id}`)).html, /first text/, 'version 1 is current again');
+  const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
+test('audit log: export, settings saved, a destination added, tested and removed', async () => {
+  await page.goto(`${BASE}/app/admin/audit`);
+  await idle();
+  // export of what is shown
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /^CSV$/ }).click()]);
+  assert.match(csv.suggestedFilename(), /\.csv$/);
+  // settings: saved as they are
+  await page.goto(`${BASE}/app/admin/audit?tab=settings`);
+  await idle();
+  await page.locator('form.ew-form').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  // a destination: the standard output of the server
+  await page.getByRole('button', { name: /^(add destination|ziel hinzufügen)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^name/i).fill(`Console ${run}`);
+  await dlg.getByLabel(/^(type|art|typ)$/i).selectOption('stdout');
+  await a11y('a destination of the audit log');
+  await dlg.locator('button[type=submit]').click();
+  await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor();
+  await page.getByRole('button', { name: new RegExp(`^(test|testen): Console ${run}$`, 'i') }).click();
+  await page.locator('.ew-toast', { hasText: /test entry sent|testeintrag gesendet/i }).first().waitFor();
+  await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Console ${run}$`, 'i') }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor({ state: 'detached' });
 });
 
 test('share a page, notification bell, assigned watches', async () => {
@@ -2545,14 +2638,37 @@ test('share a page, notification bell, assigned watches', async () => {
   const a = await call('POST', '/api/v1/admin/watch-assignments', { subject_type: 'group', subject_id: hr.id, target_type: 'category', target_id: cat, mode: 'link', frequency: 'daily', mandatory: false, note: `note ${run}` });
   await page.goto(`${BASE}/app/admin/watches`);
   await idle();
+  // a second one is assigned in the dialog (the first group and category offered), then removed
+  const before = (await call('GET', '/api/v1/admin/watch-assignments')).length;
   await page.getByRole('button', { name: /^(assign watch|beobachtung zuweisen)$/i }).click();
-  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).waitFor();
+  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).fill(`second ${run}`);
   await a11y('watch assignment dialog');
-  await page.locator('dialog[open]').getByRole('button', { name: /cancel|abbrechen/i }).click();
+  await page.locator('dialog[open] button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  const all = await call('GET', '/api/v1/admin/watch-assignments');
+  assert.equal(all.length, before + 1, 'assigned in the dialog');
+  const second = all.find((x) => x.note === `second ${run}`);
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  const labelOf = (verb, x) => `${verb}: ${x.subject_name} – ${x.target_titles[lang] || x.target_titles.en || Object.values(x.target_titles)[0]}`;
+  await idle();
+  await page.getByRole('button', { name: labelOf(/^de/.test(lang) ? 'Löschen' : 'Delete', second), exact: true }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /deleted|gelöscht/i }).first().waitFor();
+  // the first one: its note changed in the dialog
+  const first = all.find((x) => x.id === a.id);
+  await idle();
+  await page.getByRole('button', { name: labelOf(/^de/.test(lang) ? 'Bearbeiten' : 'Edit', first), exact: true }).click();
+  await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).fill(`note ${run} changed`);
+  // wait for the answer itself (an earlier toast "saved" may still be shown)
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/v1/admin/watch-assignments/${a.id}` && r.ok()),
+    page.locator('dialog[open] button[type=submit]').click(),
+  ]);
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await page.goto(`${BASE}/app/profile`);
   await idle();
   const sec = page.locator('section[aria-labelledby=wa-h]');
-  await sec.getByText(`note ${run}`).waitFor();
+  await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
   await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.length);
@@ -2640,6 +2756,17 @@ test('comments on a page', async () => {
   await page.locator('.ewcm-item form button[type=submit]').click();
   await page.waitForSelector('.ewcm-replies .ewcm-item');
   await a11y('comments');
+  // the reply is changed, then deleted
+  const reply = page.locator('.ewcm-replies .ewcm-item').first();
+  await reply.getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
+  await reply.getByLabel(/^(edit comment|kommentar bearbeiten)/i).fill('A changed reply');
+  await reply.locator('form button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /comment saved|kommentar gespeichert/i }).first().waitFor();
+  await page.locator('.ewcm-replies .ewcm-item', { hasText: 'A changed reply' }).waitFor();
+  await page.locator('.ewcm-replies .ewcm-item').first().getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /comment deleted|kommentar gelöscht/i }).first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('.ewcm-list')?.textContent?.includes('A changed reply'));
 });
 
 test('edit category texts and the default page from the category view', async () => {
@@ -7635,9 +7762,33 @@ test('reactions, favorites and page properties', async () => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.locator('.ewre-btn[aria-pressed="true"]').first().waitFor();
+  // pressed again: the reaction is taken back
+  await page.locator('.ewre-btn[aria-pressed="true"]').first().click();
+  await page.locator('.ewre-btn[aria-pressed="true"]').waitFor({ state: 'detached' });
+  // given again, then removed by whoever manages the reactions (the administrator here)
+  await page.getByRole('button', { name: /^(add reaction|reaktion hinzufügen)/i }).first().click();
+  await page.locator('.ewre-picker').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.ewre-btn[aria-pressed="true"]').first().waitFor();
+  await page.getByRole('button', { name: /^(manage reactions|reaktionen verwalten): /i }).first().click();
+  const reactions = page.locator('dialog[open]');
+  await reactions.getByRole('button', { name: /^(remove|entfernen): /i }).first().click();
+  await page.locator('.ew-toast', { hasText: /removed|entfernt/i }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await reactions.waitFor({ state: 'detached' });
+  await page.locator('.ewre-btn[aria-pressed="true"]').waitFor({ state: 'detached' });
   // favorites: star in the actions, list in the sidebar
   await page.getByRole('button', { name: /^(☆|★)?\s*(favorite|favorit)$/i }).click();
   await page.locator('.ewfav a', { hasText: `M11 page ${run}` }).waitFor();
+  // a second favorite (the category, after the page), then the page moved down in the profile
+  await call('POST', '/api/v1/x/core.favorites/', { type: 'category', id: cat });
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  await page.getByRole('button', { name: new RegExp(`^(down|nach unten): M11 page ${run}$`, 'i') }).click();
+  await page.locator('.ewfav-manage li').last().filter({ hasText: `M11 page ${run}` }).waitFor();
+  await call('DELETE', `/api/v1/x/core.favorites/category/${cat}`);
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
   // properties: quick editing in edit mode with a free property
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
@@ -8827,6 +8978,17 @@ test('users, groups and roles: created in the administration, the permissions ta
     await dialog().getByRole('checkbox', { name: `Auditors ${run}` }).check();
     await save();
     await page.getByRole('rowheader', { name: `Audit team ${run}`, exact: true }).waitFor();
+    // both are changed: a description for the group and the role
+    await page.getByRole('button', { name: new RegExp(`^(edit Audit team ${run}|Audit team ${run} bearbeiten)$`, 'i') }).click();
+    await dialog().getByLabel(/^(description|beschreibung)/i).fill('Reads the log');
+    await save();
+    await page.getByRole('cell', { name: 'Reads the log' }).first().waitFor();
+    await page.goto(`${BASE}/app/admin/roles`);
+    await idle();
+    await page.getByRole('button', { name: new RegExp(`^(edit Auditors ${run}|Auditors ${run} bearbeiten)$`, 'i') }).click();
+    await dialog().getByLabel(/^(description|beschreibung)/i).fill('May read the log');
+    await save();
+    await page.getByRole('cell', { name: 'May read the log' }).first().waitFor();
 
     // a person, created in the administration
     await page.goto(`${BASE}/app/admin/users`);
