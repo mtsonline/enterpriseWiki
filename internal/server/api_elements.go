@@ -24,6 +24,21 @@ func (s *Server) routesElements() {
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
+		// the first rules may name people, groups and roles (subject_name):
+		// one look-up each, within the limits checked by CreateElement
+		if len(in.Rules)+len(in.InstanceRules) > 2*content.MaxInstanceRules {
+			return nil, apperr.BadRequest("too many rules for a new element")
+		}
+		for i := range in.Rules {
+			if err := s.subjectByName(r.Context(), in.Rules[i].SubjectType, &in.Rules[i].SubjectID, in.Rules[i].SubjectName); err != nil {
+				return nil, err
+			}
+		}
+		for i := range in.InstanceRules {
+			if err := s.subjectByName(r.Context(), in.InstanceRules[i].SubjectType, &in.InstanceRules[i].SubjectID, in.InstanceRules[i].SubjectName); err != nil {
+				return nil, err
+			}
+		}
 		e, err := s.app.Content.CreateElement(r.Context(), in)
 		return h.Created{V: e}, err
 	})

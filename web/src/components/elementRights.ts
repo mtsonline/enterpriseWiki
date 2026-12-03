@@ -11,6 +11,7 @@ import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
 import { button, confirmDialog, errorText, field, formDialog, openDialog, select, type DialogHandle } from './ui';
 import { instanceRightsPanel } from './instanceRights';
+import { tabs } from './tabs';
 import { loadCatalog, ruleEditor, summary } from './permissions';
 import { transferRuleDialog, userPicker } from './subjects';
 
@@ -39,38 +40,9 @@ type RightsTab = 'rules' | 'extra';
  * the new state of the page); tab chooses the tab shown first. */
 export async function elementRightsDialog(id: number, title: string, done?: () => void, tab: RightsTab = 'rules'): Promise<void> {
   const [rules, extra] = await Promise.all([elementRulesPanel(id, title, done, () => handle), instanceRightsPanel(id)]);
-  const tabs: { id: RightsTab; label: string; panel: HTMLElement }[] = [
-    { id: 'rules', label: t('erights.tab_rules'), panel: rules },
-    { id: 'extra', label: t('erights.tab_extra'), panel: extra }];
-  const buttons: HTMLButtonElement[] = [];
-  const choose = (i: number, focus: boolean) => tabs.forEach((x, k) => {
-    buttons[k].setAttribute('aria-selected', String(k === i));
-    buttons[k].tabIndex = k === i ? 0 : -1;
-    x.panel.hidden = k !== i;
-    if (focus && k === i) buttons[k].focus();
-  });
-  for (const [i, x] of tabs.entries()) {
-    const tid = uid('ertab');
-    const pid = uid('erpanel');
-    const b = h('button', { type: 'button', role: 'tab', id: tid, 'aria-controls': pid, class: 'ew-tab' }, x.label) as HTMLButtonElement;
-    b.addEventListener('click', () => choose(i, false));
-    b.addEventListener('keydown', (ev) => {
-      const n = tabs.length;
-      const next = ev.key === 'ArrowRight' ? (i + 1) % n : ev.key === 'ArrowLeft' ? (i - 1 + n) % n : ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : -1;
-      if (next < 0) return;
-      ev.preventDefault();
-      choose(next, true);
-    });
-    x.panel.setAttribute('role', 'tabpanel');
-    x.panel.id = pid;
-    x.panel.setAttribute('aria-labelledby', tid);
-    x.panel.tabIndex = 0;
-    buttons.push(b);
-  }
-  choose(tabs.findIndex((x) => x.id === tab), false);
-  const handle = openDialog(t('erights.title', { title }), h('div', { class: 'ew-element-rights' },
-    h('div', { role: 'tablist', 'aria-label': t('erights.tabs'), class: 'ew-tablist' }, ...buttons),
-    ...tabs.map((x) => x.panel)), [], { wide: true });
+  const ids: RightsTab[] = ['rules', 'extra'];
+  const tabbed = tabs(t('erights.tabs'), [{ label: t('erights.tab_rules'), panel: rules }, { label: t('erights.tab_extra'), panel: extra }], ids.indexOf(tab));
+  const handle = openDialog(t('erights.title', { title }), h('div', { class: 'ew-element-rights' }, ...tabbed.nodes), [], { wide: true });
 }
 
 /** elementRulesPanel: the rules and the classification of page id; only for

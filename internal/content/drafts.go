@@ -340,6 +340,10 @@ type PublishInput struct {
 	Notify *bool `json:"notify"`
 	// Options are passed to publish options of plugins (e.g. news carousels).
 	Options map[string]json.RawMessage `json:"options"`
+	// Rules and InstanceRules are the first rules of a new element (see
+	// ElementInput); kept with a scheduled publication.
+	Rules         []ElementRuleInput  `json:"rules,omitempty"`
+	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
 }
 
 // PublishResult is the result of publishing.
@@ -398,6 +402,17 @@ func (s *Service) PublishDraft(ctx context.Context, id int64, in PublishInput) (
 			return nil, err
 		}
 	}
+	if len(in.Rules)+len(in.InstanceRules) > 0 {
+		// first rules belong to a new element; checked now, so a scheduled
+		// publication does not fail later because of them (and again when
+		// it creates the element)
+		if d.ElementID != nil {
+			return nil, apperr.BadRequest("first rules are only for a new element: change the rights of the page instead")
+		}
+		if _, err := s.checkFirstRules(ctx, target, d.Type, in.Rules, in.InstanceRules); err != nil {
+			return nil, err
+		}
+	}
 	if in.At != nil && in.At.After(time.Now().Add(30*time.Second)) {
 		opts, _ := json.Marshal(in)
 		if _, err := s.pool.Exec(ctx, `UPDATE element_drafts SET publish_at=$2, publish_by=$3, publish_options=$4, category_id=CASE WHEN element_id IS NULL THEN $5 ELSE category_id END WHERE id=$1`,
@@ -432,7 +447,8 @@ func (s *Service) publish(ctx context.Context, d *Draft, target int64, in Publis
 			_, err = s.UpdateElementMeta(ctx, *d.ElementID, MetaInput{Tags: d.Tags})
 		}
 	} else {
-		in := ElementInput{CategoryID: target, Type: d.Type, Lang: d.Lang, Title: d.Title, Body: d.Body, Tags: d.Tags, Comment: d.Comment, Fields: d.Fields}
+		in := ElementInput{CategoryID: target, Type: d.Type, Lang: d.Lang, Title: d.Title, Body: d.Body, Tags: d.Tags, Comment: d.Comment, Fields: d.Fields,
+			Rules: in.Rules, InstanceRules: in.InstanceRules}
 		if d.Via != nil {
 			in.Via = *d.Via
 		}

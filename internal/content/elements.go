@@ -417,6 +417,13 @@ type ElementInput struct {
 	// of: its instance permissions apply instead of the page permissions of
 	// the category (see requireVia).
 	Via int64 `json:"via,omitempty"`
+	// Rules are the first own rules of the element and InstanceRules the
+	// first permissions of its instance (the tabs of the editor when it
+	// creates an element), checked like later changes and stored with the
+	// element (checkFirstRules). Without them the element takes the rules
+	// of its category, and the creator of an instance manages it.
+	Rules         []ElementRuleInput  `json:"rules,omitempty"`
+	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
 }
 
 func cleanTitle(t string) (string, error) {
@@ -460,6 +467,10 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		in.Body = t.EmptyBody()
 	}
 	if err := s.guardCreate(ctx, in.Type, in.CategoryID); err != nil {
+		return nil, err
+	}
+	first, err := s.checkFirstRules(ctx, in.CategoryID, in.Type, in.Rules, in.InstanceRules)
+	if err != nil {
 		return nil, err
 	}
 	if p, ok := t.(Preparer); ok {
@@ -526,7 +537,14 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := s.storeFields(ctx, tx, id, fields); err != nil {
 			return err
 		}
-		if err := creatorManages(ctx, tx, id, in.Type, uid); err != nil {
+		// the creator manages an instance, unless the first rules say
+		// otherwise for them
+		if !first.creatorListed {
+			if err := creatorManages(ctx, tx, id, in.Type, uid); err != nil {
+				return err
+			}
+		}
+		if err := storeFirstRules(ctx, tx, id, first); err != nil {
 			return err
 		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
@@ -538,8 +556,8 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 	if err != nil {
 		return nil, err
 	}
-	if isInstanceType(in.Type) {
-		s.aclChanged(ctx) // the rule of the creator
+	if isInstanceType(in.Type) || len(first.element) > 0 {
+		s.aclChanged(ctx) // the rule of the creator, the first rules
 	}
 	s.fireNoted(ctx, noted, "create", "element", id)
 	return s.GetElement(ctx, id, in.Lang, true)
