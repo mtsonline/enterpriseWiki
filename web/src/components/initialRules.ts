@@ -91,6 +91,8 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
     type.addEventListener('change', show);
     show();
     const ed = await ruleEditor(1, [], { element });
+    // guests: only view (the server allows nothing else)
+    type.addEventListener('change', () => ed.setGuest(type.value === 'guest'));
     formDialog(t('acl.add'), [field(t('acl.subject_type'), type), who, ed.el], t('acl.add'), async () => {
       const st = type.value as DraftRule['subject_type'];
       let sid: number | null = null;
