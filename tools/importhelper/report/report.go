@@ -1,0 +1,256 @@
+// Package report holds the result of reading an export of another system.
+//
+// A report describes the structure of an export: which kinds of objects,
+// macros, elements and files it contains and how often. It never contains
+// content: no titles, texts, names of people, file names or values of macro
+// parameters. Names of macros, parameters, classes and properties are part
+// of the structure and are listed, but only when they look like identifiers
+// (see the adapters); everything else is counted without its name.
+package report
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+)
+
+// Report is the result of the analysis of one export.
+type Report struct {
+	Tool        Tool           `json:"tool"`
+	System      string         `json:"system"`
+	Readiness   Readiness      `json:"readiness"`
+	Export      Export         `json:"export"`
+	Objects     []ObjectClass  `json:"objects"`
+	Content     []ContentCount `json:"content"`
+	Bodies      []BodyCount    `json:"bodies"`
+	Macros      []Macro        `json:"macros"`
+	Elements    []Count        `json:"elements"`
+	Attachments Attachments    `json:"attachments"`
+	Findings    []Finding      `json:"findings"`
+}
+
+// Tool names the program and the catalog that produced the report.
+type Tool struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Catalog string `json:"catalog"`
+}
+
+// Readiness says whether the export can be converted. Until the converter
+// of an adapter exists, the state is "not-evaluated": the report then lists
+// what the export contains, not what the wiki already covers.
+type Readiness struct {
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+}
+
+// Export describes the package itself.
+type Export struct {
+	Format      string            `json:"format"`
+	Descriptor  map[string]string `json:"descriptor"`
+	Entries     int               `json:"entries"`
+	EntityBytes int64             `json:"entity_bytes"`
+	OtherFiles  []Count           `json:"other_files"`
+}
+
+// Count is a name with a number.
+type Count struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// ObjectClass is one kind of object in the export with its properties.
+type ObjectClass struct {
+	Class      string     `json:"class"`
+	Package    string     `json:"package,omitempty"`
+	Count      int        `json:"count"`
+	Properties []Property `json:"properties"`
+}
+
+// Property is a property of a kind of object. Kinds counts the shapes of
+// its values (int, bool, date, string, ref:Class, collection, empty).
+// Values lists the values of enumerations and plugin keys only.
+type Property struct {
+	Name   string         `json:"name"`
+	Count  int            `json:"count"`
+	Kinds  map[string]int `json:"kinds"`
+	Values map[string]int `json:"values,omitempty"`
+}
+
+// ContentCount counts content objects by class and state.
+type ContentCount struct {
+	Class      string `json:"class"`
+	Status     string `json:"status"`
+	Current    int    `json:"current"`
+	Historical int    `json:"historical"`
+}
+
+// BodyCount counts bodies by the class of their owner and their format.
+type BodyCount struct {
+	Owner  string `json:"owner"`
+	Format string `json:"format"`
+	Count  int    `json:"count"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// Macro describes the use of one macro in the export.
+type Macro struct {
+	Name string `json:"name"`
+	// Catalog: "builtin", "app" or "unknown" (not in the catalog).
+	Catalog string `json:"catalog"`
+	Title   string `json:"title,omitempty"`
+	Docs    string `json:"docs,omitempty"`
+	// Uses counts every occurrence, UsesCurrent those in current content
+	// (no old versions, drafts or deleted content).
+	Uses          int `json:"uses"`
+	UsesCurrent   int `json:"uses_current"`
+	Bodies        int `json:"bodies"`
+	BodiesCurrent int `json:"bodies_current"`
+	// Legacy counts occurrences written with the element of the first
+	// version of the storage format.
+	Legacy     int              `json:"legacy,omitempty"`
+	BodyKinds  map[string]int   `json:"body_kinds"`
+	Schema     map[string]int   `json:"schema_versions,omitempty"`
+	Parents    map[string]int   `json:"parents,omitempty"`
+	Parameters []MacroParameter `json:"parameters"`
+	// Undocumented lists used parameters the catalog does not know.
+	Undocumented []string `json:"undocumented_parameters,omitempty"`
+}
+
+// MacroParameter is a parameter of a macro; Kinds counts the shapes of its
+// values (empty, bool, int, number, text, reference), never the values.
+type MacroParameter struct {
+	Name  string         `json:"name"`
+	Count int            `json:"count"`
+	Kinds map[string]int `json:"kinds"`
+}
+
+// Attachments summarises files and their objects.
+type Attachments struct {
+	Objects      int     `json:"objects"`
+	Current      int     `json:"current"`
+	Files        int     `json:"files"`
+	FileBytes    int64   `json:"file_bytes"`
+	Matched      int     `json:"matched"`
+	MissingFiles int     `json:"missing_files"`
+	OrphanFiles  int     `json:"orphan_files"`
+	Extensions   []Count `json:"extensions"`
+	MediaTypes   []Count `json:"media_types"`
+}
+
+// Finding is something a developer has to look at.
+type Finding struct {
+	Level   string `json:"level"` // info | warning | blocker
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Count   int    `json:"count,omitempty"`
+}
+
+// SortedCounts turns a map into a list, largest first, then by name.
+func SortedCounts(m map[string]int) []Count {
+	out := make([]Count, 0, len(m))
+	for k, v := range m {
+		out = append(out, Count{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+var labels = map[string][2]string{ // en, de
+	"title":       {"Import helper: analysis of the export", "Import-Helper: Analyse des Exports"},
+	"system":      {"System", "System"},
+	"readiness":   {"Readiness", "Bereitschaft"},
+	"descriptor":  {"Descriptor", "Beschreibung des Exports"},
+	"objects":     {"Objects by class", "Objekte nach Klasse"},
+	"content":     {"Content by class and state (current / old versions)", "Inhalte nach Klasse und Zustand (aktuell / alte Versionen)"},
+	"bodies":      {"Bodies by owner and format", "Inhaltskörper nach Besitzer und Format"},
+	"macros":      {"Macros (uses in current content / all uses)", "Makros (Verwendungen in aktuellen Inhalten / alle)"},
+	"params":      {"parameters", "Parameter"},
+	"elements":    {"Elements of the storage format", "Elemente des Speicherformats"},
+	"attachments": {"Attachments", "Anhänge"},
+	"att_line":    {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
+	"findings":    {"Findings", "Befunde"},
+	"none":        {"(none)", "(keine)"},
+	"nocontent":   {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
+}
+
+// WriteText writes a short readable form of the report in English ("en")
+// or German ("de"). The JSON form is the complete one.
+func (r *Report) WriteText(w io.Writer, lang string) error {
+	col := 0
+	if lang == "de" {
+		col = 1
+	}
+	l := func(key string) string { return labels[key][col] }
+	var b strings.Builder
+	p := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
+	head := func(key string) { p("\n== %s ==", l(key)) }
+
+	p("%s", l("title"))
+	p("%s", l("nocontent"))
+	p("%s: %s (%s), %s %s, catalog %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog)
+	p("%s: %s – %s", l("readiness"), r.Readiness.State, r.Readiness.Reason)
+
+	head("descriptor")
+	keys := make([]string, 0, len(r.Export.Descriptor))
+	for k := range r.Export.Descriptor {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p("  %s = %s", k, r.Export.Descriptor[k])
+	}
+
+	head("objects")
+	for _, o := range r.Objects {
+		p("  %8d  %s", o.Count, o.Class)
+	}
+	head("content")
+	for _, c := range r.Content {
+		p("  %-28s %-12s %8d / %d", c.Class, c.Status, c.Current, c.Historical)
+	}
+	head("bodies")
+	for _, c := range r.Bodies {
+		p("  %-28s %-12s %8d  (%d bytes)", c.Owner, c.Format, c.Count, c.Bytes)
+	}
+	head("macros")
+	if len(r.Macros) == 0 {
+		p("  %s", l("none"))
+	}
+	for _, m := range r.Macros {
+		p("  %-32s %-8s %8d / %d", m.Name, m.Catalog, m.UsesCurrent, m.Uses)
+		if len(m.Parameters) > 0 {
+			names := make([]string, len(m.Parameters))
+			for i, mp := range m.Parameters {
+				names[i] = fmt.Sprintf("%q", mp.Name)
+			}
+			p("      %s: %s", l("params"), strings.Join(names, ", "))
+		}
+	}
+	head("elements")
+	for _, c := range r.Elements {
+		p("  %8d  %s", c.Count, c.Name)
+	}
+	head("attachments")
+	a := r.Attachments
+	p("  "+l("att_line"), a.Objects, a.Current, a.Files, a.FileBytes, a.Matched, a.MissingFiles, a.OrphanFiles)
+	head("findings")
+	if len(r.Findings) == 0 {
+		p("  %s", l("none"))
+	}
+	for _, f := range r.Findings {
+		if f.Count > 0 {
+			p("  [%s] %s: %s (%d)", f.Level, f.Code, f.Message, f.Count)
+		} else {
+			p("  [%s] %s: %s", f.Level, f.Code, f.Message)
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}

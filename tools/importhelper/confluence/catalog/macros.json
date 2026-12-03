@@ -1,0 +1,1146 @@
+{
+ "system": "confluence",
+ "version": "2026-12-03",
+ "sources": [
+  {
+   "id": "storage-5.4",
+   "title": "Confluence Storage Format for Macros (documentation of version 5.4, the latest version of this page that lists names and parameters of all shipped macros)",
+   "url": "https://confluence.atlassian.com/spaces/CONF54/pages/428803596/Confluence+Storage+Format+for+Macros"
+  },
+  {
+   "id": "dc-11.0-list",
+   "title": "Macros (list of the macros shipped with Confluence Data Center 11.0)",
+   "url": "https://confluence.atlassian.com/doc/macros-139387.html"
+  }
+ ],
+ "macros": [
+  {
+   "name": "anchor",
+   "title": "Anchor",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    ""
+   ],
+   "does": "Marks a place on the page that links can point to",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "attachments",
+   "title": "Attachments",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "old",
+    "patterns",
+    "sortBy",
+    "page",
+    "sortOrder",
+    "labels",
+    "upload"
+   ],
+   "does": "Lists the files attached to a page, with filter and sorting",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "blog-posts",
+   "title": "Blog Posts",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "content",
+    "spaces",
+    "author",
+    "time",
+    "reverse",
+    "sort",
+    "max",
+    "label"
+   ],
+   "does": "Lists blog posts, filtered by space, author, label and time",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "change-history",
+   "title": "Change History",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "does": "Shows the list of versions of the page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "chart",
+   "title": "Chart",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "type",
+    "orientation",
+    "3D",
+    "stacked",
+    "showShapes",
+    "opacity",
+    "width",
+    "height",
+    "dataDisplay",
+    "imageFormat",
+    "title",
+    "subTitle",
+    "xLabel",
+    "yLabel",
+    "legend",
+    "tables",
+    "columns",
+    "dataOrientation",
+    "timeSeries",
+    "dateFormat",
+    "timePeriod",
+    "language",
+    "country",
+    "forgive",
+    "bgColor",
+    "borderColor",
+    "colors",
+    "rangeAxisLowerBound",
+    "rangeAxisUpperBound",
+    "rangeAxisTickUnit",
+    "rangeAxisLabelAngle",
+    "domainAxisLowerBound",
+    "domainAxisUpperBound",
+    "domainAxisTickUnit",
+    "domainAxisLabelAngle",
+    "categoryLabelPosition",
+    "dateTickMarkPosition",
+    "pieSectionLabel",
+    "pieSectionExplode",
+    "attachment",
+    "attachmentVersion",
+    "attachmentComment",
+    "thumbnail"
+   ],
+   "does": "Draws a chart from the tables in its body",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "cheese",
+   "title": "Cheese",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "does": "Shows a fixed sentence (test macro)",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "children",
+   "title": "Children Display",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "reverse",
+    "sort",
+    "style",
+    "page",
+    "excerpt",
+    "first",
+    "depth",
+    "all"
+   ],
+   "does": "Lists the child pages of a page, optionally with deeper levels and excerpts",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "code",
+   "title": "Code Block",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [
+    "title",
+    "theme",
+    "linenumbers",
+    "language",
+    "firstline",
+    "collapse"
+   ],
+   "does": "Shows source code with syntax highlighting",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "column",
+   "title": "Column",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "width"
+   ],
+   "does": "One column inside a Section macro",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "contentbylabel",
+   "title": "Content by Label",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "author",
+    "title",
+    "showLabels",
+    "reverse",
+    "sort",
+    "max",
+    "excerpt",
+    "labels",
+    "showSpace",
+    "type",
+    "operator"
+   ],
+   "does": "Lists content that carries given labels",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "content-by-user",
+   "title": "Content by User",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    ""
+   ],
+   "does": "Lists the content created by one user",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "content-report-table",
+   "title": "Content Report Table",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "labels",
+    "maxResults"
+   ],
+   "does": "Table of pages and blog posts with given labels",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "contributors",
+   "title": "Contributors",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "limit",
+    "spaces",
+    "reverse",
+    "scope",
+    "labels",
+    "showPages",
+    "noneFoundMessage",
+    "showCount",
+    "contentType",
+    "include",
+    "mode",
+    "showAnonymous",
+    "order",
+    "page",
+    "showLastTime",
+    "publishDate"
+   ],
+   "does": "Lists the people who contributed to pages",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "contributors-summary",
+   "title": "Contributors Summary",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "limit",
+    "spaces",
+    "reverse",
+    "showAnonymous",
+    "scope",
+    "order",
+    "page",
+    "labels",
+    "columns",
+    "groupby",
+    "contentType",
+    "showZeroCounts",
+    "publishDate"
+   ],
+   "does": "Table with numbers of contributions per person or page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "create-from-template",
+   "title": "Create from Template",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "templateId",
+    "blueprintModuleCompleteKey",
+    "templateName",
+    "buttonLabel",
+    "spaceKey",
+    "Title"
+   ],
+   "does": "Button that creates a page from a template or blueprint",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "create-space-button",
+   "title": "Create Space Button",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "size",
+    "width",
+    "height"
+   ],
+   "does": "Button that opens the dialog for a new space",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "excerpt-include",
+   "title": "Excerpt Include",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "nopanel"
+   ],
+   "does": "Shows the excerpt of another page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "excerpt",
+   "title": "Excerpt",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "hidden",
+    "atlassian-macro-output-type"
+   ],
+   "does": "Marks a part of the page as its excerpt for reuse elsewhere",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "expand",
+   "title": "Expand",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    ""
+   ],
+   "does": "Section that readers open and close",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "favpages",
+   "title": "Favourite Pages",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "does": "Lists the pages the reader marked as favourites",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "gadget",
+   "title": "Gadget",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "width",
+    "border",
+    "url",
+    "preferences"
+   ],
+   "does": "Embeds a gadget",
+   "listed": false,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "gallery",
+   "title": "Gallery",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "title",
+    "reverse",
+    "sort",
+    "page",
+    "includeLabel",
+    "excludeLabel",
+    "columns",
+    "exclude",
+    "include"
+   ],
+   "does": "Gallery of the images attached to a page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "global-reports",
+   "title": "Global Reports",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "width"
+   ],
+   "does": "Links to site-wide reports",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "html-include",
+   "title": "HTML Include",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "url"
+   ],
+   "does": "Includes an HTML page from another address",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "html",
+   "title": "HTML",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [],
+   "does": "Outputs raw HTML",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "im",
+   "title": "IM Presence",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "showid",
+    "service"
+   ],
+   "does": "Shows whether a chat contact is online",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "include",
+   "title": "Include Page",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    ""
+   ],
+   "does": "Shows the content of another page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "info",
+   "title": "Info",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "icon",
+    "title"
+   ],
+   "does": "Highlighted box for information",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "note",
+   "title": "Note",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "title",
+    "icon"
+   ],
+   "does": "Highlighted box for a note",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "tip",
+   "title": "Tip",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "icon",
+    "title"
+   ],
+   "does": "Highlighted box for a tip",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "warning",
+   "title": "Warning",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "icon",
+    "title"
+   ],
+   "does": "Highlighted box for a warning",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "jirachart",
+   "title": "Jira Chart",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "chartType",
+    "statType",
+    "showinfor",
+    "jql",
+    "width",
+    "border"
+   ],
+   "does": "Chart of issues from a connected issue tracker",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "jiraissues",
+   "title": "Jira Issues",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "anonymous",
+    "baseurl",
+    "columns",
+    "count",
+    "cache",
+    "height",
+    "renderMode",
+    "url",
+    "width"
+   ],
+   "does": "List of issues from a connected issue tracker",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "junitreport",
+   "title": "JUnit Report",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "directory",
+    "reportdetail",
+    "url",
+    "debug"
+   ],
+   "does": "Summary of test results from JUnit files",
+   "listed": false,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "listlabels",
+   "title": "Labels List",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaceKey"
+   ],
+   "does": "All labels of a space in alphabetical order",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "livesearch",
+   "title": "Livesearch",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "placeholder",
+    "labels",
+    "spaceKey",
+    "type",
+    "size",
+    "additional"
+   ],
+   "does": "Search field that shows results while typing",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "loremipsum",
+   "title": "Loremipsum",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    ""
+   ],
+   "does": "Paragraphs of filler text",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "multimedia",
+   "title": "Multimedia",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "page",
+    "space",
+    "name",
+    "width",
+    "height",
+    "autostart"
+   ],
+   "does": "Plays an attached audio or video file",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "navmap",
+   "title": "Navigation Map",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "wrapAfter",
+    "title",
+    "cellHeight",
+    "cellWidth",
+    "theme"
+   ],
+   "does": "Grid of links to the pages with a label",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "network",
+   "title": "Network",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "username",
+    "max",
+    "theme"
+   ],
+   "does": "Shows the people a user follows or is followed by",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "noformat",
+   "title": "Noformat",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [
+    "nopanel"
+   ],
+   "does": "Text in a fixed-width font without formatting",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "viewxls",
+   "title": "Office Excel",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page",
+    "col",
+    "row",
+    "grid",
+    "sheet"
+   ],
+   "does": "Shows an attached spreadsheet",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "viewppt",
+   "title": "Office PowerPoint",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page",
+    "height",
+    "width",
+    "slide"
+   ],
+   "does": "Shows an attached presentation",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "viewdoc",
+   "title": "Office Word",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page"
+   ],
+   "does": "Shows an attached text document",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "index",
+   "title": "Page Index",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "does": "Alphabetical index of all pages of the space",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "details",
+   "title": "Page Properties",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "hidden",
+    "label"
+   ],
+   "does": "Table of properties of a page for reports",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "detailssummary",
+   "title": "Page Properties Report",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "label"
+   ],
+   "does": "Table of the page properties of all pages with a label",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "pagetree",
+   "title": "Page Tree",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "excerpt",
+    "expandCollapseAll",
+    "reverse",
+    "root",
+    "searchBox",
+    "sort",
+    "startDepth"
+   ],
+   "does": "Tree of pages below a root page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "pagetreesearch",
+   "title": "Page Tree Search",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "root"
+   ],
+   "does": "Search field for the pages below a root page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "panel",
+   "title": "Panel",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "title",
+    "borderStyle",
+    "borderColor",
+    "borderWidth",
+    "bgColor",
+    "titleBGColor",
+    "titleColor"
+   ],
+   "does": "Box with adjustable border and colours",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "viewpdf",
+   "title": "PDF",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page"
+   ],
+   "does": "Shows an attached PDF file",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "popular-labels",
+   "title": "Popular Labels",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "style",
+    "count",
+    "spaceKey"
+   ],
+   "does": "Most used labels as list or cloud",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "profile-picture",
+   "title": "Profile Picture",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "User"
+   ],
+   "does": "Picture of a user",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "recently-updated-dashboard",
+   "title": "Recently Updated Dashboard",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "users",
+    "width",
+    "showProfilePic",
+    "labels",
+    "types"
+   ],
+   "does": "Recently changed content in the style of the dashboard",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "recently-updated",
+   "title": "Recently Updated",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "author",
+    "max",
+    "hideHeading",
+    "width",
+    "theme",
+    "showProfilePic",
+    "labels",
+    "types"
+   ],
+   "does": "List of recently changed content",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "recently-used-labels",
+   "title": "Recently Used Labels",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "title",
+    "scope",
+    "style",
+    "count"
+   ],
+   "does": "Labels used most recently",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "related-labels",
+   "title": "Related Labels",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "labels"
+   ],
+   "does": "Labels that often occur together with given labels",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "rss",
+   "title": "RSS Feed",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "max",
+    "showTitlesOnly",
+    "url",
+    "titleBar"
+   ],
+   "does": "Shows the entries of a feed",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "search",
+   "title": "Search Results",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "lastModified",
+    "query",
+    "contributor",
+    "maxLimit",
+    "type"
+   ],
+   "does": "Shows the results of a search",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "section",
+   "title": "Section",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "border"
+   ],
+   "does": "Row that holds Column macros",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "space-attachments",
+   "title": "Space Attachments",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "showFilter",
+    "space"
+   ],
+   "does": "Lists all files of a space",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "space-details",
+   "title": "Space Details",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "width"
+   ],
+   "does": "Name, description and details of the space",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "spacejump",
+   "title": "Space Jump",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "alias",
+    "space"
+   ],
+   "does": "Link to the page with the same title in another space",
+   "listed": false,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "spaces",
+   "title": "Spaces List",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "width"
+   ],
+   "does": "List of spaces the reader may see",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "status",
+   "title": "Status",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "colour",
+    "title",
+    "subtle"
+   ],
+   "does": "Small coloured label with a state",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "toc",
+   "title": "Table of Contents",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "printable",
+    "style",
+    "maxLevel",
+    "indent",
+    "minLevel",
+    "class",
+    "exclude",
+    "type",
+    "outline",
+    "separator",
+    "include"
+   ],
+   "does": "Table of contents from the headings of the page",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "toc-zone",
+   "title": "Table of Content Zone",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "location",
+    "printable",
+    "style",
+    "maxLevel",
+    "indent",
+    "minLevel",
+    "class",
+    "exclude",
+    "type",
+    "outline",
+    "separator",
+    "include"
+   ],
+   "does": "Table of contents for the headings inside its body",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "tasklist",
+   "title": "Tasklist",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [
+    "title",
+    "enableLocking",
+    "width",
+    "promptOnDelete"
+   ],
+   "does": "Old task list that readers edit while viewing",
+   "listed": false,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "userlister",
+   "title": "User List",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "groups",
+    "online"
+   ],
+   "does": "Lists the members of groups",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "profile",
+   "title": "User Profile",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "user"
+   ],
+   "does": "Short profile of a user",
+   "listed": true,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "status-list",
+   "title": "User Status List",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "username"
+   ],
+   "does": "History of the status updates of a user",
+   "listed": false,
+   "source": "storage-5.4"
+  },
+  {
+   "name": "widget",
+   "title": "Widget Connector",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "height",
+    "width",
+    "url"
+   ],
+   "does": "Embeds content of other websites such as videos",
+   "listed": true,
+   "source": "storage-5.4"
+  }
+ ],
+ "unresolved": [
+  {
+   "title": "Advanced Roadmaps Macro",
+   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "Roadmap Planner Macro",
+   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "Task Report Macro",
+   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "Team Calendar Macro",
+   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "View File Macro",
+   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "Jira Issues Macro (current form)",
+   "note": "The documented name of version 5.4 is jiraissues; later versions write a different name, not yet confirmed by a source."
+  }
+ ]
+}
