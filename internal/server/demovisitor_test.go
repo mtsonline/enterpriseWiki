@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -162,6 +163,38 @@ func TestDemoRebuild(t *testing.T) {
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, nil, 404)
 	e.client().login("demo", "demo")
+
+	// rebuilds at the same time (by hand while the daily one runs, two
+	// nodes) wait for each other: one demo afterwards, with its visitor
+	// account (a bug found by the browser test: the visitor was lost)
+	if _, err := e.app.DB.Exec(t.Context(), `DELETE FROM demo_rebuilds`); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("PUT", "/api/v1/admin/demo/settings", map[string]string{"rebuild_at": "00:00"}, nil, 200)
+	var wg sync.WaitGroup
+	codes := make([]int, 3)
+	for i := range 2 {
+		wg.Go(func() { codes[i], _ = admin.send("POST", "/api/v1/admin/demo/rebuild", nil) })
+	}
+	var jobErr error
+	wg.Go(func() { jobErr = e.app.Workers.RunOnce(t.Context(), "demo.rebuild"); codes[2] = 200 })
+	wg.Wait()
+	if jobErr != nil || codes[0] != 200 || codes[1] != 200 {
+		t.Fatalf("rebuilds at the same time: %v %v", codes, jobErr)
+	}
+	admin.must("GET", "/api/v1/admin/demo", nil, &st, 200)
+	if !st.Installed || !st.Visitor {
+		t.Fatalf("after rebuilds at the same time: %+v", st)
+	}
+	var roots int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM demo_objects WHERE kind='creator'`).Scan(&roots); err != nil || roots != 1 {
+		t.Fatalf("one demo: %d creators, %v", roots, err)
+	}
+	e.client().login("demo", "demo")
+	admin.must("PUT", "/api/v1/admin/demo/settings", map[string]string{"rebuild_at": ""}, nil, 200)
+	if _, err := e.app.DB.Exec(t.Context(), `DELETE FROM demo_rebuilds`); err != nil {
+		t.Fatal(err)
+	}
 
 	// every day at a time: once a day
 	admin.must("PUT", "/api/v1/admin/demo/settings", map[string]string{"rebuild_at": "00:00"}, nil, 200)

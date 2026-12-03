@@ -131,6 +131,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestDemoRebuild$",
 	},
 	{
+		ID: "demo.rebuild-overlaps", About: "rebuilds of the demo at the same time overlap (one removes what the other builds)",
+		File: "internal/server/demo.go",
+		Old:  "\tif _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, key); err != nil {",
+		New:  "\tif _, err := conn.Exec(ctx, `SELECT hashtext($1)`, key); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestDemoRebuild$",
+	},
+	{
 		ID: "media.rotate-black-jpeg", About: "the corners of a turned JPEG become black",
 		File: "internal/media/imaging.go",
 		Old:  "err = jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: 88})",
