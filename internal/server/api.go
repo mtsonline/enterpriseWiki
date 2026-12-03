@@ -21,6 +21,7 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 // (longest prefix wins). Routes without an entry are for administrators only.
 var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/users", "core.users.manage"},
+	{"/api/v1/admin/keys", "core.keys.view"},
 	{"/api/v1/admin/groups", "core.groups.manage"},
 	{"/api/v1/admin/roles", "core.roles.manage"},
 	{"/api/v1/admin/permissions", "core.roles.manage"},
@@ -127,6 +128,7 @@ func (s *Server) routes() {
 	s.routesTemplates()
 	s.routesKeyLimits()
 	s.routesSecrets()
+	s.routesKeys()
 	s.routesDrafts()
 	s.routesInstances()
 	s.routesElementRights()

@@ -1723,6 +1723,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowRights$",
 	},
 	{
+		ID: "keys.view-not-enough", About: "the permission to view keys does not open the inventory (administrators only)",
+		File: "internal/server/api.go",
+		Old:  "	{\"/api/v1/admin/keys\", \"core.keys.view\"},\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestKeysInventory$",
+	},
+	{
+		ID: "keys.seal-listed-twice", About: "a key with an entry of its own is listed again as a column of secrets",
+		File: "internal/app/keys.go",
+		Old:  "		if c.OwnEntry {\n			continue\n		}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestKeysInventory$",
+	},
+	{
+		ID: "keys.sp-not-red", About: "the RSA key that decrypts SAML assertions is shown yellow",
+		File: "plugins/auth_shib/keys.go",
+		Old:  "keys.CertificateFacts(c, true, time.Now())",
+		New:  "keys.CertificateFacts(c, false, time.Now())",
+		Pkg:  "./internal/server/", Tests: "^TestKeysInventory$",
+	},
+	{
 		ID: "dates.calendar-modes", About: "a calendar takes an excluding page source it cannot apply",
 		File: "plugins/content_events/icsimport.go",
 		Old:  "if x.Mode != \"\" {",

@@ -20,5 +20,7 @@
  "auth.shib.header_separator": "Trennzeichen mehrerer Werte",
  "auth.shib.single_logout": "Beim Abmelden auch beim IdP abmelden (Single Logout)",
  "auth.shib.single_logout_help": "Schickt eine signierte LogoutRequest an den IdP, sofern er einen SLO-Endpunkt hat.",
- "plugin.name.auth.shib": "Shibboleth / SAML 2.0"
+ "plugin.name.auth.shib": "Shibboleth / SAML 2.0",
+ "auth.shib.keys_sp": "Schlüsselpaar des SAML-Dienstanbieters (signiert, entschlüsselt Zusicherungen)",
+ "auth.shib.keys_sp_advice": "SAML kennt noch kein Post-Quanten-Verfahren: Mitgeschnittene Zusicherungen könnten später entschlüsselt werden. Der Transport bleibt über TLS; ein größerer Schlüssel mit jährlicher Erneuerung ist beschlossen und kommt mit einer der nächsten Versionen."
 }

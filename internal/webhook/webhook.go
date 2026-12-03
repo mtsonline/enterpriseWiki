@@ -142,7 +142,7 @@ type Service struct {
 }
 
 func init() {
-	secrets.Register(secrets.Column{Table: "webhooks", Key: "id", Value: "secret", Text: true})
+	secrets.Register(secrets.Column{Table: "webhooks", Key: "id", Value: "secret", Text: true, Purpose: "keys.purpose.webhooks"})
 }
 
 // seal stores the signing key of webhook id.

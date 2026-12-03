@@ -260,5 +260,6 @@
  "forms.ed.after": "Nicht vor",
  "forms.ed.after_none": "– keine Regel –",
  "forms.ed.after_help": "Der Wert darf nicht vor diesem Feld darüber liegen, z. B. der letzte Tag nicht vor dem ersten Tag.",
- "forms.err.before": "Darf nicht vor „{param}“ liegen."
+ "forms.err.before": "Darf nicht vor „{param}“ liegen.",
+ "content.forms.keys_tokens": "Signiert die Tokens der Formulare"
 }

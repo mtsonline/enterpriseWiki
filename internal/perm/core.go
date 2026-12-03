@@ -43,6 +43,8 @@ func init() {
 		Def{Key: "core.license.manage", Scope: Global, Label: "Manage the license"},
 		Def{Key: "core.system.manage", Scope: Global, Label: "System status", Description: "Database, guest cache and system information."},
 		Def{Key: "core.audit.view", Scope: Global, Label: "View the audit log"},
+		Def{Key: "core.keys.view", Scope: Global, Label: "View keys and certificates",
+			Description: "The inventory of keys, certificates and secrets with the quantum traffic light (facts only, never a secret)."},
 		Def{Key: "core.audit.manage", Scope: Global, Label: "Configure the audit log", Description: "What is logged, retention and forwarding to other systems.",
 			Implies: []string{"core.audit.view"}},
 		Def{Key: "core.i18n.manage", Scope: Global, Label: "Manage languages and translate the user interface",

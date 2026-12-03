@@ -76,7 +76,7 @@ func (p *Plugin) secret(ctx context.Context) ([]byte, error) {
 var secretAAD = secrets.AAD("plugin_form_secret", "1")
 
 func init() {
-	secrets.Register(secrets.Column{Table: "plugin_form_secret", Key: "id", Value: "secret"})
+	secrets.Register(secrets.Column{Table: "plugin_form_secret", Key: "id", Value: "secret", Purpose: "content.forms.keys_tokens"})
 }
 
 func (p *Plugin) sign(ctx context.Context, el, uid, at int64) (string, error) {

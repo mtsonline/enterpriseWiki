@@ -643,5 +643,7 @@
  "workflow.assignee.roles": "Roles",
  "workflow.assignee_unknown": "Not found in this wiki: {kind} “{name}”. Choose it again or remove it.",
  "limit.workflow.process.assignees": "Assignees per step",
- "limit.workflow.process.assignees.help": "How many assignees a workflow step may have. Each person, group or role counts as one entry, as does the person who started the case."
+ "limit.workflow.process.assignees.help": "How many assignees a workflow step may have. Each person, group or role counts as one entry, as does the person who started the case.",
+ "workflow.process.keys_links": "Signs the decision links in e-mails",
+ "workflow.process.keys_hooks": "Signs the incoming webhooks of workflows"
 }

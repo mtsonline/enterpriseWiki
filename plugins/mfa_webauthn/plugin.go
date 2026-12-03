@@ -69,6 +69,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	wa := &WebAuthn{pool: host.DB, cfg: host.Config, settings: host.Settings, site: host.Site}
 	host.RegisterMFAMethod(wa)
+	host.RegisterKeys(passkeyInventory(host))
 
 	// action: mfa.webauthn.list
 	host.Handle("GET", "/credentials", func(w http.ResponseWriter, r *http.Request) (any, error) {

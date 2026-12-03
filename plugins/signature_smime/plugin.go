@@ -59,7 +59,7 @@ type Plugin struct {
 
 func init() {
 	coreplugin.Register(&Plugin{})
-	secrets.Register(secrets.Column{Table: table, Key: "id", Value: "key"})
+	secrets.Register(secrets.Column{Table: table, Key: "id", Value: "key", OwnEntry: true})
 	notify.RegisterKind(ID+".expiry", "signature.smime.notify_expiry")
 }
 
@@ -80,6 +80,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.Signatures.SetCMSSealer(q.seal)
 	q.routes()
 	host.RegisterWorker("expiry", 6*time.Hour, q.checkExpiry)
+	host.RegisterKeys(q.inventory)
 	return nil
 }
 

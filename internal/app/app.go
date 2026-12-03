@@ -30,6 +30,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/i18n"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/kernel"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -68,6 +69,8 @@ type App struct {
 	Notify *notify.Service
 	// Signatures keeps signature methods and sealed evidence.
 	Signatures *signature.Service
+	// Keys is the inventory of keys, certificates and secrets.
+	Keys *keys.Registry
 	// AuditForward sends the audit log to other systems.
 	AuditForward *audit.Forwarder
 	Cache        *pagecache.Cache
@@ -426,7 +429,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		return nil, err
 	}
 	a.Signatures.Enabled = a.Kernel.Enabled
-	base := coreplugin.Host{Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
+	a.Keys = keys.NewRegistry()
+	a.Keys.Enabled = a.Kernel.Enabled
+	a.registerCoreKeys(in.Secrets)
+	base := coreplugin.Host{Keys: a.Keys, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
 		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()

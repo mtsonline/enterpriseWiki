@@ -643,5 +643,7 @@
  "workflow.assignee.roles": "Rollen",
  "workflow.assignee_unknown": "In diesem Wiki nicht gefunden: {kind} „{name}“. Wählen Sie neu aus oder entfernen Sie den Eintrag.",
  "limit.workflow.process.assignees": "Zuständige je Schritt",
- "limit.workflow.process.assignees.help": "Wie viele Zuständige ein Schritt eines Workflows haben darf. Jede Person, Gruppe und Rolle zählt als ein Eintrag, ebenso die Person, die den Vorgang gestartet hat."
+ "limit.workflow.process.assignees.help": "Wie viele Zuständige ein Schritt eines Workflows haben darf. Jede Person, Gruppe und Rolle zählt als ein Eintrag, ebenso die Person, die den Vorgang gestartet hat.",
+ "workflow.process.keys_links": "Signiert die Entscheidungs-Links in E-Mails",
+ "workflow.process.keys_hooks": "Signiert die eingehenden Webhooks von Workflows"
 }
