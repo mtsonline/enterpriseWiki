@@ -103,7 +103,9 @@ An export is foreign input. The program unpacks nothing to disk, resolves no XML
 - `observed`: seen in public sample exports or handled by the open-source importer of XWiki. Vendor and function are not researched yet.
 - `unresolved`: documented macros whose name in the storage format is not confirmed yet.
 
-Documented macros of apps (`app`) are still missing.
+- `app`: macro of an app, confirmed by the knowledge base of the vendor (which macro names belong to which app) or by the documentation of the app; `app` names the app. Parameters are mostly not recorded there yet.
+
+For `observed`, `likely_app` names an assumption from the name. The report shows the app of every macro and marks assumptions.
 
 ## What is known about the format
 

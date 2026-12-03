@@ -42,7 +42,11 @@ type CatalogMacro struct {
 	// (from a named app) or "observed" (seen in public sample exports;
 	// vendor and function not researched yet).
 	Origin string `json:"origin"`
-	Body   string `json:"body"` // none | rich-text | plain-text
+	// App names the app of a macro with the origin "app"; LikelyApp is an
+	// assumption from the name for an "observed" macro.
+	App       string `json:"app,omitempty"`
+	LikelyApp string `json:"likely_app,omitempty"`
+	Body      string `json:"body"` // none | rich-text | plain-text
 	// Params are the documented parameters, ParamsSeen further ones that
 	// occur in public sample exports.
 	Params     []string `json:"params"`

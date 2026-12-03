@@ -103,7 +103,9 @@ Ein Export ist eine fremde Eingabe. Das Programm entpackt nichts auf die Platte,
 - `observed`: in öffentlichen Beispiel-Exporten gesehen oder vom quelloffenen Importer von XWiki behandelt. Hersteller und Funktion sind noch nicht recherchiert.
 - `unresolved`: dokumentierte Makros, deren Name im Speicherformat noch nicht belegt ist.
 
-Dokumentierte Makros von Apps (`app`) fehlen noch.
+- `app`: Makro einer App, belegt durch die Wissensdatenbank des Herstellers (Zuordnung von Makronamen zu Apps) oder die Dokumentation des App-Anbieters; `app` nennt die App. Parameter sind dort meist noch nicht erfasst.
+
+Bei `observed` nennt `likely_app` eine Vermutung aus dem Namen. Der Bericht zeigt die App je Makro und kennzeichnet Vermutungen.
 
 ## Was über das Format bekannt ist
 

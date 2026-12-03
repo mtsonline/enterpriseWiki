@@ -433,8 +433,11 @@ func TestCatalog(t *testing.T) {
 		if m.Body != "none" && m.Body != "rich-text" && m.Body != "plain-text" {
 			t.Errorf("%s: body %q", m.Name, m.Body)
 		}
-		if c.sourceURL(m.Source) == "" || m.Does == "" || m.Title == "" && m.Origin != "observed" {
+		if c.sourceURL(m.Source) == "" || m.Does == "" || m.Title == "" && m.Origin == "builtin" {
 			t.Errorf("%s: source, title or description is missing", m.Name)
+		}
+		if (m.Origin == "app") != (m.App != "") {
+			t.Errorf("%s: a macro of an app names its app, and only such a macro", m.Name)
 		}
 		if m.Origin != "builtin" && m.Origin != "app" && m.Origin != "observed" {
 			t.Errorf("%s: origin %q", m.Name, m.Origin)

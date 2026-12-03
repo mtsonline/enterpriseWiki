@@ -177,7 +177,13 @@ type Macro struct {
 	// sample exports, not researched) or "unknown" (not in the catalog).
 	Catalog string `json:"catalog"`
 	Title   string `json:"title,omitempty"`
-	Docs    string `json:"docs,omitempty"`
+	// App is the app the macro belongs to, as far as the catalog knows;
+	// AppAssumed says that this is an assumption from the name.
+	App        string `json:"app,omitempty"`
+	AppAssumed bool   `json:"app_assumed,omitempty"`
+	// Does says in a sentence what the macro does, from the catalog.
+	Does string `json:"does,omitempty"`
+	Docs string `json:"docs,omitempty"`
 	// Uses counts every occurrence, UsesCurrent those in current content
 	// (no old versions, drafts or deleted content).
 	Uses          int `json:"uses"`
@@ -271,6 +277,8 @@ var labels = map[string][2]string{ // en, de
 	"st_pages":       {"pages %d, of these with child pages %d (become categories), deepest level %d, most children %d; blog posts %d", "Seiten %d, davon mit Unterseiten %d (werden Kategorien), tiefste Ebene %d, meiste Unterseiten %d; Blog-Beiträge %d"},
 	"st_versions":    {"most versions of one object %d; comments %d (replies %d); labels %d (assignments %d)", "meiste Versionen eines Objekts %d; Kommentare %d (Antworten %d); Schlagwörter %d (Zuweisungen %d)"},
 	"st_people":      {"users %d, groups %d, memberships %d; templates %d; page restrictions %d", "Benutzer %d, Gruppen %d, Mitgliedschaften %d; Vorlagen %d; Einschränkungen an Seiten %d"},
+	"app":            {"app", "App"},
+	"assumed":        {"assumed from the name", "aus dem Namen vermutet"},
 	"missing_attrs":  {"attributes the wiki does not keep", "Attribute, die das Wiki nicht behält"},
 	"missing_params": {"parameters without a place in the wiki", "Parameter ohne Platz im Wiki"},
 	"nocontent":      {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
@@ -343,6 +351,13 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 			target += " -> " + m.Wiki.Target
 		}
 		p("  %-32s %-8s %8d / %-8d %s", m.Name, m.Catalog, m.UsesCurrent, m.Uses, target)
+		if m.App != "" {
+			assumed := ""
+			if m.AppAssumed {
+				assumed = " (" + l("assumed") + ")"
+			}
+			p("      %s: %s%s", l("app"), m.App, assumed)
+		}
 		if len(m.Wiki.MissingParameters) > 0 {
 			p("      %s: %s", l("missing_params"), strings.Join(quoted(m.Wiki.MissingParameters), ", "))
 		}

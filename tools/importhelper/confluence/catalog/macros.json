@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.2",
+ "version": "2026-12-03.3",
  "sources": [
   {
    "id": "storage-5.4",
@@ -16,6 +16,36 @@
    "id": "xwiki-samples",
    "title": "Sample exports and macro converters of the open-source importer of the XWiki project (names and parameters as they occur there)",
    "url": "https://github.com/xwiki-contrib/confluence"
+  },
+  {
+   "id": "atlassian-app-usage",
+   "title": "Identifying App Usage for Migration Preparation (vendor knowledge base: which macro names belong to which app)",
+   "url": "https://confluence.atlassian.com/migrationkb/identifying-app-usage-for-migration-preparation-1561366224.html"
+  },
+  {
+   "id": "k15t-scroll-macros",
+   "title": "Scroll Macros (documentation of the Scroll exporters by K15t)",
+   "url": "https://help.k15t.com/scroll-pdf-exporter/6.1/cloud/scroll-macros"
+  },
+  {
+   "id": "k15t-translations",
+   "title": "One Page Template, Multiple Languages (K15t on the macro of Scroll Translations)",
+   "url": "https://k15t.com/blog/2015/04/one-page-template-multiple-languages"
+  },
+  {
+   "id": "refined-toolkit",
+   "title": "Refined Toolkit for Confluence (description of the app on the vendor's marketplace page)",
+   "url": "https://marketplace.atlassian.com/plugins/com.refinedwiki.confluence.plugins.uitoolkit/server/support"
+  },
+  {
+   "id": "mosaic-migration",
+   "title": "Mosaic (Content Formatting Macros): Migrating Macros (vendor documentation with macro codes)",
+   "url": "https://docs.adaptavist.com/cfm4cs/latest/migrate-to-cloud/migrating-macros/"
+  },
+  {
+   "id": "translations-for-confluence",
+   "title": "Translations for Confluence (marketplace page: language macros for over 40 languages)",
+   "url": "https://marketplace.atlassian.com/apps/28648/translations-for-confluence"
   }
  ],
  "macros": [
@@ -205,33 +235,6 @@
    "params_seen": []
   },
   {
-   "name": "contentbylabel",
-   "title": "Content by Label",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "spaces",
-    "author",
-    "title",
-    "showLabels",
-    "reverse",
-    "sort",
-    "max",
-    "excerpt",
-    "labels",
-    "showSpace",
-    "type",
-    "operator"
-   ],
-   "does": "Lists content that carries given labels",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": [
-    "cql",
-    "maxCheckbox"
-   ]
-  },
-  {
    "name": "content-by-user",
    "title": "Content by User",
    "origin": "builtin",
@@ -261,6 +264,33 @@
     "showCommentsCount",
     "showLikesCount",
     "sort"
+   ]
+  },
+  {
+   "name": "contentbylabel",
+   "title": "Content by Label",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "author",
+    "title",
+    "showLabels",
+    "reverse",
+    "sort",
+    "max",
+    "excerpt",
+    "labels",
+    "showSpace",
+    "type",
+    "operator"
+   ],
+   "does": "Lists content that carries given labels",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": [
+    "cql",
+    "maxCheckbox"
    ]
   },
   {
@@ -350,18 +380,45 @@
    "params_seen": []
   },
   {
-   "name": "excerpt-include",
-   "title": "Excerpt Include",
+   "name": "details",
+   "title": "Page Properties",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "hidden",
+    "label"
+   ],
+   "does": "Table of properties of a page for reports",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": [
+    "id"
+   ]
+  },
+  {
+   "name": "detailssummary",
+   "title": "Page Properties Report",
    "origin": "builtin",
    "body": "none",
    "params": [
-    "",
-    "nopanel"
+    "label"
    ],
-   "does": "Shows the excerpt of another page",
+   "does": "Table of the page properties of all pages with a label",
    "listed": true,
    "source": "storage-5.4",
-   "params_seen": []
+   "params_seen": [
+    "cql",
+    "firstcolumn",
+    "headings",
+    "id",
+    "reverseSort",
+    "showCommentsCount",
+    "showCreator",
+    "showLastModified",
+    "showLikesCount",
+    "showPageLabels",
+    "showUnresolvedCommentsCount"
+   ]
   },
   {
    "name": "excerpt",
@@ -373,6 +430,20 @@
     "atlassian-macro-output-type"
    ],
    "does": "Marks a part of the page as its excerpt for reuse elsewhere",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
+   "name": "excerpt-include",
+   "title": "Excerpt Include",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "",
+    "nopanel"
+   ],
+   "does": "Shows the excerpt of another page",
    "listed": true,
    "source": "storage-5.4",
    "params_seen": []
@@ -454,6 +525,17 @@
    "params_seen": []
   },
   {
+   "name": "html",
+   "title": "HTML",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [],
+   "does": "Outputs raw HTML",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
    "name": "html-include",
    "title": "HTML Include",
    "origin": "builtin",
@@ -462,17 +544,6 @@
     "url"
    ],
    "does": "Includes an HTML page from another address",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "html",
-   "title": "HTML",
-   "origin": "builtin",
-   "body": "plain-text",
-   "params": [],
-   "does": "Outputs raw HTML",
    "listed": true,
    "source": "storage-5.4",
    "params_seen": []
@@ -506,6 +577,17 @@
    "params_seen": []
   },
   {
+   "name": "index",
+   "title": "Page Index",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "does": "Alphabetical index of all pages of the space",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
    "name": "info",
    "title": "Info",
    "origin": "builtin",
@@ -520,46 +602,24 @@
    "params_seen": []
   },
   {
-   "name": "note",
-   "title": "Note",
+   "name": "jira",
+   "title": "Jira Issues (current form)",
    "origin": "builtin",
-   "body": "rich-text",
-   "params": [
-    "title",
-    "icon"
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "columnIds",
+    "columns",
+    "count",
+    "jqlQuery",
+    "key",
+    "maximumIssues",
+    "server",
+    "serverId"
    ],
-   "does": "Highlighted box for a note",
+   "does": "Shows issues of a connected issue tracker, as a list or as a single issue",
    "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "tip",
-   "title": "Tip",
-   "origin": "builtin",
-   "body": "rich-text",
-   "params": [
-    "icon",
-    "title"
-   ],
-   "does": "Highlighted box for a tip",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "warning",
-   "title": "Warning",
-   "origin": "builtin",
-   "body": "rich-text",
-   "params": [
-    "icon",
-    "title"
-   ],
-   "does": "Highlighted box for a warning",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
+   "source": "xwiki-samples"
   },
   {
    "name": "jirachart",
@@ -737,107 +797,18 @@
    "params_seen": []
   },
   {
-   "name": "viewxls",
-   "title": "Office Excel",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "name",
-    "page",
-    "col",
-    "row",
-    "grid",
-    "sheet"
-   ],
-   "does": "Shows an attached spreadsheet",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": [
-    "space"
-   ]
-  },
-  {
-   "name": "viewppt",
-   "title": "Office PowerPoint",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "name",
-    "page",
-    "height",
-    "width",
-    "slide"
-   ],
-   "does": "Shows an attached presentation",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "viewdoc",
-   "title": "Office Word",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "name",
-    "page"
-   ],
-   "does": "Shows an attached text document",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "index",
-   "title": "Page Index",
-   "origin": "builtin",
-   "body": "none",
-   "params": [],
-   "does": "Alphabetical index of all pages of the space",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "details",
-   "title": "Page Properties",
+   "name": "note",
+   "title": "Note",
    "origin": "builtin",
    "body": "rich-text",
    "params": [
-    "hidden",
-    "label"
+    "title",
+    "icon"
    ],
-   "does": "Table of properties of a page for reports",
+   "does": "Highlighted box for a note",
    "listed": true,
    "source": "storage-5.4",
-   "params_seen": [
-    "id"
-   ]
-  },
-  {
-   "name": "detailssummary",
-   "title": "Page Properties Report",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "label"
-   ],
-   "does": "Table of the page properties of all pages with a label",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": [
-    "cql",
-    "firstcolumn",
-    "headings",
-    "id",
-    "reverseSort",
-    "showCommentsCount",
-    "showCreator",
-    "showLastModified",
-    "showLikesCount",
-    "showPageLabels",
-    "showUnresolvedCommentsCount"
-   ]
+   "params_seen": []
   },
   {
    "name": "pagetree",
@@ -895,20 +866,6 @@
    "params_seen": []
   },
   {
-   "name": "viewpdf",
-   "title": "PDF",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "name",
-    "page"
-   ],
-   "does": "Shows an attached PDF file",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
    "name": "popular-labels",
    "title": "Popular Labels",
    "origin": "builtin",
@@ -924,6 +881,19 @@
    "params_seen": []
   },
   {
+   "name": "profile",
+   "title": "User Profile",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "user"
+   ],
+   "does": "Short profile of a user",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
    "name": "profile-picture",
    "title": "Profile Picture",
    "origin": "builtin",
@@ -932,24 +902,6 @@
     "User"
    ],
    "does": "Picture of a user",
-   "listed": true,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
-   "name": "recently-updated-dashboard",
-   "title": "Recently Updated Dashboard",
-   "origin": "builtin",
-   "body": "none",
-   "params": [
-    "spaces",
-    "users",
-    "width",
-    "showProfilePic",
-    "labels",
-    "types"
-   ],
-   "does": "Recently changed content in the style of the dashboard",
    "listed": true,
    "source": "storage-5.4",
    "params_seen": []
@@ -976,6 +928,24 @@
    "params_seen": [
     "maxToggle"
    ]
+  },
+  {
+   "name": "recently-updated-dashboard",
+   "title": "Recently Updated Dashboard",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "spaces",
+    "users",
+    "width",
+    "showProfilePic",
+    "labels",
+    "types"
+   ],
+   "does": "Recently changed content in the style of the dashboard",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "recently-used-labels",
@@ -1005,6 +975,24 @@
    "listed": true,
    "source": "storage-5.4",
    "params_seen": []
+  },
+  {
+   "name": "roadmap",
+   "title": "Roadmap Planner",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "hash",
+    "maplinks",
+    "pagelinks",
+    "source",
+    "timeline",
+    "title"
+   ],
+   "does": "Timeline with lanes, bars and markers, edited in a visual editor",
+   "listed": true,
+   "source": "xwiki-samples"
   },
   {
    "name": "rss",
@@ -1125,6 +1113,64 @@
    ]
   },
   {
+   "name": "status-list",
+   "title": "User Status List",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "username"
+   ],
+   "does": "History of the status updates of a user",
+   "listed": false,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
+   "name": "tasklist",
+   "title": "Tasklist",
+   "origin": "builtin",
+   "body": "plain-text",
+   "params": [
+    "title",
+    "enableLocking",
+    "width",
+    "promptOnDelete"
+   ],
+   "does": "Old task list that readers edit while viewing",
+   "listed": false,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
+   "name": "tasks-report-macro",
+   "title": "Task Report",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "labels",
+    "spaceAndPage",
+    "spaces"
+   ],
+   "does": "Lists tasks from pages, filtered by space, page, label, person and state",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "tip",
+   "title": "Tip",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "icon",
+    "title"
+   ],
+   "does": "Highlighted box for a tip",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
    "name": "toc",
    "title": "Table of Contents",
    "origin": "builtin",
@@ -1172,22 +1218,6 @@
    "params_seen": []
   },
   {
-   "name": "tasklist",
-   "title": "Tasklist",
-   "origin": "builtin",
-   "body": "plain-text",
-   "params": [
-    "title",
-    "enableLocking",
-    "width",
-    "promptOnDelete"
-   ],
-   "does": "Old task list that readers edit while viewing",
-   "listed": false,
-   "source": "storage-5.4",
-   "params_seen": []
-  },
-  {
    "name": "userlister",
    "title": "User List",
    "origin": "builtin",
@@ -1202,28 +1232,95 @@
    "params_seen": []
   },
   {
-   "name": "profile",
-   "title": "User Profile",
+   "name": "view-file",
+   "title": "View File",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "height",
+    "name"
+   ],
+   "does": "Shows an attached file (office document, PDF, image) as a preview",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "viewdoc",
+   "title": "Office Word",
    "origin": "builtin",
    "body": "none",
    "params": [
-    "user"
+    "name",
+    "page"
    ],
-   "does": "Short profile of a user",
+   "does": "Shows an attached text document",
    "listed": true,
    "source": "storage-5.4",
    "params_seen": []
   },
   {
-   "name": "status-list",
-   "title": "User Status List",
+   "name": "viewpdf",
+   "title": "PDF",
    "origin": "builtin",
    "body": "none",
    "params": [
-    "username"
+    "name",
+    "page"
    ],
-   "does": "History of the status updates of a user",
-   "listed": false,
+   "does": "Shows an attached PDF file",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
+   "name": "viewppt",
+   "title": "Office PowerPoint",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page",
+    "height",
+    "width",
+    "slide"
+   ],
+   "does": "Shows an attached presentation",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": []
+  },
+  {
+   "name": "viewxls",
+   "title": "Office Excel",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "name",
+    "page",
+    "col",
+    "row",
+    "grid",
+    "sheet"
+   ],
+   "does": "Shows an attached spreadsheet",
+   "listed": true,
+   "source": "storage-5.4",
+   "params_seen": [
+    "space"
+   ]
+  },
+  {
+   "name": "warning",
+   "title": "Warning",
+   "origin": "builtin",
+   "body": "rich-text",
+   "params": [
+    "icon",
+    "title"
+   ],
+   "does": "Highlighted box for a warning",
+   "listed": true,
    "source": "storage-5.4",
    "params_seen": []
   },
@@ -1246,90 +1343,615 @@
    ]
   },
   {
-   "name": "jira",
-   "title": "Jira Issues (current form)",
-   "origin": "builtin",
+   "name": "attachment-table",
+   "title": "",
+   "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [
-    "columnIds",
-    "columns",
-    "count",
-    "jqlQuery",
-    "key",
-    "maximumIssues",
-    "server",
-    "serverId"
-   ],
-   "does": "Shows issues of a connected issue tracker, as a list or as a single issue",
-   "listed": true,
-   "source": "xwiki-samples"
+   "params_seen": [],
+   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Advanced Tables for Confluence"
   },
   {
-   "name": "roadmap",
-   "title": "Roadmap Planner",
-   "origin": "builtin",
+   "name": "csv",
+   "title": "",
+   "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [
-    "hash",
-    "maplinks",
-    "pagelinks",
-    "source",
-    "timeline",
-    "title"
-   ],
-   "does": "Timeline with lanes, bars and markers, edited in a visual editor",
-   "listed": true,
-   "source": "xwiki-samples"
+   "params_seen": [],
+   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Advanced Tables for Confluence"
   },
   {
-   "name": "tasks-report-macro",
-   "title": "Task Report",
-   "origin": "builtin",
+   "name": "jql-table",
+   "title": "",
+   "origin": "app",
    "body": "none",
    "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Advanced Tables for Confluence"
+  },
+  {
+   "name": "json-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Advanced Tables for Confluence"
+  },
+  {
+   "name": "table-plus",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Advanced Tables for Confluence"
+  },
+  {
+   "name": "banner",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "card",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "cloak",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "composition-setup",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "deck",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "float",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "show-card",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "showcase",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "tab-group",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "toggle-cloak",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Composition Tabs & Page Layout"
+  },
+  {
+   "name": "checkbox-button-group",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "checkbox-matrix",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "conditional-fields",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "dropdown-list",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "forms-additional-recipients",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "forms-attachment",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "forms-page-macro",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "hidden-field-macro",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-body-formatter",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-date-picker",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-fieldset",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-form",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-input",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-outgoing-parameter",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-success",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "mail-textarea",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "radio-button-group",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "radio-matrix",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "responses-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "star-rating",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "user-picker",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Forms for Confluence"
+  },
+  {
+   "name": "gliffy",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Gliffy Diagrams for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Gliffy Diagrams for Confluence"
+  },
+  {
+   "name": "add-page",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "add-page-form",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "child-counter",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "incoming-links",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "link-page",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "link-to",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "link-window",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "orphaned-links",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
+  },
+  {
+   "name": "outgoing-links",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
    "params_seen": [
-    "labels",
-    "spaceAndPage",
+    "atlassian-macro-output-type",
     "spaces"
    ],
-   "does": "Lists tasks from pages, filtered by space, page, label, person and state",
-   "listed": true,
-   "source": "xwiki-samples"
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
   },
   {
-   "name": "view-file",
-   "title": "View File",
-   "origin": "builtin",
+   "name": "undefined-links",
+   "title": "",
+   "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [
-    "height",
-    "name"
-   ],
-   "does": "Shows an attached file (office document, PDF, image) as a preview",
-   "listed": true,
-   "source": "xwiki-samples"
+   "params_seen": [],
+   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Linking for Confluence"
   },
   {
    "name": "alert",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "rich-text",
    "params": [],
    "params_seen": [
     "title",
     "type"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "align",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auibutton",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Link shown as a button (Mosaic, formerly Content Formatting Macros).",
+   "listed": false,
+   "source": "mosaic-migration",
+   "app": "Mosaic: Content Formatting Macros & Templates"
   },
   {
    "name": "auibuttongroup",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "rich-text",
    "params": [],
    "params_seen": [
@@ -1338,14 +1960,27 @@
     "id",
     "title"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Group of buttons (Mosaic, formerly Content Formatting Macros).",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "mosaic-migration",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auidialog",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
   },
   {
    "name": "auihorizontalnav",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "rich-text",
    "params": [],
    "params_seen": [
@@ -1353,14 +1988,15 @@
     "id",
     "title"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Horizontal navigation (holds auihorizontalnavpage) (Mosaic, formerly Content Formatting Macros).",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "mosaic-migration",
+   "app": "Mosaic: Content Formatting Macros & Templates"
   },
   {
    "name": "auihorizontalnavpage",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "rich-text",
    "params": [],
    "params_seen": [
@@ -1368,14 +2004,15 @@
     "id",
     "title"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "One entry of a horizontal navigation (Mosaic, formerly Content Formatting Macros).",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "mosaic-migration",
+   "app": "Mosaic: Content Formatting Macros & Templates"
   },
   {
    "name": "auimessage",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "rich-text",
    "params": [],
    "params_seen": [
@@ -1384,9 +2021,1300 @@
     "title",
     "type"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Message box (success, tip, error, warning, note, info) (Mosaic, formerly Content Formatting Macros).",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "mosaic-migration",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auiprogress",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auiprogressstepstatic",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auitabs",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "auitabspage",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "bgcolor",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "bibtex-display",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "bibtex-reference",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "center",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "clickable",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "link"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "colgroup",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "copyright",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "display-footnotes",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "div",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "fancy-bullets",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "footnote",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "h_color",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "highlight",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "htmlcomment",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "iframe",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "img",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "alt",
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "longdesc",
+    "src",
+    "style",
+    "title",
+    "usemap",
+    "width"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "latex-formatting",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "li",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "lozenge",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "icon",
+    "link",
+    "width"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "ol",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "p",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "pre",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "privacy-mark",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "privacy-policy",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "reg-tm",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "rest-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "rolloverwithoutbody",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "roundrect",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "search-box",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "sm",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "span",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "strike",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "tbody",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "td",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "th",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "thead",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "tm",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "tooltip",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "direction",
+    "id",
+    "text"
+   ],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "tr",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "ul",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Mosaic: Content Formatting Macros & Templates; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Mosaic: Content Formatting Macros & Templates"
+  },
+  {
+   "name": "plantuml",
+   "title": "",
+   "origin": "app",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type"
+   ],
+   "does": "Macro of the app PlantUML for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "PlantUML for Confluence"
+  },
+  {
+   "name": "plantumlrender",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app PlantUML for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "PlantUML for Confluence"
+  },
+  {
+   "name": "svg",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app PlantUML for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "PlantUML for Confluence"
+  },
+  {
+   "name": "ui-button",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Link to an internal or external address, shown as a button (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-children",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "columns",
+    "display",
+    "page",
+    "reverse",
+    "sort"
+   ],
+   "does": "Child pages as a list (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-children-cards",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "excludeAvatars",
+    "page",
+    "reverse",
+    "sort"
+   ],
+   "does": "Child pages as cards (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-expand",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Content in a box that opens and closes (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-image",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Image with a tagline (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-step",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "One step inside ui-steps (Refined Toolkit).",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-steps",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "size"
+   ],
+   "does": "Step-by-step guide (holds ui-step) (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-tab",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "One tab inside ui-tabs (Refined Toolkit).",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-tabs",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Content in tabs (holds ui-tab) (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "ui-text-box",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "size"
+   ],
+   "does": "Content in a box with icon and colour (Refined Toolkit).",
+   "listed": false,
+   "source": "refined-toolkit",
+   "app": "Refined Toolkit for Confluence"
+  },
+  {
+   "name": "add-label",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "choose-label",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "cql-search",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "create-page",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "currency-converter",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "include-version",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "includes-report",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "lock-content-macro",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "markdown",
+   "title": "",
+   "origin": "app",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "mugshot-gallery",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "page-info",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "version-history",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app ScriptRunner for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "ScriptRunner for Confluence"
+  },
+  {
+   "name": "scroll-bookmark",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Bookmark with an identifier to jump to a place of the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-content-block",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Content that must not be split across a page break in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-exportbutton",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Button on the page that starts an export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-ignore",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Content that is shown in the wiki but left out of exports.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-ignore-inline",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Inline content that is left out of exports.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-indexterm",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Index term at a place of the page, for the index of the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-landscape",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Landscape orientation for the content that follows, in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-only",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Content that is hidden in the wiki but included in exports.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-only-inline",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Inline content that is hidden in the wiki but included in exports.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pagebreak",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Page break in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pagetitle",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Replaces the page title in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pdf-ignore",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Content left out of the PDF export only.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pdf-ignore-inline",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Inline content left out of the PDF export only.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pdf-only",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Content shown in the PDF export only.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-pdf-only-inline",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Inline content shown in the PDF export only.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-portrait",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Portrait orientation for the content that follows, in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-tablelayout",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "cellHighlighting",
+    "orientation",
+    "repeatTableHeaders",
+    "sortByColumn",
+    "sortDirection",
+    "sortEnabled",
+    "style",
+    "tableFit",
+    "tableStyling",
+    "widths"
+   ],
+   "does": "Column widths of the following table in the export.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "scroll-title",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Caption for a block element such as an image or a table.",
+   "listed": false,
+   "source": "k15t-scroll-macros",
+   "app": "Scroll Exporters (K15t)"
+  },
+  {
+   "name": "sv-translation",
+   "title": "",
+   "origin": "app",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "language"
+   ],
+   "does": "Holds the content of a page in one language (parameter language); every language of a page is one such macro.",
+   "listed": false,
+   "source": "k15t-translations",
+   "app": "Scroll Translations (K15t)"
+  },
+  {
+   "name": "csv-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "json-from-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "pivot-table",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "table-chart",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "table-excerpt",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "table-excerpt-include",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "table-filter",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "table-joiner",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "Table Filter, Charts & Spreadsheets for Confluence"
+  },
+  {
+   "name": "drawio",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app draw.io; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "draw.io"
+  },
+  {
+   "name": "drawio-sketch",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app draw.io; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "draw.io"
+  },
+  {
+   "name": "inc-drawio",
+   "title": "",
+   "origin": "app",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Macro of the app draw.io; what it does in detail is not researched yet.",
+   "listed": false,
+   "source": "atlassian-app-usage",
+   "app": "draw.io"
   },
   {
    "name": "belarusian",
@@ -1395,9 +3323,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "bulgarian",
@@ -1406,9 +3335,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "canadian-en",
@@ -1417,9 +3347,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "canadian-fr",
@@ -1428,9 +3359,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "catalan",
@@ -1439,22 +3371,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "center",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "class"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "cfm-footnote",
@@ -1469,7 +3389,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Mosaic (Content Formatting Macros), Cloud"
   },
   {
    "name": "cfm-tooltip",
@@ -1485,7 +3406,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Mosaic (Content Formatting Macros), Cloud"
   },
   {
    "name": "chinese",
@@ -1494,9 +3416,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "cite-summary",
@@ -1505,20 +3428,6 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "clickable",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "atlassian-macro-output-type",
-    "link"
-   ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
    "source": "xwiki-samples"
@@ -1559,9 +3468,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "czech",
@@ -1570,9 +3480,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "danish",
@@ -1581,9 +3492,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "divbox",
@@ -1606,9 +3518,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "english",
@@ -1617,9 +3530,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "english-us",
@@ -1628,9 +3542,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "estonian",
@@ -1639,22 +3554,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "footnote",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "atlassian-macro-output-type"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "french",
@@ -1663,9 +3566,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "german",
@@ -1674,9 +3578,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "greek",
@@ -1685,9 +3590,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "hindi",
@@ -1696,9 +3602,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "hungarian",
@@ -1707,9 +3614,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "icelandic",
@@ -1718,33 +3626,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "img",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "alt",
-    "class",
-    "dir",
-    "height",
-    "id",
-    "lang",
-    "longdesc",
-    "src",
-    "style",
-    "title",
-    "usemap",
-    "width"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "irish",
@@ -1753,9 +3638,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "italian",
@@ -1764,9 +3650,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "japanese",
@@ -1775,9 +3662,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "korean",
@@ -1786,9 +3674,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "latvian",
@@ -1797,9 +3686,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "legend",
@@ -1819,24 +3709,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "lozenge",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "icon",
-    "link",
-    "width"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "maltese",
@@ -1845,20 +3721,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "markdown",
-   "title": "",
-   "origin": "observed",
-   "body": "plain-text",
-   "params": [],
-   "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "mathblock",
@@ -1873,7 +3739,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "LaTeX Math"
   },
   {
    "name": "mathblock-ref",
@@ -1886,7 +3753,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "LaTeX Math"
   },
   {
    "name": "mathinline",
@@ -1899,7 +3767,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "LaTeX Math"
   },
   {
    "name": "mention",
@@ -1925,7 +3794,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "multiexcerpt-fast-include-block-macro",
@@ -1942,7 +3812,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "multiexcerpt-fast-include-inline-macro",
@@ -1959,7 +3830,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "multiexcerpt-fast-inline-macro",
@@ -1974,7 +3846,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "multiexcerpt-include-macro",
@@ -1991,7 +3864,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "multiexcerpt-macro",
@@ -2006,7 +3880,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "MultiExcerpt"
   },
   {
    "name": "norwegian",
@@ -2015,9 +3890,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "norwegian-nb",
@@ -2026,9 +3902,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "numberedheadings",
@@ -2039,21 +3916,8 @@
    "params_seen": [],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "outgoing-links",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "atlassian-macro-output-type",
-    "spaces"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Numbered Headings"
   },
   {
    "name": "paste-code-macro",
@@ -2064,19 +3928,6 @@
    "params_seen": [
     "language",
     "title"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "plantuml",
-   "title": "",
-   "origin": "observed",
-   "body": "plain-text",
-   "params": [],
-   "params_seen": [
-    "atlassian-macro-output-type"
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
@@ -2094,7 +3945,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "PocketQuery"
   },
   {
    "name": "polish",
@@ -2103,9 +3955,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "portuguese",
@@ -2114,9 +3967,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "portuguese-br",
@@ -2125,9 +3979,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "redirect",
@@ -2151,9 +4006,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "russian",
@@ -2162,9 +4018,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "rw-pagetree",
@@ -2177,237 +4034,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-bookmark",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-content-block",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-exportbutton",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-ignore",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-ignore-inline",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-indexterm",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-landscape",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-only",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-only-inline",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-pagebreak",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-pagetitle",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-pdf-ignore",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-pdf-ignore-inline",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-pdf-only",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-portrait",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-tablelayout",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "cellHighlighting",
-    "orientation",
-    "repeatTableHeaders",
-    "sortByColumn",
-    "sortDirection",
-    "sortEnabled",
-    "style",
-    "tableFit",
-    "tableStyling",
-    "widths"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "scroll-title",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "parameter1"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Refined"
   },
   {
    "name": "show-if",
@@ -2430,9 +4058,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "slovenian",
@@ -2441,9 +4070,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "spanish",
@@ -2452,22 +4082,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "sv-translation",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "language"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "swagger-integration",
@@ -2535,24 +4153,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "tooltip",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "direction",
-    "id",
-    "text"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "turkish",
@@ -2561,79 +4165,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "ui-children",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "columns",
-    "display",
-    "page",
-    "reverse",
-    "sort"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "ui-children-cards",
-   "title": "",
-   "origin": "observed",
-   "body": "none",
-   "params": [],
-   "params_seen": [
-    "excludeAvatars",
-    "page",
-    "reverse",
-    "sort"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "ui-step",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "ui-steps",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "size"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
-  },
-  {
-   "name": "ui-text-box",
-   "title": "",
-   "origin": "observed",
-   "body": "rich-text",
-   "params": [],
-   "params_seen": [
-    "size"
-   ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
-   "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "ukrainian",
@@ -2642,9 +4177,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "vietnamese",
@@ -2653,9 +4189,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   },
   {
    "name": "viewport-redirect",
@@ -2669,7 +4206,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Scroll Viewport (K15t)"
   },
   {
    "name": "viewport-url-redirect",
@@ -2683,7 +4221,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Scroll Viewport (K15t)"
   },
   {
    "name": "welsh",
@@ -2692,9 +4231,10 @@
    "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Language macro: holds the content of a page in this language; readers see the macro of their language. The app is assumed from the name and not confirmed by a source that lists the macro names.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "translations-for-confluence",
+   "likely_app": "Translations for Confluence (formerly Language Macros)"
   }
  ],
  "unresolved": [

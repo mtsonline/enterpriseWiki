@@ -595,7 +595,11 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		}
 		known := map[string]bool{}
 		if cm := a.cat[name]; cm != nil {
-			m.Catalog, m.Title, m.Docs = cm.Origin, cm.Title, cat.sourceURL(cm.Source)
+			m.Catalog, m.Title, m.Docs, m.Does = cm.Origin, cm.Title, cat.sourceURL(cm.Source), cm.Does
+			m.App, m.AppAssumed = cm.App, false
+			if cm.App == "" && cm.LikelyApp != "" {
+				m.App, m.AppAssumed = cm.LikelyApp, true
+			}
 			for _, p := range cm.Params {
 				known[p] = true
 			}
