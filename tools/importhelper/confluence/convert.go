@@ -69,6 +69,8 @@ type converter struct {
 	// and is only set for bodies whose forms become elements
 	forms      []formDef
 	formPrefix string
+	// variables are the variables a template declares
+	variables []importfile.Variable
 }
 
 func newConverter(wiki *capabilities.List, mapping *Mapping, res resolver) *converter {
@@ -304,6 +306,33 @@ func (c *converter) render(b *strings.Builder, n *node, inline bool) {
 		} else {
 			b.WriteString(esc(n.plain()))
 		}
+	case n.name == "at:declarations":
+		// the variables of a template: listed at the line of the template
+		for _, k := range n.kids {
+			v := importfile.Variable{Name: k.attr("at:name")}
+			switch k.name {
+			case "at:string":
+				v.Type = "text"
+			case "at:textarea":
+				v.Type = "textarea"
+			case "at:list":
+				v.Type = "list"
+				for _, o := range k.kids {
+					if o.name == "at:option" {
+						v.Options = append(v.Options, o.attr("at:value"))
+					}
+				}
+			default:
+				continue
+			}
+			c.variables = append(c.variables, v)
+		}
+	case n.name == "at:var":
+		c.lose("variable of a template (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "template variable", "name": n.attr("at:name")}, esc(n.attr("at:name")), true)
+	case n.name == "ac:placeholder":
+		c.lose("hint text of a template (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "template placeholder", "type": n.attr("ac:type")}, c.inner(n, true), true)
 	case n.name == "ac:adf-extension":
 		// content of the newer editor of the Cloud variant: the fallback
 		// is what the storage format offers to everyone else

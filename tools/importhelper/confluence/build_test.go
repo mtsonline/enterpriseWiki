@@ -460,3 +460,36 @@ func TestBuildForm(t *testing.T) {
 		t.Errorf("questions %v needs %v", m.Questions, m.Needs)
 	}
 }
+
+// Templates keep their variables; a template without a space belongs to
+// the whole site.
+func TestBuildTemplates(t *testing.T) {
+	body := `<at:declarations><at:string at:name="Customer"/><at:textarea at:name="Notes" at:rows="5" at:columns="60"/>` +
+		`<at:list at:name="Kind"><at:option at:value="A"/><at:option at:value="B"/></at:list></at:declarations>` +
+		`<p>For <at:var at:name="Customer"/> <ac:placeholder>Write the summary here</ac:placeholder></p>`
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")) +
+		obj("PageTemplate", "x", "40", str("name", "Offer")+str("description", "d")+str("content", body)+ref("space", "Space", "100")) +
+		obj("PageTemplate", "x", "41", str("name", "Global")+str("content", `<p>g</p>`)) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	_, lines, _ := readImport(t, out)
+	tpl := ofKind(lines, "template")
+	if len(tpl) != 2 {
+		t.Fatalf("templates: %+v", tpl)
+	}
+	byName := map[string]importfile.Line{tpl[0].Name: tpl[0], tpl[1].Name: tpl[1]}
+	offer := byName["Offer"]
+	if offer.Category != "c-s100" || byName["Global"].Category != "" || len(offer.Variables) != 3 ||
+		offer.Variables[0].Type != "text" || offer.Variables[1].Type != "textarea" || offer.Variables[2].Type != "list" || len(offer.Variables[2].Options) != 2 {
+		t.Errorf("templates: %+v", tpl)
+	}
+	for _, want := range []string{`&#34;source&#34;:&#34;template variable&#34;`, `&#34;name&#34;:&#34;Customer&#34;`, `&#34;source&#34;:&#34;template placeholder&#34;`, `Write the summary here`} {
+		if !strings.Contains(offer.Body.Source, want) {
+			t.Errorf("body lacks %s\n%s", want, offer.Body.Source)
+		}
+	}
+	if strings.Contains(offer.Body.Source, "declarations") {
+		t.Errorf("the declarations stayed in the body: %s", offer.Body.Source)
+	}
+}

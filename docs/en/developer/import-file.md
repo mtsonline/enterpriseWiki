@@ -52,7 +52,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
 | `watch`, `favorite`, `like` | A watch, a favourite, a like of a person: `author` (the person), `at` and exactly one target: `element`, `file`, `category` or `on_comment` (a comment). Carry over for mapped accounts only, without notifications. |
 | `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
-| `template` | `category`, `name`, `title`, `description`, `body`. |
+| `template` | `category` (missing for a template of the whole site), `name`, `title`, `description`, `body`, `variables` (each `name`, `type` `text`, `textarea` or `list`, for `list` the `options`). In the body a variable is an `import-missing` with `source` “template variable” and `name`, a hint text an `import-missing` with `source` “template placeholder”. |
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 

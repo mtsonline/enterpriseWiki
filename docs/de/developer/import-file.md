@@ -52,7 +52,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |
 | `watch`, `favorite`, `like` | Beobachtung, Favorit, „Gefällt mir“ einer Person: `author` (die Person), `at` und genau ein Ziel: `element`, `file`, `category` oder `on_comment` (Kommentar). Nur für zugeordnete Konten übernehmen, ohne Benachrichtigung. |
 | `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
-| `template` | `category`, `name`, `title`, `description`, `body`. |
+| `template` | `category` (fehlt bei einer Vorlage der ganzen Site), `name`, `title`, `description`, `body`, `variables` (je `name`, `type` `text`, `textarea` oder `list`, bei `list` die `options`). Im Inhalt steht eine Variable als `import-missing` mit `source` „template variable“ und `name`, ein Hinweistext als `import-missing` mit `source` „template placeholder“. |
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
 | `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
 

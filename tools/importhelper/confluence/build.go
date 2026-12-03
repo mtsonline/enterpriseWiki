@@ -1167,16 +1167,22 @@ func (b *builder) write(w *importfile.Writer) error {
 	// templates
 	for _, n := range b.templates {
 		_, space := n.Ref("space")
-		if b.spaces[space] == nil {
-			b.skip("template", n.ID(), n.Prop("name"), "global templates and templates of other spaces are not carried over yet")
+		if n.Prop("name") == "" || space != "" && b.spaces[space] == nil {
+			b.skip("template", n.ID(), "", "has no name or belongs to a space that is not in the export")
 			continue
 		}
-		b.curSpace, b.curPage = b.spaces[space].key, ""
+		// a template without a space is one of the whole site
+		category := ""
+		b.curSpace, b.curPage = "", ""
+		if space != "" {
+			category, b.curSpace = "c-s"+space, b.spaces[space].key
+		}
+		b.conv.variables = nil
 		html, err := b.conv.convert(n.Prop("content"))
 		if err != nil {
 			return err
 		}
-		if err := add(importfile.Line{Kind: "template", Category: "c-s" + space, Name: n.Prop("name"), Description: n.Prop("description"), Title: n.Prop("name"),
+		if err := add(importfile.Line{Kind: "template", Category: category, Name: n.Prop("name"), Description: n.Prop("description"), Title: n.Prop("name"), Variables: b.conv.variables,
 			Body: &importfile.Body{Format: "html", Source: html}, Source: &importfile.Source{Kind: "template", ID: n.ID()}}); err != nil {
 			return err
 		}

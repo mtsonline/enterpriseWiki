@@ -138,6 +138,16 @@ type Property struct {
 	Hidden bool   `json:"hidden,omitempty"`
 }
 
+// Variable is a value a template asks for when a page is created from
+// it. Type is "text", "textarea" or "list" (with Options). In the body
+// the variable stands as a block import-missing with the source
+// "template variable" and its name.
+type Variable struct {
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	Options []string `json:"options,omitempty"`
+}
+
 // Source says where a line comes from in the source system.
 type Source struct {
 	Kind  string `json:"kind"`
@@ -210,8 +220,11 @@ type Line struct {
 	// target (a restriction of the source), instead of an added right.
 	Restrict bool `json:"restrict,omitempty"`
 
-	// template (Category, Name, Title, Body)
-	Description string `json:"description,omitempty"`
+	// template (Category, Name, Title, Body); without a category it is a
+	// template of the whole site. Variables are asked for when a page is
+	// created from the template.
+	Description string     `json:"description,omitempty"`
+	Variables   []Variable `json:"variables,omitempty"`
 
 	// redirect
 	To string `json:"to,omitempty"`
@@ -531,9 +544,14 @@ func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) er
 		}
 	case "category":
 		checks = append(checks, need("parent", l.Parent, "category"))
-	case "element", "template":
+	case "element":
 		if l.Category == "" {
 			return errors.New("without a category")
+		}
+		checks = append(checks, need("category", l.Category, "category"))
+	case "template":
+		if l.Body == nil || l.Name == "" {
+			return errors.New("needs a name and a body")
 		}
 		checks = append(checks, need("category", l.Category, "category"))
 	case "revision":
