@@ -493,3 +493,96 @@ func TestBuildTemplates(t *testing.T) {
 		t.Errorf("the declarations stayed in the body: %s", offer.Body.Source)
 	}
 }
+
+// The tables of the Cloud format give the same import file as the XML
+// format: categories, versions, files named by their store id, people.
+func TestBuildFromTables(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "tables.zip")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, content := range map[string]string{
+		"exportDescriptor.properties": "exportFormat=csv\nexportType=space\n",
+		"spaces.csv":                  "spaceid,spacename,spacekey,homepage,spacetype\n100,Space,KEY,200,global\n",
+		"user_mapping.csv":            "user_key,username\nk1,jdoe\n",
+		"content.csv": "contentid,contenttype,title,version,creator,creationdate,lastmodifier,lastmoddate,prevver,content_status,pageid,spaceid,parentid\n" +
+			"200,PAGE,Home,2,k1,2024-04-02 14:50:39.473+00,k1,2024-05-02 10:00:00.1,,current,,100,\n" +
+			"201,PAGE,Home,1,k1,2024-04-02 14:50:39.473+00,k1,2024-04-02 14:50:39.473+00,200,current,,100,\n" +
+			"202,PAGE,Home,3,k1,,k1,,200,draft,,100,\n" +
+			"210,PAGE,Child,1,k1,,k1,,,current,,100,200\n" +
+			"400,ATTACHMENT,plan.pdf,1,k1,,k1,,,current,200,100,\n" +
+			"500,CUSTOM,thing,1,k1,,k1,,,current,200,100,\n",
+		"contentproperties.csv": "propertyid,propertyname,stringval,contentid\n1,MEDIA_TYPE,application/pdf,400\n2,FILESTORE_ID,abc-store,400\n",
+		"bodycontent.csv":       "bodycontentid,body,contentid,bodytypeid\n300,\"<p>new, with \"\"quotes\"\"</p>\",200,2\n301,<p>old</p>,201,2\n302,<p>draft</p>,202,2\n",
+		"spacepermissions.csv":  "permid,spaceid,permtype,permgroupname,permusername,permalluserssubject\n1,100,VIEWSPACE,,,all-licensed-users\n2,100,VIEWSPACE,,k1,\n",
+		"notifications.csv":     "notificationid,contentid,spaceid,username,creationdate\n9,200,,k1,2024-04-02 14:50:39.473+00\n",
+		"attachments/abc-store": "file bytes",
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	e, err := Open(file, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	out := filepath.Join(t.TempDir(), "out.ewikiimport")
+	if _, err := Build(e, out, true); err != nil {
+		t.Fatal(err)
+	}
+	m, lines, files := readImport(t, out)
+	if m.Source["format"] != "csv" {
+		t.Errorf("source: %v", m.Source)
+	}
+	el := map[string]importfile.Line{}
+	for _, e := range ofKind(lines, "element") {
+		el[e.Source.Title] = e
+	}
+	if len(el) != 2 || !el["Home"].StartPage || el["Home"].Category != "c-s100" || el["Child"].Category != "c-s100" || el["Home"].CreatedAt != "2024-04-02T14:50:39Z" {
+		t.Fatalf("elements: %+v", el)
+	}
+	var home []importfile.Line
+	for _, r := range ofKind(lines, "revision") {
+		if r.Element == el["Home"].Ref {
+			home = append(home, r)
+		}
+	}
+	if len(home) != 2 || home[0].Body.Source != "<p>old</p>" || home[1].Body.Source != `<p>new, with &#34;quotes&#34;</p>` || home[1].At != "2024-05-02T10:00:00Z" {
+		t.Errorf("revisions of the home page (the unpublished changes must not be one): %+v", home)
+	}
+	fl := ofKind(lines, "file")
+	if len(fl) != 1 || fl[0].MediaType != "application/pdf" || files[importfile.FilesDir+fl[0].Versions[0].SHA256] != "file bytes" {
+		t.Errorf("files: %+v", fl)
+	}
+	if u := ofKind(lines, "user"); len(u) != 1 || u[0].Username != "jdoe" {
+		t.Errorf("users: %+v", u)
+	}
+	perms := map[string]bool{}
+	for _, p := range ofKind(lines, "permission") {
+		perms[p.Subject] = true
+	}
+	if !perms["authenticated"] || len(perms) != 2 {
+		t.Errorf("permissions: %+v", ofKind(lines, "permission"))
+	}
+	if w := ofKind(lines, "watch"); len(w) != 1 || w[0].Element != el["Home"].Ref {
+		t.Errorf("watches: %+v", w)
+	}
+	skipped := map[string]int{}
+	for _, s := range ofKind(lines, "skipped") {
+		skipped[s.Source.Kind]++
+	}
+	if skipped["unpublished changes"] != 1 {
+		t.Errorf("skipped: %v", skipped)
+	}
+}

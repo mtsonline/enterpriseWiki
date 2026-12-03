@@ -7,7 +7,7 @@ Der Import-Helper ist ein eigenständiges Programm. Es läuft auf einem Rechner 
 Diese Version liest Exporte von Confluence in zwei Formaten:
 
 - **XML** (Bereichs-Export und Site-Sicherung von Server und Data Center; auch die Cloud-Variante schreibt dieses Format noch): Bericht, anonymisierte Kopie und Import-Datei.
-- **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): nur der Bericht.
+- **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): Bericht und Import-Datei.
 
 Sie kann drei Dinge:
 
@@ -15,7 +15,7 @@ Sie kann drei Dinge:
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Import-Datei und die anonymisierte Kopie für Exporte aus Tabellen, und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die anonymisierte Kopie für Exporte aus Tabellen und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -35,7 +35,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-report` | Schreibt den vollständigen Bericht als JSON. Die Datei darf noch nicht existieren. |
 | `-anonymize` | Schreibt die anonymisierte Kopie (nur XML). Die Datei darf noch nicht existieren. |
 | `-keep-dates` | Behält Datum und Uhrzeit in der Kopie. Ohne den Schalter wird jedes Datum derselbe Tag. |
-| `-build` | Schreibt die Import-Datei (nur XML). Die Datei darf noch nicht existieren. Sie enthält alle Inhalte. Nach dem Schreiben wird sie vollständig geprüft. |
+| `-build` | Schreibt die Import-Datei (XML und Tabellen). Die Datei darf noch nicht existieren. Sie enthält alle Inhalte. Nach dem Schreiben wird sie vollständig geprüft. |
 | `-allow-gaps` | Schreibt die Import-Datei auch, wenn das Wiki nicht alles abbildet. Was fehlt, steht markiert in der Datei (`import-missing`) und gezählt im Manifest. Ohne den Schalter bricht `-build` dann ab. |
 | `-verify` | Prüft eine Import-Datei vollständig und endet. |
 | `-lang` | Sprache der Übersicht am Bildschirm: `en` oder `de`. |
@@ -165,5 +165,7 @@ Quellen:
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): Aufbau des Berichts und Textausgabe.
 - [`tools/importhelper/importfile/importfile.go`](../../../tools/importhelper/importfile/importfile.go): Format der Import-Datei, Schreiben und vollständige Prüfung.
 - [`tools/importhelper/confluence/build.go`](../../../tools/importhelper/confluence/build.go): baut die Import-Datei: Seitenbaum zu Kategorien, Versionen, Dateien, Kommentare, Rechte.
+- [`tools/importhelper/confluence/tableobjects.go`](../../../tools/importhelper/confluence/tableobjects.go): macht aus den Zeilen der Tabellen dieselben Objekte wie im XML-Format.
+- [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): Formulare, Abfragen von Listen, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): wandelt die alte Wiki-Auszeichnung in das Speicherformat um.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um.

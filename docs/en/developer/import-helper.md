@@ -7,7 +7,7 @@ The import helper is a stand-alone program. It runs on a machine without a wiki,
 This version reads exports of Confluence in two formats:
 
 - **XML** (space export and site backup of Server and Data Center; the Cloud variant still writes this format as well): report, anonymized copy and import file.
-- **Tables (CSV)** of the Cloud variant (space export and site backup): the report only.
+- **Tables (CSV)** of the Cloud variant (space export and site backup): report and import file.
 
 It can do three things:
 
@@ -15,7 +15,7 @@ It can do three things:
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 3. **Import file:** the export converted into the format the wiki imports, with all content and files. Format and specification for the wiki: [import-file.md](import-file.md). The wiki itself cannot import the file yet.
 
-The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the import file and the anonymized copy for exports made of tables, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
+The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the anonymized copy for exports made of tables, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -35,7 +35,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-report` | Writes the complete report as JSON. The file must not exist yet. |
 | `-anonymize` | Writes the anonymized copy (XML only). The file must not exist yet. |
 | `-keep-dates` | Keeps dates and times in the copy. Without the flag, every date becomes the same day. |
-| `-build` | Writes the import file (XML only). The file must not exist yet. It holds all content. After writing it is checked completely. |
+| `-build` | Writes the import file (XML and tables). The file must not exist yet. It holds all content. After writing it is checked completely. |
 | `-allow-gaps` | Writes the import file even when the wiki does not cover everything. What is missing is marked in the file (`import-missing`) and counted in the manifest. Without the flag `-build` stops in that case. |
 | `-verify` | Checks an import file completely and exits. |
 | `-lang` | Language of the summary on the screen: `en` or `de`. |
@@ -165,5 +165,7 @@ Sources:
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): structure of the report and text output.
 - [`tools/importhelper/importfile/importfile.go`](../../../tools/importhelper/importfile/importfile.go): format of the import file, writing and complete check.
 - [`tools/importhelper/confluence/build.go`](../../../tools/importhelper/confluence/build.go): builds the import file: page tree to categories, versions, files, comments, permissions.
+- [`tools/importhelper/confluence/tableobjects.go`](../../../tools/importhelper/confluence/tableobjects.go): turns the rows of the tables into the same objects as the XML format.
+- [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): forms, list queries, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki.

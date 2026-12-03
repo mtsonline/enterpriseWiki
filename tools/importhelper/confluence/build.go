@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,6 +88,8 @@ type builder struct {
 	iGroups    map[string]string
 	templates  []*Node
 	marks      []bMark
+	fileStore  map[string]string                // attachment version -> name of its file in newer exports
+	mediaType  map[string]string                // attachment -> media type from its properties
 	pageProps  map[string][]importfile.Property // current page -> properties found in its body
 	pageForms  map[string][]formDef             // current page -> forms found in its body
 	props      map[string][2]string             // content property id -> name, value
@@ -111,9 +114,6 @@ type builder struct {
 
 // Build writes the import file to out (must not exist).
 func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
-	if e.Format() != "xml" {
-		return nil, errors.New("the import file can only be built from XML exports so far")
-	}
 	rep, err := Analyze(e)
 	if err != nil {
 		return nil, err
@@ -132,10 +132,10 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
 		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
-		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{},
+		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{}, fileStore: map[string]string{}, mediaType: map[string]string{},
 		pageProps: map[string][]importfile.Property{}, pageForms: map[string][]formDef{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
-	source := map[string]string{"system": "confluence", "format": "xml", "timezone": "UTC"}
+	source := map[string]string{"system": "confluence", "format": e.Format(), "timezone": "UTC"}
 	lines, err := e.readDescriptor()
 	if err != nil {
 		return nil, err
@@ -154,8 +154,16 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		}
 	}
 
+	// both formats hold the same objects: as XML, or as rows of tables
 	ignore := func(xmlscan.Token) error { return nil }
-	if _, err := e.stream(ignore, b.collect); err != nil {
+	each := func(bodies bool, object func(*Node) error) error {
+		if e.Format() == "csv" {
+			return e.tableObjects(bodies, object)
+		}
+		_, err := e.stream(ignore, object)
+		return err
+	}
+	if err := each(false, b.collect); err != nil {
 		return nil, err
 	}
 	b.tree()
@@ -167,7 +175,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		_ = b.spool.Close()
 		_ = os.Remove(b.spool.Name())
 	}()
-	if _, err := e.stream(ignore, b.convertBody); err != nil {
+	if err := each(true, b.convertBody); err != nil {
 		return nil, err
 	}
 
@@ -379,6 +387,16 @@ func (b *builder) collect(n *Node) error {
 		b.templates = append(b.templates, n)
 	case "ContentProperty":
 		switch name := n.Prop("name"); name {
+		case "FILESTORE_ID", "MEDIA_TYPE":
+			// newer exports name the file and the media type of an
+			// attachment in properties of the attachment
+			if _, owner := n.Ref("content"); owner != "" {
+				if name == "FILESTORE_ID" {
+					b.fileStore[owner] = n.Prop("stringValue")
+				} else {
+					b.mediaType[owner] = n.Prop("stringValue")
+				}
+			}
 		case "inline-comment", "inline-marker-ref", "inline-original-selection", "status":
 			b.props[id] = [2]string{name, n.Prop("stringValue")}
 			if _, owner := n.Ref("content"); owner != "" {
@@ -386,6 +404,12 @@ func (b *builder) collect(n *Node) error {
 			}
 		}
 	case "Page", "BlogPost", "Comment", "Attachment":
+		// the Cloud variant keeps the unpublished changes of a page as a
+		// row of its own that points to the page: not a version of it
+		if _, orig := n.Ref("originalVersion"); orig != "" && n.Prop("contentStatus") == "draft" {
+			b.skip("unpublished changes", id, "", "changes to a page that were never published are not carried over")
+			return nil
+		}
 		c := &bContent{id: id, class: class, title: n.Prop("title"), status: n.Prop("contentStatus"), comment: n.Prop("versionComment"),
 			created: n.Prop("creationDate"), modified: n.Prop("lastModificationDate")}
 		if _, c.orig = n.Ref("originalVersion"); c.orig == "" {
@@ -656,8 +680,20 @@ func (b *builder) body(id string) (*importfile.Body, error) {
 	return &importfile.Body{Format: "html", Source: bodies[0].html}, nil
 }
 
+var tableTime = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?(\+00(?::?00)?|Z)?$`)
+
 // when turns a date of the export into UTC.
 func (b *builder) when(s string) string {
+	// the tables write a time zone and more or fewer digits of the second
+	if m := tableTime.FindStringSubmatch(s); m != nil {
+		loc := b.loc
+		if m[2] != "" {
+			loc = time.UTC // "+00": the tables are written in UTC
+		}
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", m[1], loc); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
 	for _, layout := range []string{"2006-01-02 15:04:05.000", "2006-01-02 15:04:05", "2006-01-02"} {
 		if t, err := time.ParseInLocation(layout, s, b.loc); err == nil {
 			return t.UTC().Format(time.RFC3339)
@@ -938,6 +974,9 @@ func (b *builder) write(w *importfile.Writer) error {
 			b.skip("attachment", id, c.title, "the attachment does not belong to a page that is imported")
 			continue
 		}
+		if c.media == "" {
+			c.media = b.mediaType[id]
+		}
 		l := importfile.Line{Kind: "file", Ref: "f-" + id, Element: "e-" + page, Name: c.title, MediaType: c.media, Tags: b.tags(id),
 			Source: &importfile.Source{Kind: "attachment", ID: id}}
 		versions := append([]*bContent{c}, history[id]...)
@@ -949,6 +988,9 @@ func (b *builder) write(w *importfile.Writer) error {
 					name = n
 					break
 				}
+			}
+			if store := b.fileStore[v.id]; name == "" && store != "" && fileNames["attachments/"+store] != "" {
+				name = "attachments/" + store
 			}
 			if name == "" {
 				b.skip("attachment version", v.id, c.title, "the export holds no file for version "+strconv.Itoa(v.version))

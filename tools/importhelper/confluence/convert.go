@@ -333,15 +333,45 @@ func (c *converter) render(b *strings.Builder, n *node, inline bool) {
 	case n.name == "ac:placeholder":
 		c.lose("hint text of a template (kept as " + importfile.BlockMissing + ")")
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "template placeholder", "type": n.attr("ac:type")}, c.inner(n, true), true)
-	case n.name == "ac:adf-extension":
-		// content of the newer editor of the Cloud variant: the fallback
+	case n.name == "ac:adf-attribute", n.name == "ac:adf-parameter", n.name == "ac:adf-mark":
+		// say something about a node of the Cloud editor; read there
+	case n.name == "ac:adf-content":
+		c.children(b, n, inline)
+	case n.name == "ac:adf-extension", n.name == "ac:adf-node":
+		// content of the newer editor of the Cloud variant: the kinds the
+		// wiki has a block for are converted; for the others the fallback
 		// is what the storage format offers to everyone else
-		if fb := n.child("ac:adf-fallback"); fb != nil {
+		node := n
+		if n.name == "ac:adf-extension" {
+			node = n.child("ac:adf-node")
+		}
+		if c.adf(b, node) {
+			return
+		}
+		fb := n.child("ac:adf-fallback")
+		kind := ""
+		if node != nil {
+			kind = node.attr("type")
+		}
+		if fb != nil && kind != "extension" && kind != "bodied-extension" && kind != "inline-extension" {
 			c.lose("node of the Cloud editor replaced by its fallback")
 			c.children(b, fb, inline)
 			return
 		}
-		c.missing(b, n, "element "+n.name, inline)
+		// the macro of an app of the Cloud variant, or a node without a
+		// fallback: one marked block with what the node says about itself
+		body := ""
+		if fb != nil {
+			body = c.inner(fb, inline)
+		} else if node != nil {
+			body = c.inner(node.child("ac:adf-content"), inline)
+		}
+		attrs := map[string]string{}
+		if node != nil {
+			attrs = adfAttrs(node)
+		}
+		c.lose("node of the Cloud editor of the kind " + identifier(kToken, kind) + " (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "node of the Cloud editor", "type": kind, "attributes": attrs}, body, inline)
 	case htmlElements[n.name]:
 		c.html(b, n, inline)
 	case strings.HasPrefix(n.name, "ri:"), n.name == "ac:parameter", n.name == "ac:default-parameter":
@@ -451,7 +481,7 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 
 // silentAttrs mean nothing outside the source system: classes and ids of
 // its style sheets and the ids its editor gives to paragraphs.
-var silentAttrs = setOf(`class id local-id data-local-id`)
+var silentAttrs = setOf(`class id local-id data-local-id ac:local-id ac:macro-id ac:schema-version`)
 
 var (
 	styleProp = regexp.MustCompile(`^[a-z-]{1,40}$`)
@@ -489,6 +519,77 @@ func styleName(prop string) string {
 		return prop
 	}
 	return unknownAttr
+}
+
+// adfAttrs reads the attributes of a node of the Cloud editor.
+func adfAttrs(n *node) map[string]string {
+	out := map[string]string{}
+	for _, k := range n.kids {
+		if k.name == "ac:adf-attribute" {
+			out[k.attr("key")] = strings.TrimSpace(k.plain())
+		}
+	}
+	return out
+}
+
+// adfPanelTypes: kind of panel of the Cloud editor -> type of the panel
+// of the wiki. "note" is the purple panel for remarks, "warning" the
+// yellow one, "error" the red one.
+var adfPanelTypes = map[string]string{"info": "info", "note": "info", "success": "success", "warning": "note", "error": "warning", "tip": "tip"}
+
+// adf converts a node of the Cloud editor the wiki has a block for:
+// panels and lists of decisions. It reports whether it wrote the node.
+func (c *converter) adf(b *strings.Builder, n *node) bool {
+	if n == nil {
+		return false
+	}
+	attrs := adfAttrs(n)
+	content := func(of *node) string { return c.inner(of.child("ac:adf-content"), false) }
+	switch n.attr("type") {
+	case "panel":
+		typ, ok := adfPanelTypes[attrs["panel-type"]]
+		if !ok || c.wiki.Macro("panel") == nil {
+			return false // a panel with its own colour and icon: the fallback
+		}
+		out := map[string]any{"type": typ}
+		if typ != attrs["panel-type"] {
+			out["_import"] = map[string]any{"source": "panel of the Cloud editor", "params": attrs}
+			c.lose("kind of panel of the Cloud editor (nearest type of the wiki used)")
+		}
+		c.block(b, "panel", out, content(n), false)
+		return true
+	case "decision-list":
+		if c.wiki.Macro("decision") == nil {
+			return false
+		}
+		items := 0
+		for _, item := range n.kids {
+			if item.name != "ac:adf-node" || item.attr("type") != "decision-item" {
+				continue
+			}
+			status := "open"
+			if strings.EqualFold(adfAttrs(item)["state"], "DECIDED") {
+				status = "decided"
+			}
+			text := content(item)
+			title := strings.Join(strings.Fields(item.child("ac:adf-content").plainOrEmpty()), " ")
+			if r := []rune(title); len(r) > 120 {
+				title = string(r[:120]) + "…"
+			}
+			c.block(b, "decision", map[string]any{"status": status, "title": title}, text, false)
+			items++
+		}
+		return items > 0
+	}
+	return false
+}
+
+// plainOrEmpty is plain for a node that may be missing.
+func (n *node) plainOrEmpty() string {
+	if n == nil {
+		return ""
+	}
+	return n.plain()
 }
 
 // colouredText writes a span that colours plain text as the block "style"
