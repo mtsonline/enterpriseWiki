@@ -2659,8 +2659,12 @@ test('share a page, notification bell, assigned watches', async () => {
   await idle();
   await page.getByRole('button', { name: labelOf(/^de/.test(lang) ? 'Bearbeiten' : 'Edit', first), exact: true }).click();
   await page.locator('dialog[open]').getByLabel(/^(note|hinweis)/i).fill(`note ${run} changed`);
-  await page.locator('dialog[open] button[type=submit]').click();
-  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  // wait for the answer itself (an earlier toast "saved" may still be shown)
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/v1/admin/watch-assignments/${a.id}` && r.ok()),
+    page.locator('dialog[open] button[type=submit]').click(),
+  ]);
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await page.goto(`${BASE}/app/profile`);
   await idle();
   const sec = page.locator('section[aria-labelledby=wa-h]');
