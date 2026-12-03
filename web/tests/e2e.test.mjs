@@ -8168,6 +8168,24 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await a11yVariants('keys and certificates', '/app/admin/keys');
 });
 
+test('SAML key pairs: prepare a new one, switch to it, the previous one stays; light and dark', async () => {
+  await page.goto(`${BASE}/app/admin/shibboleth`);
+  await idle();
+  const box = page.locator('section', { has: page.getByRole('heading', { name: /^(key pairs of the service provider|schlüsselpaare des dienstanbieters)$/i }) }).first();
+  await box.waitFor();
+  await box.getByRole('button', { name: /^(prepare a new key pair|neues schlüsselpaar vorbereiten)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /prepared and published|vorbereitet und in den metadaten/i }).first().waitFor();
+  await box.getByText(/^(prepared \(in the metadata\)|vorbereitet \(in den metadaten\))$/i).waitFor();
+  assert.match(await box.innerText(), /RSA-3072/);
+  await a11y('SAML key pairs');
+  await box.getByRole('button', { name: /^(use the new key pair now|neues schlüsselpaar jetzt verwenden)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(confirm|bestätigen|ok)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /is used now|wird jetzt verwendet/i }).first().waitFor();
+  await box.getByText(/^(previous \(still decrypts\)|bisheriges \(entschlüsselt noch\))$/i).waitFor();
+  assert.equal(await box.getByRole('button', { name: /^(use the new key pair now|neues schlüsselpaar jetzt verwenden)$/i }).count(), 0);
+  await a11yVariants('SAML key pairs', '/app/admin/shibboleth');
+});
+
 test('spaces: own navigation, offered as template, new category from it, personal space, archive', async () => {
   // spaces are top-level categories (decisions of the project owner, 02.12.2026)
   await page.goto(BASE + '/');

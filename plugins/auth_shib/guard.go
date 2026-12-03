@@ -1,6 +1,7 @@
 package auth_shib
 
 import (
+	"crypto/rsa"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -43,6 +44,9 @@ var assertionNames = map[string]bool{
 }
 
 var errGuard = errors.New("invalid SAML response")
+
+// errDecrypt: the assertion could not be decrypted with this key pair.
+var errDecrypt = errors.New("not encrypted for this key")
 
 func guardFail(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", errGuard, fmt.Sprintf(format, a...))
@@ -168,13 +172,14 @@ func decryptAssertion(sp *saml.ServiceProvider, enc *etree.Element) (*etree.Elem
 	if keyEl := enc.FindElement("./EncryptedKey"); keyEl != nil {
 		k, err := xmlenc.Decrypt(sp.Key, keyEl)
 		if err != nil {
-			return nil, guardFail("decrypt key: %v", err)
+			return nil, fmt.Errorf("%w: %w", errDecrypt, guardFail("decrypt key: %v", err))
 		}
 		key = k
 	}
 	plain, err := xmlenc.Decrypt(key, data)
 	if err != nil {
-		return nil, guardFail("decrypt: %v", err)
+		// (the key may be in the KeyInfo of the data: not for this key pair either)
+		return nil, fmt.Errorf("%w: %w", errDecrypt, guardFail("decrypt: %v", err))
 	}
 	doc := etree.NewDocument()
 	if err := doc.ReadFromBytes(plain); err != nil || doc.Root() == nil {
@@ -188,10 +193,20 @@ func decryptAssertion(sp *saml.ServiceProvider, enc *etree.Element) (*etree.Elem
 }
 
 // parseResponse checks the response, then lets the library parse it; a
-// panic in the library becomes an error.
-func parseResponse(sp *saml.ServiceProvider, r *http.Request, ids []string) (a *saml.Assertion, err error) {
+// panic in the library becomes an error. prev (or nil) is the key pair
+// before the last switch: an assertion that only it decrypts is still
+// taken (the identity provider has not read the new metadata yet).
+func parseResponse(sp *saml.ServiceProvider, r *http.Request, ids []string, prev *rsa.PrivateKey) (a *saml.Assertion, err error) {
 	if err := guardResponse(sp, r); err != nil {
-		return nil, err
+		if prev == nil || !errors.Is(err, errDecrypt) {
+			return nil, err
+		}
+		old := *sp
+		old.Key = prev
+		if guardResponse(&old, r) != nil {
+			return nil, err
+		}
+		sp = &old
 	}
 	defer func() {
 		if p := recover(); p != nil {

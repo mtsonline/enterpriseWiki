@@ -22,5 +22,22 @@
  "auth.shib.single_logout_help": "Schickt eine signierte LogoutRequest an den IdP, sofern er einen SLO-Endpunkt hat.",
  "plugin.name.auth.shib": "Shibboleth / SAML 2.0",
  "auth.shib.keys_sp": "Schlüsselpaar des SAML-Dienstanbieters (signiert, entschlüsselt Zusicherungen)",
- "auth.shib.keys_sp_advice": "SAML kennt noch kein Post-Quanten-Verfahren: Mitgeschnittene Zusicherungen könnten später entschlüsselt werden. Der Transport bleibt über TLS; ein größerer Schlüssel mit jährlicher Erneuerung ist beschlossen und kommt mit einer der nächsten Versionen."
+ "auth.shib.keys_sp_advice": "SAML kennt noch kein Post-Quanten-Verfahren: Mitgeschnittene Zusicherungen könnten später entschlüsselt werden. Der Transport bleibt über TLS. Das Schlüsselpaar wird jedes Jahr erneuert: Ein neues steht 60 Tage vor dem Ablauf in den Metadaten und gilt 30 Tage später.",
+ "auth.shib.keys_sp_next": "Nächstes Schlüsselpaar des SAML-Dienstanbieters (in den Metadaten veröffentlicht, gilt nach dem Wechsel)",
+ "auth.shib.keys_sp_previous": "Bisheriges Schlüsselpaar des SAML-Dienstanbieters (entschlüsselt noch, bis es abläuft)",
+ "auth.shib.keys_title": "Schlüsselpaare des Dienstanbieters",
+ "auth.shib.keys_help": "Das Wiki signiert seine Anfragen und empfängt verschlüsselte Zusicherungen mit einem RSA-3072-Schlüsselpaar. Es gilt ein Jahr. 60 Tage vor dem Ablauf steht ein neues in den Metadaten; 30 Tage später wechselt das Wiki dorthin. Das bisherige entschlüsselt noch, bis es abläuft. Beide Schritte können Sie auch selbst auslösen.",
+ "auth.shib.keys_current": "Aktuell",
+ "auth.shib.keys_next": "Vorbereitet (in den Metadaten)",
+ "auth.shib.keys_previous": "Bisheriges (entschlüsselt noch)",
+ "auth.shib.keys_until": "gültig bis {date}",
+ "auth.shib.keys_none": "Noch kein Schlüsselpaar. Es entsteht mit der ersten Anmeldung oder wenn Sie eines vorbereiten.",
+ "auth.shib.keys_prepare": "Neues Schlüsselpaar vorbereiten",
+ "auth.shib.keys_prepare_again": "Es ist schon ein neues Schlüsselpaar vorbereitet. Ersetzen? Die Anmeldeanbieter müssen die Metadaten dann erneut lesen.",
+ "auth.shib.keys_prepared": "Neues Schlüsselpaar vorbereitet und in den Metadaten veröffentlicht",
+ "auth.shib.keys_switch": "Neues Schlüsselpaar jetzt verwenden",
+ "auth.shib.keys_switch_confirm": "Jetzt wechseln? Ein Anmeldeanbieter, der die Metadaten seitdem nicht neu gelesen hat, lehnt die Anmeldung ab, bis er es tut.",
+ "auth.shib.keys_switched": "Das neue Schlüsselpaar wird jetzt verwendet",
+ "audit.action.auth.shib.sp_prepare": "Neues SAML-Schlüsselpaar vorbereitet",
+ "audit.action.auth.shib.sp_switch": "Zum neuen SAML-Schlüsselpaar gewechselt"
 }

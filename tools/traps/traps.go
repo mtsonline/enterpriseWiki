@@ -1744,6 +1744,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestKeysInventory$",
 	},
 	{
+		ID: "saml.previous-key-unused", About: "after the switch, assertions still encrypted for the previous SAML key pair are refused",
+		File: "plugins/auth_shib/guard.go",
+		Old:  "if prev == nil || !errors.Is(err, errDecrypt) {",
+		New:  "if true {",
+		Pkg:  "./internal/server/", Tests: "^TestSAMLKeyRenewal$",
+	},
+	{
+		ID: "saml.successor-not-published", About: "the prepared SAML key pair is not in the metadata before it is used",
+		File: "plugins/auth_shib/plugin.go",
+		Old:  "spMetadata(sp, ks.next)",
+		New:  "spMetadata(sp, ks.prev)",
+		Pkg:  "./internal/server/", Tests: "^TestSAMLKeyRenewal$",
+	},
+	{
+		ID: "saml.switch-at-once", About: "the worker switches to a prepared SAML key pair before it was published long enough",
+		File: "plugins/auth_shib/spkeys.go",
+		Old:  "now.Sub(ks.next.created) >= spPublishFor",
+		New:  "true",
+		Pkg:  "./internal/server/", Tests: "^TestSAMLKeyRenewal$",
+	},
+	{
 		ID: "dates.calendar-modes", About: "a calendar takes an excluding page source it cannot apply",
 		File: "plugins/content_events/icsimport.go",
 		Old:  "if x.Mode != \"\" {",
