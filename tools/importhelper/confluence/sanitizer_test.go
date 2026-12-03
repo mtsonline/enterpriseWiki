@@ -24,6 +24,7 @@ func (fakeResolver) page(_, title string) string {
 	}
 	return "e-1"
 }
+func (fakeResolver) post(_, _ string) string       { return "e-2" }
 func (fakeResolver) file(_, _ string) string       { return "f-1" }
 func (fakeResolver) user(_, _ string) string       { return "u-1" }
 func (fakeResolver) space(_ string) string         { return "c-s1" }

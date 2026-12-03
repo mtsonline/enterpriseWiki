@@ -162,6 +162,9 @@ type Line struct {
 	Position int    `json:"position,omitempty"`
 	Archived bool   `json:"archived,omitempty"`
 	Personal bool   `json:"personal,omitempty"`
+	// Blog: the category holds the blog posts of its parent; the wiki
+	// adds a blog element that shows them, newest first.
+	Blog bool `json:"blog,omitempty"`
 
 	// element (Title also names a category)
 	Category  string `json:"category,omitempty"`

@@ -45,7 +45,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 |---|---|
 | `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
 | `group` | `ref`, `name`, `members` (Verweise auf `user`). |
-| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
+| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `blog`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
@@ -60,6 +60,10 @@ Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`
 ### Sprachen
 
 Enthält eine Seite auf oberster Ebene Sprach-Makros, steht je Sprache eine Zeile `revision` mit derselben `number` und dem Feld `lang` (zum Beispiel `de`, `en-us`). Inhalt außerhalb der Sprach-Makros steht in jeder Sprache. Das Wiki legt daraus die Übersetzungen der Seite an. Ohne `lang` hat die Seite eine Sprache: die des Ziels.
+
+### Blog
+
+Eine Kategorie mit `blog: true` enthält die Blog-Beiträge der Kategorie darüber. Die Beiträge sind normale Elemente (`type` `core.html`) mit dem Tag des Beitrags in `created_at`. Das Wiki legt in dieser Kategorie ein Blog-Element an, das sie zeigt, neueste zuerst.
 
 ### Eigenschaften eines Elements
 

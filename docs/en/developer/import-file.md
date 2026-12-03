@@ -45,7 +45,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 |---|---|
 | `user` | `ref`, `username`, `display_name`, `email`. Also people the export only mentions; then fields are missing. |
 | `group` | `ref`, `name`, `members` (references to `user`). |
-| `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
+| `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `blog`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
@@ -60,6 +60,10 @@ Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`.
 ### Languages
 
 When a page holds language macros at its top level, there is one `revision` line per language with the same `number` and the field `lang` (for example `de`, `en-us`). Content outside the language macros is in every language. The wiki creates the translations of the page from them. Without `lang` the page has one language: that of the target.
+
+### Blog
+
+A category with `blog: true` holds the blog posts of the category above it. The posts are normal elements (`type` `core.html`) with the day of the post in `created_at`. The wiki creates a blog element in this category that shows them, newest first.
 
 ### Properties of an element
 

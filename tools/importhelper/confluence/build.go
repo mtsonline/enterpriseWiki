@@ -88,6 +88,8 @@ type builder struct {
 	pageCat  map[string]string // current page -> category it lies in
 	ownCat   map[string]string // current page with children (or home page) -> its category
 	titles   map[[2]string]string
+	posts    map[[2]string]string // space key, title -> blog post
+	blogs    map[string]bool      // spaces with blog posts
 	files    map[[2]string]string
 	curSpace string
 	curPage  string
@@ -314,8 +316,11 @@ func (b *builder) collect(n *Node) error {
 		_, space := n.Ref("space")
 		_, user := n.Ref("userSubject")
 		p := bPerm{space: space, kind: n.Prop("type"), group: n.Prop("group"), user: user, all: n.Prop("allUsersSubject")}
-		if p.user == "" {
-			p.user = n.Prop("userName")
+		// a person the export only names here still gets a line
+		if p.user != "" {
+			b.userRef(p.user, "")
+		} else if p.user = n.Prop("userName"); p.user != "" {
+			b.userRef("", p.user)
 		}
 		if p.group != "" {
 			b.groups[p.group] = true
@@ -328,8 +333,10 @@ func (b *builder) collect(n *Node) error {
 		_, set := n.Ref("owningSet")
 		_, user := n.Ref("userSubject")
 		r := bRestriction{set: set, kind: n.Prop("type"), user: user, group: n.Prop("groupName")}
-		if r.user == "" {
-			r.user = n.Prop("userName")
+		if r.user != "" {
+			b.userRef(r.user, "")
+		} else if r.user = n.Prop("userName"); r.user != "" {
+			b.userRef("", r.user)
 		}
 		if r.group != "" {
 			b.groups[r.group] = true
@@ -446,6 +453,19 @@ func (b *builder) tree() {
 			b.titles[[2]string{strings.ToLower(key), strings.ToLower(c.title)}] = "e-" + id
 		}
 	}
+	// the blog of a space becomes a category of its own below the space
+	b.posts = map[[2]string]string{}
+	b.blogs = map[string]bool{}
+	for id, c := range b.content {
+		if c.class != "BlogPost" || c.orig != "" {
+			continue
+		}
+		b.pageCat[id] = "c-b" + c.space
+		b.blogs[c.space] = true
+		if s := b.spaces[c.space]; s != nil && current(c) {
+			b.posts[[2]string{strings.ToLower(s.key), strings.ToLower(c.title)}] = "e-" + id
+		}
+	}
 	for id, c := range b.content {
 		if c.class == "Attachment" && current(c) && b.pageCat[b.stable(c.container)] != "" {
 			b.files[[2]string{b.stable(c.container), strings.ToLower(c.title)}] = "f-" + id
@@ -459,6 +479,13 @@ func (b *builder) page(space, title string) string {
 		space = b.curSpace
 	}
 	return b.titles[[2]string{strings.ToLower(space), strings.ToLower(title)}]
+}
+
+func (b *builder) post(space, title string) string {
+	if space == "" {
+		space = b.curSpace
+	}
+	return b.posts[[2]string{strings.ToLower(space), strings.ToLower(title)}]
 }
 
 func (b *builder) file(pageRef, name string) string {
@@ -662,9 +689,19 @@ func (b *builder) write(w *importfile.Writer) error {
 			return err
 		}
 	}
-	pages := []*bContent{}
+	for _, id := range sortedKeys(b.blogs) {
+		if b.spaces[id] == nil {
+			continue
+		}
+		if err := add(importfile.Line{Kind: "category", Ref: "c-b" + id, Parent: "c-s" + id, Title: "Blog", Blog: true,
+			Source: &importfile.Source{Kind: "blog", Space: b.spaces[id].key}}); err != nil {
+			return err
+		}
+	}
+	kind := map[string]string{"Page": "page", "BlogPost": "blog post"}
+	pages := []*bContent{} // pages and blog posts: both become elements
 	for _, c := range b.content {
-		if c.class == "Page" && c.orig == "" {
+		if kind[c.class] != "" && c.orig == "" {
 			pages = append(pages, c)
 		}
 	}
@@ -722,7 +759,7 @@ func (b *builder) write(w *importfile.Writer) error {
 	isElement := map[string]bool{}
 	for _, c := range pages {
 		if b.spaces[c.space] == nil {
-			b.skip("page", c.id, c.title, "the space of the page is not in the export")
+			b.skip(kind[c.class], c.id, c.title, "the space of the page is not in the export")
 			continue
 		}
 		state := "current"
@@ -743,13 +780,8 @@ func (b *builder) write(w *importfile.Writer) error {
 		isElement[c.id] = true
 		if err := add(importfile.Line{Kind: "element", Ref: "e-" + c.id, Category: b.pageCat[c.id], Type: "core.html", StartPage: b.ownCat[c.id] != "",
 			State: state, Position: position[c.id], CreatedBy: first.creator, CreatedAt: b.when(c.created), Tags: b.tags(c.id), Properties: b.pageProps[c.id],
-			Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title, Space: key}}); err != nil {
+			Source: &importfile.Source{Kind: kind[c.class], ID: c.id, Title: c.title, Space: key}}); err != nil {
 			return err
-		}
-	}
-	for _, c := range b.content {
-		if c.class == "BlogPost" && c.orig == "" {
-			b.skip("blog post", c.id, c.title, "blog posts are not converted yet")
 		}
 	}
 
@@ -917,11 +949,15 @@ func (b *builder) write(w *importfile.Writer) error {
 			subject = groupRef(p.group)
 		case p.user != "":
 			subject = b.userByKey[p.user]
-		case p.all != "":
+		case p.all == "all-licensed-users":
+			subject = "authenticated"
+		case p.all == "anonymous-users", p.all == "":
+			// a permission without group and person is the one of visitors
+			// who are not logged in (older exports name no subject for it)
 			subject = "anonymous"
 		}
 		if subject == "" {
-			b.skip("permission", "", p.kind, "the permission names a person the export does not describe")
+			b.skip("permission", "", p.kind, "the permission names a subject without a counterpart ("+identifier(kToken, p.all)+")")
 			continue
 		}
 		t := target{"c-s" + p.space, subject}
@@ -999,7 +1035,7 @@ func (b *builder) write(w *importfile.Writer) error {
 	// old addresses
 	for _, c := range pages {
 		if isElement[c.id] && current(c) {
-			if err := add(importfile.Line{Kind: "redirect", To: "e-" + c.id, Source: &importfile.Source{Kind: "page", ID: c.id, Title: c.title, Space: b.spaces[c.space].key}}); err != nil {
+			if err := add(importfile.Line{Kind: "redirect", To: "e-" + c.id, Source: &importfile.Source{Kind: kind[c.class], ID: c.id, Title: c.title, Space: b.spaces[c.space].key}}); err != nil {
 				return err
 			}
 		}

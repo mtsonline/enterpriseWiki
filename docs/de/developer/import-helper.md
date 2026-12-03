@@ -15,7 +15,7 @@ Sie kann drei Dinge:
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Import-Datei und die anonymisierte Kopie für Exporte aus Tabellen, Blog-Beiträge und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die Import-Datei und die anonymisierte Kopie für Exporte aus Tabellen, und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 

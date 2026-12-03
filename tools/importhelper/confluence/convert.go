@@ -38,6 +38,8 @@ type resolver interface {
 	// page returns the ref of the page with this title in a space ("" =
 	// the space of the page that is converted).
 	page(space, title string) string
+	// post returns the ref of the blog post with this title in a space.
+	post(space, title string) string
 	// file returns the ref of a file of a page (pageRef "" = current page).
 	file(pageRef, name string) string
 	// user returns the ref of a person by key or by name.
@@ -625,6 +627,10 @@ func (c *converter) target(n *node) string {
 		switch k.name {
 		case "ri:page":
 			if ref := c.res.page(k.attr("ri:space-key"), k.attr("ri:content-title")); ref != "" {
+				return importfile.RefPrefix + "ref/" + ref
+			}
+		case "ri:blog-post":
+			if ref := c.res.post(k.attr("ri:space-key"), k.attr("ri:content-title")); ref != "" {
 				return importfile.RefPrefix + "ref/" + ref
 			}
 		case "ri:attachment":

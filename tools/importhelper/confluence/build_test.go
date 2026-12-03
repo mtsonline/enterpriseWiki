@@ -266,3 +266,55 @@ func TestBuildInlineComment(t *testing.T) {
 		t.Errorf("questions: %v", m.Questions)
 	}
 }
+
+// The blog of a space becomes a category below the space; its posts are
+// elements in it, and links to a post find it.
+func TestBuildBlog(t *testing.T) {
+	const pages, core = "com.atlassian.confluence.pages", "com.atlassian.confluence.core"
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+		obj("BodyContent", core, "2", str("body", `<p><ac:link><ri:blog-post ri:content-title="News" ri:posting-day="2024/05/06"/></ac:link></p>`)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+		obj("BlogPost", pages, "5", str("title", "News")+raw("version", "2")+str("contentStatus", "current")+ref("space", "Space", "100")+raw("creationDate", "2024-05-06 08:00:00.000")) +
+		obj("BlogPost", pages, "6", str("title", "News")+raw("version", "1")+str("contentStatus", "current")+ref("originalVersion", "BlogPost", "5")+ref("space", "Space", "100")) +
+		obj("BodyContent", core, "7", str("body", `<p>post</p>`)+ref("content", "BlogPost", "5")+raw("bodyType", "2")) +
+		obj("Comment", pages, "8", str("contentStatus", "current")+ref("containerContent", "BlogPost", "5")) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	_, lines, _ := readImport(t, out)
+	var blog importfile.Line
+	for _, c := range ofKind(lines, "category") {
+		if c.Blog {
+			blog = c
+		}
+	}
+	if blog.Ref == "" || blog.Parent != "c-s100" {
+		t.Fatalf("categories: %+v", ofKind(lines, "category"))
+	}
+	var post importfile.Line
+	for _, e := range ofKind(lines, "element") {
+		if e.Source.Kind == "blog post" {
+			post = e
+		}
+	}
+	if post.Category != blog.Ref || post.CreatedAt != "2024-05-06T08:00:00Z" || post.StartPage {
+		t.Fatalf("post: %+v", post)
+	}
+	revs, home := 0, ""
+	for _, r := range ofKind(lines, "revision") {
+		if r.Element == post.Ref {
+			revs++
+		} else {
+			home = r.Body.Source
+		}
+	}
+	if revs != 2 || !strings.Contains(home, `<a href="/.ewiki-import/ref/`+post.Ref+`">News</a>`) {
+		t.Errorf("revisions of the post: %d, link on the home page: %s", revs, home)
+	}
+	if c := ofKind(lines, "comment"); len(c) != 1 || c[0].Element != post.Ref {
+		t.Errorf("comment: %+v", c)
+	}
+	if len(ofKind(lines, "skipped")) != 0 {
+		t.Errorf("skipped: %+v", ofKind(lines, "skipped"))
+	}
+}
