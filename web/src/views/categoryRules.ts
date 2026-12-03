@@ -160,7 +160,11 @@ export async function permissionsSection(panel: HTMLElement, c: Category, change
       let name: string | undefined;
       if (st === 'group') sid = Number(groupSel.value) || null;
       if (st === 'role') sid = Number(roleSel.value) || null;
-      if (st === 'user') { sid = user.value()[0] ?? null; name = user.names()[0]; }
+      if (st === 'user') { // named as the saved rules are: name (handle)
+        sid = user.value()[0] ?? null;
+        const [dn, hd] = [user.names()[0], user.handles()[0]];
+        name = dn && hd && dn !== hd ? `${dn} (${hd})` : dn || hd;
+      }
       if ((st === 'user' || st === 'group' || st === 'role') && !sid) throw new Error(t(st === 'user' ? 'acl.user_not_found' : 'instance.choose_subject'));
       const v = ed.value();
       if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
