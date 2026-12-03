@@ -18,19 +18,25 @@ interface Rights { type: string; available: PermDef[]; mine: string[]; manage: b
 const label = (d: PermDef) => t(`perm.${d.key}`) || d.label;
 const help = (d: PermDef) => t(`perm.${d.key}_help`) || d.description || '';
 
+/** A part of the dialog Rights: its content and, when it changes
+ * something, its changes (saved with the button Save of the dialog). */
+export interface RightsPart { el: HTMLElement; dirty(): boolean; save(): Promise<void> }
+
+const readOnly = (el: HTMLElement): RightsPart => ({ el, dirty: () => false, save: async () => undefined });
+
 /** instanceRightsPanel: the additional permissions of element id (the
  * permissions of its instance: a blog, a form …), for the tab "Additional
  * permissions" beside the rules of the element. Its own for everybody, all
- * rules with a save button for those who manage the instance; a type
+ * rules for those who manage the instance (saved with the dialog); a type
  * without such permissions says so. */
-export async function instanceRightsPanel(id: number): Promise<HTMLElement> {
+export async function instanceRightsPanel(id: number): Promise<RightsPart> {
   let r: Rights;
-  try { r = await api.get<Rights>(`elements/${id}/rights`); } catch (e) { return h('p', { role: 'alert' }, errorText(e)); }
-  if (!r.available.length) return h('p', null, t('instance.rights_no_extra'));
+  try { r = await api.get<Rights>(`elements/${id}/rights`); } catch (e) { return readOnly(h('p', { role: 'alert' }, errorText(e))); }
+  if (!r.available.length) return readOnly(h('p', null, t('instance.rights_no_extra')));
   if (!r.manage) {
-    return h('div', null,
+    return readOnly(h('div', null,
       h('p', null, r.mine.length ? t('instance.rights_mine') : t('instance.rights_none')),
-      r.mine.length ? h('ul', null, ...r.available.filter((d) => r.mine.includes(d.key)).map((d) => h('li', null, label(d)))) : null);
+      r.mine.length ? h('ul', null, ...r.available.filter((d) => r.mine.includes(d.key)).map((d) => h('li', null, label(d)))) : null));
   }
   const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
@@ -72,16 +78,18 @@ export async function instanceRightsPanel(id: number): Promise<HTMLElement> {
     toast(t('instance.rule_added_choose'));
   }, { variant: 'secondary' });
   const adder = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('instance.add_rule')), field(t('acl.subject_type'), type), who, add);
-  const save = button(t('common.save'), async () => {
-    const rules = rows.map((row) => ({ subject_type: row.rule.subject_type, subject_id: row.rule.subject_id,
-      actions: r.available.map((d) => d.key).filter((k) => row.boxes.get(k)?.checked) }));
-    if (rules.some((x) => !x.actions.length)) { toast(t('acl.choose_perm'), 'error'); return; }
-    try {
+  const value = () => rows.map((row) => ({ subject_type: row.rule.subject_type, subject_id: row.rule.subject_id,
+    actions: r.available.map((d) => d.key).filter((k) => row.boxes.get(k)?.checked ?? row.rule.actions.includes(k)) }));
+  const initial = JSON.stringify(value());
+  return {
+    el: h('div', null, h('p', { class: 'ew-help' }, t('instance.rights_help')), list, adder),
+    dirty: () => JSON.stringify(value()) !== initial,
+    save: async () => {
+      const rules = value();
+      if (rules.some((x) => !x.actions.length)) throw new Error(t('acl.choose_perm'));
       await api.put(`elements/${id}/rights`, { rules });
-      toast(t('instance.rights_saved'));
-    } catch (e) { toast(errorText(e), 'error'); }
-  }, { variant: 'primary' });
-  return h('div', null, h('p', { class: 'ew-help' }, t('instance.rights_help')), list, adder, h('div', { class: 'ew-actions' }, save));
+    },
+  };
 }
 
 /** instanceRightsButton: page action for elements with permissions of their own. */

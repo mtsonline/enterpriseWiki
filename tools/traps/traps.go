@@ -19,6 +19,27 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "element-acl.replace-lose-grant", About: "saving the rules of a page at once lets someone take away their own permission to give rights",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\tif !s.keepsGrant(ctx, e, result) {",
+		New:  "\tif false && !s.keepsGrant(ctx, e, result) {",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
+		ID: "element-acl.replace-stale", About: "saving the rules of a page at once accepts an id that is no rule of the page",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\t\t\tif !ok || kept[r.ID] {\n\t\t\t\treturn nil, apperr.Conflict(\"the rules changed meanwhile; load them again\")\n\t\t\t}\n\t\t\tkept[r.ID] = true\n\t\t\tc.before, c.rule = r, r\n\t\t\tif in.Preset == \"\" && in.Permissions == r.Permissions",
+		New:  "\t\t\tif !ok {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tkept[r.ID] = true\n\t\t\tc.before, c.rule = r, r\n\t\t\tif in.Preset == \"\" && in.Permissions == r.Permissions",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
+		ID: "element-acl.replace-any-subject", About: "saving the rules of a page at once takes a new subject the caller may not choose",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\t\t\tif err := s.newElementSubject(ctx, in.ElementRuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
 		ID: "acl.replace-any-subject", About: "saving the rules at once lets a manager choose a group or person they may not see",
 		File: "internal/content/rulesreplace.go",
 		Old:  "\t\t\tif err := s.checkSubject(ctx, &in.RuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
