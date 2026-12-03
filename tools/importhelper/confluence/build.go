@@ -89,21 +89,24 @@ type builder struct {
 	roles      map[string]string   // role of the Cloud variant -> name
 	rolePerms  map[string][]string // role -> permissions
 	assigned   []bAssignment
-	extGroups  map[string]string    // id of a group in the directory of the Cloud -> name
-	sets       map[string][2]string // restriction set -> owner, kind
-	restr      []bRestriction
-	groups     map[string]bool
-	members    map[string][]string // group name -> user names
-	iUsers     map[string]string   // internal user id -> name
-	iGroups    map[string]string
-	templates  []*Node
-	marks      []bMark
-	fileStore  map[string]string                // attachment version -> name of its file in newer exports
-	mediaType  map[string]string                // attachment -> media type from its properties
-	pageProps  map[string][]importfile.Property // current page -> properties found in its body
-	pageForms  map[string][]formDef             // current page -> forms found in its body
-	props      map[string][2]string             // content property id -> name, value
-	propsOf    map[string][]string              // comment id -> ids of its properties
+	extGroups  map[string]string // id of a group in the directory of the Cloud -> name
+	plugins    pluginData        // from the tables of plugins, see plugindata.go
+	// kinds of calendars written, for the questions of the manifest
+	calendarKinds map[string]bool
+	sets          map[string][2]string // restriction set -> owner, kind
+	restr         []bRestriction
+	groups        map[string]bool
+	members       map[string][]string // group name -> user names
+	iUsers        map[string]string   // internal user id -> name
+	iGroups       map[string]string
+	templates     []*Node
+	marks         []bMark
+	fileStore     map[string]string                // attachment version -> name of its file in newer exports
+	mediaType     map[string]string                // attachment -> media type from its properties
+	pageProps     map[string][]importfile.Property // current page -> properties found in its body
+	pageForms     map[string][]formDef             // current page -> forms found in its body
+	props         map[string][2]string             // content property id -> name, value
+	propsOf       map[string][]string              // comment id -> ids of its properties
 
 	// derived
 	pageCat  map[string]string // current page -> category it lies in
@@ -141,7 +144,8 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
-		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, roles: map[string]string{}, rolePerms: map[string][]string{}, extGroups: map[string]string{}, groups: map[string]bool{},
+		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, roles: map[string]string{}, rolePerms: map[string][]string{}, extGroups: map[string]string{}, calendarKinds: map[string]bool{},
+		plugins: pluginData{props: map[string]map[string]string{}, shownIn: map[string][]string{}, invited: map[string][]string{}, excluded: map[string][]string{}}, groups: map[string]bool{},
 		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{}, fileStore: map[string]string{}, mediaType: map[string]string{},
 		pageProps: map[string][]importfile.Property{}, pageForms: map[string][]formDef{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
@@ -174,6 +178,9 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		return err
 	}
 	if err := each(false, b.collect); err != nil {
+		return nil, err
+	}
+	if err := e.pluginRows(b.pluginRow); err != nil {
 		return nil, err
 	}
 	b.tree()
@@ -220,6 +227,15 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 				m.Questions = appendOnce(m.Questions, "form_mail")
 			}
 		}
+	}
+	// calendars need a decision where they go; one that follows an address
+	// outside must never be subscribed to without asking (the address can
+	// hold a secret, and the wiki would call it)
+	if len(b.calendarKinds) > 0 {
+		m.Questions = append(m.Questions, "calendars")
+	}
+	if b.calendarKinds["subscription"] {
+		m.Questions = append(m.Questions, "calendar_subscriptions")
 	}
 	for _, c := range b.content {
 		if c.orig == "" && c.class == "Page" && c.status == "draft" {
@@ -1222,6 +1238,10 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 
+	if err := b.writePlugins(add, isElement); err != nil {
+		return err
+	}
+
 	// permissions on spaces
 	mapping, err := LoadPermissionMapping()
 	if err != nil {
@@ -1312,6 +1332,10 @@ func (b *builder) write(w *importfile.Writer) error {
 				return err
 			}
 		}
+	}
+
+	if err := b.writeCalendarRights(add, groupRef); err != nil {
+		return err
 	}
 
 	// templates

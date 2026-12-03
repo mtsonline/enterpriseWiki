@@ -13,7 +13,7 @@ import (
 // ToolName and ToolVersion identify the program in reports.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.14.0"
+	ToolVersion = "0.15.0"
 )
 
 // contentInfo is what the analysis remembers about one content object so
@@ -95,7 +95,28 @@ func (a *analysis) readObjects() (int64, error) {
 	if err != nil {
 		return size, err
 	}
-	_, err = a.e.stream(ignore, a.body)
+	if _, err = a.e.stream(ignore, a.body); err != nil {
+		return size, err
+	}
+	// the tables of plugins: which exist, how many rows, the shapes of
+	// their columns (never a value)
+	var cs *classStats
+	_, err = a.e.readPluginData(nil,
+		func(name string, _ []string) error {
+			cs = a.class("table:"+name, "")
+			return nil
+		},
+		func(_ string, columns []string, cells []pluginCell) error {
+			cs.count++
+			for i, c := range columns {
+				shape := "empty"
+				if i < len(cells) {
+					shape = cells[i].shape()
+				}
+				a.count(cs, c, shape, kFiller, "")
+			}
+			return nil
+		})
 	return size, err
 }
 
@@ -486,7 +507,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	for _, zf := range a.e.zr.File {
 		_, table := tableName(zf.Name)
 		switch {
-		case zf == a.e.entities, zf == a.e.descriptor, strings.HasSuffix(zf.Name, "/"):
+		case zf == a.e.entities, zf == a.e.descriptor, zf == a.e.pluginData, strings.HasSuffix(zf.Name, "/"):
 		case table && a.e.Format() == "csv":
 		case strings.HasPrefix(zf.Name, "attachments/"):
 			files[zf.Name] = true
@@ -683,7 +704,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		add("blocker", "no-attachment-files", "the export contains no files of attachments; export again with attachments", 0)
 	}
 	if n := len(r.Export.OtherFiles); n > 0 {
-		add("info", "other-files", "files besides entities, descriptor and attachments (for example tables of plugins); not read yet", n)
+		add("info", "other-files", "files besides entities, descriptor, attachments and the tables of plugins; not read", n)
 	}
 	add("info", "export-type", fmt.Sprintf("format %q, export type %q, source %q", r.Export.Format, r.Export.Descriptor["exportType"], r.Export.Descriptor["source"]), 0)
 	return r, nil

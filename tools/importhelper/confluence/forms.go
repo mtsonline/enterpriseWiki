@@ -62,7 +62,7 @@ var formChoiceTypes = map[string]string{
 }
 
 // formOpenMacros are fields the conversion cannot build.
-var formOpenMacros = setOf(`checkbox-matrix radio-matrix user-picker forms-attachment conditional-fields mail-fieldset`)
+var formOpenMacros = setOf(`checkbox-matrix radio-matrix user-picker conditional-fields`)
 
 // formOptions reads the choices of a field: from option macros in its body
 // (the older form: one macro per choice, the text is the label), or from a
@@ -213,6 +213,21 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 				complete = complete && all
 				f.ID = fieldID(p["name"], used)
 				fields = append(fields, f)
+				continue
+			case name == "forms-attachment":
+				// which files the field takes is a setting of the wiki
+				fields = append(fields, formField{Type: "file", Label: label(), Help: p["description"], Required: p["required"] == "true", ID: fieldID(p["name"], used)})
+				continue
+			case name == "mail-fieldset":
+				// a group of fields with a title: the title becomes a
+				// heading, the fields follow
+				for _, title := range []string{p["legend"], p["title"], p["label"], p["name"]} {
+					if title != "" {
+						fields = append(fields, formField{Type: "heading", Label: title, ID: fieldID("group "+title, used)})
+						break
+					}
+				}
+				walk(k.child("ac:rich-text-body"), depth+1)
 				continue
 			case name == "mail-checkbox":
 				f := formField{Type: "checkbox", Label: label(), Help: p["description"], Required: p["required"] == "true"}

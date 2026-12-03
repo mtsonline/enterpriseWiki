@@ -5,13 +5,15 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
@@ -652,7 +654,8 @@ func TestBuildFormChoices(t *testing.T) {
 			mac("checkbox-button-group", par("name", "extras")+par("items", `[{&quot;label&quot;:&quot;Gift wrap&quot;},{&quot;label&quot;:&quot;Card&quot;}]`), "")+
 			mac("dropdown-list", par("name", "country")+par("multiselect", "true")+par("list", `[{&quot;value&quot;:&quot;at&quot;},{&quot;value&quot;:&quot;de&quot;}]`), "")+
 			mac("mail-radio", par("name", "pay")+par("value", "card"), "")+mac("mail-radio", par("name", "pay")+par("value", "cash")+par("checked", "true"), "")+
-			mac("mail-checkbox", par("name", "news")+par("label", "Newsletter")+par("checked", "true"), ""))
+			mac("mail-checkbox", par("name", "news")+par("label", "Newsletter")+par("checked", "true"), "")+
+			mac("mail-fieldset", par("legend", "Your files"), mac("forms-attachment", par("name", "proof")+par("label", "Proof")+par("required", "true"), "")))
 	entities := `<hibernate-generic>` +
 		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
 		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
@@ -673,6 +676,7 @@ func TestBuildFormChoices(t *testing.T) {
 		`{"id":"country","type":"multiselect","label":"country","options":[{"value":"at","label":"at"},{"value":"de","label":"de"}]}`,
 		`{"id":"pay","type":"radio","label":"pay","default":"cash","options":[{"value":"card","label":"card"},{"value":"cash","label":"cash"}]}`,
 		`{"id":"news","type":"checkbox","label":"Newsletter","default":"true"}`,
+		`{"id":"group_your_files","type":"heading","label":"Your files"},{"id":"proof","type":"file","label":"Proof","required":true}`,
 	} {
 		if !strings.Contains(config, want) {
 			t.Errorf("settings lack %s\n%s", want, config)
@@ -687,5 +691,213 @@ func TestBuildFormChoices(t *testing.T) {
 	// a name of the source as destination is no e-mail address
 	if strings.Contains(config, `"email"`) {
 		t.Errorf("an e-mail target was built for a destination that is no address: %s", config)
+	}
+}
+
+// pluginBackup builds the backup of plugin tables of an XML export.
+// tables: name -> columns and rows; a value "<nil>" is not set, a value
+// starting with "#" is an integer, "?" a boolean, else a string.
+func pluginBackup(tables map[string][][]string) string {
+	var b strings.Builder
+	b.WriteString(`<?xml version='1.0' encoding='UTF-8'?>` + "\n" + `<backup xmlns="http://www.atlassian.com/ao" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+		`<database><meta key="database.name" value="SECRET Database"/></database>`)
+	names := make([]string, 0, len(tables))
+	for name := range tables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		rows := tables[name]
+		b.WriteString(`<data tableName="` + name + `">`)
+		for _, c := range rows[0] {
+			b.WriteString(`<column name="` + c + `"/>`)
+		}
+		for _, row := range rows[1:] {
+			b.WriteString("\n    <row>")
+			for _, v := range row {
+				switch {
+				case v == "<nil>":
+					b.WriteString(`<string xsi:nil="true"/>`)
+				case strings.HasPrefix(v, "#"):
+					b.WriteString(`<integer>` + v[1:] + `</integer>`)
+				case strings.HasPrefix(v, "?"):
+					b.WriteString(`<boolean>` + v[1:] + `</boolean>`)
+				default:
+					b.WriteString(`<string>` + strings.NewReplacer("&", "&amp;", "<", "&lt;").Replace(v) + `</string>`)
+				}
+			}
+			b.WriteString("</row>")
+		}
+		b.WriteString("\n  </data>")
+	}
+	return b.String() + "</backup>"
+}
+
+// testPluginTables: a calendar with a calendar of events inside it, a
+// subscription, two events, rights and links of the navigation.
+func testPluginTables() map[string][][]string {
+	const store = "com.atlassian.confluence.extra.calendar3.calendarstore."
+	return map[string][][]string{
+		tableCalendars: {{"ID", "NAME", "DESCRIPTION", "PARENT_ID", "SPACE_KEY", "STORE_KEY", "COLOUR", "TIME_ZONE_ID", "CREATOR", "CREATED", "SUBSCRIPTION_ID"},
+			{"c-child", "SECRET Events", "<nil>", "c-top", "<nil>", store + "generic.GenericLocalSubCalendarDataStore", "subcalendar-blue", "Europe/Vienna", "k1", "#1720396800000", "<nil>"},
+			{"c-top", "SECRET Team", "SECRET about", "<nil>", "KEY", store + "generic.GenericSubCalendarDataStore", "subcalendar-blue", "Europe/Vienna", "k1", "#1720396800000", "<nil>"},
+			{"c-feed", "SECRET Feed", "<nil>", "<nil>", "KEY", store + "SubscriptionCalendarDataStore", "subcalendar-red", "UTC", "k1", "#1720396800000", "<nil>"}},
+		tableCalProps:  {{"ID", "KEY", "SUB_CALENDAR_ID", "VALUE"}, {"#1", "sourceLocation", "c-feed", "https://example.com/feed.ics?token=SECRETTOKEN"}},
+		tableCalSpaces: {{"ID", "SPACE_KEY", "SUB_CALENDAR_ID"}, {"#1", "KEY", "c-top"}, {"#2", "OTHER", "c-top"}},
+		tableCalUsers:  {{"ID", "SUB_CALENDAR_ID", "TYPE", "USER_KEY"}, {"#1", "c-top", "VIEW", "k1"}, {"#2", "c-top", "EDIT", "nobody-known"}, {"#3", "c-top", "<nil>", "k1"}},
+		tableEvents: {{"ID", "SUB_CALENDAR_ID", "SUMMARY", "DESCRIPTION", "LOCATION", "URL", "UTC_START", "UTC_END", "ALL_DAY", "RECURRENCE_RULE", "ORGANISER", "VEVENT_UID"},
+			{"#1", "c-child", "SECRET Standup", "SECRET text", "SECRET room", "https://example.com/meet", "#1781240400000", "#1781265600000", "?false", "FREQ=WEEKLY;BYDAY=MO", "k1", "uid-1"},
+			{"#2", "c-child", "SECRET Day off", "<nil>", "<nil>", "javascript:alert(1)", "#1720396800000", "#1720483200000", "?true", "<nil>", "k1", "uid-2"},
+			{"#3", "c-gone", "SECRET lost", "<nil>", "<nil>", "<nil>", "#1720396800000", "#1720483200000", "?true", "<nil>", "k1", "uid-3"}},
+		tableEventInvited: {{"EVENT_ID", "ID", "INVITEE_ID"}, {"#1", "#1", "k1"}},
+		tableEventExcl:    {{"EVENT_ID", "ID", "EXCLUSION"}, {"#1", "#1", "#1781845200000"}},
+		tableSidebarLinks: {{"CATEGORY", "CUSTOM_TITLE", "DEST_PAGE_ID", "HARDCODED_URL", "HIDDEN", "ID", "POSITION", "SPACE_KEY", "TYPE", "WEB_ITEM_KEY"},
+			{"MAIN", "<nil>", "#-2", "<nil>", "<nil>", "#1", "#11", "KEY", "WEB_ITEM", "spacebar-pages"},
+			{"QUICK", "SECRET Handbook", "#-1", "https://example.com/handbook", "?false", "#2", "#2", "KEY", "EXTERNAL_LINK", "<nil>"},
+			{"QUICK", "SECRET Home", "#1", "<nil>", "?false", "#3", "#1", "KEY", "PINNED_PAGE", "<nil>"},
+			{"QUICK", "SECRET Bad", "#-1", "javascript:alert(1)", "?false", "#4", "#3", "KEY", "EXTERNAL_LINK", "<nil>"}},
+		"AO_123456_SOMETHING": {{"ID", "TITLE"}, {"#1", "SECRET unknown table"}},
+	}
+}
+
+// writePluginExport writes an XML export with one page and the backup of
+// the plugin tables.
+func writePluginExport(t *testing.T) string {
+	t.Helper()
+	const pages = "com.atlassian.confluence.pages"
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "SECRET Space")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "SECRET Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")+
+			`<property name="creator" class="ConfluenceUserImpl" package="x"><id name="key"><![CDATA[k1]]></id></property>`) +
+		`<object class="ConfluenceUserImpl" package="x"><id name="key"><![CDATA[k1]]></id>` + str("name", "secret.person") + `</object>` +
+		`</hibernate-generic>`
+	file := filepath.Join(t.TempDir(), "export.zip")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for _, entry := range [][2]string{{"entities.xml", entities}, {"exportDescriptor.properties", "exportType=all\n"},
+		{"plugin-data/", ""}, {"plugin-data/com.atlassian.activeobjects.confluence.spi/", ""}, {pluginDataName, pluginBackup(testPluginTables())}} {
+		w, err := zw.Create(entry[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, entry[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	return file
+}
+
+// Calendars, events and links of the navigation come from the tables of
+// plugins, in an XML export from their backup.
+func TestBuildPluginTables(t *testing.T) {
+	e, err := Open(writePluginExport(t), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	out := filepath.Join(t.TempDir(), "out.ewikiimport")
+	if _, err := Build(e, out, true); err != nil {
+		t.Fatal(err)
+	}
+	m, lines, _ := readImport(t, out)
+	if !contains(m.Questions, "calendars") || !contains(m.Questions, "calendar_subscriptions") || !contains(m.Needs, "kind:calendar") || !contains(m.Needs, "kind:shortcut") {
+		t.Errorf("questions %v needs %v", m.Questions, m.Needs)
+	}
+	user := ofKind(lines, "user")[0].Ref
+	cal := map[string]importfile.Line{}
+	var order []string
+	for _, c := range ofKind(lines, "calendar") {
+		cal[c.Name] = c
+		order = append(order, c.Type)
+	}
+	top, child, feed := cal["SECRET Team"], cal["SECRET Events"], cal["SECRET Feed"]
+	if len(cal) != 3 || order[len(order)-1] != "events" || top.Type != "calendar" || top.Category != "c-s100" || len(top.ShownIn) != 0 || top.TimeZone != "Europe/Vienna" ||
+		top.CreatedBy != user || top.CreatedAt != "2024-07-08T00:00:00Z" || child.Parent != top.Ref || child.Type != "events" ||
+		feed.Type != "subscription" || feed.Settings["sourceLocation"] == "" {
+		t.Fatalf("calendars (a calendar before the one inside it): %+v", ofKind(lines, "calendar"))
+	}
+	ev := ofKind(lines, "event")
+	if len(ev) != 2 {
+		t.Fatalf("events: %+v", ev)
+	}
+	if a := ev[0]; a.Calendar != child.Ref || a.Start != "2026-06-12T05:00:00Z" || a.End != "2026-06-12T12:00:00Z" || a.AllDay || a.Recurrence != "FREQ=WEEKLY;BYDAY=MO" ||
+		a.URL != "https://example.com/meet" || a.Author != user || len(a.Invitees) != 1 || a.Invitees[0] != user || len(a.Exclusions) != 1 || a.Exclusions[0] != "2026-06-19T05:00:00Z" {
+		t.Errorf("event: %+v", a)
+	}
+	// Security: an address that is no address of the web is not carried over
+	if b := ev[1]; !b.AllDay || b.URL != "" {
+		t.Errorf("event with an unsafe address: %+v", b)
+	}
+	sc := ofKind(lines, "shortcut")
+	if len(sc) != 2 || sc[0].To != "e-1" || sc[0].Category != "c-s100" || sc[1].URL != "https://example.com/handbook" || sc[1].To != "" {
+		t.Errorf("shortcuts (in their order, none for an entry of the system or an unsafe address): %+v", sc)
+	}
+	// Security: a right without a kind grants nothing
+	var rights []importfile.Line
+	for _, p := range ofKind(lines, "permission") {
+		if p.Calendar != "" {
+			rights = append(rights, p)
+		}
+	}
+	if len(rights) != 2 || rights[1].SourceRights[0] != "EDIT" || rights[0].Calendar != top.Ref || rights[0].Subject != user || !rights[0].Restrict || rights[0].SourceRights[0] != "VIEW" || len(rights[0].Rights) != 0 {
+		t.Errorf("rights on calendars: %+v", rights)
+	}
+	skipped := map[string]int{}
+	for _, s := range ofKind(lines, "skipped") {
+		skipped[s.Source.Kind]++
+	}
+	if skipped["event"] != 1 || skipped["shortcut"] != 1 || skipped["calendar right"] != 1 {
+		t.Errorf("skipped: %v", skipped)
+	}
+}
+
+// The anonymized copy keeps the tables of plugins without their content,
+// and the report and the import file of the copy have the same structure.
+func TestAnonymizedPluginTables(t *testing.T) {
+	file := writePluginExport(t)
+	want := analyzeFile(t, file)
+	tables := 0
+	for _, o := range want.Objects {
+		if strings.HasPrefix(o.Class, "table:AO_") {
+			tables++
+		}
+	}
+	if tables != len(testPluginTables()) {
+		t.Fatalf("the report lists %d plugin tables, want %d", tables, len(testPluginTables()))
+	}
+	data, _ := json.Marshal(want)
+	if secret.Match(data) {
+		t.Fatal("content of a plugin table in the report")
+	}
+	out, _ := anonymizeFile(t, file, AnonymizeOptions{})
+	for name, content := range readZip(t, out) {
+		if secret.MatchString(name+"\n"+content) || strings.Contains(content, "1781240400000") || strings.Contains(content, "javascript") {
+			t.Errorf("%s: content survived", name)
+		}
+	}
+	got := analyzeFile(t, out)
+	if !reflect.DeepEqual(got.Objects, want.Objects) {
+		t.Errorf("the report of the copy differs from the one of the original")
+	}
+	// the copy still gives calendars, events and links
+	e, err := Open(out, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	imp := filepath.Join(t.TempDir(), "copy.ewikiimport")
+	if _, err := Build(e, imp, true); err != nil {
+		t.Fatal(err)
+	}
+	_, lines, _ := readImport(t, imp)
+	if c, ev := ofKind(lines, "calendar"), ofKind(lines, "event"); len(c) != 3 || len(ev) != 2 || ev[0].Start != "2000-01-01T00:00:00Z" || ev[0].Recurrence != "FREQ=WEEKLY;BYDAY=MO" {
+		t.Errorf("calendars %d, events %+v", len(c), ev)
 	}
 }

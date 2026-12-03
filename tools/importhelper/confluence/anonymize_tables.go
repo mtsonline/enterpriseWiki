@@ -3,11 +3,15 @@ package confluence
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"encoding/csv"
+	"html"
 	"io"
 	"regexp"
 	"strings"
+
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
 
 // The anonymized copy of an export made of tables (the Cloud variant). The
@@ -27,20 +31,41 @@ var (
 	// people: every notation of a person (key, account id) is replaced the
 	// same way, so that references between tables still match
 	userColumns = setOf(`user_key username lower_username aaid creator lastmodifier permusername owner ownerid
-		principal_id sourceuser creatoraaid lastmodifieraaid`)
+		principal_id sourceuser creatoraaid lastmodifieraaid organiser invitee_id assignee_user_key complete_user_key
+		creator_user_key`)
 	groupColumns     = setOf(`permgroupname groupname group_name lower_group_name`)
 	emailColumns     = setOf(`email_address lower_email_address`)
 	nameColumns      = setOf(`display_name first_name last_name templatename`)
 	lowNameColumns   = setOf(`lower_display_name lower_first_name lower_last_name`)
 	titleColumns     = setOf(`title spacename destpagetitle`)
 	lowTitleColumns  = setOf(`lowertitle lowerdestpagetitle`)
-	spaceKeyColumns  = setOf(`spacekey originspacekey destspacekey draftspacekey spacealias`)
+	spaceKeyColumns  = setOf(`spacekey originspacekey destspacekey draftspacekey spacealias space_key`)
 	lowSpaceColumns  = setOf(`lowerspacekey lowerdestspacekey lowerspacealias`)
 	tokenColumns     = setOf(`ownertype principal_type spacerole_type permalluserssubject cont_perm_type permission_id navigationtype key_type`)
 	keptIntColumns   = setOf(`version hibernateversion child_position position draftpageversion`)
 	mimeColumns      = setOf(`stringval mediatype`)
 	pluginKeyColumns = setOf(`translation_tag`)
 )
+
+// pluginColumns are columns of known plugin tables that are structure
+// (table.column, lower case). The same column name in an unknown table
+// can hold anything and is replaced.
+var pluginColumns = map[string]kind{
+	"ao_187ccc_sidebar_link.category": kToken, "ao_187ccc_sidebar_link.type": kToken, "ao_187ccc_sidebar_link.web_item_key": kPluginKey,
+	"ao_950dc3_tc_subcals.store_key": kPluginKey, "ao_950dc3_tc_subcals.colour": kPluginKey, "ao_950dc3_tc_subcals.time_zone_id": kMime,
+	"ao_950dc3_tc_subcals_props.key": kToken, "ao_950dc3_tc_subcals_priv_usr.type": kToken, "ao_950dc3_tc_subcals_priv_grp.type": kToken,
+}
+
+// recurrenceRule is a rule for a series of events in the notation of
+// iCalendar (FREQ=WEEKLY;BYDAY=MO). It names no person and no content.
+var recurrenceRule = regexp.MustCompile(`^[A-Z0-9=;,:+-]{1,500}$`)
+
+// pluginTimes are columns of the calendar tables that hold a time as a
+// number of milliseconds.
+var pluginTimes = setOf(`start end utc_start utc_end created last_modified exclusion recurrence_id_timestamp`)
+
+// fixedMillis is the day every date becomes, as milliseconds.
+const fixedMillis = "946684800000"
 
 // tableDate is a date the way the tables write it: with a time zone and
 // more or fewer digits of the second.
@@ -131,6 +156,19 @@ func (a *anonymizer) cell(table, column, v string, rec map[string]string) string
 		// any other body is replaced like every unknown value
 	}
 	// columns that are structure
+	if k, ok := pluginColumns[strings.ToLower(table)+"."+column]; ok {
+		return p.value(k, v)
+	}
+	if strings.EqualFold(table, tableEvents) && column == "recurrence_rule" && recurrenceRule.MatchString(v) {
+		p.remember(stateAllowed, v)
+		return v
+	}
+	if strings.HasPrefix(strings.ToLower(table), "ao_950dc3_tc_") && pluginTimes[column] && keepShape[kInt].MatchString(v) {
+		if p.keepDates {
+			return p.value(kInt, v)
+		}
+		return p.shaped(v, fixedMillis)
+	}
 	switch {
 	case enumColumns[column], tokenColumns[column]:
 		if keepShape[kInt].MatchString(v) { // some enumerations are numbers
@@ -253,4 +291,80 @@ func (e *Export) checkTables(check func(v string) error) error {
 		}
 	}
 	return nil
+}
+
+// pluginData writes the anonymized backup of the plugin tables of an XML
+// export: the structure stays (tables, columns, the type of every value),
+// every value goes through the rules for cells of tables.
+func (a *anonymizer) pluginData(w io.Writer) error {
+	bw := bufio.NewWriterSize(w, 1<<16)
+	other := func(tok xmlscan.Token) error {
+		switch tok.Kind {
+		case xmlscan.StartTag:
+			attrs := make([]xmlscan.Attr, 0, len(tok.Attrs))
+			for _, at := range tok.Attrs {
+				v := html.UnescapeString(at.Value)
+				switch {
+				case strings.HasPrefix(at.Name, "xmlns"): // the namespaces of the format
+					a.p.remember(stateAllowed, v)
+				case tok.Name == "meta" && at.Name == "value": // database and driver
+					v = a.p.value(kPluginKey, v)
+				default: // names of tables and columns, their types and sizes
+					v = a.p.value(kSchemaName, v)
+				}
+				attrs = append(attrs, xmlscan.Attr{Name: at.Name, Value: xmlscan.Escape(v)})
+			}
+			_, err := bw.Write(xmlscan.StartTagBytes(tok.Name, attrs, tok.SelfClosing))
+			return err
+		case xmlscan.EndTag:
+			_, err := bw.Write(tok.Raw)
+			return err
+		case xmlscan.Other:
+			if bytes.HasPrefix(tok.Raw, []byte("<?xml ")) {
+				_, err := bw.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
+				return err
+			}
+			return nil
+		}
+		v := string(tok.Raw)
+		if tok.Kind == xmlscan.CDATA {
+			v = string(tok.Data)
+		}
+		_, err := bw.WriteString(xmlscan.Escape(a.p.value(kFiller, html.UnescapeString(v))))
+		return err
+	}
+	rec := map[string]string{}
+	row := func(table string, columns []string, cells []pluginCell) error {
+		a.res.Objects++
+		clear(rec)
+		for i, c := range columns {
+			if i < len(cells) && !cells[i].Null {
+				rec[strings.ToLower(c)] = cells[i].Value
+			}
+		}
+		var out strings.Builder
+		out.WriteString("<row>")
+		for i, cell := range cells {
+			typ := cell.Type
+			if !keepShape[kToken].MatchString(typ) {
+				typ = "string"
+			}
+			if cell.Null {
+				out.WriteString("<" + typ + ` xsi:nil="true"/>`)
+				continue
+			}
+			column := ""
+			if i < len(columns) {
+				column = strings.ToLower(columns[i])
+			}
+			out.WriteString("<" + typ + ">" + xmlscan.Escape(a.cell(table, column, cell.Value, rec)) + "</" + typ + ">")
+		}
+		out.WriteString("</row>")
+		_, err := bw.WriteString(out.String())
+		return err
+	}
+	if _, err := a.e.readPluginData(other, nil, row); err != nil {
+		return err
+	}
+	return bw.Flush()
 }

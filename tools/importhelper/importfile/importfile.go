@@ -105,7 +105,7 @@ type Loss struct {
 
 // The kinds of lines, in the order they must appear in the file: a line
 // only refers to lines before it.
-var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "watch", "favorite", "like", "permission", "template", "redirect", "skipped"}
+var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "watch", "favorite", "like", "calendar", "event", "shortcut", "permission", "template", "redirect", "skipped"}
 
 // Body is the content of a revision. Format "html" is the HTML of a page.
 // Format "config" is for element types whose content is settings (for
@@ -212,7 +212,39 @@ type Line struct {
 	// is Element, File, Category or OnComment (a comment).
 	OnComment string `json:"on_comment,omitempty"`
 
-	// permission (Category or Element)
+	// calendar: Name, Description, Type ("calendar": holds other
+	// calendars; "events": holds events; "subscription": follows an
+	// address outside; "external": shows data of another system; "other"),
+	// Parent (a calendar), Category (where it lives), ShownIn (further
+	// categories that show it), Color, TimeZone, Settings (what the source
+	// keeps about it, for example the address of a subscription).
+	Color    string            `json:"color,omitempty"`
+	TimeZone string            `json:"time_zone,omitempty"`
+	ShownIn  []string          `json:"shown_in,omitempty"`
+	Settings map[string]string `json:"settings,omitempty"`
+
+	// event: Calendar, Title, Description, Location, URL, Start and End
+	// (the end is exclusive), AllDay, Recurrence (a rule in the notation of
+	// iCalendar), RecurrenceID (the time of the one occurrence of a series
+	// that this event replaces), Exclusions (occurrences that do not take
+	// place), Invitees (people), Author (who organises), UID.
+	Calendar     string   `json:"calendar,omitempty"`
+	Location     string   `json:"location,omitempty"`
+	URL          string   `json:"url,omitempty"`
+	Start        string   `json:"start,omitempty"`
+	End          string   `json:"end,omitempty"`
+	AllDay       bool     `json:"all_day,omitempty"`
+	Recurrence   string   `json:"recurrence,omitempty"`
+	RecurrenceID string   `json:"recurrence_id,omitempty"`
+	Exclusions   []string `json:"exclusions,omitempty"`
+	Invitees     []string `json:"invitees,omitempty"`
+	UID          string   `json:"uid,omitempty"`
+
+	// shortcut: a link in the navigation of a category: Category, Title,
+	// Position, Hidden and either To (an element) or URL.
+	Hidden bool `json:"hidden,omitempty"`
+
+	// permission (Category, Element or Calendar)
 	Subject      string   `json:"subject,omitempty"` // ref of a user or group, "authenticated" or "anonymous"
 	Rights       []string `json:"rights,omitempty"`
 	SourceRights []string `json:"source_rights,omitempty"`
@@ -587,11 +619,38 @@ func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) er
 		}
 		checks = append(checks, need("element", l.Element, "element"), need("file", l.File, "file"),
 			need("category", l.Category, "category"), need("on_comment", l.OnComment, "comment"))
-	case "permission":
-		if (l.Category == "") == (l.Element == "") {
-			return errors.New("needs a category or an element")
+	case "calendar":
+		if l.Name == "" {
+			return errors.New("needs a name")
 		}
-		checks = append(checks, need("category", l.Category, "category"), need("element", l.Element, "element"))
+		checks = append(checks, need("parent", l.Parent, "calendar"), need("category", l.Category, "category"))
+		for _, c := range l.ShownIn {
+			checks = append(checks, need("shown_in", c, "category"))
+		}
+	case "event":
+		if l.Calendar == "" || l.Start == "" {
+			return errors.New("needs a calendar and a start")
+		}
+		checks = append(checks, need("calendar", l.Calendar, "calendar"))
+		for _, p := range l.Invitees {
+			checks = append(checks, person("invitee", p))
+		}
+	case "shortcut":
+		if l.Category == "" || (l.To == "") == (l.URL == "") {
+			return errors.New("needs a category and either a target or an address")
+		}
+		checks = append(checks, need("category", l.Category, "category"), need("to", l.To, "element", "category"))
+	case "permission":
+		targets := 0
+		for _, t := range []string{l.Category, l.Element, l.Calendar} {
+			if t != "" {
+				targets++
+			}
+		}
+		if targets != 1 {
+			return errors.New("needs a category, an element or a calendar")
+		}
+		checks = append(checks, need("category", l.Category, "category"), need("element", l.Element, "element"), need("calendar", l.Calendar, "calendar"))
 		if l.Subject != "authenticated" && l.Subject != "anonymous" {
 			checks = append(checks, need("subject", l.Subject, "user", "group"))
 		}

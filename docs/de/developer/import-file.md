@@ -33,13 +33,13 @@ Andere Einträge sind ein Fehler.
 | `counts` | Zeilen je Art. |
 | `entries` | SHA-256 und Größe von **content.jsonl** und `report.json`. |
 | `files` | Anzahl und Gesamtgröße der Dateien unter `files/`. |
-| `needs` | Was das Wiki haben muss: `macro:<Name>`, `right:<Name>`, `type:<Elementtyp>`, `block:<Import-Block>`. |
+| `needs` | Was das Wiki haben muss: `macro:<Name>`, `right:<Name>`, `type:<Elementtyp>`, `block:<Import-Block>`, `kind:<Art von Zeilen>` (`calendar`, `shortcut`). |
 | `questions` | Entscheidungen, die der Import vor dem Schreiben braucht (siehe unten). |
 | `losses` | Was nicht vollständig übernommen wurde, als Art und Anzahl. |
 
 ## Zeilen
 
-Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
+Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `calendar`, `event`, `shortcut`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
 
 | Art | Felder |
 |---|---|
@@ -51,7 +51,10 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |
 | `watch`, `favorite`, `like` | Beobachtung, Favorit, „Gefällt mir“ einer Person: `author` (die Person), `at` und genau ein Ziel: `element`, `file`, `category` oder `on_comment` (Kommentar). Nur für zugeordnete Konten übernehmen, ohne Benachrichtigung. |
-| `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
+| `calendar` | `ref`, `name`, `description`, `type` (`calendar`: enthält Kalender; `events`: enthält Termine; `subscription`: folgt einer Adresse außerhalb; `external`: zeigt Daten eines anderen Systems; `other`), `parent` (Kalender), `category`, `shown_in` (weitere Kategorien), `color`, `time_zone`, `settings`, `created_by`, `created_at`, `source`. Siehe Kalender. |
+| `event` | `ref`, `calendar`, `title`, `description`, `location`, `url`, `start`, `end` (das Ende zählt nicht mehr dazu), `all_day`, `recurrence` (Regel einer Serie in der Schreibweise von iCalendar), `recurrence_id`, `exclusions`, `invitees` (Personen), `author`, `uid`, `source`. |
+| `shortcut` | Link in der Navigation einer Kategorie: `category`, `title`, `position`, `hidden` und entweder `to` (Element) oder `url`. |
+| `permission` | `category`, `element` oder `calendar`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category` (fehlt bei einer Vorlage der ganzen Site), `name`, `title`, `description`, `body`, `variables` (je `name`, `type` `text`, `textarea` oder `list`, bei `list` die `options`). Im Inhalt steht eine Variable als `import-missing` mit `source` „template variable“ und `name`, ein Hinweistext als `import-missing` mit `source` „template placeholder“. |
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
 | `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
@@ -79,6 +82,10 @@ Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element 
 ### Kommentare zu einer Textstelle
 
 `anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.
+
+### Kalender
+
+Kalender, Termine und Links der Navigation stammen aus den Tabellen der Plugins der Quelle. Ein Kalender der Art `calendar` ist ein Behälter; die Termine hängen an Kalendern der Art `events` darin. `category` nennt die Kategorie, in der ein Kalender angelegt wurde; fehlt sie, gehört er zu keiner Kategorie der Datei. Eine Zeile `permission` mit `calendar` und `restrict` schränkt den Kalender auf ihre Subjekte ein; `source_rights` nennt die Art der Quelle, `rights` ist leer, bis das Wiki Rechte für Kalender hat. Die Adresse eines Abonnements steht in `settings` (`sourceLocation`). Der Import ruft sie nie ohne die Antwort auf die Frage `calendar_subscriptions` auf.
 
 ### Rechte
 
@@ -135,6 +142,8 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
 | `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
 | `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |
+| `calendars` | Wohin Kalender und Termine der Quelle kommen, oder ob sie wegbleiben. |
+| `calendar_subscriptions` | Kalender, die einer Adresse außerhalb folgen: übernehmen oder nicht. Vorgabe: nicht abonnieren. Die Adresse kann ein Geheimnis enthalten, und das Wiki würde sie aufrufen. |
 
 ## So importiert das Wiki
 

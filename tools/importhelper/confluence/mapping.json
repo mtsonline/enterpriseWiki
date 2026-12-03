@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.8",
+ "version": "2026-12-04.1",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -2662,7 +2662,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Shows calendars of Team Calendars in a page (parameters id, defaultView, width). The calendars and events live outside the page; an export made of tables holds them in the tables AO_950DC3_TC_SUBCALS, _EVENTS and others. Missing: a kind of line for calendars and events in the import file and their counterpart in the wiki; see the requirements for the developer instance, section 13."
+   "note": "Shows calendars of Team Calendars in a page (parameters id, defaultView, width). The calendars and events live outside the page, in the tables of the plugin; the import file carries them as lines of the kinds calendar and event. Missing in the wiki: where such calendars go and a block that shows one in a page; see the requirements for the developer instance, sections 13 and 14."
   }
  ]
 }

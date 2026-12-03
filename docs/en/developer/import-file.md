@@ -33,13 +33,13 @@ Other entries are an error.
 | `counts` | Lines per kind. |
 | `entries` | SHA-256 and size of **content.jsonl** and `report.json`. |
 | `files` | Number and total size of the files under `files/`. |
-| `needs` | What the wiki must have: `macro:<name>`, `right:<name>`, `type:<element type>`, `block:<import block>`. |
+| `needs` | What the wiki must have: `macro:<name>`, `right:<name>`, `type:<element type>`, `block:<import block>`, `kind:<kind of lines>` (`calendar`, `shortcut`). |
 | `questions` | Decisions the import needs before it writes (see below). |
 | `losses` | What was not carried over in full, as kind and count. |
 
 ## Lines
 
-Every line has `kind`. The kinds come in this order: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `permission`, `template`, `redirect`, `skipped`. A line only refers to lines before it. References name the field `ref` of the other line. A `ref` occurs only once.
+Every line has `kind`. The kinds come in this order: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `calendar`, `event`, `shortcut`, `permission`, `template`, `redirect`, `skipped`. A line only refers to lines before it. References name the field `ref` of the other line. A `ref` occurs only once.
 
 | Kind | Fields |
 |---|---|
@@ -51,7 +51,10 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
 | `watch`, `favorite`, `like` | A watch, a favourite, a like of a person: `author` (the person), `at` and exactly one target: `element`, `file`, `category` or `on_comment` (a comment). Carry over for mapped accounts only, without notifications. |
-| `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
+| `calendar` | `ref`, `name`, `description`, `type` (`calendar`: holds calendars; `events`: holds events; `subscription`: follows an address outside; `external`: shows data of another system; `other`), `parent` (calendar), `category`, `shown_in` (further categories), `color`, `time_zone`, `settings`, `created_by`, `created_at`, `source`. See Calendars. |
+| `event` | `ref`, `calendar`, `title`, `description`, `location`, `url`, `start`, `end` (the end is exclusive), `all_day`, `recurrence` (rule of a series in the notation of iCalendar), `recurrence_id`, `exclusions`, `invitees` (people), `author`, `uid`, `source`. |
+| `shortcut` | Link in the navigation of a category: `category`, `title`, `position`, `hidden` and either `to` (element) or `url`. |
+| `permission` | `category`, `element` or `calendar`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category` (missing for a template of the whole site), `name`, `title`, `description`, `body`, `variables` (each `name`, `type` `text`, `textarea` or `list`, for `list` the `options`). In the body a variable is an `import-missing` with `source` “template variable” and `name`, a hint text an `import-missing` with `source` “template placeholder”. |
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
@@ -79,6 +82,10 @@ A form that stood inside a page of the source becomes a form element of the wiki
 ### Comments on a piece of text
 
 `anchor` names the `ref` of the block `import-comment-anchor` in the body of the page. `quote` is the marked text. `resolved` says that the comment is closed. Replies hang on the comment through `parent`.
+
+### Calendars
+
+Calendars, events and links of the navigation come from the tables of the plugins of the source. A calendar of the type `calendar` is a container; the events belong to calendars of the type `events` inside it. `category` names the category the calendar was created in; without it the calendar belongs to no category of the file. A `permission` line with `calendar` and `restrict` restricts the calendar to its subjects; `source_rights` names the kind of the source, `rights` is empty until the wiki has rights for calendars. The address of a subscription is in `settings` (`sourceLocation`). The import never calls it without the answer to the question `calendar_subscriptions`.
 
 ### Rights
 
@@ -135,6 +142,8 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `inline_comments` | Comments on a piece of text: carry over as comments on the page with a quote, as long as the wiki has no comments on a piece of text. |
 | `drafts`, `trash` | Carry over drafts and the trash or not. |
 | `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |
+| `calendars` | Where calendars and events of the source go, or whether they are left out. |
+| `calendar_subscriptions` | Calendars that follow an address outside: carry over or not. Default: do not subscribe. The address can hold a secret, and the wiki would call it. |
 
 ## How the wiki imports
 

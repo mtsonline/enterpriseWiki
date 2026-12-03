@@ -202,3 +202,42 @@ func TestVerifyFindsTampering(t *testing.T) {
 		t.Errorf("an unchanged copy fails: %v", err)
 	}
 }
+
+// Calendars, events and links of the navigation: what a line must name.
+func TestVerifyCalendarsAndShortcuts(t *testing.T) {
+	lines := func() []Line {
+		return []Line{
+			{Kind: "user", Ref: "u1", Username: "a"},
+			{Kind: "category", Ref: "c1", Title: "C"},
+			{Kind: "element", Ref: "e1", Category: "c1", Type: "core.html"},
+			{Kind: "calendar", Ref: "cal1", Name: "Team", Type: "calendar", Category: "c1", ShownIn: []string{"c1"}},
+			{Kind: "calendar", Ref: "cal2", Name: "Events", Type: "events", Parent: "cal1"},
+			{Kind: "event", Ref: "ev1", Calendar: "cal2", Title: "T", Start: "2026-06-12T05:00:00Z", Invitees: []string{"u1"}},
+			{Kind: "shortcut", Category: "c1", Title: "Home", To: "e1"},
+			{Kind: "shortcut", Category: "c1", Title: "Out", URL: "https://example.com/"},
+			{Kind: "permission", Calendar: "cal1", Subject: "u1", SourceRights: []string{"VIEW"}, Restrict: true},
+		}
+	}
+	if m, err := Verify(writeFile(t, lines()), 1<<20); err != nil || m.Counts["calendar"] != 2 || m.Counts["event"] != 1 || m.Counts["shortcut"] != 2 {
+		t.Fatalf("good lines: %v %+v", err, m)
+	}
+	broken := map[string]func([]Line) []Line{
+		"calendar without a name":      func(l []Line) []Line { l[3].Name = ""; return l },
+		"calendar inside a later one":  func(l []Line) []Line { l[3].Parent = "cal2"; return l },
+		"calendar shown in nothing":    func(l []Line) []Line { l[3].ShownIn = []string{"c9"}; return l },
+		"event without a calendar":     func(l []Line) []Line { l[5].Calendar = ""; return l },
+		"event in an element":          func(l []Line) []Line { l[5].Calendar = "e1"; return l },
+		"event without a start":        func(l []Line) []Line { l[5].Start = ""; return l },
+		"unknown invitee":              func(l []Line) []Line { l[5].Invitees = []string{"u9"}; return l },
+		"shortcut to nothing":          func(l []Line) []Line { l[6].To = ""; return l },
+		"shortcut with two targets":    func(l []Line) []Line { l[6].URL = "https://example.com/"; return l },
+		"shortcut without a category":  func(l []Line) []Line { l[7].Category = ""; return l },
+		"right on two targets":         func(l []Line) []Line { l[8].Category = "c1"; return l },
+		"right on an unknown calendar": func(l []Line) []Line { l[8].Calendar = "cal9"; return l },
+	}
+	for name, change := range broken {
+		if _, err := Verify(writeFile(t, change(lines())), 1<<20); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", name, err)
+		}
+	}
+}

@@ -102,6 +102,8 @@ func (a *anonymizer) write(f *os.File) error {
 			err = a.entities(w)
 		case zf == a.e.descriptor:
 			err = a.descriptor(w)
+		case zf == a.e.pluginData:
+			err = a.pluginData(w)
 		case a.e.entities == nil && a.tableOf(zf) != "":
 			err = a.table(a.tableOf(zf), zf, w)
 		case tableFile.MatchString(zf.Name):
@@ -136,10 +138,13 @@ var (
 // entryName keeps the names that are structure (the known files, known
 // folders, numeric ids) and replaces every other part of a path.
 func (a *anonymizer) entryName(zf *zip.File) string {
-	if zf == a.e.entities || zf == a.e.descriptor || tableFile.MatchString(zf.Name) || a.e.entities == nil && a.tableOf(zf) != "" {
+	if zf == a.e.entities || zf == a.e.descriptor || zf == a.e.pluginData || tableFile.MatchString(zf.Name) || a.e.entities == nil && a.tableOf(zf) != "" {
 		return zf.Name
 	}
 	dir := strings.HasSuffix(zf.Name, "/")
+	if dir && strings.HasPrefix(pluginDataName, zf.Name) {
+		return zf.Name // a folder on the way to the backup of the plugin tables
+	}
 	parts := strings.Split(strings.Trim(zf.Name, "/"), "/")
 	for i, part := range parts {
 		if digits.MatchString(part) || knownFolder[part] {
@@ -533,6 +538,17 @@ func leakCheck(file string, p *pseudonymizer, lim Limits) error {
 	} else if err := e.checkTables(func(v string) error { return checkText(v, 0) }); err != nil {
 		return err
 	}
+	// the backup of the plugin tables: every value and every attribute
+	if _, err := e.readPluginData(checkTok, nil, func(_ string, _ []string, cells []pluginCell) error {
+		for _, c := range cells {
+			if err := checkText(c.Value, 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	lines, err := e.readDescriptor()
 	if err != nil {
 		return err
@@ -550,7 +566,7 @@ func leakCheck(file string, p *pseudonymizer, lim Limits) error {
 		}
 		// only the files the anonymizer rewrites may have content
 		name, isTable := tableName(zf.Name)
-		rewritten := zf == e.entities || zf == e.descriptor || tableFile.MatchString(zf.Name) || e.entities == nil && isTable && e.tables[name] == zf
+		rewritten := zf == e.entities || zf == e.descriptor || zf == e.pluginData || tableFile.MatchString(zf.Name) || e.entities == nil && isTable && e.tables[name] == zf
 		if !rewritten && zf.UncompressedSize64 != 0 {
 			return fmt.Errorf("%w: a file that must be empty has content", ErrLeak)
 		}

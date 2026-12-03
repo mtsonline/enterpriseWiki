@@ -104,6 +104,7 @@ Die Regel lautet: Erhalten bleibt nur, was eine Regel ausdrücklich als Struktur
 | Texte in Inhalten, Kommentare zu Versionen, Beschreibungen, unbekannte Eigenschaften | Fülltext gleicher Länge |
 | Titel, Schlüssel von Bereichen, Benutzer, Gruppen, E-Mail-Adressen, Schlagwörter, Dateinamen | Pseudonyme; derselbe Wert ergibt in einer Kopie überall dasselbe Pseudonym, damit Verweise weiter aufgehen. Dateiendungen bleiben. |
 | Dateien der Anhänge und alle übrigen Dateien | leer |
+| Tabellen von Plugins | Aufbau bleibt, Werte werden wie die Zellen von Tabellen ersetzt |
 | Datum und Uhrzeit | derselbe Tag, außer mit `-keep-dates` |
 | Adressen in Links | `https://example.com/x` |
 | Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben |
@@ -139,6 +140,8 @@ Bei `observed` nennt `likely_app` eine Vermutung aus dem Namen. Der Bericht zeig
 
 **Tabellen:** eine Zip-Datei mit einer CSV-Datei je Datenbank-Tabelle (`content`, `bodycontent`, `spaces` …), im Bereichs-Export oben, in der Site-Sicherung im Ordner `data`. Die Dateien heißen `.csv.gz`, sind aber nicht immer komprimiert; das Programm erkennt es am Inhalt. Die Inhaltskörper stehen im selben Speicherformat wie in XML.
 
+**Tabellen von Plugins:** Plugins führen eigene Tabellen (Namen beginnen mit `AO_`). Ein Export aus Tabellen enthält jede als CSV-Datei. Ein XML-Export enthält alle in einer Datei, der Sicherung der Plugin-Tabellen (`plugin-data/com.atlassian.activeobjects.confluence.spi/activeObjectsBackupRestoreProvider.pdata`): je Tabelle die Spalten und je Zeile die Werte mit ihrem Typ. Der Bericht nennt jede Tabelle mit Zeilenzahl und der Form ihrer Spalten, nie einen Wert. In die Import-Datei kommen daraus die Kalender mit ihren Terminen und die Links, die Menschen in die Navigation eines Bereichs gelegt haben. Die anonymisierte Kopie behält die Tabellen und ersetzt ihre Werte nach denselben Regeln.
+
 **Dateien der Anhänge:** `attachments/<Seite>/<Anhang>/<Version>`. `<Seite>` ist die neueste Version der Seite, `<Anhang>` in XML die neueste Version des Anhangs, in Tabellen die Version selbst. Neuere Exporte nennen den Pfad in der Eigenschaft `FILESTORE_ID` des Anhangs.
 
 Innerhalb eines Inhaltskörpers in XML steht `]] >` für das Ende eines CDATA-Abschnitts.
@@ -162,6 +165,8 @@ Quellen:
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): Arten von Werten, Pseudonyme, Fülltext.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): Regeln je Eigenschaft, schreibt die Kopie, Prüfung am Ende.
 - [`tools/importhelper/confluence/anonymize_tables.go`](../../../tools/importhelper/confluence/anonymize_tables.go): Regeln je Spalte für Exporte aus Tabellen.
+- [`tools/importhelper/confluence/plugintables.go`](../../../tools/importhelper/confluence/plugintables.go): liest die Tabellen der Plugins aus beiden Formaten.
+- [`tools/importhelper/confluence/plugindata.go`](../../../tools/importhelper/confluence/plugindata.go): Kalender, Termine und Links der Navigation für die Import-Datei.
 - [`tools/importhelper/confluence/roadmap.go`](../../../tools/importhelper/confluence/roadmap.go): liest den Plan des Roadmap-Planers.
 - [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): lädt die Fähigkeitsliste des Wikis.
 - [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): lädt und prüft die Zuordnung.

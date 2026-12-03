@@ -47,6 +47,7 @@ type Export struct {
 	entities   *zip.File
 	descriptor *zip.File
 	tables     map[string]*zip.File // table name -> file, see tables.go
+	pluginData *zip.File            // backup of the plugin tables of an XML export, see plugintables.go
 }
 
 // Format returns "xml" or "csv".
@@ -80,6 +81,8 @@ func Open(file string, lim Limits) (*Export, error) {
 			e.entities = f
 		case "exportDescriptor.properties", "exportDescriptor.properties.gz":
 			e.descriptor = f
+		case pluginDataName:
+			e.pluginData = f
 		}
 		if name, ok := tableName(f.Name); ok {
 			e.tables[name] = f

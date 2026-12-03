@@ -104,6 +104,7 @@ The rule is: only what a rule explicitly knows as structure is kept. Everything 
 | Texts in content, comments on versions, descriptions, unknown properties | filler text of the same length |
 | Titles, keys of spaces, users, groups, email addresses, labels, file names | pseudonyms; the same value gives the same pseudonym everywhere in one copy, so that references still match. File extensions stay. |
 | Files of attachments and all other files | empty |
+| Tables of plugins | the structure stays, values are replaced like the cells of tables |
 | Dates and times | the same day, unless `-keep-dates` is set |
 | Addresses in links | `https://example.com/x` |
 | Values of macro parameters | filler text; only `true`, `false` and short numbers stay |
@@ -139,6 +140,8 @@ For `observed`, `likely_app` names an assumption from the name. The report shows
 
 **Tables:** a zip file with one CSV file per database table (`content`, `bodycontent`, `spaces` …), at the top in a space export, in the folder `data` in a site backup. The files are named `.csv.gz` but are not always compressed; the program decides by the content. The bodies are in the same storage format as in XML.
 
+**Tables of plugins:** plugins keep tables of their own (their names start with `AO_`). An export made of tables holds each as a CSV file. An XML export holds all of them in one file, the backup of the plugin tables (`plugin-data/com.atlassian.activeobjects.confluence.spi/activeObjectsBackupRestoreProvider.pdata`): per table the columns and per row the values with their type. The report names every table with its number of rows and the shape of its columns, never a value. From them the import file takes the calendars with their events and the links people put into the navigation of a space. The anonymized copy keeps the tables and replaces their values by the same rules.
+
 **Files of attachments:** `attachments/<page>/<attachment>/<version>`. `<page>` is the latest version of the page, `<attachment>` the latest version of the attachment in XML and the version itself in tables. Newer exports name the path in the property `FILESTORE_ID` of the attachment.
 
 Inside a body in XML, `]] >` stands for the end of a CDATA section.
@@ -162,6 +165,8 @@ Sources:
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): kinds of values, pseudonyms, filler text.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): rules per property, writes the copy, final check.
 - [`tools/importhelper/confluence/anonymize_tables.go`](../../../tools/importhelper/confluence/anonymize_tables.go): rules per column for exports made of tables.
+- [`tools/importhelper/confluence/plugintables.go`](../../../tools/importhelper/confluence/plugintables.go): reads the tables of plugins from both formats.
+- [`tools/importhelper/confluence/plugindata.go`](../../../tools/importhelper/confluence/plugindata.go): calendars, events and links of the navigation for the import file.
 - [`tools/importhelper/confluence/roadmap.go`](../../../tools/importhelper/confluence/roadmap.go): reads the plan of the roadmap planner.
 - [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): loads the list of capabilities of the wiki.
 - [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): loads and checks the mapping.
