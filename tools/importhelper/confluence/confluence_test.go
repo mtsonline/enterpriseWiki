@@ -3,6 +3,7 @@ package confluence
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"io"
@@ -377,7 +378,7 @@ func TestHostileInput(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "other.zip")
 	f, _ := os.Create(file)
 	zw := zip.NewWriter(f)
-	_, _ = zw.Create("content.csv.gz")
+	_, _ = zw.Create("notes.txt")
 	_ = zw.Close()
 	_ = f.Close()
 	if _, err := Open(file, DefaultLimits()); !errors.Is(err, ErrNotAnExport) {
@@ -431,8 +432,114 @@ func TestCatalog(t *testing.T) {
 		if m.Body != "none" && m.Body != "rich-text" && m.Body != "plain-text" {
 			t.Errorf("%s: body %q", m.Name, m.Body)
 		}
-		if c.sourceURL(m.Source) == "" || m.Title == "" || m.Does == "" {
+		if c.sourceURL(m.Source) == "" || m.Does == "" || m.Title == "" && m.Origin != "observed" {
 			t.Errorf("%s: source, title or description is missing", m.Name)
 		}
+		if m.Origin != "builtin" && m.Origin != "app" && m.Origin != "observed" {
+			t.Errorf("%s: origin %q", m.Name, m.Origin)
+		}
+	}
+}
+
+// writeTableExport writes an export in the table format. Files are named
+// .csv.gz whether or not they are compressed, as public samples show.
+func writeTableExport(t *testing.T, compress bool) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "tables.zip")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	add := func(name, content string) {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if compress && strings.HasSuffix(name, ".gz") {
+			gz := gzip.NewWriter(w)
+			_, _ = io.WriteString(gz, content)
+			if err := gz.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		if _, err := io.WriteString(w, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("exportDescriptor.properties.gz", "exportFormat=csv\nexportType=space\nsource=cloud\nspaceKey=SECRETKEY\n")
+	add("content.csv.gz", "contentid,contenttype,title,version,prevver,content_status,pageid,pluginkey\r\n"+
+		"200,PAGE,SECRET Page One,2,,current,,\r\n"+
+		"201,PAGE,SECRET Page One,1,200,current,,\r\n"+
+		"400,ATTACHMENT,SECRET plan.pdf,1,,current,200,\r\n"+
+		"401,ATTACHMENT,SECRET site.png,1,,current,200,\r\n"+
+		"500,CUSTOM,SECRET custom,1,,current,200,com.example.app:thing\r\n")
+	add("contentproperties.csv.gz", "propertyid,propertyname,stringval,longval,dateval,contentid\r\n"+
+		"1,MEDIA_TYPE,application/pdf,,,400\r\n2,FILESTORE_ID,0a1b2c3d-0000-4000-8000-00000000abcd,,,401\r\n")
+	add("bodycontent.csv.gz", "bodycontentid,body,contentid,bodytypeid\r\n"+
+		"300,\"<p>SECRET, with \"\"quotes\"\" and\r\na line break</p><ac:structured-macro ac:name=\"\"toc\"\"><ac:parameter ac:name=\"\"maxLevel\"\">2</ac:parameter></ac:structured-macro>\",200,2\r\n"+
+		"301,\"<ac:structured-macro ac:name=\"\"toc\"\"/>\",201,2\r\n"+
+		"302,SECRET raw,500,1\r\n")
+	add("spaces.csv.gz", "spaceid,spacename,spacekey,spacetype\r\n100,SECRET Space,SECRETKEY,global\r\n")
+	add("attachments/200/400/1", "SECRET bytes")
+	add("attachments/0a1b2c3d-0000-4000-8000-00000000abcd", "SECRET bytes")
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func TestAnalyzeTables(t *testing.T) {
+	for _, compress := range []bool{false, true} {
+		file := writeTableExport(t, compress)
+		r := analyzeFile(t, file)
+		if r.Export.Format != "csv" || r.Export.Descriptor["source"] != "cloud" {
+			t.Fatalf("export: %+v", r.Export)
+		}
+		toc := macro(r, "toc")
+		if toc == nil || toc.Uses != 2 || toc.UsesCurrent != 1 || toc.Parameters[0].Kinds["int"] != 1 {
+			t.Fatalf("toc: %+v", toc)
+		}
+		a := r.Attachments
+		if a.Objects != 2 || a.Files != 2 || a.Matched != 2 || a.MissingFiles != 0 || a.OrphanFiles != 0 || len(a.MediaTypes) != 1 {
+			t.Fatalf("attachments: %+v", a)
+		}
+		var content *report.ObjectClass
+		for i := range r.Objects {
+			if r.Objects[i].Class == "table:content" {
+				content = &r.Objects[i]
+			}
+		}
+		if content == nil || content.Count != 5 {
+			t.Fatalf("table content: %+v", content)
+		}
+		data, _ := json.Marshal(r)
+		if secret.Match(data) {
+			t.Fatal("content in the report")
+		}
+		e, err := Open(file, DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Anonymize(e, filepath.Join(t.TempDir(), "copy.zip"), AnonymizeOptions{}); err == nil {
+			t.Fatal("a copy of a table export is not built yet and must be refused")
+		}
+		e.Close()
+	}
+}
+
+// The unnamed parameter of the first version of the format is the
+// parameter with the empty name.
+func TestDefaultParameter(t *testing.T) {
+	facts := newBodyFacts()
+	if _, err := walkBody(`<ac:macro ac:name="include"><ac:default-parameter>SECRET</ac:default-parameter></ac:macro>`, nil, facts); err != nil {
+		t.Fatal(err)
+	}
+	if u := facts.Macros["include"]; u == nil || u.Params[""]["text"] != 1 {
+		t.Fatalf("%+v", facts.Macros["include"])
 	}
 }

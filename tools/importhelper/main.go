@@ -2,7 +2,8 @@
 // a wiki and prepares its import (first step of the import, see
 // docs/en/developer/import-helper.md).
 //
-// This version reads XML exports of Confluence. It writes a report about
+// This version reads exports of Confluence (XML, and the tables of the Cloud
+// variant for the report). It writes a report about
 // the structure of the export (objects, macros with their parameters,
 // files; never content) and, with -anonymize, a copy of the export with the
 // same structure and without content, people or files. The copy is meant
@@ -98,17 +99,34 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("\n== anonymized copy ==\n  %s: %d objects, %d attachment files (empty), %d distinct values replaced and checked\n",
-		*anonymize, res.Objects, res.Files, res.ValuesReplaced)
+	text := copyTexts[*lang]
+	fmt.Printf("\n== %s ==\n  "+text[1]+"\n", text[0], *anonymize, res.Objects, res.Files, res.ValuesReplaced)
 	if res.CheckSampled {
-		fmt.Println("  note: the export is very large; the final check covered a part of the values")
+		fmt.Println("  " + text[2])
 	}
 	sort.Strings(res.KeptNames)
-	fmt.Println("  names that stay readable in the copy (please look at them before passing it on):")
+	fmt.Println("  " + text[3])
 	for _, n := range res.KeptNames {
 		fmt.Println("    " + n)
 	}
 	return nil
+}
+
+// copyTexts are the texts about the anonymized copy by language: heading,
+// summary, note for very large exports, heading of the list of names.
+var copyTexts = map[string][4]string{
+	"en": {
+		"Anonymized copy",
+		"%s: %d objects, %d attachment files (empty), %d distinct values replaced and checked",
+		"note: the export is very large; the final check covered a part of the values",
+		"names that stay readable in the copy (please look at them before passing it on):",
+	},
+	"de": {
+		"Anonymisierte Kopie",
+		"%s: %d Objekte, %d Dateien von Anhängen (leer), %d verschiedene Werte ersetzt und geprüft",
+		"Hinweis: Der Export ist sehr groß; die Abschlussprüfung hat einen Teil der Werte abgedeckt",
+		"Namen, die in der Kopie lesbar bleiben (bitte vor der Weitergabe ansehen):",
+	},
 }
 
 func writeJSON(f *os.File, v any) error {

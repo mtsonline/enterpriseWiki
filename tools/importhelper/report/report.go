@@ -97,7 +97,8 @@ type BodyCount struct {
 // Macro describes the use of one macro in the export.
 type Macro struct {
 	Name string `json:"name"`
-	// Catalog: "builtin", "app" or "unknown" (not in the catalog).
+	// Catalog: "builtin" or "app" (documented), "observed" (met in public
+	// sample exports, not researched) or "unknown" (not in the catalog).
 	Catalog string `json:"catalog"`
 	Title   string `json:"title,omitempty"`
 	Docs    string `json:"docs,omitempty"`
@@ -163,21 +164,35 @@ func SortedCounts(m map[string]int) []Count {
 }
 
 var labels = map[string][2]string{ // en, de
-	"title":       {"Import helper: analysis of the export", "Import-Helper: Analyse des Exports"},
-	"system":      {"System", "System"},
-	"readiness":   {"Readiness", "Bereitschaft"},
-	"descriptor":  {"Descriptor", "Beschreibung des Exports"},
-	"objects":     {"Objects by class", "Objekte nach Klasse"},
-	"content":     {"Content by class and state (current / old versions)", "Inhalte nach Klasse und Zustand (aktuell / alte Versionen)"},
-	"bodies":      {"Bodies by owner and format", "Inhaltskörper nach Besitzer und Format"},
-	"macros":      {"Macros (uses in current content / all uses)", "Makros (Verwendungen in aktuellen Inhalten / alle)"},
-	"params":      {"parameters", "Parameter"},
-	"elements":    {"Elements of the storage format", "Elemente des Speicherformats"},
-	"attachments": {"Attachments", "Anhänge"},
-	"att_line":    {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
-	"findings":    {"Findings", "Befunde"},
-	"none":        {"(none)", "(keine)"},
-	"nocontent":   {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
+	"title":         {"Import helper: analysis of the export", "Import-Helper: Analyse des Exports"},
+	"system":        {"System", "System"},
+	"readiness":     {"Readiness", "Bereitschaft"},
+	"descriptor":    {"Descriptor", "Beschreibung des Exports"},
+	"objects":       {"Objects by class", "Objekte nach Klasse"},
+	"content":       {"Content by class and state (current / old versions)", "Inhalte nach Klasse und Zustand (aktuell / alte Versionen)"},
+	"bodies":        {"Bodies by owner and format", "Inhaltskörper nach Besitzer und Format"},
+	"macros":        {"Macros (uses in current content / all uses)", "Makros (Verwendungen in aktuellen Inhalten / alle)"},
+	"params":        {"parameters", "Parameter"},
+	"elements":      {"Elements of the storage format", "Elemente des Speicherformats"},
+	"attachments":   {"Attachments", "Anhänge"},
+	"att_line":      {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
+	"findings":      {"Findings", "Befunde"},
+	"none":          {"(none)", "(keine)"},
+	"not_evaluated": {"this version lists what the export contains; the comparison with what the wiki covers and the import file follow with the converter", "diese Version nennt, was der Export enthält; der Abgleich mit dem Wiki und die Import-Datei folgen mit der Umwandlung"},
+	"nocontent":     {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
+}
+
+// findingsDE are the German texts of the findings by code; the JSON form
+// always carries the English message.
+var findingsDE = map[string]string{
+	"macros-not-in-catalog":      "Makros, die der Katalog nicht dokumentiert (Katalog „unknown“ oder „observed“: Apps, selbst gebaute oder neuere Makros); jedes braucht Recherche",
+	"wiki-markup-bodies":         "Inhaltskörper von Seiten, Beiträgen oder Kommentaren in der alten Wiki-Syntax; sie brauchen eine eigene Umwandlung",
+	"unknown-elements":           "Elemente in Inhaltskörpern, die weder HTML noch Teil des Speicherformats sind (Namen nicht gezeigt)",
+	"invalid-macro-names":        "Makros, deren Name kein Bezeichner ist (Namen nicht gezeigt)",
+	"attachment-files-missing":   "Anhang-Objekte ohne Datei im Ordner der Anhänge",
+	"attachment-files-unmatched": "Dateien im Ordner der Anhänge, auf die kein Anhang-Objekt zeigt",
+	"no-attachment-files":        "Der Export enthält keine Dateien der Anhänge; bitte mit Anhängen neu exportieren",
+	"other-files":                "Dateien neben Objekten, Beschreibung und Anhängen (zum Beispiel Tabellen von Plugins); noch nicht gelesen",
 }
 
 // WriteText writes a short readable form of the report in English ("en")
@@ -195,7 +210,7 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 	p("%s", l("title"))
 	p("%s", l("nocontent"))
 	p("%s: %s (%s), %s %s, catalog %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog)
-	p("%s: %s – %s", l("readiness"), r.Readiness.State, r.Readiness.Reason)
+	p("%s: %s – %s", l("readiness"), r.Readiness.State, l("not_evaluated"))
 
 	head("descriptor")
 	keys := make([]string, 0, len(r.Export.Descriptor))
@@ -245,10 +260,14 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 		p("  %s", l("none"))
 	}
 	for _, f := range r.Findings {
+		msg := f.Message
+		if de, ok := findingsDE[f.Code]; ok && col == 1 {
+			msg = de
+		}
 		if f.Count > 0 {
-			p("  [%s] %s: %s (%d)", f.Level, f.Code, f.Message, f.Count)
+			p("  [%s] %s: %s (%d)", f.Level, f.Code, msg, f.Count)
 		} else {
-			p("  [%s] %s: %s", f.Level, f.Code, f.Message)
+			p("  [%s] %s: %s", f.Level, f.Code, msg)
 		}
 	}
 	_, err := io.WriteString(w, b.String())

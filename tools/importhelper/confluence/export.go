@@ -39,16 +39,27 @@ func DefaultLimits() Limits {
 	return Limits{MaxXMLBytes: 64 << 30, MaxObjectBytes: 512 << 20, MaxEntries: 5_000_000, MaxDepth: 64}
 }
 
-// Export is an opened export package.
+// Export is an opened export package. It is either an XML export
+// (entities is set) or an export as tables (tables is set).
 type Export struct {
 	zr         *zip.ReadCloser
 	lim        Limits
 	entities   *zip.File
 	descriptor *zip.File
+	tables     map[string]*zip.File // table name -> file, see tables.go
 }
 
-// ErrNotAnExport is returned when the zip has no entities.xml.
-var ErrNotAnExport = errors.New("no entities.xml found: not an XML export")
+// Format returns "xml" or "csv".
+func (e *Export) Format() string {
+	if e.entities != nil {
+		return "xml"
+	}
+	return "csv"
+}
+
+// ErrNotAnExport is returned when the zip has neither entities.xml nor a
+// table of content.
+var ErrNotAnExport = errors.New("neither entities.xml nor a content table found: not an export this program knows")
 
 // Open opens an export package. The file is only read.
 func Open(file string, lim Limits) (*Export, error) {
@@ -61,24 +72,21 @@ func Open(file string, lim Limits) (*Export, error) {
 		_ = zr.Close()
 		return nil, fmt.Errorf("export has %d files, limit is %d", len(zr.File), lim.MaxEntries)
 	}
-	csv := 0
+	e.tables = map[string]*zip.File{}
 	for _, f := range zr.File {
 		// Some exports name the file " entities.xml" (leading space).
 		switch strings.TrimSpace(f.Name) {
 		case "entities.xml":
 			e.entities = f
-		case "exportDescriptor.properties":
+		case "exportDescriptor.properties", "exportDescriptor.properties.gz":
 			e.descriptor = f
 		}
-		if strings.HasSuffix(f.Name, ".csv.gz") {
-			csv++
+		if name, ok := tableName(f.Name); ok {
+			e.tables[name] = f
 		}
 	}
-	if e.entities == nil {
+	if e.entities == nil && e.tables["content"] == nil {
 		_ = zr.Close()
-		if csv > 0 {
-			return nil, fmt.Errorf("%w (found %d table files: this looks like the CSV export of the Cloud product, which this version cannot read)", ErrNotAnExport, csv)
-		}
 		return nil, ErrNotAnExport
 	}
 	return e, nil
@@ -103,8 +111,12 @@ func (e *Export) readDescriptor() ([]descriptorLine, error) {
 		return nil, err
 	}
 	defer rc.Close()
+	plain, err := maybeGzip(rc)
+	if err != nil {
+		return nil, err
+	}
 	var out []descriptorLine
-	sc := bufio.NewScanner(io.LimitReader(rc, 1<<20))
+	sc := bufio.NewScanner(io.LimitReader(plain, 1<<20))
 	for sc.Scan() {
 		line := sc.Text()
 		t := strings.TrimSpace(line)
@@ -122,8 +134,8 @@ func (e *Export) readDescriptor() ([]descriptorLine, error) {
 // content. Keys starting with "ao.data." name plugins and their versions.
 var descriptorKeep = map[string]bool{
 	"buildNumber": true, "createdByBuildNumber": true, "createdByVersionNumber": true,
-	"versionNumber": true, "exportType": true, "source": true, "backupAttachments": true,
-	"inlineTasksFileIncluded": true,
+	"versionNumber": true, "exportType": true, "exportFormat": true, "source": true,
+	"backupAttachments": true, "inlineTasksFileIncluded": true,
 }
 
 var (

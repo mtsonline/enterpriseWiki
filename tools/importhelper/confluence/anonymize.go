@@ -41,6 +41,9 @@ type AnonymizeResult struct {
 // file names are pseudonyms, files are empty. It then reads the copy again
 // and fails if a replaced value is found in it. out must not exist.
 func Anonymize(e *Export, out string, opt AnonymizeOptions) (*AnonymizeResult, error) {
+	if e.Format() != "xml" {
+		return nil, errors.New("the anonymized copy is only available for XML exports so far")
+	}
 	p, err := newPseudonymizer(opt.KeepDates)
 	if err != nil {
 		return nil, err

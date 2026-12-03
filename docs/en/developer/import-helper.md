@@ -4,12 +4,19 @@ The import helper is a stand-alone program. It runs on a machine without a wiki,
 
 ## State
 
-This version reads XML exports of Confluence (space export and site backup of Server and Data Center). It can do two things:
+This version reads exports of Confluence in two formats:
 
-1. **Report:** What does the export contain? Objects, macros with their parameters, elements of the storage format, attachments, findings. The report never contains content.
+- **XML** (space export and site backup of Server and Data Center; the Cloud variant still writes this format as well): report and anonymized copy.
+- **Tables (CSV)** of the Cloud variant (space export and site backup): the report only.
+
+It can do two things:
+
+1. **Report:** What does the export contain? Objects or tables, macros with their parameters, elements of the storage format, attachments, findings. The report never contains content.
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 
-Not built yet: the comparison with what the wiki already covers, the import file for the wiki, the export of the Cloud variant as tables (CSV) and further systems. The report therefore always names the readiness `not-evaluated`. For now, the findings and the section about the anonymized copy appear in English only.
+Not built yet: the comparison with what the wiki already covers, the import file for the wiki, the anonymized copy of an export made of tables, and further systems. The report therefore always names the readiness `not-evaluated`.
+
+The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
 ## Build and run
 
@@ -23,7 +30,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 |---|---|
 | `-in` | Export file (zip). It is only read. |
 | `-report` | Writes the complete report as JSON. The file must not exist yet. |
-| `-anonymize` | Writes the anonymized copy. The file must not exist yet. |
+| `-anonymize` | Writes the anonymized copy (XML only). The file must not exist yet. |
 | `-keep-dates` | Keeps dates and times in the copy. Without the flag, every date becomes the same day. |
 | `-lang` | Language of the summary on the screen: `en` or `de`. |
 | `-max-xml-gb` | Largest allowed size of the object file in the export (default 64 GiB). |
@@ -35,7 +42,7 @@ The program is a single file without dependencies. It reads the export piece by 
 
 - **Objects:** every class with its count and its properties (name, kind of values). The report shows values only for enumerations, media types and keys of plugins.
 - **Content:** pages, posts, comments and attachments by state, split into current and old versions.
-- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. Every macro is checked against the catalog: `builtin`, `app` or `unknown`.
+- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. Every macro is checked against the catalog: `builtin` or `app` (documented), `observed` (seen in public samples, not researched yet) or `unknown`.
 - **Attachments:** objects, files, matching, file extensions and media types.
 - **Findings:** what a developer has to look at, for example macros outside the catalog or content in the old wiki syntax.
 
@@ -67,23 +74,38 @@ An export is foreign input. The program unpacks nothing to disk, resolves no XML
 
 ## The catalog of macros
 
-[`tools/importhelper/confluence/catalog/macros.json`](../../../tools/importhelper/confluence/catalog/macros.json) names the macros that exist in the source system, even when an export does not use them: name in the storage format, title, kind of body, parameters, short description and source. It comes from the public documentation of the vendor; the sources are in the file. `unresolved` holds documented macros whose name in the storage format is not yet confirmed by a source. Macros of apps are still missing.
+[`tools/importhelper/confluence/catalog/macros.json`](../../../tools/importhelper/confluence/catalog/macros.json) names the macros that exist in the source system, even when an export does not use them: name in the storage format, title, kind of body, parameters, short description and source. The sources are in the file.
+
+- `builtin`: shipped with the product. Parameters from the documentation of the vendor are in `params`, further ones from public sample exports in `params_seen`.
+- `observed`: seen in public sample exports or handled by the open-source importer of XWiki. Vendor and function are not researched yet.
+- `unresolved`: documented macros whose name in the storage format is not confirmed yet.
+
+Documented macros of apps (`app`) are still missing.
 
 ## What is known about the format
 
-An export is a zip file with `entities.xml` (all objects), `exportDescriptor.properties` and the folder `attachments`. The facts come from public sources and are not yet checked against a real export:
+**XML:** a zip file with `entities.xml` (all objects), `exportDescriptor.properties` and the folder `attachments`. A site backup contains no files of attachments.
+
+**Tables:** a zip file with one CSV file per database table (`content`, `bodycontent`, `spaces` …), at the top in a space export, in the folder `data` in a site backup. The files are named `.csv.gz` but are not always compressed; the program decides by the content. The bodies are in the same storage format as in XML.
+
+**Files of attachments:** `attachments/<page>/<attachment>/<version>`. `<page>` is the latest version of the page, `<attachment>` the latest version of the attachment in XML and the version itself in tables. Newer exports name the path in the property `FILESTORE_ID` of the attachment.
+
+Inside a body in XML, `]] >` stands for the end of a CDATA section.
+
+Sources:
 
 - Documentation of the format by the XWiki project: <https://www.xwiki.org/xwiki/bin/view/documentation/extensions/admin/confluence/xml-format/>
+- Open-source importer of XWiki with sample exports: <https://github.com/xwiki-contrib/confluence>
 - Storage format of the macros (vendor): <https://confluence.atlassian.com/spaces/CONF54/pages/428803596/Confluence+Storage+Format+for+Macros>
 - List of the macros of Data Center (vendor): <https://confluence.atlassian.com/doc/macros-139387.html>
-
-Assumptions a real export has to confirm: the file of an attachment is at `attachments/<content>/<id of the latest version>/<version>`; inside a body, `]] >` stands for the end of a CDATA section.
+- End of support for the XML export of the Cloud variant on 1 December 2026 (vendor): <https://support.atlassian.com/confluence/kb/xml-export-end-of-life-confluence-cloud/>
 
 ## Where things are
 
 - [`tools/importhelper/main.go`](../../../tools/importhelper/main.go): flags and flow.
 - [`tools/importhelper/xmlscan/xmlscan.go`](../../../tools/importhelper/xmlscan/xmlscan.go): splits XML into pieces without interpreting it.
 - [`tools/importhelper/confluence/export.go`](../../../tools/importhelper/confluence/export.go): opens the export, limits, reads objects one after the other.
+- [`tools/importhelper/confluence/tables.go`](../../../tools/importhelper/confluence/tables.go): reads the tables of the CSV format.
 - [`tools/importhelper/confluence/storage.go`](../../../tools/importhelper/confluence/storage.go): reads bodies in storage format (macros, parameters, elements).
 - [`tools/importhelper/confluence/analyze.go`](../../../tools/importhelper/confluence/analyze.go): builds the report.
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): kinds of values, pseudonyms, filler text.

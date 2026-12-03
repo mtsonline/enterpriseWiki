@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03",
+ "version": "2026-12-03.2",
  "sources": [
   {
    "id": "storage-5.4",
@@ -11,6 +11,11 @@
    "id": "dc-11.0-list",
    "title": "Macros (list of the macros shipped with Confluence Data Center 11.0)",
    "url": "https://confluence.atlassian.com/doc/macros-139387.html"
+  },
+  {
+   "id": "xwiki-samples",
+   "title": "Sample exports and macro converters of the open-source importer of the XWiki project (names and parameters as they occur there)",
+   "url": "https://github.com/xwiki-contrib/confluence"
   }
  ],
  "macros": [
@@ -24,7 +29,8 @@
    ],
    "does": "Marks a place on the page that links can point to",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "attachments",
@@ -42,7 +48,8 @@
    ],
    "does": "Lists the files attached to a page, with filter and sorting",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "blog-posts",
@@ -61,7 +68,8 @@
    ],
    "does": "Lists blog posts, filtered by space, author, label and time",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "change-history",
@@ -71,7 +79,8 @@
    "params": [],
    "does": "Shows the list of versions of the page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "chart",
@@ -125,7 +134,8 @@
    ],
    "does": "Draws a chart from the tables in its body",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "cheese",
@@ -135,7 +145,8 @@
    "params": [],
    "does": "Shows a fixed sentence (test macro)",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "children",
@@ -154,7 +165,11 @@
    ],
    "does": "Lists the child pages of a page, optionally with deeper levels and excerpts",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "allChildren",
+    "sortAndReverse"
+   ]
   },
   {
    "name": "code",
@@ -171,7 +186,10 @@
    ],
    "does": "Shows source code with syntax highlighting",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    ""
+   ]
   },
   {
    "name": "column",
@@ -183,7 +201,8 @@
    ],
    "does": "One column inside a Section macro",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "contentbylabel",
@@ -206,7 +225,11 @@
    ],
    "does": "Lists content that carries given labels",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "cql",
+    "maxCheckbox"
+   ]
   },
   {
    "name": "content-by-user",
@@ -218,7 +241,8 @@
    ],
    "does": "Lists the content created by one user",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "content-report-table",
@@ -232,7 +256,12 @@
    ],
    "does": "Table of pages and blog posts with given labels",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "showCommentsCount",
+    "showLikesCount",
+    "sort"
+   ]
   },
   {
    "name": "contributors",
@@ -259,7 +288,8 @@
    ],
    "does": "Lists the people who contributed to pages",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "contributors-summary",
@@ -283,7 +313,8 @@
    ],
    "does": "Table with numbers of contributions per person or page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "create-from-template",
@@ -300,7 +331,8 @@
    ],
    "does": "Button that creates a page from a template or blueprint",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "create-space-button",
@@ -314,7 +346,8 @@
    ],
    "does": "Button that opens the dialog for a new space",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "excerpt-include",
@@ -327,7 +360,8 @@
    ],
    "does": "Shows the excerpt of another page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "excerpt",
@@ -340,7 +374,8 @@
    ],
    "does": "Marks a part of the page as its excerpt for reuse elsewhere",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "expand",
@@ -352,7 +387,10 @@
    ],
    "does": "Section that readers open and close",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "title"
+   ]
   },
   {
    "name": "favpages",
@@ -362,7 +400,8 @@
    "params": [],
    "does": "Lists the pages the reader marked as favourites",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "gadget",
@@ -377,7 +416,8 @@
    ],
    "does": "Embeds a gadget",
    "listed": false,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "gallery",
@@ -397,7 +437,8 @@
    ],
    "does": "Gallery of the images attached to a page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "global-reports",
@@ -409,7 +450,8 @@
    ],
    "does": "Links to site-wide reports",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "html-include",
@@ -421,7 +463,8 @@
    ],
    "does": "Includes an HTML page from another address",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "html",
@@ -431,7 +474,8 @@
    "params": [],
    "does": "Outputs raw HTML",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "im",
@@ -445,7 +489,8 @@
    ],
    "does": "Shows whether a chat contact is online",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "include",
@@ -457,7 +502,8 @@
    ],
    "does": "Shows the content of another page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "info",
@@ -470,7 +516,8 @@
    ],
    "does": "Highlighted box for information",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "note",
@@ -483,7 +530,8 @@
    ],
    "does": "Highlighted box for a note",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "tip",
@@ -496,7 +544,8 @@
    ],
    "does": "Highlighted box for a tip",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "warning",
@@ -509,7 +558,8 @@
    ],
    "does": "Highlighted box for a warning",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "jirachart",
@@ -526,7 +576,8 @@
    ],
    "does": "Chart of issues from a connected issue tracker",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "jiraissues",
@@ -546,7 +597,14 @@
    ],
    "does": "List of issues from a connected issue tracker",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "columnIds",
+    "jqlQuery",
+    "maximumIssues",
+    "server",
+    "serverId"
+   ]
   },
   {
    "name": "junitreport",
@@ -561,7 +619,8 @@
    ],
    "does": "Summary of test results from JUnit files",
    "listed": false,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "listlabels",
@@ -573,7 +632,10 @@
    ],
    "does": "All labels of a space in alphabetical order",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "excludedLabels"
+   ]
   },
   {
    "name": "livesearch",
@@ -590,7 +652,11 @@
    ],
    "does": "Search field that shows results while typing",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "confluence_fakeparam"
+   ]
   },
   {
    "name": "loremipsum",
@@ -602,7 +668,8 @@
    ],
    "does": "Paragraphs of filler text",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "multimedia",
@@ -619,7 +686,8 @@
    ],
    "does": "Plays an attached audio or video file",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "navmap",
@@ -636,7 +704,8 @@
    ],
    "does": "Grid of links to the pages with a label",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "network",
@@ -651,7 +720,8 @@
    ],
    "does": "Shows the people a user follows or is followed by",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "noformat",
@@ -663,7 +733,8 @@
    ],
    "does": "Text in a fixed-width font without formatting",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "viewxls",
@@ -680,7 +751,10 @@
    ],
    "does": "Shows an attached spreadsheet",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "space"
+   ]
   },
   {
    "name": "viewppt",
@@ -696,7 +770,8 @@
    ],
    "does": "Shows an attached presentation",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "viewdoc",
@@ -709,7 +784,8 @@
    ],
    "does": "Shows an attached text document",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "index",
@@ -719,7 +795,8 @@
    "params": [],
    "does": "Alphabetical index of all pages of the space",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "details",
@@ -732,7 +809,10 @@
    ],
    "does": "Table of properties of a page for reports",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "id"
+   ]
   },
   {
    "name": "detailssummary",
@@ -744,7 +824,20 @@
    ],
    "does": "Table of the page properties of all pages with a label",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "cql",
+    "firstcolumn",
+    "headings",
+    "id",
+    "reverseSort",
+    "showCommentsCount",
+    "showCreator",
+    "showLastModified",
+    "showLikesCount",
+    "showPageLabels",
+    "showUnresolvedCommentsCount"
+   ]
   },
   {
    "name": "pagetree",
@@ -762,7 +855,10 @@
    ],
    "does": "Tree of pages below a root page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "spaces"
+   ]
   },
   {
    "name": "pagetreesearch",
@@ -774,7 +870,10 @@
    ],
    "does": "Search field for the pages below a root page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "rootPage"
+   ]
   },
   {
    "name": "panel",
@@ -792,7 +891,8 @@
    ],
    "does": "Box with adjustable border and colours",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "viewpdf",
@@ -805,7 +905,8 @@
    ],
    "does": "Shows an attached PDF file",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "popular-labels",
@@ -819,7 +920,8 @@
    ],
    "does": "Most used labels as list or cloud",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "profile-picture",
@@ -831,7 +933,8 @@
    ],
    "does": "Picture of a user",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "recently-updated-dashboard",
@@ -848,7 +951,8 @@
    ],
    "does": "Recently changed content in the style of the dashboard",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "recently-updated",
@@ -868,7 +972,10 @@
    ],
    "does": "List of recently changed content",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "maxToggle"
+   ]
   },
   {
    "name": "recently-used-labels",
@@ -883,7 +990,8 @@
    ],
    "does": "Labels used most recently",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "related-labels",
@@ -895,7 +1003,8 @@
    ],
    "does": "Labels that often occur together with given labels",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "rss",
@@ -910,7 +1019,8 @@
    ],
    "does": "Shows the entries of a feed",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "search",
@@ -926,7 +1036,8 @@
    ],
    "does": "Shows the results of a search",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "section",
@@ -938,7 +1049,8 @@
    ],
    "does": "Row that holds Column macros",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "space-attachments",
@@ -951,7 +1063,8 @@
    ],
    "does": "Lists all files of a space",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "space-details",
@@ -963,7 +1076,8 @@
    ],
    "does": "Name, description and details of the space",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "spacejump",
@@ -976,7 +1090,8 @@
    ],
    "does": "Link to the page with the same title in another space",
    "listed": false,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "spaces",
@@ -989,7 +1104,8 @@
    ],
    "does": "List of spaces the reader may see",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "status",
@@ -1003,7 +1119,10 @@
    ],
    "does": "Small coloured label with a state",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    ""
+   ]
   },
   {
    "name": "toc",
@@ -1025,7 +1144,8 @@
    ],
    "does": "Table of contents from the headings of the page",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "toc-zone",
@@ -1048,7 +1168,8 @@
    ],
    "does": "Table of contents for the headings inside its body",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "tasklist",
@@ -1063,7 +1184,8 @@
    ],
    "does": "Old task list that readers edit while viewing",
    "listed": false,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "userlister",
@@ -1076,7 +1198,8 @@
    ],
    "does": "Lists the members of groups",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "profile",
@@ -1088,7 +1211,8 @@
    ],
    "does": "Short profile of a user",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "status-list",
@@ -1100,7 +1224,8 @@
    ],
    "does": "History of the status updates of a user",
    "listed": false,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": []
   },
   {
    "name": "widget",
@@ -1114,7 +1239,1462 @@
    ],
    "does": "Embeds content of other websites such as videos",
    "listed": true,
-   "source": "storage-5.4"
+   "source": "storage-5.4",
+   "params_seen": [
+    "_template",
+    "overlay"
+   ]
+  },
+  {
+   "name": "jira",
+   "title": "Jira Issues (current form)",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "columnIds",
+    "columns",
+    "count",
+    "jqlQuery",
+    "key",
+    "maximumIssues",
+    "server",
+    "serverId"
+   ],
+   "does": "Shows issues of a connected issue tracker, as a list or as a single issue",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "roadmap",
+   "title": "Roadmap Planner",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "hash",
+    "maplinks",
+    "pagelinks",
+    "source",
+    "timeline",
+    "title"
+   ],
+   "does": "Timeline with lanes, bars and markers, edited in a visual editor",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "tasks-report-macro",
+   "title": "Task Report",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "labels",
+    "spaceAndPage",
+    "spaces"
+   ],
+   "does": "Lists tasks from pages, filtered by space, page, label, person and state",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "view-file",
+   "title": "View File",
+   "origin": "builtin",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "height",
+    "name"
+   ],
+   "does": "Shows an attached file (office document, PDF, image) as a preview",
+   "listed": true,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "alert",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "title",
+    "type"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "auibuttongroup",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "class",
+    "id",
+    "title"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "auihorizontalnav",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class",
+    "id",
+    "title"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "auihorizontalnavpage",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class",
+    "id",
+    "title"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "auimessage",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class",
+    "icon",
+    "title",
+    "type"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "belarusian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "bulgarian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "canadian-en",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "canadian-fr",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "catalan",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "center",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "cfm-footnote",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "an.spaceKey",
+    "id",
+    "text"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "cfm-tooltip",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "an.spaceKey",
+    "id",
+    "previewTheme",
+    "text"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "chinese",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "cite-summary",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "clickable",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "link"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "conditionalcontent",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "convertedtoblock",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "confluence_pleasecollide",
+    "confluence_whyprefixed",
+    "origpleasecollide",
+    "pleasecollide",
+    "pleasecrash"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "croatian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "czech",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "danish",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "divbox",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "class",
+    "style"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "dutch",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "english",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "english-us",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "estonian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "footnote",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "french",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "german",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "greek",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "hindi",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "hungarian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "icelandic",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "img",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "alt",
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "longdesc",
+    "src",
+    "style",
+    "title",
+    "usemap",
+    "width"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "irish",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "italian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "japanese",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "korean",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "latvian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "legend",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "lithuanian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "lozenge",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "icon",
+    "link",
+    "width"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "maltese",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "markdown",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "mathblock",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "alignment",
+    "anchor",
+    "body"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "mathblock-ref",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "anchor"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "mathinline",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "body"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "mention",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-fast-block-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "fallback",
+    "hidden",
+    "name"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-fast-include-block-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "addpanel",
+    "macro_uuid",
+    "name",
+    "page",
+    "templateData"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-fast-include-inline-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "addpanel",
+    "macro_uuid",
+    "name",
+    "page",
+    "templateData"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-fast-inline-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "fallback",
+    "hidden",
+    "name"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-include-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "addpanel",
+    "macro_uuid",
+    "name",
+    "page",
+    "templateData"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "multiexcerpt-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "fallback",
+    "hidden",
+    "name"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "norwegian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "norwegian-nb",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "numberedheadings",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "outgoing-links",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type",
+    "spaces"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "paste-code-macro",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "language",
+    "title"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "plantuml",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "atlassian-macro-output-type"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "pocketquery",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "name",
+    "parameters"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "polish",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "portuguese",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "portuguese-br",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "redirect",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "delay",
+    "location",
+    "visible"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "romanian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "russian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "rw-pagetree",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "root"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-bookmark",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-content-block",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-exportbutton",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-ignore",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-ignore-inline",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-indexterm",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-landscape",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-only",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-only-inline",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-pagebreak",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-pagetitle",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-pdf-ignore",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-pdf-ignore-inline",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-pdf-only",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-portrait",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-tablelayout",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "cellHighlighting",
+    "orientation",
+    "repeatTableHeaders",
+    "sortByColumn",
+    "sortDirection",
+    "sortEnabled",
+    "style",
+    "tableFit",
+    "tableStyling",
+    "widths"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "scroll-title",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "parameter1"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "show-if",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "groupIds",
+    "matchUsing"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "slovak",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "slovenian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "spanish",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "sv-translation",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "language"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "swagger-integration",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "defaultModelRendering",
+    "displayOperationId",
+    "displayRequestDuration",
+    "docExpansion",
+    "filter",
+    "maxDisplayedTags",
+    "operationsSorter",
+    "password",
+    "proxy",
+    "showCommonExtensions",
+    "showExtensions",
+    "supportedSubmitMethods",
+    "tagsSorter",
+    "token",
+    "url",
+    "userName",
+    "validatorUrl"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "swagger-open-api",
+   "title": "",
+   "origin": "observed",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "supportedSubmitMethods"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "tableenhancer",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "decimalMark",
+    "rowNumbers",
+    "rowNumbersBgColor",
+    "totalLine",
+    "unaccentedSorting"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "thai",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "tooltip",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "direction",
+    "id",
+    "text"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "turkish",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ui-children",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "columns",
+    "display",
+    "page",
+    "reverse",
+    "sort"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ui-children-cards",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "excludeAvatars",
+    "page",
+    "reverse",
+    "sort"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ui-step",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ui-steps",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "size"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ui-text-box",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "size"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "ukrainian",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "vietnamese",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "viewport-redirect",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "redirectMessage",
+    "redirectTo"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "viewport-url-redirect",
+   "title": "",
+   "origin": "observed",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "redirectMessage",
+    "redirectTo"
+   ],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
+  },
+  {
+   "name": "welsh",
+   "title": "",
+   "origin": "observed",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "listed": false,
+   "source": "xwiki-samples"
   }
  ],
  "unresolved": [
@@ -1123,24 +2703,8 @@
    "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
   },
   {
-   "title": "Roadmap Planner Macro",
-   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
-  },
-  {
-   "title": "Task Report Macro",
-   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
-  },
-  {
    "title": "Team Calendar Macro",
    "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
-  },
-  {
-   "title": "View File Macro",
-   "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
-  },
-  {
-   "title": "Jira Issues Macro (current form)",
-   "note": "The documented name of version 5.4 is jiraissues; later versions write a different name, not yet confirmed by a source."
   }
  ]
 }

@@ -278,6 +278,8 @@ func shapeOf(v string, cdata bool) string {
 	switch {
 	case blank(v):
 		return "empty"
+	case cdata: // strings are written in CDATA, whatever they look like
+		return "string"
 	case keepShape[kBool].MatchString(v):
 		return "bool"
 	case keepShape[kInt].MatchString(v):
@@ -286,8 +288,6 @@ func shapeOf(v string, cdata bool) string {
 		return "number"
 	case dateShape.MatchString(v):
 		return "date"
-	case cdata:
-		return "string"
 	}
 	return "text"
 }

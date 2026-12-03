@@ -12,7 +12,7 @@ import (
 // ToolName and ToolVersion identify the program in reports.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.1.0"
+	ToolVersion = "0.2.0"
 )
 
 // contentInfo is what the analysis remembers about one content object so
@@ -33,13 +33,17 @@ type classStats struct {
 	props map[string]*report.Property
 }
 
+// analysis collects the facts of one export. Both formats (objects in XML,
+// tables in CSV) feed the same add… methods.
 type analysis struct {
 	e       *Export
 	cat     map[string]*CatalogMacro
 	classes map[string]*classStats
 	content map[string]contentInfo
+	stable  map[string]string // id of an old version -> id of its latest version
 	states  map[[2]string]*report.ContentCount
 	att     []attachmentInfo
+	store   map[string]string // attachment id -> path of its file given by the export
 	ext     map[string]int
 	media   map[string]int
 	bodies  map[[2]string]*report.BodyCount
@@ -53,8 +57,7 @@ type macroTotal struct {
 	usesCurrent, bodies, bodiesCurent int
 }
 
-// Analyze reads the export twice (first all objects, then the bodies, which
-// need to know their owners) and returns the report. Nothing is written.
+// Analyze reads the export and returns the report. Nothing is written.
 func Analyze(e *Export) (*report.Report, error) {
 	cat, err := LoadCatalog()
 	if err != nil {
@@ -62,18 +65,98 @@ func Analyze(e *Export) (*report.Report, error) {
 	}
 	a := &analysis{
 		e: e, cat: cat.byName(), classes: map[string]*classStats{}, content: map[string]contentInfo{},
-		states: map[[2]string]*report.ContentCount{}, ext: map[string]int{}, media: map[string]int{},
+		stable: map[string]string{}, states: map[[2]string]*report.ContentCount{}, store: map[string]string{},
+		ext: map[string]int{}, media: map[string]int{},
 		bodies: map[[2]string]*report.BodyCount{}, macros: map[string]*macroTotal{}, elems: map[string]int{},
 	}
-	ignore := func(xmlscan.Token) error { return nil }
-	size, err := e.stream(ignore, a.object)
+	var size int64
+	if e.Format() == "csv" {
+		size, err = a.readTables()
+	} else {
+		size, err = a.readObjects()
+	}
 	if err != nil {
 		return nil, err
 	}
-	if _, err := e.stream(ignore, a.body); err != nil {
-		return nil, err
-	}
 	return a.report(cat, size)
+}
+
+// readObjects reads entities.xml twice: first all objects, then the bodies,
+// which need to know their owners.
+func (a *analysis) readObjects() (int64, error) {
+	ignore := func(xmlscan.Token) error { return nil }
+	size, err := a.e.stream(ignore, a.object)
+	if err != nil {
+		return size, err
+	}
+	_, err = a.e.stream(ignore, a.body)
+	return size, err
+}
+
+func (a *analysis) class(name, pkg string) *classStats {
+	cs := a.classes[name]
+	if cs == nil {
+		cs = &classStats{pkg: pkg, props: map[string]*report.Property{}}
+		a.classes[name] = cs
+	}
+	return cs
+}
+
+// addContent records a content object. original is the id of the latest
+// version when the object is an old version, else "".
+func (a *analysis) addContent(id, class, status, original string) (current bool) {
+	current = original == "" && (status == "current" || status == "")
+	a.content[id] = contentInfo{class: class, current: current}
+	if original != "" {
+		a.stable[id] = original
+	}
+	key := [2]string{class, identifier(kToken, status)}
+	if status == "" {
+		key[1] = "(none)"
+	}
+	c := a.states[key]
+	if c == nil {
+		c = &report.ContentCount{Class: key[0], Status: key[1]}
+		a.states[key] = c
+	}
+	if original == "" {
+		c.Current++
+	} else {
+		c.Historical++
+	}
+	return current
+}
+
+func (a *analysis) addAttachment(at attachmentInfo, title, mediaType string) {
+	if at.original == "" {
+		at.original = at.id
+	}
+	a.att = append(a.att, at)
+	ext := strings.ToLower(extension(title))
+	if ext == "" {
+		ext = "(none)"
+	}
+	a.ext[ext]++
+	a.addMedia(mediaType)
+}
+
+func (a *analysis) addMedia(mediaType string) {
+	if keepShape[kMime].MatchString(mediaType) {
+		a.media[mediaType]++
+	}
+}
+
+// addContentProperty looks at the properties that describe the file of an
+// attachment.
+func (a *analysis) addContentProperty(contentID, name, value string) {
+	switch name {
+	case "FILESTORE_ID":
+		if contentID != "" && value != "" {
+			a.store[contentID] = value
+		}
+	case "MEDIA_TYPE":
+		a.addMedia(value)
+	}
 }
 
 // object records class, properties and, for content, state and owner.
@@ -82,16 +165,17 @@ func (a *analysis) object(n *Node) error {
 	if class == "" {
 		class = "(" + identifier(kSchemaName, n.Start.Name) + ")"
 	}
-	cs := a.classes[class]
-	if cs == nil {
-		cs = &classStats{pkg: identifier(kSchemaName, n.Attr("package")), props: map[string]*report.Property{}}
-		a.classes[class] = cs
-	}
+	cs := a.class(class, identifier(kSchemaName, n.Attr("package")))
 	cs.count++
 	for _, k := range n.Kids {
 		if k.Node != nil {
 			a.property(cs, class, k.Node)
 		}
+	}
+	if class == "ContentProperty" {
+		_, owner := n.Ref("content")
+		a.addContentProperty(owner, n.Prop("name"), n.Prop("stringValue"))
+		return nil
 	}
 
 	status := n.Prop("contentStatus")
@@ -102,23 +186,8 @@ func (a *analysis) object(n *Node) error {
 	if orig == "" {
 		orig = n.Prop("originalVersionId")
 	}
-	current := orig == "" && (status == "current" || status == "")
 	id := n.ID()
-	a.content[id] = contentInfo{class: class, current: current}
-	key := [2]string{class, identifier(kToken, status)}
-	if status == "" {
-		key[1] = "(none)"
-	}
-	c := a.states[key]
-	if c == nil {
-		c = &report.ContentCount{Class: key[0], Status: key[1]}
-		a.states[key] = c
-	}
-	if orig == "" {
-		c.Current++
-	} else {
-		c.Historical++
-	}
+	current := a.addContent(id, class, status, orig)
 	if class == "Attachment" {
 		_, container := n.Ref("containerContent")
 		if container == "" {
@@ -128,22 +197,12 @@ func (a *analysis) object(n *Node) error {
 		if version == "" {
 			version = n.Prop("attachmentVersion")
 		}
-		if orig == "" {
-			orig = id
-		}
-		a.att = append(a.att, attachmentInfo{id: id, container: container, original: orig, version: version, current: current})
 		title := n.Prop("title")
 		if title == "" {
 			title = n.Prop("fileName")
 		}
-		ext := strings.ToLower(extension(title))
-		if ext == "" {
-			ext = "(none)"
-		}
-		a.ext[ext]++
-		if mt := n.Prop("mediaType") + n.Prop("contentType"); keepShape[kMime].MatchString(mt) {
-			a.media[mt]++
-		}
+		a.addAttachment(attachmentInfo{id: id, container: container, original: orig, version: version, current: current},
+			title, n.Prop("mediaType")+n.Prop("contentType"))
 	}
 	return nil
 }
@@ -155,56 +214,61 @@ func (a *analysis) property(cs *classStats, class string, n *Node) {
 	if n.Start.Name != "property" {
 		name = n.Start.Name + ":" + name
 	}
+	switch {
+	case n.Start.Name == "collection":
+		a.count(cs, name, "collection", kFiller, "")
+	case !n.Leaf():
+		a.count(cs, name, "ref:"+identifier(kSchemaName, n.Attr("class")), kFiller, "")
+	default:
+		v, cdata := n.Value()
+		a.count(cs, name, shapeOf(v, cdata), leafKind(class, n.Start.Name, n.Attr("name"), v, cdata), v)
+	}
+}
+
+// count adds one value of a property to the statistics. The value itself
+// is recorded only for enumerations, media types and plugin keys.
+func (a *analysis) count(cs *classStats, name, shape string, k kind, v string) {
 	p := cs.props[name]
 	if p == nil {
 		p = &report.Property{Name: name, Kinds: map[string]int{}}
 		cs.props[name] = p
 	}
 	p.Count++
-	switch {
-	case n.Start.Name == "collection":
-		p.Kinds["collection"]++
-	case !n.Leaf():
-		p.Kinds["ref:"+identifier(kSchemaName, n.Attr("class"))]++
-	default:
-		v, cdata := n.Value()
-		p.Kinds[shapeOf(v, cdata)]++
-		k := leafKind(class, n.Start.Name, n.Attr("name"), v, cdata)
-		if (k == kToken || k == kPluginKey || k == kMime) && keepShape[k].MatchString(v) {
-			if p.Values == nil {
-				p.Values = map[string]int{}
-			}
-			if _, ok := p.Values[v]; ok || len(p.Values) < 200 {
-				p.Values[v]++
-			}
+	p.Kinds[shape]++
+	if (k == kToken || k == kPluginKey || k == kMime) && keepShape[k].MatchString(v) {
+		if p.Values == nil {
+			p.Values = map[string]int{}
+		}
+		if _, ok := p.Values[v]; ok || len(p.Values) < 200 {
+			p.Values[v]++
 		}
 	}
 }
 
 var bodyFormats = map[string]string{"0": "wiki-markup", "1": "raw", "2": "storage"}
 
-// body reads the bodies of content and of templates.
+// body reads the bodies of content and of templates from entities.xml.
 func (a *analysis) body(n *Node) error {
-	class := n.Attr("class")
-	var text, owner, format string
-	current := true
-	switch class {
+	switch n.Attr("class") {
 	case "BodyContent":
-		text = n.Prop("body")
 		ownerClass, ownerID := n.Ref("content")
-		owner = identifier(kSchemaName, ownerClass)
-		if info, ok := a.content[ownerID]; ok {
-			owner, current = info.class, info.current
-		}
-		format = bodyFormats[n.Prop("bodyType")]
+		return a.addBody(identifier(kSchemaName, ownerClass), ownerID, n.Prop("bodyType"), n.Prop("body"))
 	case "PageTemplate":
-		text, owner = n.Prop("content"), "PageTemplate"
-		format = bodyFormats[n.Prop("bodyType")]
-		if format == "" && looksLikeStorage(text) {
-			format = "storage"
-		}
-	default:
-		return nil
+		return a.addBody("PageTemplate", "", n.Prop("bodyType"), n.Prop("content"))
+	}
+	return nil
+}
+
+// addBody records one body: its format and, in storage format, the macros
+// and elements in it.
+func (a *analysis) addBody(owner, ownerID, bodyType, text string) error {
+	current := true
+	if info, ok := a.content[ownerID]; ok {
+		owner, current = info.class, info.current
+	}
+	format := bodyFormats[bodyType]
+	if format == "" && owner == "PageTemplate" && looksLikeStorage(text) {
+		format = "storage"
 	}
 	if format == "" {
 		format = "(unknown)"
@@ -256,6 +320,101 @@ func (a *analysis) body(n *Node) error {
 	return nil
 }
 
+// Tables of the CSV format: the content types of the table "content" and
+// the columns whose values are enumerations or keys of plugins.
+var (
+	contentTypes = map[string]string{
+		"PAGE": "Page", "BLOGPOST": "BlogPost", "COMMENT": "Comment", "ATTACHMENT": "Attachment",
+		"CUSTOM": "CustomContentEntityObject", "SPACEDESCRIPTION": "SpaceDescription",
+		"GLOBALDESCRIPTION": "GlobalDescription", "DRAFT": "Draft",
+	}
+	enumColumns = setOf(`contenttype content_status bodytypeid spacetype spacestatus permtype cp_type namespace
+		labelabletype drafttype relationname targettype sourcetype`)
+	keyColumns = setOf(`pluginkey pluginver modulekey refpluginkey refmodulekey propertyname`)
+)
+
+// readTables reads the tables of a CSV export: first the content (bodies
+// need their owners), then the properties of content, the bodies, the
+// templates and at last every other table for the statistics.
+func (a *analysis) readTables() (int64, error) {
+	var total int64
+	read := func(name string, row func(rec map[string]string) error) error {
+		cs := a.class("table:"+name, "")
+		n, err := a.e.readTable(name, func(columns []string, rec map[string]string) error {
+			cs.count++
+			for _, c := range columns {
+				k := kFiller
+				switch {
+				case enumColumns[c]:
+					k = kToken
+				case keyColumns[c]:
+					k = kPluginKey
+				}
+				a.count(cs, c, shapeOf(rec[c], false), k, rec[c])
+			}
+			if row == nil {
+				return nil
+			}
+			return row(rec)
+		})
+		total += n
+		return err
+	}
+	media := map[string]string{}
+	steps := []struct {
+		name string
+		row  func(rec map[string]string) error
+	}{
+		{"contentproperties", func(rec map[string]string) error {
+			if rec["propertyname"] == "MEDIA_TYPE" {
+				media[rec["contentid"]] = rec["stringval"]
+			} else {
+				a.addContentProperty(rec["contentid"], rec["propertyname"], rec["stringval"])
+			}
+			return nil
+		}},
+		{"content", func(rec map[string]string) error {
+			class := contentTypes[rec["contenttype"]]
+			if class == "" {
+				class = identifier(kToken, rec["contenttype"])
+			}
+			id := rec["contentid"]
+			current := a.addContent(id, class, rec["content_status"], rec["prevver"])
+			if class == "Attachment" {
+				a.addAttachment(attachmentInfo{id: id, container: rec["pageid"], original: rec["prevver"], version: rec["version"], current: current},
+					rec["title"], media[id])
+			}
+			return nil
+		}},
+		{"bodycontent", func(rec map[string]string) error {
+			return a.addBody("", rec["contentid"], rec["bodytypeid"], rec["body"])
+		}},
+		{"pagetemplates", func(rec map[string]string) error {
+			return a.addBody("PageTemplate", "", rec["bodytypeid"], rec["content"])
+		}},
+	}
+	done := map[string]bool{}
+	for _, s := range steps {
+		done[s.name] = true
+		if err := read(s.name, s.row); err != nil {
+			return total, err
+		}
+	}
+	names := make([]string, 0, len(a.e.tables))
+	for name := range a.e.tables {
+		if !done[name] {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err := read(name, nil); err != nil {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
 func addCounts(dst, src map[string]int) {
 	for k, v := range src {
 		dst[k] += v
@@ -270,7 +429,10 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 			State:  "not-evaluated",
 			Reason: "this version lists what the export contains; the comparison with what the wiki covers and the import file follow with the converter",
 		},
-		Export: report.Export{Format: "xml", Descriptor: map[string]string{}, Entries: len(a.e.zr.File), EntityBytes: size},
+		Export: report.Export{Format: a.e.Format(), Descriptor: map[string]string{}, Entries: len(a.e.zr.File), EntityBytes: size},
+		// lists are never null in the JSON form
+		Objects: []report.ObjectClass{}, Content: []report.ContentCount{}, Bodies: []report.BodyCount{},
+		Macros: []report.Macro{}, Findings: []report.Finding{},
 	}
 	lines, err := a.e.readDescriptor()
 	if err != nil {
@@ -286,9 +448,11 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	files := map[string]bool{}
 	other := map[string]int{}
 	for _, zf := range a.e.zr.File {
+		_, table := tableName(zf.Name)
 		switch {
 		case zf == a.e.entities, zf == a.e.descriptor, strings.HasSuffix(zf.Name, "/"):
-		case attachmentFile.MatchString(zf.Name):
+		case table && a.e.Format() == "csv":
+		case strings.HasPrefix(zf.Name, "attachments/"):
 			files[zf.Name] = true
 			r.Attachments.Files++
 			r.Attachments.FileBytes += int64(zf.UncompressedSize64) // #nosec G115 -- size of a file in a zip
@@ -304,17 +468,36 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	}
 	r.Export.OtherFiles = report.SortedCounts(other)
 
-	// attachments: the file of an attachment is expected at
-	// attachments/<content>/<id of the latest version>/<version>
+	// The file of an attachment is at attachments/<page>/<attachment>/<version>,
+	// where <page> is the latest version of the page and <attachment> the
+	// latest version of the attachment (XML) or the version itself (CSV),
+	// or at the path a property of the attachment names.
+	stable := func(id string) string {
+		if s := a.stable[id]; s != "" {
+			return s
+		}
+		return id
+	}
 	matched := map[string]bool{}
 	for _, at := range a.att {
 		r.Attachments.Objects++
 		if at.current {
 			r.Attachments.Current++
 		}
-		name := "attachments/" + at.container + "/" + at.original + "/" + at.version
-		if files[name] {
-			matched[name] = true
+		found := false
+		candidates := []string{a.store[at.id]}
+		for _, page := range []string{stable(at.container), at.container} {
+			for _, att := range []string{at.original, at.id} {
+				candidates = append(candidates, page+"/"+att+"/"+at.version)
+			}
+		}
+		for _, c := range candidates {
+			if name := "attachments/" + c; c != "" && files[name] {
+				matched[name], found = true, true
+				break
+			}
+		}
+		if found {
 			r.Attachments.Matched++
 		} else {
 			r.Attachments.MissingFiles++
@@ -355,7 +538,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	unknown := 0
 	for name, t := range a.macros {
 		m := report.Macro{
-			Name: name, Catalog: "unknown", Uses: t.use.Uses, UsesCurrent: t.usesCurrent, Bodies: t.bodies,
+			Name: name, Catalog: "unknown", Parameters: []report.MacroParameter{}, Uses: t.use.Uses, UsesCurrent: t.usesCurrent, Bodies: t.bodies,
 			BodiesCurrent: t.bodiesCurent, Legacy: t.use.Legacy, BodyKinds: t.use.Body, Schema: t.use.Schema, Parents: t.use.Parents,
 		}
 		known := map[string]bool{}
@@ -364,7 +547,11 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 			for _, p := range cm.Params {
 				known[p] = true
 			}
-		} else {
+			for _, p := range cm.ParamsSeen {
+				known[p] = true
+			}
+		}
+		if m.Catalog != "builtin" && m.Catalog != "app" {
 			unknown++
 		}
 		for pn, shapes := range t.use.Params {
@@ -373,7 +560,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 				total += c
 			}
 			m.Parameters = append(m.Parameters, report.MacroParameter{Name: pn, Count: total, Kinds: shapes})
-			if m.Catalog != "unknown" && !known[pn] {
+			if (m.Catalog == "builtin" || m.Catalog == "app") && !known[pn] {
 				m.Undocumented = append(m.Undocumented, pn)
 			}
 		}
@@ -392,7 +579,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		r.Findings = append(r.Findings, report.Finding{Level: level, Code: code, Message: msg, Count: count})
 	}
 	if unknown > 0 {
-		add("warning", "macros-not-in-catalog", "macros that the catalog of documented macros does not list (apps, in-house macros or newer macros); each needs research", unknown)
+		add("warning", "macros-not-in-catalog", "macros that are not documented in the catalog (catalog \"unknown\" or \"observed\": apps, in-house macros or newer macros); each needs research", unknown)
 	}
 	if a.wiki > 0 {
 		add("warning", "wiki-markup-bodies", "bodies of pages, posts or comments in the old wiki markup; they need their own conversion", a.wiki)
@@ -404,7 +591,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		add("warning", "invalid-macro-names", "macros whose name is not an identifier (names not shown)", t.use.Uses)
 	}
 	if r.Attachments.MissingFiles > 0 {
-		add("warning", "attachment-files-missing", "attachment objects without a file at attachments/<content>/<id of latest version>/<version> (the rule is an assumption from public descriptions of the format)", r.Attachments.MissingFiles)
+		add("warning", "attachment-files-missing", "attachment objects without a file in the attachments folder", r.Attachments.MissingFiles)
 	}
 	if r.Attachments.OrphanFiles > 0 {
 		add("warning", "attachment-files-unmatched", "files in the attachments folder that no attachment object points to", r.Attachments.OrphanFiles)
@@ -415,6 +602,6 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	if n := len(r.Export.OtherFiles); n > 0 {
 		add("info", "other-files", "files besides entities, descriptor and attachments (for example tables of plugins); not read yet", n)
 	}
-	add("info", "export-type", fmt.Sprintf("export type %q, source %q", r.Export.Descriptor["exportType"], r.Export.Descriptor["source"]), 0)
+	add("info", "export-type", fmt.Sprintf("format %q, export type %q, source %q", r.Export.Format, r.Export.Descriptor["exportType"], r.Export.Descriptor["source"]), 0)
 	return r, nil
 }

@@ -258,6 +258,8 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 			case "ac:parameter":
 				raw, _ := tok.Attr("ac:name")
 				f.param, f.pname = true, identifier(kParamName, html.UnescapeString(raw))
+			case "ac:default-parameter": // first version of the format: the parameter without a name
+				f.param = true
 			}
 			attrs := make([]xmlscan.Attr, 0, len(tok.Attrs))
 			unknown := 0

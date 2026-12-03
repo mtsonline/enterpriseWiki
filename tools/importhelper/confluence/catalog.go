@@ -8,9 +8,10 @@ import (
 // The catalog lists the macros that are known to exist in the source
 // system, whether or not an export uses them: name in the storage format,
 // title, kind of body, parameters and where this is documented. It is
-// built from the public documentation of the vendor (see the sources in
-// the file) and tells the report whether a macro of an export is a
-// documented one or comes from an app or an in-house development.
+// built from the public documentation of the vendor and from public sample
+// exports (see the sources in the file) and tells the report whether a
+// macro of an export is a documented one, one that others have met, or
+// one nobody has described yet (an app or an in-house development).
 
 //go:embed catalog/macros.json
 var catalogJSON []byte
@@ -35,12 +36,18 @@ type CatalogSource struct {
 
 // CatalogMacro describes one macro.
 type CatalogMacro struct {
-	Name   string   `json:"name"`
-	Title  string   `json:"title"`
-	Origin string   `json:"origin"` // builtin | app
-	Body   string   `json:"body"`   // none | rich-text | plain-text
-	Params []string `json:"params"`
-	Does   string   `json:"does"`
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	// Origin: "builtin" (shipped with the product, documented), "app"
+	// (from a named app) or "observed" (seen in public sample exports;
+	// vendor and function not researched yet).
+	Origin string `json:"origin"`
+	Body   string `json:"body"` // none | rich-text | plain-text
+	// Params are the documented parameters, ParamsSeen further ones that
+	// occur in public sample exports.
+	Params     []string `json:"params"`
+	ParamsSeen []string `json:"params_seen"`
+	Does       string   `json:"does"`
 	// Listed says whether the current list of macros of the vendor still
 	// names the macro.
 	Listed bool   `json:"listed"`
