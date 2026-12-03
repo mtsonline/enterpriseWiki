@@ -106,6 +106,16 @@ func TestReplaceCategoryRules(t *testing.T) {
 	// a group the manager may not choose: refused like a single new rule
 	m.must("PUT", path, map[string]any{"rules": keepAll(map[string]any{"subject_type": "group", "subject_id": grp.ID, "permissions": 1})}, nil, 400)
 	admin.must("PUT", path, map[string]any{"rules": []map[string]any{{"id": 999999, "permissions": 1}}}, nil, 409)
+	// a rule for guests changed to more than view
+	var guestChanged []map[string]any
+	for _, r := range cur {
+		it := map[string]any{"id": r.ID, "permissions": r.Permissions, "actions": r.Actions}
+		if r.SubjectType == "guest" {
+			it["permissions"] = 3
+		}
+		guestChanged = append(guestChanged, it)
+	}
+	admin.must("PUT", path, map[string]any{"rules": guestChanged}, nil, 400)
 	b := e.client()
 	b.login("bob", "Passw0rd!Passw0rd")
 	b.must("PUT", path, map[string]any{"rules": []map[string]any{}}, nil, 403)

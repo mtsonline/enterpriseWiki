@@ -10,17 +10,27 @@ export interface Tabs {
   nodes: HTMLElement[];
   /** shows tab i (focus: move the focus to its tab) */
   choose(i: number, focus?: boolean): void;
+  /** the index of the tab shown */
+  current(): number;
+  /** changes the visible name of tab i (e.g. to say it has changes) */
+  setLabel(i: number, label: string): void;
 }
 
-/** tabs builds tabs from items; label names the tablist, initial is shown first. */
-export function tabs(label: string, items: TabItem[], initial = 0): Tabs {
+/** tabs builds tabs from items; label names the tablist, initial is shown
+ * first; onChoose runs after a tab is shown (e.g. to fill its panel). */
+export function tabs(label: string, items: TabItem[], initial = 0, onChoose?: (i: number) => void): Tabs {
   const buttons: HTMLButtonElement[] = [];
-  const choose = (i: number, focus = false) => items.forEach((x, k) => {
-    buttons[k].setAttribute('aria-selected', String(k === i));
-    buttons[k].tabIndex = k === i ? 0 : -1;
-    x.panel.hidden = k !== i;
-    if (focus && k === i) buttons[k].focus();
-  });
+  let shown = initial;
+  const choose = (i: number, focus = false) => {
+    shown = i;
+    items.forEach((x, k) => {
+      buttons[k].setAttribute('aria-selected', String(k === i));
+      buttons[k].tabIndex = k === i ? 0 : -1;
+      x.panel.hidden = k !== i;
+      if (focus && k === i) buttons[k].focus();
+    });
+    onChoose?.(i);
+  };
   for (const [i, x] of items.entries()) {
     const tid = uid('tab');
     const pid = uid('tabpanel');
@@ -40,5 +50,10 @@ export function tabs(label: string, items: TabItem[], initial = 0): Tabs {
     buttons.push(b);
   }
   choose(initial);
-  return { nodes: [h('div', { role: 'tablist', 'aria-label': label, class: 'ew-tablist' }, ...buttons), ...items.map((x) => x.panel)], choose };
+  return {
+    nodes: [h('div', { role: 'tablist', 'aria-label': label, class: 'ew-tablist' }, ...buttons), ...items.map((x) => x.panel)],
+    choose,
+    current: () => shown,
+    setLabel: (i, text) => { if (buttons[i].textContent !== text) buttons[i].textContent = text; },
+  };
 }

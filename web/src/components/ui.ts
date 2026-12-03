@@ -4,6 +4,7 @@ import { h, uid, type Child } from '../core/dom';
 import { t } from '../core/i18n';
 import { state } from '../core/state';
 import { toast } from '../core/announce';
+import { onLeave } from '../core/router';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'link' | 'subtle';
 
@@ -149,6 +150,17 @@ export function openDialog(title: string, content: Child, actions: Child[] = [],
   };
   // Escape and forms with method="dialog" close it without close()
   dialog.addEventListener('close', finish);
+  // a dialog belongs to the page it was opened on: going to another page
+  // (a link inside it, back, a new address) closes it, so that it never
+  // covers the next page (focus and screen readers would stay inside);
+  // the same page drawn anew keeps it open
+  const openedAt = location.pathname + location.search;
+  const closeOnLeave = () => {
+    if (finished) return;
+    if (location.pathname + location.search !== openedAt) close();
+    else onLeave(closeOnLeave);
+  };
+  onLeave(closeOnLeave);
   document.body.append(dialog);
   dialog.showModal();
   const first = dialog.querySelector<HTMLElement>('.ew-dialog-body input, .ew-dialog-body select, .ew-dialog-body textarea, .ew-dialog-body button, .ew-dialog-actions button');
