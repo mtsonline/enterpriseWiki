@@ -9046,6 +9046,8 @@ test('users, groups and roles: created in the administration, the permissions ta
       await clearToasts();
       await id.getByRole('button', { name: /^(add|hinzufügen)$/i }).click();
       await toastOn(/address added and confirmed|adresse hinzugefügt und bestätigt/i);
+      // the list is drawn again: the next address goes into the new field
+      await id.getByText(a).first().waitFor();
     };
     await addMail(`adm${run}@example.invalid`);
     await addMail(`adm${run}-2@example.invalid`);
