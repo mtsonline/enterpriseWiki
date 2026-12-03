@@ -7944,6 +7944,10 @@ test('media library: upload with rights options, details, image editor', async (
   await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('16:9');
   await editor.getByLabel(/^(width|breite)$/i).first().fill('32');
   assert.equal(await editor.getByLabel(/^(height|höhe)$/i).first().inputValue(), '18');
+  // the original ratio: of the image as it is now (6×8 after turning right)
+  await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('original');
+  await editor.getByLabel(/^(width|breite)$/i).first().fill('30');
+  assert.equal(await editor.getByLabel(/^(height|höhe)$/i).first().inputValue(), '40');
   await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('');
   // a free angle: out of range refused, 45 degrees turned (6×8 → 10×10)
   await editor.getByLabel(/^(angle in degrees|winkel in grad)/i).fill('200');

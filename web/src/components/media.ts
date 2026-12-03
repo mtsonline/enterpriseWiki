@@ -315,8 +315,11 @@ export function imageEditor(m: Medium, done: (m: Medium) => void): void {
   const ch = textInput({ type: 'number', value: String(m.height) });
   // a fixed aspect ratio for the crop (free by default): the mouse keeps
   // it, and the height follows the width in the fields
-  const ratio = select([{ value: '', label: t('media.ratio_free') }, ...['1:1', '4:3', '3:2', '16:9', '3:4', '2:3', '9:16'].map((r) => ({ value: r, label: r }))], '');
+  // "original": the ratio of the image as it is now (after the steps so far)
+  const ratio = select([{ value: '', label: t('media.ratio_free') }, { value: 'original', label: t('media.ratio_original') },
+    ...['1:1', '4:3', '3:2', '16:9', '3:4', '2:3', '9:16'].map((r) => ({ value: r, label: r }))], '');
   const ratioOf = (): number | null => {
+    if (ratio.value === 'original') return canvas.width && canvas.height ? canvas.width / canvas.height : null;
     const [a, b] = ratio.value.split(':').map(Number);
     return a && b ? a / b : null;
   };

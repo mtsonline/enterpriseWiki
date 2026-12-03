@@ -3501,5 +3501,6 @@
  "media.angle": "Angle in degrees",
  "media.angle_help": "Clockwise, from -180 to 180, decimals allowed. The corners become transparent, white for JPEG.",
  "media.rotate_by": "Rotate by the angle",
- "media.angle_range": "Please give an angle from -180 to 180 degrees."
+ "media.angle_range": "Please give an angle from -180 to 180 degrees.",
+ "media.ratio_original": "Original"
 }
