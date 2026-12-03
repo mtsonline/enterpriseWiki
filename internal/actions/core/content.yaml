@@ -668,7 +668,10 @@ actions:
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
     safety: {changes: true}
     cli: {command: [element, acl, add], args: [id]}
-    ui: {entry: /e/:id}
+    exceptions:
+      - way: WAY_UI
+        reason: "The interface saves the rules of a page together with core.elements.acl.set (dialog Rights as one unit); adding, changing and removing a rule happen there."
+        approved_by: "project owner, decision of 2026-12-03 20:39"
     examples:
       - name: default
         given: ['core.elements.create#default']
@@ -711,7 +714,10 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [element, acl, update], args: [id]}
-    ui: {entry: /e/:id}
+    exceptions:
+      - way: WAY_UI
+        reason: "The interface saves the rules of a page together with core.elements.acl.set (dialog Rights as one unit); adding, changing and removing a rule happen there."
+        approved_by: "project owner, decision of 2026-12-03 20:39"
     examples:
       - name: default
         given: ['core.elements.acl.add#preset']
@@ -763,7 +769,10 @@ actions:
     signed_in: true
     safety: {changes: true}
     cli: {command: [element, acl, remove], args: [id]}
-    ui: {entry: /e/:id}
+    exceptions:
+      - way: WAY_UI
+        reason: "The interface saves the rules of a page together with core.elements.acl.set (dialog Rights as one unit); adding, changing and removing a rule happen there."
+        approved_by: "project owner, decision of 2026-12-03 20:39"
     examples:
       - name: default
         given: ['core.elements.acl.add#preset']
