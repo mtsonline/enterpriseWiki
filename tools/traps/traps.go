@@ -19,6 +19,34 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "acl.replace-any-subject", About: "saving the rules at once lets a manager choose a group or person they may not see",
+		File: "internal/content/rulesreplace.go",
+		Old:  "\t\t\tif err := s.checkSubject(ctx, &in.RuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
+	},
+	{
+		ID: "acl.replace-guest-more", About: "saving the rules at once gives guests more than view when a rule is changed",
+		File: "internal/content/rulesreplace.go",
+		Old:  "\t\t\tif r.SubjectType == \"guest\" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {\n\t\t\t\treturn nil, apperr.BadRequest(\"guests can only be granted view permission\")\n\t\t\t}\n\t\t\tc.kind = \"update\"",
+		New:  "\t\t\tc.kind = \"update\"",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
+	},
+	{
+		ID: "acl.replace-stale", About: "saving the rules at once accepts an id that is no own rule",
+		File: "internal/content/rulesreplace.go",
+		Old:  "\t\t\tif !ok || kept[r.ID] {\n\t\t\t\treturn nil, apperr.Conflict(\"the rules changed meanwhile; load them again\")\n\t\t\t}\n\t\t\tkept[r.ID] = true",
+		New:  "\t\t\tif !ok {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tkept[r.ID] = true",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
+	},
+	{
+		ID: "acl.replace-keep-grantor", About: "a rule left as it is gets the caller as its grantor",
+		File: "internal/content/rulesreplace.go",
+		Old:  "\t\t\t\tc.kind = \"keep\"\n",
+		New:  "\t\t\t\tc.kind = \"update\"\n\t\t\t\tc.rule.GrantedBy = grantor(ctx)\n",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
+	},
+	{
 		ID: "elements.first-rules-without-grant", About: "whoever only creates pages gives them rules of their own",
 		File: "internal/content/elementfirstrules.go",
 		Old:  "		if !manager {\n			return nil, apperr.Forbidden(\"rules of a page need the permission to give rights on it\")",

@@ -1332,5 +1332,9 @@
  "a subject appears twice in the rules": "Eine Person, Gruppe oder Rolle steht zweimal in den Regeln",
  "too many rules for a new element": "Zu viele Regeln für ein neues Element",
  "rules of a page need the permission to give rights on it": "Regeln einer Seite brauchen das Recht, auf ihr Rechte zu vergeben",
- "first rules are only for a new element: change the rights of the page instead": "Erste Regeln gibt es nur für ein neues Element. Ändern Sie stattdessen die Rechte der Seite."
+ "first rules are only for a new element: change the rights of the page instead": "Erste Regeln gibt es nur für ein neues Element. Ändern Sie stattdessen die Rechte der Seite.",
+ "the rules changed meanwhile; load them again": "Die Regeln wurden inzwischen geändert; bitte neu laden",
+ "a rule has an id or comes from above, not both": "Eine Regel hat eine id oder kommt von oben, nicht beides",
+ "two rules for the same subject": "Zwei Regeln für dieselbe Person, Gruppe oder Rolle",
+ "at most %d rules": "Höchstens %d Regeln"
 }

@@ -16,7 +16,7 @@ export const HIDE_HELP_KEYS = [
   'auth.ldap.help', 'auth.ldap.sync_create_users_help', 'auth.ldap.sync_enabled_help', 'auth.oidc.help', 'auth.oidc.single_logout_help',
   'auth.shib.help', 'auth.shib.single_logout_help', 'auth.ssh_hint', 'authadmin.instance_help', 'authadmin.preview_help',
   'blocktpl.save_help', 'bo.file_help', 'bo.help', 'cache.enabled_help', 'cache.per_process', 'category.arrange_help',
-  'category.start_page_help', 'category.edit_more', 'category.hidden_help', 'category.template_help', 'class.help',
+  'category.start_page_help', 'category.hidden_help', 'category.template_help', 'class.help',
   'content.blog.category_help',
   'content.blog.intro_help', 'content.blog.more_sources_help', 'content.category.category_help', 'content.category.subs_category_help', 'content.category.subs_depth_help', 'content.category.subs_mine_help',
   'content.events.categories_help', 'content.events.description_help', 'content.events.list_days_help', 'content.events.more_sources_help',

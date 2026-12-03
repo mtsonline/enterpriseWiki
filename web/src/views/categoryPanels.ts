@@ -15,6 +15,7 @@ import { displayEditor } from '../components/categoryDisplay';
 import { previewImageInput } from '../components/previewimage';
 import { label as macroLabel, loadMacros } from '../editor/macros';
 import type { MacroInfo } from '../core/types';
+import type { SettingsSection } from './categoryRules';
 
 const L = () => state.lang;
 const D = () => state.site.default_language;
@@ -53,13 +54,13 @@ interface Settings { own: SpaceInfo & { display?: CategoryDisplay; is_template?:
 /** The "Appearance and content" tab of every category: settings inherited
  * by the subcategories (the nearest one applies; allowed types and macros
  * can only be narrowed below). */
-export async function appearanceSettings(panel: HTMLElement, c: Category, ancestors: Category[]): Promise<void> {
+export async function appearanceSettings(panel: HTMLElement, c: Category, ancestors: Category[]): Promise<SettingsSection | null> {
   let st: Settings;
   try {
     st = await api.get<Settings>(`categories/${c.id}/settings`);
   } catch (e) {
     panel.append(h('p', { role: 'alert' }, errorText(e)));
-    return;
+    return null;
   }
   const sp = st.own;
   // "inherited from": a link to the category that sets it
@@ -112,8 +113,7 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
     .map((x) => ({ id: x.id, cb: checkbox(typeLabel(x.id), sp.allowed_types.includes(x.id)) }));
   const typesId = uid('types');
   const display = displayFields(c.id, sp.display ?? null, st.effective.display ?? null, from('display'));
-  const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
-  const form = h('form', { class: 'ew-form', novalidate: true }, alert,
+  const form = h('form', { class: 'ew-form ew-settings-unit', novalidate: true },
     h('p', null, t('settings.help')),
     display.el,
     own.el, from('own_tree'), logo.el, from('logo'), useAccent.el, accentField, from('accent'),
@@ -124,32 +124,28 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
     macroBoxes.length ? h('fieldset', { class: 'ew-fieldset', 'aria-describedby': macrosId }, h('legend', null, t('space.allowed_macros')),
       h('p', { class: 'ew-help', id: macrosId }, t('settings.allowed_macros_help')), from('allowed_macros'), h('div', { class: 'ew-checks' }, ...macroBoxes.map((b) => b.cb.el))) : '',
     field(t('space.language'), lang, { help: t('settings.language_help') }), from('language'),
-    isTpl?.el ?? null,
-    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    alert.textContent = '';
-    const shortcuts = [...rows.children].map((li) => (li as HTMLElement & { get: () => { label: Record<string, string>; url: string } | null }).get()).filter((x) => x !== null);
-    try {
-      await api.put(`categories/${c.id}/settings`, {
-        own_tree: own.input.checked, shortcuts, language: lang.value,
-        allowed_types: typeBoxes.filter((b) => b.cb.input.checked).map((b) => b.id),
-        allowed_macros: macroBoxes.filter((b) => b.cb.input.checked).map((b) => b.id),
-        logo: logo.value(), accent: useAccent.input.checked ? accent.value : '',
-        display: display.get(),
-      });
+    isTpl?.el ?? null);
+  const payload = () => ({
+    own_tree: own.input.checked, language: lang.value,
+    shortcuts: [...rows.children].map((li) => (li as HTMLElement & { get: () => { label: Record<string, string>; url: string } | null }).get()).filter((x) => x !== null),
+    allowed_types: typeBoxes.filter((b) => b.cb.input.checked).map((b) => b.id),
+    allowed_macros: macroBoxes.filter((b) => b.cb.input.checked).map((b) => b.id),
+    logo: logo.value(), accent: useAccent.input.checked ? accent.value : '',
+    display: display.get(),
+  });
+  const initial = JSON.stringify(payload());
+  panel.append(form);
+  return {
+    // a removed shortcut changes no input: compared with the state loaded
+    dirty: () => JSON.stringify(payload()) !== initial || (!!isTpl && isTpl.input.checked !== !!sp.is_template),
+    save: async () => {
+      if (JSON.stringify(payload()) !== initial) await api.put(`categories/${c.id}/settings`, payload());
       if (isTpl && isTpl.input.checked !== !!sp.is_template) {
         await api.put(`categories/${c.id}/template`, { offered: isTpl.input.checked });
         sp.is_template = isTpl.input.checked;
       }
-      invalidateTree();
-      toast(t('common.saved'));
-    } catch (e) {
-      alert.textContent = errorText(e);
-      alert.focus?.();
-    }
-  });
-  panel.append(form);
+    },
+  };
 }
 
 interface InsightRow { id: number; title: string; views?: number; updated_at: string }
