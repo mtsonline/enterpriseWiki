@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.4",
+ "version": "2026-12-03.5",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -1407,7 +1407,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Adds sorting, row numbers and totals to the table inside it. The table is kept, the functions are lost.",
+   "note": "Sorting, row numbers and a total line for the table in its body (parameters seen: decimalMark, rowNumbers, totalLine, unaccentedSorting). Missing in the wiki: these functions. The table itself is kept.",
    "as": "unwrap"
   },
   {
@@ -2186,7 +2186,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "note": "Filters above the table in its body: a drop-down per column (column), free text (userfilter), numbers (numberfilter), dates, one filter for all columns (globalFilter), hiding columns (hideColumns), default sorting (sort), row numbers, totals, pages of rows. Missing in the wiki: all of these functions. The table itself is kept.",
    "as": "unwrap"
   },
   {
@@ -2222,7 +2222,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "note": "Sorting on load (sortColumn), column types, row numbers, totals and styles for the table in its body. Missing in the wiki: these functions. The table itself is kept.",
    "as": "unwrap"
   },
   {
@@ -2309,6 +2309,350 @@
     "excerpt": "true"
    },
    "note": "Legacy name. Missing: without the surrounding panel (nopanel)."
+  },
+  {
+   "source": "add-page",
+   "state": "partial",
+   "target": "newpage",
+   "params": {
+    "template": "template",
+    "source": "template"
+   },
+   "set": null,
+   "note": "Link that creates a new page; the body is the text of the link. Missing: where the page is created (parent: this page, its parent, the home page or a named page), a given title with prefix and postfix, labels for the new page, a page as the source instead of a template. The template is named by its title; the import has to find the template of the wiki with that name.",
+   "body_to": "text"
+  },
+  {
+   "source": "add-page-form",
+   "state": "partial",
+   "target": "newpage",
+   "params": {
+    "template": "template",
+    "source": "template"
+   },
+   "set": null,
+   "note": "Like add-page, but asks for the title in a small form on the page first.",
+   "body_to": "text"
+  },
+  {
+   "source": "link-page",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link to a page that creates the page from a template when it does not exist yet (page name, template, parent). The text of the link is kept."
+  },
+  {
+   "source": "link-window",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link to a page or an address that opens in a new window with a given size. The text of the link is kept."
+  },
+  {
+   "source": "link-to",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link to a special place of the source (dashboard, login, page history, add comment …). Most places have no counterpart; decide per place."
+  },
+  {
+   "source": "incoming-links",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "List of the pages that link to this page (or to pages of a scope or space). Needs a block \"linked from\" in the wiki."
+  },
+  {
+   "source": "outgoing-links",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "List of the pages, sites and mail addresses this page links to."
+  },
+  {
+   "source": "orphaned-links",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "List of the pages no other page links to."
+  },
+  {
+   "source": "undefined-links",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "List of links to pages that do not exist yet."
+  },
+  {
+   "source": "child-counter",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Not researched; by its name a counter of child pages."
+  },
+  {
+   "source": "checkbox-button-group",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "checkbox-matrix",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "conditional-fields",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "dropdown-list",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "forms-additional-recipients",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "forms-attachment",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "forms-page-macro",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "hidden-field-macro",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-body-formatter",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-date-picker",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-fieldset",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-form",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-input",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-outgoing-parameter",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-success",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "mail-textarea",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "radio-button-group",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "radio-matrix",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "responses-table",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "star-rating",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "user-picker",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+  },
+  {
+   "source": "add-label",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Button that adds a label to the page. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "choose-label",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Lets the reader pick a label for the page from a list. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "cql-search",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows the results of a query (see the block search planned in the wiki). (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "create-page",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Button that creates a page from a template (compare add-page). (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "currency-converter",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Converts an amount between currencies with current rates. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "include-version",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows a fixed version of another page. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "includes-report",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Lists where a page is included. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "lock-content-macro",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Locks a part of the page against editing. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "mugshot-gallery",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Pictures of the members of a group. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "page-info",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows facts about the page (author, dates, version). (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "version-history",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table of the versions of the page. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
   }
  ]
 }

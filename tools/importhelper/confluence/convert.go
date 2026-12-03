@@ -728,13 +728,26 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		return
 	}
 
+	// a query that holds the filters of a list is split into filters
+	var filters map[string]any
+	if q := params["cql"]; q != "" {
+		list, complete := parseCQL(q)
+		filters = map[string]any{"filters": list, "complete": complete}
+		if !complete {
+			c.lose("query of a list that is not understood in full (kept as text)")
+		}
+	}
 	mm := c.macros[name]
 	if mm != nil && mm.As != "" && c.special(b, n, mm, params, body, plainBody, inline) {
 		return
 	}
 	if mm == nil || mm.Target == "" || c.wiki.Macro(mm.Target) == nil || mm.State == StateMissing {
 		c.lose("macro " + identifier(kMacroName, name) + " (kept as " + importfile.BlockMissing + ")")
-		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, body, inline && body == "")
+		missing := map[string]any{"source": "macro " + name, "params": params}
+		if filters != nil {
+			missing["query"] = filters
+		}
+		c.block(b, importfile.BlockMissing, missing, body, inline && body == "")
 		return
 	}
 	target := c.wiki.Macro(mm.Target)
@@ -768,6 +781,11 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		}
 	}
 	if mm.BodyTo != "" {
+		if plainBody == "" { // a formatted body: its text
+			if rb := n.child("ac:rich-text-body"); rb != nil {
+				plainBody = strings.Join(strings.Fields(rb.plain()), " ")
+			}
+		}
 		out[mm.BodyTo] = strings.TrimSpace(plainBody)
 		body = ""
 	}
@@ -800,6 +818,9 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		out["_import"] = map[string]any{"source": name, "params": params, "open": true}
 	} else if len(lost) > 0 {
 		out["_import"] = map[string]any{"source": name, "params": lost}
+	}
+	if filters != nil {
+		out["_import_query"] = filters
 	}
 	if !target.HasBody {
 		if strings.TrimSpace(body) != "" {

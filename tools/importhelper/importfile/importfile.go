@@ -105,7 +105,7 @@ type Loss struct {
 
 // The kinds of lines, in the order they must appear in the file: a line
 // only refers to lines before it.
-var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "permission", "template", "redirect", "skipped"}
+var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "watch", "favorite", "like", "permission", "template", "redirect", "skipped"}
 
 // Body is the content of a revision. Format "html" is the HTML of a page.
 // Format "config" is for element types whose content is settings (for
@@ -197,6 +197,10 @@ type Line struct {
 	Anchor   string `json:"anchor,omitempty"`
 	Quote    string `json:"quote,omitempty"`
 	Resolved bool   `json:"resolved,omitempty"`
+
+	// watch, favorite, like: Author is the person, At the time; the target
+	// is Element, File, Category or OnComment (a comment).
+	OnComment string `json:"on_comment,omitempty"`
 
 	// permission (Category or Element)
 	Subject      string   `json:"subject,omitempty"` // ref of a user or group, "authenticated" or "anonymous"
@@ -553,6 +557,18 @@ func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) er
 			return errors.New("needs an element or a file")
 		}
 		checks = append(checks, need("element", l.Element, "element"), need("file", l.File, "file"), need("parent", l.Parent, "comment"))
+	case "watch", "favorite", "like":
+		targets := 0
+		for _, t := range []string{l.Element, l.File, l.Category, l.OnComment} {
+			if t != "" {
+				targets++
+			}
+		}
+		if targets != 1 || l.Author == "" {
+			return errors.New("needs a person and exactly one target")
+		}
+		checks = append(checks, need("element", l.Element, "element"), need("file", l.File, "file"),
+			need("category", l.Category, "category"), need("on_comment", l.OnComment, "comment"))
 	case "permission":
 		if (l.Category == "") == (l.Element == "") {
 			return errors.New("needs a category or an element")

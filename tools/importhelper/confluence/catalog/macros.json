@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.4",
+ "version": "2026-12-03.5",
  "sources": [
   {
    "id": "storage-5.4",
@@ -66,6 +66,16 @@
    "id": "composition-docs",
    "title": "Public copy of the documentation of the Composition plugin (deck, card, cloak, toggle-cloak, show-card)",
    "url": "https://wikis.mit.edu/confluence/display/pluglib/Composition+Plugin"
+  },
+  {
+   "id": "linking-docs",
+   "title": "Public copy of the documentation of the Linking plugin (add-page, add-page-form, link-page, link-to, link-window, incoming-links, orphaned-links)",
+   "url": "https://wikis.mit.edu/confluence/display/pluglib/Linking+Plugin"
+  },
+  {
+   "id": "community-table-filter",
+   "title": "Answers of the vendor in the public community about the storage form of the Table Filter macro",
+   "url": "https://community.atlassian.com/forums/Confluence-questions/Table-filter-options/qaq-p/2976825"
   }
  ],
  "macros": [
@@ -1414,10 +1424,12 @@
    "name": "table-plus",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Advanced Tables for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "sortColumn"
+   ],
+   "does": "Table with sorting on load, column types, numbering and totals (Advanced Tables).",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Advanced Tables for Confluence"
@@ -1833,10 +1845,21 @@
    "name": "add-page",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "allowRename",
+    "labels",
+    "live",
+    "parent",
+    "postfix",
+    "prefix",
+    "source",
+    "template",
+    "title",
+    "type"
+   ],
+   "does": "Link that starts a new page: from a template or a page as the source, below a given parent (@self, @parent, @home or a page name), with a title prefix or postfix and labels. The body is the text of the link.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1845,10 +1868,14 @@
    "name": "add-page-form",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "live",
+    "parent",
+    "template"
+   ],
+   "does": "Small form on the page that asks for the title and then creates the page like add-page. The body is the text of the button.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1871,8 +1898,13 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "page",
+    "scope",
+    "spaces",
+    "types"
+   ],
+   "does": "List of the pages that link to this page; scope, spaces, page and types narrow it.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1881,10 +1913,14 @@
    "name": "link-page",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "parent",
+    "template",
+    "title"
+   ],
+   "does": "Link to a page; when the page does not exist, creates it from a template below a parent. The page name is the default parameter, the body the text of the link.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1893,10 +1929,10 @@
    "name": "link-to",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "does": "Link to a special place of the source (for example the dashboard); the place is the default parameter.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1905,10 +1941,10 @@
    "name": "link-window",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "does": "Link to a page or an address that opens in a new window.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -1920,7 +1956,7 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Linking for Confluence; what it does in detail is not researched yet.",
+   "does": "List of pages no other page links to.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Linking for Confluence"
@@ -3311,10 +3347,17 @@
    "name": "table-filter",
    "title": "",
    "origin": "app",
-   "body": "none",
+   "body": "rich-text",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Table Filter, Charts & Spreadsheets for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "column",
+    "globalFilter",
+    "hideColumns",
+    "numberfilter",
+    "sort",
+    "userfilter"
+   ],
+   "does": "Filters for the table in its body: column = columns with a drop-down, userfilter = free text, numberfilter = numbers, globalFilter = one field for all columns, hideColumns, sort = default sorting.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Table Filter, Charts & Spreadsheets for Confluence"
@@ -4225,7 +4268,8 @@
    ],
    "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Tableenhancer for Confluence (TNG Technology Consulting)"
   },
   {
    "name": "thai",

@@ -49,6 +49,9 @@ func goodLines() []Line {
 		{Kind: "file", Ref: "f1", Element: "e1", Name: "a.txt"},
 		{Kind: "comment", Ref: "k1", Element: "e1", Body: &Body{Format: "html"}},
 		{Kind: "comment", Ref: "k2", Element: "e1", Parent: "k1", Body: &Body{Format: "html"}},
+		{Kind: "watch", Category: "c1", Author: "u1"},
+		{Kind: "favorite", Element: "e1", Author: "u1"},
+		{Kind: "like", OnComment: "k1", Author: "u1"},
 		{Kind: "permission", Category: "c1", Subject: "g1", Rights: []string{"view"}},
 		{Kind: "permission", Element: "e1", Subject: "anonymous", Rights: []string{"view"}},
 		{Kind: "redirect", To: "e1"},
@@ -98,8 +101,10 @@ func TestVerifyFindsBrokenReferences(t *testing.T) {
 		"double ref":       func(l []Line) []Line { l[3].Ref = "c1"; l[4].Category = "c1"; return l },
 		"later parent":     func(l []Line) []Line { l[7].Parent = "k2"; return l },
 		"no body":          func(l []Line) []Line { l[5].Body = nil; return l },
-		"unknown subject":  func(l []Line) []Line { l[9].Subject = "nobody"; return l },
-		"no target":        func(l []Line) []Line { l[9].Category = ""; return l },
+		"unknown subject":  func(l []Line) []Line { l[12].Subject = "nobody"; return l },
+		"like of nothing":  func(l []Line) []Line { l[11].OnComment = ""; return l },
+		"watch by nobody":  func(l []Line) []Line { l[9].Author = ""; return l },
+		"no target":        func(l []Line) []Line { l[12].Category = ""; return l },
 	}
 	for name, change := range broken {
 		path := writeFile(t, change(goodLines()))

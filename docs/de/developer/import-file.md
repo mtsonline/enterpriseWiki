@@ -39,7 +39,7 @@ Andere Einträge sind ein Fehler.
 
 ## Zeilen
 
-Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
+Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
 
 | Art | Felder |
 |---|---|
@@ -50,6 +50,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |
+| `watch`, `favorite`, `like` | Beobachtung, Favorit, „Gefällt mir“ einer Person: `author` (die Person), `at` und genau ein Ziel: `element`, `file`, `category` oder `on_comment` (Kommentar). Nur für zugeordnete Konten übernehmen, ohne Benachrichtigung. |
 | `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category`, `name`, `title`, `description`, `body`. |
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel). |
@@ -103,7 +104,9 @@ Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `cate
 
 Ein Block kann den Parameter `_import` tragen: `{"source":"<Makro der Quelle>","params":{…}}`. Darin stehen die Parameter der Quelle, für die der Block des Wikis noch keinen Platz hat. Mit `"open":true` ist die für diesen Block beschlossene Erweiterung des Wikis noch nicht gebaut; dann stehen alle Parameter der Quelle darin. `_import_body` enthält den Inhalt eines Makros, dessen Block im Wiki keinen Inhalt hat.
 
-Das Wiki muss `_import` und `_import_body` beim Speichern und Bearbeiten unverändert erhalten und darf sie ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
+`_import_query` trägt die Filter einer Liste, die die Quelle als Abfrage-Text speichert (Parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filter sind `tag`, `category` (Bereichsschlüssel oder `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` und `parent` (alte Seitennummer; die Zeilen `redirect` nennen dazu das Element), `created`, `updated`, `mention`, `page`. `complete: false` heißt: Die Abfrage enthält mehr, als die Filter sagen (zum Beispiel „oder“ oder eine Sortierung); der Text der Abfrage steht weiter im Parameter `cql`. An einem Block `import-missing` heißt dasselbe Feld `query`.
+
+Das Wiki muss jeden Parameter, dessen Name mit `_import` beginnt, beim Speichern und Bearbeiten unverändert erhalten und darf ihn ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
 
 ### Blöcke, die es nur in der Import-Datei gibt
 

@@ -39,7 +39,7 @@ Other entries are an error.
 
 ## Lines
 
-Every line has `kind`. The kinds come in this order: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `permission`, `template`, `redirect`, `skipped`. A line only refers to lines before it. References name the field `ref` of the other line. A `ref` occurs only once.
+Every line has `kind`. The kinds come in this order: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `permission`, `template`, `redirect`, `skipped`. A line only refers to lines before it. References name the field `ref` of the other line. A `ref` occurs only once.
 
 | Kind | Fields |
 |---|---|
@@ -50,6 +50,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
+| `watch`, `favorite`, `like` | A watch, a favourite, a like of a person: `author` (the person), `at` and exactly one target: `element`, `file`, `category` or `on_comment` (a comment). Carry over for mapped accounts only, without notifications. |
 | `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category`, `name`, `title`, `description`, `body`. |
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
@@ -103,7 +104,9 @@ The same addresses occur in parameters of blocks (for example `page`, `category`
 
 A block can carry the parameter `_import`: `{"source":"<macro of the source>","params":{…}}`. It holds the parameters of the source the block of the wiki has no place for yet. With `"open":true` the extension of the wiki decided for this block is not built yet; then it holds all parameters of the source. `_import_body` holds the body of a macro whose block in the wiki has no body.
 
-The wiki must keep `_import` and `_import_body` unchanged when saving and editing and may ignore them. A later version can evaluate them (catching up without a new import).
+`_import_query` carries the filters of a list that the source stores as a query text (parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filters are `tag`, `category` (space key or `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` and `parent` (old page number; the `redirect` lines name the element for it), `created`, `updated`, `mention`, `page`. `complete: false` means: the query holds more than the filters say (for example “or” or an order); the text of the query stays in the parameter `cql`. On a block `import-missing` the same field is called `query`.
+
+The wiki must keep every parameter whose name starts with `_import` unchanged when saving and editing and may ignore it. A later version can evaluate them (catching up without a new import).
 
 ### Blocks that only exist in the import file
 

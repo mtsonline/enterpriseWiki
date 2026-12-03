@@ -55,6 +55,10 @@ type bPerm struct{ space, kind, group, user, all string }
 
 type bRestriction struct{ set, kind, user, group string }
 
+// bMark is something a person attached to content for themselves: a
+// watch, a favourite or a like.
+type bMark struct{ kind, content, space, user, label, at string }
+
 type bodyAt struct {
 	off, n int64
 	lang   string // "" = the page names no language
@@ -66,23 +70,26 @@ type builder struct {
 	conv *converter
 	loc  *time.Location
 
-	content   map[string]*bContent // every version of pages, posts, comments, attachments
-	spaces    map[string]*bSpace
-	users     map[string]*bUser // by ref
-	userByKey map[string]string // key or name -> ref
-	labels    map[string][2]string
-	labelOf   map[string][]string // content id -> label ids
-	perms     []bPerm
-	sets      map[string][2]string // restriction set -> owner, kind
-	restr     []bRestriction
-	groups    map[string]bool
-	members   map[string][]string // group name -> user names
-	iUsers    map[string]string   // internal user id -> name
-	iGroups   map[string]string
-	templates []*Node
-	pageProps map[string][]importfile.Property // current page -> properties found in its body
-	props     map[string][2]string             // content property id -> name, value
-	propsOf   map[string][]string              // comment id -> ids of its properties
+	content    map[string]*bContent // every version of pages, posts, comments, attachments
+	spaces     map[string]*bSpace
+	users      map[string]*bUser // by ref
+	userByKey  map[string]string // key or name -> ref
+	labels     map[string][2]string
+	labelOf    map[string][]string // content id -> label ids
+	labelOwner map[string]string   // label id -> name of its owner (personal labels)
+	descSpace  map[string]string   // description of a space -> space
+	perms      []bPerm
+	sets       map[string][2]string // restriction set -> owner, kind
+	restr      []bRestriction
+	groups     map[string]bool
+	members    map[string][]string // group name -> user names
+	iUsers     map[string]string   // internal user id -> name
+	iGroups    map[string]string
+	templates  []*Node
+	marks      []bMark
+	pageProps  map[string][]importfile.Property // current page -> properties found in its body
+	props      map[string][2]string             // content property id -> name, value
+	propsOf    map[string][]string              // comment id -> ids of its properties
 
 	// derived
 	pageCat  map[string]string // current page -> category it lies in
@@ -123,7 +130,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
-		labels: map[string][2]string{}, labelOf: map[string][]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
+		labels: map[string][2]string{}, labelOf: map[string][]string{}, labelOwner: map[string]string{}, descSpace: map[string]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
 		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{},
 		pageProps: map[string][]importfile.Property{}, props: map[string][2]string{}, propsOf: map[string][]string{}}
 	b.conv = newConverter(wiki, mapping, b)
@@ -308,10 +315,28 @@ func (b *builder) collect(n *Node) error {
 		b.members[g] = append(b.members[g], u) // ids; resolved when writing
 	case "Label":
 		b.labels[id] = [2]string{n.Prop("name"), n.Prop("namespace")}
+		if owner := n.Prop("owner"); owner != "" {
+			b.labelOwner[id] = owner
+			b.userRef("", owner)
+		}
+	case "SpaceDescription":
+		if _, space := n.Ref("space"); space != "" {
+			b.descSpace[id] = space
+		}
 	case "Labelling":
 		_, label := n.Ref("label")
 		_, content := n.Ref("content")
 		b.labelOf[content] = append(b.labelOf[content], label)
+		// a personal label "favourite" marks a favourite of its owner
+		owner := b.person(n, "owningUser", "user")
+		b.marks = append(b.marks, bMark{kind: "favorite", content: content, user: owner, label: label, at: n.Prop("creationDate")})
+	case "Notification":
+		_, content := n.Ref("content")
+		_, space := n.Ref("space")
+		b.marks = append(b.marks, bMark{kind: "watch", content: content, space: space, user: b.person(n, "receiver", "userName"), at: n.Prop("creationDate")})
+	case "LikeEntity":
+		_, content := n.Ref("content")
+		b.marks = append(b.marks, bMark{kind: "like", content: content, user: b.person(n, "user", "username"), at: n.Prop("creationDate")})
 	case "SpacePermission":
 		_, space := n.Ref("space")
 		_, user := n.Ref("userSubject")
@@ -636,6 +661,11 @@ func (b *builder) tags(id string) []string {
 		switch label[1] {
 		case "", "global":
 			out = appendOnce(out, label[0])
+		case "my":
+			if label[0] == "favourite" || label[0] == "favorite" {
+				continue // written as a line of the kind favorite
+			}
+			b.conv.lose("personal label (not carried over)")
 		default:
 			b.conv.lose("label of the kind " + identifier(kToken, label[1]) + " (personal or team labels are not carried over)")
 		}
@@ -959,6 +989,51 @@ func (b *builder) write(w *importfile.Writer) error {
 	for _, id := range sortedKeys(comments) {
 		if err := comment(id, 0); err != nil {
 			return err
+		}
+	}
+
+	// watches, favourites and likes, in the order of the format
+	for _, kind := range []string{"watch", "favorite", "like"} {
+		for _, mk := range b.marks {
+			if mk.kind != kind {
+				continue
+			}
+			if kind == "favorite" {
+				if l := b.labels[mk.label]; l[1] != "my" || l[0] != "favourite" && l[0] != "favorite" {
+					continue
+				}
+				if mk.user == "" { // older exports name the owner at the label
+					mk.user = b.userByKey[b.labelOwner[mk.label]]
+				}
+			}
+			l := importfile.Line{Kind: kind, Author: mk.user, At: b.when(mk.at)}
+			target := b.stable(mk.content)
+			switch {
+			case mk.user == "":
+				b.skip(kind, mk.content, "", "names no person")
+				continue
+			case isElement[target]:
+				l.Element = "e-" + target
+			case isFile[target]:
+				l.File = "f-" + target
+			case written[target]:
+				l.OnComment = "k-" + target
+			case b.spaces[mk.space] != nil:
+				l.Category = "c-s" + mk.space
+			case b.spaces[mk.content] != nil || b.descSpace[mk.content] != "":
+				// favourite spaces hang on the description of the space
+				id := mk.content
+				if b.spaces[id] == nil {
+					id = b.descSpace[id]
+				}
+				l.Category = "c-s" + id
+			default:
+				b.skip(kind, mk.content, "", "belongs to nothing that is imported")
+				continue
+			}
+			if err := add(l); err != nil {
+				return err
+			}
 		}
 	}
 

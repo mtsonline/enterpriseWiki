@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,10 +71,15 @@ func buildTestFile(t *testing.T, entities string) (*BuildResult, string) {
 	}
 	defer e.Close()
 	out := filepath.Join(t.TempDir(), "out.ewikiimport")
-	if _, err := Build(e, out, false); !errors.Is(err, ErrBlocked) {
-		t.Fatalf("an export the wiki does not cover was built without -allow-gaps: %v", err)
+	// an export the wiki does not cover is only built when gaps are allowed
+	res, err := Build(e, out, false)
+	if err == nil {
+		return res, out
 	}
-	res, err := Build(e, out, true)
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatal(err)
+	}
+	res, err = Build(e, out, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,5 +341,67 @@ func TestBuildBlog(t *testing.T) {
 	}
 	if len(ofKind(lines, "skipped")) != 0 {
 		t.Errorf("skipped: %+v", ofKind(lines, "skipped"))
+	}
+}
+
+// Watches, favourites and likes become lines that name the person and
+// what they belong to.
+func TestBuildWatchFavoriteLike(t *testing.T) {
+	const pages = "com.atlassian.confluence.pages"
+	user := func(name string) string {
+		return `<property name="` + name + `" class="ConfluenceUserImpl" package="x"><id name="key"><![CDATA[k1]]></id></property>`
+	}
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+		obj("Comment", pages, "3", str("contentStatus", "current")+ref("containerContent", "Page", "1")) +
+		obj("Notification", "x", "20", ref("content", "Page", "1")+user("receiver")+raw("creationDate", "2024-01-02 03:04:05.000")) +
+		obj("Notification", "x", "21", ref("space", "Space", "100")+user("receiver")) +
+		obj("LikeEntity", "x", "22", ref("content", "Comment", "3")+user("user")) +
+		obj("Label", "x", "30", str("name", "favourite")+str("namespace", "my")+str("owner", "jdoe")) +
+		obj("Label", "x", "31", str("name", "topic")+str("namespace", "global")) +
+		obj("Labelling", "x", "32", ref("label", "Label", "30")+ref("content", "Page", "1")) +
+		obj("Labelling", "x", "33", ref("label", "Label", "31")+ref("content", "Page", "1")) +
+		obj("Notification", "x", "23", ref("content", "Page", "999")+user("receiver")) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	_, lines, _ := readImport(t, out)
+	w := ofKind(lines, "watch")
+	if len(w) != 2 || w[0].Element != "e-1" || w[0].At != "2024-01-02T03:04:05Z" || w[1].Category != "c-s100" || w[0].Author == "" {
+		t.Errorf("watches: %+v", w)
+	}
+	if l := ofKind(lines, "like"); len(l) != 1 || l[0].OnComment != "k-3" {
+		t.Errorf("likes: %+v", l)
+	}
+	f := ofKind(lines, "favorite")
+	if len(f) != 1 || f[0].Element != "e-1" {
+		t.Fatalf("favourites: %+v", f)
+	}
+	for _, u := range ofKind(lines, "user") {
+		if u.Ref == f[0].Author && u.Username != "jdoe" {
+			t.Errorf("owner of the favourite: %+v", u)
+		}
+	}
+	if e := ofKind(lines, "element"); len(e[0].Tags) != 1 || e[0].Tags[0] != "topic" {
+		t.Errorf("tags: %v", e[0].Tags)
+	}
+	if s := ofKind(lines, "skipped"); len(s) != 1 || s[0].Source.Kind != "watch" {
+		t.Errorf("skipped: %+v", s)
+	}
+}
+
+// An export the wiki does not cover is refused unless gaps are allowed.
+func TestBuildRefusesGaps(t *testing.T) {
+	e, err := Open(writeTestExport(t, testEntities()), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	out := filepath.Join(t.TempDir(), "out.ewikiimport")
+	if _, err := Build(e, out, false); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("got %v, want ErrBlocked", err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("a refused build left a file")
 	}
 }
