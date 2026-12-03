@@ -861,6 +861,10 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		if c.formPrefix != "" && c.form(b, n, params, body) {
 			return
 		}
+	case "roadmap":
+		if c.roadmap(b, params, inline) {
+			return
+		}
 	case "column":
 		// a column outside a section has no effect in the source either
 		b.WriteString(body)

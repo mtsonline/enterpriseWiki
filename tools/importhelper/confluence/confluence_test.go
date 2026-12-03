@@ -101,6 +101,13 @@ func writeTestExport(t *testing.T, entities string) string {
 // files of attachments.
 func writeTestExportFiles(t *testing.T, entities, attachment string) string {
 	t.Helper()
+	return writeTestExportWith(t, entities, attachment, "ID,CONTENT_ID,BODY\n1,200,SECRET task\n", "SECRET plugin data")
+}
+
+// writeTestExportWith also sets the content of the table of a plugin and
+// of a file of plugin data.
+func writeTestExportWith(t *testing.T, entities, attachment, table, pluginData string) string {
+	t.Helper()
 	file := filepath.Join(t.TempDir(), "export.zip")
 	f, err := os.Create(file)
 	if err != nil {
@@ -120,8 +127,8 @@ func writeTestExportFiles(t *testing.T, entities, attachment string) string {
 	add("entities.xml", entities)
 	add("attachments/200/400/1", attachment)
 	add("attachments/200/999/1", attachment)
-	add("AO_BAF3AA_AOINLINE_TASK.csv", "ID,CONTENT_ID,BODY\n1,200,SECRET task\n")
-	add("plugin-data/SECRET folder/SECRET file.txt", "SECRET plugin data")
+	add("AO_BAF3AA_AOINLINE_TASK.csv", table)
+	add("plugin-data/SECRET folder/SECRET file.txt", pluginData)
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +361,8 @@ func TestKeepDates(t *testing.T) {
 
 // The final check must notice content that a rule let through.
 func TestLeakCheckFindsContent(t *testing.T) {
-	file := writeTestExportFiles(t, testEntities(), "")
+	const header = "ID,CONTENT_ID,BODY\n"
+	file := writeTestExportWith(t, testEntities(), "", header, "")
 	p, err := newPseudonymizer(false)
 	if err != nil {
 		t.Fatal(err)
@@ -369,8 +377,14 @@ func TestLeakCheckFindsContent(t *testing.T) {
 			t.Errorf("%q in the copy was not found: %v", v, err)
 		}
 	}
-	if err := leakCheck(writeTestExport(t, testEntities()), p, DefaultLimits()); !errors.Is(err, ErrLeak) {
+	if err := leakCheck(writeTestExportWith(t, testEntities(), "bytes", header, ""), p, DefaultLimits()); !errors.Is(err, ErrLeak) {
 		t.Errorf("a file of an attachment with content was not found: %v", err)
+	}
+	if err := leakCheck(writeTestExportWith(t, testEntities(), "", header, "data"), p, DefaultLimits()); !errors.Is(err, ErrLeak) {
+		t.Errorf("another file with content was not found: %v", err)
+	}
+	if err := leakCheck(writeTestExportWith(t, testEntities(), "", header+"1,200,task\n", ""), p, DefaultLimits()); !errors.Is(err, ErrLeak) {
+		t.Errorf("rows in the table of a plugin were not found: %v", err)
 	}
 }
 
@@ -525,14 +539,102 @@ func TestAnalyzeTables(t *testing.T) {
 		if secret.Match(data) {
 			t.Fatal("content in the report")
 		}
-		e, err := Open(file, DefaultLimits())
-		if err != nil {
-			t.Fatal(err)
+	}
+}
+
+// The anonymized copy of an export made of tables has none of the content
+// and gives the same report as the original.
+func TestAnonymizedTablesHaveNoContent(t *testing.T) {
+	for _, compress := range []bool{false, true} {
+		file := writeTableExport(t, compress)
+		want := analyzeFile(t, file)
+		out, res := anonymizeFile(t, file, AnonymizeOptions{})
+		if res.Objects != 11 || res.Files != 2 {
+			t.Fatalf("result: %+v", res)
 		}
-		if _, err := Anonymize(e, filepath.Join(t.TempDir(), "copy.zip"), AnonymizeOptions{}); err == nil {
-			t.Fatal("a copy of a table export is not built yet and must be refused")
+		entries := readZip(t, out)
+		for name, content := range entries {
+			if strings.HasPrefix(content, "\x1f\x8b") {
+				if !compress {
+					t.Errorf("%s: compressed, the original is not", name)
+				}
+				gz, err := gzip.NewReader(strings.NewReader(content))
+				if err != nil {
+					t.Fatal(err)
+				}
+				plain, err := io.ReadAll(gz)
+				if err != nil {
+					t.Fatal(err)
+				}
+				content = string(plain)
+			} else if compress && strings.HasSuffix(name, ".csv.gz") {
+				t.Errorf("%s: not compressed like the original", name)
+			}
+			if m := secret.FindStringIndex(name + "\n" + content); m != nil {
+				t.Errorf("%s: content survived", name)
+			}
+			if strings.Contains(content, "0a1b2c3d") || strings.Contains(name, "0a1b2c3d") {
+				t.Errorf("%s: the name of a stored file survived", name)
+			}
+			if strings.HasPrefix(name, "attachments/") && content != "" {
+				t.Errorf("%s is not empty", name)
+			}
 		}
-		e.Close()
+		got := analyzeFile(t, out)
+		if !reflect.DeepEqual(got.Macros, want.Macros) || !reflect.DeepEqual(got.Elements, want.Elements) ||
+			!reflect.DeepEqual(got.Content, want.Content) || !reflect.DeepEqual(got.Objects, want.Objects) {
+			t.Errorf("the report of the copy differs from the one of the original")
+		}
+		g, w := got.Attachments, want.Attachments
+		g.FileBytes, w.FileBytes = 0, 0
+		if !reflect.DeepEqual(g, w) {
+			t.Errorf("attachments differ (the file named by its store id must still match):\n got %+v\nwant %+v", g, w)
+		}
+	}
+}
+
+// A replaced value keeps its shape, and the same original gives the same
+// replacement in every table.
+func TestAnonymizedTableCells(t *testing.T) {
+	p, err := newPseudonymizer(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &anonymizer{p: p, names: map[string]bool{}, res: &AnonymizeResult{}}
+	cell := func(table, column, v string, rec map[string]string) string { return a.cell(table, column, v, rec) }
+	none := map[string]string{}
+	for _, c := range []struct{ table, column, v, shape string }{
+		{"content", "title", "2024", "int"},
+		{"content", "title", "Secret plan", "text"},
+		{"content", "creationdate", "2024-04-02 14:50:39.473+00", "text"},
+		{"os_propertyentry", "double_val", "-12.50", "number"},
+		{"os_propertyentry", "date_val", "2024-04-02 14:50:39", "date"},
+		{"unknown_table", "anything", "internal note", "text"},
+		{"unknown_table", "phone", "06641234567", "int"},
+	} {
+		out := cell(c.table, c.column, c.v, none)
+		if out == c.v || shapeOf(out, false) != c.shape || len(out) != len(c.v) && c.column != "title" {
+			t.Errorf("%s.%s: %q became %q (shape %s, want %s)", c.table, c.column, c.v, out, shapeOf(out, false), c.shape)
+		}
+	}
+	for _, c := range []struct{ table, column, v string }{
+		{"content", "contentid", "12345"}, {"content", "contenttype", "PAGE"}, {"bodycontent", "bodytypeid", "2"},
+		{"content", "version", "17"}, {"spacepermissions", "active", "t"}, {"contentproperties", "stringval", "image/png"},
+	} {
+		if out := cell(c.table, c.column, c.v, none); out != c.v {
+			t.Errorf("%s.%s: structure %q became %q", c.table, c.column, c.v, out)
+		}
+	}
+	// one person, named in three tables
+	const account = "557058:77d3e10e-d185-43e4-8272-fc66657541e8"
+	u := cell("user_mapping", "username", account, none)
+	if u == account || u != cell("spacepermissions", "permusername", account, none) || u != cell("spacerole_assignments", "principal_id", account, none) {
+		t.Errorf("a person is not replaced the same way in every table")
+	}
+	// the name of a stored file matches the name of the file in the zip
+	store := "0a1b2c3d-0000-4000-8000-00000000abcd"
+	if got := cell("contentproperties", "stringval", store, map[string]string{"propertyname": "FILESTORE_ID"}); got != p.value(kFile, store) {
+		t.Errorf("store id: %q", got)
 	}
 }
 

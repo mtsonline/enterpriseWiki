@@ -70,7 +70,7 @@ In parameters that name sources in the text form of the wiki (for example `sourc
 
 ### Forms
 
-A form that stood inside a page of the source becomes a form element of the wiki: an `element` line with `type` `content.forms` in the category of the page, and a `revision` line with `format` `config`. The settings name `fields` (each `id`, `type`, `label`, and `required`, `default`, `prefill`, `help`, `rows`) and `targets` (`store`, and for an e-mail address as destination `email` with `to`, `subject`, `body`). In the page a block `import-missing` stands in the place of the form, with a link to the element, the field `form` (the same address) and `complete` (whether all fields and targets were converted).
+A form that stood inside a page of the source becomes a form element of the wiki: an `element` line with `type` `content.forms` in the category of the page, and a `revision` line with `format` `config`. The settings name `fields` (each `id`, `type`, `label`, and `required`, `default`, `prefill`, `help`, `rows`, and for fields with choices `options` with `value` and `label`) and `targets` (`store`, and for an e-mail address as destination `email` with `to`, `subject`, `body`). In the page a block `import-missing` stands in the place of the form, with a link to the element, the field `form` (the same address) and `complete` (whether all fields and targets were converted).
 
 ### Properties of an element
 
@@ -118,7 +118,7 @@ The wiki must keep every parameter whose name starts with `_import` unchanged wh
 
 | Block | Meaning | Parameters |
 |---|---|---|
-| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target`; also `hidden` (never show: invisible in the source), `restricted` (show the content to editors only: the source limits who sees it), `diagram` (the content is the picture of a diagram), `lang` |
+| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target`; also `hidden` (never show: invisible in the source), `restricted` (show the content to editors only: the source limits who sees it), `diagram` (the content is the picture of a diagram), `lang`, `plan` (the decoded plan of a roadmap planner: lanes, bars, markers) |
 | `import-raw-html` | Raw HTML of the source. | `source`, `html`, `address` |
 | `import-comment-anchor` | The text a comment belongs to. | `ref` (identifier of the marker in the source) |
 

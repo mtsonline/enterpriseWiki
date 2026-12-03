@@ -41,9 +41,6 @@ type AnonymizeResult struct {
 // file names are pseudonyms, files are empty. It then reads the copy again
 // and fails if a replaced value is found in it. out must not exist.
 func Anonymize(e *Export, out string, opt AnonymizeOptions) (*AnonymizeResult, error) {
-	if e.Format() != "xml" {
-		return nil, errors.New("the anonymized copy is only available for XML exports so far")
-	}
 	p, err := newPseudonymizer(opt.KeepDates)
 	if err != nil {
 		return nil, err
@@ -105,10 +102,14 @@ func (a *anonymizer) write(f *os.File) error {
 			err = a.entities(w)
 		case zf == a.e.descriptor:
 			err = a.descriptor(w)
+		case a.e.entities == nil && a.tableOf(zf) != "":
+			err = a.table(a.tableOf(zf), zf, w)
 		case tableFile.MatchString(zf.Name):
 			err = a.tableHeader(zf, w)
 		default:
-			if attachmentFile.MatchString(zf.Name) {
+			// a site backup of the Cloud variant names the files of
+			// attachments by an id of its store
+			if attachmentFile.MatchString(zf.Name) || a.e.entities == nil && strings.HasPrefix(zf.Name, "attachments/") {
 				a.res.Files++
 			}
 			// every other file is written empty
@@ -129,19 +130,19 @@ var tableFile = regexp.MustCompile(`^AO_[A-Z0-9_]{1,80}\.csv$`)
 var (
 	digits      = regexp.MustCompile(`^\d{1,20}$`)
 	csvHeader   = regexp.MustCompile(`^[A-Za-z0-9_",;\t -]+$`)
-	knownFolder = map[string]bool{"attachments": true, "plugin-data": true, "config": true}
+	knownFolder = map[string]bool{"attachments": true, "plugin-data": true, "config": true, "data": true, "whiteboards": true}
 )
 
 // entryName keeps the names that are structure (the known files, known
 // folders, numeric ids) and replaces every other part of a path.
 func (a *anonymizer) entryName(zf *zip.File) string {
-	if zf == a.e.entities || zf == a.e.descriptor || tableFile.MatchString(zf.Name) {
+	if zf == a.e.entities || zf == a.e.descriptor || tableFile.MatchString(zf.Name) || a.e.entities == nil && a.tableOf(zf) != "" {
 		return zf.Name
 	}
 	dir := strings.HasSuffix(zf.Name, "/")
 	parts := strings.Split(strings.Trim(zf.Name, "/"), "/")
 	for i, part := range parts {
-		if digits.MatchString(part) || i == 0 && knownFolder[part] {
+		if digits.MatchString(part) || knownFolder[part] {
 			continue
 		}
 		parts[i] = a.p.value(kFile, part)
@@ -153,6 +154,15 @@ func (a *anonymizer) entryName(zf *zip.File) string {
 	return name
 }
 
+// tableOf returns the name of the table a file of the zip holds ("" if it
+// is none).
+func (a *anonymizer) tableOf(zf *zip.File) string {
+	if name, ok := tableName(zf.Name); ok && a.e.tables[name] == zf {
+		return name
+	}
+	return ""
+}
+
 // tableHeader keeps the first line of a table file (the column names).
 func (a *anonymizer) tableHeader(zf *zip.File, w io.Writer) error {
 	rc, err := zf.Open()
@@ -160,7 +170,11 @@ func (a *anonymizer) tableHeader(zf *zip.File, w io.Writer) error {
 		return err
 	}
 	defer rc.Close()
-	line, _ := bufio.NewReader(io.LimitReader(rc, 8192)).ReadString('\n')
+	plain, err := maybeGzip(rc)
+	if err != nil {
+		return nil // not readable: the file is written empty
+	}
+	line, _ := bufio.NewReader(io.LimitReader(plain, 8192)).ReadString('\n')
 	line = strings.TrimRight(line, "\r\n")
 	if len(line) <= 4000 && csvHeader.MatchString(line) {
 		_, err = io.WriteString(w, line+"\n")
@@ -302,6 +316,9 @@ func (a *anonymizer) leaf(obj, n *Node, v string, cdata bool) string {
 		return a.p.value(kFiller, v)
 	}
 	k := leafKind(class, tag, name, v, cdata)
+	if class == "Label" && name == "name" && favouriteLabel(v, obj.Prop("namespace")) {
+		k = kToken
+	}
 	out := a.p.value(k, v)
 	if k == kPluginKey && out == v {
 		a.names["plugin "+v] = true
@@ -509,7 +526,11 @@ func leakCheck(file string, p *pseudonymizer, lim Limits) error {
 		}
 		return nil
 	}
-	if _, err := e.stream(checkTok, checkNode); err != nil {
+	if e.entities != nil {
+		if _, err := e.stream(checkTok, checkNode); err != nil {
+			return err
+		}
+	} else if err := e.checkTables(func(v string) error { return checkText(v, 0) }); err != nil {
 		return err
 	}
 	lines, err := e.readDescriptor()
@@ -527,9 +548,34 @@ func leakCheck(file string, p *pseudonymizer, lim Limits) error {
 				return ErrLeak
 			}
 		}
-		if attachmentFile.MatchString(zf.Name) && zf.UncompressedSize64 != 0 {
-			return fmt.Errorf("%w: file of an attachment is not empty", ErrLeak)
+		// only the files the anonymizer rewrites may have content
+		name, isTable := tableName(zf.Name)
+		rewritten := zf == e.entities || zf == e.descriptor || tableFile.MatchString(zf.Name) || e.entities == nil && isTable && e.tables[name] == zf
+		if !rewritten && zf.UncompressedSize64 != 0 {
+			return fmt.Errorf("%w: a file that must be empty has content", ErrLeak)
+		}
+		// of the table of a plugin next to entities.xml only the column
+		// names are kept
+		if e.entities != nil && tableFile.MatchString(zf.Name) {
+			rc, err := zf.Open()
+			if err != nil {
+				return err
+			}
+			data, err := io.ReadAll(io.LimitReader(rc, 8192))
+			_ = rc.Close()
+			if err != nil {
+				return err
+			}
+			if line := strings.TrimRight(string(data), "\r\n"); strings.ContainsAny(line, "\r\n") || !csvHeader.MatchString(line) && line != "" {
+				return fmt.Errorf("%w: the table of a plugin has more than its column names", ErrLeak)
+			}
 		}
 	}
 	return nil
+}
+
+// favouriteLabel reports whether a label is the personal label the system
+// itself sets to mark a favourite. Its name is not content.
+func favouriteLabel(name, namespace string) bool {
+	return namespace == "my" && (name == "favourite" || name == "favorite")
 }

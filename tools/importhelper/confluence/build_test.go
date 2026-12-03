@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"io"
 	"os"
 	"path/filepath"
@@ -456,6 +457,11 @@ func TestBuildForm(t *testing.T) {
 	if !strings.Contains(page, `<a href="/.ewiki-import/ref/`+el.Ref+`">Contact us</a>`) || !strings.Contains(page, `&#34;complete&#34;:false`) || !strings.Contains(page, "macro dropdown-list") {
 		t.Errorf("page: %s", page)
 	}
+	if f, err := content_forms.Decode([]byte(config)); err != nil {
+		t.Errorf("the forms element of the wiki cannot read the settings: %v", err)
+	} else if err := f.Validate(); err != nil {
+		t.Errorf("the forms element of the wiki refuses the settings: %v", err)
+	}
 	if !contains(m.Questions, "form_mail") || !contains(m.Needs, "type:content.forms") {
 		t.Errorf("questions %v needs %v", m.Questions, m.Needs)
 	}
@@ -623,5 +629,63 @@ func TestBuildPermissionSubjects(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("skipped permissions: %d, want 2", n)
+	}
+}
+
+// Fields with choices: option macros in the body, a list in a parameter,
+// and single radio buttons that share a name.
+func TestBuildFormChoices(t *testing.T) {
+	const pages, core = "com.atlassian.confluence.pages", "com.atlassian.confluence.core"
+	mac := func(name, params, body string) string {
+		s := `<ac:structured-macro ac:name="` + name + `">` + params
+		if body != "" {
+			s += `<ac:rich-text-body>` + body + `</ac:rich-text-body>`
+		}
+		return s + `</ac:structured-macro>`
+	}
+	par := func(name, v string) string { return `<ac:parameter ac:name="` + name + `">` + v + `</ac:parameter>` }
+	form := mac("mail-form", par("subject", "Order")+par("destination", "orders"),
+		mac("mail-select", par("name", "size"),
+			mac("mail-option", par("value", "s"), "Small")+mac("mail-option", par("value", "l")+par("selected", "true"), "Large"))+
+			mac("radio-button-group", par("name", "colour")+par("label", "Colour")+
+				par("options", `[{&quot;label&quot;:&quot;Red&quot;,&quot;value&quot;:&quot;r&quot;},{&quot;label&quot;:&quot;Blue&quot;,&quot;value&quot;:&quot;b&quot;,&quot;selected&quot;:true}]`), "")+
+			mac("checkbox-button-group", par("name", "extras")+par("items", `[{&quot;label&quot;:&quot;Gift wrap&quot;},{&quot;label&quot;:&quot;Card&quot;}]`), "")+
+			mac("dropdown-list", par("name", "country")+par("multiselect", "true")+par("list", `[{&quot;value&quot;:&quot;at&quot;},{&quot;value&quot;:&quot;de&quot;}]`), "")+
+			mac("mail-radio", par("name", "pay")+par("value", "card"), "")+mac("mail-radio", par("name", "pay")+par("value", "cash")+par("checked", "true"), "")+
+			mac("mail-checkbox", par("name", "news")+par("label", "Newsletter")+par("checked", "true"), ""))
+	entities := `<hibernate-generic>` +
+		obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+		obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+		obj("BodyContent", core, "2", str("body", form)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+		`</hibernate-generic>`
+	_, out := buildTestFile(t, entities)
+	_, lines, _ := readImport(t, out)
+	config := ""
+	for _, r := range ofKind(lines, "revision") {
+		if r.Body.Format == "config" {
+			config = r.Body.Source
+		}
+	}
+	for _, want := range []string{
+		`{"id":"size","type":"select","label":"size","default":"l","options":[{"value":"s","label":"Small"},{"value":"l","label":"Large"}]}`,
+		`{"id":"colour","type":"radio","label":"Colour","default":"b","options":[{"value":"r","label":"Red"},{"value":"b","label":"Blue"}]}`,
+		`{"id":"extras","type":"checkboxes","label":"extras","options":[{"value":"Gift wrap","label":"Gift wrap"},{"value":"Card","label":"Card"}]}`,
+		`{"id":"country","type":"multiselect","label":"country","options":[{"value":"at","label":"at"},{"value":"de","label":"de"}]}`,
+		`{"id":"pay","type":"radio","label":"pay","default":"cash","options":[{"value":"card","label":"card"},{"value":"cash","label":"cash"}]}`,
+		`{"id":"news","type":"checkbox","label":"Newsletter","default":"true"}`,
+	} {
+		if !strings.Contains(config, want) {
+			t.Errorf("settings lack %s\n%s", want, config)
+		}
+	}
+	// the wiki accepts the settings as they are
+	if f, err := content_forms.Decode([]byte(config)); err != nil {
+		t.Errorf("the forms element of the wiki cannot read the settings: %v", err)
+	} else if err := f.Validate(); err != nil {
+		t.Errorf("the forms element of the wiki refuses the settings: %v", err)
+	}
+	// a name of the source as destination is no e-mail address
+	if strings.Contains(config, `"email"`) {
+		t.Errorf("an e-mail target was built for a destination that is no address: %s", config)
 	}
 }

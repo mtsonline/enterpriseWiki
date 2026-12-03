@@ -70,7 +70,7 @@ In Parametern, die Quellen in der Textform des Wikis nennen (zum Beispiel `sourc
 
 ### Formulare
 
-Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element des Wikis: eine Zeile `element` mit `type` `content.forms` in der Kategorie der Seite, dazu eine Zeile `revision` mit `format` `config`. Die Einstellungen nennen `fields` (je `id`, `type`, `label`, dazu `required`, `default`, `prefill`, `help`, `rows`) und `targets` (`store`, und bei einer E-Mail-Adresse als Ziel `email` mit `to`, `subject`, `body`). In der Seite steht an der Stelle des Formulars ein Block `import-missing` mit einem Link auf das Element, dem Feld `form` (dieselbe Adresse) und `complete` (ob alle Felder und Ziele umgewandelt wurden).
+Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element des Wikis: eine Zeile `element` mit `type` `content.forms` in der Kategorie der Seite, dazu eine Zeile `revision` mit `format` `config`. Die Einstellungen nennen `fields` (je `id`, `type`, `label`, dazu `required`, `default`, `prefill`, `help`, `rows` und bei Feldern mit Auswahl `options` mit `value` und `label`) und `targets` (`store`, und bei einer E-Mail-Adresse als Ziel `email` mit `to`, `subject`, `body`). In der Seite steht an der Stelle des Formulars ein Block `import-missing` mit einem Link auf das Element, dem Feld `form` (dieselbe Adresse) und `complete` (ob alle Felder und Ziele umgewandelt wurden).
 
 ### Eigenschaften eines Elements
 
@@ -118,7 +118,7 @@ Das Wiki muss jeden Parameter, dessen Name mit `_import` beginnt, beim Speichern
 
 | Block | Bedeutung | Parameter |
 |---|---|---|
-| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target`; dazu `hidden` (nie zeigen: in der Quelle unsichtbar), `restricted` (Inhalt nur Bearbeitenden zeigen: die Quelle schränkt ein, wer ihn sieht), `diagram` (der Inhalt ist das Bild eines Diagramms), `lang` |
+| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target`; dazu `hidden` (nie zeigen: in der Quelle unsichtbar), `restricted` (Inhalt nur Bearbeitenden zeigen: die Quelle schränkt ein, wer ihn sieht), `diagram` (der Inhalt ist das Bild eines Diagramms), `lang`, `plan` (der entschlüsselte Plan eines Roadmap-Planers: Bahnen, Balken, Marken) |
 | `import-raw-html` | Rohes HTML der Quelle. | `source`, `html`, `address` |
 | `import-comment-anchor` | Die Textstelle, zu der ein Kommentar gehört. | `ref` (Kennung der Markierung in der Quelle) |
 

@@ -31,11 +31,20 @@ type formField struct {
 	Default  string `json:"default,omitempty"`
 	Prefill  string `json:"prefill,omitempty"`
 	Rows     int    `json:"rows,omitempty"`
+	// Options are the choices of a field to choose from.
+	Options []formOption `json:"options,omitempty"`
 }
 
-// formFieldTypes: field macro of the source -> type of the wiki. Fields
-// with a list of choices are not here: where the source keeps the choices
-// is not researched yet.
+// formOption is one choice of a field.
+type formOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// maxFormOptions is the limit of the wiki for the choices of one field.
+const maxFormOptions = 200
+
+// formFieldTypes: field macro of the source -> type of the wiki.
 var formFieldTypes = map[string]string{
 	"mail-input": "text", "mail-textarea": "textarea", "hidden-field-macro": "hidden", "mail-date-picker": "date", "star-rating": "rating",
 }
@@ -43,9 +52,97 @@ var formFieldTypes = map[string]string{
 // formInputTypes: type of a mail-input -> type of the wiki.
 var formInputTypes = map[string]string{"text": "text", "hidden": "hidden", "email": "email", "number": "number", "tel": "tel", "url": "url", "date": "date"}
 
-// formChoiceMacros are fields the conversion cannot build yet.
-var formChoiceMacros = setOf(`dropdown-list radio-button-group checkbox-button-group checkbox-matrix radio-matrix user-picker
-	forms-attachment conditional-fields mail-fieldset mail-select mail-option mail-checkbox mail-radio`)
+// formChoiceTypes: field macro with a list of choices -> type of the wiki.
+// The manufacturer does not publish how these macros store their choices.
+// The conversion reads the two forms a macro can hold them in (see
+// formOptions) and builds the field only when it finds choices; else the
+// macro stays in the marked block and the form counts as incomplete.
+var formChoiceTypes = map[string]string{
+	"dropdown-list": "select", "mail-select": "select", "radio-button-group": "radio", "checkbox-button-group": "checkboxes",
+}
+
+// formOpenMacros are fields the conversion cannot build.
+var formOpenMacros = setOf(`checkbox-matrix radio-matrix user-picker forms-attachment conditional-fields mail-fieldset`)
+
+// formOptions reads the choices of a field: from option macros in its body
+// (the older form: one macro per choice, the text is the label), or from a
+// parameter that holds a list of objects with a label or a value. It
+// returns the choices, the value chosen by default, and whether every
+// choice could be taken over.
+func (c *converter) formOptions(n *node, params map[string]string) (options []formOption, chosen string, complete bool) {
+	complete = true
+	seen := map[string]bool{}
+	add := func(value, label string, selected bool) {
+		value, label = strings.TrimSpace(value), strings.TrimSpace(label)
+		if value == "" {
+			value = label
+		}
+		if label == "" {
+			label = value
+		}
+		// the wiki wants different values and has a limit
+		if value == "" || seen[value] || len(value) > 200 || len(options) >= maxFormOptions {
+			complete = false
+			return
+		}
+		seen[value] = true
+		options = append(options, formOption{Value: value, Label: label})
+		if selected && chosen == "" {
+			chosen = value
+		}
+	}
+	var walk func(*node, int)
+	walk = func(parent *node, depth int) {
+		if parent == nil || depth > 20 {
+			return
+		}
+		for _, k := range parent.kids {
+			if (k.name == "ac:structured-macro" || k.name == "ac:macro") && k.attr("ac:name") == "mail-option" {
+				p := c.macroParams(k)
+				label := ""
+				if body := k.child("ac:rich-text-body", "ac:plain-text-body"); body != nil {
+					label = body.plain()
+				}
+				add(p["value"], label, p["selected"] == "true")
+				continue
+			}
+			walk(k, depth+1)
+		}
+	}
+	walk(n.child("ac:rich-text-body"), 0)
+	if len(options) > 0 {
+		return options, chosen, complete
+	}
+	for _, v := range params {
+		if !strings.HasPrefix(v, "[") {
+			continue
+		}
+		var list []map[string]any
+		if json.Unmarshal([]byte(v), &list) != nil || len(list) == 0 {
+			continue
+		}
+		for _, item := range list {
+			var value, label string
+			selected := false
+			for key, raw := range item {
+				text, _ := raw.(string)
+				switch strings.ToLower(key) {
+				case "value":
+					value = text
+				case "label", "text":
+					label = text
+				case "selected", "checked", "default":
+					selected = raw == true || text == "true"
+				}
+			}
+			add(value, label, selected)
+		}
+		if len(options) > 0 {
+			return options, chosen, complete
+		}
+	}
+	return nil, "", false
+}
 
 var (
 	notIDChar   = regexp.MustCompile(`[^a-z0-9_]+`)
@@ -75,6 +172,7 @@ func fieldID(name string, used map[string]bool) string {
 func (c *converter) form(b *strings.Builder, n *node, params map[string]string, body string) bool {
 	var fields []formField
 	used := map[string]bool{}
+	radios := map[string]int{} // name of a group of single radio buttons -> index of its field
 	complete := true
 	var walk func(*node, int)
 	walk = func(parent *node, depth int) {
@@ -87,15 +185,83 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 				continue
 			}
 			name := k.attr("ac:name")
+			p := c.macroParams(k)
+			label := func() string {
+				for _, l := range []string{p["label"], p["name"], name} {
+					if l != "" {
+						return l
+					}
+				}
+				return name
+			}
+			switch {
+			case formChoiceTypes[name] != "":
+				options, chosen, all := c.formOptions(k, p)
+				if len(options) == 0 {
+					complete = false
+					continue
+				}
+				f := formField{Type: formChoiceTypes[name], Label: label(), Help: p["description"], Required: p["required"] == "true", Options: options}
+				if f.Type == "select" && (p["multiselect"] == "true" || p["multiple"] == "true") {
+					f.Type = "multiselect"
+				}
+				if f.Type == "select" || f.Type == "radio" {
+					f.Default = chosen
+				} else if chosen != "" {
+					all = false // the wiki has no preselection for several choices
+				}
+				complete = complete && all
+				f.ID = fieldID(p["name"], used)
+				fields = append(fields, f)
+				continue
+			case name == "mail-checkbox":
+				f := formField{Type: "checkbox", Label: label(), Help: p["description"], Required: p["required"] == "true"}
+				if p["checked"] == "true" {
+					f.Default = "true"
+				}
+				f.ID = fieldID(p["name"], used)
+				fields = append(fields, f)
+				continue
+			case name == "mail-radio":
+				// single buttons with the same name are one group
+				value := p["value"]
+				if value == "" || len(value) > 200 {
+					complete = false
+					continue
+				}
+				i, ok := radios[p["name"]]
+				if !ok {
+					i = len(fields)
+					radios[p["name"]] = i
+					fields = append(fields, formField{Type: "radio", Label: label(), Required: p["required"] == "true", ID: fieldID(p["name"], used)})
+				}
+				f := &fields[i]
+				dup := len(f.Options) >= maxFormOptions
+				for _, o := range f.Options {
+					dup = dup || o.Value == value
+				}
+				if dup {
+					complete = false
+					continue
+				}
+				text := p["label"]
+				if text == "" || !ok {
+					text = value
+				}
+				f.Options = append(f.Options, formOption{Value: value, Label: text})
+				if p["checked"] == "true" && f.Default == "" {
+					f.Default = value
+				}
+				continue
+			}
 			typ, ok := formFieldTypes[name]
 			if !ok {
-				if formChoiceMacros[name] {
+				if formOpenMacros[name] {
 					complete = false
 				}
 				walk(k.child("ac:rich-text-body"), depth+1)
 				continue
 			}
-			p := c.macroParams(k)
 			if name == "mail-input" {
 				if t := formInputTypes[strings.ToLower(p["type"])]; t != "" {
 					typ = t
@@ -103,13 +269,7 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 					complete = false // a kind of input the wiki does not have
 				}
 			}
-			f := formField{Type: typ, Label: p["label"], Help: p["description"], Required: p["required"] == "true"}
-			if f.Label == "" {
-				f.Label = p["name"]
-			}
-			if f.Label == "" {
-				f.Label = name
-			}
+			f := formField{Type: typ, Label: label(), Help: p["description"], Required: p["required"] == "true"}
 			f.ID = fieldID(p["name"], used)
 			// a value written in the template language of the source: the
 			// two common ones have a counterpart, the rest is dropped

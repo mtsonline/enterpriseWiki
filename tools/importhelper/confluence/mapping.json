@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.7",
+ "version": "2026-12-03.8",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -526,7 +526,10 @@
   {
    "source": "roadmap",
    "state": "missing",
-   "params": {}
+   "params": {},
+   "target": null,
+   "set": null,
+   "note": "Plan with lanes, bars and markers. The conversion decodes the plan (URL-encoded JSON in the parameter source): the marked block carries it as data (plan) and lists lanes, bars and markers as text, so the page still says what the plan said. Missing in the wiki: a block that draws bars on a time axis (the block timeline is a list of entries, not a chart of bars). Lost until then: the drawing, colours, links of bars to pages (kept in plan)."
   },
   {
    "source": "loremipsum",
@@ -2403,7 +2406,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Field of a form built inside a page (app Forms for Confluence). Inside a mail-form it becomes a field of the form element of the wiki (content.forms) when its choices can be read: checkboxes (a preselection of several choices has no counterpart). The vendor does not publish how the macro stores its choices; the conversion reads a parameter that holds a list of objects with label and value (and option macros in the body), which no export has confirmed yet. Without readable choices the field stays in the marked block and the form counts as incomplete. Lost: the colour of a choice, choices taken from the answers of another form."
   },
   {
    "source": "checkbox-matrix",
@@ -2427,7 +2430,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Field of a form built inside a page (app Forms for Confluence). Inside a mail-form it becomes a field of the form element of the wiki (content.forms) when its choices can be read: select, or multiselect with the parameter multiselect. The vendor does not publish how the macro stores its choices; the conversion reads a parameter that holds a list of objects with label and value (and option macros in the body), which no export has confirmed yet. Without readable choices the field stays in the marked block and the form counts as incomplete. Lost: the colour of a choice, choices taken from the answers of another form."
   },
   {
    "source": "forms-additional-recipients",
@@ -2491,7 +2494,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "The form: becomes a form element of the wiki (content.forms) next to the page, with the fields the conversion knows (mail-input, mail-textarea, hidden-field-macro, mail-date-picker, star-rating), keeping submissions and, for an e-mail address as destination, sending them by e-mail. The page keeps a marked block with a link to the form and everything of the source. Not converted yet: fields with choices (drop-down, radio, checkboxes, matrix), people pickers, file uploads, conditional fields, a form id or a user name as destination. The parameter names label, description and required of the fields follow the labels in the vendor documentation and are not confirmed by an export."
+   "note": "The form: becomes a form element of the wiki (content.forms) next to the page, with the fields the conversion knows (mail-input, mail-textarea, hidden-field-macro, mail-date-picker, star-rating; dropdown-list, radio-button-group and checkbox-button-group when their choices can be read), keeping submissions and, for an e-mail address as destination, sending them by e-mail. The page keeps a marked block with a link to the form and everything of the source. Not converted yet: fields whose choices cannot be read, matrix fields, people pickers, file uploads, conditional fields, a form id or a user name as destination. The parameter names label, description and required of the fields follow the labels in the vendor documentation and are not confirmed by an export."
   },
   {
    "source": "mail-input",
@@ -2531,7 +2534,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Field of a form built inside a page (app Forms for Confluence). Inside a mail-form it becomes a field of the form element of the wiki (content.forms) when its choices can be read: radio. The vendor does not publish how the macro stores its choices; the conversion reads a parameter that holds a list of objects with label and value (and option macros in the body), which no export has confirmed yet. Without readable choices the field stays in the marked block and the form counts as incomplete. Lost: the colour of a choice, choices taken from the answers of another form."
   },
   {
    "source": "radio-matrix",
@@ -2652,6 +2655,14 @@
    "params": {},
    "set": null,
    "note": "Table of the versions of the page. (ScriptRunner; described from the name and the vendor's list of macros, parameters not researched.)"
+  },
+  {
+   "source": "calendar",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows calendars of Team Calendars in a page (parameters id, defaultView, width). The calendars and events live outside the page; an export made of tables holds them in the tables AO_950DC3_TC_SUBCALS, _EVENTS and others. Missing: a kind of line for calendars and events in the import file and their counterpart in the wiki; see the requirements for the developer instance, section 13."
   }
  ]
 }

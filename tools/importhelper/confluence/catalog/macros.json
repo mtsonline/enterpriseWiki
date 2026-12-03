@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.5",
+ "version": "2026-12-03.6",
  "sources": [
   {
    "id": "storage-5.4",
@@ -76,6 +76,21 @@
    "id": "community-table-filter",
    "title": "Answers of the vendor in the public community about the storage form of the Table Filter macro",
    "url": "https://community.atlassian.com/forums/Confluence-questions/Table-filter-options/qaq-p/2976825"
+  },
+  {
+   "id": "team-calendar-docs",
+   "title": "Team Calendar Macro (vendor documentation: parameters of the macro that shows a calendar in a page)",
+   "url": "https://confluence.atlassian.com/doc/team-calendar-macro-1044780308.html"
+  },
+  {
+   "id": "community-roadmap",
+   "title": "Public community thread on the storage form of the roadmap planner (the plan is URL-encoded JSON in the parameter source)",
+   "url": "https://community.atlassian.com/forums/Confluence-questions/Is-it-possible-to-edit-roadmap-planner-macro-with-script-or/qaq-p/1101813"
+  },
+  {
+   "id": "forms-docs",
+   "title": "Input Field Macros (vendor documentation of Forms for Confluence: the fields of a form and their settings)",
+   "url": "https://docs.adaptavist.com/f4cs/latest/build-your-forms/input-field-macros/"
   }
  ],
  "macros": [
@@ -1020,7 +1035,7 @@
     "timeline",
     "title"
    ],
-   "does": "Timeline with lanes, bars and markers, edited in a visual editor",
+   "does": "Timeline with lanes, bars and markers, edited in a visual editor. The whole plan is URL-encoded JSON in the parameter source (title, timeline with displayOption, lanes with bars: title, description, startDate, duration; markers with markerDate).",
    "listed": true,
    "source": "xwiki-samples"
   },
@@ -1578,9 +1593,9 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "does": "Field of a form: the reader ticks any of the listed choices.",
    "listed": false,
-   "source": "atlassian-app-usage",
+   "source": "forms-docs",
    "app": "Forms for Confluence"
   },
   {
@@ -1614,9 +1629,9 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "does": "Field of a form: the reader picks one or, with multiselect, several of the listed choices. Each choice has a label, a value and optionally a colour; the choices can also come from the answers of another form.",
    "listed": false,
-   "source": "atlassian-app-usage",
+   "source": "forms-docs",
    "app": "Forms for Confluence"
   },
   {
@@ -1770,9 +1785,9 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Forms for Confluence; what it does in detail is not researched yet.",
+   "does": "Field of a form: the reader picks exactly one of the listed choices (label and value each); one can be selected by default.",
    "listed": false,
-   "source": "atlassian-app-usage",
+   "source": "forms-docs",
    "app": "Forms for Confluence"
   },
   {
@@ -4458,6 +4473,21 @@
    "does": "Legacy name of multiexcerpt-include (pageTitle, name, nopanel).",
    "listed": false,
    "source": "community-multiexcerpt"
+  },
+  {
+   "name": "calendar",
+   "title": "Team Calendar",
+   "origin": "builtin",
+   "body": "none",
+   "params": [
+    "id",
+    "defaultView",
+    "width"
+   ],
+   "does": "Shows one or more calendars of Team Calendars in a page. The parameter id names the calendars (ids separated by commas), defaultView the view (month, week, list, timeline). The calendars and their events are not in the page: an export made of tables holds them in the tables AO_950DC3_TC_….",
+   "listed": true,
+   "source": "team-calendar-docs",
+   "params_seen": []
   }
  ],
  "unresolved": [

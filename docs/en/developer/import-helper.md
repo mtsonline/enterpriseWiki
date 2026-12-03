@@ -7,7 +7,7 @@ The import helper is a stand-alone program. It runs on a machine without a wiki,
 This version reads exports of Confluence in two formats:
 
 - **XML** (space export and site backup of Server and Data Center; the Cloud variant still writes this format as well): report, anonymized copy and import file.
-- **Tables (CSV)** of the Cloud variant (space export and site backup): report and import file.
+- **Tables (CSV)** of the Cloud variant (space export and site backup): report, anonymized copy and import file.
 
 It can do three things:
 
@@ -15,7 +15,7 @@ It can do three things:
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 3. **Import file:** the export converted into the format the wiki imports, with all content and files. Format and specification for the wiki: [import-file.md](import-file.md). The wiki itself cannot import the file yet.
 
-The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the anonymized copy for exports made of tables, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
+The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -33,7 +33,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 |---|---|
 | `-in` | Export file (zip). It is only read. |
 | `-report` | Writes the complete report as JSON. The file must not exist yet. |
-| `-anonymize` | Writes the anonymized copy (XML only). The file must not exist yet. |
+| `-anonymize` | Writes the anonymized copy (XML and tables). The file must not exist yet. |
 | `-keep-dates` | Keeps dates and times in the copy. Without the flag, every date becomes the same day. |
 | `-build` | Writes the import file (XML and tables). The file must not exist yet. It holds all content. After writing it is checked completely. |
 | `-allow-gaps` | Writes the import file even when the wiki does not cover everything. What is missing is marked in the file (`import-missing`) and counted in the manifest. Without the flag `-build` stops in that case. |
@@ -109,6 +109,8 @@ The rule is: only what a rule explicitly knows as structure is kept. Everything 
 | Values of macro parameters | filler text; only `true`, `false` and short numbers stay |
 | Markup, names of macros and parameters, numbers, states, media types, keys of plugins | stay |
 
+In exports made of tables the name of the column decides. Ids, states and keys of plugins stay. Every other cell is replaced and keeps its shape: a number becomes another number with as many digits, a date the same day, text becomes filler text. A person gets the same pseudonym in all tables, also when one table names the person by key and another by account id. Tables of plugins are treated the same way.
+
 The pseudonyms are made with a random key that exists only during the run. Nobody can compute the original from them or compare two copies.
 
 **Final check:** The program reads the finished copy once more, without using the rules, and searches it for every value it replaced. If it finds one, it deletes the copy and reports an error.
@@ -159,6 +161,8 @@ Sources:
 - [`tools/importhelper/confluence/analyze.go`](../../../tools/importhelper/confluence/analyze.go): builds the report.
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): kinds of values, pseudonyms, filler text.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): rules per property, writes the copy, final check.
+- [`tools/importhelper/confluence/anonymize_tables.go`](../../../tools/importhelper/confluence/anonymize_tables.go): rules per column for exports made of tables.
+- [`tools/importhelper/confluence/roadmap.go`](../../../tools/importhelper/confluence/roadmap.go): reads the plan of the roadmap planner.
 - [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): loads the list of capabilities of the wiki.
 - [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): loads and checks the mapping.
 - [`tools/importhelper/confluence/catalog.go`](../../../tools/importhelper/confluence/catalog.go): loads the catalog.

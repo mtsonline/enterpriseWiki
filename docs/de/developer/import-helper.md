@@ -7,7 +7,7 @@ Der Import-Helper ist ein eigenständiges Programm. Es läuft auf einem Rechner 
 Diese Version liest Exporte von Confluence in zwei Formaten:
 
 - **XML** (Bereichs-Export und Site-Sicherung von Server und Data Center; auch die Cloud-Variante schreibt dieses Format noch): Bericht, anonymisierte Kopie und Import-Datei.
-- **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): Bericht und Import-Datei.
+- **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): Bericht, anonymisierte Kopie und Import-Datei.
 
 Sie kann drei Dinge:
 
@@ -15,7 +15,7 @@ Sie kann drei Dinge:
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind: die anonymisierte Kopie für Exporte aus Tabellen und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -33,7 +33,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 |---|---|
 | `-in` | Export-Datei (zip). Sie wird nur gelesen. |
 | `-report` | Schreibt den vollständigen Bericht als JSON. Die Datei darf noch nicht existieren. |
-| `-anonymize` | Schreibt die anonymisierte Kopie (nur XML). Die Datei darf noch nicht existieren. |
+| `-anonymize` | Schreibt die anonymisierte Kopie (XML und Tabellen). Die Datei darf noch nicht existieren. |
 | `-keep-dates` | Behält Datum und Uhrzeit in der Kopie. Ohne den Schalter wird jedes Datum derselbe Tag. |
 | `-build` | Schreibt die Import-Datei (XML und Tabellen). Die Datei darf noch nicht existieren. Sie enthält alle Inhalte. Nach dem Schreiben wird sie vollständig geprüft. |
 | `-allow-gaps` | Schreibt die Import-Datei auch, wenn das Wiki nicht alles abbildet. Was fehlt, steht markiert in der Datei (`import-missing`) und gezählt im Manifest. Ohne den Schalter bricht `-build` dann ab. |
@@ -109,6 +109,8 @@ Die Regel lautet: Erhalten bleibt nur, was eine Regel ausdrücklich als Struktur
 | Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben |
 | Markup, Namen von Makros und Parametern, Nummern, Zustände, Medientypen, Schlüssel von Plugins | bleiben |
 
+In Exporten aus Tabellen entscheidet der Name der Spalte. Kennungen, Zustände und Schlüssel von Plugins bleiben. Jede andere Zelle wird ersetzt und behält dabei ihre Form: Eine Zahl wird eine andere Zahl mit gleich vielen Stellen, ein Datum derselbe Tag, Text wird Fülltext. Eine Person bekommt in allen Tabellen dasselbe Pseudonym, auch wenn eine Tabelle sie mit ihrem Schlüssel und eine andere mit ihrer Konto-Kennung nennt. Tabellen von Plugins werden genauso behandelt.
+
 Die Pseudonyme entstehen mit einem zufälligen Schlüssel, den es nur während des Laufs gibt. Niemand kann daraus das Original berechnen oder zwei Kopien vergleichen.
 
 **Prüfung am Ende:** Das Programm liest die fertige Kopie noch einmal, ohne die Regeln zu benutzen, und sucht darin jeden Wert, den es ersetzt hat. Findet es einen, löscht es die Kopie und meldet einen Fehler.
@@ -159,6 +161,8 @@ Quellen:
 - [`tools/importhelper/confluence/analyze.go`](../../../tools/importhelper/confluence/analyze.go): baut den Bericht.
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): Arten von Werten, Pseudonyme, Fülltext.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): Regeln je Eigenschaft, schreibt die Kopie, Prüfung am Ende.
+- [`tools/importhelper/confluence/anonymize_tables.go`](../../../tools/importhelper/confluence/anonymize_tables.go): Regeln je Spalte für Exporte aus Tabellen.
+- [`tools/importhelper/confluence/roadmap.go`](../../../tools/importhelper/confluence/roadmap.go): liest den Plan des Roadmap-Planers.
 - [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): lädt die Fähigkeitsliste des Wikis.
 - [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): lädt und prüft die Zuordnung.
 - [`tools/importhelper/confluence/catalog.go`](../../../tools/importhelper/confluence/catalog.go): lädt den Katalog.
