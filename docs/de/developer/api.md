@@ -160,6 +160,7 @@ actions:
 | Methode | Pfad |
 |---|---|
 | `GET` | `/api/v1/auth/providers` |
+| `GET` | `/api/v1/auth/demo-visitor` |
 | `POST` | `/api/v1/auth/login` |
 | `POST` | `/api/v1/auth/logout` |
 | `GET` | `/api/v1/auth/me` |
@@ -566,6 +567,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/demo` |
 | `POST` | `/api/v1/admin/demo` |
 | `DELETE` | `/api/v1/admin/demo` |
+| `POST` | `/api/v1/admin/demo/rebuild` |
+| `PUT` | `/api/v1/admin/demo/settings` |
 | `POST` | `/api/v1/admin/reset` |
 
 **Herkunft von Core-Plugins** (nur Instanz-Administratoren, siehe [Plugins verwalten](../admin/plugins.md#herkunft-von-core-plugins)):

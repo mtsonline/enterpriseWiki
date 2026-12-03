@@ -280,6 +280,11 @@ lists:
   max_items: 0  # 0 = 1000; 50 to 10000
 ```
 
+### `demo`
+| Key | Meaning | Default |
+|---|---|---|
+| `rebuild_at` | build the demo anew every day at this time of the server (`HH:MM`, 24 hours); everything changed in it is gone afterwards, the visitor account stays | `""` (never) |
+
 ### `people`
 Person pages and the menu on names (*Administration → Settings → People*). Who may open people at all is the permission *Open people* (`core.people.view`; by default every signed-in person, together with the rules for finding people: `core.users.list_all` or the own groups with `core.users.list_own`). Guests never see people.
 

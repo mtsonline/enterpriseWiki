@@ -1046,7 +1046,7 @@ async function cacheAdmin(panel: HTMLElement): Promise<void> {
     h('section', { class: 'ew-section', 'aria-labelledby': 'cc-h' }, h('h2', { id: 'cc-h' }, t('cache.settings')), form));
 }
 
-interface DemoStatus { installed: boolean; created_at?: string; objects: Record<string, number>; site_name: string; skipped?: string[] }
+interface DemoStatus { installed: boolean; created_at?: string; objects: Record<string, number>; site_name: string; skipped?: string[]; visitor: boolean; rebuild_at: string; last_rebuild?: string }
 
 /** Demo content of all features, and the reset of the site to its first start. */
 async function demoAdmin(panel: HTMLElement): Promise<void> {
@@ -1054,11 +1054,13 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
   const status = h('p', { role: 'status' }, st.installed
     ? t('demo.installed', { date: fmtDate(st.created_at ?? '', state.lang), count: String(Object.values(st.objects).reduce((a, b) => a + b, 0)) })
     : t('demo.not_installed'));
+  // the visitor account "demo" (password "demo"): for a public demo
+  const visitor = checkbox(t('demo.visitor'), false, { help: t('demo.visitor_help') });
   const create = button(t('demo.create'), async () => {
     create.disabled = true;
     create.setAttribute('aria-busy', 'true');
     try {
-      const res = await api.post<DemoStatus>('admin/demo');
+      const res = await api.post<DemoStatus>('admin/demo', { visitor: visitor.input.checked });
       // parts that were not possible (a plugin switched off, no permission) are named
       if (res?.skipped?.length) toast(t('demo.created_without', { parts: res.skipped.join(', ') }));
       else toast(t('demo.created'));
@@ -1077,6 +1079,42 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
       reload();
     } catch (e) { toast(errorText(e), 'error'); }
   }, { variant: 'danger' });
+  const rebuildNow = button(t('demo.rebuild'), async () => {
+    if (!(await confirmDialog(t('demo.rebuild_confirm'), t('demo.rebuild'), true))) return;
+    rebuildNow.disabled = true;
+    rebuildNow.setAttribute('aria-busy', 'true');
+    try {
+      await api.post('admin/demo/rebuild');
+      toast(t('demo.rebuilt'));
+      reload();
+    } catch (e) {
+      toast(errorText(e), 'error');
+      rebuildNow.disabled = false;
+      rebuildNow.removeAttribute('aria-busy');
+    }
+  }, { variant: 'secondary' });
+  // every day at a time of the server ('' = never)
+  const daily = checkbox(t('demo.daily'), !!st.rebuild_at, { help: t('demo.daily_help') });
+  const at = textInput({ type: 'time', value: st.rebuild_at || '03:00' });
+  const atField = field(t('demo.daily_at'), at);
+  const syncAt = () => { at.disabled = !daily.input.checked; };
+  daily.input.addEventListener('change', syncAt);
+  syncAt();
+  const dailyAlert = h('div', { class: 'ew-form-alert', role: 'alert', tabindex: '-1' });
+  const dailyForm = h('form', { class: 'ew-form', novalidate: true }, dailyAlert, daily.el, atField,
+    st.last_rebuild ? h('p', { class: 'ew-help' }, t('demo.last_rebuild', { date: fmtDate(st.last_rebuild, state.lang) })) : null,
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  dailyForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    dailyAlert.textContent = '';
+    try {
+      await api.put('admin/demo/settings', { rebuild_at: daily.input.checked ? at.value : '' });
+      toast(t('common.saved'));
+    } catch (e) {
+      dailyAlert.textContent = errorText(e);
+      dailyAlert.focus();
+    }
+  });
   const confirmName = textInput({ autocomplete: 'off' });
   const password = textInput({ type: 'password', autocomplete: 'current-password' });
   const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
@@ -1103,7 +1141,10 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
   });
   mount(panel, pageHeader(t('admin.demo')),
     h('section', { class: 'ew-section', 'aria-labelledby': 'demo-h' }, h('h2', { id: 'demo-h' }, t('demo.title')),
-      h('p', null, t('demo.help')), status, h('div', { class: 'ew-actions' }, st.installed ? remove : create)),
+      h('p', null, t('demo.help')), status,
+      st.installed ? (st.visitor ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('demo.visitor_on')) : null) : visitor.el,
+      h('div', { class: 'ew-actions' }, ...(st.installed ? [rebuildNow, remove] : [create]))),
+    st.installed ? h('section', { class: 'ew-section', 'aria-labelledby': 'demo-daily-h' }, h('h2', { id: 'demo-daily-h' }, t('demo.daily_title')), dailyForm) : null,
     h('section', { class: 'ew-section', 'aria-labelledby': 'reset-h' }, h('h2', { id: 'reset-h' }, t('demo.reset_title')),
       h('p', null, t('demo.reset_help')), resetForm));
 }

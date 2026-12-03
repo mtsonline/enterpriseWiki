@@ -10216,9 +10216,10 @@ test('new page: the first rules and the additional permissions in the editor', a
 // the last test: it resets the site (everything else is gone afterwards)
 test('demo: create, remove, create again, reset the site, create and remove again', async () => {
   const site = await call('GET', '/api/v1/admin/demo');
-  const createDemo = async () => {
+  const createDemo = async (visitor = false) => {
     await page.goto(`${BASE}/app/admin/demo`);
     await idle();
+    if (visitor) await page.getByRole('checkbox', { name: /^(create a visitor account|besucher-konto anlegen)/i }).check();
     await page.getByRole('button', { name: /^(Create demo|Demo anlegen)$/ }).click();
     await page.waitForURL(/\/demo$/, { timeout: 90000 });
     await idle();
@@ -10234,7 +10235,40 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   };
   await createDemo();
   await removeDemo();
-  await createDemo();
+  await createDemo(true);
+  // the visitor account: shown in the administration, built anew by hand,
+  // every day at a time
+  await page.goto(`${BASE}/app/admin/demo`);
+  await idle();
+  await page.getByRole('note').filter({ hasText: /visitor account|besucher-konto/i }).waitFor();
+  await page.getByRole('checkbox', { name: /^(build the demo anew every day|die demo jeden tag neu aufbauen)/i }).check();
+  await page.getByLabel(/^(time|uhrzeit)/i).fill('04:30');
+  await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
+  assert.equal((await call('GET', '/api/v1/admin/demo')).rebuild_at, '04:30');
+  await a11y('demo with a visitor account');
+  await page.getByRole('button', { name: /^(build the demo anew|demo neu aufbauen)$/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(build the demo anew|demo neu aufbauen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /built anew|neu aufgebaut/i }).first().waitFor({ timeout: 90000 });
+  assert.equal((await call('GET', '/api/v1/admin/demo')).visitor, true, 'the visitor account stays');
+  await call('PUT', '/api/v1/admin/demo/settings', { rebuild_at: '' });
+  // a visitor: the sign-in page shows the access and fills it in
+  const vctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    const vp = await vctx.newPage();
+    await vp.goto(`${BASE}/app/login`);
+    const note = vp.getByRole('note').filter({ hasText: /try the demo|demo ausprobieren/i });
+    await note.waitFor();
+    await a11y('sign-in page with the demo access', vp);
+    await note.getByRole('button', { name: /^(fill in the demo access|demo-zugang eintragen)$/i }).click();
+    await vp.keyboard.press('Enter');
+    await vp.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    await vp.goto(`${BASE}/app/profile`);
+    await vp.getByRole('note').filter({ hasText: /shared account of the demo|gemeinsame konto der demo/i }).waitFor();
+    await a11y('profile of the demo visitor', vp);
+  } finally {
+    await vctx.close();
+  }
   // reset the whole site (with the demo in it)
   await page.goto(`${BASE}/app/admin/demo`);
   await idle();

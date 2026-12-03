@@ -280,6 +280,11 @@ lists:
   max_items: 0  # 0 = 1000; 50 bis 10000
 ```
 
+### `demo`
+| Schlüssel | Bedeutung | Standard |
+|---|---|---|
+| `rebuild_at` | die Demo jeden Tag zu dieser Uhrzeit des Servers neu aufbauen (`HH:MM`, 24 Stunden); alles, was darin geändert wurde, ist danach weg, das Besucher-Konto bleibt | `""` (nie) |
+
 ### `people`
 Personenseiten und das Menü an Namen (*Administration → Einstellungen → Personen*). Wer Personen überhaupt öffnen darf, regelt das Recht *Personen öffnen* (`core.people.view`; standardmäßig alle angemeldeten Personen, zusammen mit den Regeln zum Finden von Personen: `core.users.list_all` oder die eigenen Gruppen mit `core.users.list_own`). Gäste sehen nie Personen.
 

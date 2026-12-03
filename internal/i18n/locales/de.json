@@ -3543,5 +3543,19 @@
  "acl.undo_remove_rule": "Regel für {subject} doch behalten",
  "acl.pending_actions": "Die Änderungen gelten erst nach „Speichern“ unten.",
  "acl.edit_pending": "Die Änderung gilt erst nach „Speichern“ in den Einstellungen.",
- "acl.adopted_pending": "Regeln von oben übernommen. Sie gelten nach „Speichern“."
+ "acl.adopted_pending": "Regeln von oben übernommen. Sie gelten nach „Speichern“.",
+ "auth.demo_visitor": "Demo ausprobieren: Melden Sie sich mit dem Benutzernamen „{username}“ und dem Passwort „{password}“ an.",
+ "auth.demo_fill": "Demo-Zugang eintragen",
+ "profile.demo_visitor": "Dies ist das gemeinsame Konto der Demo. Passwort, Profil, Adressen, Schlüssel und Anmeldewege lassen sich nicht ändern.",
+ "demo.visitor": "Besucher-Konto anlegen (Benutzername „demo“, Passwort „demo“)",
+ "demo.visitor_help": "Für eine öffentliche Demo: Die Anmeldeseite zeigt die Zugangsdaten. Das Konto darf im Demo-Bereich Seiten anlegen und bearbeiten. Sein Konto selbst lässt sich nicht ändern. Es wird mit der Demo entfernt.",
+ "demo.visitor_on": "Die Demo hat ein Besucher-Konto (Benutzername „demo“, Passwort „demo“). Die Anmeldeseite zeigt die Zugangsdaten.",
+ "demo.rebuild": "Demo neu aufbauen",
+ "demo.rebuild_confirm": "Die Demo wird entfernt und neu angelegt. Alles, was darin geändert wurde, geht verloren. Fortfahren?",
+ "demo.rebuilt": "Die Demo ist neu aufgebaut.",
+ "demo.daily_title": "Täglich neu aufbauen",
+ "demo.daily": "Die Demo jeden Tag neu aufbauen",
+ "demo.daily_help": "Zur gewählten Uhrzeit des Servers wird die Demo entfernt und neu angelegt. Was Besucher geändert haben, ist danach weg. Das Besucher-Konto bleibt.",
+ "demo.daily_at": "Uhrzeit",
+ "demo.last_rebuild": "Zuletzt neu aufgebaut: {date}"
 }

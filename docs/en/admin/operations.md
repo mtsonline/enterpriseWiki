@@ -339,6 +339,21 @@ and dark.
   *Administration → Settings*.
 - The **demo accounts** (`demo-anna`, `demo-ben`, …) have no sign-in (provider `demo`), no e-mail address
   and do not count for the license.
+- **Visitor account** (option when creating, off by default; decision of the project owner, 03.12.2026): guests only
+  ever get *View*. For a public demo, the account `demo` with the password `demo` lets visitors try more: it is in
+  the group "Demo: Besucher", which may create and edit pages in the demo area (template *Editor*). The sign-in page
+  shows the access with a button that fills it in (`GET /api/v1/auth/demo-visitor`, public). The password is known
+  to all, so the server protects the account itself: password, profile, alias, e-mail addresses, API, SSH and feed
+  keys, sign-in methods and notifications cannot be changed, and its sessions are not listed (they are the devices of
+  other visitors). Only the inbox, watches and the consent to the privacy policy can be changed. Failed sign-ins never
+  lock it. The account does not count for the license and goes with the demo. If a person with this user name
+  exists already, the demo is created without it.
+- **Build anew** removes the demo and creates it again, with the visitor account if it had one
+  (`POST /api/v1/admin/demo/rebuild`). It runs with the rights of the administrator who created the demo; if that
+  person is no administrator any more, it is refused. **Every day:** with `demo.rebuild_at: "03:00"`
+  (*Administration → Demo → Build anew every day*, `PUT /api/v1/admin/demo/settings`) the job `demo.rebuild` does
+  this once a day at that time of the server (a missed time follows the same day; in a cluster only once). Off by
+  default.
 - Everything the demo creates is noted in `demo_objects`. **Remove demo** deletes exactly that, completely:
   content with versions, translations, addresses, comments, reactions, favourites, notifications,
   media and stored files, accounts and groups of the demo and their entries in the audit log. Own content
@@ -353,7 +368,9 @@ possible. Afterwards you sign in again. Make a backup first!
 
 ```bash
 ewiki demo status
-ewiki demo create --as admin
+ewiki demo create --as admin --visitor
+ewiki demo rebuild --as admin
+ewiki demo settings --as admin --rebuild-at 03:00
 ewiki demo remove
 ewiki demo reset-site --as admin --confirm "Enterprise Wiki"
 ```

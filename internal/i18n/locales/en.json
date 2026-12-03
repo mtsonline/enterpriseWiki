@@ -3543,5 +3543,19 @@
  "acl.undo_remove_rule": "Keep the rule for {subject}",
  "acl.pending_actions": "The changes apply only after “Save” below.",
  "acl.edit_pending": "The change applies only after “Save” in the settings.",
- "acl.adopted_pending": "Rules taken over from above. They apply after “Save”."
+ "acl.adopted_pending": "Rules taken over from above. They apply after “Save”.",
+ "auth.demo_visitor": "Try the demo: sign in with the user name “{username}” and the password “{password}”.",
+ "auth.demo_fill": "Fill in the demo access",
+ "profile.demo_visitor": "This is the shared account of the demo. Password, profile, addresses, keys and sign-in methods cannot be changed.",
+ "demo.visitor": "Create a visitor account (user name “demo”, password “demo”)",
+ "demo.visitor_help": "For a public demo: the sign-in page shows the access. The account may create and edit pages in the demo area. The account itself cannot be changed. It is removed with the demo.",
+ "demo.visitor_on": "The demo has a visitor account (user name “demo”, password “demo”). The sign-in page shows the access.",
+ "demo.rebuild": "Build the demo anew",
+ "demo.rebuild_confirm": "The demo is removed and created again. Everything changed in it is lost. Continue?",
+ "demo.rebuilt": "The demo is built anew.",
+ "demo.daily_title": "Build anew every day",
+ "demo.daily": "Build the demo anew every day",
+ "demo.daily_help": "At the chosen time of the server, the demo is removed and created again. What visitors changed is gone afterwards. The visitor account stays.",
+ "demo.daily_at": "Time",
+ "demo.last_rebuild": "Last built anew: {date}"
 }

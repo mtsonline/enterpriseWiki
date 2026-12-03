@@ -159,6 +159,7 @@ Jede Datei meldet die Routen eines Bereichs in einer Funktion `routes…` an, di
 | [`prerender.go`](../../../internal/server/prerender.go) | Seiten für Gäste und Suchmaschinen ohne JavaScript |
 | [`collab.go`](../../../internal/server/collab.go) | gemeinsames Bearbeiten (WebSocket) |
 | [`demo.go`](../../../internal/server/demo.go) | Demo-Inhalt: anlegen, entfernen; der Inhalt in `demo_*.go` |
+| [`demovisitor.go`](../../../internal/server/demovisitor.go) | Besucher-Konto der Demo (`demo`/`demo`): was es nicht ändern darf (`demoVisitorRefuses`, aufgerufen in der Middleware), Anlegen und Entfernen, der Hinweis auf der Anmeldeseite; Neuaufbau der Demo von Hand und jeden Tag (Job `demo.rebuild`) |
 | [`server.go`](../../../internal/server/server.go) | der Server, Auslieferung des Frontends |
 
 ## Plugins (`plugins/`)

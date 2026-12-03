@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -70,6 +71,30 @@ type Config struct {
 	Consent Consent `yaml:"consent,omitempty" json:"consent"`
 	// People: person pages and who sees e-mail addresses of people.
 	People People `yaml:"people,omitempty" json:"people"`
+	// Demo: settings of the demo content (Administration → Demo)
+	Demo Demo `yaml:"demo,omitempty" json:"demo"`
+}
+
+// Demo holds the settings of the demo content.
+type Demo struct {
+	// RebuildAt: the demo is built anew every day at this time of the
+	// server ("HH:MM", 24 hours); "" = never (default). Everything visitors
+	// changed in it is gone afterwards; the visitor account stays if there
+	// was one.
+	RebuildAt string `yaml:"rebuild_at,omitempty" json:"rebuild_at"`
+}
+
+// ParseClock reads a time of day "HH:MM" (24 hours) as hour and minute.
+func ParseClock(v string) (hour, minute int, ok bool) {
+	if len(v) != 5 || v[2] != ':' {
+		return 0, 0, false
+	}
+	h, err1 := strconv.Atoi(v[:2])
+	m, err2 := strconv.Atoi(v[3:])
+	if err1 != nil || err2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
 }
 
 // People configures what signed-in people see of other people (person
@@ -1194,6 +1219,9 @@ func Validate(c *Config) error {
 		if r.RevisionsAllDays < 1 || r.RevisionsDailyDays < r.RevisionsAllDays || r.RevisionsWeeklyDays < r.RevisionsDailyDays {
 			return errors.New("retention: 1 <= revisions_all_days <= revisions_daily_days <= revisions_weekly_days (all three 0: no thinning)")
 		}
+	}
+	if _, _, ok := ParseClock(c.Demo.RebuildAt); c.Demo.RebuildAt != "" && !ok {
+		return fmt.Errorf("demo.rebuild_at must be a time HH:MM (24 hours) or empty, got %q", c.Demo.RebuildAt)
 	}
 	if c.Auth.MinPasswordLen < 8 {
 		return errors.New("auth.min_password_length must be >= 8")

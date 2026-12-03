@@ -34,6 +34,21 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.auth.demo_visitor
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/auth/demo-visitor
+    success_status: 200
+    summary:
+      text:
+        en: Show user name and password of the visitor account of the demo for the sign-in page (empty while there is none)
+        de: Benutzername und Passwort des Besucher-Kontos der Demo für die Anmeldeseite anzeigen (leer, solange es keines gibt)
+    public: true
+    cli: {command: [auth, demo-visitor]}
+    ui: {entry: /app/login}
+    examples:
+      - name: default
+        as: guest
   - id: core.auth.me
     category: CATEGORY_ACTION
     method: GET

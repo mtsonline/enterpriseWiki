@@ -159,6 +159,7 @@ Each file registers the routes of one area in a function `routes…`, which `rou
 | [`prerender.go`](../../../internal/server/prerender.go) | pages for guests and search engines without JavaScript |
 | [`collab.go`](../../../internal/server/collab.go) | live editing (WebSocket) |
 | [`demo.go`](../../../internal/server/demo.go) | demo content: create, remove; the content in `demo_*.go` |
+| [`demovisitor.go`](../../../internal/server/demovisitor.go) | visitor account of the demo (`demo`/`demo`): what it may not change (`demoVisitorRefuses`, called in the middleware), creating and removing it, the hint of the sign-in page; building the demo anew by hand and every day (job `demo.rebuild`) |
 | [`server.go`](../../../internal/server/server.go) | the server, delivery of the frontend |
 
 ## Plugins (`plugins/`)
