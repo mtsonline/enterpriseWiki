@@ -6,6 +6,9 @@ import { guardLeave, navigate, type RouteCtx } from '../core/router';
 import { state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
+import { initialRulesEditor, type DraftRule } from '../components/initialRules';
+import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/instanceRights';
+import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { breadcrumbs, can, categoryPicker, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
@@ -325,25 +328,35 @@ export function newCategoryDialog(parent: number): void {
     try { templates = await api.get<Category[]>('categories/templates'); } catch { /* none */ }
     const from = select([{ value: '0', label: t('space.template_none') }, ...templates.map((x) => ({ value: String(x.id), label: pick(x.titles, L(), D()) }))], '0');
     const pages = checkbox(t('space.with_pages'), false, { help: t('space.with_pages_help') });
-    // a new top-level category is read by all signed-in people (asked for
-    // here); its permissions are changed afterwards on its tab
-    const topNote = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.signed_in_note'));
+    // the tab "Permissions" as for an existing category (decision of the
+    // project owner, 03.12.2026): on the top level reading by all signed-in
+    // people is filled in; a template brings its own permissions
+    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0);
+    const fromTemplate = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.rules_from_template'));
     const sync = () => {
       const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl;
-      topNote.hidden = tpl || (Number(parentSel.value) || 0) !== 0;
+      rules.el.hidden = tpl; fromTemplate.hidden = !tpl;
+      rules.setTopLevel((Number(parentSel.value) || 0) === 0);
     };
     from.addEventListener('change', sync);
     parentSel.addEventListener('change', sync);
     sync();
-    formDialog(t('category.new'), [field(t('category.parent'), parentSel),
+    const general = h('div', null, field(t('category.parent'), parentSel),
       templates.length ? field(t('space.from_template'), from, { help: t('space.from_template_help') }) : null, templates.length ? pages.el : null,
-      titles.el, descs.el, tagsField, topNote], t('common.create'), async () => {
+      titles.el, descs.el, tagsField);
+    const tabbed = tabs(t('category.tabs'), [{ label: t('category.tab_general'), panel: general }, { label: t('category.tab_rights'), panel: h('div', null, rules.el, fromTemplate) }]);
+    formDialog(t('category.new'), tabbed.nodes, t('common.create'), async () => {
+      // the title is on the first tab: show it when it is missing
+      if (!Object.values(titles.get()).some((v) => v.trim())) {
+        tabbed.choose(0);
+        throw new Error(t('category.title_required'));
+      }
       const parentId = Number(parentSel.value) || 0;
       const c = from.value !== '0'
         ? await api.post<Category>('categories/from-template', { template_id: Number(from.value), parent_id: parentId, titles: titles.get(), with_pages: pages.input.checked })
         : await api.post<Category>('categories', {
           parent_id: parentId || null, titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), original_lang: L(),
-          signed_in_view: !parentId,
+          rules: rules.value().map(({ subject_type, subject_id, permissions, actions }) => ({ subject_type, subject_id, permissions, actions })),
         });
       invalidateTree();
       toast(t('category.created'));
@@ -650,6 +663,7 @@ export function registerElementBlocks(): void {
   part('core.editor.original', 'element-fields', 30);
   part('core.editor.comment', 'element-fields', 40);
   part('core.editor.placement', 'element-fields', 50);
+  part('core.editor.rights', 'element-fields', 60);
   part('core.editor.actions', 'element-controls', 10, true);
 }
 
@@ -1041,6 +1055,30 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
  * may arrange the page (a type with permissions of its own, a blog …: who
  * manages it; others: who edits it; the server checks it on saving). Built
  * when opened. */
+/** The permissions of a new element in the editor (decision of the project
+ * owner, 03.12.2026): the tabs "Permissions" (its first own rules, for
+ * whoever manages the category) and "Additional permissions" (of a new
+ * instance; the creator manages it anyway). Nothing is shown when neither
+ * applies. value() is sent with the element. */
+async function newElementRights(type: string): Promise<{ el: HTMLElement | null; value: () => { rules?: DraftRule[]; instance_rules?: FirstInstanceRule[] } }> {
+  const instance = !!state.site.element_types.find((x) => x.id === type)?.instance;
+  const manage = can('manage');
+  if (!state.user || (!manage && !instance)) return { el: null, value: () => ({}) };
+  const [rules, extra] = await Promise.all([manage ? initialRulesEditor(false, 'element') : null, firstInstanceRulesEditor(type)]);
+  const tabbed = tabs(t('erights.tabs'), [
+    { label: t('erights.tab_rules'), panel: rules ? rules.el : h('p', null, t('erights.first_not_allowed')) },
+    { label: t('erights.tab_extra'), panel: extra.el }]);
+  const el = h('details', { class: 'ew-editor-rights' }, h('summary', null, t('erights.editor_tab')), ...tabbed.nodes);
+  return {
+    el,
+    value: () => {
+      const r = rules?.value().map(({ subject_type, subject_id, permissions, actions }) => ({ subject_type, subject_id, permissions, actions })) ?? [];
+      const i = extra.value();
+      return { ...(r.length ? { rules: r as DraftRule[] } : {}), ...(i.length ? { instance_rules: i } : {}) };
+    },
+  };
+}
+
 function editorPlacement(page: { elementId: number | null; categoryId: number; type: string }): { el: HTMLElement | null; saveTo: (id: number) => Promise<void> } {
   const none = { el: null, saveTo: async () => undefined };
   const instance = !!state.site.element_types.find((x) => x.id === page.type)?.instance;
@@ -1132,6 +1170,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
   const back = ret?.startsWith('/') && !ret.startsWith('//') ? ret : `/c/${catId}`;
   const fields = editFields({ type: typeId, categoryId: catId, elementId: null, lang }, draft?.fields);
   const placement = editorPlacement({ elementId: null, categoryId: catId, type: typeId });
+  const rights = await newElementRights(typeId);
   const current = (): EditorState => ({ type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), categoryId: catId, fields: fields.values(), via: via || undefined });
   const valid = (): boolean => checkAll(alert, title, editorBox, editor, fields);
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { showProblems(alert, [{ text: errorText(e) }]); } };
@@ -1167,6 +1206,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       original: null,
       comment: null,
       placement: placement.el,
+      rights: rights.el,
       actions: h('div', null, editorActions({
       cancelHref: back, publishLabel: t('publish.now_button'),
       onDraft: () => {
@@ -1187,7 +1227,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
         void run(async () => {
           const c = await publishDialog(current(), true);
           if (!c) return;
-          const res = await publishVia(draftId, current(), c);
+          const res = await publishVia(draftId, current(), c, rights.value());
           await finish(res.elementId, res.scheduled);
         });
       },
@@ -1225,11 +1265,11 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     if (!valid()) return;
     void run(async () => {
       if (draftId) {
-        const res = await publishVia(draftId, current(), { categoryId: catId, at: null, notify: true, options: {} });
+        const res = await publishVia(draftId, current(), { categoryId: catId, at: null, notify: true, options: {} }, rights.value());
         await finish(res.elementId);
         return;
       }
-      const el = await api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined });
+      const el = await api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined, ...rights.value() });
       await finish(el.id);
     });
   });

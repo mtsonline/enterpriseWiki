@@ -83,7 +83,7 @@ func TestSiteAdminRights(t *testing.T) {
 
 	// a new top-level category: all signed-in people read it; or only the creator
 	var open, closed idOnly
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}, "signed_in_view": true}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}, "rules": []map[string]any{{"subject_type": "authenticated", "permissions": 1}}}, &open, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}}, &closed, 201)
 	ann.must("GET", fmt.Sprintf("/api/v1/categories/%d", open.ID), nil, nil, 200)
 	if code := ann.do("GET", fmt.Sprintf("/api/v1/categories/%d", closed.ID), nil, nil); code != 404 && code != 403 {

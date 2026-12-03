@@ -9,7 +9,7 @@ import { state, translatePerm } from '../core/state';
 import { langName } from './widgets';
 import { checkbox, field, select } from './ui';
 
-export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[] }
+export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string }
 interface Catalog { permissions: PermDef[]; presets: Record<string, { permissions: number; actions: string[] | null }>; groups: Record<string, string> }
 
 let groupNames: Record<string, string> = {};

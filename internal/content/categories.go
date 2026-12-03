@@ -362,9 +362,13 @@ type CategoryInput struct {
 	// GuestVisible applies to new top-level categories: true makes them
 	// visible to guests (default: only the creator has permissions).
 	GuestVisible *bool `json:"guest_visible"`
-	// SignedInView applies to new top-level categories: true lets all
-	// signed-in people view them (default: only the creator has permissions).
-	SignedInView *bool `json:"signed_in_view"`
+	// Rules are the first rules of the new category, in the form of the
+	// rules of a category (the tab "Permissions" of the dialog "New
+	// category", decision of the project owner, 03.12.2026). Given by the
+	// creator, so never more than they may give; at most MaxInitialRules.
+	// Without them a top-level category is its creator's only and a
+	// subcategory takes the rules from above.
+	Rules []RuleInput `json:"rules"`
 	// OriginalLang is the language the texts were written in (default: the
 	// default language if it has a title); translations are compared with it.
 	OriginalLang *string `json:"original_lang"`
@@ -423,6 +427,10 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 	if in.Slug != nil && Slugify(*in.Slug) != "" {
 		slug = Slugify(*in.Slug)
 	}
+	rules, err := s.initialRules(ctx, in.ParentID, in.Rules)
+	if err != nil {
+		return nil, err
+	}
 	var id, noted int64
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		var parentPath string
@@ -464,14 +472,17 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 			// so also everything below); guests only if asked for. These rules
 			// are given by the system (no grantor): the permission to create a
 			// top-level category is what allows them, and a rule the creator
-			// gave themselves would give nothing (see acl/grant.go). All
-			// signed-in people read it when asked for: the dialog "New
-			// category" asks for it by default (decision of the project owner,
-			// 02.12.2026: access for everybody is given on the top level,
-			// never on the category Website); the API and CLI only give what
-			// they are asked for. A personal space is its owner's only.
-			signedIn := !personal && in.SignedInView != nil && *in.SignedInView
-			if err := creatorRules(ctx, tx, id, in.GuestVisible != nil && *in.GuestVisible, signedIn); err != nil {
+			// gave themselves would give nothing (see acl/grant.go). A
+			// personal space is its owner's only.
+			if err := creatorRules(ctx, tx, id, in.GuestVisible != nil && *in.GuestVisible); err != nil {
+				return err
+			}
+		}
+		// the first rules (checked before: initialRules); the dialog asks
+		// for reading by all signed-in people on the top level by default
+		for _, r := range rules {
+			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by)
+				VALUES ($1,$2,$3,$4,$5,$6)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, grantor(ctx)); err != nil {
 				return err
 			}
 		}
@@ -519,10 +530,79 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 // apply in full.
 func grantor(ctx context.Context) *int64 { return nullID(ctx) }
 
+// MaxInitialRules limits the first rules given with a new category.
+const MaxInitialRules = 100
+
+// initialRules checks the first rules of a new category below parent (nil:
+// the top level) like AddRule does: subjects that exist and may be chosen,
+// permissions the creator may give there, guests view only, no subject
+// twice. A rule for the creator of a top-level category is left out: they
+// have all permissions on it anyway (creatorRules).
+func (s *Service) initialRules(ctx context.Context, parent *int64, in []RuleInput) ([]RuleInput, error) {
+	if len(in) > MaxInitialRules {
+		return nil, apperr.BadRequest("at most %d rules for a new category", MaxInitialRules)
+	}
+	p := identity.From(ctx)
+	// what the creator may give: on the top level everything of a manager
+	// (they get it by creatorRules), below what they have on the parent
+	mine, acts := acl.All, perm.Preset(perm.Manager)
+	if parent != nil {
+		mine, _ = s.acl.Perms(ctx, p, *parent)
+		acts, _ = s.acl.Actions(ctx, p, *parent)
+	}
+	free := p.Admin() || perm.HasP(p, "core.categories.admin")
+	seen := map[string]bool{}
+	out := make([]RuleInput, 0, len(in))
+	for _, r := range in {
+		if r.Preset != "" {
+			bits, pa, ok := PresetPerms(r.Preset)
+			if !ok {
+				return nil, apperr.BadRequest("preset must be reader, editor or manager")
+			}
+			r.Permissions, r.Actions = bits, slices.DeleteFunc(pa, func(a string) bool { return !free && !slices.Contains(acts, a) })
+		}
+		if r.Actions == nil {
+			r.Actions = []string{}
+		}
+		if r.Permissions < 0 || r.Permissions > acl.All || (r.Permissions == 0 && len(r.Actions) == 0) {
+			return nil, apperr.BadRequest("permissions must be between 1 and %d", acl.All)
+		}
+		if err := perm.Validate(perm.Category, r.Actions); err != nil {
+			return nil, err
+		}
+		if !free {
+			if r.Permissions&^mine != 0 {
+				return nil, apperr.BadRequest("you cannot grant permissions you do not have")
+			}
+			for _, a := range r.Actions {
+				if !slices.Contains(acts, a) {
+					return nil, apperr.BadRequest("you cannot grant the permission %s, which you do not have", a)
+				}
+			}
+		}
+		if err := s.checkSubject(ctx, &r); err != nil {
+			return nil, err
+		}
+		key := r.SubjectType
+		if r.SubjectID != nil {
+			key += ":" + strconv.FormatInt(*r.SubjectID, 10)
+		}
+		if seen[key] {
+			return nil, apperr.BadRequest("a subject appears twice in the rules")
+		}
+		seen[key] = true
+		if parent == nil && r.SubjectType == "user" && r.SubjectID != nil && *r.SubjectID == p.ID() {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 // creatorRules gives the creator of a new top-level category all
-// permissions on it, all signed-in people and guests view if asked for.
-// They are rules of the system (created_by NULL), so they apply in full.
-func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests, signedIn bool) error {
+// permissions on it, and guests view if asked for. They are rules of the
+// system (created_by NULL), so they apply in full.
+func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
 	if uid := identity.From(ctx).ID(); uid > 0 {
 		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions)
 			VALUES ($1,'user',$2,$3,$4)`, id, uid, acl.All, perm.Preset(perm.Manager)); err != nil {
@@ -531,11 +611,6 @@ func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests, signedIn boo
 	}
 	if guests {
 		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'guest',$2)`, id, acl.View); err != nil {
-			return err
-		}
-	}
-	if signedIn {
-		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'authenticated',$2)`, id, acl.View); err != nil {
 			return err
 		}
 	}
@@ -1051,7 +1126,7 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 				return err
 			}
 			if parent == nil {
-				if err := creatorRules(ctx, tx, nid, false, false); err != nil {
+				if err := creatorRules(ctx, tx, nid, false); err != nil {
 					return err
 				}
 			}
