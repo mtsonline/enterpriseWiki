@@ -10078,6 +10078,7 @@ test('CrowdSec: state, lift a block, allow an address (real Local API)', async (
 });
 
 test('new category: the first rules on the tab permissions', async () => {
+  const team = await call('POST', '/api/v1/admin/groups', { name: `Rule team ${run}` });
   await page.goto(`${BASE}/`);
   await idle();
   const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
@@ -10096,6 +10097,7 @@ test('new category: the first rules on the tab permissions', async () => {
   await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
   const add = page.locator('dialog[open]').last();
   await add.getByLabel(/^(applies to|gilt für)/i).selectOption('group');
+  await add.getByLabel(/^(group|gruppe)$/i).selectOption(String(team.id));
   await add.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
   await add.locator('button[type=submit]').click();
   await rules.getByRole('rowheader', { name: /^(group|gruppe): /i }).waitFor();
@@ -10105,8 +10107,9 @@ test('new category: the first rules on the tab permissions', async () => {
   const id = (await call('GET', '/api/v1/categories?parent=0')).find((c) => c.titles.en === `Rules ${run}`).id;
   const acl = await call('GET', `/api/v1/categories/${id}/acl`);
   assert.ok(!acl.own.some((r) => r.subject_type === 'authenticated'), 'the removed rule was not given');
-  assert.ok(acl.own.some((r) => r.subject_type === 'group' && (r.permissions & 3) === 3), 'the group may view and edit');
+  assert.ok(acl.own.some((r) => r.subject_type === 'group' && r.subject_id === team.id && (r.permissions & 3) === 3), 'the group may view and edit');
   await call('DELETE', `/api/v1/categories/${id}`);
+  await call('DELETE', `/api/v1/admin/groups/${team.id}`);
 });
 
 test('new page: the first rules and the additional permissions in the editor', async () => {
