@@ -17,19 +17,29 @@ import (
 // Instance loads an instance of a plugin (an element of a type with instance
 // permissions) that the caller may view.
 func (s *Service) Instance(ctx context.Context, elementID int64) (acl.Instance, error) {
-	cat, err := s.ElementCategory(ctx, elementID, acl.View)
+	cat, typ, err := s.viewableType(ctx, elementID)
 	if err != nil {
 		return acl.Instance{}, err
-	}
-	var typ string
-	// acl: checked above (ElementCategory)
-	if err := s.pool.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, elementID).Scan(&typ); err != nil {
-		return acl.Instance{}, apperr.NotFound("element")
 	}
 	if len(perm.InstanceKeys(typ)) == 0 {
 		return acl.Instance{}, apperr.BadRequest("elements of type %q have no permissions of their own", typ)
 	}
 	return acl.Instance{ID: elementID, Type: typ, CategoryID: cat}, nil
+}
+
+// viewableType returns the category and the type of an element the caller
+// may view.
+func (s *Service) viewableType(ctx context.Context, elementID int64) (int64, string, error) {
+	cat, err := s.ElementCategory(ctx, elementID, acl.View)
+	if err != nil {
+		return 0, "", err
+	}
+	var typ string
+	// acl: checked above (ElementCategory)
+	if err := s.pool.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, elementID).Scan(&typ); err != nil {
+		return 0, "", apperr.NotFound("element")
+	}
+	return cat, typ, nil
 }
 
 // InstanceRightsView is what GET /elements/{id}/rights returns.
@@ -64,6 +74,13 @@ func manageKey(typ string) string {
 
 // InstanceRights returns the permissions of an instance for the caller.
 func (s *Service) InstanceRights(ctx context.Context, elementID int64) (*InstanceRightsView, error) {
+	// a type without permissions of its own: nothing available (the tab
+	// "Additional permissions" says so)
+	if _, typ, err := s.viewableType(ctx, elementID); err != nil {
+		return nil, err
+	} else if len(perm.InstanceKeys(typ)) == 0 {
+		return &InstanceRightsView{Type: typ, Available: []perm.Def{}, Mine: []string{}}, nil
+	}
 	inst, err := s.Instance(ctx, elementID)
 	if err != nil {
 		return nil, err

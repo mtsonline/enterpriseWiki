@@ -159,8 +159,8 @@ test('guest at the start page: an accessible page that asks to sign in', async (
   await page.goto(BASE + '/');
   await idle();
   await page.waitForSelector('main h1');
-  // the start page is the page of the category Website; by default signed-in
-  // people read it (decision of the project owner, 02.12.2026)
+  // the start page is the page of the category Website, the shell of the
+  // site: a guest who may see nothing in it is asked to sign in
   await page.locator('main').getByRole('link', { name: /^(sign in|log in|anmelden)$/i }).waitFor();
   assert.ok(await page.locator('a.ew-skip').count(), 'skip link present');
   assert.equal(await page.locator('html').getAttribute('lang') !== null, true);
@@ -6506,6 +6506,12 @@ test('rights of a page: rules replace those of the category, taking them over, a
   await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
   // a rule for all signed-in people, view only
   dlg = page.locator('dialog[open]');
+  // beside the rules the tab of the additional permissions: a page has none
+  await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
+  await dlg.getByText(/^(no additional permissions available|keine zusätzlichen rechte vorhanden)\.$/i).waitFor();
+  await a11y('element rights: additional permissions');
+  await dlg.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).press('ArrowLeft');
+  assert.equal(await dlg.getByRole('tab', { name: /^(permissions|rechte)$/i }).getAttribute('aria-selected'), 'true');
   await dlg.getByRole('button', { name: /^(add rule|regel hinzufügen)$/i }).click();
   const add = page.locator('dialog[open]').last();
   await add.getByLabel(/^(applies to|gilt für)/i).selectOption('authenticated');
@@ -9077,7 +9083,7 @@ test('transfer management: a category rule and a page rule go to another person'
 test('the category Website: administration page, its content and rules, protected', async () => {
   await page.goto(`${BASE}/app/admin/website`);
   await idle();
-  await page.getByRole('note').filter({ hasText: /top level above every category|oberste ebene über allen kategorien/i }).waitFor();
+  await page.getByRole('note').filter({ hasText: /administrative level above every category|verwaltungsebene über allen kategorien/i }).waitFor();
   await a11y('administration: website');
   // a page in the Website (category 0)
   const el = await call('POST', '/api/v1/elements', { category_id: 0, type: 'core.html', title: `Footer ${run}`, body: { format: 'html', source: '<p>Imprint</p>' } });

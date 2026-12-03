@@ -97,31 +97,20 @@ func TestSiteCategory(t *testing.T) {
 	sees := func(c *client, id int64) bool {
 		return c.do("GET", fmt.Sprintf("/api/v1/categories/%d", id), nil, nil) == 200
 	}
-	// by default signed-in people may view the category Website (the basic
-	// setting of the whole wiki, decision of the project owner, 02.12.2026);
-	// guests not
+	// the category Website has no rules by default (its rules are
+	// administrator permissions, decision of the project owner, 02.12.2026);
+	// everybody opens it as the shell of the site
 	var siteACL struct {
 		Own []struct {
-			ID          int64  `json:"id"`
-			SubjectType string `json:"subject_type"`
-			Permissions int    `json:"permissions"`
+			ID int64 `json:"id"`
 		} `json:"own"`
 	}
 	admin.must("GET", "/api/v1/categories/0/acl", nil, &siteACL, 200)
-	if len(siteACL.Own) != 1 || siteACL.Own[0].SubjectType != "authenticated" || siteACL.Own[0].Permissions != 1 {
+	if len(siteACL.Own) != 0 {
 		t.Fatalf("the default rules of the Website: %+v", siteACL.Own)
 	}
-	if !sees(wen, 0) {
-		t.Fatal("a signed-in person does not see the category Website by default")
-	}
-	if sees(e.client(), 0) {
-		t.Fatal("a guest sees the category Website by default")
-	}
-	// for the checks below: the Website without rules, so only the
-	// administration sees it
-	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", siteACL.Own[0].ID), nil, nil, 204)
-	if sees(wen, 0) {
-		t.Fatal("a person sees the category Website without a rule")
+	if !sees(wen, 0) || !sees(e.client(), 0) {
+		t.Fatal("the shell of the site does not open")
 	}
 	// "Closed" has rules of its own (only mia); "Open" and its subcategory none
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", closed.ID), map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, nil, 201)
@@ -193,26 +182,23 @@ func TestSiteCategory(t *testing.T) {
 	if code := mia.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Mia top"}}, nil); code != 403 {
 		t.Fatalf("mia creates a top-level category: %d", code)
 	}
-	// ole may only view the Website: that applies to every category without
-	// rules, never to "Closed"
+	// ole may only view the Website: that applies to every category, also
+	// to "Closed" with rules of its own (an administrator permission)
 	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["ole"], "permissions": 1}, nil, 201)
-	if !sees(ole, 0) || !sees(ole, open.ID) || !sees(ole, sub.ID) {
-		t.Fatal("the rules of the Website do not apply to the categories without rules")
+	if !sees(ole, open.ID) || !sees(ole, sub.ID) || !sees(ole, closed.ID) {
+		t.Fatal("the rules of the Website do not apply everywhere")
 	}
-	if sees(ole, closed.ID) {
-		t.Fatal("the rules of the Website open a category with rules of its own")
-	}
-	// a rule of its own on "Open" (for mia) takes it and its subcategory out
-	// of the rules of the Website – not out of the hands of its manager
+	// a rule of its own on "Open" (for mia) restricts the others, never the
+	// rules of the Website
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, nil, 201)
-	if sees(ole, open.ID) || sees(ole, sub.ID) {
-		t.Fatal("the rules of the Website still apply below a category with rules of its own")
+	if !sees(ole, open.ID) || !sees(ole, sub.ID) {
+		t.Fatal("a rule below restricts the rules of the Website")
 	}
 	if !sees(wen, open.ID) || !sees(wen, sub.ID) {
 		t.Fatal("the manager of the Website lost a category with rules of its own")
 	}
-	if !sees(mia, sub.ID) || sees(mia, 0) {
-		t.Fatal("mia: the rules of Open apply below it; the Website stays closed to her")
+	if !sees(mia, sub.ID) {
+		t.Fatal("mia: the rules of Open do not apply below it")
 	}
 	// external search indexes keep who may view a page: a rule of the
 	// Website sends the pages of the whole tree again
@@ -227,7 +213,7 @@ func TestSiteCategory(t *testing.T) {
 	var all struct {
 		ID int64 `json:"id"`
 	}
-	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "authenticated", "permissions": 1}, &all, 201)
+	admin.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "user", "subject_id": users["mia"], "permissions": 1}, &all, 201)
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM search_changes WHERE element_id=$1`, inClosed.ID).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +222,7 @@ func TestSiteCategory(t *testing.T) {
 	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", all.ID), nil, nil, 204)
 
-	// a page in the Website, seen through its rules
+	// a page in the Website, seen through its rules (or those of the Website)
 	var page struct {
 		ID int64 `json:"id"`
 	}

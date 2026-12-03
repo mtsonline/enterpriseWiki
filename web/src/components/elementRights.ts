@@ -9,7 +9,8 @@ import { state } from '../core/state';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
-import { button, confirmDialog, errorText, field, formDialog, openDialog, select } from './ui';
+import { button, confirmDialog, errorText, field, formDialog, openDialog, select, type DialogHandle } from './ui';
+import { instanceRightsPanel } from './instanceRights';
 import { loadCatalog, ruleEditor, summary } from './permissions';
 import { transferRuleDialog, userPicker } from './subjects';
 
@@ -30,9 +31,52 @@ interface ElementACL {
 
 const BITS: Record<string, number> = { view: 1, edit: 2, delete: 8, grant: 32 };
 
-/** elementRightsDialog shows and changes the rights of page id; done runs
- * after a change (e.g. to show the new state of the page). */
-export async function elementRightsDialog(id: number, title: string, done?: () => void): Promise<void> {
+type RightsTab = 'rules' | 'extra';
+
+/** elementRightsDialog shows and changes the rights of page id in two tabs:
+ * its rules and its additional permissions (those of its instance, decision
+ * of the project owner, 02.12.2026). done runs after a change (e.g. to show
+ * the new state of the page); tab chooses the tab shown first. */
+export async function elementRightsDialog(id: number, title: string, done?: () => void, tab: RightsTab = 'rules'): Promise<void> {
+  const [rules, extra] = await Promise.all([elementRulesPanel(id, title, done, () => handle), instanceRightsPanel(id)]);
+  const tabs: { id: RightsTab; label: string; panel: HTMLElement }[] = [
+    { id: 'rules', label: t('erights.tab_rules'), panel: rules },
+    { id: 'extra', label: t('erights.tab_extra'), panel: extra }];
+  const buttons: HTMLButtonElement[] = [];
+  const choose = (i: number, focus: boolean) => tabs.forEach((x, k) => {
+    buttons[k].setAttribute('aria-selected', String(k === i));
+    buttons[k].tabIndex = k === i ? 0 : -1;
+    x.panel.hidden = k !== i;
+    if (focus && k === i) buttons[k].focus();
+  });
+  for (const [i, x] of tabs.entries()) {
+    const tid = uid('ertab');
+    const pid = uid('erpanel');
+    const b = h('button', { type: 'button', role: 'tab', id: tid, 'aria-controls': pid, class: 'ew-tab' }, x.label) as HTMLButtonElement;
+    b.addEventListener('click', () => choose(i, false));
+    b.addEventListener('keydown', (ev) => {
+      const n = tabs.length;
+      const next = ev.key === 'ArrowRight' ? (i + 1) % n : ev.key === 'ArrowLeft' ? (i - 1 + n) % n : ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : -1;
+      if (next < 0) return;
+      ev.preventDefault();
+      choose(next, true);
+    });
+    x.panel.setAttribute('role', 'tabpanel');
+    x.panel.id = pid;
+    x.panel.setAttribute('aria-labelledby', tid);
+    x.panel.tabIndex = 0;
+    buttons.push(b);
+  }
+  choose(tabs.findIndex((x) => x.id === tab), false);
+  const handle = openDialog(t('erights.title', { title }), h('div', { class: 'ew-element-rights' },
+    h('div', { role: 'tablist', 'aria-label': t('erights.tabs'), class: 'ew-tablist' }, ...buttons),
+    ...tabs.map((x) => x.panel)), [], { wide: true });
+}
+
+/** elementRulesPanel: the rules and the classification of page id; only for
+ * those who may give rights on it (else it says why). dialog is the open
+ * dialog, closed and opened again after a change. */
+async function elementRulesPanel(id: number, title: string, done: (() => void) | undefined, dialog: () => DialogHandle): Promise<HTMLElement> {
   let acl: ElementACL;
   let groups: Group[] = [];
   let roles: Role[] = [];
@@ -41,8 +85,7 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
     [acl, groups, roles, requests] = await Promise.all([api.get<ElementACL>(`elements/${id}/acl`), api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => []),
       api.get<typeof requests>(`elements/${id}/access-requests`).catch(() => [])]);
   } catch (e) {
-    toast(errorText(e), 'error');
-    return;
+    return h('p', { role: 'alert' }, errorText(e));
   }
   const catalog = await loadCatalog();
   const defs = catalog.permissions;
@@ -59,7 +102,7 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
       }
     }
   };
-  const reopen = () => { handle.close(); if (done) done(); void elementRightsDialog(id, title, done); };
+  const reopen = () => { dialog().close(); if (done) done(); void elementRightsDialog(id, title, done); };
 
   // classification
   const cls = select([0, 1, 2, 3].map((n) => ({ value: String(n), label: n === 0 ? t('erights.class_none') : t(`class.level.${n}`) })), String(acl.classification));
@@ -167,7 +210,7 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
           button(t('access.decline'), () => void answer(false), { variant: 'link', ariaLabel: `${t('access.decline')}: ${r.user}` })));
     }))) : null;
 
-  const handle = openDialog(t('erights.title', { title }), h('div', { class: 'ew-element-rights' },
+  return h('div', null,
     h('p', { class: 'ew-help' }, t('erights.help')),
     reqSection,
     acl.hidden ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('erights.hidden_note')) : null,
@@ -185,7 +228,7 @@ export async function elementRightsDialog(id: number, title: string, done?: () =
         } catch (e) {
           toast(errorText(e), 'error');
         }
-      }, { variant: 'secondary' }))), [], { wide: true });
+      }, { variant: 'secondary' })));
 }
 
 /** elementRightsNote tells people who may edit or give rights that a page

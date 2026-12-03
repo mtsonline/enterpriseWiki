@@ -6,7 +6,8 @@ import { t } from '../core/i18n';
 import { state } from '../core/state';
 import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
-import { button, checkbox, errorText, field, formDialog, openDialog, select } from './ui';
+import { button, checkbox, errorText, field, select } from './ui';
+import { elementRightsDialog } from './elementRights';
 import { userPicker } from './subjects';
 
 interface PermDef { key: string; label: string; description?: string }
@@ -16,16 +17,19 @@ interface Rights { type: string; available: PermDef[]; mine: string[]; manage: b
 const label = (d: PermDef) => t(`perm.${d.key}`) || d.label;
 const help = (d: PermDef) => t(`perm.${d.key}_help`) || d.description || '';
 
-/** Opens the permissions of instance id (title for the heading). */
-export async function instanceRightsDialog(id: number, title: string): Promise<void> {
+/** instanceRightsPanel: the additional permissions of element id (the
+ * permissions of its instance: a blog, a form …), for the tab "Additional
+ * permissions" beside the rules of the element. Its own for everybody, all
+ * rules with a save button for those who manage the instance; a type
+ * without such permissions says so. */
+export async function instanceRightsPanel(id: number): Promise<HTMLElement> {
   let r: Rights;
-  try { r = await api.get<Rights>(`elements/${id}/rights`); } catch (e) { toast(errorText(e), 'error'); return; }
-  const heading = t('instance.rights_title', { title });
+  try { r = await api.get<Rights>(`elements/${id}/rights`); } catch (e) { return h('p', { role: 'alert' }, errorText(e)); }
+  if (!r.available.length) return h('p', null, t('instance.rights_no_extra'));
   if (!r.manage) {
-    openDialog(heading, h('div', null,
+    return h('div', null,
       h('p', null, r.mine.length ? t('instance.rights_mine') : t('instance.rights_none')),
-      r.mine.length ? h('ul', null, ...r.available.filter((d) => r.mine.includes(d.key)).map((d) => h('li', null, label(d)))) : null));
-    return;
+      r.mine.length ? h('ul', null, ...r.available.filter((d) => r.mine.includes(d.key)).map((d) => h('li', null, label(d)))) : null);
   }
   const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
@@ -67,13 +71,16 @@ export async function instanceRightsDialog(id: number, title: string): Promise<v
     toast(t('instance.rule_added_choose'));
   }, { variant: 'secondary' });
   const adder = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('instance.add_rule')), field(t('acl.subject_type'), type), who, add);
-  formDialog(heading, [h('p', { class: 'ew-help' }, t('instance.rights_help')), list, adder], t('common.save'), async () => {
+  const save = button(t('common.save'), async () => {
     const rules = rows.map((row) => ({ subject_type: row.rule.subject_type, subject_id: row.rule.subject_id,
       actions: r.available.map((d) => d.key).filter((k) => row.boxes.get(k)?.checked) }));
-    if (rules.some((x) => !x.actions.length)) throw new Error(t('acl.choose_perm'));
-    await api.put(`elements/${id}/rights`, { rules });
-    toast(t('instance.rights_saved'));
-  }, { wide: true });
+    if (rules.some((x) => !x.actions.length)) { toast(t('acl.choose_perm'), 'error'); return; }
+    try {
+      await api.put(`elements/${id}/rights`, { rules });
+      toast(t('instance.rights_saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'primary' });
+  return h('div', null, h('p', { class: 'ew-help' }, t('instance.rights_help')), list, adder, h('div', { class: 'ew-actions' }, save));
 }
 
 /** instanceRightsButton: page action for elements with permissions of their own. */
@@ -81,5 +88,6 @@ export function instanceRightsButton(target: { type: 'element' | 'category'; id:
   if (target.type !== 'element' || !state.user) return null;
   const info = state.site.element_types.find((x) => x.id === target.elementType);
   if (!info?.instance) return null;
-  return button(t('instance.rights'), () => void instanceRightsDialog(target.id, target.title), { variant: 'secondary' });
+  // the permissions of the element with the tab of the additional ones open
+  return button(t('instance.rights'), () => void elementRightsDialog(target.id, target.title, undefined, 'extra'), { variant: 'secondary' });
 }

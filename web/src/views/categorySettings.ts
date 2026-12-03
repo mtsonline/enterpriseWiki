@@ -219,7 +219,8 @@ async function permissions(panel: HTMLElement, c: Category): Promise<void> {
         : h('td', null, h('a', { href: `/c/${r.category_id}/settings?tab=permissions` }, `#${r.category_id}`)))) : [h('tr', null, h('td', { colspan: '4' }, t('acl.none')))])));
   // own rules replace the inherited ones: say which apply, and offer to take
   // them over to restrict them here
-  const adopt = !acl.own.length && acl.inherited.length ? button(t('acl.adopt'), async () => {
+  const site = c.id === 0;
+  const adopt = !site && !acl.own.length && acl.inherited.some((r) => r.category_id !== 0) ? button(t('acl.adopt'), async () => {
     try {
       await api.post(`categories/${c.id}/acl/adopt`);
       toast(t('acl.adopted'));
@@ -228,7 +229,8 @@ async function permissions(panel: HTMLElement, c: Category): Promise<void> {
   }, { variant: 'secondary' }) : null;
   panel.append(
     h('p', null, t('acl.help')),
-    h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t(acl.own.length ? 'acl.own_replace' : 'acl.from_above')),
+    // the category Website: administrator permissions that apply everywhere
+    h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t(site ? 'site.rules_note' : acl.own.length ? 'acl.own_replace' : 'acl.from_above')),
     (await accessRequests(c)) ?? '',
     h('div', { class: 'ew-actions' }, button(t('acl.add'), () => void addRuleDialog(c, groups, roles), { variant: 'primary' }), adopt),
     table(acl.own, true, t('acl.own_rules')),
@@ -275,7 +277,9 @@ export async function editRuleDialog(r: Rule, subjectName: string, done?: () => 
 }
 
 async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promise<void> {
-  const type = select(['group', 'role', 'user', 'authenticated', 'guest'].map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
+  // on the category Website never for everybody (the server refuses it too)
+  const site = c.id === 0;
+  const type = select((site ? ['group', 'role', 'user'] : ['group', 'role', 'user', 'authenticated', 'guest']).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
   const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
   const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })));
   const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
@@ -288,7 +292,7 @@ async function addRuleDialog(c: Category, groups: Group[], roles: Role[]): Promi
   type.addEventListener('change', showSubject);
   showSubject();
   const ed = await ruleEditor(1, []);
-  formDialog(t('acl.add'), [field(t('acl.subject_type'), type), subjectWrap, ed.el], t('acl.add'), async () => {
+  formDialog(t('acl.add'), [field(t('acl.subject_type'), type, site ? { help: t('acl.site_everybody') } : undefined), subjectWrap, ed.el], t('acl.add'), async () => {
     let subjectId: number | null = null;
     if (type.value === 'group') subjectId = Number(groupSel.value);
     if (type.value === 'role') subjectId = Number(roleSel.value);

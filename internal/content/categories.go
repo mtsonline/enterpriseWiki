@@ -147,7 +147,9 @@ func (s *Service) decorate(ctx context.Context, cats []Category) ([]Category, er
 	out := cats[:0]
 	for _, c := range cats {
 		p := pm[c.ID]
-		if p&(acl.View|acl.Manage) == 0 { // category administrators see the structure
+		// category administrators see the structure; everybody the shell of
+		// the site (requireOpen), with the permissions they have there
+		if p&(acl.View|acl.Manage) == 0 && !(c.ID == SiteCategory && shellOK(ctx)) {
 			continue
 		}
 		c.Permissions = p.Strings()
@@ -155,6 +157,16 @@ func (s *Service) decorate(ctx context.Context, cats []Category) ([]Category, er
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// shellKey marks a context that opens the category Website as the shell of
+// the site (GetCategory): only there decorate keeps it without permissions,
+// never in lists.
+type shellKey struct{}
+
+func shellOK(ctx context.Context) bool {
+	ok, _ := ctx.Value(shellKey{}).(bool)
+	return ok
 }
 
 // numbers computes the human readable outline numbers ("1.2.3") of path ids.
@@ -192,7 +204,7 @@ func (s *Service) GetCategory(ctx context.Context, id int64) (*Category, error) 
 	if err != nil {
 		return nil, err
 	}
-	cs, err := s.decorate(ctx, []Category{*c})
+	cs, err := s.decorate(context.WithValue(ctx, shellKey{}, true), []Category{*c})
 	if err != nil || len(cs) == 0 {
 		return nil, apperr.NotFound("category")
 	}
@@ -350,6 +362,9 @@ type CategoryInput struct {
 	// GuestVisible applies to new top-level categories: true makes them
 	// visible to guests (default: only the creator has permissions).
 	GuestVisible *bool `json:"guest_visible"`
+	// SignedInView applies to new top-level categories: true lets all
+	// signed-in people view them (default: only the creator has permissions).
+	SignedInView *bool `json:"signed_in_view"`
 	// OriginalLang is the language the texts were written in (default: the
 	// default language if it has a title); translations are compared with it.
 	OriginalLang *string `json:"original_lang"`
@@ -449,8 +464,14 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 			// so also everything below); guests only if asked for. These rules
 			// are given by the system (no grantor): the permission to create a
 			// top-level category is what allows them, and a rule the creator
-			// gave themselves would give nothing (see acl/grant.go).
-			if err := creatorRules(ctx, tx, id, in.GuestVisible != nil && *in.GuestVisible); err != nil {
+			// gave themselves would give nothing (see acl/grant.go). All
+			// signed-in people read it when asked for: the dialog "New
+			// category" asks for it by default (decision of the project owner,
+			// 02.12.2026: access for everybody is given on the top level,
+			// never on the category Website); the API and CLI only give what
+			// they are asked for. A personal space is its owner's only.
+			signedIn := !personal && in.SignedInView != nil && *in.SignedInView
+			if err := creatorRules(ctx, tx, id, in.GuestVisible != nil && *in.GuestVisible, signedIn); err != nil {
 				return err
 			}
 		}
@@ -499,9 +520,9 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 func grantor(ctx context.Context) *int64 { return nullID(ctx) }
 
 // creatorRules gives the creator of a new top-level category all
-// permissions on it, and guests view if asked for. Both are rules of the
-// system (created_by NULL), so they apply in full.
-func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
+// permissions on it, all signed-in people and guests view if asked for.
+// They are rules of the system (created_by NULL), so they apply in full.
+func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests, signedIn bool) error {
 	if uid := identity.From(ctx).ID(); uid > 0 {
 		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions)
 			VALUES ($1,'user',$2,$3,$4)`, id, uid, acl.All, perm.Preset(perm.Manager)); err != nil {
@@ -510,6 +531,11 @@ func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
 	}
 	if guests {
 		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'guest',$2)`, id, acl.View); err != nil {
+			return err
+		}
+	}
+	if signedIn {
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'authenticated',$2)`, id, acl.View); err != nil {
 			return err
 		}
 	}
@@ -1025,7 +1051,7 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 				return err
 			}
 			if parent == nil {
-				if err := creatorRules(ctx, tx, nid, false); err != nil {
+				if err := creatorRules(ctx, tx, nid, false, false); err != nil {
 					return err
 				}
 			}
@@ -1378,6 +1404,9 @@ func (s *Service) Tree(ctx context.Context, limit int) ([]TreeNode, error) {
 // requireCategory checks that the caller may see a category: view, or
 // manage (category administrators see the structure, not the content).
 func (s *Service) requireCategory(ctx context.Context, id int64) error {
+	if id == SiteCategory {
+		return nil // the shell of the site (requireOpen)
+	}
 	if s.acl.Can(ctx, identity.From(ctx), id, acl.Manage) {
 		return nil
 	}

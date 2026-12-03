@@ -98,6 +98,11 @@ actions:
         as: member
         body_json: '{"titles": {"en": "Second ${unique}"}}'
         status: 201
+      # read by all signed-in people (as the dialog "New category" asks for)
+      - name: signed_in
+        as: member
+        body_json: '{"titles": {"en": "Open ${unique}"}, "signed_in_view": true}'
+        status: 201
       # a section of a FAQ on behalf of the FAQ (its manage permission)
       - name: faq_section
         given: ['core.elements.create#faq']

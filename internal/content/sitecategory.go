@@ -12,11 +12,11 @@ import (
 // The category "Website" (category 0; decisions of the project owner,
 // 01.12. and 02.12.2026): a real category for what belongs to the whole
 // website. Everything can be in it, pages too, with permissions, trash,
-// versions and audit like in any category. For permissions and placement it
-// is the root above every top-level category (acl.SiteCategory): its rules
-// apply to every category without rules on its path, and whoever manages it
-// manages every category. By default signed-in people may view it (the
-// basic setting of the whole wiki). It is hidden, has no parent and cannot
+// versions and audit like in any category. For permissions it is the
+// administrative level above every top-level category (acl.SiteCategory):
+// its rules apply everywhere and cannot be restricted below; it has none by
+// default. Everybody opens it as the shell of the site (requireOpen); its
+// pages show by their own element rules. It is hidden, has no parent and cannot
 // be deleted, moved, copied, archived, shown or offered as a template. In this code
 // base the parent 0 means "the top level", so nothing can be created below
 // it either.
@@ -41,6 +41,35 @@ func notSite(id int64, err error) error {
 	return nil
 }
 
+// requireOpen checks that the caller may open a category: View, except on
+// the category Website. It is the shell of the site that everybody opens
+// (its page "/", settings and overview, decision of the project owner,
+// 02.12.2026): what it shows are only the elements the reader may view by
+// their own rules, as everywhere (VisibleElements, CanElement). Its
+// history, trash and everything else still need its permissions.
+func (s *Service) requireOpen(ctx context.Context, id int64) error {
+	if id == SiteCategory {
+		return nil
+	}
+	return s.require(ctx, id, acl.View)
+}
+
+// errSiteEverybody: the rules of the category Website always apply and
+// cannot be restricted below, so one for all signed-in people or for
+// guests would open every category and every personal space (decision of
+// the project owner, 02.12.2026). Access for everybody is given on the
+// top-level categories.
+var errSiteEverybody = apperr.BadRequest("the rules of the category Website apply everywhere and cannot be restricted: give them to people, groups or roles, and give access for everybody on the top-level categories")
+
+// checkSiteSubject refuses a rule of the category Website for all
+// signed-in people or for guests (errSiteEverybody).
+func checkSiteSubject(categoryID int64, subjectType string) error {
+	if categoryID == SiteCategory && (subjectType == "guest" || subjectType == "authenticated") {
+		return errSiteEverybody
+	}
+	return nil
+}
+
 // requireTopLevel checks that the caller may manage the top level (create,
 // move, copy, reorder, delete and restore top-level categories): the global
 // management of categories or Manage on the category Website, which is the
@@ -53,16 +82,13 @@ func (s *Service) requireTopLevel(ctx context.Context) error {
 }
 
 // EnsureSiteCategory creates the category Website if it does not exist (at
-// every start and after the site is reset), with its default rule: signed-in
-// people may view it, and so every category without rules of its own
-// (decision of the project owner, 02.12.2026). It never changes an existing
-// one: its titles, rules and content belong to the administration.
+// every start and after the site is reset), without rules: its rules are
+// administrative rights that apply everywhere, so only administrators give
+// them (decision of the project owner, 02.12.2026). It never changes an
+// existing one: its titles, rules and content belong to the administration.
 func EnsureSiteCategory(ctx context.Context, q db.Querier) error {
-	_, err := q.Exec(ctx, `WITH site AS (
-			INSERT INTO categories(id, path, titles, hidden, site)
-			VALUES ($1, text2ltree($2::text), '{"en": "Website", "de": "Website"}', true, true)
-			ON CONFLICT DO NOTHING RETURNING id)
-		INSERT INTO acl_rules(category_id, subject_type, permissions) SELECT id, 'authenticated', $3 FROM site`,
-		SiteCategory, "0", int(acl.View))
+	_, err := q.Exec(ctx, `INSERT INTO categories(id, path, titles, hidden, site)
+		VALUES ($1, text2ltree($2::text), '{"en": "Website", "de": "Website"}', true, true)
+		ON CONFLICT DO NOTHING`, SiteCategory, "0")
 	return err
 }

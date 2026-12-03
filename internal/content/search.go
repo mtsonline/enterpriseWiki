@@ -473,6 +473,9 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 	if err := s.checkSubject(ctx, &in); err != nil {
 		return nil, err
 	}
+	if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {
+		return nil, err
+	}
 	// the first rule of a category replaces the inherited ones: whoever adds
 	// it keeps managing it only through a manager above or a rule of their own
 	r := &acl.Rule{CategoryID: categoryID, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
@@ -560,9 +563,18 @@ func (s *Service) AdoptRules(ctx context.Context, id int64) (*ACLView, error) {
 		if n > 0 {
 			return apperr.BadRequest("the category has rules of its own already")
 		}
+		// the rules of the nearest category above with rules; those of the
+		// category Website always apply and are never copied
+		src := int64(-1)
 		for _, r := range inh {
-			if r.CategoryID != inh[0].CategoryID {
-				continue // a manager above: keeps everything here anyway
+			if r.CategoryID != SiteCategory {
+				src = r.CategoryID
+				break
+			}
+		}
+		for _, r := range inh {
+			if r.CategoryID != src {
+				continue // a manager above or the Website: keeps everything here anyway
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
 				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {

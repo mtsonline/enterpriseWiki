@@ -60,13 +60,11 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 			return err
 		}
 	}
-	for _, r := range []content.ElementRuleInput{
-		{SubjectType: "authenticated", Permissions: acl.View},
-		{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Delete},
-	} {
-		if _, err := a.Content.AddElementRule(ctx, el.ID, r); err != nil {
-			return err
-		}
+	// the pages of the category Website show by their own rules only (its
+	// rules are administrative rights, decision of the project owner,
+	// 02.12.2026)
+	if err := a.siteElementRules(ctx, el.ID, editors); err != nil {
+		return err
 	}
 	shown := true
 	// … on the page of the category Website (the box "Show on the category
@@ -94,6 +92,23 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 			return err
 		}
 	}
+	if err := a.siteElementRules(ctx, list.ID, editors); err != nil {
+		return err
+	}
 	_, err = a.Content.SetStartPage(ctx, content.SiteCategory, list.ID, &shown)
 	return err
+}
+
+// siteElementRules lets all signed-in people view an element of the
+// category Website and the editors change it.
+func (a *App) siteElementRules(ctx context.Context, id, editors int64) error {
+	for _, r := range []content.ElementRuleInput{
+		{SubjectType: "authenticated", Permissions: acl.View},
+		{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Delete},
+	} {
+		if _, err := a.Content.AddElementRule(ctx, id, r); err != nil {
+			return err
+		}
+	}
+	return nil
 }

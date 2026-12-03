@@ -24,11 +24,8 @@ func TestColorScheme(t *testing.T) {
 		return body[i : i+strings.Index(body[i:], ">")+1], res.Header
 	}
 
-	// the start page "/" is the page of the category Website; guests read it
-	// only when it is open to them (by default signed-in people read it)
-	owner := e.client()
-	owner.login("admin", adminPW)
-	owner.must("POST", "/api/v1/categories/0/acl", map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	// the start page "/" is the page of the category Website, the shell of
+	// the site that everybody opens
 
 	// a guest without a choice: the default of the template (theme.wiki: as the device is set)
 	guest := e.client()

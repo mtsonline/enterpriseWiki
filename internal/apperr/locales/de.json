@@ -1324,5 +1324,6 @@
  "the category Personal cannot be copied": "Die Kategorie Persönlich lässt sich nicht kopieren",
  "the category Personal cannot be deleted": "Die Kategorie Persönlich lässt sich nicht löschen",
  "the category Personal holds only the personal spaces (user menu → My personal space)": "In der Kategorie Persönlich liegen nur die persönlichen Bereiche (Benutzermenü → Mein persönlicher Bereich)",
- "the category Website cannot be a template": "Die Kategorie Website kann keine Vorlage sein"
+ "the category Website cannot be a template": "Die Kategorie Website kann keine Vorlage sein",
+ "the rules of the category Website apply everywhere and cannot be restricted: give them to people, groups or roles, and give access for everybody on the top-level categories": "Die Rechte der Kategorie Website gelten überall und lassen sich nicht einschränken. Vergeben Sie sie an Personen, Gruppen oder Rollen; Zugriff für alle vergeben Sie auf den obersten Kategorien."
 }
