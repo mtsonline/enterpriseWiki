@@ -173,9 +173,10 @@ export async function publishDialog(s: EditorState, isNew: boolean): Promise<Pub
 }
 
 /** publishVia saves a draft and publishes it with the chosen options. */
-export async function publishVia(draftId: number | null, s: EditorState, c: PublishChoice): Promise<{ elementId?: number; scheduled?: string }> {
+export async function publishVia(draftId: number | null, s: EditorState, c: PublishChoice, first: Record<string, unknown> = {}): Promise<{ elementId?: number; scheduled?: string }> {
   const d = await saveDraft(draftId, s);
-  const res = await api.post<{ element?: { id: number }; scheduled?: string }>(`drafts/${d.id}/publish`, { category_id: c.categoryId, at: c.at, notify: c.notify, options: c.options });
+  // first: the first rules of a new element (rules, instance_rules)
+  const res = await api.post<{ element?: { id: number }; scheduled?: string }>(`drafts/${d.id}/publish`, { category_id: c.categoryId, at: c.at, notify: c.notify, options: c.options, ...first });
   if (res.scheduled) toast(t('publish.scheduled', { date: fmtDate(res.scheduled, state.lang) }));
   return { elementId: res.element?.id, scheduled: res.scheduled };
 }

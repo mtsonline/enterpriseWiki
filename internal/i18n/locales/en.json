@@ -3513,5 +3513,14 @@
  "category.rules_none_top": "No rules: only you see the new category.",
  "category.rules_none_sub": "No rules of its own: the rules from above apply.",
  "category.rules_from_template": "The permissions come from the template.",
- "category.title_required": "Please enter a title (tab “General”)."
+ "category.title_required": "Please enter a title (tab “General”).",
+ "block.core.editor.rights": "Permissions when creating",
+ "erights.editor_tab": "Permissions",
+ "erights.first_help": "The first rules of the new element. Later you change them with “Rights” on its page.",
+ "erights.first_note": "Without rules of its own, the rules of the category apply. The first own rule replaces them.",
+ "erights.first_none": "No rules of its own: the rules of the category apply.",
+ "erights.first_caption": "First rules",
+ "erights.first_not_allowed": "The new element takes the permissions of the category. Whoever manages the category gives it permissions of its own.",
+ "instance.first_help": "You manage the new instance as its creator. Here you give others permissions on it right away.",
+ "instance.first_none": "No permissions for others yet."
 }

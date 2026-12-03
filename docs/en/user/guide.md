@@ -376,6 +376,8 @@ If a category is moved to the top level, it becomes an area; if an area is moved
 
 **Permissions when creating:** the dialog *New category* has the tabs *General* and *Permissions*. The tab *Permissions* holds the first rules of the new category, as later in its settings. On the top level *View* for all signed-in people is filled in; whoever does not open the tab gets exactly that. A subcategory without rules of its own takes the rules from above. You can add, change and remove rules before you create the category.
 
+**Permissions when creating an element:** in the editor of a new element, *Permissions* opens the tabs *Permissions* (the first own rules of the page, for whoever manages the category) and *Additional permissions* (for a blog, form, calendar …: who besides you may manage or edit the new instance). Without changes the rules of the category apply, and you manage the new instance.
+
 **New category from a template:** when you create a category (or an area on the top level), choose under *From template* a category offered as a template that you may see. The new category gets its sub-categories, permissions, settings, website template and page templates – if desired also the pages. You may create it wherever you may create categories anyway.
 
 **Permissions of an area** are the completely normal permissions of its top category (*Category settings → Permissions*) and therefore also appear in *Administration → Permissions* – areas are marked there. Whoever has permissions as a person, through a group or a role is a **member**; the *Subcategories* list with *Only mine* shows these areas.

@@ -1329,5 +1329,8 @@
  "there is no key pair yet": "Es gibt noch kein Schlüsselpaar",
  "no new key pair is prepared": "Es ist kein neues Schlüsselpaar vorbereitet",
  "at most %d rules for a new category": "Höchstens %d Regeln für eine neue Kategorie",
- "a subject appears twice in the rules": "Eine Person, Gruppe oder Rolle steht zweimal in den Regeln"
+ "a subject appears twice in the rules": "Eine Person, Gruppe oder Rolle steht zweimal in den Regeln",
+ "too many rules for a new element": "Zu viele Regeln für ein neues Element",
+ "rules of a page need the permission to give rights on it": "Regeln einer Seite brauchen das Recht, auf ihr Rechte zu vergeben",
+ "first rules are only for a new element: change the rights of the page instead": "Erste Regeln gibt es nur für ein neues Element. Ändern Sie stattdessen die Rechte der Seite."
 }

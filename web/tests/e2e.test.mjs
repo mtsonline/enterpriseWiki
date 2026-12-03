@@ -275,38 +275,6 @@ test('create a subcategory: the current category is preselected as parent', asyn
   await a11y('category in edit mode');
 });
 
-test('new category: the first rules on the tab permissions', async () => {
-  await page.goto(`${BASE}/`);
-  await idle();
-  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
-  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
-  await page.getByRole('button', { name: /^(new space|neuer bereich)$/i }).click();
-  const dlg = page.locator('dialog[open]');
-  await dlg.locator('input[lang="en"]').first().fill(`Rules ${run}`);
-  // the tab permissions: reading by all signed-in people is filled in
-  await dlg.getByRole('tab', { name: /^(permissions|rechte)$/i }).click();
-  const rules = dlg.getByRole('table', { name: /^(first rules|erste regeln)$/i });
-  await rules.getByRole('rowheader', { name: /^(all logged-in users|alle angemeldeten benutzer)$/i }).waitFor();
-  await a11y('new category: first rules');
-  // instead: the group of the administrators may edit
-  await dlg.getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
-  await rules.getByText(/^(no rules: only you see the new category|keine regeln: nur sie sehen die neue kategorie)\.$/i).waitFor();
-  await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
-  const add = page.locator('dialog[open]').last();
-  await add.getByLabel(/^(applies to|gilt für)/i).selectOption('group');
-  await add.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
-  await add.locator('button[type=submit]').click();
-  await rules.getByRole('rowheader', { name: /^(group|gruppe): /i }).waitFor();
-  // created from the first tab's title, with exactly these rules
-  await dlg.locator('button[type=submit]').click();
-  await page.waitForFunction((t) => document.querySelector('main h1')?.textContent?.includes(t), `Rules ${run}`);
-  const id = (await call('GET', '/api/v1/categories?parent=0')).find((c) => c.titles.en === `Rules ${run}`).id;
-  const acl = await call('GET', `/api/v1/categories/${id}/acl`);
-  assert.ok(!acl.own.some((r) => r.subject_type === 'authenticated'), 'the removed rule was not given');
-  assert.ok(acl.own.some((r) => r.subject_type === 'group' && (r.permissions & 3) === 3), 'the group may view and edit');
-  await call('DELETE', `/api/v1/categories/${id}`);
-});
-
 test('create, edit, translate and search a page', async () => {
   await page.getByRole('link', { name: /new page|neue seite/i }).click();
   await idle();
@@ -10148,6 +10116,68 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await createDemo();
   await a11y('demo after a reset');
   await removeDemo();
+});
+
+test('new category: the first rules on the tab permissions', async () => {
+  await page.goto(`${BASE}/`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(new space|neuer bereich)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.locator('input[lang="en"]').first().fill(`Rules ${run}`);
+  // the tab permissions: reading by all signed-in people is filled in
+  await dlg.getByRole('tab', { name: /^(permissions|rechte)$/i }).click();
+  const rules = dlg.getByRole('table', { name: /^(first rules|erste regeln)$/i });
+  await rules.getByRole('rowheader', { name: /^(all logged-in users|alle angemeldeten benutzer)$/i }).waitFor();
+  await a11y('new category: first rules');
+  // instead: the group of the administrators may edit
+  await dlg.getByRole('button', { name: /^(remove rule for|regel für .* entfernen)/i }).click();
+  await rules.getByText(/^(no rules: only you see the new category|keine regeln: nur sie sehen die neue kategorie)\.$/i).waitFor();
+  await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+  const add = page.locator('dialog[open]').last();
+  await add.getByLabel(/^(applies to|gilt für)/i).selectOption('group');
+  await add.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i }).check();
+  await add.locator('button[type=submit]').click();
+  await rules.getByRole('rowheader', { name: /^(group|gruppe): /i }).waitFor();
+  // created from the first tab's title, with exactly these rules
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForFunction((t) => document.querySelector('main h1')?.textContent?.includes(t), `Rules ${run}`);
+  const id = (await call('GET', '/api/v1/categories?parent=0')).find((c) => c.titles.en === `Rules ${run}`).id;
+  const acl = await call('GET', `/api/v1/categories/${id}/acl`);
+  assert.ok(!acl.own.some((r) => r.subject_type === 'authenticated'), 'the removed rule was not given');
+  assert.ok(acl.own.some((r) => r.subject_type === 'group' && (r.permissions & 3) === 3), 'the group may view and edit');
+  await call('DELETE', `/api/v1/categories/${id}`);
+});
+
+test('new page: the first rules and the additional permissions in the editor', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `First rules ${run}` }, rules: [{ subject_type: 'authenticated', permissions: 1 }] });
+  await page.goto(`${BASE}/c/${cat.id}/new`);
+  await idle();
+  await page.getByLabel(/^(title|titel)/i).fill(`Guarded page ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('only for some');
+  // the permissions of the new page: only signed-in people may read, not more
+  const rights = page.locator('details.ew-editor-rights');
+  await rights.locator('summary').click();
+  await rights.getByRole('tab', { name: /^(permissions|rechte)$/i }).click();
+  await rights.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+  const add = page.locator('dialog[open]').last();
+  await add.getByLabel(/^(applies to|gilt für)/i).selectOption('authenticated');
+  await add.locator('button[type=submit]').click();
+  await rights.getByRole('rowheader', { name: /^(all logged-in users|alle angemeldeten benutzer)$/i }).waitFor();
+  // a page has no additional permissions
+  await rights.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
+  await rights.getByText(/^(no additional permissions available|keine zusätzlichen rechte vorhanden)\.$/i).waitFor();
+  await a11y('new page: permissions in the editor');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const el = (await call('GET', `/api/v1/categories/${cat.id}`)).elements.find((x) => x.title === `Guarded page ${run}`);
+  const acl = await call('GET', `/api/v1/elements/${el.id}/acl`);
+  assert.equal(acl.rules.length, 1);
+  assert.equal(acl.rules[0].subject_type, 'authenticated');
+  assert.equal(acl.rules[0].permissions, 1);
+  await call('DELETE', `/api/v1/categories/${cat.id}`);
 });
 
 test('no JavaScript errors occurred', () => {

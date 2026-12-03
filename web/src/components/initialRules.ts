@@ -1,7 +1,8 @@
-// The first rules of a new category: the tab "Permissions" of the dialog
-// "New category" (decision of the project owner, 03.12.2026). It shows the
-// rules like the tab of an existing category, but keeps them in the dialog
-// until the category is created; the server checks them like every rule.
+// The first rules of a new category or element: the tab "Permissions" of
+// the dialog "New category" and of the editor when it creates an element
+// (decisions of the project owner, 03.12.2026). It shows the rules like the
+// tab of an existing one, but keeps them until it is created; the server
+// checks them like every rule.
 import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
@@ -35,11 +36,14 @@ export interface InitialRules {
   setTopLevel(topLevel: boolean): void;
 }
 
-/** initialRulesEditor builds the tab with the first rules of a new category. */
-export async function initialRulesEditor(topLevel: boolean): Promise<InitialRules> {
+/** initialRulesEditor builds the tab with the first rules of a new
+ * category, or of a new element (kind element: the permissions of a page,
+ * no rules by default, so the rules of its category apply). */
+export async function initialRulesEditor(topLevel: boolean, kind: 'category' | 'element' = 'category'): Promise<InitialRules> {
+  const element = kind === 'element';
   const [groups, roles, catalog] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => []), loadCatalog()]);
   const defs = catalog.permissions;
-  let rules = defaultRules(topLevel);
+  let rules = element ? [] : defaultRules(topLevel);
   let top = topLevel;
   let touched = false;
   const subject = (r: DraftRule): string => {
@@ -55,21 +59,22 @@ export async function initialRulesEditor(topLevel: boolean): Promise<InitialRule
   const captionId = uid('irules');
   const body = h('tbody');
   const draw = () => {
-    note.textContent = t(top ? 'category.rules_top_note' : 'category.rules_sub_note');
+    note.textContent = t(element ? 'erights.first_note' : top ? 'category.rules_top_note' : 'category.rules_sub_note');
     body.replaceChildren(...(rules.length ? rules.map((r, i) => h('tr', null,
       h('th', { scope: 'row' }, subject(r)),
       h('td', null, summary(r.permissions, r.actions, defs)),
       h('td', { class: 'ew-actions' },
         button(t('common.edit'), () => void edit(i), { variant: 'link', ariaLabel: t('acl.edit_rule', { subject: subject(r) }) }),
         button(t('common.remove'), () => { touched = true; rules.splice(i, 1); draw(); }, { variant: 'link', ariaLabel: t('acl.remove_rule', { subject: subject(r) }) })))) :
-      [h('tr', null, h('td', { colspan: '3' }, t(top ? 'category.rules_none_top' : 'category.rules_none_sub')))]));
+      [h('tr', null, h('td', { colspan: '3' }, t(element ? 'erights.first_none' : top ? 'category.rules_none_top' : 'category.rules_none_sub')))]));
   };
   const edit = async (i: number) => {
     const r = rules[i];
-    const ed = await ruleEditor(r.permissions, r.actions, { guest: r.subject_type === 'guest' });
+    const ed = await ruleEditor(r.permissions, r.actions, { guest: r.subject_type === 'guest', element });
     formDialog(t('acl.edit_title', { subject: subject(r) }), [ed.el], t('common.apply'), async () => {
       const v = ed.value();
       if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
+      if (element && !(v.permissions & 1)) throw new Error(t('erights.view_needed'));
       if (r.subject_type === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
       touched = true;
       rules[i] = { ...r, permissions: v.permissions, actions: v.actions };
@@ -85,7 +90,7 @@ export async function initialRulesEditor(topLevel: boolean): Promise<InitialRule
     const show = () => who.replaceChildren(type.value === 'group' ? field(t('acl.group'), groupSel) : type.value === 'role' ? field(t('acl.role'), roleSel) : type.value === 'user' ? user.el : h('span'));
     type.addEventListener('change', show);
     show();
-    const ed = await ruleEditor(1, []);
+    const ed = await ruleEditor(1, [], { element });
     formDialog(t('acl.add'), [field(t('acl.subject_type'), type), who, ed.el], t('acl.add'), async () => {
       const st = type.value as DraftRule['subject_type'];
       let sid: number | null = null;
@@ -97,6 +102,7 @@ export async function initialRulesEditor(topLevel: boolean): Promise<InitialRule
       if (rules.some((x) => x.subject_type === st && x.subject_id === sid)) throw new Error(t('instance.rule_exists'));
       const v = ed.value();
       if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
+      if (element && !(v.permissions & 1)) throw new Error(t('erights.view_needed'));
       if (st === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
       touched = true;
       rules.push({ subject_type: st, subject_id: sid, name, permissions: v.permissions, actions: v.actions });
@@ -104,10 +110,10 @@ export async function initialRulesEditor(topLevel: boolean): Promise<InitialRule
     });
   };
   const el = h('div', { class: 'ew-initial-rules' },
-    h('p', { class: 'ew-help' }, t('category.rules_help')),
+    h('p', { class: 'ew-help' }, t(element ? 'erights.first_help' : 'category.rules_help')),
     note,
     h('table', { class: 'ew-table', 'aria-labelledby': captionId },
-      h('caption', { id: captionId }, t('category.rules_caption')),
+      h('caption', { id: captionId }, t(element ? 'erights.first_caption' : 'category.rules_caption')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('acl.subject')), h('th', { scope: 'col' }, t('acl.permissions')),
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))))),
       body),
@@ -117,7 +123,7 @@ export async function initialRulesEditor(topLevel: boolean): Promise<InitialRule
     el,
     value: () => rules.map((r) => ({ ...r })),
     setTopLevel(v: boolean) {
-      if (v === top) return;
+      if (element || v === top) return;
       top = v;
       if (!touched) rules = defaultRules(v);
       draw();

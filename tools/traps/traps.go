@@ -19,6 +19,20 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "elements.first-rules-without-grant", About: "whoever only creates pages gives them rules of their own",
+		File: "internal/content/elementfirstrules.go",
+		Old:  "		if !manager {\n			return nil, apperr.Forbidden(\"rules of a page need the permission to give rights on it\")",
+		New:  "		if false {\n			return nil, apperr.Forbidden(\"rules of a page need the permission to give rights on it\")",
+		Pkg:  "./internal/server/", Tests: "^TestNewElementRules$",
+	},
+	{
+		ID: "elements.first-instance-rules-unlimited", About: "the first permissions of an instance give what the creator lacks",
+		File: "internal/content/elementfirstrules.go",
+		Old:  "				if !slices.Contains(mine, a) {",
+		New:  "				if false && !slices.Contains(mine, a) {",
+		Pkg:  "./internal/server/", Tests: "^TestNewElementRules$",
+	},
+	{
 		ID: "categories.first-rules-unchecked", About: "the first rules of a new category give permissions the creator does not have",
 		File: "internal/content/categories.go",
 		Old:  "		if !free {\n			if r.Permissions&^mine != 0 {",

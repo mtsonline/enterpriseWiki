@@ -3513,5 +3513,14 @@
  "category.rules_none_top": "Keine Regeln: Nur Sie sehen die neue Kategorie.",
  "category.rules_none_sub": "Keine eigenen Regeln: Es gelten die Regeln von oben.",
  "category.rules_from_template": "Die Rechte kommen aus der Vorlage.",
- "category.title_required": "Bitte geben Sie einen Titel ein (Tab „Allgemein“)."
+ "category.title_required": "Bitte geben Sie einen Titel ein (Tab „Allgemein“).",
+ "block.core.editor.rights": "Rechte beim Anlegen",
+ "erights.editor_tab": "Rechte",
+ "erights.first_help": "Die ersten eigenen Regeln des neuen Elements. Später ändern Sie sie über „Rechte“ auf seiner Seite.",
+ "erights.first_note": "Ohne eigene Regeln gelten die Regeln der Kategorie. Die erste eigene Regel ersetzt sie.",
+ "erights.first_none": "Keine eigenen Regeln: Es gelten die Regeln der Kategorie.",
+ "erights.first_caption": "Erste Regeln",
+ "erights.first_not_allowed": "Das neue Element übernimmt die Rechte der Kategorie. Eigene Rechte vergibt, wer die Kategorie verwaltet.",
+ "instance.first_help": "Sie verwalten die neue Instanz als Ersteller. Hier geben Sie anderen gleich Rechte dazu.",
+ "instance.first_none": "Noch keine Rechte für andere."
 }
