@@ -68,6 +68,19 @@ func TestSiteAdminRights(t *testing.T) {
 		t.Fatalf("page of the Website without rules for a signed-in person: %d", code)
 	}
 
+	// a page has no additional permissions: the tab of the dialog says so
+	var extra struct {
+		Type      string `json:"type"`
+		Available []any  `json:"available"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d/rights", hidden.ID), nil, &extra, 200)
+	if extra.Type != "core.html" || extra.Available == nil || len(extra.Available) != 0 {
+		t.Fatalf("additional permissions of a page: %+v", extra)
+	}
+	if code := ann.do("GET", fmt.Sprintf("/api/v1/elements/%d/rights", hidden.ID), nil, nil); code != 404 {
+		t.Fatalf("additional permissions of a page ann may not see: %d", code)
+	}
+
 	// a new top-level category: all signed-in people read it; or only the creator
 	var open, closed idOnly
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}, "signed_in_view": true}, &open, 201)

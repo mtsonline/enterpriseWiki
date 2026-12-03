@@ -154,9 +154,16 @@ func TestInstanceRights(t *testing.T) {
 	if code := bob.do("PUT", hiddenPath, map[string]any{"rules": []map[string]any{}}, nil); code != 404 {
 		t.Fatalf("rules of an instance in a hidden category changed: %d", code)
 	}
-	// elements without instance permissions
-	if code := admin.do("GET", fmt.Sprintf("/api/v1/elements/%d/rights", page.ID), nil, nil); code != 400 {
-		t.Fatalf("rights of a page: %d", code)
+	// elements without instance permissions: none available, none to set
+	var none struct {
+		Available []any `json:"available"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d/rights", page.ID), nil, &none, 200)
+	if none.Available == nil || len(none.Available) != 0 {
+		t.Fatalf("rights of a page: %+v", none)
+	}
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", page.ID), map[string]any{"rules": []map[string]any{}}, nil); code != 400 {
+		t.Fatalf("rights of a page set: %d", code)
 	}
 	// archived: read-only, no instance permissions
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", cat.ID), map[string]any{"archived": true}, nil, 200)

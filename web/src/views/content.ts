@@ -86,11 +86,16 @@ function ownErrorText(box: HTMLElement, id: number | undefined): void {
   }).catch(() => undefined);
 }
 
+/** loginRequired asks a guest to sign in. */
+function loginRequired(main: HTMLElement): void {
+  const next = encodeURIComponent(location.pathname + location.search);
+  mount(main, h('h1', null, t('error.login_required')), h('p', null, t('error.login_required_text')),
+    h('a', { href: `/app/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
+}
+
 export function errorPage(main: HTMLElement, e: unknown, target?: { type: string; id: number }): void {
   if (e instanceof ApiError && e.status === 401) {
-    const next = encodeURIComponent(location.pathname + location.search);
-    mount(main, h('h1', null, t('error.login_required')), h('p', null, t('error.login_required_text')),
-      h('a', { href: `/app/login?next=${next}`, class: 'ew-btn ew-btn--primary' }, t('auth.login')));
+    loginRequired(main);
     return;
   }
   if (e instanceof ApiError && e.status === 404 && target) {
@@ -170,6 +175,13 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   } catch (e) {
     setContext(0, [], []);
     errorPage(main, e, { type: 'category', id });
+    return;
+  }
+  // the category Website is the shell of the site that everybody opens: a
+  // guest who may see nothing in it is asked to sign in
+  if (id === 0 && !state.user && !data.elements.length && !subs.length) {
+    setContext(0, [], []);
+    loginRequired(main);
     return;
   }
   const c = data.category;
