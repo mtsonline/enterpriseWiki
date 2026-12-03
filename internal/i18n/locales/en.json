@@ -3495,5 +3495,11 @@
  "erights.tab_rules": "Permissions",
  "erights.tab_extra": "Additional permissions",
  "erights.tabs": "Permissions of the element",
- "instance.rights_no_extra": "No additional permissions available."
+ "instance.rights_no_extra": "No additional permissions available.",
+ "media.ratio": "Aspect ratio",
+ "media.ratio_free": "Free",
+ "media.angle": "Angle in degrees",
+ "media.angle_help": "Clockwise, from -180 to 180, decimals allowed. The corners become transparent, white for JPEG.",
+ "media.rotate_by": "Rotate by the angle",
+ "media.angle_range": "Please give an angle from -180 to 180 degrees."
 }

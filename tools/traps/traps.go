@@ -18,6 +18,20 @@ type trap struct {
 // traps is the fixed list (plan "Qualität der Tests", section 3). It grows
 // with every fixed security bug.
 var traps = []trap{
+	{
+		ID: "media.rotate-black-jpeg", About: "the corners of a turned JPEG become black",
+		File: "internal/media/imaging.go",
+		Old:  "err = jpeg.Encode(&buf, onWhite(img), &jpeg.Options{Quality: 88})",
+		New:  "err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88})",
+		Pkg:  "./internal/media/", Tests: "^TestRotateFreeAngle$",
+	},
+	{
+		ID: "media.rotate-any-angle", About: "a rotation by any number of degrees is accepted",
+		File: "internal/media/imaging.go",
+		Old:  "if math.IsNaN(o.Deg) || o.Deg < -360 || o.Deg > 360 {",
+		New:  "if math.IsNaN(o.Deg) {",
+		Pkg:  "./internal/media/", Tests: "^TestRotateFreeAngle$",
+	},
 	// ---------------------------------------------------------------- ACL
 	{
 		ID: "acl.element-hidden", About: "elements with rules of their own are shown to everybody who may see the category",
