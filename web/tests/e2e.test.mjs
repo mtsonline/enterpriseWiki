@@ -10134,7 +10134,13 @@ test('new page: the first rules and the additional permissions in the editor', a
   await a11y('new page: permissions in the editor');
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
-  const el = (await call('GET', `/api/v1/categories/${cat.id}`)).elements.find((x) => x.titles.en === `Guarded page ${run}`);
+  // the new page: its address (/e/ID or its readable path) names it
+  const el = await page.evaluate(async () => {
+    const m = /^\/e\/(\d+)/.exec(location.pathname);
+    if (m) return { id: Number(m[1]) };
+    return (await __e2eFetch(`/api/v1/resolve?path=${encodeURIComponent(location.pathname)}`)).json();
+  });
+  assert.ok(el?.id, `the new page: ${JSON.stringify(el)}`);
   const acl = await call('GET', `/api/v1/elements/${el.id}/acl`);
   assert.equal(acl.rules.length, 1);
   assert.equal(acl.rules[0].subject_type, 'authenticated');
