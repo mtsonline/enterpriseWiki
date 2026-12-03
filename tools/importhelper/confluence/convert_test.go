@@ -1,0 +1,104 @@
+package confluence
+
+import (
+	"strings"
+	"testing"
+)
+
+func mac(name, params, body string) string {
+	s := `<ac:structured-macro ac:name="` + name + `">` + params
+	if body != "" {
+		s += `<ac:rich-text-body>` + body + `</ac:rich-text-body>`
+	}
+	return s + `</ac:structured-macro>`
+}
+
+func par(name, value string) string {
+	return `<ac:parameter ac:name="` + name + `">` + value + `</ac:parameter>`
+}
+
+func TestConvertMacrosOfApps(t *testing.T) {
+	q := func(s string) string { return strings.ReplaceAll(s, `"`, "&#34;") }
+	cases := []struct {
+		name, in string
+		want     []string
+		not      []string
+	}{
+		{"tabs from a deck", mac("deck", par("id", "d1"), `<p>`+mac("card", par("label", "One"), `<p>first</p>`)+`</p>`+mac("card", par("label", "Two & more"), `<p>second</p>`)),
+			[]string{`<div data-macro="tabs"`, q(`"label":"One"`), `<h3>One</h3><p>first</p><hr><h3>Two &amp; more</h3><p>second</p>`}, nil},
+		{"steps", mac("ui-steps", "", mac("ui-step", par("title", "A"), `<p>a</p>`)+mac("ui-step", par("title", "B"), `<p>b</p>`)),
+			[]string{`data-macro="timeline"`, q(`"direction":"vertical"`), `<h3>A</h3><p>a</p><hr><h3>B</h3><p>b</p>`}, nil},
+		{"part outside its container", mac("card", par("label", "L"), `<p>alone</p>`), []string{`<p>alone</p>`}, []string{"data-macro"}},
+		{"message box", mac("auimessage", par("type", "error")+par("title", "T"), `<p>x</p>`),
+			[]string{`data-macro="panel"`, q(`"type":"warning"`), q(`"title":"T"`), q(`"params":{"type":"error"}`)}, nil},
+		{"status colour", `<p>` + mac("status", par("colour", "Purple")+par("title", "X"), "") + `</p>`, []string{`<span data-macro="status"`, q(`"color":"blue"`)}, nil},
+		{"button", mac("ui-button", par("title", "Go")+par("url", "https://example.com/")+par("color", "blue"), ""), []string{`data-macro="button"`, q(`"text":"Go"`), q(`"link":"https://example.com/"`)}, nil},
+		{"hidden", mac("scroll-only", "", `<p>only in exports</p>`), []string{`data-macro="import-missing"`, q(`"hidden":true`), `<p>only in exports</p>`}, nil},
+		{"restricted", mac("show-if", par("groupIds", "g1"), `<p>for some</p>`), []string{`data-macro="import-missing"`, q(`"restricted":true`), q(`"groupIds":"g1"`)}, nil},
+		{"unwrap", mac("scroll-ignore", "", `<p>shown</p>`), []string{`<p>shown</p>`}, []string{"data-macro"}},
+		{"element", mac("highlight", "", `text`), []string{`<mark>text</mark>`}, nil},
+		{"symbol", `<p>` + mac("copyright", "", "") + ` 2026</p>`, []string{`<p>© 2026</p>`}, nil},
+		{"diagram", mac("drawio", par("diagramName", "plan")+par("width", "300"), ""), []string{`data-macro="import-missing"`, q(`"diagram":true`), `<img src="/.ewiki-import/file/f-1" alt="">`, q(`"diagramName":"plan"`)}, nil},
+		{"formula", `<ac:structured-macro ac:name="mathblock"><ac:plain-text-body><![CDATA[a < b \\ c]]></ac:plain-text-body></ac:structured-macro>`,
+			[]string{`data-macro="math"`, q(`"display":"block"`), q(`"tex":"a \u003c b \\\\ c"`)}, nil},
+		{"inline formula", `<p>` + mac("mathinline", par("body", "x^2"), "") + `</p>`, []string{`<span data-macro="math"`, q(`"tex":"x^2"`), q(`"display":"inline"`)}, nil},
+		{"text of a diagram", `<ac:structured-macro ac:name="plantuml"><ac:plain-text-body><![CDATA[A -> B]]></ac:plain-text-body></ac:structured-macro>`,
+			[]string{`<pre data-lang="plantuml"><code>A -&gt; B</code></pre>`}, nil},
+		{"named excerpt", mac("multiexcerpt", par("MultiExcerptName", "intro"), `<p>x</p>`), []string{`data-macro="excerpt"`, q(`"name":"intro"`)}, nil},
+		{"include of an excerpt", mac("multiexcerpt-include", par("MultiExcerptName", "intro")+par("PageWithExcerpt", "Other"), ""),
+			[]string{`data-macro="include"`, q(`"page":"/.ewiki-import/ref/e-1"`), q(`"excerpt":"true"`), q(`"name":"intro"`)}, nil},
+		{"coloured text", `<p><span style="color: rgb(255,0,0);">red</span> <span style="color: #000000">black</span> <span style="color: rgb(0,51,102)"><strong>bold</strong></span></p>`,
+			[]string{`<span data-macro="style"`, q(`"color":"red"`), q(`"text":"red"`), q(`"style":{"color":"rgb(255,0,0)"}`), ` black `, `<span><strong>bold</strong></span>`}, nil},
+	}
+	for _, tc := range cases {
+		out, err := testConverter(t).convert(tc.in)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: lacks %s\n%s", tc.name, w, out)
+			}
+		}
+		for _, n := range tc.not {
+			if strings.Contains(out, n) {
+				t.Errorf("%s: contains %s\n%s", tc.name, n, out)
+			}
+		}
+	}
+}
+
+func TestColourName(t *testing.T) {
+	for css, want := range map[string]string{
+		"rgb(255,0,0)": "red", "#ff9900": "orange", "rgb(0, 128, 0)": "green", "#0000ff": "blue", "#800080": "purple", "rgb(128,128,128)": "grey",
+		"#000": "", "#ffffff": "", "rgb(51,102,255)": "blue", "nonsense": "", "gray": "grey", "#fd0": "yellow",
+	} {
+		if got := colourName(css); got != want {
+			t.Errorf("%s: %q, want %q", css, got, want)
+		}
+	}
+}
+
+// Language macros at the top level of a page become one body per language;
+// content outside of them belongs to every language.
+func TestConvertPageLanguages(t *testing.T) {
+	body := `<p>common</p>` + mac("sv-translation", par("language", "en"), `<p>english</p>`) + mac("sv-translation", par("language", "de_AT"), `<p>deutsch</p>`) +
+		mac("sv-translation", par("language", "en"), `<p>more english</p>`) + mac("french", "", `<p>français</p>`)
+	got, err := testConverter(t).convertPage(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []langBody{{"en", `<p>common</p><p>english</p><p>more english</p>`}, {"de-at", `<p>common</p><p>deutsch</p>`}, {"fr", `<p>common</p><p>français</p>`}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("language %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	one, _ := testConverter(t).convertPage(`<p>plain</p>`)
+	if len(one) != 1 || one[0].lang != "" {
+		t.Errorf("a page without languages: %+v", one)
+	}
+}

@@ -47,7 +47,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `group` | `ref`, `name`, `members` (Verweise auf `user`). |
 | `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
-| `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
+| `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author`, `at`, `body`. |
 | `permission` | `category` oder `element`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
@@ -56,6 +56,10 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
 
 Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`.
+
+### Sprachen
+
+Enthält eine Seite auf oberster Ebene Sprach-Makros, steht je Sprache eine Zeile `revision` mit derselben `number` und dem Feld `lang` (zum Beispiel `de`, `en-us`). Inhalt außerhalb der Sprach-Makros steht in jeder Sprache. Das Wiki legt daraus die Übersetzungen der Seite an. Ohne `lang` hat die Seite eine Sprache: die des Ziels.
 
 ### Rechte
 
@@ -91,7 +95,7 @@ Das Wiki muss `_import` und `_import_body` beim Speichern und Bearbeiten unverä
 
 | Block | Bedeutung | Parameter |
 |---|---|---|
-| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target` |
+| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target`; dazu `hidden` (nie zeigen: in der Quelle unsichtbar), `restricted` (Inhalt nur Bearbeitenden zeigen: die Quelle schränkt ein, wer ihn sieht), `diagram` (der Inhalt ist das Bild eines Diagramms), `lang` |
 | `import-raw-html` | Rohes HTML der Quelle. | `source`, `html`, `address` |
 | `import-comment-anchor` | Die Textstelle, zu der ein Kommentar gehört. | `ref` (Kennung der Markierung in der Quelle) |
 

@@ -47,7 +47,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `group` | `ref`, `name`, `members` (references to `user`). |
 | `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `source`. |
-| `revision` | `element`, `number` (from 1, without gaps, oldest first), `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
+| `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. |
 | `permission` | `category` or `element`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
@@ -56,6 +56,10 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 
 Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`.
+
+### Languages
+
+When a page holds language macros at its top level, there is one `revision` line per language with the same `number` and the field `lang` (for example `de`, `en-us`). Content outside the language macros is in every language. The wiki creates the translations of the page from them. Without `lang` the page has one language: that of the target.
 
 ### Rights
 
@@ -91,7 +95,7 @@ The wiki must keep `_import` and `_import_body` unchanged when saving and editin
 
 | Block | Meaning | Parameters |
 |---|---|---|
-| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target` |
+| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target`; also `hidden` (never show: invisible in the source), `restricted` (show the content to editors only: the source limits who sees it), `diagram` (the content is the picture of a diagram), `lang` |
 | `import-raw-html` | Raw HTML of the source. | `source`, `html`, `address` |
 | `import-comment-anchor` | The text a comment belongs to. | `ref` (identifier of the marker in the source) |
 

@@ -646,7 +646,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		return nil, err
 	}
 	r.Readiness.State = "content-covered"
-	r.Readiness.Reason = "every macro, element and kind of permission in use has a place in the wiki; the conversion is not built"
+	r.Readiness.Reason = "every macro, element and kind of permission in use has a place in the wiki"
 	if r.Readiness.ElementsOpen > 0 {
 		r.Readiness.State = "blocked"
 		r.Readiness.Reason = "elements in use have no complete place in the wiki"
@@ -696,9 +696,11 @@ func wikiPlace(mm *MacroMapping, used []report.MacroParameter) report.MacroWiki 
 	if mm == nil {
 		return report.MacroWiki{State: StateMissing, Note: "not in the mapping yet: research what the macro does and decide what shows it in the wiki"}
 	}
-	w := report.MacroWiki{State: mm.State, Target: mm.Target, Note: mm.Note}
+	w := report.MacroWiki{State: mm.State, Target: mm.Target, Note: mm.Note, As: mm.As}
 	for _, p := range used {
-		if _, ok := mm.Params[p.Name]; !ok {
+		// a macro that does not become a block has no place for parameters
+		// by its nature; its note says what is lost
+		if _, ok := mm.Params[p.Name]; !ok && mm.As == "" {
 			w.MissingParameters = append(w.MissingParameters, p.Name)
 		}
 	}

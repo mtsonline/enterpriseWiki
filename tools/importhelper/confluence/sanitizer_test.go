@@ -69,6 +69,14 @@ const sanitizerBody = `<h1 style="text-align: center">Title &amp; "more" 'here'<
 	`<ac:structured-macro ac:name="toc"><ac:parameter ac:name="maxLevel">3</ac:parameter></ac:structured-macro>` +
 	`<p><ac:structured-macro ac:name="status"><ac:parameter ac:name="title">OK</ac:parameter><ac:parameter ac:name="colour">Green</ac:parameter></ac:structured-macro></p>` +
 	`<ac:structured-macro ac:name="no-such-macro"><ac:parameter ac:name="p"><ac:link><ri:page ri:content-title="Other"/></ac:link></ac:parameter><ac:rich-text-body><p>kept <em>text</em></p></ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="deck"><ac:rich-text-body><ac:structured-macro ac:name="card"><ac:parameter ac:name="label">One &lt;1&gt;</ac:parameter><ac:rich-text-body><p>a</p></ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="card"><ac:parameter ac:name="label">Two</ac:parameter><ac:rich-text-body><p>b</p></ac:rich-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="drawio"><ac:parameter ac:name="diagramName">plan</ac:parameter></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="show-if"><ac:rich-text-body><p>some</p></ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="highlight"><ac:rich-text-body>marked</ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="table"><ac:rich-text-body><ac:structured-macro ac:name="tr"><ac:rich-text-body><ac:structured-macro ac:name="td"><ac:rich-text-body>cell</ac:rich-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro>` +
+	`<ac:structured-macro ac:name="mathblock"><ac:plain-text-body><![CDATA[a < b]]></ac:plain-text-body></ac:structured-macro>` +
+	`<p><span style="background-color: rgb(255,255,0)">yellow</span></p>` +
 	`<unknownelement attr="v">kept too</unknownelement><center>centered</center><font color="red">f</font>` +
 	`<ac:adf-extension><ac:adf-node type="panel"><ac:adf-content><p>adf</p></ac:adf-content></ac:adf-node><ac:adf-fallback><div><p>fallback</p></div></ac:adf-fallback></ac:adf-extension>`
 

@@ -57,7 +57,7 @@ type bRestriction struct{ set, kind, user, group string }
 
 type bodyAt struct {
 	off, n int64
-	raw    bool // not storage format
+	lang   string // "" = the page names no language
 }
 
 type builder struct {
@@ -91,7 +91,7 @@ type builder struct {
 
 	spool  *os.File
 	spoolN int64
-	bodies map[string]bodyAt // content id -> converted body
+	bodies map[string][]bodyAt // content id -> converted body, one per language
 
 	skipped []importfile.Line
 }
@@ -119,7 +119,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	b := &builder{e: e, wiki: wiki, loc: time.UTC,
 		content: map[string]*bContent{}, spaces: map[string]*bSpace{}, users: map[string]*bUser{}, userByKey: map[string]string{},
 		labels: map[string][2]string{}, labelOf: map[string][]string{}, sets: map[string][2]string{}, groups: map[string]bool{},
-		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string]bodyAt{}}
+		members: map[string][]string{}, iUsers: map[string]string{}, iGroups: map[string]string{}, bodies: map[string][]bodyAt{}}
 	b.conv = newConverter(wiki, mapping, b)
 	source := map[string]string{"system": "confluence", "format": "xml", "timezone": "UTC"}
 	lines, err := e.readDescriptor()
@@ -492,37 +492,58 @@ func (b *builder) convertBody(n *Node) error {
 		}
 	}
 	text := n.Prop("body")
-	out, raw := "", false
-	if n.Prop("bodyType") == "2" {
-		var err error
-		if out, err = b.conv.convert(text); err != nil {
+	var out []langBody
+	switch {
+	case n.Prop("bodyType") == "2" && c.class == "Comment":
+		html, err := b.conv.convert(text)
+		if err != nil {
 			return err
 		}
-	} else if !blank(text) {
+		out = []langBody{{"", html}}
+	case n.Prop("bodyType") == "2":
+		var err error
+		if out, err = b.conv.convertPage(text); err != nil {
+			return err
+		}
+	case !blank(text):
 		// the old wiki markup is not converted yet: the text is kept as it is
-		raw = true
-		out = "<pre><code>" + esc(text) + "</code></pre>"
+		out = []langBody{{"", "<pre><code>" + esc(text) + "</code></pre>"}}
 		b.conv.lose("body in the old wiki markup (kept as text)")
 	}
-	nw, err := b.spool.WriteString(out)
-	if err != nil {
-		return err
+	for _, lb := range out {
+		nw, err := b.spool.WriteString(lb.html)
+		if err != nil {
+			return err
+		}
+		b.bodies[owner] = append(b.bodies[owner], bodyAt{off: b.spoolN, n: int64(nw), lang: lb.lang})
+		b.spoolN += int64(nw)
 	}
-	b.bodies[owner] = bodyAt{off: b.spoolN, n: int64(nw), raw: raw}
-	b.spoolN += int64(nw)
 	return nil
 }
 
-func (b *builder) body(id string) (*importfile.Body, error) {
-	at, ok := b.bodies[id]
-	if !ok {
-		return &importfile.Body{Format: "html"}, nil
+// readBodies returns the converted bodies of a version or a comment, one
+// per language; something without a body has one empty body.
+func (b *builder) readBodies(id string) ([]langBody, error) {
+	if len(b.bodies[id]) == 0 {
+		return []langBody{{}}, nil
 	}
-	buf := make([]byte, at.n)
-	if _, err := b.spool.ReadAt(buf, at.off); err != nil {
+	var out []langBody
+	for _, at := range b.bodies[id] {
+		buf := make([]byte, at.n)
+		if _, err := b.spool.ReadAt(buf, at.off); err != nil && at.n > 0 {
+			return nil, err
+		}
+		out = append(out, langBody{at.lang, string(buf)})
+	}
+	return out, nil
+}
+
+func (b *builder) body(id string) (*importfile.Body, error) {
+	bodies, err := b.readBodies(id)
+	if err != nil {
 		return nil, err
 	}
-	return &importfile.Body{Format: "html", Source: string(buf)}, nil
+	return &importfile.Body{Format: "html", Source: bodies[0].html}, nil
 }
 
 // when turns a date of the export into UTC.
@@ -715,7 +736,7 @@ func (b *builder) write(w *importfile.Writer) error {
 			return versions[i].modified < versions[j].modified
 		})
 		for i, v := range versions {
-			body, err := b.body(v.id)
+			bodies, err := b.readBodies(v.id)
 			if err != nil {
 				return err
 			}
@@ -723,9 +744,13 @@ func (b *builder) write(w *importfile.Writer) error {
 			if author == "" {
 				author = v.creator
 			}
-			if err := add(importfile.Line{Kind: "revision", Element: "e-" + c.id, Number: i + 1, Title: v.title, Body: body, Author: author,
-				At: b.when(v.modified), Comment: v.comment, Source: &importfile.Source{Kind: "version", ID: v.id, Title: strconv.Itoa(v.version)}}); err != nil {
-				return err
+			// one line per language of the page
+			for _, lb := range bodies {
+				if err := add(importfile.Line{Kind: "revision", Element: "e-" + c.id, Number: i + 1, Lang: lb.lang, Title: v.title,
+					Body: &importfile.Body{Format: "html", Source: lb.html}, Author: author,
+					At: b.when(v.modified), Comment: v.comment, Source: &importfile.Source{Kind: "version", ID: v.id, Title: strconv.Itoa(v.version)}}); err != nil {
+					return err
+				}
 			}
 		}
 	}

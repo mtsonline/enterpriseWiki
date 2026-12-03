@@ -73,7 +73,24 @@ The states of a mapping:
 | `design` | Needs a decision or the design of the conversion. |
 | `missing` | Nothing in the wiki shows it. Also every macro without an entry. |
 
-For each macro the report names the state, the target and the used parameters without a place in the wiki. A used parameter without a place turns `mapped` into `partial`. For every element in the bodies the report names its count, its attributes (names only) and its place in the wiki; for HTML also the attributes in use that the wiki removes (for example `style`). The readiness is `blocked` as long as a macro, an element or a permission in use is not covered completely, else `content-covered`. The conversion itself is not built yet. No state therefore means yet that the import can run.
+For each macro the report names the state, the target and the used parameters without a place in the wiki. A used parameter without a place turns `mapped` into `partial`. For every element in the bodies the report names its count, its attributes (names only) and its place in the wiki; for HTML also the attributes in use that the wiki removes (for example `style`). The readiness is `blocked` as long as a macro, an element or a permission in use is not covered completely, else `content-covered`. The conversion follows the mapping (`-build`); with `-allow-gaps` it writes the import file even when the state is `blocked` and marks in it what is missing.
+
+A macro does not always become a block of the wiki. The field `as` of the mapping then names the way of conversion:
+
+| `as` | Conversion |
+|---|---|
+| (empty) | The macro becomes the block `target`. Parameters without a place travel in the parameter `_import` of the block. |
+| `unwrap` | Only the content is kept; the macro has no effect in the wiki. |
+| `hidden` | Stays in the page, is not shown (the reader of the source does not see it either). |
+| `restricted` | The macro limits who sees the content. Until the wiki can do that, only editors see it. So nobody sees more than in the source. |
+| `part` | Part of the macro around it (tab, step); converted there. |
+| `element` | An HTML element around the content (`element`). |
+| `text` | A fixed text (`text`), for example a symbol. |
+| `code` | The plain text content as a code block. |
+| `language` | The content of the page in one language. At the top level of the page every language becomes a translation. |
+| `diagram` | A diagram stored as a file attached to the page. Its picture is shown; the file stays attached. |
+
+Further fields: `parts` (which macros in the body are the parts and which parameter is their title), `body_to` (parameter of the target that gets the text content), `values` (translation of the values of a parameter), `preview` (parameters that name the file of a diagram).
 
 Whoever builds or changes a macro of the wiki: write the list of capabilities again, adjust the entry in the mapping, commit both.
 

@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.3",
+ "version": "2026-12-03.4",
  "sources": [
   {
    "id": "storage-5.4",
@@ -46,6 +46,26 @@
    "id": "translations-for-confluence",
    "title": "Translations for Confluence (marketplace page: language macros for over 40 languages)",
    "url": "https://marketplace.atlassian.com/apps/28648/translations-for-confluence"
+  },
+  {
+   "id": "visibility-docs",
+   "title": "Vendor documentation of Visibility for Confluence (Show If, Hide If)",
+   "url": "https://appfire.atlassian.net/wiki/spaces/VISS/pages/478774206/Hide+If"
+  },
+  {
+   "id": "community-multiexcerpt",
+   "title": "Public community question that shows the storage form of the MultiExcerpt macros",
+   "url": "https://community.atlassian.com/t5/Confluence-questions/Why-can-t-I-insert-the-multi-excerpt-include-macro-using-Wiki/qaq-p/249101"
+  },
+  {
+   "id": "drawio-docs",
+   "title": "Vendor documentation of draw.io: storage form of the macro",
+   "url": "https://www.drawio.com/doc/faq/recover-moved-diagram-confluence-cloud"
+  },
+  {
+   "id": "composition-docs",
+   "title": "Public copy of the documentation of the Composition plugin (deck, card, cloak, toggle-cloak, show-card)",
+   "url": "https://wikis.mit.edu/confluence/display/pluglib/Composition+Plugin"
   }
  ],
  "macros": [
@@ -1420,8 +1440,11 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "effectDuration",
+    "label"
+   ],
+   "does": "One tab of a deck; label is its name.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1432,8 +1455,10 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "id"
+   ],
+   "does": "Content that can be shown and hidden; opened by the toggle-cloak with the same id.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1444,8 +1469,10 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "defaults"
+   ],
+   "does": "Settings for the decks and cloaks of a page, written as properties in its body (for example cloak.toggle.type, deck.tab.active.background).",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1456,8 +1483,12 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "effectDuration",
+    "effectType",
+    "id"
+   ],
+   "does": "Tabbed content: holds card macros (Composition). Needs composition-setup on the page.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1469,7 +1500,7 @@
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "does": "Lets content float to the left or right of the text.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1480,8 +1511,12 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "card",
+    "deck",
+    "scrollTo"
+   ],
+   "does": "Link that opens a card (card = its label) of a deck (deck = its id).",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1516,8 +1551,10 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Composition Tabs & Page Layout; what it does in detail is not researched yet.",
+   "params_seen": [
+    "id"
+   ],
+   "does": "The control that shows or hides the cloak with the same id; stands in the heading or paragraph before it.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Composition Tabs & Page Layout"
@@ -1780,8 +1817,14 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app Gliffy Diagrams for Confluence; what it does in detail is not researched yet.",
+   "params_seen": [
+    "align",
+    "name",
+    "page",
+    "size",
+    "space"
+   ],
+   "does": "Diagram. The diagram is a file attached to the page (name, without extension); a picture of it is attached as name.png. With space and page it shows a diagram of another page.",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "Gliffy Diagrams for Confluence"
@@ -2638,7 +2681,15 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
+   "params_seen": [
+    "color",
+    "display",
+    "icon",
+    "newWindow",
+    "size",
+    "title",
+    "url"
+   ],
    "does": "Link to an internal or external address, shown as a button (Refined Toolkit).",
    "listed": false,
    "source": "refined-toolkit",
@@ -3286,8 +3337,24 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app draw.io; what it does in detail is not researched yet.",
+   "params_seen": [
+    "baseUrl",
+    "contentId",
+    "contentVer",
+    "diagramDisplayName",
+    "diagramName",
+    "inComment",
+    "lbox",
+    "links",
+    "pCenter",
+    "pageId",
+    "revision",
+    "simple",
+    "tbstyle",
+    "width",
+    "zoom"
+   ],
+   "does": "Diagram. The diagram is a file attached to the page (diagramName); a picture of it is attached under the same name with .png. The macro names the version of the file to show (revision).",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "draw.io"
@@ -3310,8 +3377,21 @@
    "origin": "app",
    "body": "none",
    "params": [],
-   "params_seen": [],
-   "does": "Macro of the app draw.io; what it does in detail is not researched yet.",
+   "params_seen": [
+    "baseUrl",
+    "contentVer",
+    "csvFileUrl",
+    "diagramDisplayName",
+    "diagramName",
+    "includedDiagram",
+    "lbox",
+    "links",
+    "pCenter",
+    "tbstyle",
+    "width",
+    "zoom"
+   ],
+   "does": "Shows a diagram that lives on another page or at an address (includedDiagram, csvFileUrl).",
    "listed": false,
    "source": "atlassian-app-usage",
    "app": "draw.io"
@@ -4047,9 +4127,10 @@
     "groupIds",
     "matchUsing"
    ],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Shows its content only to readers who meet the conditions (users, groups, space permissions, display mode); all or any of them (matchUsing). The vendor says it is not a security feature: the content stays readable in the editor and the history.",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "xwiki-samples",
+   "likely_app": "Visibility for Confluence"
   },
   {
    "name": "slovak",
@@ -4235,6 +4316,104 @@
    "listed": false,
    "source": "translations-for-confluence",
    "likely_app": "Translations for Confluence (formerly Language Macros)"
+  },
+  {
+   "name": "hide-if",
+   "title": "",
+   "origin": "app",
+   "app": "Visibility for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Hides its content from readers who meet the conditions; everyone else sees it (see show-if).",
+   "listed": false,
+   "source": "visibility-docs"
+  },
+  {
+   "name": "show-to",
+   "title": "",
+   "origin": "app",
+   "app": "Visibility for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Older macro of the same app: shows its content to the named users or groups only.",
+   "listed": false,
+   "source": "visibility-docs"
+  },
+  {
+   "name": "hide-from",
+   "title": "",
+   "origin": "app",
+   "app": "Visibility for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Older macro of the same app: hides its content from the named users or groups.",
+   "listed": false,
+   "source": "visibility-docs"
+  },
+  {
+   "name": "multiexcerpt",
+   "title": "",
+   "origin": "app",
+   "app": "MultiExcerpt",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "MultiExcerptName",
+    "atlassian-macro-output-type",
+    "hidden"
+   ],
+   "does": "Named excerpt; a page can hold several (parameter MultiExcerptName).",
+   "listed": false,
+   "source": "community-multiexcerpt"
+  },
+  {
+   "name": "multiexcerpt-include",
+   "title": "",
+   "origin": "app",
+   "app": "MultiExcerpt",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "PageWithExcerpt",
+    "MultiExcerptName",
+    "nopanel"
+   ],
+   "does": "Shows a named excerpt of another page (PageWithExcerpt, MultiExcerptName).",
+   "listed": false,
+   "source": "community-multiexcerpt"
+  },
+  {
+   "name": "multi-excerpt",
+   "title": "",
+   "origin": "app",
+   "app": "MultiExcerpt",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "name"
+   ],
+   "does": "Legacy name of multiexcerpt (parameter name).",
+   "listed": false,
+   "source": "community-multiexcerpt"
+  },
+  {
+   "name": "multi-excerpt-include",
+   "title": "",
+   "origin": "app",
+   "app": "MultiExcerpt",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "pageTitle",
+    "name",
+    "nopanel"
+   ],
+   "does": "Legacy name of multiexcerpt-include (pageTitle, name, nopanel).",
+   "listed": false,
+   "source": "community-multiexcerpt"
   }
  ],
  "unresolved": [

@@ -43,10 +43,10 @@ type Tool struct {
 }
 
 // Readiness says how far the wiki covers the export. State is "blocked"
-// when a macro the export uses has no complete place in the wiki, else
-// "macros-covered". Nothing but macros is compared so far (not links,
-// images, tasks, layouts, permissions or users), and the conversion is not
-// built, so no state means that the import can run.
+// when a macro, an element or a kind of permission the export uses has no
+// complete place in the wiki, else "content-covered". Blocked does not stop
+// the import file from being written when gaps are allowed: what is
+// missing is then marked in the file.
 type Readiness struct {
 	State  string `json:"state"`
 	Reason string `json:"reason"`
@@ -117,6 +117,10 @@ type MacroWiki struct {
 	State  string `json:"state"`
 	Target string `json:"target,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// As: how the macro is converted when it does not become a block of
+	// the wiki (unwrap, hidden, restricted, part, element, text, code,
+	// language, diagram).
+	As string `json:"as,omitempty"`
 	// MissingParameters are used parameters without a place in the wiki.
 	MissingParameters []string `json:"missing_parameters,omitempty"`
 }
@@ -271,7 +275,7 @@ var labels = map[string][2]string{ // en, de
 	"findings":       {"Findings", "Befunde"},
 	"none":           {"(none)", "(keine)"},
 	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing; kinds of elements without a complete place: %d, kinds of permissions: %d", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen; Arten von Elementen ohne vollständigen Platz: %d, Arten von Rechten: %d"},
-	"readiness_note": {"Macros, the elements of bodies and the kinds of permissions are compared; the conversion is not built yet.", "Verglichen werden Makros, die Elemente der Inhaltskörper und die Arten von Rechten; die Umwandlung ist noch nicht gebaut."},
+	"readiness_note": {"Macros, the elements of bodies and the kinds of permissions are compared. With -build -allow-gaps the import file is written anyway; what is missing is marked in it.", "Verglichen werden Makros, die Elemente der Inhaltskörper und die Arten von Rechten. Mit -build -allow-gaps wird die Import-Datei trotzdem geschrieben; was fehlt, ist darin markiert."},
 	"structure":      {"Structure and permissions (count, kind, type, rights in the wiki)", "Aufbau und Rechte (Anzahl, Art, Typ, Rechte im Wiki)"},
 	"st_spaces":      {"spaces %d (archived %d, personal %d)", "Bereiche %d (archiviert %d, persönlich %d)"},
 	"st_pages":       {"pages %d, of these with child pages %d (become categories), deepest level %d, most children %d; blog posts %d", "Seiten %d, davon mit Unterseiten %d (werden Kategorien), tiefste Ebene %d, meiste Unterseiten %d; Blog-Beiträge %d"},
@@ -349,6 +353,8 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 		target := m.Wiki.State
 		if m.Wiki.Target != "" {
 			target += " -> " + m.Wiki.Target
+		} else if m.Wiki.As != "" {
+			target += " (" + m.Wiki.As + ")"
 		}
 		p("  %-32s %-8s %8d / %-8d %s", m.Name, m.Catalog, m.UsesCurrent, m.Uses, target)
 		if m.App != "" {

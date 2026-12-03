@@ -6,6 +6,7 @@ import (
 	"html"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,6 +157,64 @@ func (c *converter) convert(body string) (string, error) {
 // newlines turns the line ends of other systems into the one HTML knows.
 var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
+// langBody is the body of a page in one language ("" = no language named).
+type langBody struct{ lang, html string }
+
+var langCode = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8})?$`)
+
+// convertPage converts the body of a page. Macros that hold the content
+// of the page in one language (at the top level of the page) become one
+// body per language; content outside of them belongs to every language.
+func (c *converter) convertPage(body string) ([]langBody, error) {
+	root, err := parseBody(body)
+	if err != nil {
+		return nil, err
+	}
+	type segment struct{ lang, html string }
+	var segments []segment
+	var langs []string
+	for _, k := range root.kids {
+		lang := ""
+		if k.name == "ac:structured-macro" || k.name == "ac:macro" {
+			if mm := c.macros[k.attr("ac:name")]; mm != nil && mm.As == AsLanguage {
+				if lang = mm.Lang; lang == "" {
+					lang = c.macroParams(k)["language"]
+				}
+				lang = strings.ToLower(strings.ReplaceAll(lang, "_", "-"))
+				if !langCode.MatchString(lang) {
+					lang = ""
+				}
+			}
+		}
+		var b strings.Builder
+		if lang == "" {
+			c.render(&b, k, false)
+		} else {
+			if !slices.Contains(langs, lang) {
+				langs = append(langs, lang)
+			}
+			if rb := k.child("ac:rich-text-body"); rb != nil {
+				c.children(&b, rb, false)
+			}
+		}
+		segments = append(segments, segment{lang, b.String()})
+	}
+	if len(langs) == 0 {
+		langs = []string{""}
+	}
+	out := make([]langBody, 0, len(langs))
+	for _, lang := range langs {
+		var b strings.Builder
+		for _, seg := range segments {
+			if seg.lang == "" || seg.lang == lang {
+				b.WriteString(seg.html)
+			}
+		}
+		out = append(out, langBody{lang, b.String()})
+	}
+	return out, nil
+}
+
 func esc(s string) string { return html.EscapeString(newlines.Replace(s)) }
 
 func (c *converter) lose(what string) { c.losses[what]++ }
@@ -276,6 +335,9 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 			return
 		}
 	}
+	if name == "span" && c.colouredText(b, n) {
+		return
+	}
 	in := inline || inlineParents[name]
 	inner := ""
 	if !voidElements[name] {
@@ -386,6 +448,124 @@ func styleName(prop string) string {
 	return unknownAttr
 }
 
+// colouredText writes a span that colours plain text as the block "style"
+// of the wiki, with the nearest colour the wiki offers. The exact colour
+// travels with the block.
+func (c *converter) colouredText(b *strings.Builder, n *node) bool {
+	target := c.wiki.Macro("style")
+	props := styleProps(n.attrs["style"])
+	fg, bg := props["color"], props["background-color"]
+	if target == nil || fg == "" && bg == "" || len(props) > 2 {
+		return false
+	}
+	for _, k := range n.kids {
+		if k.name != "" {
+			return false // the block holds text only
+		}
+	}
+	text := n.plain()
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	out := map[string]any{"text": text}
+	exact := map[string]string{}
+	set := func(param, value string) {
+		if value == "" {
+			return
+		}
+		name := colourName(value)
+		exact[param] = value
+		if p := target.Param(param); name != "" && p != nil && slices.Contains(p.Options, name) {
+			out[param] = name
+		}
+	}
+	set("color", fg)
+	set("background", bg)
+	if len(out) == 1 {
+		// black, white or a colour without a counterpart: plain text
+		c.lose("style color on span")
+		b.WriteString(esc(text))
+		return true
+	}
+	out["_import"] = map[string]any{"source": "span", "style": exact}
+	c.lose("exact text colour (nearest colour of the wiki used)")
+	c.block(b, "style", out, "", true)
+	return true
+}
+
+var (
+	rgbColour = regexp.MustCompile(`^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})`)
+	hexColour = regexp.MustCompile(`^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$`)
+	hexShort  = regexp.MustCompile(`^#([0-9a-f])([0-9a-f])([0-9a-f])$`)
+)
+
+// colourName names the colour of the wiki nearest to a CSS colour: red,
+// orange, yellow, green, blue, purple or grey; "" for black, white and
+// values it cannot read.
+func colourName(css string) string {
+	var r, g, bl int
+	switch {
+	case rgbColour.MatchString(css):
+		m := rgbColour.FindStringSubmatch(css)
+		r, _ = strconv.Atoi(m[1])
+		g, _ = strconv.Atoi(m[2])
+		bl, _ = strconv.Atoi(m[3])
+	case hexColour.MatchString(css), hexShort.MatchString(css):
+		m := hexColour.FindStringSubmatch(css)
+		if m == nil {
+			m = hexShort.FindStringSubmatch(css)
+			for i := 1; i <= 3; i++ {
+				m[i] += m[i]
+			}
+		}
+		parse := func(h string) int { v, _ := strconv.ParseInt(h, 16, 32); return int(v) }
+		r, g, bl = parse(m[1]), parse(m[2]), parse(m[3])
+	default:
+		switch css {
+		case "red", "orange", "yellow", "green", "blue", "purple", "grey":
+			return css
+		case "gray":
+			return "grey"
+		}
+		return ""
+	}
+	hi, lo := max(r, g, bl), min(r, g, bl)
+	if hi-lo < 40 { // no colour: black, grey or white
+		if hi < 70 || lo > 215 {
+			return ""
+		}
+		return "grey"
+	}
+	// hue in degrees
+	var hue float64
+	d := float64(hi - lo)
+	switch hi {
+	case r:
+		hue = 60 * float64(g-bl) / d
+	case g:
+		hue = 120 + 60*float64(bl-r)/d
+	default:
+		hue = 240 + 60*float64(r-g)/d
+	}
+	if hue < 0 {
+		hue += 360
+	}
+	switch {
+	case hue < 15 || hue >= 340:
+		return "red"
+	case hue < 45:
+		return "orange"
+	case hue < 70:
+		return "yellow"
+	case hue < 170:
+		return "green"
+	case hue < 260:
+		return "blue"
+	default:
+		return "purple"
+	}
+}
+
 // block writes a block of the wiki.
 func (c *converter) block(b *strings.Builder, name string, params map[string]any, body string, inline bool) {
 	tag := "div"
@@ -481,7 +661,12 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	name := n.attr("ac:name")
 	params := c.macroParams(n)
 	body, plainBody := "", ""
-	if rb := n.child("ac:rich-text-body"); rb != nil {
+	// a macro with parts renders its body part by part (see parts)
+	withParts := false
+	if mm := c.macros[name]; mm != nil && mm.Parts != nil && mm.As == "" && c.wiki.Macro(mm.Target) != nil {
+		withParts = true
+	}
+	if rb := n.child("ac:rich-text-body"); rb != nil && !withParts {
 		body = c.inner(rb, false)
 	} else if pb := n.child("ac:plain-text-body"); pb != nil {
 		plainBody = pb.plain()
@@ -529,6 +714,9 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	}
 
 	mm := c.macros[name]
+	if mm != nil && mm.As != "" && c.special(b, n, mm, params, body, plainBody, inline) {
+		return
+	}
 	if mm == nil || mm.Target == "" || c.wiki.Macro(mm.Target) == nil || mm.State == StateMissing {
 		c.lose("macro " + identifier(kMacroName, name) + " (kept as " + importfile.BlockMissing + ")")
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, body, inline && body == "")
@@ -544,11 +732,32 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 			lost[p] = v
 			c.lose("parameter " + identifier(kMacroName, name) + "/" + identifier(kParamName, p))
 		case to != DroppedParam:
+			if values := mm.Values[p]; values != nil {
+				key := strings.ToLower(v)
+				if _, known := values[key]; !known {
+					key = "*"
+				}
+				if to2, known := values[key]; known {
+					if to2 != v {
+						lost[p] = v
+					}
+					v = to2
+				}
+			}
 			out[to] = c.paramValue(target.Param(to), to, v)
 		}
 	}
 	for k, v := range mm.Set {
-		out[k] = v
+		if _, given := out[k]; !given {
+			out[k] = v
+		}
+	}
+	if mm.BodyTo != "" {
+		out[mm.BodyTo] = strings.TrimSpace(plainBody)
+		body = ""
+	}
+	if mm.Parts != nil {
+		body = c.parts(n, mm.Parts, out, target)
 	}
 	// blocks that show a part of the page tree: the page they start at
 	// became a category
@@ -578,6 +787,130 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		body = ""
 	}
 	c.block(b, mm.Target, out, body, target.Inline)
+}
+
+// parts builds the body of a block with parts from the part macros inside
+// a macro: every part starts with its title as a heading, the parts are
+// separated by a horizontal line. A block that needs a name for screen
+// readers gets the title of its first part.
+func (c *converter) parts(n *node, pm *PartsMapping, out map[string]any, target *capabilities.Macro) string {
+	var parts []string
+	first := ""
+	var walk func(*node)
+	walk = func(parent *node) {
+		for _, k := range parent.kids {
+			isMacro := k.name == "ac:structured-macro" || k.name == "ac:macro"
+			switch {
+			case isMacro && slices.Contains(pm.Macros, k.attr("ac:name")):
+				title := c.macroParams(k)[pm.Title]
+				if first == "" {
+					first = title
+				}
+				inner := ""
+				if rb := k.child("ac:rich-text-body"); rb != nil {
+					inner = c.inner(rb, false)
+				}
+				// tabs and accordions name their parts by the heading; a
+				// part without a title gets its number
+				if title == "" && (target.Name == "tabs" || target.Name == "accordion") {
+					title = strconv.Itoa(len(parts) + 1)
+				}
+				if title != "" {
+					inner = "<h3>" + esc(title) + "</h3>" + inner
+				}
+				parts = append(parts, inner)
+			case k.name == "p" || k.name == "div" || k.name == "ac:rich-text-body":
+				walk(k) // editors wrap the part macros in paragraphs
+			case k.name == "" && strings.TrimSpace(k.text) == "":
+			case isMacro || k.name == "" || htmlElements[k.name]:
+				if strings.TrimSpace(k.plain()) != "" {
+					c.lose("content between the parts of " + identifier(kMacroName, n.attr("ac:name")))
+				}
+			}
+		}
+	}
+	if rb := n.child("ac:rich-text-body"); rb != nil {
+		walk(rb)
+	}
+	if target.Param("label") != nil && out["label"] == nil && first != "" {
+		out["label"] = first
+	}
+	return strings.Join(parts, "<hr>")
+}
+
+// special converts the macros that do not simply become a block. It
+// reports whether it wrote the macro.
+func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, params map[string]string, body, plainBody string, inline bool) bool {
+	name := mm.Source
+	safe := identifier(kMacroName, name)
+	switch mm.As {
+	case AsUnwrap:
+		if mm.State != StateMapped {
+			c.lose("macro " + safe + " (content kept, its effect is lost)")
+		}
+		b.WriteString(body)
+	case AsHidden, AsRestricted:
+		key := "hidden"
+		if mm.As == AsRestricted {
+			key = "restricted"
+			c.lose("macro " + safe + " (limits who sees its content: shown to editors only until decided)")
+		} else if mm.State != StateMapped {
+			c.lose("macro " + safe + " (kept in the page, not shown)")
+		}
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params, key: true}, body, inline && body == "")
+	case AsPart:
+		// outside its container a part is plain content
+		c.lose("macro " + safe + " outside its container (content kept)")
+		b.WriteString(body)
+	case AsElement:
+		b.WriteString("<" + mm.Element + ">" + body + "</" + mm.Element + ">")
+		if len(params) > 0 {
+			c.lose("parameters of macro " + safe)
+		}
+	case AsText:
+		b.WriteString(esc(mm.Text))
+	case AsCode:
+		b.WriteString("<pre")
+		lang := strings.ToLower(params["language"])
+		if lang == "" {
+			lang = mm.Lang
+		}
+		if codeLang.MatchString(lang) && lang != "none" {
+			b.WriteString(` data-lang="` + lang + `"`)
+		}
+		b.WriteString("><code>" + esc(plainBody) + "</code></pre>")
+		if mm.State != StateMapped {
+			c.lose("macro " + safe + " (its text is kept as code, not shown as in the source)")
+		}
+	case AsDiagram:
+		file := ""
+		for _, p := range mm.Preview {
+			if v := params[p]; v != "" {
+				file = c.res.file("", v+".png")
+				break
+			}
+		}
+		img := ""
+		if file != "" {
+			img = `<img src="` + importfile.RefPrefix + "file/" + file + `" alt="">`
+			c.lose("macro " + safe + " (shown as its picture; the diagram itself stays attached and cannot be edited in the wiki)")
+		} else {
+			c.lose("macro " + safe + " (kept as " + importfile.BlockMissing + "; no picture of the diagram in the export)")
+		}
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params, "diagram": true}, img, false)
+	case AsLanguage:
+		// outside the top level of a page the languages cannot become
+		// translations of the page: the content stays, marked
+		lang := mm.Lang
+		if lang == "" {
+			lang = params["language"]
+		}
+		c.lose("macro " + safe + " inside other content (kept as " + importfile.BlockMissing + ")")
+		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params, "lang": lang}, body, false)
+	default:
+		return false
+	}
+	return true
 }
 
 // treeMacros show pages below a page.

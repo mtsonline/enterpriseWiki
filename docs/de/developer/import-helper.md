@@ -73,7 +73,24 @@ Die Zustände einer Zuordnung:
 | `design` | Braucht eine Entscheidung oder den Entwurf der Umwandlung. |
 | `missing` | Nichts im Wiki zeigt es. Auch jedes Makro ohne Eintrag. |
 
-Der Bericht nennt je Makro den Zustand, das Ziel und die genutzten Parameter ohne Platz im Wiki. Ein genutzter Parameter ohne Platz macht aus `mapped` ein `partial`. Für jedes Element in den Inhaltskörpern nennt der Bericht Anzahl, Attribute (nur Namen) und seinen Platz im Wiki; bei HTML auch die genutzten Attribute, die das Wiki entfernt (zum Beispiel `style`). Die Bereitschaft ist `blocked`, solange ein genutztes Makro, Element oder Recht nicht vollständig abgebildet ist, sonst `content-covered`. Die Umwandlung selbst ist noch nicht gebaut. Kein Zustand bedeutet deshalb schon, dass der Import laufen kann.
+Der Bericht nennt je Makro den Zustand, das Ziel und die genutzten Parameter ohne Platz im Wiki. Ein genutzter Parameter ohne Platz macht aus `mapped` ein `partial`. Für jedes Element in den Inhaltskörpern nennt der Bericht Anzahl, Attribute (nur Namen) und seinen Platz im Wiki; bei HTML auch die genutzten Attribute, die das Wiki entfernt (zum Beispiel `style`). Die Bereitschaft ist `blocked`, solange ein genutztes Makro, Element oder Recht nicht vollständig abgebildet ist, sonst `content-covered`. Die Umwandlung folgt der Zuordnung (`-build`); mit `-allow-gaps` schreibt sie die Import-Datei auch bei `blocked` und markiert darin, was fehlt.
+
+Ein Makro wird nicht immer zu einem Block des Wikis. Das Feld `as` der Zuordnung nennt dann die Art der Umwandlung:
+
+| `as` | Umwandlung |
+|---|---|
+| (leer) | Das Makro wird der Block `target`. Parameter ohne Platz reisen im Parameter `_import` des Blocks mit. |
+| `unwrap` | Nur der Inhalt bleibt; das Makro hat im Wiki keine Wirkung. |
+| `hidden` | Bleibt in der Seite, wird nicht gezeigt (in der Quelle sieht der Leser es auch nicht). |
+| `restricted` | Das Makro schränkt ein, wer den Inhalt sieht. Bis das Wiki das kann, sehen ihn nur Bearbeitende. So sieht niemand mehr als in der Quelle. |
+| `part` | Teil des umgebenden Makros (Reiter, Schritt); wird dort umgewandelt. |
+| `element` | Ein HTML-Element um den Inhalt (`element`). |
+| `text` | Ein fester Text (`text`), zum Beispiel ein Zeichen. |
+| `code` | Der reine Textinhalt als Code-Block. |
+| `language` | Der Inhalt der Seite in einer Sprache. Auf oberster Ebene der Seite wird daraus je Sprache eine Übersetzung. |
+| `diagram` | Ein Diagramm, das als Datei an der Seite hängt. Gezeigt wird sein Bild; die Datei bleibt angehängt. |
+
+Weitere Felder: `parts` (welche Makros im Inhalt die Teile sind und welcher Parameter ihr Titel ist), `body_to` (Parameter des Ziels, der den Textinhalt bekommt), `values` (Übersetzung von Werten eines Parameters), `preview` (Parameter, die die Datei eines Diagramms nennen).
 
 Wer ein Makro im Wiki baut oder ändert: Fähigkeitsliste neu schreiben, den Eintrag in der Zuordnung anpassen, beides committen.
 

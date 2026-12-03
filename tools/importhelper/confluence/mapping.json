@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.2",
+ "version": "2026-12-03.4",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -113,7 +113,8 @@
    "state": "partial",
    "target": "include",
    "params": {
-    "": "page"
+    "": "page",
+    "name": "name"
    },
    "set": {
     "excerpt": "true"
@@ -136,7 +137,19 @@
     "title": "text",
     "colour": "color"
    },
-   "note": "Colours grey, blue, green, yellow, red exist; other colours and the outline look (subtle) are missing."
+   "note": "Colours grey, blue, green, yellow, red exist; other colours and the outline look (subtle) are missing. Purple becomes blue (the wiki has no purple).",
+   "values": {
+    "colour": {
+     "grey": "grey",
+     "gray": "grey",
+     "red": "red",
+     "yellow": "yellow",
+     "green": "green",
+     "blue": "blue",
+     "purple": "blue",
+     "*": "grey"
+    }
+   }
   },
   {
    "source": "section",
@@ -571,6 +584,1731 @@
    "source": "status-list",
    "state": "missing",
    "params": {}
+  },
+  {
+   "source": "deck",
+   "state": "partial",
+   "target": "tabs",
+   "params": {
+    "id": "-"
+   },
+   "set": null,
+   "note": "Deck of cards becomes tabs; every card is a part, its label the heading. Missing: effects, the card shown first, remembering the open card, sizes.",
+   "parts": {
+    "macros": [
+     "card"
+    ],
+    "title": "label"
+   }
+  },
+  {
+   "source": "card",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of deck (see there).",
+   "as": "part"
+  },
+  {
+   "source": "cloak",
+   "state": "partial",
+   "target": "expand",
+   "params": {
+    "id": "-"
+   },
+   "set": null,
+   "note": "Cloaked content becomes an expandable block. The text of the toggle stands before the block in the source, so the block has no title of its own. Missing: open by default (visible), exclusive cloaks."
+  },
+  {
+   "source": "toggle-cloak",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "The control that opens a cloak; the expandable block of the wiki has its own. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "composition-setup",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Settings for decks and cloaks of the page (colours, borders, behaviour). No effect in the wiki. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "float",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content floating left or right of the text. The content is kept, the floating is lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "show-card",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link that opens a card of a deck (parameters deck, card, scrollTo)."
+  },
+  {
+   "source": "ui-tabs",
+   "state": "partial",
+   "target": "tabs",
+   "params": {},
+   "set": null,
+   "note": "Tabs; every ui-tab is a part, its title the heading.",
+   "parts": {
+    "macros": [
+     "ui-tab"
+    ],
+    "title": "title"
+   }
+  },
+  {
+   "source": "ui-tab",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of ui-tabs (see there).",
+   "as": "part"
+  },
+  {
+   "source": "ui-steps",
+   "state": "partial",
+   "target": "timeline",
+   "params": {
+    "size": "-"
+   },
+   "set": {
+    "direction": "vertical"
+   },
+   "note": "Step-by-step guide becomes a vertical timeline; every ui-step is a part. Missing: numbered look, size.",
+   "parts": {
+    "macros": [
+     "ui-step"
+    ],
+    "title": "title"
+   }
+  },
+  {
+   "source": "ui-step",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of ui-steps (see there).",
+   "as": "part"
+  },
+  {
+   "source": "ui-expand",
+   "state": "partial",
+   "target": "expand",
+   "params": {
+    "title": "title"
+   },
+   "set": null,
+   "note": "Missing: open by default (expanded), icon."
+  },
+  {
+   "source": "ui-button",
+   "state": "partial",
+   "target": "button",
+   "params": {
+    "title": "text",
+    "url": "link",
+    "color": "-",
+    "size": "-",
+    "icon": "-",
+    "display": "-"
+   },
+   "set": null,
+   "note": "Missing: colours, sizes, icon, full width (display), opening in a new window (newWindow)."
+  },
+  {
+   "source": "ui-text-box",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "size": "-"
+   },
+   "set": null,
+   "note": "Box with icon and colour becomes a panel. Missing: the kind of box (colour and icon) has no fixed place; it travels with the block."
+  },
+  {
+   "source": "ui-children",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "set": null,
+   "note": "See children. Missing: columns, sorting, display."
+  },
+  {
+   "source": "ui-children-cards",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "set": null,
+   "note": "See children. Missing: cards with pictures, sorting."
+  },
+  {
+   "source": "rw-pagetree",
+   "state": "design",
+   "target": "pagetree",
+   "params": {},
+   "set": null,
+   "note": "See pagetree."
+  },
+  {
+   "source": "auimessage",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title",
+    "type": "type",
+    "class": "-"
+   },
+   "set": null,
+   "note": "Message box. The types generic/info, hint, success map directly; warning becomes note (yellow), error becomes warning (red). Missing: a type for errors, hiding the icon, closable boxes.",
+   "values": {
+    "type": {
+     "generic": "info",
+     "info": "info",
+     "hint": "tip",
+     "tip": "tip",
+     "success": "success",
+     "warning": "note",
+     "note": "note",
+     "error": "warning",
+     "*": "info"
+    }
+   }
+  },
+  {
+   "source": "alert",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title",
+    "type": "type"
+   },
+   "set": null,
+   "note": "See auimessage.",
+   "values": {
+    "type": {
+     "generic": "info",
+     "info": "info",
+     "hint": "tip",
+     "tip": "tip",
+     "success": "success",
+     "warning": "note",
+     "note": "note",
+     "error": "warning",
+     "*": "info"
+    }
+   }
+  },
+  {
+   "source": "auitabs",
+   "state": "partial",
+   "target": "tabs",
+   "params": {},
+   "set": null,
+   "note": "Tabs; every auitabspage is a part, its title the heading. Missing: vertical tabs.",
+   "parts": {
+    "macros": [
+     "auitabspage"
+    ],
+    "title": "title"
+   }
+  },
+  {
+   "source": "auitabspage",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of auitabs (see there).",
+   "as": "part"
+  },
+  {
+   "source": "auihorizontalnav",
+   "state": "partial",
+   "target": "tabs",
+   "params": {
+    "class": "-",
+    "id": "-"
+   },
+   "set": null,
+   "note": "Horizontal navigation becomes tabs.",
+   "parts": {
+    "macros": [
+     "auihorizontalnavpage"
+    ],
+    "title": "title"
+   }
+  },
+  {
+   "source": "auihorizontalnavpage",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of auihorizontalnav (see there).",
+   "as": "part"
+  },
+  {
+   "source": "auibuttongroup",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Group of buttons; the buttons inside are kept one by one.",
+   "as": "unwrap"
+  },
+  {
+   "source": "roundrect",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": null,
+   "note": "Box with round corners and a title becomes a panel. Missing: colours, sizes, footer."
+  },
+  {
+   "source": "lozenge",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": null,
+   "note": "Box with icon, title and link becomes a panel. Missing: colour, icon, link of the whole box, width."
+  },
+  {
+   "source": "iframe",
+   "state": "partial",
+   "target": "embed",
+   "params": {
+    "src": "address",
+    "title": "title",
+    "width": "-",
+    "height": "-",
+    "frameborder": "-"
+   },
+   "set": null,
+   "note": "Missing: free width and height (the wiki uses fixed ratios). The wiki only embeds addresses its settings allow."
+  },
+  {
+   "source": "latex-formatting",
+   "state": "partial",
+   "target": "math",
+   "params": {},
+   "set": {
+    "display": "block"
+   },
+   "note": "LaTeX formatting becomes a formula. Text mode LaTeX outside formulas is not supported by the wiki.",
+   "body_to": "tex"
+  },
+  {
+   "source": "search-box",
+   "state": "partial",
+   "target": "searchbox",
+   "params": {},
+   "set": null,
+   "note": "Parameters not known; they travel with the block."
+  },
+  {
+   "source": "highlight",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Highlighted text becomes marked text. Missing: the colour.",
+   "as": "element",
+   "element": "mark"
+  },
+  {
+   "source": "strike",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "",
+   "as": "element",
+   "element": "s"
+  },
+  {
+   "source": "p",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "p"
+  },
+  {
+   "source": "ul",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "ul"
+  },
+  {
+   "source": "ol",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "ol"
+  },
+  {
+   "source": "li",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "li"
+  },
+  {
+   "source": "pre",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "pre"
+  },
+  {
+   "source": "table",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "table"
+  },
+  {
+   "source": "thead",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "thead"
+  },
+  {
+   "source": "tbody",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "tbody"
+  },
+  {
+   "source": "tr",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "tr"
+  },
+  {
+   "source": "td",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "td"
+  },
+  {
+   "source": "th",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "th"
+  },
+  {
+   "source": "colgroup",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML element written as a macro; becomes the element. Missing: its attributes (class, style, id).",
+   "as": "element",
+   "element": "colgroup"
+  },
+  {
+   "source": "div",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML container written as a macro. The content is kept; class and style are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "span",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "HTML container written as a macro. The content is kept; class and style are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "center",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Centered content. The content is kept; the wiki has no alignment for paragraphs yet.",
+   "as": "unwrap"
+  },
+  {
+   "source": "align",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Aligned content. The content is kept; the wiki has no alignment for paragraphs yet.",
+   "as": "unwrap"
+  },
+  {
+   "source": "bgcolor",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Background colour behind content. The content is kept, the colour is lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "h_color",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Coloured heading. The content is kept, the colour is lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "fancy-bullets",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "List with pictures as bullets. The list is kept.",
+   "as": "unwrap"
+  },
+  {
+   "source": "clickable",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Makes its whole content a link. The content is kept, the link is lost (it travels nowhere: see losses).",
+   "as": "unwrap"
+  },
+  {
+   "source": "htmlcomment",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Comment for editors that readers never see. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "copyright",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Symbol.",
+   "as": "text",
+   "text": "©"
+  },
+  {
+   "source": "reg-tm",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Symbol.",
+   "as": "text",
+   "text": "®"
+  },
+  {
+   "source": "tm",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Symbol.",
+   "as": "text",
+   "text": "™"
+  },
+  {
+   "source": "sm",
+   "state": "mapped",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Symbol.",
+   "as": "text",
+   "text": "℠"
+  },
+  {
+   "source": "footnote",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Footnote: a number in the text, the text of the note is listed where display-footnotes stands. The wiki has no footnotes."
+  },
+  {
+   "source": "display-footnotes",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Lists the footnotes of the page (see footnote)."
+  },
+  {
+   "source": "cfm-footnote",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Footnote of the Cloud variant of the same app (see footnote)."
+  },
+  {
+   "source": "cfm-tooltip",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Tooltip of the Cloud variant of the same app. The wiki has a tooltip; which parameter holds the word and which the explanation is not confirmed yet."
+  },
+  {
+   "source": "auibutton",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link shown as a button. The wiki has a button; the names of the parameters are not confirmed yet (title and style are documented, the one of the address is not)."
+  },
+  {
+   "source": "multiexcerpt-macro",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "atlassian-macro-output-type": "-"
+   },
+   "set": null,
+   "note": "Named excerpt. Missing: hidden excerpts (hidden), fallback."
+  },
+  {
+   "source": "multiexcerpt-fast-block-macro",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "atlassian-macro-output-type": "-"
+   },
+   "set": null,
+   "note": "Named excerpt. Missing: hidden excerpts (hidden), fallback."
+  },
+  {
+   "source": "multiexcerpt-fast-inline-macro",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "atlassian-macro-output-type": "-"
+   },
+   "set": null,
+   "note": "Named excerpt. Missing: hidden excerpts (hidden), fallback."
+  },
+  {
+   "source": "multiexcerpt",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "atlassian-macro-output-type": "-"
+   },
+   "set": null,
+   "note": "Named excerpt. Missing: hidden excerpts (hidden), fallback."
+  },
+  {
+   "source": "multiexcerpt-include-macro",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "page": "page",
+    "PageWithExcerpt": "page",
+    "macro_uuid": "-",
+    "templateData": "-"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Includes a named excerpt of another page. Missing: without the surrounding panel (nopanel, addpanel), replacing variables (templateData)."
+  },
+  {
+   "source": "multiexcerpt-fast-include-block-macro",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "page": "page",
+    "PageWithExcerpt": "page",
+    "macro_uuid": "-",
+    "templateData": "-"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Includes a named excerpt of another page. Missing: without the surrounding panel (nopanel, addpanel), replacing variables (templateData)."
+  },
+  {
+   "source": "multiexcerpt-fast-include-inline-macro",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "page": "page",
+    "PageWithExcerpt": "page",
+    "macro_uuid": "-",
+    "templateData": "-"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Includes a named excerpt of another page. Missing: without the surrounding panel (nopanel, addpanel), replacing variables (templateData)."
+  },
+  {
+   "source": "multiexcerpt-include",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "name": "name",
+    "MultiExcerptName": "name",
+    "page": "page",
+    "PageWithExcerpt": "page",
+    "macro_uuid": "-",
+    "templateData": "-"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Includes a named excerpt of another page. Missing: without the surrounding panel (nopanel, addpanel), replacing variables (templateData)."
+  },
+  {
+   "source": "mathinline",
+   "state": "partial",
+   "target": "math",
+   "params": {
+    "body": "tex"
+   },
+   "set": {
+    "display": "inline"
+   },
+   "note": "Inline formula; the formula is in the parameter body."
+  },
+  {
+   "source": "mathblock",
+   "state": "partial",
+   "target": "math",
+   "params": {
+    "alignment": "-"
+   },
+   "set": {
+    "display": "block"
+   },
+   "note": "Formula as a block; the formula is the body. Missing: numbered formulas with anchors (anchor) and references to them, alignment.",
+   "body_to": "tex"
+  },
+  {
+   "source": "mathblock-ref",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Reference to a numbered formula (see mathblock)."
+  },
+  {
+   "source": "numberedheadings",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Numbers the headings inside it. The content is kept, the numbering is lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "paste-code-macro",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Code block of an app. Missing: title.",
+   "as": "code"
+  },
+  {
+   "source": "divbox",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Container with class and style. The content is kept.",
+   "as": "unwrap"
+  },
+  {
+   "source": "tableenhancer",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds sorting, row numbers and totals to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "show-if",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows its content only to certain people or groups. Until the wiki has such a block the content is shown to editors only, so that nobody sees more than in the source.",
+   "as": "restricted"
+  },
+  {
+   "source": "hide-if",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Hides its content from certain people or groups (see show-if).",
+   "as": "restricted"
+  },
+  {
+   "source": "conditionalcontent",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content shown depending on a condition (see show-if).",
+   "as": "restricted"
+  },
+  {
+   "source": "redirect",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Sends the reader to another page or address (location), optionally after a delay. The wiki needs a redirect as a setting of the page."
+  },
+  {
+   "source": "viewport-redirect",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Redirect of the page in the published site of the app (see redirect)."
+  },
+  {
+   "source": "viewport-url-redirect",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Redirect of the page in the published site of the app (see redirect)."
+  },
+  {
+   "source": "swagger-integration",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows an API description (OpenAPI) as interactive documentation. The description itself is kept as code.",
+   "as": "code",
+   "lang": "yaml"
+  },
+  {
+   "source": "swagger-open-api",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows an API description (OpenAPI) as interactive documentation. The description itself is kept as code.",
+   "as": "code",
+   "lang": "yaml"
+  },
+  {
+   "source": "pocketquery",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows the result of a stored database or REST query."
+  },
+  {
+   "source": "legend",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Not attributed to an app yet; seen with content inside. The content is kept."
+  },
+  {
+   "source": "cite-summary",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Not attributed to an app yet."
+  },
+  {
+   "source": "convertedtoblock",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Only seen in test data of another importer; no product behind it is known."
+  },
+  {
+   "source": "mention",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Not a macro of the product itself (mentions are links to people); seen once in sample data."
+  },
+  {
+   "source": "drawio",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Diagram, stored as a file attached to the page (parameter diagramName) with a picture next to it (same name and .png). The picture is shown; editing needs a diagram editor in the wiki that reads this format.",
+   "preview": [
+    "diagramName"
+   ],
+   "as": "diagram"
+  },
+  {
+   "source": "drawio-sketch",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Whiteboard of the same app (see drawio).",
+   "preview": [
+    "diagramName"
+   ],
+   "as": "diagram"
+  },
+  {
+   "source": "inc-drawio",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows a diagram of another page or from an address (see drawio).",
+   "preview": [
+    "diagramName"
+   ],
+   "as": "diagram"
+  },
+  {
+   "source": "gliffy",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Diagram, stored as a file attached to the page (parameter name, without extension) with a picture next to it (name and .png). The picture is shown. A diagram of another page (parameters space, page) is not found yet.",
+   "preview": [
+    "name"
+   ],
+   "as": "diagram"
+  },
+  {
+   "source": "plantuml",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Diagram written as text. The text is kept as code; showing it needs a renderer in the wiki.",
+   "as": "code",
+   "lang": "plantuml"
+  },
+  {
+   "source": "plantumlrender",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "See plantuml.",
+   "as": "code",
+   "lang": "plantuml"
+  },
+  {
+   "source": "markdown",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Markdown inside a page. The text is kept as code; the wiki knows Markdown only as the format of a whole page. Planned: convert it to HTML while building the import file.",
+   "as": "code",
+   "lang": "markdown"
+  },
+  {
+   "source": "scroll-ignore",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-ignore-inline",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-pdf-ignore",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-pdf-ignore-inline",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-content-block",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-title",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (left out of exports, kept together, caption). In the wiki the content is shown as in the source; the wiki has no such control for exports.",
+   "as": "unwrap"
+  },
+  {
+   "source": "scroll-only",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content that only appears in exports and is hidden in the wiki of the source. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-only-inline",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content that only appears in exports and is hidden in the wiki of the source. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-pdf-only",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content that only appears in exports and is hidden in the wiki of the source. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-pdf-only-inline",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Content that only appears in exports and is hidden in the wiki of the source. Kept in the page, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-pagebreak",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-landscape",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-portrait",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-indexterm",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-bookmark",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-tablelayout",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-exportbutton",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "scroll-pagetitle",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Controls an export (page break, orientation, index, table layout, button). Nothing is shown in the page of the source. Kept, not shown.",
+   "as": "hidden"
+  },
+  {
+   "source": "sv-translation",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Holds the page in one language (parameter language). At the top level of a page every language becomes a translation of the page. Inside other content it is kept as it is.",
+   "as": "language"
+  },
+  {
+   "source": "belarusian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "be",
+   "as": "language"
+  },
+  {
+   "source": "bulgarian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "bg",
+   "as": "language"
+  },
+  {
+   "source": "canadian-en",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "en-ca",
+   "as": "language"
+  },
+  {
+   "source": "canadian-fr",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "fr-ca",
+   "as": "language"
+  },
+  {
+   "source": "catalan",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ca",
+   "as": "language"
+  },
+  {
+   "source": "chinese",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "zh",
+   "as": "language"
+  },
+  {
+   "source": "croatian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "hr",
+   "as": "language"
+  },
+  {
+   "source": "czech",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "cs",
+   "as": "language"
+  },
+  {
+   "source": "danish",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "da",
+   "as": "language"
+  },
+  {
+   "source": "dutch",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "nl",
+   "as": "language"
+  },
+  {
+   "source": "english",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "en",
+   "as": "language"
+  },
+  {
+   "source": "english-us",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "en-us",
+   "as": "language"
+  },
+  {
+   "source": "estonian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "et",
+   "as": "language"
+  },
+  {
+   "source": "french",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "fr",
+   "as": "language"
+  },
+  {
+   "source": "german",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "de",
+   "as": "language"
+  },
+  {
+   "source": "greek",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "el",
+   "as": "language"
+  },
+  {
+   "source": "hindi",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "hi",
+   "as": "language"
+  },
+  {
+   "source": "hungarian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "hu",
+   "as": "language"
+  },
+  {
+   "source": "icelandic",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "is",
+   "as": "language"
+  },
+  {
+   "source": "irish",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ga",
+   "as": "language"
+  },
+  {
+   "source": "italian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "it",
+   "as": "language"
+  },
+  {
+   "source": "japanese",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ja",
+   "as": "language"
+  },
+  {
+   "source": "korean",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ko",
+   "as": "language"
+  },
+  {
+   "source": "latvian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "lv",
+   "as": "language"
+  },
+  {
+   "source": "lithuanian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "lt",
+   "as": "language"
+  },
+  {
+   "source": "maltese",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "mt",
+   "as": "language"
+  },
+  {
+   "source": "norwegian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "no",
+   "as": "language"
+  },
+  {
+   "source": "norwegian-nb",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "nb",
+   "as": "language"
+  },
+  {
+   "source": "polish",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "pl",
+   "as": "language"
+  },
+  {
+   "source": "portuguese",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "pt",
+   "as": "language"
+  },
+  {
+   "source": "portuguese-br",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "pt-br",
+   "as": "language"
+  },
+  {
+   "source": "romanian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ro",
+   "as": "language"
+  },
+  {
+   "source": "russian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "ru",
+   "as": "language"
+  },
+  {
+   "source": "slovak",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "sk",
+   "as": "language"
+  },
+  {
+   "source": "slovenian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "sl",
+   "as": "language"
+  },
+  {
+   "source": "spanish",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "es",
+   "as": "language"
+  },
+  {
+   "source": "thai",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "th",
+   "as": "language"
+  },
+  {
+   "source": "turkish",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "tr",
+   "as": "language"
+  },
+  {
+   "source": "ukrainian",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "uk",
+   "as": "language"
+  },
+  {
+   "source": "vietnamese",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "vi",
+   "as": "language"
+  },
+  {
+   "source": "welsh",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Language macro: holds the page in this language. At the top level of a page it becomes a translation of the page.",
+   "lang": "cy",
+   "as": "language"
+  },
+  {
+   "source": "table-filter",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "pivot-table",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "table-joiner",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "table-excerpt",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "table-plus",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Adds filters, sorting, totals or a pivot to the table inside it. The table is kept, the functions are lost.",
+   "as": "unwrap"
+  },
+  {
+   "source": "table-chart",
+   "state": "partial",
+   "target": "chart",
+   "params": {},
+   "set": null,
+   "note": "Chart drawn from the table inside it. The wiki draws a chart from a table as well. Missing: the type and all options of the chart (they travel with the block; the wiki starts with bars)."
+  },
+  {
+   "source": "csv",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table built from data written as text or loaded from a file. Data written in the page is kept as code.",
+   "as": "code"
+  },
+  {
+   "source": "csv-table",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table built from data written as text or loaded from a file. Data written in the page is kept as code.",
+   "as": "code"
+  },
+  {
+   "source": "json-table",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table built from data written as text or loaded from a file. Data written in the page is kept as code.",
+   "as": "code"
+  },
+  {
+   "source": "json-from-table",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table built from data written as text or loaded from a file. Data written in the page is kept as code.",
+   "as": "code"
+  },
+  {
+   "source": "show-to",
+   "state": "design",
+   "note": "Limits who sees its content (see show-if).",
+   "as": "restricted",
+   "params": {},
+   "set": null,
+   "target": null
+  },
+  {
+   "source": "hide-from",
+   "state": "design",
+   "note": "Limits who sees its content (see show-if).",
+   "as": "restricted",
+   "params": {},
+   "set": null,
+   "target": null
+  },
+  {
+   "source": "multi-excerpt",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name"
+   },
+   "note": "Legacy name of the named excerpt.",
+   "set": null
+  },
+  {
+   "source": "multi-excerpt-include",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "name": "name",
+    "pageTitle": "page"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Legacy name. Missing: without the surrounding panel (nopanel)."
   }
  ]
 }

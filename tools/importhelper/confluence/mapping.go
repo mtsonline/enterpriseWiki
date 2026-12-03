@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 )
@@ -18,8 +19,8 @@ import (
 //	design   needs a decision or the design of the conversion
 //	missing  nothing in the wiki shows this
 //
-// A macro without an entry counts as missing. The mapping names targets
-// only; the conversion itself is a later step.
+// A macro without an entry counts as missing. The conversion (convert.go)
+// follows the mapping.
 
 //go:embed mapping.json
 var mappingJSON []byte
@@ -42,7 +43,46 @@ type MacroMapping struct {
 	// Set are parameters of the target with a fixed value.
 	Set  map[string]string `json:"set"`
 	Note string            `json:"note"`
+
+	// As says how the macro is converted when it does not simply become
+	// the block Target (see the As… constants).
+	As string `json:"as,omitempty"`
+	// Parts: the macros with these names inside the body become the parts
+	// of the target; the parameter Title of each is the heading of its part.
+	Parts *PartsMapping `json:"parts,omitempty"`
+	// BodyTo names the parameter of the target that gets the plain body.
+	BodyTo string `json:"body_to,omitempty"`
+	// Values translates the values of a parameter of the source (lower
+	// case) into values of the wiki; "*" stands for every other value.
+	Values map[string]map[string]string `json:"values,omitempty"`
+	// Element is the HTML element for AsElement; Text the text for AsText;
+	// Lang the language for AsLanguage ("" = the parameter "language").
+	Element string `json:"element,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Lang    string `json:"lang,omitempty"`
+	// Preview: the parameters that name the file a diagram is stored in;
+	// the picture of the diagram is the file with this name and ".png".
+	Preview []string `json:"preview,omitempty"`
 }
+
+// PartsMapping says which macros inside a macro are its parts.
+type PartsMapping struct {
+	Macros []string `json:"macros"`
+	Title  string   `json:"title"`
+}
+
+// The ways a macro is converted besides becoming a block of the wiki.
+const (
+	AsUnwrap     = "unwrap"     // only its body is kept: the macro has no effect in the wiki
+	AsHidden     = "hidden"     // kept in the page but not shown (import-missing with hidden)
+	AsRestricted = "restricted" // limited who sees the body: shown to editors only until decided
+	AsPart       = "part"       // a part of the macro around it; converted there
+	AsElement    = "element"    // an HTML element around the body
+	AsText       = "text"       // a fixed text
+	AsCode       = "code"       // the plain body as a code block
+	AsLanguage   = "language"   // the content of the page in one language
+	AsDiagram    = "diagram"    // a diagram stored in a file; its picture is shown
+)
 
 // DroppedParam marks a parameter that is left out on purpose.
 const DroppedParam = "-"
@@ -149,9 +189,18 @@ func (m *Mapping) Check(wiki *capabilities.List) []string {
 			bad("listed twice")
 		}
 		seen[mm.Source] = true
+		switch mm.As {
+		case "", AsUnwrap, AsHidden, AsRestricted, AsPart, AsText, AsCode, AsLanguage, AsDiagram:
+		case AsElement:
+			if !wiki.HTML.KeepsElement(mm.Element) {
+				bad("the wiki does not keep the element %q", mm.Element)
+			}
+		default:
+			bad("unknown way of conversion %q", mm.As)
+		}
 		switch mm.State {
 		case StateMapped, StatePartial:
-			if mm.Target == "" {
+			if mm.Target == "" && mm.As == "" {
 				bad("state %s without a target", mm.State)
 			}
 		case StateDesign, StateMissing:
@@ -177,6 +226,25 @@ func (m *Mapping) Check(wiki *capabilities.List) []string {
 		for to := range mm.Set {
 			if target.Param(to) == nil {
 				bad("the macro %s of the wiki has no parameter %q", mm.Target, to)
+			}
+		}
+		if mm.BodyTo != "" && target.Param(mm.BodyTo) == nil {
+			bad("the macro %s of the wiki has no parameter %q for the body", mm.Target, mm.BodyTo)
+		}
+		if mm.Parts != nil && !target.Parts {
+			bad("the macro %s of the wiki has no parts", mm.Target)
+		}
+		for from, values := range mm.Values {
+			to := mm.Params[from]
+			p := target.Param(to)
+			if p == nil {
+				bad("values for parameter %q, which has no place", from)
+				continue
+			}
+			for _, v := range values {
+				if len(p.Options) > 0 && !slices.Contains(p.Options, v) {
+					bad("parameter %q: %q is not an option of %s/%s", from, v, mm.Target, to)
+				}
 			}
 		}
 	}
