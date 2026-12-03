@@ -408,8 +408,8 @@ func (e *env) jobs(ctx context.Context, a *app.App) {
 		}
 		if res, err := a.Content.RunRetention(jctx); err != nil {
 			e.log.Error("retention", "err", err)
-		} else if res.Revisions+res.Audit > 0 || res.Trash > 0 {
-			e.log.Info("retention applied", "revisions", res.Revisions, "trash", res.Trash, "audit", res.Audit)
+		} else if res.Revisions+res.MediaVersions+res.Audit > 0 || res.Trash > 0 {
+			e.log.Info("retention applied", "revisions", res.Revisions, "media_versions", res.MediaVersions, "trash", res.Trash, "audit", res.Audit)
 		}
 	}
 	select {

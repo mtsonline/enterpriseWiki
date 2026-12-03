@@ -10189,6 +10189,42 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await removeDemo();
 });
 
+test('retention: thinning limits in the settings, checked order, apply now', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.retention;
+  try {
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    const all = page.getByLabel(/^(keep all versions up to|alle versionen behalten bis)/i);
+    const daily = page.getByLabel(/^(one version per day up to|eine version je tag bis)/i);
+    const weekly = page.getByLabel(/^(one version per week up to|eine version je woche bis)/i);
+    assert.equal(await all.inputValue(), String(before.revisions_all_days));
+    // limits that shrink are refused in the form, nothing is saved
+    await all.fill('100');
+    await daily.fill('50');
+    const form = page.locator('form', { has: all });
+    await form.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await form.locator('.ew-form-alert', { hasText: /limits must grow|grenzen müssen steigen/i }).waitFor();
+    assert.equal((await call('GET', '/api/v1/admin/settings')).config.retention.revisions_all_days, before.revisions_all_days);
+    await all.fill('20');
+    await daily.fill('60');
+    await weekly.fill('200');
+    const reloaded = page.waitForEvent('load'); // the page reloads after saving
+    await form.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /settings .*saved|einstellungen .*gespeichert/i }).waitFor();
+    const r = (await call('GET', '/api/v1/admin/settings')).config.retention;
+    assert.deepEqual([r.revisions_all_days, r.revisions_daily_days, r.revisions_weekly_days], [20, 60, 200]);
+    await reloaded;
+    await idle();
+    assert.equal(await all.inputValue(), '20');
+    await a11y('settings with the retention limits');
+    // apply at once: the result names the media versions too
+    await page.getByRole('button', { name: /^(apply retention now|aufbewahrung jetzt anwenden)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /media versions|medienversionen/i }).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { retention: before });
+  }
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });

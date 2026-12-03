@@ -38,6 +38,9 @@ people:
 retention:
     revisions_keep_days: 0        # 0 = keep forever
     revisions_keep_min: 50
+    revisions_all_days: 30        # thinning: all versions up to 30 days,
+    revisions_daily_days: 90      # the last one per day up to 90,
+    revisions_weekly_days: 365    # per week up to 365, then per month (all three 0 = off)
     trash_days: 30                # 0 = never purge
     audit_days: 0
 plugins:

@@ -44,7 +44,6 @@ core.properties.trend
 core.properties.views.create
 core.properties.views.delete
 core.reactions.settings.update
-core.retention.run
 core.scim.clients.token
 core.share.send
 core.signatures.export
