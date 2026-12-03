@@ -1,0 +1,574 @@
+{
+ "system": "confluence",
+ "version": "2026-12-03",
+ "states": {
+  "mapped": "a macro of the wiki exists and every documented parameter has a place",
+  "partial": "a macro of the wiki exists, parameters or values are missing",
+  "design": "needs a decision or the design of the conversion",
+  "missing": "nothing in the wiki shows this"
+ },
+ "macros": [
+  {
+   "source": "anchor",
+   "state": "mapped",
+   "target": "anchor",
+   "params": {
+    "": "name"
+   }
+  },
+  {
+   "source": "toc",
+   "state": "partial",
+   "target": "toc",
+   "params": {
+    "maxLevel": "levels",
+    "printable": "-"
+   },
+   "note": "The wiki lists headings from level 2 down to level 2, 3 or 4. Missing: first level (minLevel), list style, indent, flat list with separator, filter by pattern (include, exclude), CSS class, numbering (outline)."
+  },
+  {
+   "source": "toc-zone",
+   "state": "missing",
+   "params": {},
+   "note": "A table of contents for a part of the page only."
+  },
+  {
+   "source": "info",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "info"
+   },
+   "note": "Missing: hiding the icon (icon)."
+  },
+  {
+   "source": "note",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "Missing: hiding the icon (icon)."
+  },
+  {
+   "source": "tip",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "tip"
+   },
+   "note": "Missing: hiding the icon (icon)."
+  },
+  {
+   "source": "warning",
+   "state": "partial",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "warning"
+   },
+   "note": "Missing: hiding the icon (icon)."
+  },
+  {
+   "source": "panel",
+   "state": "design",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "note": "Border and colours (borderStyle, borderColor, borderWidth, bgColor, titleBGColor, titleColor) have to become block options of the wiki (border, background); the conversion of the values is not designed yet. The wiki panel always has a type; a neutral panel needs a decision."
+  },
+  {
+   "source": "expand",
+   "state": "mapped",
+   "target": "expand",
+   "params": {
+    "": "title",
+    "title": "title"
+   }
+  },
+  {
+   "source": "excerpt",
+   "state": "partial",
+   "target": "excerpt",
+   "params": {
+    "name": "name",
+    "atlassian-macro-output-type": "-"
+   },
+   "note": "Missing: hidden excerpt (hidden)."
+  },
+  {
+   "source": "excerpt-include",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "": "page"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Missing: without the surrounding panel (nopanel)."
+  },
+  {
+   "source": "include",
+   "state": "mapped",
+   "target": "include",
+   "params": {
+    "": "page"
+   }
+  },
+  {
+   "source": "status",
+   "state": "partial",
+   "target": "status",
+   "params": {
+    "title": "text",
+    "colour": "color"
+   },
+   "note": "Colours grey, blue, green, yellow, red exist; other colours and the outline look (subtle) are missing."
+  },
+  {
+   "source": "section",
+   "state": "design",
+   "target": "grid",
+   "params": {},
+   "note": "Section with columns becomes a grid with one part per column; the widths of the columns go to the parameter widths. Border (border) is missing. The conversion of nested macros to parts is not designed yet."
+  },
+  {
+   "source": "column",
+   "state": "design",
+   "target": "grid",
+   "params": {
+    "width": "widths"
+   },
+   "note": "See section."
+  },
+  {
+   "source": "code",
+   "state": "design",
+   "params": {},
+   "note": "Code becomes a code block of the wiki text (language, line numbers). Title, theme, first line number and collapsing need a check against the code block of the wiki."
+  },
+  {
+   "source": "noformat",
+   "state": "design",
+   "params": {},
+   "note": "Becomes a code block without a language. Without the panel (nopanel) needs a check."
+  },
+  {
+   "source": "attachments",
+   "state": "partial",
+   "target": "attachments",
+   "params": {
+    "upload": "upload",
+    "sortBy": "sorting"
+   },
+   "note": "Missing: files of another page (page), old versions (old), filter by name pattern and labels (patterns, labels), sort direction (sortOrder)."
+  },
+  {
+   "source": "gallery",
+   "state": "partial",
+   "target": "gallery",
+   "params": {
+    "columns": "columns"
+   },
+   "note": "Missing: title, images of another page (page), selection by name and label (include, exclude, includeLabel, excludeLabel), sorting (sort, reverse)."
+  },
+  {
+   "source": "children",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "note": "Depends on the decision how the tree of pages becomes categories and pages. Missing in any case: depth, excerpts, list style, sorting, first n."
+  },
+  {
+   "source": "pagetree",
+   "state": "design",
+   "target": "pagetree",
+   "params": {
+    "startDepth": "depth",
+    "searchBox": "search"
+   },
+   "note": "Depends on the decision how the tree of pages becomes categories and pages (root). Missing: excerpts, expand and collapse all, sorting."
+  },
+  {
+   "source": "pagetreesearch",
+   "state": "design",
+   "target": "searchbox",
+   "params": {},
+   "set": {
+    "scope": "category"
+   },
+   "note": "Depends on the same decision (root page becomes a category)."
+  },
+  {
+   "source": "livesearch",
+   "state": "partial",
+   "target": "searchbox",
+   "params": {
+    "placeholder": "placeholder",
+    "spaceKey": "category"
+   },
+   "set": {
+    "live": "true"
+   },
+   "note": "Missing: filter by label and type, size of the field, additional line in the results."
+  },
+  {
+   "source": "search",
+   "state": "missing",
+   "params": {},
+   "note": "Shows the results of a fixed search on the page."
+  },
+  {
+   "source": "recently-updated",
+   "state": "partial",
+   "target": "recent",
+   "params": {
+    "max": "count"
+   },
+   "note": "Missing: filter by author, label, type and several spaces, heading, width, look (theme), profile pictures."
+  },
+  {
+   "source": "recently-updated-dashboard",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "change-history",
+   "state": "mapped",
+   "target": "pagechanges",
+   "params": {}
+  },
+  {
+   "source": "contributors",
+   "state": "partial",
+   "target": "contributors",
+   "params": {
+    "limit": "max",
+    "page": "page"
+   },
+   "note": "Missing: scope (children, descendants), spaces, labels, kinds of contribution, order, counts, last time, list or inline mode, messages."
+  },
+  {
+   "source": "contributors-summary",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "blog-posts",
+   "state": "partial",
+   "target": "blog",
+   "params": {
+    "max": "limit"
+   },
+   "note": "Missing: what to show of each post (content), filter by author, label, time and spaces, sorting."
+  },
+  {
+   "source": "contentbylabel",
+   "state": "design",
+   "params": {},
+   "note": "Lists content by label. Candidates in the wiki: recent or news with a source by tag. Needs a decision; filters by space, type, author, operator, excerpts and sorting are open."
+  },
+  {
+   "source": "content-by-user",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "content-report-table",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "details",
+   "state": "design",
+   "params": {},
+   "note": "Page properties are a table inside the page. In the wiki they become properties of the element. Needs the design of the conversion (keys, types, several macros per page with id)."
+  },
+  {
+   "source": "detailssummary",
+   "state": "design",
+   "target": "properties",
+   "params": {},
+   "note": "Report over page properties. Becomes the properties report of the wiki once details is designed (label, CQL filter, columns, sorting)."
+  },
+  {
+   "source": "chart",
+   "state": "partial",
+   "target": "chart",
+   "params": {
+    "title": "title",
+    "type": "type"
+   },
+   "note": "Types bar, line and pie exist; the other types and all other parameters (size, orientation, 3D, stacked, colours, axes, time series, attachment) are missing."
+  },
+  {
+   "source": "tasks-report-macro",
+   "state": "partial",
+   "target": "tasks",
+   "params": {},
+   "note": "Missing as parameters: spaces and pages, labels, people, dates; the wiki filters by category, person (mine), state and due date."
+  },
+  {
+   "source": "tasklist",
+   "state": "missing",
+   "params": {},
+   "note": "Old task list with its own format in the body."
+  },
+  {
+   "source": "profile",
+   "state": "mapped",
+   "target": "profilecard",
+   "params": {
+    "user": "user"
+   }
+  },
+  {
+   "source": "profile-picture",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "userlister",
+   "state": "partial",
+   "target": "people",
+   "params": {
+    "groups": "group"
+   },
+   "note": "One group per block in the wiki; several groups need several blocks. Missing: online state."
+  },
+  {
+   "source": "popular-labels",
+   "state": "partial",
+   "target": "tagcloud",
+   "params": {
+    "count": "max",
+    "style": "layout",
+    "spaceKey": "category"
+   }
+  },
+  {
+   "source": "listlabels",
+   "state": "partial",
+   "target": "tagcloud",
+   "params": {
+    "spaceKey": "category"
+   },
+   "set": {
+    "layout": "list"
+   }
+  },
+  {
+   "source": "recently-used-labels",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "related-labels",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "space-details",
+   "state": "mapped",
+   "target": "spacedetails",
+   "params": {
+    "width": "-"
+   }
+  },
+  {
+   "source": "spaces",
+   "state": "partial",
+   "target": "spacelist",
+   "params": {
+    "width": "-"
+   },
+   "note": "Missing: the choice of the view (all, category, favourite, new)."
+  },
+  {
+   "source": "space-attachments",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "spacejump",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "create-from-template",
+   "state": "partial",
+   "target": "newpage",
+   "params": {
+    "templateName": "template",
+    "templateId": "template",
+    "buttonLabel": "text",
+    "spaceKey": "category"
+   },
+   "note": "Missing: blueprints (blueprintModuleCompleteKey), title of the new page (Title)."
+  },
+  {
+   "source": "create-space-button",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "rss",
+   "state": "partial",
+   "target": "news",
+   "params": {
+    "url": "source",
+    "max": "limit"
+   },
+   "note": "Missing: titles only, title bar."
+  },
+  {
+   "source": "widget",
+   "state": "partial",
+   "target": "embed",
+   "params": {
+    "url": "address"
+   },
+   "note": "Only services the administration allows. Missing: width and height in pixels (the wiki uses ratios)."
+  },
+  {
+   "source": "html-include",
+   "state": "design",
+   "target": "http",
+   "params": {
+    "url": "address"
+   },
+   "set": {
+    "format": "html"
+   },
+   "note": "Needs a decision: the wiki sanitizes foreign HTML."
+  },
+  {
+   "source": "html",
+   "state": "design",
+   "params": {},
+   "note": "Raw HTML with scripts is deliberately not possible in the wiki. Needs a decision per export (convert to sanitized content or refuse)."
+  },
+  {
+   "source": "multimedia",
+   "state": "missing",
+   "params": {},
+   "note": "Plays an attached audio or video file inside the page."
+  },
+  {
+   "source": "viewpdf",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "viewdoc",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "viewxls",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "viewppt",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "view-file",
+   "state": "missing",
+   "params": {},
+   "note": "Preview of an attached file inside the page."
+  },
+  {
+   "source": "jira",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "jiraissues",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "jirachart",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "roadmap",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "loremipsum",
+   "state": "design",
+   "params": {},
+   "note": "Can become fixed filler text at import."
+  },
+  {
+   "source": "cheese",
+   "state": "design",
+   "params": {},
+   "note": "Can become its fixed sentence at import."
+  },
+  {
+   "source": "favpages",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "gadget",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "global-reports",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "im",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "index",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "junitreport",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "navmap",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "network",
+   "state": "missing",
+   "params": {}
+  },
+  {
+   "source": "status-list",
+   "state": "missing",
+   "params": {}
+  }
+ ]
+}

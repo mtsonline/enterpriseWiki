@@ -14,7 +14,7 @@ It can do two things:
 1. **Report:** What does the export contain? Objects or tables, macros with their parameters, elements of the storage format, attachments, findings. The report never contains content.
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 
-Not built yet: the comparison with what the wiki already covers, the import file for the wiki, the anonymized copy of an export made of tables, and further systems. The report therefore always names the readiness `not-evaluated`.
+The report compares the macros in use with what the wiki covers (see below). Not built yet: the same comparison for everything but macros, the conversion and the import file for the wiki, the anonymized copy of an export made of tables, and further systems.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -47,6 +47,26 @@ The program is a single file without dependencies. It reads the export piece by 
 - **Findings:** what a developer has to look at, for example macros outside the catalog or content in the old wiki syntax.
 
 Names of macros, parameters, classes and properties are part of the structure and appear in the report, but only when they look like an identifier. Everything else is counted and not named.
+
+## What the wiki already covers
+
+The report compares every macro in use with the wiki. For this the program carries two files:
+
+- **List of capabilities** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): every macro of the wiki with its parameters and every element type. The test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) writes it from a running wiki and fails in the CI as soon as wiki and file differ. Writing it again: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
+- **Mapping** [`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json): for every macro of the source system, which macro of the wiki shows it, which parameter goes where and what is missing. This is where development records its decisions. A test checks that every target and every target parameter is in the list of capabilities.
+
+The states of a mapping:
+
+| State | Meaning |
+|---|---|
+| `mapped` | A macro of the wiki shows it, every parameter has a place. |
+| `partial` | A macro of the wiki shows it, parameters or values are missing. |
+| `design` | Needs a decision or the design of the conversion. |
+| `missing` | Nothing in the wiki shows it. Also every macro without an entry. |
+
+For each macro the report names the state, the target and the used parameters without a place in the wiki. A used parameter without a place turns `mapped` into `partial`. The readiness is `blocked` as long as a macro in use is not covered completely, else `macros-covered`. Only macros are compared so far, not links, images, tasks, layouts, permissions and users; the conversion itself is not built yet. No state therefore means yet that the import can run.
+
+Whoever builds or changes a macro of the wiki: write the list of capabilities again, adjust the entry in the mapping, commit both.
 
 ## The anonymized copy
 
@@ -110,5 +130,7 @@ Sources:
 - [`tools/importhelper/confluence/analyze.go`](../../../tools/importhelper/confluence/analyze.go): builds the report.
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): kinds of values, pseudonyms, filler text.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): rules per property, writes the copy, final check.
+- [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): loads the list of capabilities of the wiki.
+- [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): loads and checks the mapping.
 - [`tools/importhelper/confluence/catalog.go`](../../../tools/importhelper/confluence/catalog.go): loads the catalog.
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): structure of the report and text output.

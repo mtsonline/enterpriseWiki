@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
@@ -541,5 +542,54 @@ func TestDefaultParameter(t *testing.T) {
 	}
 	if u := facts.Macros["include"]; u == nil || u.Params[""]["text"] != 1 {
 		t.Fatalf("%+v", facts.Macros["include"])
+	}
+}
+
+// Every target of the mapping exists in the wiki, with its parameters. When
+// a macro of the wiki changes, the list of capabilities changes and this
+// test names the entries of the mapping that no longer fit.
+func TestMappingFitsTheWiki(t *testing.T) {
+	wiki, err := capabilities.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wiki.Macros) == 0 {
+		t.Fatal("the list of capabilities is empty")
+	}
+	m, err := LoadMapping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range m.Check(wiki) {
+		t.Error(problem)
+	}
+	bad := &Mapping{Macros: []MacroMapping{
+		{Source: "a", State: StateMapped, Target: "no-such-macro"},
+		{Source: "b", State: StateMapped, Target: "toc", Params: map[string]string{"x": "no-such-parameter"}},
+		{Source: "c", State: StateMapped},
+		{Source: "c", State: "done"},
+	}}
+	if got := len(bad.Check(wiki)); got != 5 {
+		t.Errorf("a broken mapping gave %d problems, want 5", got)
+	}
+}
+
+// The report says for every macro in use what shows it in the wiki and
+// which of the used parameters have no place there.
+func TestReportNamesWhatIsMissing(t *testing.T) {
+	r := analyzeFile(t, writeTestExport(t, testEntities()))
+	if r.Readiness.State != "blocked" || r.Readiness.Missing == 0 || r.Tool.Capabilities == "" {
+		t.Fatalf("readiness: %+v, tool: %+v", r.Readiness, r.Tool)
+	}
+	toc := macro(r, "toc")
+	if toc.Wiki.State != StatePartial || toc.Wiki.Target != "toc" || len(toc.Wiki.MissingParameters) != 0 {
+		t.Fatalf("toc: %+v", toc.Wiki)
+	}
+	if own := macro(r, "inhouse-secretproject-macro"); own.Wiki.State != StateMissing || len(own.Wiki.MissingParameters) != 0 {
+		t.Fatalf("in-house macro: %+v", own.Wiki)
+	}
+	if got := wikiPlace(&MacroMapping{State: StateMapped, Target: "x", Params: map[string]string{"a": "b"}},
+		[]report.MacroParameter{{Name: "a"}, {Name: "new"}}); got.State != StatePartial || len(got.MissingParameters) != 1 {
+		t.Fatalf("a parameter without a place must turn mapped into partial: %+v", got)
 	}
 }

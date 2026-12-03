@@ -35,14 +35,35 @@ type Tool struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Catalog string `json:"catalog"`
+	// Mapping and Capabilities are the versions of the mapping table and
+	// of the list of what the wiki offers that the program carries.
+	Mapping      string `json:"mapping"`
+	Capabilities string `json:"capabilities"`
 }
 
-// Readiness says whether the export can be converted. Until the converter
-// of an adapter exists, the state is "not-evaluated": the report then lists
-// what the export contains, not what the wiki already covers.
+// Readiness says how far the wiki covers the export. State is "blocked"
+// when a macro the export uses has no complete place in the wiki, else
+// "macros-covered". Nothing but macros is compared so far (not links,
+// images, tasks, layouts, permissions or users), and the conversion is not
+// built, so no state means that the import can run.
 type Readiness struct {
 	State  string `json:"state"`
 	Reason string `json:"reason"`
+	// Macros used in the export by the state of their mapping.
+	Mapped  int `json:"mapped"`
+	Partial int `json:"partial"`
+	Design  int `json:"design"`
+	Missing int `json:"missing"`
+}
+
+// MacroWiki says what shows a macro in the wiki.
+type MacroWiki struct {
+	// State: mapped, partial, design or missing.
+	State  string `json:"state"`
+	Target string `json:"target,omitempty"`
+	Note   string `json:"note,omitempty"`
+	// MissingParameters are used parameters without a place in the wiki.
+	MissingParameters []string `json:"missing_parameters,omitempty"`
 }
 
 // Export describes the package itself.
@@ -117,6 +138,8 @@ type Macro struct {
 	Parameters []MacroParameter `json:"parameters"`
 	// Undocumented lists used parameters the catalog does not know.
 	Undocumented []string `json:"undocumented_parameters,omitempty"`
+	// Wiki says what shows the macro in the wiki.
+	Wiki MacroWiki `json:"wiki"`
 }
 
 // MacroParameter is a parameter of a macro; Kinds counts the shapes of its
@@ -148,6 +171,14 @@ type Finding struct {
 	Count   int    `json:"count,omitempty"`
 }
 
+func quoted(names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = fmt.Sprintf("%q", n)
+	}
+	return out
+}
+
 // SortedCounts turns a map into a list, largest first, then by name.
 func SortedCounts(m map[string]int) []Count {
 	out := make([]Count, 0, len(m))
@@ -164,27 +195,30 @@ func SortedCounts(m map[string]int) []Count {
 }
 
 var labels = map[string][2]string{ // en, de
-	"title":         {"Import helper: analysis of the export", "Import-Helper: Analyse des Exports"},
-	"system":        {"System", "System"},
-	"readiness":     {"Readiness", "Bereitschaft"},
-	"descriptor":    {"Descriptor", "Beschreibung des Exports"},
-	"objects":       {"Objects by class", "Objekte nach Klasse"},
-	"content":       {"Content by class and state (current / old versions)", "Inhalte nach Klasse und Zustand (aktuell / alte Versionen)"},
-	"bodies":        {"Bodies by owner and format", "Inhaltskörper nach Besitzer und Format"},
-	"macros":        {"Macros (uses in current content / all uses)", "Makros (Verwendungen in aktuellen Inhalten / alle)"},
-	"params":        {"parameters", "Parameter"},
-	"elements":      {"Elements of the storage format", "Elemente des Speicherformats"},
-	"attachments":   {"Attachments", "Anhänge"},
-	"att_line":      {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
-	"findings":      {"Findings", "Befunde"},
-	"none":          {"(none)", "(keine)"},
-	"not_evaluated": {"this version lists what the export contains; the comparison with what the wiki covers and the import file follow with the converter", "diese Version nennt, was der Export enthält; der Abgleich mit dem Wiki und die Import-Datei folgen mit der Umwandlung"},
-	"nocontent":     {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
+	"title":          {"Import helper: analysis of the export", "Import-Helper: Analyse des Exports"},
+	"system":         {"System", "System"},
+	"readiness":      {"Readiness", "Bereitschaft"},
+	"descriptor":     {"Descriptor", "Beschreibung des Exports"},
+	"objects":        {"Objects by class", "Objekte nach Klasse"},
+	"content":        {"Content by class and state (current / old versions)", "Inhalte nach Klasse und Zustand (aktuell / alte Versionen)"},
+	"bodies":         {"Bodies by owner and format", "Inhaltskörper nach Besitzer und Format"},
+	"macros":         {"Macros (uses in current content / all uses)", "Makros (Verwendungen in aktuellen Inhalten / alle)"},
+	"params":         {"parameters", "Parameter"},
+	"elements":       {"Elements of the storage format", "Elemente des Speicherformats"},
+	"attachments":    {"Attachments", "Anhänge"},
+	"att_line":       {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
+	"findings":       {"Findings", "Befunde"},
+	"none":           {"(none)", "(keine)"},
+	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen"},
+	"readiness_note": {"Only macros are compared so far; links, images, tasks, layouts, permissions and users are not, and the conversion is not built yet.", "Bisher werden nur Makros abgeglichen; Links, Bilder, Aufgaben, Layouts, Rechte und Benutzer noch nicht, und die Umwandlung ist noch nicht gebaut."},
+	"missing_params": {"parameters without a place in the wiki", "Parameter ohne Platz im Wiki"},
+	"nocontent":      {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
 }
 
 // findingsDE are the German texts of the findings by code; the JSON form
 // always carries the English message.
 var findingsDE = map[string]string{
+	"macros-not-covered":         "Genutzte Makros ohne vollständigen Platz im Wiki (Zustand partial, design oder missing oder mit fehlenden Parametern); die Liste der Makros nennt jedes mit dem, was fehlt",
 	"macros-not-in-catalog":      "Makros, die der Katalog nicht dokumentiert (Katalog „unknown“ oder „observed“: Apps, selbst gebaute oder neuere Makros); jedes braucht Recherche",
 	"wiki-markup-bodies":         "Inhaltskörper von Seiten, Beiträgen oder Kommentaren in der alten Wiki-Syntax; sie brauchen eine eigene Umwandlung",
 	"unknown-elements":           "Elemente in Inhaltskörpern, die weder HTML noch Teil des Speicherformats sind (Namen nicht gezeigt)",
@@ -209,8 +243,10 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 
 	p("%s", l("title"))
 	p("%s", l("nocontent"))
-	p("%s: %s (%s), %s %s, catalog %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog)
-	p("%s: %s – %s", l("readiness"), r.Readiness.State, l("not_evaluated"))
+	p("%s: %s (%s), %s %s, catalog %s, mapping %s, wiki %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog, r.Tool.Mapping, r.Tool.Capabilities)
+	rd := r.Readiness
+	p("%s: %s – "+l("readiness_line"), l("readiness"), rd.State, rd.Mapped, rd.Partial, rd.Design, rd.Missing)
+	p("  %s", l("readiness_note"))
 
 	head("descriptor")
 	keys := make([]string, 0, len(r.Export.Descriptor))
@@ -239,7 +275,14 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 		p("  %s", l("none"))
 	}
 	for _, m := range r.Macros {
-		p("  %-32s %-8s %8d / %d", m.Name, m.Catalog, m.UsesCurrent, m.Uses)
+		target := m.Wiki.State
+		if m.Wiki.Target != "" {
+			target += " -> " + m.Wiki.Target
+		}
+		p("  %-32s %-8s %8d / %-8d %s", m.Name, m.Catalog, m.UsesCurrent, m.Uses, target)
+		if len(m.Wiki.MissingParameters) > 0 {
+			p("      %s: %s", l("missing_params"), strings.Join(quoted(m.Wiki.MissingParameters), ", "))
+		}
 		if len(m.Parameters) > 0 {
 			names := make([]string, len(m.Parameters))
 			for i, mp := range m.Parameters {

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
@@ -12,7 +13,7 @@ import (
 // ToolName and ToolVersion identify the program in reports.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.2.0"
+	ToolVersion = "0.3.0"
 )
 
 // contentInfo is what the analysis remembers about one content object so
@@ -422,13 +423,14 @@ func addCounts(dst, src map[string]int) {
 }
 
 func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
+	mapping, err := LoadMapping()
+	if err != nil {
+		return nil, err
+	}
+	targets := mapping.bySource()
 	r := &report.Report{
-		Tool:   report.Tool{Name: ToolName, Version: ToolVersion, Catalog: cat.Version},
+		Tool:   report.Tool{Name: ToolName, Version: ToolVersion, Catalog: cat.Version, Mapping: mapping.Version, Capabilities: capabilities.Version()},
 		System: "confluence",
-		Readiness: report.Readiness{
-			State:  "not-evaluated",
-			Reason: "this version lists what the export contains; the comparison with what the wiki covers and the import file follow with the converter",
-		},
 		Export: report.Export{Format: a.e.Format(), Descriptor: map[string]string{}, Entries: len(a.e.zr.File), EntityBytes: size},
 		// lists are never null in the JSON form
 		Objects: []report.ObjectClass{}, Content: []report.ContentCount{}, Bodies: []report.BodyCount{},
@@ -437,6 +439,9 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	lines, err := a.e.readDescriptor()
 	if err != nil {
 		return nil, err
+	}
+	add := func(level, code, msg string, count int) {
+		r.Findings = append(r.Findings, report.Finding{Level: level, Code: code, Message: msg, Count: count})
 	}
 	for _, l := range lines {
 		if !l.Comment && descriptorStructural(l.Key, l.Value) {
@@ -566,6 +571,17 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		}
 		sort.Slice(m.Parameters, func(i, j int) bool { return m.Parameters[i].Name < m.Parameters[j].Name })
 		sort.Strings(m.Undocumented)
+		m.Wiki = wikiPlace(targets[name], m.Parameters)
+		switch m.Wiki.State {
+		case StateMapped:
+			r.Readiness.Mapped++
+		case StatePartial:
+			r.Readiness.Partial++
+		case StateDesign:
+			r.Readiness.Design++
+		default:
+			r.Readiness.Missing++
+		}
 		r.Macros = append(r.Macros, m)
 	}
 	sort.Slice(r.Macros, func(i, j int) bool {
@@ -575,8 +591,12 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		return r.Macros[i].Name < r.Macros[j].Name
 	})
 
-	add := func(level, code, msg string, count int) {
-		r.Findings = append(r.Findings, report.Finding{Level: level, Code: code, Message: msg, Count: count})
+	r.Readiness.State = "macros-covered"
+	r.Readiness.Reason = "every macro in use has a place in the wiki; nothing but macros is compared so far and the conversion is not built yet"
+	if open := r.Readiness.Partial + r.Readiness.Design + r.Readiness.Missing; open > 0 {
+		r.Readiness.State = "blocked"
+		r.Readiness.Reason = "macros in use have no complete place in the wiki"
+		add("blocker", "macros-not-covered", "macros in use without a complete place in the wiki (state partial, design or missing, or with missing parameters); the list of macros names each with what is missing", open)
 	}
 	if unknown > 0 {
 		add("warning", "macros-not-in-catalog", "macros that are not documented in the catalog (catalog \"unknown\" or \"observed\": apps, in-house macros or newer macros); each needs research", unknown)
@@ -604,4 +624,23 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	}
 	add("info", "export-type", fmt.Sprintf("format %q, export type %q, source %q", r.Export.Format, r.Export.Descriptor["exportType"], r.Export.Descriptor["source"]), 0)
 	return r, nil
+}
+
+// wikiPlace says what shows a macro in the wiki, given its mapping (nil =
+// none) and the parameters the export uses. A used parameter without a
+// place turns "mapped" into "partial".
+func wikiPlace(mm *MacroMapping, used []report.MacroParameter) report.MacroWiki {
+	if mm == nil {
+		return report.MacroWiki{State: StateMissing, Note: "not in the mapping yet: research what the macro does and decide what shows it in the wiki"}
+	}
+	w := report.MacroWiki{State: mm.State, Target: mm.Target, Note: mm.Note}
+	for _, p := range used {
+		if _, ok := mm.Params[p.Name]; !ok {
+			w.MissingParameters = append(w.MissingParameters, p.Name)
+		}
+	}
+	if w.State == StateMapped && len(w.MissingParameters) > 0 {
+		w.State = StatePartial
+	}
+	return w
 }

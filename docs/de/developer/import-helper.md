@@ -14,7 +14,7 @@ Sie kann zwei Dinge:
 1. **Bericht:** Was enthält der Export? Objekte oder Tabellen, Makros mit ihren Parametern, Elemente des Speicherformats, Anhänge, Befunde. Der Bericht enthält nie Inhalte.
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 
-Noch nicht gebaut sind: der Abgleich mit dem, was das Wiki schon abbildet, die Import-Datei für das Wiki, die anonymisierte Kopie eines Exports aus Tabellen und weitere Systeme. Der Bericht nennt deshalb als Bereitschaft immer `not-evaluated`.
+Der Bericht vergleicht die genutzten Makros mit dem, was das Wiki abbildet (siehe unten). Noch nicht gebaut sind: derselbe Abgleich für alles außer Makros, die Umwandlung und die Import-Datei für das Wiki, die anonymisierte Kopie eines Exports aus Tabellen und weitere Systeme.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -47,6 +47,26 @@ Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export s
 - **Befunde:** was eine Entwicklerin oder ein Entwickler ansehen muss, zum Beispiel Makros außerhalb des Katalogs oder Inhalte in der alten Wiki-Syntax.
 
 Namen von Makros, Parametern, Klassen und Eigenschaften gehören zur Struktur und stehen im Bericht, aber nur, wenn sie wie ein Bezeichner aussehen. Alles andere wird gezählt und nicht genannt.
+
+## Was das Wiki schon abbildet
+
+Der Bericht vergleicht jedes genutzte Makro mit dem Wiki. Dazu trägt das Programm zwei Dateien in sich:
+
+- **Fähigkeitsliste** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): jedes Makro des Wikis mit seinen Parametern und jeder Elementtyp. Der Test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) schreibt sie aus einem laufenden Wiki und schlägt in der CI fehl, sobald Wiki und Datei auseinanderlaufen. Neu schreiben: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
+- **Zuordnung** [`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json): für jedes Makro des Quellsystems, welches Makro des Wikis es zeigt, welcher Parameter wohin gehört und was fehlt. Hier hält die Entwicklung ihre Entscheidungen fest. Ein Test prüft, dass jedes Ziel und jeder Ziel-Parameter in der Fähigkeitsliste steht.
+
+Die Zustände einer Zuordnung:
+
+| Zustand | Bedeutung |
+|---|---|
+| `mapped` | Ein Makro des Wikis zeigt es, jeder Parameter hat einen Platz. |
+| `partial` | Ein Makro des Wikis zeigt es, Parameter oder Werte fehlen. |
+| `design` | Braucht eine Entscheidung oder den Entwurf der Umwandlung. |
+| `missing` | Nichts im Wiki zeigt es. Auch jedes Makro ohne Eintrag. |
+
+Der Bericht nennt je Makro den Zustand, das Ziel und die genutzten Parameter ohne Platz im Wiki. Ein genutzter Parameter ohne Platz macht aus `mapped` ein `partial`. Die Bereitschaft ist `blocked`, solange ein genutztes Makro nicht vollständig abgebildet ist, sonst `macros-covered`. Verglichen werden bisher nur Makros, nicht Links, Bilder, Aufgaben, Layouts, Rechte und Benutzer; die Umwandlung selbst ist noch nicht gebaut. Kein Zustand bedeutet deshalb schon, dass der Import laufen kann.
+
+Wer ein Makro im Wiki baut oder ändert: Fähigkeitsliste neu schreiben, den Eintrag in der Zuordnung anpassen, beides committen.
 
 ## Die anonymisierte Kopie
 
@@ -110,5 +130,7 @@ Quellen:
 - [`tools/importhelper/confluence/analyze.go`](../../../tools/importhelper/confluence/analyze.go): baut den Bericht.
 - [`tools/importhelper/confluence/values.go`](../../../tools/importhelper/confluence/values.go): Arten von Werten, Pseudonyme, Fülltext.
 - [`tools/importhelper/confluence/anonymize.go`](../../../tools/importhelper/confluence/anonymize.go): Regeln je Eigenschaft, schreibt die Kopie, Prüfung am Ende.
+- [`tools/importhelper/capabilities/capabilities.go`](../../../tools/importhelper/capabilities/capabilities.go): lädt die Fähigkeitsliste des Wikis.
+- [`tools/importhelper/confluence/mapping.go`](../../../tools/importhelper/confluence/mapping.go): lädt und prüft die Zuordnung.
 - [`tools/importhelper/confluence/catalog.go`](../../../tools/importhelper/confluence/catalog.go): lädt den Katalog.
 - [`tools/importhelper/report/report.go`](../../../tools/importhelper/report/report.go): Aufbau des Berichts und Textausgabe.

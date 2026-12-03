@@ -1,0 +1,2843 @@
+{
+ "macros": [
+  {
+   "name": "accordion",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "single",
+     "type": "bool"
+    },
+    {
+     "name": "first",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "anchor",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "text",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "attachments",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "source",
+     "type": "select",
+     "options": [
+      "page",
+      "category"
+     ]
+    },
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "sub",
+     "type": "bool"
+    },
+    {
+     "name": "type",
+     "type": "select",
+     "options": [
+      "all",
+      "image",
+      "video",
+      "audio",
+      "pdf",
+      "document"
+     ]
+    },
+    {
+     "name": "sorting",
+     "type": "select",
+     "options": [
+      "name",
+      "updated",
+      "size",
+      "type"
+     ]
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "upload",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "blog",
+   "plugin": "content.blog",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "source",
+     "type": "custom:sources"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "list",
+      "cards",
+      "compact"
+     ]
+    },
+    {
+     "name": "order",
+     "type": "select",
+     "options": [
+      "created",
+      "updated"
+     ]
+    },
+    {
+     "name": "date",
+     "type": "select",
+     "options": [
+      "yes",
+      "no"
+     ]
+    },
+    {
+     "name": "author",
+     "type": "select",
+     "options": [
+      "yes",
+      "no"
+     ]
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "paginate",
+     "type": "select",
+     "options": [
+      "no",
+      "yes"
+     ]
+    },
+    {
+     "name": "per_page",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "button",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "link",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "buttons",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "text1",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "link1",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "look1",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary"
+     ]
+    },
+    {
+     "name": "icon1",
+     "type": "custom:icon"
+    },
+    {
+     "name": "text2",
+     "type": "text"
+    },
+    {
+     "name": "link2",
+     "type": "url"
+    },
+    {
+     "name": "look2",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary"
+     ]
+    },
+    {
+     "name": "icon2",
+     "type": "custom:icon"
+    },
+    {
+     "name": "text3",
+     "type": "text"
+    },
+    {
+     "name": "link3",
+     "type": "url"
+    },
+    {
+     "name": "look3",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary"
+     ]
+    },
+    {
+     "name": "icon3",
+     "type": "custom:icon"
+    },
+    {
+     "name": "text4",
+     "type": "text"
+    },
+    {
+     "name": "link4",
+     "type": "url"
+    },
+    {
+     "name": "look4",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary"
+     ]
+    },
+    {
+     "name": "icon4",
+     "type": "custom:icon"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "row",
+      "full",
+      "stack"
+     ]
+    },
+    {
+     "name": "align",
+     "type": "select",
+     "options": [
+      "start",
+      "center",
+      "end"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "cards",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "columns",
+     "type": "select",
+     "options": [
+      "2",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "chart",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "type",
+     "type": "select",
+     "options": [
+      "bar",
+      "line",
+      "pie"
+     ]
+    },
+    {
+     "name": "unit",
+     "type": "text"
+    },
+    {
+     "name": "table",
+     "type": "select",
+     "options": [
+      "closed",
+      "open"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "children",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "number"
+    },
+    {
+     "name": "show",
+     "type": "select",
+     "options": [
+      "all",
+      "categories",
+      "pages"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "columns",
+   "plugin": "core.macros",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "compare",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "before",
+     "type": "custom:image",
+     "required": true
+    },
+    {
+     "name": "before_alt",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "after",
+     "type": "custom:image",
+     "required": true
+    },
+    {
+     "name": "after_alt",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "before_label",
+     "type": "text"
+    },
+    {
+     "name": "after_label",
+     "type": "text"
+    },
+    {
+     "name": "start",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "contributors",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "page",
+     "type": "custom:page"
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "countdown",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "name": "time",
+     "type": "time"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "reached",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "counter",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "value",
+     "type": "number",
+     "required": true
+    },
+    {
+     "name": "label",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "prefix",
+     "type": "text"
+    },
+    {
+     "name": "suffix",
+     "type": "text"
+    },
+    {
+     "name": "count",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "cta",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "button",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "link",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "icon",
+     "type": "custom:icon"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "side",
+      "stack"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "date",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "value",
+     "type": "date",
+     "required": true
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "time",
+     "type": "time"
+    },
+    {
+     "name": "end",
+     "type": "time"
+    },
+    {
+     "name": "format",
+     "type": "select",
+     "options": [
+      "long",
+      "short",
+      "weekday"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "dates",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "range",
+     "type": "select",
+     "options": [
+      "upcoming",
+      "past",
+      "all"
+     ]
+    },
+    {
+     "name": "days",
+     "type": "number"
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "decision",
+   "plugin": "core.macros",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "status",
+     "type": "select",
+     "options": [
+      "open",
+      "decided",
+      "rejected",
+      "postponed"
+     ]
+    },
+    {
+     "name": "day",
+     "type": "date"
+    },
+    {
+     "name": "person",
+     "type": "custom:user"
+    },
+    {
+     "name": "owner",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "decisions",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "status",
+     "type": "select",
+     "options": [
+      "all",
+      "open",
+      "decided",
+      "rejected",
+      "postponed"
+     ]
+    },
+    {
+     "name": "who",
+     "type": "select",
+     "options": [
+      "all",
+      "mine"
+     ]
+    },
+    {
+     "name": "sorting",
+     "type": "select",
+     "options": [
+      "newest",
+      "oldest"
+     ]
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "dialog",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "button",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "icon",
+     "type": "custom:icon"
+    },
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "primary",
+      "secondary",
+      "link"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "divider",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "line",
+      "dashed",
+      "dotted",
+      "double",
+      "fade",
+      "space"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "medium",
+      "small",
+      "large"
+     ]
+    },
+    {
+     "name": "width",
+     "type": "select",
+     "options": [
+      "full",
+      "half",
+      "short"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "embed",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "address",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "ratio",
+     "type": "select",
+     "options": [
+      "16x9",
+      "4x3",
+      "1x1",
+      "9x16"
+     ]
+    },
+    {
+     "name": "caption",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "events",
+   "plugin": "content.events",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "calendar",
+     "type": "number"
+    },
+    {
+     "name": "source",
+     "type": "custom:events.sources"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "days",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "excerpt",
+   "plugin": "core.macros",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "expand",
+   "plugin": "core.macros",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "faq",
+   "plugin": "content.faq",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "source",
+     "type": "custom:sources"
+    },
+    {
+     "name": "open",
+     "type": "select",
+     "options": [
+      "yes",
+      "no"
+     ]
+    },
+    {
+     "name": "numbering",
+     "type": "select",
+     "options": [
+      "yes",
+      "no"
+     ]
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "paginate",
+     "type": "select",
+     "options": [
+      "no",
+      "yes"
+     ]
+    },
+    {
+     "name": "per_page",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "form-results",
+   "plugin": "content.forms",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "form",
+     "type": "custom:forms.form",
+     "required": true
+    },
+    {
+     "name": "show",
+     "type": "select",
+     "options": [
+      "counts",
+      "table"
+     ]
+    },
+    {
+     "name": "fields",
+     "type": "text"
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "paginate",
+     "type": "select",
+     "options": [
+      "no",
+      "yes"
+     ]
+    },
+    {
+     "name": "per_page",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "gallery",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "media",
+     "type": "text"
+    },
+    {
+     "name": "category",
+     "type": "number"
+    },
+    {
+     "name": "columns",
+     "type": "select",
+     "options": [
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ]
+    },
+    {
+     "name": "tablet",
+     "type": "select",
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "mobile",
+     "type": "select",
+     "options": [
+      "1",
+      "2"
+     ]
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "grid",
+      "masonry"
+     ]
+    },
+    {
+     "name": "captions",
+     "type": "bool"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "grid",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "desktop",
+     "type": "select",
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ]
+    },
+    {
+     "name": "tablet",
+     "type": "select",
+     "options": [
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    {
+     "name": "mobile",
+     "type": "select",
+     "options": [
+      "1"
+     ]
+    },
+    {
+     "name": "gap",
+     "type": "select",
+     "options": [
+      "medium",
+      "small",
+      "large",
+      "none"
+     ]
+    },
+    {
+     "name": "align",
+     "type": "select",
+     "options": [
+      "stretch",
+      "start",
+      "center",
+      "end"
+     ]
+    },
+    {
+     "name": "widths",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "heading",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "level",
+     "type": "select",
+     "options": [
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "auto",
+      "xl",
+      "l",
+      "m",
+      "s"
+     ]
+    },
+    {
+     "name": "subtitle",
+     "type": "text"
+    },
+    {
+     "name": "line",
+     "type": "bool"
+    },
+    {
+     "name": "align",
+     "type": "select",
+     "options": [
+      "start",
+      "center",
+      "end"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "hero",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "subtitle",
+     "type": "text"
+    },
+    {
+     "name": "button",
+     "type": "text"
+    },
+    {
+     "name": "link",
+     "type": "url"
+    },
+    {
+     "name": "background",
+     "type": "select",
+     "options": [
+      "accent",
+      "dark",
+      "light"
+     ]
+    },
+    {
+     "name": "height",
+     "type": "select",
+     "options": [
+      "auto",
+      "third",
+      "half",
+      "window"
+     ]
+    },
+    {
+     "name": "phone_height",
+     "type": "select",
+     "options": [
+      "auto",
+      "third",
+      "half",
+      "window"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "hotspots",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "image",
+     "type": "custom:image",
+     "required": true
+    },
+    {
+     "name": "alt",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "http",
+   "plugin": "macro.http",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "address",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "format",
+     "type": "select",
+     "options": [
+      "text",
+      "html",
+      "json"
+     ]
+    },
+    {
+     "name": "path",
+     "type": "text"
+    },
+    {
+     "name": "cache",
+     "type": "number"
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "icon",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "custom:icon",
+     "required": true
+    },
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "outline",
+      "filled"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "m",
+      "s",
+      "l",
+      "xl"
+     ]
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "decorative",
+     "type": "bool"
+    }
+   ]
+  },
+  {
+   "name": "iconbox",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "custom:icon",
+     "required": true
+    },
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "outline",
+      "filled"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "m",
+      "s",
+      "l",
+      "xl"
+     ]
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "decorative",
+     "type": "bool"
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "link",
+     "type": "url"
+    },
+    {
+     "name": "position",
+     "type": "select",
+     "options": [
+      "top",
+      "left"
+     ]
+    },
+    {
+     "name": "align",
+     "type": "select",
+     "options": [
+      "start",
+      "center",
+      "end"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "iconlist",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "custom:icon",
+     "required": true
+    },
+    {
+     "name": "look",
+     "type": "select",
+     "options": [
+      "outline",
+      "filled"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "m",
+      "s",
+      "l",
+      "xl"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "include",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "page",
+     "type": "custom:page",
+     "required": true
+    },
+    {
+     "name": "excerpt",
+     "type": "bool"
+    },
+    {
+     "name": "name",
+     "type": "text"
+    },
+    {
+     "name": "title",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "login",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "text",
+     "type": "text"
+    },
+    {
+     "name": "member",
+     "type": "text"
+    },
+    {
+     "name": "sso",
+     "type": "bool"
+    },
+    {
+     "name": "dashboard",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "logos",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "label",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "grey",
+     "type": "bool"
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "small",
+      "medium",
+      "large"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "map",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "place",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "lat",
+     "type": "text"
+    },
+    {
+     "name": "lon",
+     "type": "text"
+    },
+    {
+     "name": "zoom",
+     "type": "number"
+    },
+    {
+     "name": "address",
+     "type": "url"
+    },
+    {
+     "name": "ratio",
+     "type": "select",
+     "options": [
+      "16x9",
+      "4x3",
+      "1x1",
+      "9x16"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "math",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "tex",
+     "type": "textarea",
+     "required": true
+    },
+    {
+     "name": "display",
+     "type": "select",
+     "options": [
+      "inline",
+      "block"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "newpage",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "template",
+     "type": "custom:template",
+     "required": true
+    },
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "text",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "news",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "source",
+     "type": "custom:sources.feeds"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "cards",
+      "list",
+      "headlines",
+      "tiles"
+     ]
+    },
+    {
+     "name": "order",
+     "type": "select",
+     "options": [
+      "created",
+      "updated"
+     ]
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "columns",
+     "type": "select",
+     "options": [
+      "2",
+      "3",
+      "4",
+      "5"
+     ]
+    },
+    {
+     "name": "tablet",
+     "type": "select",
+     "options": [
+      "1",
+      "2",
+      "3"
+     ]
+    },
+    {
+     "name": "masonry",
+     "type": "bool"
+    },
+    {
+     "name": "tag_buttons",
+     "type": "bool"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "paginate",
+     "type": "select",
+     "options": [
+      "no",
+      "yes"
+     ]
+    },
+    {
+     "name": "per_page",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "newsletter",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "address",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "field",
+     "type": "text"
+    },
+    {
+     "name": "name_field",
+     "type": "text"
+    },
+    {
+     "name": "hidden",
+     "type": "text"
+    },
+    {
+     "name": "button",
+     "type": "text"
+    },
+    {
+     "name": "privacy",
+     "type": "url"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "pagechanges",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "page",
+     "type": "custom:page"
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "pagetree",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "depth",
+     "type": "select",
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "pages",
+     "type": "bool"
+    },
+    {
+     "name": "open",
+     "type": "bool"
+    },
+    {
+     "name": "search",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "panel",
+   "plugin": "core.macros",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "type",
+     "type": "select",
+     "options": [
+      "info",
+      "note",
+      "tip",
+      "warning",
+      "success"
+     ]
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "people",
+   "plugin": "content.team",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "group",
+     "type": "custom:group",
+     "required": true
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "cards",
+      "list",
+      "table"
+     ]
+    },
+    {
+     "name": "details",
+     "type": "select",
+     "options": [
+      "contact",
+      "short"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "personcard",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "role",
+     "type": "text"
+    },
+    {
+     "name": "image",
+     "type": "custom:image"
+    },
+    {
+     "name": "email",
+     "type": "text"
+    },
+    {
+     "name": "phone",
+     "type": "text"
+    },
+    {
+     "name": "link",
+     "type": "url"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "pricing",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "featured",
+     "type": "select",
+     "options": [
+      "none",
+      "1",
+      "2",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "badge",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "profilecard",
+   "plugin": "content.team",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "user",
+     "type": "custom:user",
+     "required": true
+    },
+    {
+     "name": "details",
+     "type": "select",
+     "options": [
+      "contact",
+      "short"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "progress",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "label",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "number",
+     "required": true
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "primary",
+      "success",
+      "warning",
+      "danger"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "properties",
+   "plugin": "core.properties",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "view",
+     "type": "select",
+     "options": [
+      "table",
+      "list",
+      "cards",
+      "kanban",
+      "calendar",
+      "timeline",
+      "chart",
+      "trend",
+      "kpi",
+      "pivot",
+      "tagcloud",
+      "completeness",
+      "overdue",
+      "map"
+     ]
+    },
+    {
+     "name": "source",
+     "type": "custom:properties.source"
+    },
+    {
+     "name": "conditions",
+     "type": "custom:properties.filter"
+    },
+    {
+     "name": "columns",
+     "type": "custom:properties.columns"
+    },
+    {
+     "name": "sorting",
+     "type": "custom:properties.sort"
+    },
+    {
+     "name": "group",
+     "type": "custom:properties.key"
+    },
+    {
+     "name": "group2",
+     "type": "custom:properties.key"
+    },
+    {
+     "name": "download_mode",
+     "type": "select",
+     "options": [
+      "safe",
+      "original"
+     ]
+    },
+    {
+     "name": "weeks",
+     "type": "number"
+    },
+    {
+     "name": "bucket",
+     "type": "select",
+     "options": [
+      "day",
+      "week",
+      "month",
+      "quarter",
+      "year"
+     ]
+    },
+    {
+     "name": "agg",
+     "type": "select",
+     "options": [
+      "count",
+      "sum",
+      "avg",
+      "min",
+      "max"
+     ]
+    },
+    {
+     "name": "value",
+     "type": "custom:properties.key"
+    },
+    {
+     "name": "chart",
+     "type": "select",
+     "options": [
+      "bar",
+      "hbar",
+      "stacked",
+      "line",
+      "area",
+      "pie",
+      "donut",
+      "heatmap"
+     ]
+    },
+    {
+     "name": "date",
+     "type": "custom:properties.key"
+    },
+    {
+     "name": "live_filters",
+     "type": "custom:properties.columns"
+    },
+    {
+     "name": "totals",
+     "type": "bool"
+    },
+    {
+     "name": "downloads",
+     "type": "bool"
+    },
+    {
+     "name": "limit",
+     "type": "number"
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "recent",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "count",
+     "type": "number"
+    },
+    {
+     "name": "scope",
+     "type": "select",
+     "options": [
+      "category",
+      "all"
+     ]
+    },
+    {
+     "name": "source",
+     "type": "custom:sources"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "rotating",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "before",
+     "type": "text"
+    },
+    {
+     "name": "words",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "after",
+     "type": "text"
+    },
+    {
+     "name": "level",
+     "type": "select",
+     "options": [
+      "2",
+      "1",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "effect",
+     "type": "select",
+     "options": [
+      "fade",
+      "type"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "searchbox",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "scope",
+     "type": "select",
+     "options": [
+      "category",
+      "all"
+     ]
+    },
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "placeholder",
+     "type": "text"
+    },
+    {
+     "name": "live",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "section",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "background",
+     "type": "select",
+     "options": [
+      "none",
+      "light",
+      "dark",
+      "accent"
+     ]
+    },
+    {
+     "name": "width",
+     "type": "select",
+     "options": [
+      "normal",
+      "wide",
+      "full"
+     ]
+    },
+    {
+     "name": "align",
+     "type": "select",
+     "options": [
+      "left",
+      "center"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "shell",
+   "plugin": "macro.shell",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "command",
+     "type": "textarea",
+     "required": true
+    },
+    {
+     "name": "cache",
+     "type": "number"
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "slider",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "label",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "auto",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "spacedetails",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "spacelist",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "cards",
+      "list"
+     ]
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "archived",
+     "type": "bool"
+    },
+    {
+     "name": "personal",
+     "type": "bool"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "spacer",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "medium",
+      "small",
+      "large"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "status",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "grey",
+      "blue",
+      "green",
+      "yellow",
+      "red"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "style",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "",
+      "red",
+      "orange",
+      "green",
+      "blue",
+      "purple",
+      "grey"
+     ]
+    },
+    {
+     "name": "background",
+     "type": "select",
+     "options": [
+      "",
+      "yellow",
+      "green",
+      "blue",
+      "red",
+      "grey"
+     ]
+    },
+    {
+     "name": "font",
+     "type": "select",
+     "options": [
+      "",
+      "serif",
+      "mono"
+     ]
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "options": [
+      "",
+      "small",
+      "large"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tabs",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "tagcloud",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "cloud",
+      "list"
+     ]
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "tasks",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "category",
+     "type": "custom:category"
+    },
+    {
+     "name": "who",
+     "type": "select",
+     "options": [
+      "all",
+      "mine"
+     ]
+    },
+    {
+     "name": "status",
+     "type": "select",
+     "options": [
+      "open",
+      "completed",
+      "all"
+     ]
+    },
+    {
+     "name": "due",
+     "type": "select",
+     "options": [
+      "all",
+      "overdue",
+      "week",
+      "none"
+     ]
+    },
+    {
+     "name": "sorting",
+     "type": "select",
+     "options": [
+      "due",
+      "page"
+     ]
+    },
+    {
+     "name": "max",
+     "type": "number"
+    },
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "testimonial",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "role",
+     "type": "text"
+    },
+    {
+     "name": "image",
+     "type": "custom:image"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "ticker",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "label",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "speed",
+     "type": "select",
+     "options": [
+      "slow",
+      "medium",
+      "fast"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "timeline",
+   "plugin": "core.layout",
+   "has_body": true,
+   "inline": false,
+   "parts": true,
+   "params": [
+    {
+     "name": "label",
+     "type": "text"
+    },
+    {
+     "name": "direction",
+     "type": "select",
+     "options": [
+      "vertical",
+      "horizontal"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "toc",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "levels",
+     "type": "select",
+     "options": [
+      "2",
+      "3",
+      "4"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "tooltip",
+   "plugin": "core.layout",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "text",
+     "type": "text",
+     "required": true
+    },
+    {
+     "name": "tip",
+     "type": "textarea",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "element_types": [
+  {
+   "id": "content.blog",
+   "plugin": "content.blog"
+  },
+  {
+   "id": "content.category.overview",
+   "plugin": "content.category"
+  },
+  {
+   "id": "content.category.page",
+   "plugin": "content.category"
+  },
+  {
+   "id": "content.category.pages",
+   "plugin": "content.category"
+  },
+  {
+   "id": "content.category.subcategories",
+   "plugin": "content.category"
+  },
+  {
+   "id": "content.events",
+   "plugin": "content.events"
+  },
+  {
+   "id": "content.faq",
+   "plugin": "content.faq"
+  },
+  {
+   "id": "content.forms",
+   "plugin": "content.forms"
+  },
+  {
+   "id": "content.handbook",
+   "plugin": "content.handbook"
+  },
+  {
+   "id": "content.notes",
+   "plugin": "content.notes"
+  },
+  {
+   "id": "content.propdb",
+   "plugin": "content.propdb"
+  },
+  {
+   "id": "content.team",
+   "plugin": "content.team"
+  },
+  {
+   "id": "core.attachment",
+   "plugin": "core.attachment"
+  },
+  {
+   "id": "core.block",
+   "plugin": "core.blocks"
+  },
+  {
+   "id": "core.carousel",
+   "plugin": "core.carousel"
+  },
+  {
+   "id": "core.html",
+   "plugin": "core.html"
+  },
+  {
+   "id": "core.menu",
+   "plugin": "core.menu"
+  },
+  {
+   "id": "example.notice",
+   "plugin": "example.notice"
+  },
+  {
+   "id": "workflow.process",
+   "plugin": "workflow.process"
+  }
+ ]
+}
