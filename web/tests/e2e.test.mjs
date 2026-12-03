@@ -7944,6 +7944,10 @@ test('media library: upload with rights options, details, image editor', async (
   await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('16:9');
   await editor.getByLabel(/^(width|breite)$/i).first().fill('32');
   assert.equal(await editor.getByLabel(/^(height|höhe)$/i).first().inputValue(), '18');
+  // the original ratio: of the image as it is now (6×8 after turning right)
+  await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('original');
+  await editor.getByLabel(/^(width|breite)$/i).first().fill('30');
+  assert.equal(await editor.getByLabel(/^(height|höhe)$/i).first().inputValue(), '40');
   await editor.getByLabel(/^(aspect ratio|seitenverhältnis)$/i).selectOption('');
   // a free angle: out of range refused, 45 degrees turned (6×8 → 10×10)
   await editor.getByLabel(/^(angle in degrees|winkel in grad)/i).fill('200');
@@ -9042,6 +9046,8 @@ test('users, groups and roles: created in the administration, the permissions ta
       await clearToasts();
       await id.getByRole('button', { name: /^(add|hinzufügen)$/i }).click();
       await toastOn(/address added and confirmed|adresse hinzugefügt und bestätigt/i);
+      // the list is drawn again: the next address goes into the new field
+      await id.getByText(a).first().waitFor();
     };
     await addMail(`adm${run}@example.invalid`);
     await addMail(`adm${run}-2@example.invalid`);

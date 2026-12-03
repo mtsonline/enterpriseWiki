@@ -3501,5 +3501,6 @@
  "media.angle": "Winkel in Grad",
  "media.angle_help": "Im Uhrzeigersinn, von -180 bis 180, auch mit Kommastellen. Die Ecken werden durchsichtig, bei JPEG weiß.",
  "media.rotate_by": "Um den Winkel drehen",
- "media.angle_range": "Bitte einen Winkel von -180 bis 180 Grad."
+ "media.angle_range": "Bitte einen Winkel von -180 bis 180 Grad.",
+ "media.ratio_original": "Original"
 }
