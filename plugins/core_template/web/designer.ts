@@ -5,8 +5,8 @@
 // is designed is what is shown (1:1). Every change is checked by the server
 // while designing (POST /check), with the same limits the engine uses.
 import {
-  DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, errorText, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, slotLabel, state, t, textArea, textInput, toast, uiLang, uid,
-  type PageBlock, type PageLayout, type TemplateTabContext,
+  DEFAULT_PAGE_LAYOUT, REQUIRED_PAGE_POSITIONS, api, isPageLayout, button, checkbox, confirmDialog, field, fmtDate, h, langFields, placeableBlocks, positionLabel, select, slotLabel, state, t, textArea, textInput, toast, uiLang, uid,
+  type PageBlock, type PageLayout, type TemplateUnitPart,
 } from '@ewiki/coreplugin';
 import type { Block, Design, Palette, Row, View, ViewName, Wish } from './engine';
 import { LIMITS, PAGE_POSITIONS, PALETTE_KEYS, VIEWS, designPositions, normalized } from './engine';
@@ -90,6 +90,9 @@ const unusedPositions = (p: PageLayout): string[] => {
   return PAGE_POSITIONS.filter((x) => !used.has(x));
 };
 
+/** Where the designer registers itself as a part of the unit. */
+type TemplateUnitPartSink = (part: TemplateUnitPart) => void;
+
 /** Whether a parsed text has the shape the visual view can show (the server
  * checks all the rest). */
 function shapeOK(d: unknown): d is Design {
@@ -99,7 +102,7 @@ function shapeOK(d: unknown): d is Design {
     && (x.page === undefined || isPageLayout(x.page));
 }
 
-export async function designer(panel: HTMLElement, key: string, guard: (mayLeave: () => Promise<boolean>) => void, saved: (t: Tpl) => void, unit?: TemplateTabContext['unit']): Promise<void> {
+export async function designer(panel: HTMLElement, key: string, saved: (t: Tpl) => void, unit: TemplateUnitPartSink): Promise<void> {
   const [{ template: tpl, used_by: used }, ownFonts, placeable] = await Promise.all([
     api.get<{ template: Tpl; used_by: string[] }>(`${BASE}/templates/${key}`),
     api.get<{ token: string; name: string }[]>(`${BASE}/fonts`),
@@ -1046,16 +1049,9 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
   // whether the design or the names differ from the saved ones
   const dirty = () => JSON.stringify(mode === 'text' ? (() => { try { return JSON.parse(text.value) as unknown; } catch { return text.value; } })() : draft) !== savedJSON
     || JSON.stringify(names.get()) !== savedNames;
-  // in the edit view the designer is a part of the unit (unit): Save below
-  // the tabs stores it; without it the designer has its own button
-  unit?.({ dirty, save: async () => { await store(); void showVersions(); } });
-  const save = unit ? null : button(t('common.save'), () => void (async () => {
-    try {
-      const r = await store();
-      toast(t('template.saved', { version: r.version }));
-      void showVersions();
-    } catch (e) { toast(errorText(e), 'error'); }
-  })(), { variant: 'primary' });
+  // the designer is a part of the edit view of its template, which is one
+  // unit: Save below the tabs stores it, leaving with changes asks there
+  unit({ dirty, save: async () => { await store(); void showVersions(); } });
   const versionsBox = h('section', { 'aria-labelledby': 'ewd-versions-h' });
   const showVersions = async () => {
     const vs = await api.get<{ version: number; design: Design; created_at: string }[]>(`${BASE}/templates/${key}/versions`);
@@ -1096,14 +1092,6 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       (mode === 'text' ? text : visual.querySelector<HTMLElement>('button'))?.focus();
     }));
   };
-  // leaving the designer (another tab, back to the overview) asks first
-  // while there are changes that are not saved: nothing typed is lost
-  guard(async () => {
-    if (dirty() && !(await confirmDialog(t('template.d_leave'), t('template.d_leave_ok'), true))) return false;
-    delete window.__ewdDraft;
-    return true;
-  });
-
   renderMode();
   renderVisual();
   renderPreview();
@@ -1117,7 +1105,7 @@ export async function designer(panel: HTMLElement, key: string, guard: (mayLeave
       problems,
       h('div', { class: 'ewd-work' }, h('div', { class: 'ewd-edit' }, visual, textBox), previewBox),
       limitsBox,
-      save ? h('div', { class: 'ew-actions' }, save) : null),
+      ),
     versionsBox,
   ] as (HTMLElement | null)[]).filter((n): n is HTMLElement => !!n));
   void check();

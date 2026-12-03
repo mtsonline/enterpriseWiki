@@ -83,15 +83,11 @@ export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams)
     edit = ids.includes(tpl) ? tpl : state.site.template;
     history.replaceState(history.state, '', editAddress(edit, tab));
   }
-  // the check of the tab shown before another view opens
-  let mayLeave: () => Promise<boolean> = async () => true;
-  const go = (to: string) => void (async () => { if (await mayLeave()) navigate(to); })();
+  // (leaving the edit view with changes asks: guardLeave in editUnit)
+  const go = (to: string) => navigate(to);
   const ctxBase = {
     edit: (template: string, to?: string) => go(editAddress(template, to)),
     overview: () => go(ADDRESS),
-    guard: (f: () => Promise<boolean>) => { mayLeave = f; },
-    leaving: () => mayLeave(),
-    reset: () => { mayLeave = async () => true; },
   };
   if (!edit) {
     const tabs: Tab[] = [
@@ -139,7 +135,7 @@ async function editUnit(panel: HTMLElement, head: (HTMLElement | null)[], tabs: 
     if (filled.has(tab.id)) return;
     filled.add(tab.id);
     const q = new URLSearchParams({ edit: template, tab: tab.id, ...p });
-    const ctx: TemplateTabContext = { template, edit: base.edit, overview: base.overview, guard: () => undefined, params: q,
+    const ctx: TemplateTabContext = { template, edit: base.edit, overview: base.overview, params: q,
       open: (x, pp) => { const j = tabs.findIndex((y) => y.id === x); if (j >= 0) { void fill(j, pp); ui?.choose(j, true); } },
       unit: (part) => { parts.set(tab.id, part); marks(); }, unitDirty: () => dirty() };
     try {
@@ -205,13 +201,11 @@ async function editUnit(panel: HTMLElement, head: (HTMLElement | null)[], tabs: 
  * between the tabs; only the tab chosen is in the tab order). keep holds
  * the parameters that stay in the address on every tab (the template). */
 async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Tab[], query: URLSearchParams,
-  base: Omit<TemplateTabContext, 'params' | 'open'> & { leaving: () => Promise<boolean>; reset: () => void }, keep: Record<string, string>): Promise<void> {
+  base: Omit<TemplateTabContext, 'params' | 'open'>, keep: Record<string, string>): Promise<void> {
   const buttons: HTMLButtonElement[] = [];
   const body = h('div', { role: 'tabpanel', tabindex: '0', class: 'ew-tabpanel' });
   let current = '';
   const open = async (id: string, params: Record<string, string> = {}, focus = false) => {
-    if (current && !(await base.leaving())) return;
-    base.reset();
     const i = Math.max(0, tabs.findIndex((x) => x.id === id));
     const tab = tabs[i];
     buttons.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
@@ -224,7 +218,7 @@ async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Ta
     history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
     current = tab.id;
     pageTitlePart(i === 0 ? null : tab.label);
-    const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, guard: base.guard, params: q, open: (x, p) => void open(x, p) };
+    const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, params: q, open: (x, p) => void open(x, p) };
     body.replaceChildren();
     try {
       await tab.render(body, ctx);

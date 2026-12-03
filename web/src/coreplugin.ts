@@ -878,9 +878,6 @@ export interface TemplateTabContext {
   edit: (template: string, tab?: string) => void;
   /** back to the overview of all templates */
   overview: () => void;
-  /** a check before the tab is left (another tab, another view): false
-   * stays, e.g. while the designer has changes that are not saved */
-  guard: (mayLeave: () => Promise<boolean>) => void;
   /** the edit view of a template is one unit (decision of the project
    * owner, 03.12.2026): a tab that changes something registers its part
    * here and has no save button of its own; Save and Cancel below every

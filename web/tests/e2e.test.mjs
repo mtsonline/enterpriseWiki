@@ -3042,7 +3042,7 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     // the edit view is one unit: Save and Cancel below every tab, no own
     // button in the designer; a change that is not saved stays while the
     // tabs change, its tab says so, and leaving the view asks first
-    assert.equal(await page.locator('.ewd-designer .ew-actions').count(), 0, 'no own save button in the designer');
+    assert.equal(await page.locator('.ewd-designer').getByRole('button', { name: /^(save|speichern)$/i }).count(), 0, 'no own save button in the designer');
     const nameField = page.locator('.ewd-designer input[type=text]').first();
     await nameField.fill(`Unsaved ${run}`);
     await nameField.dispatchEvent('change');
@@ -3520,8 +3520,7 @@ test('templates: placements of a template in the schematic', async () => {
     await add.selectOption('core.lang');
     await sec.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
     await footer.locator('.ew-sch-count', { hasText: new RegExp(`^${n + 1} `) }).waitFor();
-    await page.getByRole('region', { name: /^(placement of the building blocks|platzierung der bausteine)$/i }).getByRole('button', { name: /^(save|speichern)$/i }).click();
-    await page.locator('.ew-toast', { hasText: /placement saved|platzierung gespeichert/i }).first().waitFor();
+    await saveTemplateView();
     const saved = await call('GET', '/api/v1/placements/site');
     assert.ok(saved.placements.some((p) => p.block === 'core.lang' && p.position === 'footer'), JSON.stringify(saved.placements));
     assert.ok(saved.placements.some((p) => p.block === 'core.search' && p.position === 'footer'));
@@ -3693,7 +3692,6 @@ async function saveTemplateView() {
   await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)\.?$/i }).first().waitFor();
   await page.waitForFunction(() => ![...document.querySelectorAll('main [role=tab]')].some((x) => /\((changed|geändert)\)$/.test(x.textContent ?? '')));
-  await idle();
 }
 
 /** Opens a position in the schematic of the placements (Administration →
@@ -5411,7 +5409,7 @@ test('template designer: visual and with the keyboard, room and contrast help, u
     // choose a block with the keyboard and give it more positions side by side than it has room for
     await page.getByRole('button', { name: /^tools \((area|bereich)\)$/i }).focus();
     await page.keyboard.press('Enter');
-    const positions = page.getByLabel(/^(positions|positionen)$/i);
+    const positions = page.locator('.ewd-designer').getByLabel(/^(positions|positionen)$/i);
     await positions.fill('header-tools, tool-b, tool-c');
     await page.keyboard.press('Tab');
     await page.locator('.ewd-props').getByText(/(3 positions side by side need at least 13|3 positionen nebeneinander brauchen mindestens 13)/i).waitFor();
@@ -5428,7 +5426,7 @@ test('template designer: visual and with the keyboard, room and contrast help, u
     await page.getByText(/^(no problems|keine probleme)/i).waitFor();
     await page.getByRole('button', { name: /^(redo|wiederholen)/i }).click();
     await page.getByRole('button', { name: /^tools \((area|bereich)\)$/i }).click();
-    assert.match(await page.getByLabel(/^(positions|positionen)$/i).inputValue(), /tool-b/);
+    assert.match(await page.locator('.ewd-designer').getByLabel(/^(positions|positionen)$/i).inputValue(), /tool-b/);
     while (await undo.isEnabled()) await undo.click();
     // contrast help: a text color that is too light, then the suggestion
     await page.getByLabel(/^text$/i).fill('#bbbbbb');
@@ -6172,7 +6170,7 @@ test('template designer, part 3: a warning for standard positions, widths by dra
     await page.getByText(/^(no problems|keine probleme)/i).first().waitFor();
     // removing a standard position: the designer names the building blocks standing there
     await page.getByRole('button', { name: /^tools \((area|bereich)\)$/i }).click();
-    const positions = page.getByLabel(/^(positions|positionen)$/i);
+    const positions = page.locator('.ewd-designer').getByLabel(/^(positions|positionen)$/i);
     await positions.fill('tool-x');
     await page.keyboard.press('Tab');
     const warning = page.getByRole('dialog');
@@ -6345,7 +6343,7 @@ test('template designer, part 3c: own fonts, rights per template, trying a templ
     await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Fonts ${run}$`, 'i') }).click();
     await page.getByRole('tab', { name: /^designer$/i }).click();
     await page.locator('.ewd-structure').waitFor();
-    await page.getByLabel(/^(font|schrift)$/i).selectOption({ label: `Inter ${run}` });
+    await page.locator('.ewd-designer').getByLabel(/^(font|schrift)$/i).selectOption({ label: `Inter ${run}` });
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/v1/x/core.template/templates/${tpl.key}`) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
@@ -6454,8 +6452,9 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     await page.getByRole('button', { name: /^(take into the text: version 1|in den text übernehmen: version 1)$/i }).click();
     assert.ok(!(await text.inputValue()).includes('#7a1f5c'), 'version 1 is in the text');
     // use it for the site (the page loads again); version 1 in the text is not saved, so leaving asks first
+    await page.getByRole('tab', { name: /^designer \((changed|geändert)\)$/i }).waitFor();
     await page.getByRole('link', { name: /^(all templates|alle templates)$/i }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: /^(leave without saving|ohne speichern verlassen)$/i }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: /^(discard changes|änderungen verwerfen)$/i }).click();
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i }).click();
     const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(use for the website|für die website verwenden): (copy of wiki \(data\)|kopie von wiki \(daten\))$/i }).click();
