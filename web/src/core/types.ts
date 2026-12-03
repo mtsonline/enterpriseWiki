@@ -5,6 +5,8 @@ export type LangMap = Record<string, string>;
 export interface Principal {
   id: number;
   username: string;
+  /** the visitor account of the demo: the account itself cannot be changed */
+  demo_visitor?: boolean;
   /** optional wiki user name; alias_source: provider that manages it */
   alias?: string;
   alias_source?: string;

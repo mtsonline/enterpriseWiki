@@ -290,6 +290,11 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			httpx.WriteError(sw, r, err)
 			return
 		}
+		// the visitor account of the demo: its own account stays as it is
+		if demoVisitorRefuses(r, identity.From(ctx)) {
+			httpx.WriteError(sw, r, errDemoVisitor)
+			return
+		}
 		if p := identity.From(ctx); !p.InProcess() && s.rateLimited(sw, r, p.ID(), cfg) {
 			return
 		}

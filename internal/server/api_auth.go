@@ -19,6 +19,16 @@ func (s *Server) routesAuth() {
 	s.handle("GET /api/v1/auth/providers", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.app.Auth.ProviderInfos(), nil
 	})
+	// the visitor account of the demo for the sign-in page (public: it is
+	// made to be known; empty while there is none)
+	// action: core.auth.demo_visitor
+	s.handle("GET /api/v1/auth/demo-visitor", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		v, err := s.demoVisitorLogin(r.Context())
+		if v == nil && err == nil {
+			return map[string]string{}, nil
+		}
+		return v, err
+	})
 	// action: core.auth.login
 	s.handle("POST /api/v1/auth/login", s.login)
 	// action: core.auth.logout

@@ -156,6 +156,16 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
   onLeave(stopAutofill);
   const pw = textInput({ name: 'password', type: 'password', autocomplete: 'current-password', required: true });
   const alert = h('div', { class: 'ew-form-alert', role: 'alert' }, query.get('error') ?? '');
+  // the visitor account of the demo: made to be known, with a button that fills it in
+  const demo = await api.get<{ username?: string; password?: string }>('auth/demo-visitor').catch(() => ({} as { username?: string; password?: string }));
+  const demoBox = demo.username && demo.password ? h('div', { class: 'ew-notice ew-notice--info ew-demo-login', role: 'note' },
+    h('p', null, t('auth.demo_visitor', { username: demo.username, password: demo.password })),
+    button(t('auth.demo_fill'), () => {
+      user.value = demo.username!;
+      pw.value = demo.password!;
+      user.dispatchEvent(new Event('input', { bubbles: true }));
+      pw.focus();
+    }, { variant: 'secondary' })) : null;
   // a sign-in waits to be linked to the account the person signs in with now
   const linkToken = query.get('link') ?? '';
   const link = linkToken ? await linkNotice(linkToken) : null;
@@ -212,7 +222,7 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
     }, { variant: 'secondary' })) : null;
   mount(main, h('div', { class: 'ew-narrow' }, h('h1', null, t('auth.login_title', { site: state.site.name })),
     query.get('logged_out') ? h('p', { class: 'ew-notice ew-notice--info', role: 'status' }, t('auth.logged_out')) : null,
-    link?.el ?? null, ssoBox, passkeyBox, sso.length || passkeyBox ? h('h2', { class: 'ew-login-local' }, t('auth.local_title')) : null, form,
+    link?.el ?? null, demoBox, ssoBox, passkeyBox, sso.length || passkeyBox ? h('h2', { class: 'ew-login-local' }, t('auth.local_title')) : null, form,
     state.site.login?.password_reset ? h('p', null, h('a', { href: '/app/password-reset' }, t('reset.link'))) : null,
     state.site.login?.registration ? h('p', null, t('register.no_account'), ' ',
       h('a', { href: `/app/register?next=${encodeURIComponent(safeNext)}` }, t('register.link'))) : null,
@@ -415,6 +425,14 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
   const u = state.user;
   if (!u) {
     navigate('/app/login?next=/profile', { replace: true });
+    return;
+  }
+  // the visitor account of the demo is shared by all visitors: nothing of
+  // it can be changed (the server refuses it too)
+  if (u.demo_visitor) {
+    mount(main, pageHeader(t('profile.title')),
+      h('p', null, t('profile.logged_in_as', { handle: `${u.username}@${u.provider}` })),
+      h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('profile.demo_visitor')));
     return;
   }
   let keys: APIKey[] = [];

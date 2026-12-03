@@ -51,6 +51,10 @@ CREATE TABLE users (
     -- provisioned by a SCIM client (and its id for the person)
     scim_client    bigint REFERENCES scim_clients(id) ON DELETE SET NULL,
     external_id    text NOT NULL DEFAULT '',
+    -- the visitor account of the demo (password "demo", known to all): it
+    -- cannot change its password, profile, addresses, keys or sign-in
+    -- methods, sees no sessions and is never locked by failed sign-ins
+    demo_visitor   boolean NOT NULL DEFAULT false,
     UNIQUE (provider, subject),
     UNIQUE (provider, username),
     CHECK (username ~ '^[A-Za-z0-9._@+-]{1,128}$')

@@ -160,6 +160,7 @@ actions:
 | Method | Path |
 |---|---|
 | `GET` | `/api/v1/auth/providers` |
+| `GET` | `/api/v1/auth/demo-visitor` |
 | `POST` | `/api/v1/auth/login` |
 | `POST` | `/api/v1/auth/logout` |
 | `GET` | `/api/v1/auth/me` |
@@ -566,6 +567,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/admin/demo` |
 | `POST` | `/api/v1/admin/demo` |
 | `DELETE` | `/api/v1/admin/demo` |
+| `POST` | `/api/v1/admin/demo/rebuild` |
+| `PUT` | `/api/v1/admin/demo/settings` |
 | `POST` | `/api/v1/admin/reset` |
 
 **Origin of core plugins** (instance administrators only, see [Managing plugins](../admin/plugins.md#origin-of-core-plugins)):

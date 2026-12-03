@@ -341,6 +341,22 @@ Browser-Tests prüfen jede Seite mit axe, hell und dunkel.
   *Administration → Einstellungen* geändert.
 - Die **Demo-Konten** (`demo-anna`, `demo-ben`, …) haben keine Anmeldung (Anbieter `demo`), keine E-Mail-Adresse
   und zählen nicht zur Lizenz.
+- **Besucher-Konto** (Option beim Anlegen, Vorgabe aus; Entscheidung des Projektinhabers vom 03.12.2026): Gäste
+  bekommen immer nur *Ansehen*. Für eine öffentliche Demo lässt das Konto `demo` mit dem Passwort `demo` Besucher
+  mehr ausprobieren: Es ist in der Gruppe „Demo: Besucher“, die im Demo-Bereich Seiten anlegen und bearbeiten darf
+  (Vorlage *Editor*). Die Anmeldeseite zeigt die Zugangsdaten mit einem Knopf zum Eintragen
+  (`GET /api/v1/auth/demo-visitor`, öffentlich). Das Passwort kennen alle, deshalb schützt der Server das Konto selbst:
+  Passwort, Profil, Wiki-Benutzername, E-Mail-Adressen, API-, SSH- und Feed-Schlüssel, Anmeldewege und
+  Benachrichtigungen lassen sich nicht ändern, und seine Sitzungen werden nicht angezeigt (es sind die Geräte anderer
+  Besucher). Ändern lassen sich nur Posteingang, Beobachtungen und die Zustimmung zur Datenschutzerklärung.
+  Fehlversuche bei der Anmeldung sperren es nie. Das Konto zählt nicht für die Lizenz und geht mit der Demo. Gibt es
+  schon eine Person mit diesem Benutzernamen, wird die Demo ohne das Konto angelegt.
+- **Neu aufbauen** entfernt die Demo und legt sie neu an, mit dem Besucher-Konto, wenn sie eines hatte
+  (`POST /api/v1/admin/demo/rebuild`). Das läuft mit den Rechten der Person, die die Demo angelegt hat; ist sie nicht
+  mehr Administrator, wird es abgelehnt. **Jeden Tag:** Mit `demo.rebuild_at: "03:00"`
+  (*Administration → Demo → Täglich neu aufbauen*, `PUT /api/v1/admin/demo/settings`) macht der Job `demo.rebuild`
+  das einmal am Tag zu dieser Uhrzeit des Servers (eine verpasste Zeit folgt am selben Tag; im Cluster nur einmal).
+  Vorgabe aus.
 - Alles, was die Demo anlegt, wird in `demo_objects` vermerkt. **Demo entfernen** löscht genau das restlos:
   Inhalte samt Versionen, Übersetzungen, Adressen, Kommentaren, Reaktionen, Favoriten, Benachrichtigungen,
   Medien und gespeicherten Dateien, Konten und Gruppen der Demo sowie ihre Einträge im Audit-Log. Eigene Inhalte
@@ -355,7 +371,9 @@ möglich. Danach melden Sie sich neu an. Vorher eine Sicherung machen!
 
 ```bash
 ewiki demo status
-ewiki demo create --as admin
+ewiki demo create --as admin --visitor
+ewiki demo rebuild --as admin
+ewiki demo settings --as admin --rebuild-at 03:00
 ewiki demo remove
 ewiki demo reset-site --as admin --confirm "Enterprise Wiki"
 ```

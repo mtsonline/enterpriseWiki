@@ -1336,5 +1336,9 @@
  "the rules changed meanwhile; load them again": "Die Regeln wurden inzwischen geändert; bitte neu laden",
  "a rule has an id or comes from above, not both": "Eine Regel hat eine id oder kommt von oben, nicht beides",
  "two rules for the same subject": "Zwei Regeln für dieselbe Person, Gruppe oder Rolle",
- "at most %d rules": "Höchstens %d Regeln"
+ "at most %d rules": "Höchstens %d Regeln",
+ "the demo account cannot change this": "Das Demo-Konto kann das nicht ändern",
+ "the administrator who created the demo is no administrator any more: create the demo again": "Wer die Demo angelegt hat, ist nicht mehr Administrator: Legen Sie die Demo neu an",
+ "the demo is not installed": "Die Demo ist nicht angelegt",
+ "rebuild_at must be a time HH:MM (24 hours) or empty": "rebuild_at muss eine Uhrzeit HH:MM (24 Stunden) oder leer sein"
 }

@@ -1286,6 +1286,44 @@ actions:
       - name: default
         given: ['core.demo.create#default']
       - name: cleanup
+  - id: core.demo.rebuild
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/demo/rebuild
+    success_status: 200
+    summary:
+      text:
+        en: Build the demo anew (removed and created again with the rights of the administrator who created it; with the visitor account if it had one)
+        de: Demo neu aufbauen (entfernt und neu angelegt mit den Rechten der Administratorin oder des Administrators, die sie angelegt haben; mit Besucher-Konto, wenn sie eines hatte)
+    permission: {key: core.admin, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [demo, rebuild], builtin: true}
+    ui: {entry: /app/admin/demo}
+    examples:
+      - name: default
+        given: ['core.demo.create#default']
+      - name: not_installed
+        given: ['core.demo.remove#cleanup']
+        status: 400
+  - id: core.demo.settings
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/demo/settings
+    success_status: 200
+    summary:
+      text:
+        en: Set the daily rebuild of the demo (rebuild_at "HH:MM", time of the server; "" = never)
+        de: Tägliches Neuaufbauen der Demo einstellen (rebuild_at „HH:MM“, Uhrzeit des Servers; "" = nie)
+    permission: {key: core.admin, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [demo, settings], builtin: true}
+    ui: {entry: /app/admin/demo}
+    examples:
+      - name: default
+        body_json: '{"rebuild_at": ""}'
+      - name: wrong_time
+        body_json: '{"rebuild_at": "25:00"}'
+        status: 400
   - id: core.demo.reset
     category: CATEGORY_ACTION
     method: POST

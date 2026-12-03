@@ -105,6 +105,7 @@ Rules apply to a **user**, a **group**, a **role**, **all signed-in users** or *
 Principles:
 - **Without a rule nothing is allowed.** A new sub-category inherits the permissions of the parent category. A new top-level category only gets a rule for its creator (category manager); guests only see it once you allow it.
 - **Guests only get *View*.** The server refuses a rule for guests with more permissions or actions, for categories as for pages. The dialog therefore offers only *View* for guests. With it, guests may still submit forms, with their own protection against automatic sending.
+- **Visitor account of the demo** (`demo`/`demo`, only if chosen when creating the demo): its password is known to all. The server therefore refuses every change to the account itself (`403`, code `demo_visitor`): password, profile, addresses, keys, sign-in methods. Only the inbox, watches and consent are exempt. New routes below `/api/v1/me` are refused too. Its sessions are not shown, and failed sign-ins never lock it. It only has the permissions of the group "Demo: Besucher" in the demo area and goes with the demo (Operations → demo content).
 - *Administration → Permissions* shows for a user, a group or a role all categories with direct and effective permissions and their origin; rules can be changed there.
 - Permissions are tied to the stable category ID. Moving or renaming does not change the rules.
 - Deleted categories (trash) are only reachable for administrators.

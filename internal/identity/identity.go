@@ -27,6 +27,10 @@ type Principal struct {
 	// (instance_admins or administrator of the site "main"); such users
 	// are administrators on every site.
 	InstanceAdmin bool `json:"instance_admin"`
+	// DemoVisitor is the visitor account of the demo (users.demo_visitor):
+	// known to all, so the server refuses changes to the account itself
+	// (server/demovisitor.go).
+	DemoVisitor bool `json:"demo_visitor,omitempty"`
 	// Perms are the global permissions (from roles and the defaults for
 	// signed-in users); see package perm. Administrators have all.
 	Perms []string `json:"permissions"`
