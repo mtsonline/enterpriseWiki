@@ -7761,6 +7761,18 @@ test('reactions, favorites and page properties', async () => {
   // pressed again: the reaction is taken back
   await page.locator('.ewre-btn[aria-pressed="true"]').first().click();
   await page.locator('.ewre-btn[aria-pressed="true"]').waitFor({ state: 'detached' });
+  // given again, then removed by whoever manages the reactions (the administrator here)
+  await page.getByRole('button', { name: /^(add reaction|reaktion hinzufügen)/i }).first().click();
+  await page.locator('.ewre-picker').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.ewre-btn[aria-pressed="true"]').first().waitFor();
+  await page.getByRole('button', { name: /^(manage reactions|reaktionen verwalten): /i }).first().click();
+  const reactions = page.locator('dialog[open]');
+  await reactions.getByRole('button', { name: /^(remove|entfernen): /i }).first().click();
+  await page.locator('.ew-toast', { hasText: /removed|entfernt/i }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await reactions.waitFor({ state: 'detached' });
+  await page.locator('.ewre-btn[aria-pressed="true"]').waitFor({ state: 'detached' });
   // favorites: star in the actions, list in the sidebar
   await page.getByRole('button', { name: /^(☆|★)?\s*(favorite|favorit)$/i }).click();
   await page.locator('.ewfav a', { hasText: `M11 page ${run}` }).waitFor();

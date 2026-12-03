@@ -5,13 +5,9 @@ auth.ldap.sync.run
 auth.ldap.test
 auth.oidc.check
 content.blog.feed
-content.events.ical
 content.faq.feed
 content.forms.meta
-content.forms.submissions.csv
-content.forms.submissions.file
 content.forms.submissions.get
-content.forms.submissions.xlsx
 content.team.members
 core.access.answer
 core.access.request
@@ -20,7 +16,6 @@ core.categories.import
 core.elements.macro
 core.feeds.category
 core.html.to_markdown
-core.i18n.export
 core.instance.admins.add
 core.instance.admins.remove
 core.instance.sites.update
@@ -28,7 +23,6 @@ core.license.install
 core.license.remove
 core.me.identities.link
 core.me.identities.unlink
-core.media.download
 core.media.open
 core.menu.delete
 core.menu.update
