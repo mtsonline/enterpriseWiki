@@ -25,7 +25,7 @@ type Report struct {
 	Content     []ContentCount `json:"content"`
 	Bodies      []BodyCount    `json:"bodies"`
 	Macros      []Macro        `json:"macros"`
-	Elements    []Count        `json:"elements"`
+	Elements    []Element      `json:"elements"`
 	Attachments Attachments    `json:"attachments"`
 	Findings    []Finding      `json:"findings"`
 }
@@ -54,9 +54,22 @@ type Readiness struct {
 	Partial int `json:"partial"`
 	Design  int `json:"design"`
 	Missing int `json:"missing"`
+	// ElementsOpen counts the kinds of elements in use that have no
+	// complete place in the wiki.
+	ElementsOpen int `json:"elements_open"`
 }
 
-// MacroWiki says what shows a macro in the wiki.
+// Element is an element of the bodies with its attributes (names and
+// counts) and its place in the wiki.
+type Element struct {
+	Name       string         `json:"name"`
+	Count      int            `json:"count"`
+	Attributes map[string]int `json:"attributes,omitempty"`
+	Wiki       MacroWiki      `json:"wiki"`
+}
+
+// MacroWiki says what shows a macro or an element in the wiki. For an
+// element, MissingParameters are its attributes without a place.
 type MacroWiki struct {
 	// State: mapped, partial, design or missing.
 	State  string `json:"state"`
@@ -209,8 +222,9 @@ var labels = map[string][2]string{ // en, de
 	"att_line":       {"objects %d (current %d), files %d (%d bytes), matched %d, files missing %d, files without object %d", "Objekte %d (aktuell %d), Dateien %d (%d Bytes), zugeordnet %d, fehlende Dateien %d, Dateien ohne Objekt %d"},
 	"findings":       {"Findings", "Befunde"},
 	"none":           {"(none)", "(keine)"},
-	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen"},
-	"readiness_note": {"Only macros are compared so far; links, images, tasks, layouts, permissions and users are not, and the conversion is not built yet.", "Bisher werden nur Makros abgeglichen; Links, Bilder, Aufgaben, Layouts, Rechte und Benutzer noch nicht, und die Umwandlung ist noch nicht gebaut."},
+	"readiness_line": {"macros in use: %d mapped, %d partial, %d need a decision, %d missing; kinds of elements without a complete place: %d", "genutzte Makros: %d abgebildet, %d teilweise, %d brauchen eine Entscheidung, %d fehlen; Arten von Elementen ohne vollständigen Platz: %d"},
+	"readiness_note": {"Macros and the elements of bodies are compared; versions, comments, permissions and users are not yet, and the conversion is not built.", "Verglichen werden Makros und die Elemente der Inhaltskörper; Versionen, Kommentare, Rechte und Benutzer noch nicht, und die Umwandlung ist noch nicht gebaut."},
+	"missing_attrs":  {"attributes the wiki does not keep", "Attribute, die das Wiki nicht behält"},
 	"missing_params": {"parameters without a place in the wiki", "Parameter ohne Platz im Wiki"},
 	"nocontent":      {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
 }
@@ -219,6 +233,7 @@ var labels = map[string][2]string{ // en, de
 // always carries the English message.
 var findingsDE = map[string]string{
 	"macros-not-covered":         "Genutzte Makros ohne vollständigen Platz im Wiki (Zustand partial, design oder missing oder mit fehlenden Parametern); die Liste der Makros nennt jedes mit dem, was fehlt",
+	"elements-not-covered":       "Arten von Elementen in Inhaltskörpern ohne vollständigen Platz im Wiki (Element fehlt, braucht eine Entscheidung, oder das Wiki behält genutzte Attribute nicht); die Liste der Elemente nennt jedes",
 	"macros-not-in-catalog":      "Makros, die der Katalog nicht dokumentiert (Katalog „unknown“ oder „observed“: Apps, selbst gebaute oder neuere Makros); jedes braucht Recherche",
 	"wiki-markup-bodies":         "Inhaltskörper von Seiten, Beiträgen oder Kommentaren in der alten Wiki-Syntax; sie brauchen eine eigene Umwandlung",
 	"unknown-elements":           "Elemente in Inhaltskörpern, die weder HTML noch Teil des Speicherformats sind (Namen nicht gezeigt)",
@@ -245,7 +260,7 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 	p("%s", l("nocontent"))
 	p("%s: %s (%s), %s %s, catalog %s, mapping %s, wiki %s", l("system"), r.System, r.Export.Format, r.Tool.Name, r.Tool.Version, r.Tool.Catalog, r.Tool.Mapping, r.Tool.Capabilities)
 	rd := r.Readiness
-	p("%s: %s – "+l("readiness_line"), l("readiness"), rd.State, rd.Mapped, rd.Partial, rd.Design, rd.Missing)
+	p("%s: %s – "+l("readiness_line"), l("readiness"), rd.State, rd.Mapped, rd.Partial, rd.Design, rd.Missing, rd.ElementsOpen)
 	p("  %s", l("readiness_note"))
 
 	head("descriptor")
@@ -293,7 +308,14 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 	}
 	head("elements")
 	for _, c := range r.Elements {
-		p("  %8d  %s", c.Count, c.Name)
+		target := c.Wiki.State
+		if c.Wiki.Target != "" {
+			target += " -> " + c.Wiki.Target
+		}
+		p("  %8d  %-28s %s", c.Count, c.Name, target)
+		if len(c.Wiki.MissingParameters) > 0 {
+			p("      %s: %s", l("missing_attrs"), strings.Join(quoted(c.Wiki.MissingParameters), ", "))
+		}
 	}
 	head("attachments")
 	a := r.Attachments

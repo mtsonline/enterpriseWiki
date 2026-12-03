@@ -5,14 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 )
 
 // TestImportCapabilities keeps the list of what the wiki can show, which
 // the import helper carries to hosts without a wiki, in step with the wiki:
-// every macro of every plugin with its parameters and every element type.
+// every macro of every plugin with its parameters, every element type, and
+// the HTML elements and attributes the sanitizer keeps in the text of a page.
 // A new or changed macro makes this test fail until the list is written
 // again:
 //
@@ -32,8 +35,31 @@ func TestImportCapabilities(t *testing.T) {
 		list.ElementTypes = append(list.ElementTypes, capabilities.ElementType{ID: ty.ID, Plugin: ty.PluginID})
 	}
 	sort.Slice(list.ElementTypes, func(i, j int) bool { return list.ElementTypes[i].ID < list.ElementTypes[j].ID })
-	if len(list.Macros) == 0 || len(list.ElementTypes) == 0 {
-		t.Fatal("the wiki reports no macros or no element types")
+	policy := core_html.Policy()
+	attrs := make([]string, 0, len(capabilities.ProbeAttributes))
+	for a := range capabilities.ProbeAttributes {
+		attrs = append(attrs, a)
+	}
+	sort.Strings(attrs)
+	list.HTML = capabilities.HTML{Elements: []string{}, Attributes: map[string][]string{}}
+	for _, el := range capabilities.ProbeElements {
+		kept := strings.Contains(policy.Sanitize(capabilities.ProbeHTML(el, "")), "<"+el)
+		for _, a := range attrs {
+			out := policy.Sanitize(capabilities.ProbeHTML(el, a))
+			if !strings.Contains(out, "<"+el) {
+				continue
+			}
+			kept = true
+			if strings.Contains(out, " "+a+`="`) {
+				list.HTML.Attributes[el] = append(list.HTML.Attributes[el], a)
+			}
+		}
+		if kept {
+			list.HTML.Elements = append(list.HTML.Elements, el)
+		}
+	}
+	if len(list.Macros) == 0 || len(list.ElementTypes) == 0 || len(list.HTML.Elements) == 0 {
+		t.Fatal("the wiki reports no macros, no element types or keeps no HTML")
 	}
 
 	want, err := capabilities.Encode(list)

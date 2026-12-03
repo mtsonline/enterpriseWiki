@@ -13,7 +13,7 @@ import (
 // ToolName and ToolVersion identify the program in reports.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.3.0"
+	ToolVersion = "0.4.0"
 )
 
 // contentInfo is what the analysis remembers about one content object so
@@ -50,6 +50,7 @@ type analysis struct {
 	bodies  map[[2]string]*report.BodyCount
 	macros  map[string]*macroTotal
 	elems   map[string]int
+	attrs   map[string]map[string]int
 	wiki    int // bodies of pages, posts or comments in the old wiki markup
 }
 
@@ -69,6 +70,7 @@ func Analyze(e *Export) (*report.Report, error) {
 		stable: map[string]string{}, states: map[[2]string]*report.ContentCount{}, store: map[string]string{},
 		ext: map[string]int{}, media: map[string]int{},
 		bodies: map[[2]string]*report.BodyCount{}, macros: map[string]*macroTotal{}, elems: map[string]int{},
+		attrs: map[string]map[string]int{},
 	}
 	var size int64
 	if e.Format() == "csv" {
@@ -294,6 +296,12 @@ func (a *analysis) addBody(owner, ownerID, bodyType, text string) error {
 	}
 	for name, c := range facts.Elements {
 		a.elems[name] += c
+	}
+	for name, attrs := range facts.Attrs {
+		if a.attrs[name] == nil {
+			a.attrs[name] = map[string]int{}
+		}
+		addCounts(a.attrs[name], attrs)
 	}
 	for name, u := range facts.Macros {
 		t := a.macros[name]
@@ -538,7 +546,23 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	sort.Slice(r.Bodies, func(i, j int) bool {
 		return r.Bodies[i].Owner+"\x00"+r.Bodies[i].Format < r.Bodies[j].Owner+"\x00"+r.Bodies[j].Format
 	})
-	r.Elements = report.SortedCounts(a.elems)
+	wiki, err := capabilities.Load()
+	if err != nil {
+		return nil, err
+	}
+	elementTargets, err := LoadElementMapping()
+	if err != nil {
+		return nil, err
+	}
+	r.Elements = []report.Element{}
+	for _, c := range report.SortedCounts(a.elems) {
+		el := report.Element{Name: c.Name, Count: c.Count, Attributes: a.attrs[c.Name]}
+		el.Wiki = elementPlace(c.Name, el.Attributes, elementTargets, &wiki.HTML)
+		if el.Wiki.State != StateMapped && el.Wiki.State != StateMacro {
+			r.Readiness.ElementsOpen++
+		}
+		r.Elements = append(r.Elements, el)
+	}
 
 	unknown := 0
 	for name, t := range a.macros {
@@ -591,11 +615,16 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 		return r.Macros[i].Name < r.Macros[j].Name
 	})
 
-	r.Readiness.State = "macros-covered"
-	r.Readiness.Reason = "every macro in use has a place in the wiki; nothing but macros is compared so far and the conversion is not built yet"
+	r.Readiness.State = "content-covered"
+	r.Readiness.Reason = "every macro and element in use has a place in the wiki; versions, comments, permissions and users are not compared yet and the conversion is not built"
+	if r.Readiness.ElementsOpen > 0 {
+		r.Readiness.State = "blocked"
+		r.Readiness.Reason = "elements in use have no complete place in the wiki"
+		add("blocker", "elements-not-covered", "kinds of elements in bodies without a complete place in the wiki (the element is missing, needs a decision, or the wiki does not keep attributes in use); the list of elements names each", r.Readiness.ElementsOpen)
+	}
 	if open := r.Readiness.Partial + r.Readiness.Design + r.Readiness.Missing; open > 0 {
 		r.Readiness.State = "blocked"
-		r.Readiness.Reason = "macros in use have no complete place in the wiki"
+		r.Readiness.Reason = "macros or elements in use have no complete place in the wiki"
 		add("blocker", "macros-not-covered", "macros in use without a complete place in the wiki (state partial, design or missing, or with missing parameters); the list of macros names each with what is missing", open)
 	}
 	if unknown > 0 {
@@ -641,6 +670,34 @@ func wikiPlace(mm *MacroMapping, used []report.MacroParameter) report.MacroWiki 
 	}
 	if w.State == StateMapped && len(w.MissingParameters) > 0 {
 		w.State = StatePartial
+	}
+	return w
+}
+
+// elementPlace says what shows an element of a body in the wiki. Elements
+// of the storage format are looked up in the mapping of elements; for HTML
+// the list of capabilities says whether the wiki keeps the element and
+// each of the attributes in use.
+func elementPlace(name string, attrs map[string]int, targets map[string]*ElementMapping, html *capabilities.HTML) report.MacroWiki {
+	if em := targets[name]; em != nil {
+		return report.MacroWiki{State: em.State, Target: em.Target, Note: em.Note}
+	}
+	if !htmlElements[name] {
+		return report.MacroWiki{State: StateMissing, Note: "not in the mapping of elements yet: research what it is and decide what shows it in the wiki"}
+	}
+	if !html.KeepsElement(name) {
+		return report.MacroWiki{State: StateMissing, Note: "the wiki removes this HTML element from the text of a page"}
+	}
+	w := report.MacroWiki{State: StateMapped}
+	for attr := range attrs {
+		if !html.KeepsAttribute(name, attr) {
+			w.MissingParameters = append(w.MissingParameters, attr)
+		}
+	}
+	if len(w.MissingParameters) > 0 {
+		sort.Strings(w.MissingParameters)
+		w.State = StatePartial
+		w.Note = "the wiki removes these attributes from this element"
 	}
 	return w
 }

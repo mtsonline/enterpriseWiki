@@ -1,0 +1,230 @@
+{
+ "system": "confluence",
+ "version": "2026-12-03",
+ "elements": [
+  {
+   "element": "ac:structured-macro",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:macro",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:parameter",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:default-parameter",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:rich-text-body",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:plain-text-body",
+   "state": "macro",
+   "note": "Part of a macro; see the list of macros."
+  },
+  {
+   "element": "ac:link",
+   "state": "design",
+   "note": "Link to a page, blog post, attachment, space, person or anchor. Becomes a normal link of the wiki; the import needs the table old id and title -> new address (pages become categories and pages). Links to content outside the export need a rule."
+  },
+  {
+   "element": "ri:page",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:blog-post",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:attachment",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:space",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:url",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:content-entity",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:shortcut",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ac:link-body",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ac:plain-text-link-body",
+   "state": "design",
+   "note": "Part of a link or an image; see ac:link and ac:image."
+  },
+  {
+   "element": "ri:user",
+   "state": "design",
+   "note": "A person, in a link (mention) or as the value of a parameter. Becomes a mention of the wiki; needs the mapping of the users of the source to users of the wiki, and a rule for people who do not exist there."
+  },
+  {
+   "element": "ac:image",
+   "state": "design",
+   "note": "Image from an attachment or an address. Becomes an image of the wiki (figure with caption). The wiki requires an alternative text; images without one need a rule. Size, alignment, border and thumbnail with a click to the full image have to be checked against the image of the wiki."
+  },
+  {
+   "element": "ac:caption",
+   "state": "design",
+   "note": "Caption of an image; becomes the caption of the figure."
+  },
+  {
+   "element": "ac:task-list",
+   "state": "design",
+   "note": "List of tasks. Becomes a task list of the wiki text. Assignee (a mention in the body) and due date (a date in the body) have to be checked against the tasks of the wiki."
+  },
+  {
+   "element": "ac:task",
+   "state": "design",
+   "note": "Part of a task; see ac:task-list."
+  },
+  {
+   "element": "ac:task-id",
+   "state": "design",
+   "note": "Part of a task; see ac:task-list."
+  },
+  {
+   "element": "ac:task-status",
+   "state": "design",
+   "note": "Part of a task; see ac:task-list."
+  },
+  {
+   "element": "ac:task-body",
+   "state": "design",
+   "note": "Part of a task; see ac:task-list."
+  },
+  {
+   "element": "ac:task-uuid",
+   "state": "design",
+   "note": "Part of a task; see ac:task-list."
+  },
+  {
+   "element": "ac:layout",
+   "state": "design",
+   "target": "grid",
+   "note": "Page layout: sections with one to three cells of fixed proportions (ac:type of the section). Becomes the grid of the wiki with one part per cell and widths from the type."
+  },
+  {
+   "element": "ac:layout-section",
+   "state": "design",
+   "target": "grid",
+   "note": "See ac:layout."
+  },
+  {
+   "element": "ac:layout-cell",
+   "state": "design",
+   "target": "grid",
+   "note": "See ac:layout."
+  },
+  {
+   "element": "ac:emoticon",
+   "state": "design",
+   "note": "Emoticon by name or emoji. Becomes the Unicode character; the import needs the table of names. Custom emoji of a site are images and need a rule."
+  },
+  {
+   "element": "ac:inline-comment-marker",
+   "state": "missing",
+   "note": "Marks the text an inline comment belongs to. The wiki has no comments on a selected piece of text."
+  },
+  {
+   "element": "ac:placeholder",
+   "state": "missing",
+   "note": "Instruction text in a template that disappears when typing."
+  },
+  {
+   "element": "at:declarations",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "at:var",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "at:string",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "at:textarea",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "at:list",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "at:option",
+   "state": "missing",
+   "note": "Variable of a page template that is asked for when a page is created from it."
+  },
+  {
+   "element": "time",
+   "state": "mapped",
+   "target": "date",
+   "note": "Date in the text; becomes the date block of the wiki."
+  },
+  {
+   "element": "ac:adf-extension",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  },
+  {
+   "element": "ac:adf-node",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  },
+  {
+   "element": "ac:adf-attribute",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  },
+  {
+   "element": "ac:adf-content",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  },
+  {
+   "element": "ac:adf-fallback",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  },
+  {
+   "element": "ac:adf-mark",
+   "state": "design",
+   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+  }
+ ]
+}

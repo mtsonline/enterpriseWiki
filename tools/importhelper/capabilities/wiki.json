@@ -2839,5 +2839,506 @@
    "id": "workflow.process",
    "plugin": "workflow.process"
   }
- ]
+ ],
+ "html": {
+  "elements": [
+   "a",
+   "abbr",
+   "b",
+   "blockquote",
+   "br",
+   "caption",
+   "cite",
+   "code",
+   "col",
+   "colgroup",
+   "dd",
+   "del",
+   "details",
+   "div",
+   "dl",
+   "dt",
+   "em",
+   "figcaption",
+   "figure",
+   "h1",
+   "h2",
+   "h3",
+   "h4",
+   "h5",
+   "h6",
+   "hr",
+   "i",
+   "img",
+   "ins",
+   "li",
+   "mark",
+   "ol",
+   "p",
+   "pre",
+   "q",
+   "s",
+   "samp",
+   "small",
+   "span",
+   "strike",
+   "strong",
+   "sub",
+   "summary",
+   "sup",
+   "table",
+   "tbody",
+   "td",
+   "tfoot",
+   "th",
+   "thead",
+   "time",
+   "tr",
+   "tt",
+   "u",
+   "ul",
+   "var"
+  ],
+  "attributes": {
+   "a": [
+    "class",
+    "dir",
+    "href",
+    "id",
+    "lang",
+    "title"
+   ],
+   "abbr": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "b": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "blockquote": [
+    "cite",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "br": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "caption": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "cite": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "code": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "col": [
+    "align",
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "span",
+    "title",
+    "valign",
+    "width"
+   ],
+   "colgroup": [
+    "align",
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "span",
+    "title",
+    "valign",
+    "width"
+   ],
+   "dd": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "del": [
+    "class",
+    "datetime",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "details": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "div": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "dl": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "dt": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "em": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "figcaption": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "figure": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h1": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h2": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h3": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h4": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h5": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "h6": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "hr": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "i": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "img": [
+    "alt",
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "src",
+    "title",
+    "width"
+   ],
+   "ins": [
+    "class",
+    "datetime",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "li": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "type"
+   ],
+   "mark": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "ol": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "type"
+   ],
+   "p": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "pre": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "q": [
+    "cite",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "s": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "samp": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "small": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "span": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "strike": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "strong": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "sub": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "summary": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "sup": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "table": [
+    "class",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "title",
+    "width"
+   ],
+   "tbody": [
+    "align",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "valign"
+   ],
+   "td": [
+    "align",
+    "class",
+    "colspan",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "rowspan",
+    "scope",
+    "title",
+    "valign",
+    "width"
+   ],
+   "tfoot": [
+    "align",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "valign"
+   ],
+   "th": [
+    "align",
+    "class",
+    "colspan",
+    "dir",
+    "height",
+    "id",
+    "lang",
+    "rowspan",
+    "scope",
+    "title",
+    "valign",
+    "width"
+   ],
+   "thead": [
+    "align",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "valign"
+   ],
+   "time": [
+    "class",
+    "datetime",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "tr": [
+    "align",
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "valign"
+   ],
+   "tt": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "u": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
+   "ul": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title",
+    "type"
+   ],
+   "var": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ]
+  }
+ }
 }

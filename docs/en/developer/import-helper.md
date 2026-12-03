@@ -14,7 +14,7 @@ It can do two things:
 1. **Report:** What does the export contain? Objects or tables, macros with their parameters, elements of the storage format, attachments, findings. The report never contains content.
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 
-The report compares the macros in use with what the wiki covers (see below). Not built yet: the same comparison for everything but macros, the conversion and the import file for the wiki, the anonymized copy of an export made of tables, and further systems.
+The report compares the macros and elements in use with what the wiki covers (see below). Not built yet: the same comparison for versions, comments, permissions and users, the conversion and the import file for the wiki, the anonymized copy of an export made of tables, and further systems.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -52,8 +52,9 @@ Names of macros, parameters, classes and properties are part of the structure an
 
 The report compares every macro in use with the wiki. For this the program carries two files:
 
-- **List of capabilities** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): every macro of the wiki with its parameters and every element type. The test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) writes it from a running wiki and fails in the CI as soon as wiki and file differ. Writing it again: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
+- **List of capabilities** [`tools/importhelper/capabilities/wiki.json`](../../../tools/importhelper/capabilities/wiki.json): every macro of the wiki with its parameters, every element type, and the HTML elements and attributes the wiki keeps in the text of a page. The HTML is measured, not declared: the test passes every pair of element and attribute through the sanitizer of the wiki and records what is left. The test `TestImportCapabilities` in [`internal/server/import_capabilities_test.go`](../../../internal/server/import_capabilities_test.go) writes it from a running wiki and fails in the CI as soon as wiki and file differ. Writing it again: `EWIKI_UPDATE_CAPABILITIES=1 EWIKI_TEST_DATABASE_URL=… go test ./internal/server -run TestImportCapabilities`.
 - **Mapping** [`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json): for every macro of the source system, which macro of the wiki shows it, which parameter goes where and what is missing. This is where development records its decisions. A test checks that every target and every target parameter is in the list of capabilities.
+- **Mapping of elements** [`tools/importhelper/confluence/elements.json`](../../../tools/importhelper/confluence/elements.json): the same for the elements of the storage format that are not HTML (links, images, tasks, layouts, emoticons, variables of templates). HTML elements need no entry; the measurement in the list of capabilities applies to them.
 
 The states of a mapping:
 
@@ -64,7 +65,7 @@ The states of a mapping:
 | `design` | Needs a decision or the design of the conversion. |
 | `missing` | Nothing in the wiki shows it. Also every macro without an entry. |
 
-For each macro the report names the state, the target and the used parameters without a place in the wiki. A used parameter without a place turns `mapped` into `partial`. The readiness is `blocked` as long as a macro in use is not covered completely, else `macros-covered`. Only macros are compared so far, not links, images, tasks, layouts, permissions and users; the conversion itself is not built yet. No state therefore means yet that the import can run.
+For each macro the report names the state, the target and the used parameters without a place in the wiki. A used parameter without a place turns `mapped` into `partial`. For every element in the bodies the report names its count, its attributes (names only) and its place in the wiki; for HTML also the attributes in use that the wiki removes (for example `style`). The readiness is `blocked` as long as a macro or an element in use is not covered completely, else `content-covered`. Versions, comments, permissions and users are not compared yet; the conversion itself is not built yet. No state therefore means yet that the import can run.
 
 Whoever builds or changes a macro of the wiki: write the list of capabilities again, adjust the entry in the mapping, commit both.
 

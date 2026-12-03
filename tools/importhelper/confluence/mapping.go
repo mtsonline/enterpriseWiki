@@ -55,6 +55,41 @@ const (
 	StateMissing = "missing"
 )
 
+// The mapping of elements does the same for the elements of the storage
+// format that are not HTML (links, images, tasks, layouts …). HTML elements
+// need no entry: the list of capabilities says which the wiki keeps.
+
+//go:embed elements.json
+var elementsJSON []byte
+
+// ElementMapping maps one element of the storage format. State is one of
+// the states of a macro, or StateMacro for the parts of a macro.
+type ElementMapping struct {
+	Element string `json:"element"`
+	State   string `json:"state"`
+	Target  string `json:"target"`
+	Note    string `json:"note"`
+}
+
+// StateMacro marks the elements a macro is written with; the list of
+// macros says what shows them.
+const StateMacro = "macro"
+
+// LoadElementMapping returns the built-in mapping of elements by name.
+func LoadElementMapping() (map[string]*ElementMapping, error) {
+	var f struct {
+		Elements []ElementMapping `json:"elements"`
+	}
+	if err := json.Unmarshal(elementsJSON, &f); err != nil {
+		return nil, err
+	}
+	out := make(map[string]*ElementMapping, len(f.Elements))
+	for i := range f.Elements {
+		out[f.Elements[i].Element] = &f.Elements[i]
+	}
+	return out, nil
+}
+
 // LoadMapping returns the built-in mapping.
 func LoadMapping() (*Mapping, error) {
 	var m Mapping

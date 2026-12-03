@@ -35,11 +35,16 @@ func newMacroUse() *macroUse {
 type bodyFacts struct {
 	Macros   map[string]*macroUse
 	Elements map[string]int
+	// Attrs counts the attributes of every element (names only).
+	Attrs map[string]map[string]int
 }
 
 func newBodyFacts() *bodyFacts {
-	return &bodyFacts{Macros: map[string]*macroUse{}, Elements: map[string]int{}}
+	return &bodyFacts{Macros: map[string]*macroUse{}, Elements: map[string]int{}, Attrs: map[string]map[string]int{}}
 }
+
+// unknownAttr stands for attributes whose name is not a known one.
+const unknownAttr = "(unknown)"
 
 // Names that are not identifiers are counted under these, never shown.
 const (
@@ -264,10 +269,17 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 			attrs := make([]xmlscan.Attr, 0, len(tok.Attrs))
 			unknown := 0
 			for _, a := range tok.Attrs {
-				an := a.Name
+				an, counted := a.Name, a.Name
 				if !htmlAttrs[an] && !prefixedAttr.MatchString(an) {
 					unknown++
-					an = "data-x" + strings.Repeat("x", unknown-1)
+					an = "x-unknown" + strings.Repeat("x", unknown-1) // stays an unknown name in the copy
+					counted = unknownAttr
+				}
+				if facts != nil {
+					if facts.Attrs[name] == nil {
+						facts.Attrs[name] = map[string]int{}
+					}
+					facts.Attrs[name][counted]++
 				}
 				v := val.value(attrKind(name, a.Name), html.UnescapeString(a.Value))
 				attrs = append(attrs, xmlscan.Attr{Name: an, Value: xmlscan.Escape(v)})

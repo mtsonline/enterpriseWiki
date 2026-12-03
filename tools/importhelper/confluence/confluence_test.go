@@ -578,7 +578,7 @@ func TestMappingFitsTheWiki(t *testing.T) {
 // which of the used parameters have no place there.
 func TestReportNamesWhatIsMissing(t *testing.T) {
 	r := analyzeFile(t, writeTestExport(t, testEntities()))
-	if r.Readiness.State != "blocked" || r.Readiness.Missing == 0 || r.Tool.Capabilities == "" {
+	if r.Readiness.State != "blocked" || r.Readiness.Missing == 0 || r.Readiness.ElementsOpen == 0 || r.Tool.Capabilities == "" {
 		t.Fatalf("readiness: %+v, tool: %+v", r.Readiness, r.Tool)
 	}
 	toc := macro(r, "toc")
@@ -591,5 +591,48 @@ func TestReportNamesWhatIsMissing(t *testing.T) {
 	if got := wikiPlace(&MacroMapping{State: StateMapped, Target: "x", Params: map[string]string{"a": "b"}},
 		[]report.MacroParameter{{Name: "a"}, {Name: "new"}}); got.State != StatePartial || len(got.MissingParameters) != 1 {
 		t.Fatalf("a parameter without a place must turn mapped into partial: %+v", got)
+	}
+}
+
+// Elements of bodies get their place in the wiki as well: HTML from the
+// measured list of what the wiki keeps, the rest from the mapping.
+func TestElementsAndTheWiki(t *testing.T) {
+	r := analyzeFile(t, writeTestExport(t, testEntities()))
+	byName := map[string]report.Element{}
+	for _, el := range r.Elements {
+		byName[el.Name] = el
+	}
+	if td := byName["td"]; td.Wiki.State != StatePartial || len(td.Wiki.MissingParameters) != 1 || td.Wiki.MissingParameters[0] != "style" || td.Attributes["colspan"] != 1 {
+		t.Errorf("td keeps colspan and loses style: %+v", td)
+	}
+	if p := byName["p"]; p.Wiki.State != StateMapped {
+		t.Errorf("p: %+v", p.Wiki)
+	}
+	if img := byName["ac:image"]; img.Wiki.State != StateDesign || img.Attributes["ac:alt"] != 1 {
+		t.Errorf("ac:image: %+v", img)
+	}
+	if m := byName["ac:structured-macro"]; m.Wiki.State != StateMacro {
+		t.Errorf("ac:structured-macro: %+v", m.Wiki)
+	}
+	if x := byName[unknownElement]; x.Wiki.State != StateMissing || x.Attributes[unknownAttr] != 1 {
+		t.Errorf("unknown element: %+v", x)
+	}
+	wiki, err := capabilities.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets, err := LoadElementMapping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, em := range targets {
+		switch em.State {
+		case StateMapped, StatePartial, StateDesign, StateMissing, StateMacro:
+		default:
+			t.Errorf("%s: unknown state %q", name, em.State)
+		}
+		if em.Target != "" && wiki.Macro(em.Target) == nil {
+			t.Errorf("%s: the wiki has no macro %q", name, em.Target)
+		}
 	}
 }
