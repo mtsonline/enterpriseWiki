@@ -460,7 +460,9 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
 ## Comments
-Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one. Links are linked automatically.
+Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one.
+
+**Approval of comments:** New comments can wait for approval before others see them. Moderators (*Moderate comments*) decide this for a category (*Category settings → Approval of comments*, for it and below) and for one page (*Approval of comments* below its comments): *As above*, *Wait for approval* or *Visible at once*; the nearest choice counts, otherwise the setting of the whole site (*Administration → Content → Comments*). A waiting comment is marked *Waiting for approval* and seen only by its author and the moderators, who approve it with *Approve* or delete it. Notifications and mentions follow when it is approved. **Guests** may comment where their rules allow it (single permission *Comment* for guests): they give their name, their comments always wait for approval, and one network may write only a few per hour (expert setting `core.comments.guest_per_hour`, default 5; 0 switches commenting off for guests). Links are linked automatically.
 
 ## History and restoring
 

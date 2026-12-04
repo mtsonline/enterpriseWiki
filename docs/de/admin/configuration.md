@@ -421,6 +421,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.rollback.structure_changes` | Höchstzahl an Verschiebungen und Umsortierungen seit dem gewählten Zeitpunkt, die ein Zurücksetzen einer Kategorie mit Struktur rückgängig macht; bei mehr wird abgelehnt | 10.000 |
 | `core.watch.quiet_seconds` | wie lange eine sofortige Benachrichtigung nach der letzten Änderung eines Objekts wartet, damit mehrere Speichervorgänge eine E-Mail ergeben | 120 Sekunden |
 | `core.reactions.per_person` | Plugin *Reaktionen*: verschiedene Emojis einer Person je Ziel | 10 |
+| `core.comments.guest_per_hour` | Plugin *Kommentare*: Kommentare von Gästen je Netz (IPv4 /24, IPv6 /48) und Stunde, wo ihre Regeln das Kommentieren erlauben; sie warten immer auf eine Freigabe. 0: Gäste kommentieren nie | 5 |
 | `content.forms.submit_mb` | Plugin *Formulare*: größte Einsendung mit allen Dateien, auch von Gästen. Jedes Formular nimmt höchstens die Dateien an, die seine Felder erlauben (Anzahl × Größe), diese Grenze deckelt alle Formulare | 200 MB |
 | `workflow.process.trigger_per_hour` | Plugin *Workflow*: Starts eines Auslösers pro Stunde (Zeitplan, Änderung, Ereignis, eingehender Webhook); weitere Starts entfallen und werden im Editor angezeigt | 60 |
 | `workflow.process.assignees` | Plugin *Workflow*: Einträge bei den Zuständigen eines Schritts (Personen, Gruppen, Rollen und die Person, die den Vorgang gestartet hat, zusammen; 1–200) | 20 |
