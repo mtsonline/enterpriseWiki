@@ -4,7 +4,7 @@ The import helper is a stand-alone program. It runs on a machine without a wiki,
 
 ## State
 
-This version reads exports of Confluence in two formats:
+This version reads exports of WordPress (see [WordPress](#wordpress)) and of Confluence in two formats:
 
 - **XML** (space export and site backup of Server and Data Center; the Cloud variant still writes this format as well): report, anonymized copy and import file.
 - **Tables (CSV)** of the Cloud variant (space export and site backup): report, anonymized copy and import file.
@@ -15,7 +15,7 @@ It can do three things:
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 3. **Import file:** the export converted into the format the wiki imports, with all content and files. Format and specification for the wiki: [import-file.md](import-file.md). The wiki itself cannot import the file yet.
 
-The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
+The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the anonymized copy for WordPress, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -31,7 +31,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 
 | Flag | Meaning |
 |---|---|
-| `-in` | Export file (zip). It is only read. |
+| `-in` | Export file (zip, for WordPress also the XML file alone). It is only read. |
+| `-system` | Source system: `confluence` (default) or `wordpress`. |
 | `-report` | Writes the complete report as JSON. The file must not exist yet. |
 | `-anonymize` | Writes the anonymized copy (XML and tables). The file must not exist yet. |
 | `-keep-dates` | Keeps dates and times in the copy. Without the flag, every date becomes the same day. |
@@ -118,6 +119,37 @@ The pseudonyms are made with a random key that exists only during the run. Nobod
 
 **Please look before passing it on:** The program lists the names that stay readable in the copy (macros, parameters, keys of plugins). Macros written in-house can carry internal names.
 
+## WordPress
+
+With `-system wordpress` the program reads the export of a WordPress site (format WXR, one XML file). The export names the files of the media library only by their address. To bring the files along, put the XML file and the folder `uploads` of the site (`wp-content/uploads`) into one zip file. The program never fetches anything from a network.
+
+```bash
+./ewiki-import-helper -system wordpress -in site.zip -report report.json -build site.ewikiimport -allow-gaps
+```
+
+For WordPress there are the report and the import file; the anonymized copy is not built yet.
+
+| From the export | In the import file |
+|---|---|
+| Site | one category |
+| Page | element; a page with child pages becomes a category with the page as its start page |
+| Posts | category "Blog" with a blog element; every post an element in it |
+| Categories and tags of a post | tags (question `wp_categories`) |
+| File of the media library | file on the post it belongs to, else on an element "Media" (draft) that lists all other files |
+| Comment | comment; of visitors only the name, no e-mail address, no website, no network address. Comments that were not approved and pingbacks are left out (counted). |
+| Entry of a menu | link of the navigation (`shortcut`); the name of the menu and the nesting are lost (counted) |
+| old address of a post | redirect (`redirect`; the path is in `source` as `path`) |
+| featured image, "sticky" | properties `featured_image`, `sticky` |
+| other kinds of items (of plugins or the theme) | skipped, with kind and id |
+
+The export holds only the current content, no older versions.
+
+**Security:** a post behind a password or a private post arrives as a draft, never public; the password is never in the import file (question `protected`). Scripts, form fields and embedded pages are never carried over: an embedded frame, a video or an embed stays as a link in a marked block. HTML written by hand (block "Custom HTML") is kept apart in `import-raw-html`.
+
+**Content:** the block editor marks every block with a comment; the classic editor writes HTML with line breaks instead of paragraphs and shortcodes in square brackets. Both are converted into the HTML of the wiki. The mapping of blocks and shortcodes is in [`tools/importhelper/wordpress/mapping.json`](../../../tools/importhelper/wordpress/mapping.json) with the ways `html` (the HTML of the block), `grid` (columns), `button`, `macro` (a block of the wiki builds the same list), `raw`, `embed`, `drop` and `missing`. A block that is not in the list (of a plugin) is kept with its settings and its content in a marked block. Only the site knows which names are shortcodes. So a shortcode is what WordPress itself brings, what carries settings (`name="value"`) or has a closing counterpart; anything else in square brackets stays text.
+
+The report names for every block and shortcode the number of uses and the names of the settings, and the names of the settings of posts (`postmeta`). They show which plugins left data behind. Checked with the public test data for themes (two exports, 258 items): the sanitizer of the wiki changes none of the 169 converted bodies.
+
 ## Security
 
 An export is foreign input. The program unpacks nothing to disk, resolves no XML entities, limits the size of the object file, of one object, the nesting and the number of files, and never overwrites an existing file. Report and copy are created with the permissions `0600`. Broken markup does not stop the program: what is not a tag is text and is replaced.
@@ -178,3 +210,4 @@ Sources:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): forms, list queries, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki.
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file).

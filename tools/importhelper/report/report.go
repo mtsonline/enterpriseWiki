@@ -15,6 +15,13 @@ import (
 	"strings"
 )
 
+// ToolName and ToolVersion identify the program in reports and import
+// files, whichever system an export comes from.
+const (
+	ToolName    = "ewiki-import-helper"
+	ToolVersion = "0.16.0"
+)
+
 // Report is the result of the analysis of one export.
 type Report struct {
 	Tool        Tool           `json:"tool"`

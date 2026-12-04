@@ -12,8 +12,8 @@ import (
 
 // ToolName and ToolVersion identify the program in reports.
 const (
-	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.15.0"
+	ToolName    = report.ToolName
+	ToolVersion = report.ToolVersion
 )
 
 // contentInfo is what the analysis remembers about one content object so

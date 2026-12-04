@@ -1,0 +1,229 @@
+package wordpress
+
+import (
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// What the conversion keeps of the export in memory: the site, its
+// people, and every item without its content. The content is read a
+// second time and written straight into the import file.
+
+type author struct{ id, login, email, name string }
+
+type itemTerm struct{ domain, slug, name string }
+
+type item struct {
+	id, typ, status, parent, title, slug, link, creator string
+	date, modified                                      string // RFC 3339, UTC
+	order                                               int
+	protected, sticky                                   bool
+	terms                                               []itemTerm
+	meta                                                map[string]string
+	attachment                                          string // address of the file of an attachment
+	comments                                            int
+	blocks                                              bool // written with the block editor
+	bytes                                               int
+}
+
+type site struct {
+	title, link, language, version string
+	hosts                          map[string]bool // names of the old site, lower case
+	authors                        []author
+	terms                          map[string]int // taxonomy -> number of terms
+	items                          []*item
+	byID                           map[string]*item
+	metaKeys                       map[string]int
+	children                       map[string]int // elements inside the items, for the report
+}
+
+var (
+	itemID   = regexp.MustCompile(`^\d{1,18}$`)
+	wpDate   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`)
+	metaName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_:.-]{0,60}$`)
+	hexTail  = regexp.MustCompile(`_[0-9a-f]{16,64}$`)
+	typeName = regexp.MustCompile(`^[a-z0-9_-]{1,20}$`)
+)
+
+// keptMeta are the settings of an item the conversion uses. Every other
+// setting only counts for the report, by name.
+var keptMeta = map[string]bool{"_thumbnail_id": true, "_wp_attachment_image_alt": true, "_menu_item_type": true, "_menu_item_object_id": true,
+	"_menu_item_object": true, "_menu_item_url": true, "_menu_item_menu_item_parent": true}
+
+// moment turns a date of the export (UTC) into the notation of the import
+// file. The export writes zeros for a date that was never set.
+func moment(gmt, fallback string) string {
+	for _, v := range []string{gmt, fallback} {
+		if wpDate.MatchString(v) && !strings.HasPrefix(v, "0000") {
+			if t, err := time.Parse("2006-01-02 15:04:05", v); err == nil {
+				return t.UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	return ""
+}
+
+func host(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+// readSite reads the export once and keeps everything but the content.
+// content, when set, gets every item with its content.
+func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, error) {
+	s := &site{hosts: map[string]bool{}, terms: map[string]int{}, byID: map[string]*item{}, metaKeys: map[string]int{}, children: map[string]int{}}
+	n, err := e.Read(func(x *Elem) error {
+		switch x.Name {
+		case "title":
+			s.title = strings.TrimSpace(x.Text)
+		case "link", "wp:base_site_url", "wp:base_blog_url":
+			if x.Name == "link" {
+				s.link = strings.TrimSpace(x.Text)
+			}
+			if h := host(strings.TrimSpace(x.Text)); h != "" {
+				s.hosts[h] = true
+			}
+		case "language":
+			s.language = strings.TrimSpace(x.Text)
+		case "wp:wxr_version":
+			s.version = strings.TrimSpace(x.Text)
+		case "wp:author":
+			s.authors = append(s.authors, author{id: x.Get("wp:author_id"), login: x.Get("wp:author_login"), email: x.Get("wp:author_email"), name: x.Get("wp:author_display_name")})
+		case "wp:category":
+			s.terms["category"]++
+		case "wp:tag":
+			s.terms["post_tag"]++
+		case "wp:term":
+			if t := x.Get("wp:term_taxonomy"); typeName.MatchString(t) {
+				s.terms[t]++
+			}
+		case "item":
+			it := &item{id: strings.TrimSpace(x.Get("wp:post_id")), typ: strings.TrimSpace(x.Get("wp:post_type")), status: strings.TrimSpace(x.Get("wp:status")),
+				parent: strings.TrimSpace(x.Get("wp:post_parent")), title: strings.TrimSpace(x.Get("title")), slug: x.Get("wp:post_name"), link: strings.TrimSpace(x.Get("link")),
+				creator: strings.TrimSpace(x.Get("dc:creator")), protected: x.Get("wp:post_password") != "", sticky: x.Get("wp:is_sticky") == "1",
+				attachment: strings.TrimSpace(x.Get("wp:attachment_url")), meta: map[string]string{}}
+			if !itemID.MatchString(it.id) || s.byID[it.id] != nil {
+				return nil // without a number of its own nothing can refer to it
+			}
+			if !typeName.MatchString(it.typ) {
+				it.typ = "other"
+			}
+			it.date = moment(x.Get("wp:post_date_gmt"), x.Get("wp:post_date"))
+			it.modified = moment(x.Get("wp:post_modified_gmt"), x.Get("wp:post_modified"))
+			it.order, _ = atoi(x.Get("wp:menu_order"))
+			body := x.Get("content:encoded")
+			it.blocks, it.bytes = strings.Contains(body, "<!-- wp:"), len(body)
+			for _, k := range x.Kids {
+				s.children[k.Name]++
+				switch k.Name {
+				case "category":
+					if d := k.Attrs["domain"]; typeName.MatchString(d) {
+						it.terms = append(it.terms, itemTerm{domain: d, slug: k.Attrs["nicename"], name: strings.TrimSpace(k.Text)})
+					}
+				case "wp:postmeta":
+					key := k.Get("wp:meta_key")
+					if keptMeta[key] {
+						it.meta[key] = k.Get("wp:meta_value")
+					}
+					if metaName.MatchString(key) {
+						// keys that end in a hash are one setting per address
+						s.metaKeys[hexTail.ReplaceAllString(key, "_*")]++
+					}
+				case "wp:comment":
+					it.comments++
+				}
+			}
+			s.items = append(s.items, it)
+			s.byID[it.id] = it
+			if content != nil {
+				return content(it, x)
+			}
+		}
+		return nil
+	})
+	return s, n, err
+}
+
+func atoi(v string) (int, bool) {
+	n := 0
+	v = strings.TrimSpace(v)
+	if v == "" || len(v) > 9 {
+		return 0, false
+	}
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n, true
+}
+
+// state says what an item becomes: "current", "draft", "trash", or ""
+// when it is not carried over.
+func (it *item) state() string {
+	switch it.status {
+	case "publish":
+		// Security: a post behind a password must not become public. It
+		// arrives as a draft; the password itself is never carried over.
+		if it.protected {
+			return "draft"
+		}
+		return "current"
+	case "draft", "pending", "future", "private":
+		return "draft"
+	case "trash":
+		return "trash"
+	}
+	return ""
+}
+
+var sizeSuffix = regexp.MustCompile(`-(\d{1,5}x\d{1,5}|scaled|rotated)$`)
+
+// addressKey makes addresses comparable: the path without the name of
+// the site, in lower case, without a slash at the end. ok is false for
+// an address of another site.
+func (s *site) addressKey(address string) (key string, query url.Values, ok bool) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || len(address) > 2000 {
+		return "", nil, false
+	}
+	if u.Host != "" && !s.hosts[strings.ToLower(u.Host)] {
+		return "", nil, false
+	}
+	if u.Host == "" && (u.Scheme != "" || !strings.HasPrefix(u.Path, "/")) {
+		return "", nil, false // mailto:, an anchor, a path relative to the page
+	}
+	return strings.ToLower(strings.TrimRight(path.Clean("/"+u.Path), "/")), u.Query(), true
+}
+
+// fileKey is the address of a file of the media library without the
+// suffix of a smaller copy (-300x200) and without its site.
+func fileKey(address string) string {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Path == "" {
+		return ""
+	}
+	p := strings.ToLower(path.Clean("/" + u.Path))
+	ext := path.Ext(p)
+	return sizeSuffix.ReplaceAllString(strings.TrimSuffix(p, ext), "") + ext
+}
+
+// pages returns the items of a type, in the order of the site.
+func (s *site) ofType(typ string) []*item {
+	var out []*item
+	for _, it := range s.items {
+		if it.typ == typ {
+			out = append(out, it)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].order < out[j].order })
+	return out
+}

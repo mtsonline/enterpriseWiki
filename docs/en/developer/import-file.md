@@ -49,14 +49,14 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
-| `comment` | `ref`, `element` or `file`, `parent` (comment), `author`, `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
+| `comment` | `ref`, `element` or `file`, `parent` (comment), `author` or `author_name` (name of a visitor without an account; nothing else about them), `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |
 | `watch`, `favorite`, `like` | A watch, a favourite, a like of a person: `author` (the person), `at` and exactly one target: `element`, `file`, `category` or `on_comment` (a comment). Carry over for mapped accounts only, without notifications. |
 | `calendar` | `ref`, `name`, `description`, `type` (`calendar`: holds calendars; `events`: holds events; `subscription`: follows an address outside; `external`: shows data of another system; `other`), `parent` (calendar), `category`, `shown_in` (further categories), `color`, `time_zone`, `settings`, `created_by`, `created_at`, `source`. See Calendars. |
 | `event` | `ref`, `calendar`, `title`, `description`, `location`, `url`, `start`, `end` (the end is exclusive), `all_day`, `recurrence` (rule of a series in the notation of iCalendar), `recurrence_id`, `exclusions`, `invitees` (people), `author`, `uid`, `source`. |
 | `shortcut` | Link in the navigation of a category: `category`, `title`, `position`, `hidden` and either `to` (element) or `url`. |
 | `permission` | `category`, `element` or `calendar`, `subject` (reference to `user` or `group`, or `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
 | `template` | `category` (missing for a template of the whole site), `name`, `title`, `description`, `body`, `variables` (each `name`, `type` `text`, `textarea` or `list`, for `list` the `options`). In the body a variable is an `import-missing` with `source` “template variable” and `name`, a hint text an `import-missing` with `source` “template placeholder”. |
-| `redirect` | `to` (element or category), `source` (old identifier, old title, old space key). |
+| `redirect` | `to` (element or category), `source` (old identifier, old title, old space key, or `path`: the path of the old address). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 
 Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`; for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog).
@@ -125,7 +125,7 @@ The wiki must keep every parameter whose name starts with `_import` unchanged wh
 
 | Block | Meaning | Parameters |
 |---|---|---|
-| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target`; also `hidden` (never show: invisible in the source), `restricted` (show the content to editors only: the source limits who sees it), `diagram` (the content is the picture of a diagram), `lang`, `plan` (the decoded plan of a roadmap planner: lanes, bars, markers) |
+| `import-missing` | A macro, an element, a link or an image of the source without a place in the wiki. The converted content is inside the block and stays readable. | `source` (what it was), `params`, `attributes`, `target`; also `hidden` (never show: invisible in the source), `restricted` (show the content to editors only: the source limits who sees it), `diagram` (the content is the picture of a diagram), `lang`, `plan` (the decoded plan of a roadmap planner: lanes, bars, markers), `appearance` and `datasource` (a link the Cloud editor showed as a card, an embedded page or a list; `datasource` describes the list with query and columns) |
 | `import-raw-html` | Raw HTML of the source. | `source`, `html`, `address` |
 | `import-comment-anchor` | The text a comment belongs to. | `ref` (identifier of the marker in the source) |
 
@@ -144,6 +144,9 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |
 | `calendars` | Where calendars and events of the source go, or whether they are left out. |
 | `calendar_subscriptions` | Calendars that follow an address outside: carry over or not. Default: do not subscribe. The address can hold a secret, and the wiki would call it. |
+| `protected` | Posts that were behind a password or private in the source. They arrive as drafts. The import never publishes them by itself. |
+| `comments_of_visitors` | Comments of visitors without an account (only the name is carried over): carry over or leave out. |
+| `wp_categories` | The categories of the posts of a WordPress site are carried over as tags: keep it that way or make categories of the wiki from them. |
 
 ## How the wiki imports
 

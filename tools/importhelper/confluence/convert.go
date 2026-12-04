@@ -408,6 +408,9 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 			return
 		}
 	}
+	if name == "a" && c.cloudLink(b, n, inline) {
+		return
+	}
 	if name == "span" && c.colouredText(b, n) {
 		return
 	}
@@ -477,6 +480,56 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 		return
 	}
 	b.WriteString(inner + "</" + name + ">")
+}
+
+// cloudLinkAttrs are the attributes the Cloud editor adds to a link that
+// it shows as more than a link.
+var cloudLinkAttrs = []string{"data-card-appearance", "data-datasource", "data-layout", "data-width", "data-original-width", "data-original-height"}
+
+// maxDatasourceBytes limits the description of a list a link carries.
+const maxDatasourceBytes = 64 << 10
+
+// cloudLink handles a link the Cloud editor shows as a card, as an
+// embedded page or as a list of data (for example issues found by a
+// query). The wiki has no counterpart yet, and an embedded page of
+// another site must never appear without a decision. So the link stays a
+// plain link inside a marked block that carries how the source showed it
+// and, for a list, its description (query, columns). A link shown inline
+// is just a link.
+func (c *converter) cloudLink(b *strings.Builder, n *node, inline bool) bool {
+	appearance, source := n.attrs["data-card-appearance"], n.attrs["data-datasource"]
+	if source == "" && appearance != "block" && appearance != "embed" {
+		return false
+	}
+	params := map[string]any{"source": "link of the Cloud editor"}
+	if keepShape[kToken].MatchString(appearance) {
+		params["appearance"] = appearance
+	}
+	if source != "" {
+		var list any
+		if len(source) <= maxDatasourceBytes && json.Unmarshal([]byte(source), &list) == nil {
+			params["datasource"] = list
+		} else {
+			c.lose("description of the list of a link of the Cloud editor (not readable)")
+		}
+	}
+	for _, a := range cloudLinkAttrs[2:] {
+		if v := n.attrs[a]; v != "" && len(v) <= 40 {
+			params[strings.TrimPrefix(a, "data-")] = v
+		}
+	}
+	plain := &node{name: "a", attrs: map[string]string{}, kids: n.kids}
+	for a, v := range n.attrs {
+		plain.attrs[a] = v
+	}
+	for _, a := range cloudLinkAttrs {
+		delete(plain.attrs, a)
+	}
+	var link strings.Builder
+	c.html(&link, plain, true)
+	c.lose("link of the Cloud editor shown as a card, an embedded page or a list (kept as " + importfile.BlockMissing + " with a plain link)")
+	c.block(b, importfile.BlockMissing, params, link.String(), inline)
+	return true
 }
 
 // silentAttrs mean nothing outside the source system: classes and ids of

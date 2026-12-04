@@ -2,12 +2,13 @@
 // a wiki and prepares its import (first step of the import, see
 // docs/en/developer/import-helper.md).
 //
-// This version reads exports of Confluence (XML, and the tables of the Cloud
-// variant for the report). It writes a report about
-// the structure of the export (objects, macros with their parameters,
-// files; never content) and, with -anonymize, a copy of the export with the
-// same structure and without content, people or files. The copy is meant
-// for developing the importer where the original must not leave the house.
+// This version reads exports of Confluence (XML and the tables of the Cloud
+// variant) and of WordPress (WXR). It writes a report about the structure
+// of the export (objects, macros or blocks with their parameters, files;
+// never content), with -build the import file for the wiki and, for
+// Confluence, with -anonymize a copy of the export with the same structure
+// and without content, people or files. The copy is meant for developing
+// the importer where the original must not leave the house.
 //
 // The program only reads the export, needs no network and no database.
 //
@@ -24,6 +25,8 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/confluence"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/wordpress"
 )
 
 func main() {
@@ -36,7 +39,7 @@ func main() {
 func run(args []string) error {
 	fs := flag.NewFlagSet("ewiki-import-helper", flag.ContinueOnError)
 	in := fs.String("in", "", "export file (zip) to read")
-	system := fs.String("system", "confluence", "system the export comes from (confluence)")
+	system := fs.String("system", "confluence", "system the export comes from (confluence, wordpress)")
 	reportFile := fs.String("report", "", "write the complete report as JSON to this file (must not exist)")
 	anonymize := fs.String("anonymize", "", "write an anonymized copy of the export to this file (must not exist)")
 	keepDates := fs.Bool("keep-dates", false, "keep dates and times in the anonymized copy")
@@ -73,11 +76,37 @@ func run(args []string) error {
 		fs.Usage()
 		return fmt.Errorf("-in is required")
 	}
-	if *system != "confluence" {
-		return fmt.Errorf("system %q is not supported yet", *system)
-	}
 	if *lang != "en" && *lang != "de" {
 		return fmt.Errorf("language %q is not available", *lang)
+	}
+	switch *system {
+	case "confluence":
+	case "wordpress":
+		if *anonymize != "" {
+			return fmt.Errorf("the anonymized copy is not available for WordPress yet")
+		}
+		wlim := wordpress.DefaultLimits()
+		wlim.MaxXMLBytes = *maxXML << 30
+		exp, err := wordpress.Open(*in, wlim)
+		if err != nil {
+			return err
+		}
+		defer exp.Close()
+		rep, err := wordpress.Analyze(exp)
+		if err != nil {
+			return err
+		}
+		if err := writeReport(rep, *reportFile, *lang); err != nil || *build == "" {
+			return err
+		}
+		res, err := wordpress.Build(exp, *build, *allowGaps)
+		if err != nil {
+			return err
+		}
+		printBuild(res.Manifest, *build, res.Bytes, res.SHA256, *lang)
+		return nil
+	default:
+		return fmt.Errorf("system %q is not supported yet", *system)
 	}
 	lim := confluence.DefaultLimits()
 	lim.MaxXMLBytes = *maxXML << 30
@@ -92,22 +121,8 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := rep.WriteText(os.Stdout, *lang); err != nil {
+	if err := writeReport(rep, *reportFile, *lang); err != nil {
 		return err
-	}
-	if *reportFile != "" {
-		// #nosec G304 -- the path is given by the person running the tool
-		f, err := os.OpenFile(*reportFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return fmt.Errorf("create report: %w", err)
-		}
-		if err := writeJSON(f, rep); err != nil {
-			_ = f.Close()
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
 	}
 	if *build != "" {
 		if err := buildFile(exp, *build, *allowGaps, *lang); err != nil {
@@ -134,6 +149,27 @@ func run(args []string) error {
 	return nil
 }
 
+// writeReport prints the summary and, when a file is named, writes the
+// complete report.
+func writeReport(rep *report.Report, file, lang string) error {
+	if err := rep.WriteText(os.Stdout, lang); err != nil {
+		return err
+	}
+	if file == "" {
+		return nil
+	}
+	// #nosec G304 -- the path is given by the person running the tool
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("create report: %w", err)
+	}
+	if err := writeJSON(f, rep); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
 // buildFile writes the import file and prints what it holds: counts and
 // kinds only, never content.
 func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) error {
@@ -141,9 +177,13 @@ func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) 
 	if err != nil {
 		return err
 	}
+	printBuild(res.Manifest, out, res.Bytes, res.SHA256, lang)
+	return nil
+}
+
+func printBuild(m *importfile.Manifest, out string, size int64, sum, lang string) {
 	text := buildTexts[lang]
-	m := res.Manifest
-	fmt.Printf("\n== %s ==\n  "+text[1]+"\n", text[0], out, res.Bytes, res.SHA256)
+	fmt.Printf("\n== %s ==\n  "+text[1]+"\n", text[0], out, size, sum)
 	for _, kind := range importfile.Kinds {
 		if n := m.Counts[kind]; n > 0 {
 			fmt.Printf("    %-11s %d\n", kind, n)
@@ -157,7 +197,6 @@ func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) 
 		}
 	}
 	fmt.Println("  " + text[3])
-	return nil
 }
 
 // buildTexts are the texts about the import file by language: heading,

@@ -154,6 +154,8 @@ type Source struct {
 	ID    string `json:"id,omitempty"`
 	Title string `json:"title,omitempty"`
 	Space string `json:"space,omitempty"`
+	// Path is the path of the old address (for a redirect).
+	Path string `json:"path,omitempty"`
 }
 
 // Line is one object of content.jsonl. Which fields are set depends on
@@ -211,6 +213,11 @@ type Line struct {
 	// watch, favorite, like: Author is the person, At the time; the target
 	// is Element, File, Category or OnComment (a comment).
 	OnComment string `json:"on_comment,omitempty"`
+
+	// AuthorName names the author of a comment who has no account in
+	// the source (a visitor of a public site). No other data of a
+	// visitor is carried over.
+	AuthorName string `json:"author_name,omitempty"`
 
 	// calendar: Name, Description, Type ("calendar": holds other
 	// calendars; "events": holds events; "subscription": follows an

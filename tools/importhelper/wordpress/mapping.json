@@ -1,0 +1,573 @@
+{
+ "version": "2026-12-04.1",
+ "entries": [
+  {
+   "source": "wp:paragraph",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:heading",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:list",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:list-item",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:quote",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:table",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:separator",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:code",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:preformatted",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:details",
+   "state": "mapped",
+   "as": "html",
+   "note": "The HTML of the block is the content. Colours, font sizes and alignment set in the editor are styles of the old site and are not carried over."
+  },
+  {
+   "source": "wp:image",
+   "state": "mapped",
+   "as": "html",
+   "note": "Picture with caption. The file comes from the media library of the export; a picture from another site keeps its address. Size presets and effects of the editor are lost."
+  },
+  {
+   "source": "wp:verse",
+   "state": "partial",
+   "as": "html",
+   "note": "Kept as text; the special look of the block is lost."
+  },
+  {
+   "source": "wp:pullquote",
+   "state": "partial",
+   "as": "html",
+   "note": "Kept as text; the special look of the block is lost."
+  },
+  {
+   "source": "wp:group",
+   "state": "partial",
+   "as": "html",
+   "note": "A container of the editor: its content is kept, background and spacing are lost."
+  },
+  {
+   "source": "wp:column",
+   "state": "partial",
+   "as": "html",
+   "note": "Part of columns; see wp:columns."
+  },
+  {
+   "source": "wp:columns",
+   "state": "partial",
+   "as": "grid",
+   "note": "Becomes a grid with one part per column. Widths of single columns and the stacking on small screens follow the grid of the wiki."
+  },
+  {
+   "source": "wp:gallery",
+   "state": "partial",
+   "as": "html",
+   "note": "The pictures follow one after another with their captions. Missing: the block gallery of the wiki takes media by number; the import can turn the pictures into one once the files are imported."
+  },
+  {
+   "source": "wp:media-text",
+   "state": "partial",
+   "as": "html",
+   "note": "Text and picture are kept one after another; the layout (picture beside or behind the text) is lost. Counterparts in the wiki: section, hero."
+  },
+  {
+   "source": "wp:cover",
+   "state": "partial",
+   "as": "html",
+   "note": "Text and picture are kept one after another; the layout (picture beside or behind the text) is lost. Counterparts in the wiki: section, hero."
+  },
+  {
+   "source": "wp:buttons",
+   "state": "partial",
+   "as": "html",
+   "note": "A row of buttons; each button becomes a button of the wiki."
+  },
+  {
+   "source": "wp:button",
+   "state": "mapped",
+   "as": "button",
+   "note": "Becomes the block button with text and address. Look and width of the editor are lost."
+  },
+  {
+   "source": "wp:spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing, the mark for the teaser or a page break; nothing of it is content."
+  },
+  {
+   "source": "wp:more",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing, the mark for the teaser or a page break; nothing of it is content."
+  },
+  {
+   "source": "wp:nextpage",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing, the mark for the teaser or a page break; nothing of it is content."
+  },
+  {
+   "source": "wp:html",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML written by hand. Kept apart in the block import-raw-html; the import asks how to treat it."
+  },
+  {
+   "source": "wp:shortcode",
+   "state": "partial",
+   "as": "html",
+   "note": "Content of the classic editor inside the block editor; shortcodes in it are handled like everywhere."
+  },
+  {
+   "source": "wp:freeform",
+   "state": "partial",
+   "as": "html",
+   "note": "Content of the classic editor inside the block editor; shortcodes in it are handled like everywhere."
+  },
+  {
+   "source": "wp:embed",
+   "state": "design",
+   "as": "embed",
+   "note": "A page of another site (video, post). Never embedded without a decision: the address stays as a link in a marked block. Counterpart in the wiki: embed, which needs the consent of the visitor."
+  },
+  {
+   "source": "wp:video",
+   "state": "design",
+   "as": "html",
+   "note": "Player or download of a file. The file is kept as a link in a marked block. Missing in the wiki: a block that plays a file of the media library."
+  },
+  {
+   "source": "wp:audio",
+   "state": "design",
+   "as": "html",
+   "note": "Player or download of a file. The file is kept as a link in a marked block. Missing in the wiki: a block that plays a file of the media library."
+  },
+  {
+   "source": "wp:file",
+   "state": "design",
+   "as": "html",
+   "note": "Player or download of a file. The file is kept as a link in a marked block. Missing in the wiki: a block that plays a file of the media library."
+  },
+  {
+   "source": "wp:search",
+   "state": "partial",
+   "as": "macro",
+   "target": "searchbox",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Search field."
+  },
+  {
+   "source": "wp:page-list",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "List of pages."
+  },
+  {
+   "source": "wp:latest-posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "The newest posts. The settings of the source (number, category, order) are kept for later."
+  },
+  {
+   "source": "wp:tag-cloud",
+   "state": "partial",
+   "as": "macro",
+   "target": "tagcloud",
+   "note": "Cloud of tags."
+  },
+  {
+   "source": "wp:archives",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:categories",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:calendar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:latest-comments",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:rss",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:social-links",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:social-link",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:navigation",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:navigation-link",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:navigation-submenu",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:loginout",
+   "state": "missing",
+   "as": "missing",
+   "note": "Builds its content from the site when it is shown (lists, menus, links to networks). Kept as a marked block with its settings."
+  },
+  {
+   "source": "wp:query",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-template",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-title",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-date",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-excerpt",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-content",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-featured-image",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-author",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-author-name",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-author-biography",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-terms",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-navigation-link",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:post-comments-form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:read-more",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:avatar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-pagination",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-pagination-previous",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-pagination-numbers",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-pagination-next",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-no-results",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:query-title",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments-title",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-template",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-author-name",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-date",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-edit-link",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-content",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comment-reply-link",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments-pagination",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments-pagination-previous",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments-pagination-numbers",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:comments-pagination-next",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:site-logo",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:site-title",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:site-tagline",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:template-part",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:block",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:pattern",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "wp:footnotes",
+   "state": "missing",
+   "as": "missing",
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+  },
+  {
+   "source": "[caption]",
+   "state": "mapped",
+   "as": "html",
+   "note": "Picture with caption."
+  },
+  {
+   "source": "[wp_caption]",
+   "state": "mapped",
+   "as": "html",
+   "note": "Picture with caption."
+  },
+  {
+   "source": "[gallery]",
+   "state": "partial",
+   "as": "html",
+   "note": "The pictures named by number follow one after another; columns and links of the gallery are lost."
+  },
+  {
+   "source": "[audio]",
+   "state": "design",
+   "as": "missing",
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+  },
+  {
+   "source": "[video]",
+   "state": "design",
+   "as": "missing",
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+  },
+  {
+   "source": "[playlist]",
+   "state": "design",
+   "as": "missing",
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+  },
+  {
+   "source": "[embed]",
+   "state": "design",
+   "as": "missing",
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+  }
+ ]
+}

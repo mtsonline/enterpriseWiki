@@ -4,7 +4,7 @@ Der Import-Helper ist ein eigenständiges Programm. Es läuft auf einem Rechner 
 
 ## Stand
 
-Diese Version liest Exporte von Confluence in zwei Formaten:
+Diese Version liest Exporte von WordPress (siehe [WordPress](#wordpress)) und von Confluence in zwei Formaten:
 
 - **XML** (Bereichs-Export und Site-Sicherung von Server und Data Center; auch die Cloud-Variante schreibt dieses Format noch): Bericht, anonymisierte Kopie und Import-Datei.
 - **Tabellen (CSV)** der Cloud-Variante (Bereichs-Export und Site-Sicherung): Bericht, anonymisierte Kopie und Import-Datei.
@@ -15,7 +15,7 @@ Sie kann drei Dinge:
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind die anonymisierte Kopie für WordPress und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -31,7 +31,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 
 | Schalter | Bedeutung |
 |---|---|
-| `-in` | Export-Datei (zip). Sie wird nur gelesen. |
+| `-in` | Export-Datei (zip, bei WordPress auch die XML-Datei allein). Sie wird nur gelesen. |
+| `-system` | Quellsystem: `confluence` (Vorgabe) oder `wordpress`. |
 | `-report` | Schreibt den vollständigen Bericht als JSON. Die Datei darf noch nicht existieren. |
 | `-anonymize` | Schreibt die anonymisierte Kopie (XML und Tabellen). Die Datei darf noch nicht existieren. |
 | `-keep-dates` | Behält Datum und Uhrzeit in der Kopie. Ohne den Schalter wird jedes Datum derselbe Tag. |
@@ -118,6 +119,37 @@ Die Pseudonyme entstehen mit einem zufälligen Schlüssel, den es nur während d
 
 **Bitte vor der Weitergabe ansehen:** Das Programm listet die Namen, die in der Kopie lesbar bleiben (Makros, Parameter, Schlüssel von Plugins). Selbst gebaute Makros können interne Bezeichnungen im Namen tragen.
 
+## WordPress
+
+Mit `-system wordpress` liest das Programm den Export einer WordPress-Site (Format WXR, eine XML-Datei). Der Export nennt die Dateien der Mediathek nur mit ihrer Adresse. Damit die Dateien mitkommen, packen Sie die XML-Datei und den Ordner `uploads` der Site (`wp-content/uploads`) zusammen in eine Zip-Datei. Das Programm ruft nie etwas aus einem Netzwerk ab.
+
+```bash
+./ewiki-import-helper -system wordpress -in site.zip -report bericht.json -build site.ewikiimport -allow-gaps
+```
+
+Für WordPress gibt es Bericht und Import-Datei; die anonymisierte Kopie ist noch nicht gebaut.
+
+| Aus dem Export | In der Import-Datei |
+|---|---|
+| Site | eine Kategorie |
+| Seite | Element; eine Seite mit Unterseiten wird eine Kategorie mit der Seite als Startseite |
+| Beiträge | Kategorie „Blog“ mit einem Blog-Element; jeder Beitrag ein Element darin |
+| Kategorien und Schlagwörter eines Beitrags | Schlagwörter (Frage `wp_categories`) |
+| Datei der Mediathek | Datei an dem Beitrag, zu dem sie gehört, sonst an einem Element „Media“ (Entwurf), das alle übrigen Dateien auflistet |
+| Kommentar | Kommentar; von Besuchern nur der Name, keine E-Mail-Adresse, keine Website, keine Netzwerkadresse. Nicht freigegebene Kommentare und Pingbacks bleiben weg (gezählt). |
+| Eintrag eines Menüs | Link der Navigation (`shortcut`); Name des Menüs und Verschachtelung gehen verloren (gezählt) |
+| alte Adresse eines Beitrags | Weiterleitung (`redirect`; der Pfad steht in `source` als `path`) |
+| Beitragsbild, „oben halten“ | Eigenschaften `featured_image`, `sticky` |
+| andere Arten von Einträgen (von Plugins oder dem Theme) | übersprungen, mit Art und Kennung |
+
+Der Export enthält nur den aktuellen Inhalt, keine älteren Versionen.
+
+**Sicherheit:** Ein Beitrag hinter einem Passwort oder ein privater Beitrag kommt als Entwurf an, nie öffentlich; das Passwort steht nie in der Import-Datei (Frage `protected`). Skripte, Formularfelder und eingebettete Seiten werden nie übernommen: Ein eingebetteter Rahmen, ein Video oder eine Einbettung bleibt als Link in einem markierten Block. Von Hand geschriebenes HTML (Block „Eigenes HTML“) steht getrennt in `import-raw-html`.
+
+**Inhalte:** Der Block-Editor markiert jeden Block mit einem Kommentar; der klassische Editor schreibt HTML mit Zeilenumbrüchen statt Absätzen und Shortcodes in eckigen Klammern. Beides wird in das HTML des Wikis umgewandelt. Die Zuordnung der Blöcke und Shortcodes steht in [`tools/importhelper/wordpress/mapping.json`](../../../tools/importhelper/wordpress/mapping.json) mit den Wegen `html` (das HTML des Blocks), `grid` (Spalten), `button`, `macro` (ein Baustein des Wikis baut dieselbe Liste), `raw`, `embed`, `drop` und `missing`. Ein Block, der nicht in der Liste steht (von einem Plugin), bleibt mit seinen Einstellungen und seinem Inhalt in einem markierten Block. Welche Namen Shortcodes sind, weiß nur die Site. Als Shortcode gilt deshalb, was WordPress selbst mitbringt, was Einstellungen trägt (`name="wert"`) oder ein schließendes Gegenstück hat; alles andere in eckigen Klammern bleibt Text.
+
+Der Bericht nennt je Block und Shortcode die Zahl der Verwendungen und die Namen der Einstellungen, dazu die Namen der Einstellungen an Beiträgen (`postmeta`). An ihnen sieht man, welche Plugins Daten hinterlassen haben. Geprüft an den öffentlichen Testdaten für Themes (zwei Exporte, 258 Einträge): Die Bereinigung des Wikis ändert keinen der 169 umgewandelten Inhalte.
+
 ## Sicherheit
 
 Ein Export ist eine fremde Eingabe. Das Programm entpackt nichts auf die Platte, löst keine XML-Entitäten auf, begrenzt die Größe der Objektdatei, eines Objekts, die Schachtelung und die Zahl der Dateien und überschreibt nie eine vorhandene Datei. Bericht und Kopie werden mit den Rechten `0600` angelegt. Kaputtes Markup führt nicht zu einem Abbruch: Was kein Tag ist, ist Text und wird ersetzt.
@@ -178,3 +210,4 @@ Quellen:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): Formulare, Abfragen von Listen, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): wandelt die alte Wiki-Auszeichnung in das Speicherformat um.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um.
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei).
