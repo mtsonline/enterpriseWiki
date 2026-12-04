@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -94,11 +95,20 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 	if err := config.WriteFile(cfgPath, c); err != nil {
 		t.Fatal(err)
 	}
-	var logOut io.Writer = io.Discard
+	// the warnings and errors of the server are kept and shown when the test
+	// fails (an answer 500 says nothing about its cause, the log does)
+	kept := &keptLog{}
+	t.Cleanup(func() {
+		if t.Failed() {
+			kept.report(t)
+		}
+	})
+	var logOut io.Writer = kept
+	level := slog.LevelWarn
 	if os.Getenv("EWIKI_TEST_VERBOSE") != "" {
-		logOut = os.Stderr
+		logOut, level = io.MultiWriter(os.Stderr, kept), slog.LevelInfo
 	}
-	log := slog.New(slog.NewTextHandler(logOut, nil))
+	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
 	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true})
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +127,34 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return &env{t: t, srv: ts, app: a, cfg: cfgPath}
+}
+
+// keptLog keeps the last lines the server logged during a test (bounded:
+// a test that logs much keeps only its newest lines).
+type keptLog struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+const keptLogLines = 200
+
+func (k *keptLog) Write(p []byte) (int, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.lines = append(k.lines, strings.TrimRight(string(p), "\n"))
+	if len(k.lines) > keptLogLines {
+		k.lines = k.lines[len(k.lines)-keptLogLines:]
+	}
+	return len(p), nil
+}
+
+// report writes the kept lines into the output of the failed test.
+func (k *keptLog) report(t *testing.T) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.lines) > 0 {
+		t.Logf("server log (warnings and errors, newest %d lines):\n%s", keptLogLines, strings.Join(k.lines, "\n"))
+	}
 }
 
 func (e *env) client() *client {
