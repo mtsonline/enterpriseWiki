@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.2",
+ "version": "2026-12-04.3",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -549,13 +549,19 @@
    "source": "[audio]",
    "state": "design",
    "as": "missing",
-   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision.",
+   "params": {
+    "address": "src|mp3|mp4|m4a|ogg|wav|webm|url"
+   }
   },
   {
    "source": "[video]",
    "state": "design",
    "as": "missing",
-   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision.",
+   "params": {
+    "address": "src|mp3|mp4|m4a|ogg|wav|webm|url"
+   }
   },
   {
    "source": "[playlist]",
@@ -567,7 +573,1444 @@
    "source": "[embed]",
    "state": "design",
    "as": "missing",
-   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision."
+   "note": "Player for a file or a page of another site. Kept as a marked block with its settings; nothing is embedded without a decision.",
+   "params": {
+    "address": "src|mp3|mp4|m4a|ogg|wav|webm|url"
+   }
+  },
+  {
+   "source": "[vc_row]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "vc_column",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_row_inner]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "vc_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_column]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_column_inner]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_section]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_column_text]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_custom_heading]",
+   "state": "partial",
+   "as": "heading",
+   "params": {
+    "text": "text",
+    "level": "font_container|use_theme_fonts"
+   },
+   "note": "Heading; font and colour are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_text_separator]",
+   "state": "partial",
+   "as": "heading",
+   "params": {
+    "text": "title"
+   },
+   "note": "A line with a title: the title becomes a heading. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_single_image]",
+   "state": "partial",
+   "as": "image",
+   "params": {
+    "image": "image",
+    "link": "link",
+    "title": "title",
+    "alt": "alt"
+   },
+   "note": "Picture of the media library by number. Shape, animation and size are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_btn]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "text": "title",
+    "link": "link|href"
+   },
+   "note": "Button. Colour, shape and icon are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "text": "title",
+    "link": "link|href"
+   },
+   "note": "Button. Colour, shape and icon are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_button2]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "text": "title",
+    "link": "link|href"
+   },
+   "note": "Button. Colour, shape and icon are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_cta_button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "text": "title",
+    "link": "link|href"
+   },
+   "note": "Button. Colour, shape and icon are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_separator]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_zigzag]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_empty_space]",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing or decoration."
+  },
+  {
+   "source": "[vc_icon]",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing or decoration."
+  },
+  {
+   "source": "[vc_video]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "link"
+   },
+   "note": "A video of another site is never embedded without a decision: the address stays as a link in a marked block. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_raw_html]",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML or script written by hand: kept apart for a decision, never shown or run as it is."
+  },
+  {
+   "source": "[vc_raw_js]",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML or script written by hand: kept apart for a decision, never shown or run as it is."
+  },
+  {
+   "source": "[vc_gallery]",
+   "state": "partial",
+   "as": "gallery",
+   "params": {
+    "ids": "images|include"
+   },
+   "note": "Pictures of the media library by their numbers: they follow one after another. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_images_carousel]",
+   "state": "partial",
+   "as": "gallery",
+   "params": {
+    "ids": "images|include"
+   },
+   "note": "Pictures of the media library by their numbers: they follow one after another. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_media_grid]",
+   "state": "partial",
+   "as": "gallery",
+   "params": {
+    "ids": "images|include"
+   },
+   "note": "Pictures of the media library by their numbers: they follow one after another. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_masonry_media_grid]",
+   "state": "partial",
+   "as": "gallery",
+   "params": {
+    "ids": "images|include"
+   },
+   "note": "Pictures of the media library by their numbers: they follow one after another. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tta_accordion]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tta_section",
+   "note": "Accordion: every section becomes a part. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tta_tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tta_section",
+   "note": "Tabs: every section becomes a part. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tta_tour]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tta_section",
+   "note": "Tabs: every section becomes a part. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tta_pageable]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tta_section",
+   "note": "Tabs: every section becomes a part. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_accordion]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_accordion_tab",
+   "note": "Accordion (older form). Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tab",
+   "note": "Tabs (older form). Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tour]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "vc_tab",
+   "note": "Tabs (older form). Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tta_section]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of tabs or an accordion outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_accordion_tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of tabs or an accordion outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of tabs or an accordion outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_toggle]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title"
+   },
+   "note": "A text that opens on a click becomes the block expand. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_message]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "set": {
+    "type": "info"
+   },
+   "note": "Message box becomes the block panel; its kind is not carried over. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[vc_cta]",
+   "state": "partial",
+   "as": "macro",
+   "target": "cta",
+   "params": {
+    "title": "h2",
+    "button": "btn_title",
+    "link": "btn_link"
+   },
+   "note": "Call to action. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_row]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "et_pb_column|et_pb_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_row_inner]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "et_pb_column|et_pb_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_specialty_section]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "et_pb_column|et_pb_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_section]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_column]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_column_inner]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_text]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_fullwidth_section]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_heading]",
+   "state": "partial",
+   "as": "heading",
+   "params": {
+    "text": "title",
+    "level": "title_level"
+   },
+   "note": "Heading. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_image]",
+   "state": "partial",
+   "as": "image",
+   "params": {
+    "image": "src",
+    "link": "url",
+    "alt": "alt"
+   },
+   "note": "Picture by address. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_fullwidth_image]",
+   "state": "partial",
+   "as": "image",
+   "params": {
+    "image": "src",
+    "link": "url",
+    "alt": "alt"
+   },
+   "note": "Picture by address. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "text": "button_text",
+    "link": "button_url"
+   },
+   "note": "Button. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_blurb]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|name",
+    "image": "image|image_url",
+    "text": "button_text",
+    "link": "button_url|url"
+   },
+   "note": "Title, picture and text. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_team_member]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|name",
+    "image": "image|image_url",
+    "text": "button_text",
+    "link": "button_url|url"
+   },
+   "note": "Title, picture and text. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_promo]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|name",
+    "image": "image|image_url",
+    "text": "button_text",
+    "link": "button_url|url"
+   },
+   "note": "Title, picture and text. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_cta]",
+   "state": "partial",
+   "as": "macro",
+   "target": "cta",
+   "params": {
+    "title": "title",
+    "button": "button_text",
+    "link": "button_url"
+   },
+   "note": "Call to action. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_divider]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_code]",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML or script written by hand: kept apart for a decision, never shown or run as it is."
+  },
+  {
+   "source": "[et_pb_fullwidth_code]",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML or script written by hand: kept apart for a decision, never shown or run as it is."
+  },
+  {
+   "source": "[et_pb_video]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "src|src_webm"
+   },
+   "note": "A video is never embedded without a decision: the address stays as a link in a marked block. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_accordion]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "et_pb_accordion_item",
+   "note": "Accordion. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "et_pb_tab",
+   "note": "Tabs. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_slider]",
+   "state": "partial",
+   "as": "parts",
+   "target": "slider",
+   "params": {
+    "title": "heading"
+   },
+   "parts": "et_pb_slide",
+   "note": "Slider: every slide becomes a part. Backgrounds and buttons of the slides are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_fullwidth_slider]",
+   "state": "partial",
+   "as": "parts",
+   "target": "slider",
+   "params": {
+    "title": "heading"
+   },
+   "parts": "et_pb_slide",
+   "note": "Slider: every slide becomes a part. Backgrounds and buttons of the slides are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_accordion_item]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|heading"
+   },
+   "note": "Part outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|heading"
+   },
+   "note": "Part outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_slide]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title|heading"
+   },
+   "note": "Part outside its container: title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_toggle]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title"
+   },
+   "note": "A text that opens on a click becomes the block expand. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_gallery]",
+   "state": "partial",
+   "as": "gallery",
+   "params": {
+    "ids": "gallery_ids"
+   },
+   "note": "Pictures of the media library by their numbers. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_testimonial]",
+   "state": "partial",
+   "as": "macro",
+   "target": "testimonial",
+   "params": {
+    "name": "author",
+    "role": "job_title|company_name"
+   },
+   "note": "Testimonial. The portrait is not carried over. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_number_counter]",
+   "state": "partial",
+   "as": "macro",
+   "target": "counter",
+   "params": {
+    "value": "number",
+    "label": "title"
+   },
+   "note": "A number that counts up. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[et_pb_fullwidth_header]",
+   "state": "partial",
+   "as": "macro",
+   "target": "hero",
+   "params": {
+    "title": "title",
+    "subtitle": "subhead",
+    "button": "button_one_text",
+    "link": "button_one_url"
+   },
+   "note": "Header of a page becomes the block hero. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_builder_row]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "fusion_builder_column|fusion_builder_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_builder_row_inner]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "fusion_builder_column|fusion_builder_column_inner",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_builder_container]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_builder_column]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_builder_column_inner]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_text]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_checklist]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_li_item]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_content_boxes]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_title]",
+   "state": "partial",
+   "as": "heading",
+   "params": {
+    "level": "size"
+   },
+   "note": "Heading: its text is the content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_imageframe]",
+   "state": "partial",
+   "as": "image",
+   "params": {
+    "image": "image_id|image",
+    "link": "link",
+    "alt": "alt"
+   },
+   "note": "Picture by number or by the address in its content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "link": "link"
+   },
+   "note": "Button: its text is the content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_separator]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_section_separator]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_code]",
+   "state": "design",
+   "as": "raw",
+   "note": "HTML or script written by hand: kept apart for a decision, never shown or run as it is."
+  },
+  {
+   "source": "[fusion_accordion]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "fusion_toggle",
+   "note": "Accordion. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "fusion_tab",
+   "note": "Tabs. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_toggle]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title",
+    "link": "link",
+    "text": "linktext"
+   },
+   "note": "Title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title",
+    "link": "link",
+    "text": "linktext"
+   },
+   "note": "Title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_content_box]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title",
+    "link": "link",
+    "text": "linktext"
+   },
+   "note": "Title and content. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_alert]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "set": {
+    "type": "info"
+   },
+   "note": "Message box becomes the block panel. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_tagline_box]",
+   "state": "partial",
+   "as": "macro",
+   "target": "cta",
+   "params": {
+    "title": "title",
+    "button": "button",
+    "link": "link"
+   },
+   "note": "Call to action. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_testimonial]",
+   "state": "partial",
+   "as": "macro",
+   "target": "testimonial",
+   "params": {
+    "name": "name",
+    "role": "company"
+   },
+   "note": "Testimonial. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[fusion_testimonials]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_row]",
+   "state": "partial",
+   "as": "grid",
+   "parts": "su_column",
+   "note": "Row of a page builder: its columns become the parts of a grid. Widths, backgrounds and responsive settings are lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_column]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_list]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_highlight]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_quote]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_pullquote]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_accordion]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_label]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_dropcap]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_frame]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_animate]",
+   "state": "partial",
+   "as": "html",
+   "note": "Container of a page builder: its content is kept, the design is lost. Names of the settings follow the public documentation of the vendor and are not confirmed by an export."
+  },
+  {
+   "source": "[su_heading]",
+   "state": "partial",
+   "as": "heading",
+   "note": "Heading: its text is the content."
+  },
+  {
+   "source": "[su_button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "link": "url"
+   },
+   "note": "Button: its text is the content."
+  },
+  {
+   "source": "[su_spoiler]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title"
+   },
+   "note": "A text that opens on a click becomes the block expand."
+  },
+  {
+   "source": "[su_tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "su_tab",
+   "note": "Tabs."
+  },
+  {
+   "source": "[su_tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Tab outside its container."
+  },
+  {
+   "source": "[su_box]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "set": {
+    "type": "info"
+   },
+   "params": {
+    "title": "title"
+   },
+   "note": "Box with a title becomes the block panel."
+  },
+  {
+   "source": "[su_note]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "set": {
+    "type": "note"
+   },
+   "note": "Note becomes the block panel."
+  },
+  {
+   "source": "[su_divider]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider."
+  },
+  {
+   "source": "[su_spacer]",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Only spacing."
+  },
+  {
+   "source": "[su_youtube]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[su_youtube_advanced]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[su_vimeo]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[su_dailymotion]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[su_video]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[su_audio]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url"
+   },
+   "note": "A video or sound is never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "source": "[toc]",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Table of contents placed by hand becomes the block toc; the settings of the plugin are kept for later."
+  },
+  {
+   "source": "[ez-toc]",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Table of contents placed by hand becomes the block toc; the settings of the plugin are kept for later."
+  },
+  {
+   "source": "[lwptoc]",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Table of contents placed by hand becomes the block toc; the settings of the plugin are kept for later."
+  },
+  {
+   "source": "[no_toc]",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Switches the table of contents of a plugin off for one post; nothing to carry over."
+  },
+  {
+   "source": "[sourcecode]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[code]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[php]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[css]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[js]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[javascript]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[html]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[xml]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[sql]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[python]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[bash]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[java]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[csharp]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[cpp]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[ruby]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[perl]",
+   "state": "partial",
+   "as": "code",
+   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+  },
+  {
+   "source": "[membership]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[restrict]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[paid]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[not_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[um_loggedin]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[um_loggedout]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[um_show_content]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[groups_member]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[groups_non_member]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[groups_can]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[groups_can_not]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wcm_restrict]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wcm_nonmember]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[mepr-active]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[mepr-show]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[mepr-hide]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[swpm_protected]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[pms-restrict]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wpmem_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wpmem_logged_out]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[members_access]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[members_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[members_not_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[s2If]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wlm_ismember]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wlm_nonmember]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wlm_private]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[su_members]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[student]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[visitor]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[course_notstarted]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[course_inprogress]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[course_complete]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[ld_group]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[user_groups]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[borlabs-cookie]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[cookies_accepted]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[cookies_not_accepted]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[dlm_no_access]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[content_control]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[wpv-conditional]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[loggedin]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[loggedout]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[logged_out]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[is_user_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[user_logged_in]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[private]",
+   "state": "partial",
+   "as": "restricted",
+   "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
   }
  ]
 }

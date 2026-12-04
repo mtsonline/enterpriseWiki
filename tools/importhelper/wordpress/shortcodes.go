@@ -5,13 +5,17 @@ import (
 	"html"
 	"regexp"
 	"strings"
+
+	xhtml "golang.org/x/net/html"
 )
 
 // Shortcodes and paragraphs of the classic editor.
 
 // shortcodeTag finds something in square brackets that has the form of a
 // shortcode: [name], [name key="value"], [/name].
-var shortcodeTag = regexp.MustCompile(`\[(/?)([A-Za-z][A-Za-z0-9_-]{0,40})((?:\s[^\[\]]{0,1000})?)\]`)
+// The settings of one shortcode may be long (page builders write the whole
+// design into them); the limit of one repeat is 1000, so it stands four times.
+var shortcodeTag = regexp.MustCompile(`\[(/?)([A-Za-z][A-Za-z0-9_-]{0,40})((?:\s` + strings.Repeat(`[^\[\]]{0,1000}`, 4) + `)?)\]`)
 
 // coreShortcodes are the shortcodes of WordPress itself.
 var coreShortcodes = map[string]bool{"caption": true, "wp_caption": true, "gallery": true, "audio": true, "video": true, "playlist": true, "embed": true}
@@ -21,12 +25,38 @@ var (
 	rawTextStart  = regexp.MustCompile(`(?i)^<(pre|code|script|style|textarea)[\s>]`)
 )
 
+// A shortcode that builds a part of the page (a row, a box, a list built
+// by a plugin) never stands inside a paragraph; it gets an element name
+// of its own, which autop treats like a heading or a table. A button or a
+// shortcode nobody knows may stand in the middle of a sentence.
+const (
+	inlineShortcode = "wp-shortcode"
+	blockShortcode  = "wp-shortcode-block"
+)
+
+func shortcodeElement(name string) string {
+	if coreShortcodes[name] {
+		return inlineShortcode
+	}
+	if _, by, err := LoadMapping(); err == nil {
+		if m := by["["+name+"]"]; m != nil && m.As != AsButton {
+			return blockShortcode
+		}
+	}
+	return inlineShortcode
+}
+
+func isShortcode(n *xhtml.Node) bool {
+	return n.Type == xhtml.ElementNode && (n.Data == inlineShortcode || n.Data == blockShortcode)
+}
+
 // markShortcodes replaces every shortcode in the text of the content by
 // an element (<wp-shortcode name="…" attrs="{…}">), so that the HTML can
 // be read as a whole. A site knows which names are shortcodes; the file
 // does not say. So a name counts as one when it is a shortcode of
-// WordPress itself, carries settings (key=value) or has a closing tag;
-// anything else in square brackets stays text. Tags, comments and the
+// WordPress itself, carries settings (key=value), has a closing tag or is
+// a shortcode of the mapping or of a plugin of the catalogue (see
+// knownShortcode); anything else in square brackets stays text. Tags, comments and the
 // content of pre, code, script and style are not touched.
 func markShortcodes(s string) string {
 	if !strings.Contains(s, "[") {
@@ -46,7 +76,7 @@ func markShortcodes(s string) string {
 			if m[1] == "/" {
 				if open[name] > 0 {
 					open[name]--
-					return "</wp-shortcode>"
+					return "</" + shortcodeElement(name) + ">"
 				}
 				return tag
 			}
@@ -56,17 +86,17 @@ func markShortcodes(s string) string {
 			for _, a := range shortcodeAttr.FindAllStringSubmatch(rest, -1) {
 				attrs[a[1]] = html.UnescapeString(a[2] + a[3] + a[4])
 			}
-			if !coreShortcodes[name] && len(attrs) == 0 && closers[name] == 0 {
+			if !coreShortcodes[name] && len(attrs) == 0 && closers[name] == 0 && !knownShortcode(name) {
 				return tag
 			}
 			data, _ := json.Marshal(attrs)
-			el := `<wp-shortcode name="` + name + `" attrs="` + html.EscapeString(string(data)) + `">`
+			el := "<" + shortcodeElement(name) + ` name="` + name + `" attrs="` + html.EscapeString(string(data)) + `">`
 			if !alone && closers[name] > 0 {
 				closers[name]--
 				open[name]++
 				return el
 			}
-			return el + "</wp-shortcode>"
+			return el + "</" + shortcodeElement(name) + ">"
 		})
 	}
 	var b strings.Builder
@@ -105,16 +135,15 @@ func markShortcodes(s string) string {
 	}
 	// a shortcode that was opened and never closed still needs its end
 	for name, n := range open {
-		_ = name
 		for ; n > 0; n-- {
-			b.WriteString("</wp-shortcode>")
+			b.WriteString("</" + shortcodeElement(name) + ">")
 		}
 	}
 	return b.String()
 }
 
 // blockTags are the elements that never stand inside a paragraph.
-const blockTags = `p|div|h[1-6]|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|blockquote|pre|figure|figcaption|hr|form|fieldset|section|article|aside|header|footer|nav|details|summary|address|iframe|video|audio|script|style`
+const blockTags = `wp-shortcode-block|p|div|h[1-6]|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|blockquote|pre|figure|figcaption|hr|form|fieldset|section|article|aside|header|footer|nav|details|summary|address|iframe|video|audio|script|style`
 
 var (
 	blankLine   = regexp.MustCompile(`\n[ \t]*\n+`)

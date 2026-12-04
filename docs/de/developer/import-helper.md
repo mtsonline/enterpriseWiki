@@ -141,7 +141,8 @@ Für WordPress gibt es Bericht, Import-Datei und anonymisierte Kopie (`-anonymiz
 | alte Adresse eines Beitrags | Weiterleitung (`redirect`; der Pfad steht in `source` als `path`) |
 | Beitragsbild, „oben halten“ | Eigenschaften `featured_image`, `sticky` |
 | Block, den mehrere Beiträge teilen | sein Inhalt wird in jeden Beitrag kopiert, der ihn nutzt (gezählt) |
-| andere Arten von Einträgen (von Plugins oder dem Theme) | übersprungen, mit Art und Kennung |
+| Arten von Einträgen von Plugins | siehe [Plugins](#plugins) |
+| Arten von Einträgen, die das Programm nicht kennt (Theme, eigener Code) | übersprungen, mit Art und Kennung |
 
 Der Export enthält nur den aktuellen Inhalt, keine älteren Versionen.
 
@@ -150,6 +151,39 @@ Der Export enthält nur den aktuellen Inhalt, keine älteren Versionen.
 **Inhalte:** Der Block-Editor markiert jeden Block mit einem Kommentar; der klassische Editor schreibt HTML mit Zeilenumbrüchen statt Absätzen und Shortcodes in eckigen Klammern. Beides wird in das HTML des Wikis umgewandelt. Die Zuordnung der Blöcke und Shortcodes steht in [`tools/importhelper/wordpress/mapping.json`](../../../tools/importhelper/wordpress/mapping.json) mit den Wegen `html` (das HTML des Blocks), `grid` (Spalten), `button`, `macro` (ein Baustein des Wikis baut dieselbe Liste), `raw`, `embed`, `drop` und `missing`. Ein Block, der nicht in der Liste steht (von einem Plugin), bleibt mit seinen Einstellungen und seinem Inhalt in einem markierten Block. Welche Namen Shortcodes sind, weiß nur die Site. Als Shortcode gilt deshalb, was WordPress selbst mitbringt, was Einstellungen trägt (`name="wert"`) oder ein schließendes Gegenstück hat; alles andere in eckigen Klammern bleibt Text.
 
 Der Bericht nennt je Block und Shortcode die Zahl der Verwendungen und die Namen der Einstellungen, dazu die Namen der Einstellungen an Beiträgen (`postmeta`). An ihnen sieht man, welche Plugins Daten hinterlassen haben. Geprüft an den öffentlichen Testdaten für Themes (zwei Exporte, 258 Einträge): Die Bereinigung des Wikis ändert keinen der 169 umgewandelten Inhalte.
+
+### Plugins
+
+Eine WordPress-Site bekommt die meisten Funktionen von Plugins. Der Export listet sie nicht auf, aber jedes hinterlässt Spuren: Blöcke mit seinem Präfix, Shortcodes, Arten von Einträgen, Einstellungen an Einträgen (`postmeta`) und Taxonomien. Der Katalog [`tools/importhelper/wordpress/plugins.json`](../../../tools/importhelper/wordpress/plugins.json) nennt diese Spuren für die verbreiteten Plugins (177 Einträge in den Gruppen SEO, Formulare, Page-Builder, Block-Sammlungen, Shop, Termine, Sprachen, Tabellen, Galerien, Slider, Zugriff, Kurse, Forum, Wissensdatenbank, Felder, Weiterleitungen, Medien, Einwilligung und weitere). Je Plugin steht dort, was von seinen Daten im Export liegt (`export`), wie weit das Wiki es abbildet (`state`: `mapped`, `partial`, `design`, `missing`, oder `nothing`, wenn nichts ins Wiki gehört) und was dem Wiki fehlt (`wiki`).
+
+Der Bericht hat dafür den Abschnitt „Plugins“: jedes erkannte Plugin mit der Zahl seiner Spuren je Art. Verglichen werden nur Namen; vom Inhalt wird dafür nichts gelesen. Die Namen der Spuren stammen aus der öffentlichen Dokumentation und dem öffentlichen Quelltext der Plugins. Bestätigt ist ein Eintrag erst durch einen Export, der ihn zeigt.
+
+Was das Programm aus den Spuren macht:
+
+| Spur | In der Import-Datei |
+|---|---|
+| Shortcodes von Page-Buildern, die ihr Layout in den Inhalt schreiben (drei Builder und eine Shortcode-Sammlung, 119 Shortcodes) | Zeilen mit Spalten werden der Baustein `grid`; Text, Überschriften, Bilder, Schaltflächen, Galerien bleiben Inhalt; Tabs, Akkordeons, aufklappbare Texte, Hinweis-Boxen, Handlungsaufrufe, Zähler, Kundenstimmen, Kopfbereiche und Trennlinien werden die passenden Bausteine. Breiten, Farben und Animationen gehen verloren (gezählt). |
+| Arten von Einträgen, die Seiten für Leser sind (Termine, Wissensdatenbank, Portfolio, FAQ und ähnliche) | je Art eine Kategorie `c-type-ART`, jeder Eintrag ein Element darin |
+| Arten, die nicht für alle gedacht sind oder eine Funktion brauchen, die dem Wiki fehlt (Lektionen von Kursen, Produkte eines Shops, Downloads mit Zugriffsregeln, Tabellen) | wie oben, aber immer als Entwurf |
+| alle anderen Arten eines Plugins (Formulare mit ihren E-Mail-Einstellungen, Bestellungen, gesendete Nachrichten, Protokolle, Code-Schnipsel) | übersprungen, mit dem Namen des Plugins als Grund |
+| Titel und Beschreibung für Suchmaschinen, „nicht auflisten“ (fünf SEO-Plugins) | Eigenschaften `seo_title`, `seo_description`, `noindex`; aus Vorlagen des Plugins gebaute Texte bleiben weg (gezählt) |
+| Beginn, Ende und Adresse eines Termins | Eigenschaften `event_start`, `event_end` (UTC), `event_all_day`, `event_url` |
+| Sprache eines Beitrags und Gruppe seiner Übersetzungen | `lang` an der Version, Eigenschaft `translation_group` |
+| Seite, die nur auf eine andere Adresse führt | Eigenschaft `links_to` |
+| Tabelle eines Tabellen-Plugins | Entwurf mit der Tabelle als HTML |
+| Inhaltsverzeichnis, von Hand gesetzt | Baustein `toc` |
+| Code mit Farben | Code-Block |
+
+**Sicherheit bei Plugins:**
+
+- Ein Beitrag, den ein Plugin nur bestimmten Personen zeigt (Einstellung am Beitrag, zum Beispiel Rollen oder Gruppen), kommt als Entwurf an. Die Regel selbst wird nicht übernommen.
+- Inhalt in einem Shortcode, der ihn nur bestimmten Personen zeigt (Mitglieder, Rollen, Angemeldete), steht in einem markierten Block mit `restricted`: Nur Bearbeitende sehen ihn, bis ein Mensch entschieden hat.
+- Mehrere Plugins für Mitgliedschaften speichern ihre Regeln in eigenen Tabellen oder in den Optionen. **Dann steht im Export nicht, welche Seiten geschützt waren.** Findet das Programm Spuren eines solchen Plugins, warnt der Bericht (`access-rules-not-in-export`), und die Import-Datei stellt die Frage `protected`. Hinterlässt das Plugin gar keine Spur im Export, kann das Programm es nicht erkennen: Bitte prüfen Sie vor dem Import die Liste der aktiven Plugins der Site.
+- Ein Menü-Eintrag, den nur bestimmte Rollen sahen, wird kein Link für alle.
+- Ein Beitrag mit einem Zustand, den ein Plugin hinzugefügt hat, kommt als Entwurf an.
+- Code-Schnipsel, Skripte und von Hand geschriebenes HTML der alten Site werden nie ausgeführt oder gezeigt.
+
+Page-Builder, die ihr Layout nicht in den Inhalt schreiben, sondern in eine Einstellung des Beitrags, sind noch nicht gelesen: Übernommen wird die Kopie im Inhaltsfeld (Texte, Bilder, Links), das Layout nicht. Der Bericht meldet das (`builder-layout-not-read`).
 
 ## Sicherheit
 
@@ -211,4 +245,4 @@ Quellen:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`forms_matrix.go`](../../../tools/importhelper/confluence/forms_matrix.go), [`forms_conditions.go`](../../../tools/importhelper/confluence/forms_conditions.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): Formulare (auch Matrix-Felder: je Zeile ein Feld; bedingte Felder: Bedingung `show_if` am Zielfeld), Abfragen von Listen, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): wandelt die alte Wiki-Auszeichnung in das Speicherformat um.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um.
-- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei), `anonymize.go` (anonymisierte Kopie).
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei), `anonymize.go` (anonymisierte Kopie), `plugins.go` und `plugins.json` (Katalog der Plugins und ihrer Spuren), `shortcode_ways.go` (Wege der Umwandlung für Shortcodes von Page-Buildern und Plugins), `plugindata.go` (Einstellungen von Plugins als Eigenschaften, Tabellen).

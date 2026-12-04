@@ -138,7 +138,7 @@ func testWXR() string {
 		wxrItem("41", "nav_menu_item", "publish", "0", "SECRET Outside", "41", "", meta("_menu_item_type", "custom")+meta("_menu_item_url", "https://partner.example.org/")) +
 		wxrItem("42", "nav_menu_item", "publish", "0", "SECRET Bad", "42", "", meta("_menu_item_type", "custom")+meta("_menu_item_url", "javascript:alert(1)")) +
 		wxrItem("60", "wp_block", "publish", "0", "SECRET shared", "secret-shared", "<!-- wp:paragraph -->\n<p>SECRET shared text</p>\n<!-- /wp:paragraph -->\n<!-- wp:block {\"ref\":60} /-->", "") +
-		wxrItem("50", "tribe_events", "publish", "0", "SECRET Event", "secret-event", "SECRET event text", "") +
+		wxrItem("50", "acme_thing", "publish", "0", "SECRET Event", "secret-event", "SECRET event text", "") +
 		"<item><title>no number</title><wp:post_type>post</wp:post_type><wp:status>publish</wp:status></item>" +
 		`</channel></rss>`
 }
@@ -279,7 +279,7 @@ func TestReportHasNoContent(t *testing.T) {
 	for _, f := range r.Findings {
 		codes[f.Code] = f.Count
 	}
-	if codes["media-missing"] != 1 || codes["protected"] != 1 || codes["private"] != 1 || codes["comments-unapproved"] != 1 || codes["pingbacks"] != 1 || codes["item-type:tribe_events"] != 1 {
+	if codes["media-missing"] != 1 || codes["protected"] != 1 || codes["private"] != 1 || codes["comments-unapproved"] != 1 || codes["pingbacks"] != 1 || codes["item-type:acme_thing"] != 1 {
 		t.Errorf("findings: %v", codes)
 	}
 	// the names of settings show the plugins; a key with a hash is one name
@@ -363,7 +363,7 @@ func TestBuildImportFile(t *testing.T) {
 	if el["e-22"].State != "draft" || el["e-23"].State != "draft" || el["e-24"].Ref != "" {
 		t.Errorf("protected %q private %q never saved %q", el["e-22"].State, el["e-23"].State, el["e-24"].Ref)
 	}
-	if p := el["e-20"].Properties; len(p) != 1 || p[0].Name != "featured_image" || p[0].Value != "/.ewiki-import/file/f-30" {
+	if p := el["e-20"].Properties; len(p) != 2 || p[0].Name != "featured_image" || p[0].Value != "/.ewiki-import/file/f-30" || p[1].Name != "seo_title" || p[1].Value != "SECRET seo" {
 		t.Errorf("properties: %+v", p)
 	}
 	rev := map[string]importfile.Line{}
@@ -402,7 +402,7 @@ func TestBuildImportFile(t *testing.T) {
 	for _, s := range ofKind(lines, "skipped") {
 		skipped[s.Source.Kind]++
 	}
-	if skipped["attachment"] != 1 || skipped["menu entry"] != 1 || skipped["tribe_events"] != 1 || skipped["post"] != 1 || skipped["wp_block"] != 1 {
+	if skipped["attachment"] != 1 || skipped["menu entry"] != 1 || skipped["acme_thing"] != 1 || skipped["post"] != 1 || skipped["wp_block"] != 1 {
 		t.Errorf("skipped: %v", skipped)
 	}
 }
@@ -603,7 +603,7 @@ func TestAnonymizedCopy(t *testing.T) {
 		}
 		_ = e.Close()
 		if res.Items != 16 || files && res.Files != 4 || !contains(res.KeptNames, "block columns") || !contains(res.KeptNames, "shortcode orderform") ||
-			!contains(res.KeptNames, "setting _yoast_wpseo_title") || !contains(res.KeptNames, "type tribe_events") {
+			!contains(res.KeptNames, "setting _yoast_wpseo_title") || !contains(res.KeptNames, "type acme_thing") {
 			t.Errorf("result: %+v", res)
 		}
 		if st, _ := os.Stat(out); st.Mode().Perm() != 0o600 {

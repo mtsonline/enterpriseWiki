@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sync"
 )
 
 // Mapping says what becomes of one block of the block editor ("wp:name")
@@ -19,7 +20,14 @@ type Mapping struct {
 	// Target is the block of the wiki for AsMacro; Set its fixed settings.
 	Target string            `json:"target,omitempty"`
 	Set    map[string]string `json:"set,omitempty"`
-	Note   string            `json:"note,omitempty"`
+	// Params of a shortcode: setting of the wiki block (or role of the
+	// way: text, link, title, image, ids, address) -> names of the settings
+	// of the source that can hold it, divided by "|"; the first one set wins.
+	Params map[string]string `json:"params,omitempty"`
+	// Parts names the shortcodes inside that are the parts of this one
+	// (columns of a row, panels of an accordion), divided by "|".
+	Parts string `json:"parts,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 // The ways of the conversion.
@@ -32,6 +40,14 @@ const (
 	AsMacro   = "macro"   // a block of the wiki that builds the same list or field
 	AsEmbed   = "embed"   // a page of another site: kept as a link in a marked block
 	AsMissing = "missing" // a marked block with the settings and the content
+	// ways of shortcodes only
+	AsRestricted = "restricted" // limits who sees its content: a marked block shown to editors only
+	AsHeading    = "heading"    // a heading from a setting
+	AsTitled     = "titled"     // a title from a setting, then the content
+	AsImage      = "image"      // a picture of the media library by number or address
+	AsGallery    = "gallery"    // pictures of the media library by their numbers
+	AsParts      = "parts"      // a block of the wiki with parts (tabs, accordion) from the shortcodes inside
+	AsCode       = "code"       // its content is code, shown as it is written
 )
 
 //go:embed mapping.json
@@ -43,14 +59,31 @@ type MappingFile struct {
 	Entries []Mapping `json:"entries"`
 }
 
-// LoadMapping reads the built-in list and checks it.
+// LoadMapping returns the built-in list, checked.
 func LoadMapping() (*MappingFile, map[string]*Mapping, error) {
+	l := loadedMapping()
+	return l.file, l.by, l.err
+}
+
+type mappingResult struct {
+	file *MappingFile
+	by   map[string]*Mapping
+	err  error
+}
+
+var loadedMapping = sync.OnceValue(func() mappingResult {
+	f, by, err := readMapping()
+	return mappingResult{f, by, err}
+})
+
+func readMapping() (*MappingFile, map[string]*Mapping, error) {
 	var f MappingFile
 	if err := json.Unmarshal(mappingJSON, &f); err != nil {
 		return nil, nil, fmt.Errorf("mapping: %w", err)
 	}
 	states := map[string]bool{"mapped": true, "partial": true, "design": true, "missing": true}
-	ways := map[string]bool{AsHTML: true, AsDrop: true, AsGrid: true, AsButton: true, AsRaw: true, AsMacro: true, AsEmbed: true, AsMissing: true}
+	ways := map[string]bool{AsHTML: true, AsDrop: true, AsGrid: true, AsButton: true, AsRaw: true, AsMacro: true, AsEmbed: true, AsMissing: true,
+		AsRestricted: true, AsHeading: true, AsTitled: true, AsImage: true, AsGallery: true, AsParts: true, AsCode: true}
 	by := map[string]*Mapping{}
 	for i := range f.Entries {
 		m := &f.Entries[i]
@@ -59,8 +92,10 @@ func LoadMapping() (*MappingFile, map[string]*Mapping, error) {
 			return nil, nil, fmt.Errorf("mapping: entry %d has no name or a name used twice (%q)", i, m.Source)
 		case !states[m.State] || !ways[m.As]:
 			return nil, nil, fmt.Errorf("mapping: %s has an unknown state or way", m.Source)
-		case (m.As == AsMacro) != (m.Target != ""):
-			return nil, nil, fmt.Errorf("mapping: %s: a target belongs to the way %q and only to it", m.Source, AsMacro)
+		case (m.As == AsMacro || m.As == AsParts) != (m.Target != ""):
+			return nil, nil, fmt.Errorf("mapping: %s: a target belongs to the ways %q and %q and only to them", m.Source, AsMacro, AsParts)
+		case (m.As == AsParts || (m.As == AsGrid && m.Source[0] == '[')) != (m.Parts != ""):
+			return nil, nil, fmt.Errorf("mapping: %s: parts belong to a shortcode with the way %q or %q", m.Source, AsParts, AsGrid)
 		}
 		by[m.Source] = m
 	}

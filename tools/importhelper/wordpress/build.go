@@ -59,7 +59,12 @@ type builder struct {
 	questions map[string]bool
 	skipped   []importfile.Line
 	blocks    map[string]string // number of a shared block -> its content
+	types     map[string]bool   // types of items of plugins that become elements
+	cat       *catalogue
 }
+
+// typeRef is the category for the items of one type of a plugin.
+func typeRef(typ string) string { return "c-type-" + typ }
 
 func (b *builder) userRef(login string) string {
 	if login == "" {
@@ -159,12 +164,15 @@ func (b *builder) plan() {
 	s := b.s
 	for _, it := range s.items {
 		switch {
-		case (it.typ == "page" || it.typ == "post") && it.state() != "":
+		case it.carried() && it.state() != "":
 			b.isElement[it.id] = true
+			if it.pluginType {
+				b.types[it.typ] = true
+			}
 			if key, _, ok := s.addressKey(it.link); ok && key != "" {
 				b.paths[key] = "e-" + it.id
 			}
-			if it.protected || it.status == "private" {
+			if it.protected || it.status == "private" || it.restricted != "" || (it.draftType && it.status == "publish") {
 				b.questions["protected"] = true
 			}
 		case it.typ == "attachment":
@@ -186,6 +194,9 @@ func (b *builder) plan() {
 func (b *builder) categoryOf(it *item) string {
 	if it.typ == "post" {
 		return blogRef
+	}
+	if it.pluginType {
+		return typeRef(it.typ)
 	}
 	if b.category[it.id] != "" {
 		return b.category[it.id]
@@ -237,7 +248,10 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		return nil, err
 	}
 	b := &builder{e: e, s: s, blocks: shared, users: map[string]string{}, byUID: map[string]string{}, isElement: map[string]bool{}, category: map[string]string{},
-		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}}
+		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}, types: map[string]bool{}}
+	if b.cat, err = plugins(); err != nil {
+		return nil, err
+	}
 	b.conv = newConverter(wiki, blocks, b)
 	for _, a := range s.authors {
 		ref := "u-" + shortHash(a.login)
@@ -250,6 +264,13 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		b.userRef(it.creator)
 	}
 	b.plan()
+	// Security: where rules on who may read are not in the export, or
+	// content was shown to some people only, a person must decide
+	for _, f := range rep.Findings {
+		if f.Code == "access-rules-not-in-export" || f.Code == "restricted-content" {
+			b.questions["protected"] = true
+		}
+	}
 
 	w, err := importfile.Create(out)
 	if err != nil {
@@ -377,6 +398,12 @@ func (b *builder) write(w *importfile.Writer) error {
 			return err
 		}
 	}
+	// a category for every type of items a plugin added
+	for _, typ := range sortedKeys(b.types) {
+		if err := add(importfile.Line{Kind: "category", Ref: typeRef(typ), Parent: rootRef, Title: typ, Source: &importfile.Source{Kind: "item type", ID: typ}}); err != nil {
+			return err
+		}
+	}
 	// a category after the category it lies in
 	depth := func(it *item) int {
 		n := 0
@@ -437,7 +464,12 @@ func (b *builder) write(w *importfile.Writer) error {
 		if id := it.meta["_thumbnail_id"]; b.hasFile[id] {
 			l.Properties = append(l.Properties, importfile.Property{Name: "featured_image", Value: importfile.RefPrefix + "file/f-" + id})
 		}
+		l.Properties = append(l.Properties, b.properties(it)...)
 		switch {
+		case it.restricted != "":
+			b.conv.lose("limit of a plugin on who may see a post (the post arrives as a draft; the rule is not carried over)")
+		case it.draftType && it.status == "publish":
+			b.conv.lose("item of a type of a plugin that is not meant for everybody or needs a function the wiki lacks (arrives as a draft)")
 		case it.protected:
 			b.conv.lose("protection by a password (the post arrives as a draft; the password is not carried over)")
 		case it.status == "private":
@@ -479,8 +511,14 @@ func (b *builder) write(w *importfile.Writer) error {
 			at = it.date
 		}
 		b.conv.post = it.id
+		body := ""
+		if it.typ == "tablepress_table" {
+			body = b.table(x.Get("content:encoded"), it.meta["_tablepress_table_options"])
+		} else {
+			body = b.conv.convert(x.Get("content:encoded"))
+		}
 		if err := add(importfile.Line{Kind: "revision", Element: "e-" + it.id, Number: 1, Title: it.title, Author: b.userRef(it.creator), At: at,
-			Body: &importfile.Body{Format: "html", Source: b.conv.convert(x.Get("content:encoded"))}}); err != nil {
+			Lang: strings.ReplaceAll(it.lang, "_", "-"), Body: &importfile.Body{Format: "html", Source: body}}); err != nil {
 			return err
 		}
 		for _, c := range x.All("wp:comment") {
@@ -572,6 +610,10 @@ func (b *builder) write(w *importfile.Writer) error {
 		l := importfile.Line{Kind: "shortcut", Category: rootRef, Title: it.title, Position: it.order}
 		target := s.byID[it.meta["_menu_item_object_id"]]
 		switch {
+		case it.restricted != "":
+			// Security: an entry some roles saw only is no link for everybody
+			b.skip("menu entry", it.id, "a plugin limits who sees the entry; it is not carried over as a link for everybody")
+			continue
 		case it.meta["_menu_item_type"] == "post_type" && target != nil && b.isElement[target.id]:
 			l.To = "e-" + target.id
 			if l.Title == "" {
@@ -608,12 +650,16 @@ func (b *builder) write(w *importfile.Writer) error {
 	for _, it := range s.items {
 		switch {
 		case b.isElement[it.id] || it.typ == "attachment" || it.typ == "nav_menu_item":
-		case it.typ == "page" || it.typ == "post":
+		case it.carried():
 			b.skip(it.typ, it.id, "state "+identifier(it.status)+" is not carried over")
 		case it.typ == "wp_block":
 			b.skip(it.typ, it.id, "a block shared by several posts: its content is copied into every post that uses it")
 		default:
-			b.skip(it.typ, it.id, "items of this type have no counterpart yet")
+			if p := b.cat.types[it.typ]; p != nil {
+				b.skip(it.typ, it.id, "belongs to the plugin "+p.ID+" ("+p.State+"): "+p.Export)
+			} else {
+				b.skip(it.typ, it.id, "items of this type have no counterpart yet")
+			}
 		}
 	}
 	for _, l := range b.skipped {

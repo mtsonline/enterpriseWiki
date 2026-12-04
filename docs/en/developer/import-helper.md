@@ -141,7 +141,8 @@ For WordPress there are the report, the import file and the anonymized copy (`-a
 | old address of a post | redirect (`redirect`; the path is in `source` as `path`) |
 | featured image, "sticky" | properties `featured_image`, `sticky` |
 | Block that several posts share | its content is copied into every post that uses it (counted) |
-| other kinds of items (of plugins or the theme) | skipped, with kind and id |
+| types of items of plugins | see [Plugins](#plugins) |
+| types of items the program does not know (theme, own code) | skipped, with kind and id |
 
 The export holds only the current content, no older versions.
 
@@ -150,6 +151,39 @@ The export holds only the current content, no older versions.
 **Content:** the block editor marks every block with a comment; the classic editor writes HTML with line breaks instead of paragraphs and shortcodes in square brackets. Both are converted into the HTML of the wiki. The mapping of blocks and shortcodes is in [`tools/importhelper/wordpress/mapping.json`](../../../tools/importhelper/wordpress/mapping.json) with the ways `html` (the HTML of the block), `grid` (columns), `button`, `macro` (a block of the wiki builds the same list), `raw`, `embed`, `drop` and `missing`. A block that is not in the list (of a plugin) is kept with its settings and its content in a marked block. Only the site knows which names are shortcodes. So a shortcode is what WordPress itself brings, what carries settings (`name="value"`) or has a closing counterpart; anything else in square brackets stays text.
 
 The report names for every block and shortcode the number of uses and the names of the settings, and the names of the settings of posts (`postmeta`). They show which plugins left data behind. Checked with the public test data for themes (two exports, 258 items): the sanitizer of the wiki changes none of the 169 converted bodies.
+
+### Plugins
+
+A WordPress site gets most of its functions from plugins. The export does not list them, but each leaves traces: blocks with its prefix, shortcodes, types of items, settings of items (`postmeta`) and taxonomies. The catalogue [`tools/importhelper/wordpress/plugins.json`](../../../tools/importhelper/wordpress/plugins.json) names these traces for the plugins in wide use (177 entries in the groups SEO, forms, page builders, block libraries, shop, events, languages, tables, galleries, sliders, access, courses, forum, knowledge base, fields, redirects, media, consent and more). For each plugin it says what of its data the export holds (`export`), how far the wiki covers it (`state`: `mapped`, `partial`, `design`, `missing`, or `nothing` when nothing belongs into the wiki) and what the wiki lacks (`wiki`).
+
+The report has the section “Plugins” for it: every plugin found, with the number of its traces by kind. Only names are compared; nothing of the content is read for it. The names of the traces come from the public documentation and the public source of the plugins. An entry is confirmed only by an export that shows it.
+
+What the program makes of the traces:
+
+| Trace | In the import file |
+|---|---|
+| Shortcodes of page builders that write their layout into the content (three builders and one collection of shortcodes, 119 shortcodes) | Rows with columns become the block `grid`; text, headings, pictures, buttons and galleries stay content; tabs, accordions, texts that open, message boxes, calls to action, counters, testimonials, headers and dividers become the matching blocks. Widths, colours and animations are lost (counted). |
+| Types of items that are pages for readers (events, knowledge base, portfolio, FAQ and the like) | one category `c-type-TYPE` per type, every item an element in it |
+| Types that are not meant for everybody or need a function the wiki lacks (lessons of courses, products of a shop, downloads with access rules, tables) | as above, but always as a draft |
+| all other types of a plugin (forms with their e-mail settings, orders, messages people sent, logs, code snippets) | skipped, with the name of the plugin as the reason |
+| Title and description for search engines, “do not list” (five SEO plugins) | properties `seo_title`, `seo_description`, `noindex`; texts built from templates of the plugin are left out (counted) |
+| Start, end and address of an event | properties `event_start`, `event_end` (UTC), `event_all_day`, `event_url` |
+| Language of a post and the group of its translations | `lang` on the revision, property `translation_group` |
+| Page that only leads to another address | property `links_to` |
+| Table of a table plugin | draft with the table as HTML |
+| Table of contents, placed by hand | block `toc` |
+| Code with colours | code block |
+
+**Security with plugins:**
+
+- A post a plugin shows to some people only (a setting of the post, for example roles or groups) arrives as a draft. The rule itself is not carried over.
+- Content inside a shortcode that shows it to some people only (members, roles, people who are signed in) is kept in a marked block with `restricted`: only editors see it until a person has decided.
+- Several membership plugins keep their rules in tables of their own or in the options. **The export then does not say which pages were protected.** When the program finds traces of such a plugin, the report warns (`access-rules-not-in-export`) and the import file asks the question `protected`. A plugin that leaves no trace at all in the export cannot be found: please check the list of active plugins of the site before the import.
+- A menu entry only some roles saw does not become a link for everybody.
+- A post with a status a plugin added arrives as a draft.
+- Code snippets, scripts and HTML written by hand on the old site are never run or shown.
+
+Page builders that do not write their layout into the content but into a setting of the post are not read yet: the copy in the content field (texts, pictures, links) is carried over, the layout is not. The report says so (`builder-layout-not-read`).
 
 ## Security
 
@@ -211,4 +245,4 @@ Sources:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`forms_matrix.go`](../../../tools/importhelper/confluence/forms_matrix.go), [`forms_conditions.go`](../../../tools/importhelper/confluence/forms_conditions.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): forms (also matrix fields: one field per row; conditional fields: the condition `show_if` of the target field), list queries, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki.
-- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file), `anonymize.go` (anonymized copy).
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file), `anonymize.go` (anonymized copy), `plugins.go` and `plugins.json` (catalogue of plugins and their traces), `shortcode_ways.go` (ways of the conversion for shortcodes of page builders and plugins), `plugindata.go` (settings of plugins as properties, tables).

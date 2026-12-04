@@ -1,0 +1,4751 @@
+{
+ "version": "2026-12-04.1",
+ "plugins": [
+  {
+   "id": "wordpress-seo",
+   "name": "Yoast SEO",
+   "group": "seo",
+   "signs": {
+    "blocks": [
+     "yoast/",
+     "yoast-seo/"
+    ],
+    "shortcodes": [
+     "wpseo_breadcrumb",
+     "wpseo_sitemap",
+     "wpseo_address",
+     "wpseo_map",
+     "wpseo_opening_hours"
+    ],
+    "types": [],
+    "meta": [
+     "_yoast_wpseo_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "seo-by-rank-math",
+   "name": "Rank Math SEO",
+   "group": "seo",
+   "signs": {
+    "blocks": [
+     "rank-math/"
+    ],
+    "shortcodes": [
+     "rank_math_breadcrumb",
+     "rank_math_rich_snippet",
+     "rank_math_contact_info"
+    ],
+    "types": [],
+    "meta": [
+     "rank_math_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "all-in-one-seo-pack",
+   "name": "All in One SEO",
+   "group": "seo",
+   "signs": {
+    "blocks": [
+     "aioseo/"
+    ],
+    "shortcodes": [
+     "aioseo_breadcrumbs",
+     "aioseo_html_sitemap"
+    ],
+    "types": [],
+    "meta": [
+     "_aioseo_",
+     "_aioseop_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "wp-seopress",
+   "name": "SEOPress",
+   "group": "seo",
+   "signs": {
+    "blocks": [
+     "wpseopress/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_seopress_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "autodescription",
+   "name": "The SEO Framework",
+   "group": "seo",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_genesis_title",
+     "_genesis_description",
+     "_genesis_noindex",
+     "_genesis_canonical_uri",
+     "_tsf_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "slim-seo",
+   "name": "Slim SEO",
+   "group": "seo",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "slim_seo"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of items",
+   "state": "partial",
+   "wiki": "Carried over as properties of the element: title and description for search engines and the wish not to be listed, when they are plain text. Lost: templates with variables, social previews, schema data, the analysis. Redirects of the plugin are not in the export. The wiki has no SEO fields per element yet (question 44)."
+  },
+  {
+   "id": "contact-form-7",
+   "name": "Contact Form 7",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "contact-form-7/"
+    ],
+    "shortcodes": [
+     "contact-form-7",
+     "contact-form"
+    ],
+    "types": [
+     "wpcf7_contact_form"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms as items with their settings",
+   "state": "design",
+   "wiki": "The wiki has forms as an element type (content.forms). Each form is an item (wpcf7_contact_form) with its fields as a template text and the e-mail settings; a converter to a form element is the next step. Until then the place of a form in a page is a marked block and the form is listed as skipped. Entries people sent are never part of this export."
+  },
+  {
+   "id": "wpforms-lite",
+   "name": "WPForms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "wpforms/"
+    ],
+    "shortcodes": [
+     "wpforms"
+    ],
+    "types": [
+     "wpforms",
+     "wpforms_log"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms as items with their settings",
+   "state": "design",
+   "wiki": "The wiki has forms as an element type (content.forms). Each form is an item (wpforms) whose content is the list of fields; a converter to a form element is the next step. Entries people sent are never part of this export."
+  },
+  {
+   "id": "gravityforms",
+   "name": "Gravity Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "gravityforms/"
+    ],
+    "shortcodes": [
+     "gravityform",
+     "gravityforms"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). The export holds only the place of a form in a page (marked block with its number). The forms need the export of the plugin itself (JSON). Entries people sent are never part of this export."
+  },
+  {
+   "id": "ninja-forms",
+   "name": "Ninja Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "ninja-forms/"
+    ],
+    "shortcodes": [
+     "ninja_form",
+     "ninja_forms"
+    ],
+    "types": [
+     "nf_sub"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). Only the place of a form in a page is in the export. Sent entries (nf_sub) are personal data and are never carried over. Entries people sent are never part of this export."
+  },
+  {
+   "id": "formidable",
+   "name": "Formidable Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "formidable/"
+    ],
+    "shortcodes": [
+     "formidable",
+     "display-frm-data",
+     "frm-stats",
+     "frm-search"
+    ],
+    "types": [
+     "frm_display",
+     "frm_form_actions",
+     "frm_styles"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). Only the place of a form in a page is in the export. Entries people sent are never part of this export."
+  },
+  {
+   "id": "fluentform",
+   "name": "Fluent Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "fluentfom/",
+     "fluentform/"
+    ],
+    "shortcodes": [
+     "fluentform",
+     "fluentform_info"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). Only the place of a form in a page is in the export. Entries people sent are never part of this export."
+  },
+  {
+   "id": "forminator",
+   "name": "Forminator",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "forminator/"
+    ],
+    "shortcodes": [
+     "forminator_form",
+     "forminator_poll",
+     "forminator_quiz"
+    ],
+    "types": [
+     "forminator_forms",
+     "forminator_polls",
+     "forminator_quizzes"
+    ],
+    "meta": [
+     "forminator_form_meta"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms, polls and quizzes as items with their settings",
+   "state": "design",
+   "wiki": "The wiki has forms as an element type (content.forms). Forms are items (forminator_forms) with their fields in a setting; a converter is possible. Entries people sent are never part of this export."
+  },
+  {
+   "id": "everest-forms",
+   "name": "Everest Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "everest-forms/"
+    ],
+    "shortcodes": [
+     "everest_form"
+    ],
+    "types": [
+     "everest_form"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms as items",
+   "state": "design",
+   "wiki": "The wiki has forms as an element type (content.forms). Forms are items (everest_form) whose content is the list of fields. Entries people sent are never part of this export."
+  },
+  {
+   "id": "caldera-forms",
+   "name": "Caldera Forms",
+   "group": "forms",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "caldera_form",
+     "caldera_form_modal"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in options",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). Only the place of a form in a page is in the export. Entries people sent are never part of this export."
+  },
+  {
+   "id": "ws-form",
+   "name": "WS Form",
+   "group": "forms",
+   "signs": {
+    "blocks": [
+     "wsf-block/"
+    ],
+    "shortcodes": [
+     "ws_form"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: forms live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has forms as an element type (content.forms). Only the place of a form in a page is in the export. Entries people sent are never part of this export."
+  },
+  {
+   "id": "happyforms",
+   "name": "Happyforms",
+   "group": "forms",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "happyforms"
+    ],
+    "types": [
+     "happyform"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms as items",
+   "state": "design",
+   "wiki": "The wiki has forms as an element type (content.forms). Forms are items (happyform) with their fields in settings. Entries people sent are never part of this export."
+  },
+  {
+   "id": "flamingo",
+   "name": "Flamingo",
+   "group": "forms",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "flamingo_inbound",
+     "flamingo_outbound",
+     "flamingo_contact"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "messages people sent, as items",
+   "state": "nothing",
+   "wiki": "Messages sent through forms and the address book are personal data. They are never carried over and are listed as skipped."
+  },
+  {
+   "id": "mailchimp-for-wp",
+   "name": "MC4WP: Mailchimp for WordPress",
+   "group": "newsletter",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "mc4wp_form"
+    ],
+    "types": [
+     "mc4wp-form"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "sign-up forms as items",
+   "state": "design",
+   "wiki": "The wiki has a newsletter block that posts an address to a service. The form (mc4wp-form) holds the HTML of the sign-up; the address of the list lives in the options and is not in the export."
+  },
+  {
+   "id": "elementor",
+   "name": "Elementor",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "elementor-template"
+    ],
+    "types": [
+     "elementor_library",
+     "e-landing-page",
+     "elementor_font",
+     "elementor_icons",
+     "elementor_snippet",
+     "e-floating-buttons"
+    ],
+    "meta": [
+     "_elementor_"
+    ],
+    "taxonomies": [
+     "elementor_library_type",
+     "elementor_library_category"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item (JSON); the content field holds a plain copy of the texts",
+   "state": "design",
+   "wiki": "Page builder. The layout is the setting _elementor_data, a tree of sections, columns and widgets. Today the plain copy in the content is carried over: texts, pictures and links arrive, the layout does not. A converter for the tree is the next step. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "js_composer",
+   "name": "WPBakery Page Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "vc_*"
+    ],
+    "types": [],
+    "meta": [
+     "_wpb_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as shortcodes in the content",
+   "state": "partial",
+   "wiki": "Page builder. Rows and columns become a grid; text, headings, pictures, buttons, galleries, tabs, accordions, toggles, message boxes and calls to action become content or blocks. Grids of posts, charts and widgets stay marked blocks. Names of the settings follow the public documentation and are not confirmed by an export. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "divi-builder",
+   "name": "Divi Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "et_pb_*"
+    ],
+    "types": [
+     "et_pb_layout",
+     "et_theme_builder",
+     "et_template",
+     "et_header_layout",
+     "et_body_layout",
+     "et_footer_layout"
+    ],
+    "meta": [
+     "_et_pb_",
+     "_et_builder_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as shortcodes in the content",
+   "state": "partial",
+   "wiki": "Page builder. Rows and columns become a grid; text, pictures, buttons, blurbs, calls to action, tabs, accordions, toggles, sliders, counters, testimonials and headers become content or blocks. Forms, maps, blog lists and shop modules stay marked blocks. Names of the settings follow the public documentation and are not confirmed by an export. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "fusion-builder",
+   "name": "Avada Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "fusion_*"
+    ],
+    "types": [
+     "fusion_template",
+     "fusion_element",
+     "fusion_tb_section",
+     "fusion_tb_layout",
+     "fusion_form",
+     "fusion_icons",
+     "slide",
+     "avada_portfolio",
+     "avada_faq"
+    ],
+    "meta": [
+     "_fusion",
+     "pyre_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [
+    "avada_portfolio",
+    "avada_faq"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as shortcodes in the content",
+   "state": "partial",
+   "wiki": "Page builder. Rows and columns become a grid; text, titles, pictures, buttons, tabs, toggles, alerts, testimonials and tagline boxes become content or blocks. Sliders, forms, maps and lists of posts stay marked blocks. Names of the settings follow the public documentation and are not confirmed by an export. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "beaver-builder-lite-version",
+   "name": "Beaver Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "fl_builder_insert_layout"
+    ],
+    "types": [
+     "fl-builder-template",
+     "fl-theme-layout"
+    ],
+    "meta": [
+     "_fl_builder_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item (serialized data); the content field holds a plain copy",
+   "state": "design",
+   "wiki": "Page builder. Like the first builder in this list: the plain copy in the content is carried over, the layout (_fl_builder_data) is not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "siteorigin-panels",
+   "name": "Page Builder by SiteOrigin",
+   "group": "builder",
+   "signs": {
+    "blocks": [
+     "siteorigin-panels/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "panels_data"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item; the content field holds a plain copy",
+   "state": "design",
+   "wiki": "Page builder. The plain copy in the content is carried over, the layout (panels_data) is not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "oxygen",
+   "name": "Oxygen",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "ct_template",
+     "oxy_user_library"
+    ],
+    "meta": [
+     "ct_builder_",
+     "_ct_builder_",
+     "ct_other_template"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item",
+   "state": "missing",
+   "wiki": "Page builder. The content field is usually empty; the layout (ct_builder_shortcodes, _ct_builder_json) is not read yet, so such pages arrive empty and are counted. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "bricks",
+   "name": "Bricks",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "bricks_template"
+    ],
+    "meta": [
+     "_bricks_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item",
+   "state": "missing",
+   "wiki": "Page builder. The content field is usually empty; the layout (_bricks_page_content_2) is not read yet, so such pages arrive empty and are counted. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "brizy",
+   "name": "Brizy",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "editor-template",
+     "editor-story",
+     "brizy-global-block",
+     "brizy-saved-block",
+     "brizy_template"
+    ],
+    "meta": [
+     "brizy"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item; the content field holds a copy",
+   "state": "design",
+   "wiki": "Page builder. The copy in the content is carried over. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "visualcomposer",
+   "name": "Visual Composer Website Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "vcv_templates",
+     "vcv_headers",
+     "vcv_footers",
+     "vcv_sidebars"
+    ],
+    "meta": [
+     "vcv-",
+     "vcvSourceCss",
+     "_vcv-"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item; the content field holds the rendered copy",
+   "state": "design",
+   "wiki": "Page builder. The rendered copy in the content is carried over. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "themify-builder",
+   "name": "Themify Builder",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "themify_*"
+    ],
+    "types": [
+     "tbuilder_layout",
+     "tbuilder_layout_part"
+    ],
+    "meta": [
+     "_themify_builder"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item",
+   "state": "design",
+   "wiki": "Page builder. The layout (_themify_builder_settings_json) is not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "thrive-visual-editor",
+   "name": "Thrive Architect",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "tcb_lightbox",
+     "tcb_symbol",
+     "tve_form_type"
+    ],
+    "meta": [
+     "tve_",
+     "tcb_",
+     "thrive_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as settings of each item",
+   "state": "design",
+   "wiki": "Page builder. The layout (tve_updated_post) is not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "seedprod",
+   "name": "SeedProd",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "seedprod"
+    ],
+    "meta": [
+     "_seedprod_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout in the content as JSON",
+   "state": "missing",
+   "wiki": "Page builder. Landing pages of this builder are not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "live-composer-page-builder",
+   "name": "Live Composer",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "dslc_*"
+    ],
+    "types": [
+     "dslc_templates",
+     "dslc_hf",
+     "dslc_projects",
+     "dslc_galleries",
+     "dslc_staff",
+     "dslc_testimonials",
+     "dslc_downloads",
+     "dslc_partners"
+    ],
+    "meta": [
+     "dslc_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [
+    "dslc_projects",
+    "dslc_staff",
+    "dslc_testimonials"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as a setting of each item",
+   "state": "design",
+   "wiki": "Page builder. Not read yet. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+  },
+  {
+   "id": "kadence-blocks",
+   "name": "Kadence Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "kadence/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "ultimate-addons-for-gutenberg",
+   "name": "Spectra",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "uagb/",
+     "spectra/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "generateblocks",
+   "name": "GenerateBlocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "generateblocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "stackable-ultimate-gutenberg-blocks",
+   "name": "Stackable",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "ugb/",
+     "stackable/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "coblocks",
+   "name": "CoBlocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "coblocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "otter-blocks",
+   "name": "Otter Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "themeisle-blocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "essential-blocks",
+   "name": "Essential Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "essential-blocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "ultimate-blocks",
+   "name": "Ultimate Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "ub/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "genesis-blocks",
+   "name": "Genesis Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "genesis-blocks/",
+     "atomic-blocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "getwid",
+   "name": "Getwid",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "getwid/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "qubely",
+   "name": "Qubely",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "qubely/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "blocksy-companion",
+   "name": "Blocksy Companion",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "blocksy/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "gutenkit-blocks-addon",
+   "name": "GutenKit",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "gutenkit/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "premium-blocks-for-gutenberg",
+   "name": "Premium Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "premium/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "the-plus-addons-for-block-editor",
+   "name": "Nexter Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "tpgb/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "greenshift-animation-and-page-builder-blocks",
+   "name": "Greenshift",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "greenshift-blocks/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "advanced-gutenberg",
+   "name": "PublishPress Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "advgb/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "editorskit",
+   "name": "EditorsKit",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "editorskit/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "gutentor",
+   "name": "Gutentor",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "gutentor/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "kioken-blocks",
+   "name": "Kioken Blocks",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "kioken/"
+    ],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks in the content",
+   "state": "partial",
+   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+  },
+  {
+   "id": "jetpack",
+   "name": "Jetpack",
+   "group": "blocks",
+   "signs": {
+    "blocks": [
+     "jetpack/",
+     "a8c/",
+     "videopress/"
+    ],
+    "shortcodes": [
+     "contact-form",
+     "contact-field",
+     "slideshow",
+     "tiled-gallery",
+     "googlemaps",
+     "recipe",
+     "archives",
+     "jetpack_subscription_form",
+     "jetpack-related-posts",
+     "wpvideo",
+     "polldaddy",
+     "crowdsignal"
+    ],
+    "types": [
+     "jetpack-portfolio",
+     "jetpack-testimonial",
+     "feedback",
+     "jp_pay_order",
+     "jp_pay_product"
+    ],
+    "meta": [
+     "_jetpack_",
+     "jetpack_",
+     "_publicize_",
+     "_wpas_",
+     "switch_like_status",
+     "sharing_disabled"
+    ],
+    "taxonomies": [
+     "jetpack-portfolio-type",
+     "jetpack-portfolio-tag"
+    ]
+   },
+   "content_types": [
+    "jetpack-portfolio",
+    "jetpack-testimonial"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "blocks and shortcodes in the content, settings of items",
+   "state": "partial",
+   "wiki": "Collection of features. Blocks (forms, galleries, slideshow, maps, subscriptions, related posts) and shortcodes stay marked blocks; the contact form block holds its fields in the content and can become a form element later. Statistics, sharing and subscribers are not in the export."
+  },
+  {
+   "id": "woocommerce",
+   "name": "WooCommerce",
+   "group": "shop",
+   "signs": {
+    "blocks": [
+     "woocommerce/"
+    ],
+    "shortcodes": [
+     "woocommerce_cart",
+     "woocommerce_checkout",
+     "woocommerce_my_account",
+     "woocommerce_order_tracking",
+     "products",
+     "product",
+     "product_page",
+     "product_category",
+     "product_categories",
+     "add_to_cart",
+     "add_to_cart_url",
+     "recent_products",
+     "featured_products",
+     "sale_products",
+     "best_selling_products",
+     "top_rated_products",
+     "related_products",
+     "shop_messages"
+    ],
+    "types": [
+     "product",
+     "product_variation",
+     "shop_order",
+     "shop_order_refund",
+     "shop_coupon",
+     "shop_order_placehold",
+     "shop_subscription",
+     "wc_booking"
+    ],
+    "meta": [
+     "_sku",
+     "_price",
+     "_regular_price",
+     "_sale_price",
+     "_stock",
+     "_product_",
+     "_wc_",
+     "_billing_",
+     "_shipping_",
+     "_order_",
+     "_customer_user",
+     "total_sales"
+    ],
+    "taxonomies": [
+     "product_cat",
+     "product_tag",
+     "product_type",
+     "product_visibility",
+     "product_shipping_class",
+     "pa_*"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "product"
+   ],
+   "restrict_meta": [],
+   "export": "products, coupons and (older sites) orders as items with their settings",
+   "state": "missing",
+   "wiki": "Online shop. The wiki has no shop. Products arrive as drafts with their description and pictures; prices, stock, variations and the cart do not. Orders, refunds and coupons hold personal data or secrets and are never carried over. Shop pages (cart, checkout, account) arrive as pages with marked blocks."
+  },
+  {
+   "id": "easy-digital-downloads",
+   "name": "Easy Digital Downloads",
+   "group": "shop",
+   "signs": {
+    "blocks": [
+     "edd/"
+    ],
+    "shortcodes": [
+     "purchase_link",
+     "download_history",
+     "purchase_history",
+     "download_checkout",
+     "download_cart",
+     "downloads",
+     "edd_register",
+     "edd_login",
+     "edd_receipt",
+     "edd_profile_editor",
+     "edd_price"
+    ],
+    "types": [
+     "download",
+     "edd_payment",
+     "edd_discount",
+     "edd_log",
+     "edd_license"
+    ],
+    "meta": [
+     "edd_",
+     "_edd_"
+    ],
+    "taxonomies": [
+     "download_category",
+     "download_tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "download"
+   ],
+   "restrict_meta": [],
+   "export": "downloads as items; orders in tables",
+   "state": "missing",
+   "wiki": "Shop for digital goods. Downloads arrive as drafts with their description; prices and the files for sale (which are protected) do not. Payments and logs are never carried over."
+  },
+  {
+   "id": "the-events-calendar",
+   "name": "The Events Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [
+     "tribe/"
+    ],
+    "shortcodes": [
+     "tribe_events",
+     "tribe_events_list",
+     "tribe_event_inline",
+     "tribe_mini_calendar",
+     "tribe_this_week",
+     "tribe_featured_venue",
+     "tribe_events_countdown",
+     "tribe-user-event-confirmations",
+     "tribe_tickets",
+     "tribe_community_events"
+    ],
+    "types": [
+     "tribe_events",
+     "tribe_venue",
+     "tribe_organizer",
+     "tribe_event_series",
+     "tribe_rsvp_tickets",
+     "tribe_rsvp_attendees",
+     "tribe_tpp_tickets",
+     "tribe_tpp_attendees",
+     "tribe_tpp_orders",
+     "tec_tc_ticket",
+     "tec_tc_attendee",
+     "tec_tc_order"
+    ],
+    "meta": [
+     "_Event",
+     "_Venue",
+     "_Organizer",
+     "_tribe_"
+    ],
+    "taxonomies": [
+     "tribe_events_cat"
+    ]
+   },
+   "content_types": [
+    "tribe_events"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events, venues and organizers as items with their settings",
+   "state": "design",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; start, end, venue and organizer are settings (_EventStartDate …) that are carried over as properties. Turning them into events of a calendar of the wiki waits for the decision on calendars (question 38)."
+  },
+  {
+   "id": "events-manager",
+   "name": "Events Manager",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "events_list",
+     "events_calendar",
+     "event",
+     "event_form",
+     "events_map",
+     "locations_list",
+     "locations_map",
+     "location",
+     "event_search_form",
+     "my_bookings"
+    ],
+    "types": [
+     "event",
+     "event-recurring",
+     "location"
+    ],
+    "meta": [
+     "_event_",
+     "_location_",
+     "_recurrence"
+    ],
+    "taxonomies": [
+     "event-categories",
+     "event-tags"
+    ]
+   },
+   "content_types": [
+    "event",
+    "location"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events and locations as items; dates also in tables",
+   "state": "design",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; dates are settings (_event_start …). Bookings are personal data and are not in the export."
+  },
+  {
+   "id": "modern-events-calendar-lite",
+   "name": "Modern Events Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "MEC",
+     "mec-calendar"
+    ],
+    "types": [
+     "mec-events",
+     "mec_calendars",
+     "mec-books"
+    ],
+    "meta": [
+     "mec_"
+    ],
+    "taxonomies": [
+     "mec_category",
+     "mec_location",
+     "mec_organizer",
+     "mec_label",
+     "mec_speaker"
+    ]
+   },
+   "content_types": [
+    "mec-events"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events as items; dates also in tables",
+   "state": "design",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; dates are settings (mec_start_date …)."
+  },
+  {
+   "id": "all-in-one-event-calendar",
+   "name": "All-in-One Event Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ai1ec"
+    ],
+    "types": [
+     "ai1ec_event"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "events_categories",
+     "events_tags"
+    ]
+   },
+   "content_types": [
+    "ai1ec_event"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "event pages as items; dates in tables",
+   "state": "missing",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages; their dates live in a table and are not in the export."
+  },
+  {
+   "id": "event-tickets",
+   "name": "Event Tickets",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "tribe_rsvp_tickets",
+     "tribe_rsvp_attendees",
+     "tribe_tpp_attendees"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "tickets and attendees as items",
+   "state": "nothing",
+   "wiki": "Tickets, orders and attendees hold personal data and are never carried over."
+  },
+  {
+   "id": "eventon",
+   "name": "EventON",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "add_eventon",
+     "add_eventon_list",
+     "add_eventon_fc"
+    ],
+    "types": [
+     "ajde_events"
+    ],
+    "meta": [
+     "evcal_",
+     "_evcal",
+     "evo_"
+    ],
+    "taxonomies": [
+     "event_type",
+     "event_type_2",
+     "event_location",
+     "event_organizer"
+    ]
+   },
+   "content_types": [
+    "ajde_events"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events as items with their settings",
+   "state": "design",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages; dates are settings (evcal_srow, evcal_erow as Unix time)."
+  },
+  {
+   "id": "sugar-calendar-lite",
+   "name": "Sugar Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "sc_events_calendar",
+     "sc_events_list"
+    ],
+    "types": [
+     "sc_event"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "sc_event_category"
+    ]
+   },
+   "content_types": [
+    "sc_event"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "event pages as items; dates in tables",
+   "state": "missing",
+   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages; their dates live in a table."
+  },
+  {
+   "id": "polylang",
+   "name": "Polylang",
+   "group": "language",
+   "signs": {
+    "blocks": [
+     "polylang/"
+    ],
+    "shortcodes": [
+     "polylang",
+     "polylang_langswitcher"
+    ],
+    "types": [],
+    "meta": [
+     "_pll_"
+    ],
+    "taxonomies": [
+     "language",
+     "post_translations",
+     "term_language",
+     "term_translations"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "language and group of translations as terms of each item",
+   "state": "design",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). The language of each item is in the export (taxonomy language) and is written to its revisions. Which items are translations of each other is in the export too (taxonomy post_translations) and is carried over as the property translation_group; joining them into one element with several languages is a decision of the import (question 45)."
+  },
+  {
+   "id": "sitepress-multilingual-cms",
+   "name": "WPML",
+   "group": "language",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpml_language_selector_widget",
+     "wpml_language_switcher",
+     "wpml-string",
+     "wpml_translate"
+    ],
+    "types": [],
+    "meta": [
+     "_wpml_",
+     "wpml_"
+    ],
+    "taxonomies": [
+     "translation_priority"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none in a plain export: languages live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). A plain export does not say which language an item has. With the add-on for exports of the plugin each item carries the settings _wpml_import_language_code and _wpml_import_translation_group, which are read like the ones above. Without them all languages arrive side by side as separate pages."
+  },
+  {
+   "id": "translatepress-multilingual",
+   "name": "TranslatePress",
+   "group": "language",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "language-switcher",
+     "trp_language",
+     "language-include",
+     "language-exclude"
+    ],
+    "types": [],
+    "meta": [
+     "_trp_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: translations live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). Only the original language is in the export. Translations need the tables of the plugin."
+  },
+  {
+   "id": "weglot",
+   "name": "Weglot",
+   "group": "language",
+   "signs": {
+    "blocks": [
+     "weglot/"
+    ],
+    "shortcodes": [
+     "weglot_switcher"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: translations live at the service",
+   "state": "missing",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). Only the original language is in the export."
+  },
+  {
+   "id": "gtranslate",
+   "name": "GTranslate",
+   "group": "language",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "gtranslate",
+     "GTranslate",
+     "gt-link"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: machine translation in the browser",
+   "state": "nothing",
+   "wiki": "Nothing to carry over: the translation happens in the browser of the visitor."
+  },
+  {
+   "id": "qtranslate-xt",
+   "name": "qTranslate-XT",
+   "group": "language",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "qtranslate"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "all languages inside one text, marked by tags",
+   "state": "design",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). The texts of all languages stand in one field, marked like [:en]…[:de]…[:]. They are not split yet: the text arrives with all languages one after another and the marks are counted."
+  },
+  {
+   "id": "tablepress",
+   "name": "TablePress",
+   "group": "tables",
+   "signs": {
+    "blocks": [
+     "tablepress/"
+    ],
+    "shortcodes": [
+     "table",
+     "table-info",
+     "tablepress"
+    ],
+    "types": [
+     "tablepress_table"
+    ],
+    "meta": [
+     "_tablepress_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [
+    "tablepress_table"
+   ],
+   "restrict_meta": [],
+   "export": "tables as items (cells as JSON); the numbers of the tables live in the options",
+   "state": "partial",
+   "wiki": "Tables. The wiki has HTML tables in content. Each table arrives as a draft page with its cells as an HTML table. A page that shows a table by number ([table id=…]) keeps a marked block: which table has which number is not in the export. Sorting, search and paging of the table in the browser need a table block in the wiki."
+  },
+  {
+   "id": "wpdatatables",
+   "name": "wpDataTables",
+   "group": "tables",
+   "signs": {
+    "blocks": [
+     "wpdatatables/"
+    ],
+    "shortcodes": [
+     "wpdatatable",
+     "wpdatachart"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: tables live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Only the place of a table or chart in a page is in the export."
+  },
+  {
+   "id": "ninja-tables",
+   "name": "Ninja Tables",
+   "group": "tables",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ninja_tables",
+     "ninja_table_builder"
+    ],
+    "types": [
+     "ninja-table"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "table definitions as items; rows in tables of the plugin",
+   "state": "missing",
+   "wiki": "Only the definition and the place of a table are in the export, not its rows."
+  },
+  {
+   "id": "wp-table-builder",
+   "name": "WP Table Builder",
+   "group": "tables",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wptb"
+    ],
+    "types": [
+     "wptb-tables"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [
+    "wptb-tables"
+   ],
+   "restrict_meta": [],
+   "export": "tables as items",
+   "state": "design",
+   "wiki": "Tables are items (wptb-tables) whose content is the HTML of the table; they could arrive as pages."
+  },
+  {
+   "id": "nextgen-gallery",
+   "name": "NextGEN Gallery",
+   "group": "gallery",
+   "signs": {
+    "blocks": [
+     "imagely/"
+    ],
+    "shortcodes": [
+     "ngg",
+     "ngg_images",
+     "nggallery",
+     "nggalbum",
+     "nggtags",
+     "singlepic",
+     "imagebrowser",
+     "slideshow",
+     "thumb",
+     "album",
+     "random",
+     "recent",
+     "tagcloud"
+    ],
+    "types": [
+     "ngg_gallery",
+     "ngg_album",
+     "ngg_pictures",
+     "displayed_gallery",
+     "display_type",
+     "gal_display_source",
+     "lightbox_library"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: galleries live in tables of the plugin, pictures outside the media library",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a gallery in a page is in the export. The pictures lie in wp-content/gallery and need the tables of the plugin."
+  },
+  {
+   "id": "envira-gallery-lite",
+   "name": "Envira Gallery",
+   "group": "gallery",
+   "signs": {
+    "blocks": [
+     "envira/"
+    ],
+    "shortcodes": [
+     "envira-gallery",
+     "envira-album"
+    ],
+    "types": [
+     "envira",
+     "envira_album"
+    ],
+    "meta": [
+     "_eg_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "galleries as items with the list of pictures in a setting",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Galleries are items (envira) with their pictures in the setting _eg_gallery_data (serialized)."
+  },
+  {
+   "id": "foogallery",
+   "name": "FooGallery",
+   "group": "gallery",
+   "signs": {
+    "blocks": [
+     "fooplugins/"
+    ],
+    "shortcodes": [
+     "foogallery",
+     "foogallery-album"
+    ],
+    "types": [
+     "foogallery",
+     "foogallery_album"
+    ],
+    "meta": [
+     "foogallery_",
+     "_foogallery"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "galleries as items with the numbers of the pictures in a setting",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Galleries are items (foogallery) with the numbers of their pictures in the setting foogallery_attachments (serialized)."
+  },
+  {
+   "id": "modula-best-grid-gallery",
+   "name": "Modula",
+   "group": "gallery",
+   "signs": {
+    "blocks": [
+     "modula/"
+    ],
+    "shortcodes": [
+     "modula",
+     "Modula",
+     "modula-link"
+    ],
+    "types": [
+     "modula-gallery",
+     "modula-album"
+    ],
+    "meta": [
+     "modula-"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "galleries as items with their pictures in a setting",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Galleries are items (modula-gallery) with their pictures in the setting modula-images (serialized)."
+  },
+  {
+   "id": "photo-gallery",
+   "name": "Photo Gallery by 10Web",
+   "group": "gallery",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "Best_Wordpress_Gallery"
+    ],
+    "types": [
+     "bwg_gallery",
+     "bwg_album",
+     "bwg_tag"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: galleries live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a gallery in a page is in the export."
+  },
+  {
+   "id": "robo-gallery",
+   "name": "Robo Gallery",
+   "group": "gallery",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "robo-gallery"
+    ],
+    "types": [
+     "robo_gallery_table"
+    ],
+    "meta": [
+     "rsg_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "galleries as items",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Galleries are items (robo_gallery_table) with the numbers of their pictures in a setting."
+  },
+  {
+   "id": "revslider",
+   "name": "Slider Revolution",
+   "group": "slider",
+   "signs": {
+    "blocks": [
+     "themepunch/"
+    ],
+    "shortcodes": [
+     "rev_slider",
+     "rev_slider_vc",
+     "sr7"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: sliders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a slider in a page is in the export. The slides need the export of the plugin itself."
+  },
+  {
+   "id": "smart-slider-3",
+   "name": "Smart Slider 3",
+   "group": "slider",
+   "signs": {
+    "blocks": [
+     "nextend/"
+    ],
+    "shortcodes": [
+     "smartslider3"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: sliders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a slider in a page is in the export."
+  },
+  {
+   "id": "ml-slider",
+   "name": "MetaSlider",
+   "group": "slider",
+   "signs": {
+    "blocks": [
+     "metaslider/"
+    ],
+    "shortcodes": [
+     "metaslider",
+     "ml-slider"
+    ],
+    "types": [
+     "ml-slider",
+     "ml-slide"
+    ],
+    "meta": [
+     "ml-slider_",
+     "_meta_slider_slide_type"
+    ],
+    "taxonomies": [
+     "ml-slider"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "sliders and slides as items",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Sliders are items (ml-slider) and each slide an item (ml-slide) that points to a picture; a converter to the slider block is possible."
+  },
+  {
+   "id": "LayerSlider",
+   "name": "LayerSlider",
+   "group": "slider",
+   "signs": {
+    "blocks": [
+     "kreatura/"
+    ],
+    "shortcodes": [
+     "layerslider"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: sliders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a slider in a page is in the export."
+  },
+  {
+   "id": "master-slider",
+   "name": "Master Slider",
+   "group": "slider",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "masterslider",
+     "ms_slider"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: sliders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the blocks gallery and slider. Only the place of a slider in a page is in the export."
+  },
+  {
+   "id": "soliloquy-lite",
+   "name": "Soliloquy",
+   "group": "slider",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "soliloquy"
+    ],
+    "types": [
+     "soliloquy"
+    ],
+    "meta": [
+     "_sol_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "sliders as items with their slides in a setting",
+   "state": "design",
+   "wiki": "The wiki has the blocks gallery and slider. Sliders are items (soliloquy) with their slides in the setting _sol_slider_data (serialized)."
+  },
+  {
+   "id": "members",
+   "name": "Members",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "members_access",
+     "members_logged_in",
+     "members_not_logged_in",
+     "members_login_form",
+     "members_feed"
+    ],
+    "types": [],
+    "meta": [
+     "_members_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "_members_access_role"
+   ],
+   "export": "roles that may read, as a setting of each item",
+   "state": "partial",
+   "wiki": "Limits who may see content. SECURITY: A post limited to roles carries the setting _members_access_role and arrives as a draft. Content inside the shortcodes of the plugin is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "paid-memberships-pro",
+   "name": "Paid Memberships Pro",
+   "group": "access",
+   "signs": {
+    "blocks": [
+     "pmpro/"
+    ],
+    "shortcodes": [
+     "membership",
+     "pmpro_account",
+     "pmpro_billing",
+     "pmpro_cancel",
+     "pmpro_checkout",
+     "pmpro_confirmation",
+     "pmpro_invoice",
+     "pmpro_levels",
+     "pmpro_login",
+     "pmpro_member",
+     "pmpro_member_profile_edit"
+    ],
+    "types": [],
+    "meta": [
+     "_pmpro_",
+     "pmpro_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: which level may read a post lives in tables of the plugin",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are limited to members. Every post arrives as its status says; when this plugin is found the report warns and the import must ask. Content inside [membership] is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "memberpress",
+   "name": "MemberPress",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "mepr-active",
+     "mepr-show",
+     "mepr-hide",
+     "mepr-unauthorized-message",
+     "mepr-membership-registration-form",
+     "mepr-login-form",
+     "mepr-account-form",
+     "mepr-account-link",
+     "mepr-membership-link",
+     "mepr-list-subscriptions"
+    ],
+    "types": [
+     "memberpressproduct",
+     "memberpressgroup",
+     "memberpressrule",
+     "memberpresscoupon",
+     "mp-reminder",
+     "mpcs-course",
+     "mpcs-lesson",
+     "mpcs-quiz"
+    ],
+    "meta": [
+     "_mepr_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [
+    "mpcs-course",
+    "mpcs-lesson"
+   ],
+   "restrict_meta": [],
+   "export": "rules as items of their own",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The rules (memberpressrule) say which posts are limited, by category, tag or single post, in settings the conversion does not read yet. When this plugin is found the report warns and the import must ask. Content inside the shortcodes of the plugin is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "restrict-content",
+   "name": "Restrict Content (Pro)",
+   "group": "access",
+   "signs": {
+    "blocks": [
+     "restrict-content/",
+     "rcp/"
+    ],
+    "shortcodes": [
+     "restrict",
+     "paid",
+     "not_logged_in",
+     "register_form",
+     "login_form",
+     "subscription_details",
+     "rcp_registration_form",
+     "rcp_profile_editor",
+     "rcp_update_card"
+    ],
+    "types": [],
+    "meta": [
+     "rcp_",
+     "_rcp_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "rcp_access_level",
+    "rcp_subscription_level",
+    "rcp_user_level",
+    "_is_paid"
+   ],
+   "export": "access level and roles as settings of each item",
+   "state": "partial",
+   "wiki": "Limits who may see content. SECURITY: A post limited by this plugin carries settings (rcp_access_level, rcp_subscription_level, rcp_user_level, _is_paid) and arrives as a draft. Content inside [restrict] is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "ultimate-member",
+   "name": "Ultimate Member",
+   "group": "access",
+   "signs": {
+    "blocks": [
+     "um-block/"
+    ],
+    "shortcodes": [
+     "ultimatemember",
+     "ultimatemember_account",
+     "ultimatemember_password",
+     "um_loggedin",
+     "um_loggedout",
+     "um_show_content",
+     "ultimatemember_searchform"
+    ],
+    "types": [
+     "um_form",
+     "um_directory",
+     "um_role"
+    ],
+    "meta": [
+     "um_content_restriction",
+     "_um_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "um_content_restriction"
+   ],
+   "export": "limits as a setting of each item; forms and directories as items",
+   "state": "partial",
+   "wiki": "Limits who may see content. SECURITY: A post limited by this plugin carries the setting um_content_restriction and arrives as a draft. Content inside its shortcodes is shown to editors only. Profiles of members are not in the export. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "simple-membership",
+   "name": "Simple Membership",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "swpm_protected",
+     "swpm_login_form",
+     "swpm_registration_form",
+     "swpm_profile_form",
+     "swpm_payment_button",
+     "swpm_show_member_info"
+    ],
+    "types": [
+     "swpm_payment_button",
+     "swpm_transactions"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: which posts are protected lives in the options",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are protected. When this plugin is found the report warns and the import must ask. Content inside [swpm_protected] is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "paid-member-subscriptions",
+   "name": "Paid Member Subscriptions",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "pms-restrict",
+     "pms-register",
+     "pms-login",
+     "pms-account",
+     "pms-recover-password",
+     "pms-subscriptions"
+    ],
+    "types": [
+     "pms-subscription",
+     "pms-discount-codes"
+    ],
+    "meta": [
+     "pms-content-restrict-",
+     "pms_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "pms-content-restrict-type",
+    "pms-content-restrict-subscription-plan",
+    "pms-content-restrict-user-status"
+   ],
+   "export": "limits as settings of each item",
+   "state": "partial",
+   "wiki": "Limits who may see content. SECURITY: A limited post carries the settings pms-content-restrict-type, pms-content-restrict-subscription-plan or pms-content-restrict-user-status and arrives as a draft. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "woocommerce-memberships",
+   "name": "WooCommerce Memberships",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wcm_restrict",
+     "wcm_nonmember",
+     "wcm_content_restricted",
+     "wcm_discounts",
+     "wcm_directory"
+    ],
+    "types": [
+     "wc_membership_plan",
+     "wc_user_membership"
+    ],
+    "meta": [
+     "_wc_memberships_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "plans as items; rules in the options",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The rules live in the options and are not in the export. When this plugin is found the report warns and the import must ask. Content inside its shortcodes is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "wp-members",
+   "name": "WP-Members",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpmem_logged_in",
+     "wpmem_logged_out",
+     "wpmem_form",
+     "wpmem_field",
+     "wpmem_profile",
+     "wpmem_login_link",
+     "wpmem_reg_link",
+     "wp-members"
+    ],
+    "types": [],
+    "meta": [
+     "_wpmem_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "_wpmem_block"
+   ],
+   "export": "blocked or open as a setting of each item; the default lives in the options",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: A post carries the setting _wpmem_block only when it differs from the default of the site, which is not in the export. When this plugin is found the report warns; a post marked as blocked arrives as a draft. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "groups",
+   "name": "Groups",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "groups_member",
+     "groups_non_member",
+     "groups_can",
+     "groups_can_not",
+     "groups_join",
+     "groups_leave",
+     "groups_login",
+     "groups_logout",
+     "groups_user_groups"
+    ],
+    "types": [],
+    "meta": [
+     "groups-read",
+     "groups-groups_read_post"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "groups-read",
+    "groups-groups_read_post"
+   ],
+   "export": "groups that may read, as a setting of each item",
+   "state": "partial",
+   "wiki": "Limits who may see content. SECURITY: A post limited to groups carries the setting groups-read and arrives as a draft. Content inside its shortcodes is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "s2member",
+   "name": "s2Member",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "s2If",
+     "s2Member-PayPal-Button",
+     "s2Member-Pro-PayPal-Form",
+     "s2Member-Profile",
+     "s2Member-Login",
+     "s2Get",
+     "s2Member-List",
+     "s2Drip"
+    ],
+    "types": [],
+    "meta": [
+     "s2member_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "s2member_ccaps_req"
+   ],
+   "export": "level as a custom field of each item (where used); most rules in the options",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: Most rules live in the options and are not in the export. When this plugin is found the report warns and the import must ask. Content inside [s2If] is shown to editors only. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "wishlist-member",
+   "name": "WishList Member",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wlm_ismember",
+     "wlm_nonmember",
+     "wlm_private",
+     "wlm_register",
+     "wlm_loginform",
+     "wlm_profileform"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: protection lives in tables of the plugin",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are protected. When this plugin is found the report warns and the import must ask. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "content-control",
+   "name": "Content Control",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "content_control"
+    ],
+    "types": [
+     "cc_restriction"
+    ],
+    "meta": [
+     "jp_content_control",
+     "_cc_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "rules in the options or as items",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The rules are not in the export in a form the conversion reads. When this plugin is found the report warns and the import must ask. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "password-protected",
+   "name": "Password Protected",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: one password for the whole site, in the options",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The whole old site may have been behind one password; the export does not say so. The import must ask whether anonymous visitors may read. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "user-role-editor",
+   "name": "User Role Editor",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: roles live in the options",
+   "state": "missing",
+   "wiki": "Roles and their abilities are not in the export. People arrive with their name only; groups and rights are set in the wiki."
+  },
+  {
+   "id": "publishpress-permissions",
+   "name": "PublishPress Permissions",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_pp_",
+     "_presspermit"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: rules live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are limited. When this plugin is found the report warns and the import must ask. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+  },
+  {
+   "id": "sfwd-lms",
+   "name": "LearnDash",
+   "group": "lms",
+   "signs": {
+    "blocks": [
+     "learndash/"
+    ],
+    "shortcodes": [
+     "ld_profile",
+     "ld_course_list",
+     "ld_lesson_list",
+     "ld_quiz_list",
+     "ld_topic_list",
+     "course_content",
+     "learndash_course_progress",
+     "student",
+     "visitor",
+     "course_notstarted",
+     "course_inprogress",
+     "course_complete",
+     "ld_group",
+     "user_groups",
+     "ld_certificate",
+     "ld_quiz",
+     "learndash_login",
+     "ld_registration",
+     "ld_video",
+     "usermeta",
+     "courseinfo",
+     "quizinfo"
+    ],
+    "types": [
+     "sfwd-courses",
+     "sfwd-lessons",
+     "sfwd-topic",
+     "sfwd-quiz",
+     "sfwd-question",
+     "sfwd-certificates",
+     "sfwd-assignment",
+     "sfwd-essays",
+     "sfwd-transactions",
+     "groups",
+     "ld-exam"
+    ],
+    "meta": [
+     "_sfwd-",
+     "ld_",
+     "course_id",
+     "lesson_id",
+     "_ld_"
+    ],
+    "taxonomies": [
+     "ld_course_category",
+     "ld_course_tag",
+     "ld_lesson_category",
+     "ld_lesson_tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "sfwd-courses",
+    "sfwd-lessons",
+    "sfwd-topic",
+    "sfwd-quiz"
+   ],
+   "restrict_meta": [],
+   "export": "courses, lessons, topics and quizzes as items; progress in tables",
+   "state": "missing",
+   "wiki": "Courses. The wiki has no courses. SECURITY: lessons are usually open to enrolled people only, so every course, lesson, topic and quiz arrives as a draft. The order of the lessons is a setting (ld_course_steps) not read yet; progress and results of people are not in the export."
+  },
+  {
+   "id": "lifterlms",
+   "name": "LifterLMS",
+   "group": "lms",
+   "signs": {
+    "blocks": [
+     "llms/"
+    ],
+    "shortcodes": [
+     "lifterlms_*"
+    ],
+    "types": [
+     "course",
+     "lesson",
+     "section",
+     "llms_membership",
+     "llms_quiz",
+     "llms_question",
+     "llms_certificate",
+     "llms_engagement",
+     "llms_order",
+     "llms_coupon",
+     "llms_access_plan"
+    ],
+    "meta": [
+     "_llms_"
+    ],
+    "taxonomies": [
+     "course_cat",
+     "course_tag",
+     "course_difficulty",
+     "course_track"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "course",
+    "lesson"
+   ],
+   "restrict_meta": [],
+   "export": "courses, lessons and memberships as items",
+   "state": "missing",
+   "wiki": "Courses. The wiki has no courses. SECURITY: lessons are usually open to enrolled people only, so every course, lesson, topic and quiz arrives as a draft. "
+  },
+  {
+   "id": "tutor",
+   "name": "Tutor LMS",
+   "group": "lms",
+   "signs": {
+    "blocks": [
+     "tutor-gutenberg/"
+    ],
+    "shortcodes": [
+     "tutor_*"
+    ],
+    "types": [
+     "courses",
+     "lesson",
+     "topics",
+     "tutor_quiz",
+     "tutor_assignments",
+     "tutor_enrolled",
+     "tutor_zoom_meeting",
+     "course-bundle"
+    ],
+    "meta": [
+     "_tutor_"
+    ],
+    "taxonomies": [
+     "course-category",
+     "course-tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "courses",
+    "lesson"
+   ],
+   "restrict_meta": [],
+   "export": "courses, lessons and quizzes as items",
+   "state": "missing",
+   "wiki": "Courses. The wiki has no courses. SECURITY: lessons are usually open to enrolled people only, so every course, lesson, topic and quiz arrives as a draft. "
+  },
+  {
+   "id": "learnpress",
+   "name": "LearnPress",
+   "group": "lms",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "learn_press_*",
+     "learnpress_*"
+    ],
+    "types": [
+     "lp_course",
+     "lp_lesson",
+     "lp_quiz",
+     "lp_question",
+     "lp_order"
+    ],
+    "meta": [
+     "_lp_"
+    ],
+    "taxonomies": [
+     "course_category",
+     "course_tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "lp_course",
+    "lp_lesson",
+    "lp_quiz"
+   ],
+   "restrict_meta": [],
+   "export": "courses, lessons and quizzes as items; structure in tables",
+   "state": "missing",
+   "wiki": "Courses. The wiki has no courses. SECURITY: lessons are usually open to enrolled people only, so every course, lesson, topic and quiz arrives as a draft. "
+  },
+  {
+   "id": "sensei-lms",
+   "name": "Sensei LMS",
+   "group": "lms",
+   "signs": {
+    "blocks": [
+     "sensei-lms/"
+    ],
+    "shortcodes": [],
+    "types": [
+     "course",
+     "lesson",
+     "quiz",
+     "question",
+     "sensei_message",
+     "sensei_email"
+    ],
+    "meta": [
+     "_lesson_",
+     "_course_",
+     "_quiz_"
+    ],
+    "taxonomies": [
+     "module",
+     "course-category",
+     "lesson-tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "course",
+    "lesson"
+   ],
+   "restrict_meta": [],
+   "export": "courses, lessons and quizzes as items",
+   "state": "missing",
+   "wiki": "Courses. The wiki has no courses. SECURITY: lessons are usually open to enrolled people only, so every course, lesson, topic and quiz arrives as a draft. "
+  },
+  {
+   "id": "h5p",
+   "name": "H5P",
+   "group": "lms",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "h5p"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: interactive content lives in tables and folders of the plugin",
+   "state": "missing",
+   "wiki": "Only the place of an interactive content in a page is in the export; the content needs the export of the plugin itself (.h5p files)."
+  },
+  {
+   "id": "bbpress",
+   "name": "bbPress",
+   "group": "forum",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "bbp-*"
+    ],
+    "types": [
+     "forum",
+     "topic",
+     "reply"
+    ],
+    "meta": [
+     "_bbp_"
+    ],
+    "taxonomies": [
+     "topic-tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forums, topics and replies as items",
+   "state": "missing",
+   "wiki": "Forum. The wiki has comments on elements but no forum. Forums, topics and replies are listed as skipped; a place for them needs a decision (question 46). Private and hidden forums must never become public."
+  },
+  {
+   "id": "buddypress",
+   "name": "BuddyPress",
+   "group": "forum",
+   "signs": {
+    "blocks": [
+     "bp/"
+    ],
+    "shortcodes": [
+     "bp-activity",
+     "bp_activity"
+    ],
+    "types": [
+     "bp-email",
+     "bp_group_type",
+     "bp_member_type"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: profiles, groups and activity live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Community. Nothing of it is in the export except pages with its shortcodes."
+  },
+  {
+   "id": "wpdiscuz",
+   "name": "wpDiscuz",
+   "group": "comments",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpdiscuz_comments",
+     "wpdiscuz-feedback"
+    ],
+    "types": [
+     "wpdiscuz_form"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "votes and settings as settings of comments",
+   "state": "partial",
+   "wiki": "Comments arrive like all comments. Votes, subscriptions and inline feedback are lost."
+  },
+  {
+   "id": "disqus-comment-system",
+   "name": "Disqus",
+   "group": "comments",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: comments live at the service",
+   "state": "missing",
+   "wiki": "Comments that were only written at the service are not in the export; they need the export of the service."
+  },
+  {
+   "id": "akismet",
+   "name": "Akismet",
+   "group": "comments",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of comments",
+   "state": "nothing",
+   "wiki": "Nothing to carry over. Comments marked as spam are not approved and are not carried over."
+  },
+  {
+   "id": "betterdocs",
+   "name": "BetterDocs",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [
+     "betterdocs/"
+    ],
+    "shortcodes": [
+     "betterdocs_*"
+    ],
+    "types": [
+     "docs",
+     "betterdocs_faq"
+    ],
+    "meta": [
+     "_betterdocs_"
+    ],
+    "taxonomies": [
+     "doc_category",
+     "doc_tag",
+     "knowledge_base",
+     "betterdocs_faq_category"
+    ]
+   },
+   "content_types": [
+    "docs",
+    "betterdocs_faq"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "articles as items with their categories as terms",
+   "state": "partial",
+   "wiki": "Knowledge base. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "echo-knowledge-base",
+   "name": "Echo Knowledge Base",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "epkb-knowledge-base",
+     "epkb-articles-index-directory",
+     "epkb-faqs"
+    ],
+    "types": [
+     "epkb_post_type_1",
+     "epkb_post_type_2",
+     "epkb_post_type_3"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "epkb_post_type_1_category",
+     "epkb_post_type_1_tag"
+    ]
+   },
+   "content_types": [
+    "epkb_post_type_1",
+    "epkb_post_type_2",
+    "epkb_post_type_3"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "articles as items",
+   "state": "partial",
+   "wiki": "Knowledge base. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "wedocs",
+   "name": "weDocs",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [
+     "wedocs/"
+    ],
+    "shortcodes": [
+     "wedocs"
+    ],
+    "types": [
+     "docs"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "doc_tag"
+    ]
+   },
+   "content_types": [
+    "docs"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "articles as a tree of items",
+   "state": "partial",
+   "wiki": "Documentation as a tree. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "ht-knowledge-base",
+   "name": "Heroic Knowledge Base",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [
+     "ht-kb/"
+    ],
+    "shortcodes": [
+     "ht_kb_*"
+    ],
+    "types": [
+     "ht_kb"
+    ],
+    "meta": [
+     "_ht_kb_",
+     "_ht_knowledge_base_"
+    ],
+    "taxonomies": [
+     "ht_kb_category",
+     "ht_kb_tag"
+    ]
+   },
+   "content_types": [
+    "ht_kb"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "articles as items",
+   "state": "partial",
+   "wiki": "Knowledge base. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "basepress",
+   "name": "BasePress",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "basepress*"
+    ],
+    "types": [
+     "knowledgebase"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "knowledgebase_cat",
+     "knowledgebase_tag"
+    ]
+   },
+   "content_types": [
+    "knowledgebase"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "articles as items",
+   "state": "partial",
+   "wiki": "Knowledge base. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "yada-wiki",
+   "name": "Yada Wiki",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "yadawiki",
+     "yadawikitoc",
+     "yadawiki-category",
+     "yadawiki-index"
+    ],
+    "types": [
+     "yada_wiki"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "wiki_cats",
+     "wiki_tags"
+    ]
+   },
+   "content_types": [
+    "yada_wiki"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "wiki pages as items",
+   "state": "partial",
+   "wiki": "Wiki pages. Links written as [yadawiki link=…] stay marked blocks. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "ultimate-faqs",
+   "name": "Ultimate FAQ",
+   "group": "faq",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ultimate-faqs",
+     "ultimate-faq-search",
+     "ultimate-faq-submit",
+     "select-faq",
+     "popular-faqs",
+     "recent-faqs"
+    ],
+    "types": [
+     "ufaq"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "ufaq-category",
+     "ufaq-tag"
+    ]
+   },
+   "content_types": [
+    "ufaq"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "questions as items",
+   "state": "partial",
+   "wiki": "Questions and answers. The wiki has an element type for them (content.faq); until the import fills it they are pages. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "cm-tooltip-glossary",
+   "name": "CM Tooltip Glossary",
+   "group": "knowledge-base",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "glossary",
+     "glossary_exclude",
+     "cm_tooltip_parse",
+     "glossary-toggle-tooltips"
+    ],
+    "types": [
+     "glossary"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "glossary-categories",
+     "glossary-tags"
+    ]
+   },
+   "content_types": [
+    "glossary"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "terms as items",
+   "state": "partial",
+   "wiki": "Glossary. The wiki has a tooltip block; linking terms in all texts by themselves is lost. Its articles arrive as pages in a category of their own, with their tags."
+  },
+  {
+   "id": "strong-testimonials",
+   "name": "Strong Testimonials",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "testimonial_view",
+     "strong"
+    ],
+    "types": [
+     "wpm-testimonial"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "wpm-testimonial-category"
+    ]
+   },
+   "content_types": [
+    "wpm-testimonial"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "entries as items",
+   "state": "partial",
+   "wiki": "Testimonials. The wiki has a testimonial block. Entries arrive as pages in a category of their own."
+  },
+  {
+   "id": "portfolio-post-type",
+   "name": "Portfolio Post Type",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "portfolio"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "portfolio_category",
+     "portfolio_tag"
+    ]
+   },
+   "content_types": [
+    "portfolio"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "entries as items",
+   "state": "partial",
+   "wiki": "Portfolio. Entries arrive as pages in a category of their own."
+  },
+  {
+   "id": "wp-job-manager",
+   "name": "WP Job Manager",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "jobs",
+     "job",
+     "job_summary",
+     "job_dashboard",
+     "submit_job_form",
+     "job_apply"
+    ],
+    "types": [
+     "job_listing",
+     "job_application",
+     "resume"
+    ],
+    "meta": [
+     "_job_",
+     "_company_",
+     "_application",
+     "_filled"
+    ],
+    "taxonomies": [
+     "job_listing_category",
+     "job_listing_type"
+    ]
+   },
+   "content_types": [
+    "job_listing"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "job listings as items",
+   "state": "partial",
+   "wiki": "Job listings; fields like company and place are settings and arrive as properties only where named. Applications are personal data and not carried over. Entries arrive as pages in a category of their own."
+  },
+  {
+   "id": "wp-recipe-maker",
+   "name": "WP Recipe Maker",
+   "group": "content",
+   "signs": {
+    "blocks": [
+     "wp-recipe-maker/"
+    ],
+    "shortcodes": [
+     "wprm-recipe",
+     "wprm-recipe-jump",
+     "wprm-recipe-print"
+    ],
+    "types": [
+     "wprm_recipe"
+    ],
+    "meta": [
+     "wprm_"
+    ],
+    "taxonomies": [
+     "wprm_course",
+     "wprm_cuisine",
+     "wprm_ingredient"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "wprm_recipe"
+   ],
+   "restrict_meta": [],
+   "export": "recipes as items with their settings",
+   "state": "design",
+   "wiki": "Recipes; ingredients and steps are settings (wprm_…) not read yet. Entries arrive as pages in a category of their own."
+  },
+  {
+   "id": "team-members",
+   "name": "Team plugins",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "team",
+     "team_member",
+     "team-member",
+     "wpteam",
+     "tlp_team"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [
+    "team",
+    "team_member",
+    "team-member",
+    "wpteam",
+    "tlp_team"
+   ],
+   "restrict_meta": [],
+   "export": "people as items",
+   "state": "design",
+   "wiki": "Team pages. The wiki has an element type for a team (content.team) and people cards. Personal data of the people shown: the import must ask before publishing. Entries arrive as pages in a category of their own."
+  },
+  {
+   "id": "advanced-custom-fields",
+   "name": "Advanced Custom Fields",
+   "group": "fields",
+   "signs": {
+    "blocks": [
+     "acf/"
+    ],
+    "shortcodes": [
+     "acf"
+    ],
+    "types": [
+     "acf-field-group",
+     "acf-field",
+     "acf-post-type",
+     "acf-taxonomy",
+     "acf-ui-options-page"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "field groups and fields as items; values as settings of each item",
+   "state": "design",
+   "wiki": "Custom fields. The definitions (acf-field-group, acf-field) and the values are in the export; each value has a second setting with the same name and a leading underscore that names its field. Carrying the values over as properties is the next step. The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
+  },
+  {
+   "id": "pods",
+   "name": "Pods",
+   "group": "fields",
+   "signs": {
+    "blocks": [
+     "pods/"
+    ],
+    "shortcodes": [
+     "pods",
+     "pods-form"
+    ],
+    "types": [
+     "_pods_pod",
+     "_pods_field",
+     "_pods_template",
+     "_pods_page",
+     "_pods_group"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "definitions as items; values as settings",
+   "state": "design",
+   "wiki": "Custom fields.  The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
+  },
+  {
+   "id": "meta-box",
+   "name": "Meta Box",
+   "group": "fields",
+   "signs": {
+    "blocks": [
+     "meta-box/"
+    ],
+    "shortcodes": [
+     "rwmb_meta"
+    ],
+    "types": [
+     "meta-box",
+     "mb-post-type",
+     "mb-taxonomy",
+     "mb-views",
+     "mb-relationship",
+     "mb-settings-page"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "values as settings; definitions in code or as items",
+   "state": "design",
+   "wiki": "Custom fields.  The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
+  },
+  {
+   "id": "types",
+   "name": "Toolset Types",
+   "group": "fields",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "types",
+     "wpv-view",
+     "wpv-post-body",
+     "wpv-post-title",
+     "wpv-conditional",
+     "cred_form",
+     "cred-form"
+    ],
+    "types": [
+     "wp-types-group",
+     "wp-types-user-group",
+     "wp-types-term-group",
+     "view",
+     "view-template",
+     "cred-form"
+    ],
+    "meta": [
+     "wpcf-",
+     "_wpcf",
+     "_wpv_",
+     "_views_template"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "definitions as items; values as settings (wpcf-…)",
+   "state": "design",
+   "wiki": "Custom fields.  The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
+  },
+  {
+   "id": "custom-post-type-ui",
+   "name": "Custom Post Type UI",
+   "group": "fields",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: the types live in the options",
+   "state": "missing",
+   "wiki": "Defines own types of content. The items of such a type are in the export, but nothing says what the type means; they are listed as skipped until a type is named in this list or a person decides (question 47)."
+  },
+  {
+   "id": "redirection",
+   "name": "Redirection",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: redirects live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Redirects set by hand are not in the export; they need the export of the plugin itself (CSV or JSON)."
+  },
+  {
+   "id": "safe-redirect-manager",
+   "name": "Safe Redirect Manager",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "redirect_rule"
+    ],
+    "meta": [
+     "_redirect_rule_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "redirects as items",
+   "state": "design",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Each redirect is an item (redirect_rule) with its settings (_redirect_rule_from, _redirect_rule_to); carrying them over as redirects is the next step."
+  },
+  {
+   "id": "page-links-to",
+   "name": "Page Links To",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_links_to"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "target address as a setting of each item",
+   "state": "partial",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. A page that only leads to another address (_links_to) arrives as a page with a link to that address and the property links_to; turning it into a link of the navigation is a decision of the import."
+  },
+  {
+   "id": "custom-permalinks",
+   "name": "Custom Permalinks",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "custom_permalink"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "own address as a setting of each item",
+   "state": "partial",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. The old address of each item is taken from its link, which already holds the own address."
+  },
+  {
+   "id": "pretty-link",
+   "name": "Pretty Links",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "pretty-link"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "pretty-link-category",
+     "pretty-link-tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "links as items; targets in tables",
+   "state": "missing",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Short links are not carried over."
+  },
+  {
+   "id": "thirstyaffiliates",
+   "name": "ThirstyAffiliates",
+   "group": "redirects",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "thirstylink"
+    ],
+    "meta": [
+     "_ta_"
+    ],
+    "taxonomies": [
+     "thirstylink-category"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "links as items with their target as a setting",
+   "state": "design",
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Short links (thirstylink) could become redirects."
+  },
+  {
+   "id": "enhanced-media-library",
+   "name": "Enhanced Media Library",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": [
+     "media_category"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "categories of files as terms",
+   "state": "partial",
+   "wiki": "Media library. Categories of files are terms (media_category) and arrive as tags of the files where the import keeps tags on files."
+  },
+  {
+   "id": "filebird",
+   "name": "FileBird",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_fbv"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: folders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Media library. The folders of the media library are not in the export; all files arrive in one list."
+  },
+  {
+   "id": "real-media-library-lite",
+   "name": "Real Media Library",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: folders live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Media library. The folders of the media library are not in the export."
+  },
+  {
+   "id": "media-library-assistant",
+   "name": "Media Library Assistant",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "mla_gallery",
+     "mla_tag_cloud",
+     "mla_term_list",
+     "mla_custom_list"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": [
+     "attachment_category",
+     "attachment_tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "categories of files as terms",
+   "state": "partial",
+   "wiki": "Media library. Categories and tags of files are terms (attachment_category, attachment_tag)."
+  },
+  {
+   "id": "download-monitor",
+   "name": "Download Monitor",
+   "group": "downloads",
+   "signs": {
+    "blocks": [
+     "download-monitor/"
+    ],
+    "shortcodes": [
+     "download",
+     "downloads",
+     "download_data",
+     "dlm_no_access"
+    ],
+    "types": [
+     "dlm_download",
+     "dlm_download_version"
+    ],
+    "meta": [
+     "_download_count",
+     "_members_only"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "_members_only"
+   ],
+   "export": "downloads and their versions as items",
+   "state": "design",
+   "wiki": "Downloads with a counter. The wiki has attachments and the block attachments. Each download (dlm_download) has versions (dlm_download_version) that point to a file; a converter is possible. Counters are lost."
+  },
+  {
+   "id": "download-manager",
+   "name": "WordPress Download Manager",
+   "group": "downloads",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpdm_package",
+     "wpdm_category",
+     "wpdm_all_packages",
+     "wpdm_packages",
+     "wpdm_user_dashboard"
+    ],
+    "types": [
+     "wpdmpro"
+    ],
+    "meta": [
+     "__wpdm_"
+    ],
+    "taxonomies": [
+     "wpdmcategory"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "wpdmpro"
+   ],
+   "restrict_meta": [],
+   "export": "packages as items with their files in a setting",
+   "state": "design",
+   "wiki": "Downloads. Packages (wpdmpro) hold their files in a setting; packages can be limited to roles, so they arrive as drafts."
+  },
+  {
+   "id": "pdf-embedder",
+   "name": "PDF Embedder",
+   "group": "media",
+   "signs": {
+    "blocks": [
+     "pdfemb/"
+    ],
+    "shortcodes": [
+     "pdf-embedder",
+     "pdfjs-viewer",
+     "embeddoc",
+     "pdf",
+     "3d-flip-book"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "partial",
+   "wiki": "Shows a PDF in the page. The file arrives as an attachment and the place keeps a marked block with a link; the wiki shows PDF files in its viewer."
+  },
+  {
+   "id": "complianz-gdpr",
+   "name": "Complianz",
+   "group": "consent",
+   "signs": {
+    "blocks": [
+     "complianz/"
+    ],
+    "shortcodes": [
+     "cmplz-document",
+     "cmplz-cookies",
+     "cmplz-consent-area",
+     "cmplz-manage-consent",
+     "cmplz-accept-link",
+     "cmplz-revoke-link"
+    ],
+    "types": [
+     "cmplz-dataleak",
+     "cmplz-processing"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none (settings in the options); generated documents as shortcodes",
+   "state": "nothing",
+   "wiki": "Consent of visitors. Legal texts built by the plugin ([cmplz-document]) are generated on view and are not in the export: write them anew. The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "cookie-law-info",
+   "name": "CookieYes",
+   "group": "consent",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "cookie_audit",
+     "cookie_accept",
+     "cookie_reject",
+     "cookie_settings",
+     "cookie_link",
+     "cookie_button",
+     "wt_cli_category_widget",
+     "cookie_popup_content",
+     "cookie_after_accept"
+    ],
+    "types": [
+     "cookielawinfo"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "cookielawinfo-category"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "cookie descriptions as items",
+   "state": "nothing",
+   "wiki": "Consent of visitors.  The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "borlabs-cookie",
+   "name": "Borlabs Cookie",
+   "group": "consent",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "borlabs-cookie"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: settings in tables of the plugin",
+   "state": "nothing",
+   "wiki": "Consent of visitors. Content the plugin blocked until consent ([borlabs-cookie]) is shown to editors only until a person has decided. The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "cookie-notice",
+   "name": "Cookie Notice",
+   "group": "consent",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "cookies_accepted",
+     "cookies_not_accepted",
+     "cookies_revoke",
+     "cookies_policy_link"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Consent of visitors.  The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "real-cookie-banner",
+   "name": "Real Cookie Banner",
+   "group": "consent",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "rcb-cookie",
+     "rcb-blocker",
+     "rcb-banner-link",
+     "rcb-tcf-vendor-conf"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "rcb-cookie-group"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "services as items",
+   "state": "nothing",
+   "wiki": "Consent of visitors.  The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "gdpr-cookie-compliance",
+   "name": "GDPR Cookie Compliance",
+   "group": "consent",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "gdpr_cookie_settings"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Consent of visitors.  The wiki has its own handling of cookies and embedded content; nothing of the plugin is carried over."
+  },
+  {
+   "id": "easy-table-of-contents",
+   "name": "Easy Table of Contents",
+   "group": "toc",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ez-toc",
+     "ez-toc-widget-sticky"
+    ],
+    "types": [],
+    "meta": [
+     "_ez-toc-"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "a setting of each item; a shortcode where placed by hand",
+   "state": "partial",
+   "wiki": "Table of contents. The wiki has the block toc. A table of contents placed by hand becomes the block toc. One added by the plugin to every post by itself is not in the content: add the block in the template of the wiki."
+  },
+  {
+   "id": "table-of-contents-plus",
+   "name": "Table of Contents Plus",
+   "group": "toc",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "toc",
+     "no_toc",
+     "sitemap",
+     "sitemap_pages",
+     "sitemap_categories",
+     "sitemap_posts"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "Table of contents. The wiki has the block toc. "
+  },
+  {
+   "id": "luckywp-table-of-contents",
+   "name": "LuckyWP Table of Contents",
+   "group": "toc",
+   "signs": {
+    "blocks": [
+     "luckywp/"
+    ],
+    "shortcodes": [
+     "lwptoc"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "Table of contents. The wiki has the block toc. "
+  },
+  {
+   "id": "syntaxhighlighter",
+   "name": "SyntaxHighlighter Evolved",
+   "group": "code",
+   "signs": {
+    "blocks": [
+     "syntaxhighlighter/"
+    ],
+    "shortcodes": [
+     "sourcecode",
+     "code",
+     "php",
+     "css",
+     "js",
+     "javascript",
+     "html",
+     "xml",
+     "sql",
+     "python",
+     "bash",
+     "java",
+     "csharp",
+     "cpp",
+     "ruby",
+     "perl"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes and blocks in the content",
+   "state": "partial",
+   "wiki": "Code with colours. The wiki has code blocks with a language. The code arrives as a code block; the name of the language is kept where the wiki knows it."
+  },
+  {
+   "id": "footnotes",
+   "name": "Footnotes plugins",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ref",
+     "efn_note",
+     "footnote",
+     "fn",
+     "mfn"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "marks in the text or shortcodes",
+   "state": "design",
+   "wiki": "Footnotes. The wiki has no footnotes yet (question 48); the marks stay in the text."
+  },
+  {
+   "id": "wp-google-maps",
+   "name": "WP Go Maps",
+   "group": "maps",
+   "signs": {
+    "blocks": [
+     "gutenberg-wpgmza/"
+    ],
+    "shortcodes": [
+     "wpgmza",
+     "wpgmza_category_legend"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: maps and markers live in tables of the plugin",
+   "state": "missing",
+   "wiki": "The wiki has the block map (one place). Only the place of a map in a page is in the export."
+  },
+  {
+   "id": "leaflet-map",
+   "name": "Leaflet Map",
+   "group": "maps",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "leaflet-map",
+     "leaflet-marker",
+     "leaflet-line",
+     "leaflet-geojson",
+     "leaflet-kml",
+     "leaflet-image",
+     "leaflet-circle",
+     "leaflet-polygon"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content with place and markers",
+   "state": "design",
+   "wiki": "The wiki has the block map (one place). A map with one place could become that block; several markers have no counterpart."
+  },
+  {
+   "id": "mappress-google-maps-for-wordpress",
+   "name": "MapPress",
+   "group": "maps",
+   "signs": {
+    "blocks": [
+     "mappress/"
+    ],
+    "shortcodes": [
+     "mappress",
+     "mashup"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: maps live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Only the place of a map in a page is in the export."
+  },
+  {
+   "id": "youtube-embed-plus",
+   "name": "Embed Plus YouTube",
+   "group": "video",
+   "signs": {
+    "blocks": [
+     "epyt/"
+    ],
+    "shortcodes": [
+     "embedyt"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "A video of another site is never embedded without a decision: the address stays as a link in a marked block. The wiki has the block embed."
+  },
+  {
+   "id": "instagram-feed",
+   "name": "Smash Balloon feeds",
+   "group": "social",
+   "signs": {
+    "blocks": [
+     "sbi/",
+     "cff/",
+     "sby/",
+     "ctf/"
+    ],
+    "shortcodes": [
+     "instagram-feed",
+     "custom-facebook-feed",
+     "custom-twitter-feeds",
+     "youtube-feed"
+    ],
+    "types": [
+     "sbi",
+     "sby_videos"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: feeds are loaded from the service",
+   "state": "nothing",
+   "wiki": "Feeds of social networks are loaded on view; nothing of them is in the export. The place keeps a marked block."
+  },
+  {
+   "id": "add-to-any",
+   "name": "Sharing buttons",
+   "group": "social",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "addtoany",
+     "ssba",
+     "ssba-buttons",
+     "Sassy_Social_Share",
+     "social_warfare",
+     "shared_counts",
+     "scriptless"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Buttons to share a page are added by the plugin on view; nothing to carry over."
+  },
+  {
+   "id": "popup-maker",
+   "name": "Popup Maker",
+   "group": "popups",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "popup",
+     "popup_trigger",
+     "popup_close",
+     "pum_sub_form"
+    ],
+    "types": [
+     "popup",
+     "popup_theme",
+     "pum_cta"
+    ],
+    "meta": [
+     "popup_",
+     "pum_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "popups as items",
+   "state": "design",
+   "wiki": "Popups. The wiki has the block dialog. Each popup (popup) has a content and rules when it opens; the rules are settings not read yet, so popups are listed as skipped."
+  },
+  {
+   "id": "advanced-ads",
+   "name": "Advanced Ads",
+   "group": "ads",
+   "signs": {
+    "blocks": [
+     "advads/"
+    ],
+    "shortcodes": [
+     "the_ad",
+     "the_ad_group",
+     "the_ad_placement"
+    ],
+    "types": [
+     "advanced_ads",
+     "advanced_ads_plcmnt"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "advanced_ads_groups"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "ads as items",
+   "state": "nothing",
+   "wiki": "Advertisements are not carried over."
+  },
+  {
+   "id": "ad-inserter",
+   "name": "Ad Inserter",
+   "group": "ads",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "adinserter"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Advertisements are not carried over."
+  },
+  {
+   "id": "insert-headers-and-footers",
+   "name": "WPCode",
+   "group": "code",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpcode"
+    ],
+    "types": [
+     "wpcode"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "wpcode_type",
+     "wpcode_location",
+     "wpcode_tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "snippets as items",
+   "state": "nothing",
+   "wiki": "Code snippets of the old site (PHP, scripts) are never carried over: they would run in the wiki. They are listed as skipped."
+  },
+  {
+   "id": "code-snippets",
+   "name": "Code Snippets",
+   "group": "code",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "code_snippet",
+     "code_snippet_source"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: snippets live in a table",
+   "state": "nothing",
+   "wiki": "Code snippets of the old site are never carried over."
+  },
+  {
+   "id": "shortcodes-ultimate",
+   "name": "Shortcodes Ultimate",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "su_*"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layout as shortcodes in the content",
+   "state": "partial",
+   "wiki": "Collection of shortcodes. Columns, buttons, headings, spoilers, tabs, boxes and notes become content or blocks of the wiki; the rest stay marked blocks. Content inside [su_members] is shown to editors only."
+  },
+  {
+   "id": "mailpoet",
+   "name": "MailPoet",
+   "group": "newsletter",
+   "signs": {
+    "blocks": [
+     "mailpoet/"
+    ],
+    "shortcodes": [
+     "mailpoet_form",
+     "mailpoet_archive",
+     "mailpoet_manage",
+     "mailpoet_manage_subscription",
+     "mailpoet_page"
+    ],
+    "types": [
+     "mailpoet_page"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: lists and newsletters live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Newsletter. The wiki has a block to sign up at a service; subscribers and sent newsletters are personal data and are not in the export."
+  },
+  {
+   "id": "newsletter",
+   "name": "Newsletter",
+   "group": "newsletter",
+   "signs": {
+    "blocks": [
+     "tnp/"
+    ],
+    "shortcodes": [
+     "newsletter",
+     "newsletter_form",
+     "newsletter_field",
+     "newsletter_archive"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: lists live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Newsletter. Subscribers are not in the export."
+  },
+  {
+   "id": "wp-polls",
+   "name": "Polls",
+   "group": "polls",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "poll",
+     "page_polls",
+     "yop_poll",
+     "totalpoll",
+     "democracy"
+    ],
+    "types": [
+     "yop_poll",
+     "poll"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none or polls as items",
+   "state": "missing",
+   "wiki": "Polls. The wiki has forms with public results; polls and votes are not carried over."
+  },
+  {
+   "id": "quiz-master-next",
+   "name": "Quiz and Survey Master",
+   "group": "polls",
+   "signs": {
+    "blocks": [
+     "qsm/"
+    ],
+    "shortcodes": [
+     "qsm",
+     "qsm_link",
+     "qsm_result",
+     "mlw_quizmaster"
+    ],
+    "types": [
+     "qsm_quiz"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "quizzes as items; questions in tables",
+   "state": "missing",
+   "wiki": "Quizzes. Only the place of a quiz in a page is in the export."
+  },
+  {
+   "id": "co-authors-plus",
+   "name": "Co-Authors Plus",
+   "group": "editorial",
+   "signs": {
+    "blocks": [
+     "co-authors-plus/"
+    ],
+    "shortcodes": [
+     "coauthors"
+    ],
+    "types": [
+     "guest-author"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "author"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "authors as terms of each item",
+   "state": "design",
+   "wiki": "Several authors of one post. The first author arrives as the creator; further authors (taxonomy author) and guest authors (guest-author) are counted. The wiki shows contributors by its revisions."
+  },
+  {
+   "id": "publishpress",
+   "name": "PublishPress",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "psppnotif_workflow",
+     "pp_ed_comment"
+    ],
+    "meta": [
+     "_pp_",
+     "_publishpress_"
+    ],
+    "taxonomies": [
+     "pp_editorial_meta",
+     "following_users",
+     "pp_usergroup",
+     "pp_notify_user"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "own statuses of items; notes as comments",
+   "state": "partial",
+   "wiki": "Editorial process. A post with a status of the plugin (for example pitch, assigned, in-progress) arrives as a draft. The wiki has workflows for releases."
+  },
+  {
+   "id": "duplicate-post",
+   "name": "Yoast Duplicate Post",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_dp_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "a setting of copied items",
+   "state": "nothing",
+   "wiki": "Nothing to carry over."
+  },
+  {
+   "id": "classic-editor",
+   "name": "Classic Editor",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "classic-editor-remember"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Nothing to carry over: content of the classic editor is read as it is."
+  },
+  {
+   "id": "megamenu",
+   "name": "Max Mega Menu",
+   "group": "menus",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "maxmegamenu"
+    ],
+    "types": [],
+    "meta": [
+     "_megamenu"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "settings of menu entries",
+   "state": "partial",
+   "wiki": "Menus. Entries of menus arrive as links of the navigation; the layout of a mega menu is lost (question 41)."
+  },
+  {
+   "id": "nav-menu-roles",
+   "name": "Nav Menu Roles",
+   "group": "menus",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [
+     "_nav_menu_role"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [
+    "_nav_menu_role"
+   ],
+   "export": "roles that see an entry, as a setting of menu entries",
+   "state": "partial",
+   "wiki": "SECURITY: a menu entry limited to roles (_nav_menu_role) is not carried over as a link for everybody; it is listed as skipped. The page behind it keeps its own state."
+  },
+  {
+   "id": "custom-sidebars",
+   "name": "Sidebars and widgets",
+   "group": "menus",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: widgets live in the options",
+   "state": "missing",
+   "wiki": "Widgets and sidebars are not in the export. The wiki places such content with elements in areas of the page."
+  }
+ ]
+}

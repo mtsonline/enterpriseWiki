@@ -398,7 +398,7 @@ func (a *anonymizer) content(s string) string {
 			m := shortcodeTag.FindStringSubmatch(t[loc[0]:loc[1]])
 			name, rest := m[2], m[3]
 			// the same rule as the conversion: only this is a shortcode
-			if !coreShortcodes[name] && !shortcodeAttr.MatchString(rest) && closers[name] == 0 {
+			if !coreShortcodes[name] && !shortcodeAttr.MatchString(rest) && closers[name] == 0 && !knownShortcode(name) {
 				continue
 			}
 			b.WriteString(a.filler(t[last:loc[0]]))

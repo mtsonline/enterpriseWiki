@@ -255,8 +255,8 @@ func attrOf(n *xhtml.Node, name string) string {
 func (c *converter) element(b *strings.Builder, n *xhtml.Node, inline bool, depth int) {
 	name := n.Data
 	switch {
-	case name == "wp-shortcode":
-		c.shortcode(b, n, inline, depth)
+	case isShortcode(n):
+		c.shortcode(b, n, inline && name == inlineShortcode, depth)
 		return
 	case removed[name]:
 		c.lose("element " + lossName(name) + " (removed with its content)")
@@ -292,6 +292,25 @@ func (c *converter) element(b *strings.Builder, n *xhtml.Node, inline bool, dept
 		c.list(b, siblings(n), inline, depth+1)
 		return
 	}
+	if name == "p" && !inline {
+		// a shortcode alone in its paragraph is a block of its own
+		var only *xhtml.Node
+		for _, k := range siblings(n) {
+			switch {
+			case k.Type == xhtml.TextNode && strings.TrimSpace(k.Data) == "":
+			case isShortcode(k) && only == nil:
+				only = k
+			default:
+				only = nil
+				goto paragraph
+			}
+		}
+		if only != nil {
+			c.shortcode(b, only, false, depth+1)
+			return
+		}
+	}
+paragraph:
 	attrs := map[string]string{}
 	for _, a := range n.Attr {
 		key, v := a.Key, a.Val
@@ -644,6 +663,9 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 			b.WriteString(pics.String())
 			return
 		}
+	}
+	if m := c.blocks["["+name+"]"]; m != nil && c.mapped(b, m, name, attrs, inner, inline, depth) {
+		return
 	}
 	var in strings.Builder
 	c.list(&in, inner, inline, depth+1)

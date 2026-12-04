@@ -28,6 +28,14 @@ type item struct {
 	comments                                            int
 	blocks                                              bool // written with the block editor
 	bytes                                               int
+	// restricted names the plugin that limits who may see the item; such
+	// an item never arrives public
+	restricted string
+	// pluginType: the type belongs to a plugin and is content for readers;
+	// draftType: such a type that always arrives as a draft
+	pluginType, draftType bool
+	lang                  string // language set by a plugin for several languages
+	group                 string // items with the same group are translations of each other
 }
 
 type site struct {
@@ -52,7 +60,39 @@ var (
 // keptMeta are the settings of an item the conversion uses. Every other
 // setting only counts for the report, by name.
 var keptMeta = map[string]bool{"_thumbnail_id": true, "_wp_attachment_image_alt": true, "_menu_item_type": true, "_menu_item_object_id": true,
-	"_menu_item_object": true, "_menu_item_url": true, "_menu_item_menu_item_parent": true}
+	"_menu_item_object": true, "_menu_item_url": true, "_menu_item_menu_item_parent": true,
+	// plugins for search engines: title, description, not to be listed
+	"_yoast_wpseo_title": true, "_yoast_wpseo_metadesc": true, "_yoast_wpseo_meta-robots-noindex": true,
+	"rank_math_title": true, "rank_math_description": true, "rank_math_robots": true,
+	"_aioseo_title": true, "_aioseo_description": true, "_seopress_titles_title": true, "_seopress_titles_desc": true, "_seopress_robots_index": true,
+	"_genesis_title": true, "_genesis_description": true, "_genesis_noindex": true,
+	// a page that only leads to another address; dates of an event; a table
+	"_links_to": true, "_EventStartDateUTC": true, "_EventEndDateUTC": true, "_EventAllDay": true, "_EventURL": true, "_tablepress_table_options": true,
+	// the language, written by the export add-on of a plugin for several languages
+	"_wpml_import_language_code": true, "_wpml_import_translation_group": true}
+
+var (
+	langForm  = regexp.MustCompile(`^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$`)
+	groupForm = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`)
+	// one plugin stores its limits for every post it ever showed its box
+	// on; the limit is in force only with this switch
+	customAccess = regexp.MustCompile(`_um_custom_access_settings";(s:1:"1"|b:1|i:1)`)
+)
+
+// restricts reports whether a setting by which a plugin limits who may
+// see an item is in force. In doubt it is: the item then arrives as a
+// draft, which a person can publish, never the other way round.
+func restricts(key, value string) bool {
+	value = strings.TrimSpace(value)
+	if key == "um_content_restriction" {
+		return customAccess.MatchString(value)
+	}
+	switch strings.ToLower(value) {
+	case "", "0", "no", "false", "none", "a:0:{}", "[]":
+		return false
+	}
+	return true
+}
 
 // moment turns a date of the export (UTC) into the notation of the import
 // file. The export writes zeros for a date that was never set.
@@ -78,6 +118,10 @@ func host(address string) string {
 // readSite reads the export once and keeps everything but the content.
 // content, when set, gets every item with its content.
 func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, error) {
+	cat, err := plugins()
+	if err != nil {
+		return nil, 0, err
+	}
 	s := &site{hosts: map[string]bool{}, terms: map[string]int{}, byID: map[string]*item{}, metaKeys: map[string]int{}, children: map[string]int{}}
 	n, err := e.Read(func(x *Elem) error {
 		switch x.Name {
@@ -115,6 +159,8 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 			if !typeName.MatchString(it.typ) {
 				it.typ = "other"
 			}
+			it.draftType = cat.draft[it.typ]
+			it.pluginType = cat.content[it.typ] || it.draftType
 			it.date = moment(x.Get("wp:post_date_gmt"), x.Get("wp:post_date"))
 			it.modified = moment(x.Get("wp:post_modified_gmt"), x.Get("wp:post_modified"))
 			it.order, _ = atoi(x.Get("wp:menu_order"))
@@ -124,13 +170,21 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 				s.children[k.Name]++
 				switch k.Name {
 				case "category":
-					if d := k.Attrs["domain"]; typeName.MatchString(d) {
+					switch d := k.Attrs["domain"]; {
+					case d == "language" && langForm.MatchString(k.Attrs["nicename"]):
+						it.lang = k.Attrs["nicename"]
+					case d == "post_translations" && groupForm.MatchString(k.Attrs["nicename"]):
+						it.group = k.Attrs["nicename"]
+					case typeName.MatchString(d):
 						it.terms = append(it.terms, itemTerm{domain: d, slug: k.Attrs["nicename"], name: strings.TrimSpace(k.Text)})
 					}
 				case "wp:postmeta":
 					key := k.Get("wp:meta_key")
 					if keptMeta[key] {
 						it.meta[key] = k.Get("wp:meta_value")
+					}
+					if p := cat.restrict[key]; p != nil && it.restricted == "" && restricts(key, k.Get("wp:meta_value")) {
+						it.restricted = p.ID
 					}
 					if metaName.MatchString(key) {
 						// keys that end in a hash are one setting per address
@@ -139,6 +193,12 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 				case "wp:comment":
 					it.comments++
 				}
+			}
+			if v := it.meta["_wpml_import_language_code"]; it.lang == "" && langForm.MatchString(v) {
+				it.lang = v
+			}
+			if v := it.meta["_wpml_import_translation_group"]; it.group == "" && groupForm.MatchString(v) {
+				it.group = v
 			}
 			s.items = append(s.items, it)
 			s.byID[it.id] = it
@@ -171,19 +231,26 @@ func atoi(v string) (int, bool) {
 func (it *item) state() string {
 	switch it.status {
 	case "publish":
-		// Security: a post behind a password must not become public. It
-		// arrives as a draft; the password itself is never carried over.
-		if it.protected {
+		// Security: a post behind a password, a post a plugin shows to
+		// some people only, and a type of a plugin that is not meant for
+		// everybody must not become public. They arrive as drafts; the
+		// password itself is never carried over.
+		if it.protected || it.restricted != "" || it.draftType {
 			return "draft"
 		}
 		return "current"
-	case "draft", "pending", "future", "private":
-		return "draft"
 	case "trash":
 		return "trash"
+	case "inherit", "auto-draft":
+		return ""
 	}
-	return ""
+	// draft, pending, future, private, and every status a plugin added
+	return "draft"
 }
+
+// carried reports whether the type of an item is content for readers:
+// pages, posts and the types of plugins the catalogue names as content.
+func (it *item) carried() bool { return it.typ == "page" || it.typ == "post" || it.pluginType }
 
 var sizeSuffix = regexp.MustCompile(`-(\d{1,5}x\d{1,5}|scaled|rotated)$`)
 

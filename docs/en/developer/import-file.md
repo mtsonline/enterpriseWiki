@@ -79,6 +79,8 @@ A form that stood inside a page of the source becomes a form element of the wiki
 
 `properties` on an `element` line is a list of `name`, `value`, `group` and `hidden`. It comes from the “page properties” boxes in the body of the current version. `value` is HTML like a body, with the same addresses for links, people and files. `group` names the box when the page has several. `hidden` says that the source does not show the box to readers. The box itself also stays in the body until the wiki has a block for it.
 
+For an export from WordPress the properties come from the settings of the post and have fixed names: `featured_image` (address of a file), `sticky`, `seo_title`, `seo_description`, `noindex` (the old site asked search engines not to list the page: the wiki must respect that or ask), `links_to` (the page only led to this address), `translation_group` (elements with the same value are translations of each other; the language is `lang` on the revision), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. The value is text, written as HTML.
+
 ### Comments on a piece of text
 
 `anchor` names the `ref` of the block `import-comment-anchor` in the body of the page. `quote` is the marked text. `resolved` says that the comment is closed. Replies hang on the comment through `parent`.
@@ -144,7 +146,7 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |
 | `calendars` | Where calendars and events of the source go, or whether they are left out. |
 | `calendar_subscriptions` | Calendars that follow an address outside: carry over or not. Default: do not subscribe. The address can hold a secret, and the wiki would call it. |
-| `protected` | Posts that were behind a password or private in the source. They arrive as drafts. The import never publishes them by itself. |
+| `protected` | Posts that were behind a password in the source, were private, were shown to some people only by a plugin, or belong to a type that is not meant for everybody (for example lessons of a course). They arrive as drafts. The import never publishes them by itself. The question is also asked when rules of a plugin are not in the export: a person must then decide who may read at all. |
 | `comments_of_visitors` | Comments of visitors without an account (only the name is carried over): carry over or leave out. |
 | `wp_categories` | The categories of the posts of a WordPress site are carried over as tags: keep it that way or make categories of the wiki from them. |
 

@@ -34,6 +34,10 @@ func Analyze(e *Export) (*report.Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	cat, err := plugins()
+	if err != nil {
+		return nil, err
+	}
 	conv := newConverter(wiki, blocks, nobody{})
 	// uses in content that is carried over as current
 	current := map[string]int{}
@@ -56,7 +60,7 @@ func Analyze(e *Export) (*report.Report, error) {
 				}
 			}
 		}
-		if it.typ != "page" && it.typ != "post" {
+		if !it.carried() {
 			return nil
 		}
 		format := "classic"
@@ -86,7 +90,7 @@ func Analyze(e *Export) (*report.Report, error) {
 		return nil, err
 	}
 	r := &report.Report{
-		Tool:   report.Tool{Name: report.ToolName, Version: report.ToolVersion, Catalog: mf.Version, Mapping: mf.Version, Capabilities: capabilities.Version()},
+		Tool:   report.Tool{Name: report.ToolName, Version: report.ToolVersion, Catalog: cat.file.Version, Mapping: mf.Version, Capabilities: capabilities.Version()},
 		System: "wordpress",
 		Export: report.Export{Format: e.Format(), Entries: e.entries, EntityBytes: size, Descriptor: map[string]string{}},
 	}
@@ -149,6 +153,10 @@ func Analyze(e *Export) (*report.Report, error) {
 		u := conv.uses[name]
 		m := report.Macro{Name: name, Catalog: "unknown", Uses: u.count, UsesCurrent: current[name], BodyKinds: map[string]int{}, Parameters: []report.MacroParameter{},
 			Wiki: report.MacroWiki{State: "missing", As: AsMissing, Note: "Not in the list of known blocks and shortcodes (a plugin or a theme). Kept as a marked block with its settings and content."}}
+		if pl := pluginOf(cat, name); pl != nil {
+			m.Catalog = "plugin:" + pl.ID
+			m.Wiki.Note = "Belongs to the plugin " + pl.Name + ". Kept as a marked block with its settings and content. " + pl.Wiki
+		}
 		if mp := blocks[name]; mp != nil {
 			m.Catalog, m.Wiki = "known", report.MacroWiki{State: mp.State, Target: mp.Target, As: mp.As, Note: mp.Note}
 			if mp.As == AsMacro && wiki.Macro(mp.Target) == nil {
@@ -200,6 +208,7 @@ func Analyze(e *Export) (*report.Report, error) {
 	st.Labels = s.terms["post_tag"] + s.terms["category"]
 	hasChild := map[string]bool{}
 	protected, private, other := 0, 0, map[string]int{}
+	pluginItems, draftTypes, restricted, pluginSkipped := 0, 0, 0, 0
 	for _, it := range s.items {
 		switch it.typ {
 		case "page":
@@ -211,7 +220,20 @@ func Analyze(e *Export) (*report.Report, error) {
 			st.BlogPosts++
 		case "attachment", "nav_menu_item", "wp_block":
 		default:
-			other[it.typ]++
+			switch {
+			case it.pluginType && it.state() != "":
+				pluginItems++
+				if it.draftType && it.status == "publish" {
+					draftTypes++
+				}
+			case cat.types[it.typ] == nil:
+				other[it.typ]++
+			default:
+				pluginSkipped++
+			}
+		}
+		if it.restricted != "" {
+			restricted++
 		}
 		st.Labellings += len(it.terms)
 		if it.protected {
@@ -237,6 +259,29 @@ func Analyze(e *Export) (*report.Report, error) {
 	find("info", "comments-unapproved", "comments that were not approved; not carried over", unapproved)
 	find("info", "pingbacks", "pingbacks and trackbacks; not carried over", pings)
 	find("info", "menu-entries", "entries of menus; carried over as links of the navigation, without the structure of the menus", types["nav_menu_item"])
+	find("info", "plugin-types", "items of types of plugins that are content for readers; they arrive as pages in a category per type", pluginItems)
+	find("info", "plugin-items-skipped", "items of plugins that are not content for readers (settings, forms, orders, logs); listed as skipped in the import file with the reason", pluginSkipped)
+	find("warning", "plugin-types-as-drafts", "items of types of plugins that are not meant for everybody or need a function the wiki lacks; they arrive as drafts", draftTypes)
+	find("warning", "restricted-by-plugin", "posts a plugin shows to some people only; they arrive as drafts and the rule is not carried over", restricted)
+	restrictedUses := 0
+	for name, u := range conv.uses {
+		if m := blocks[name]; m != nil && m.As == AsRestricted {
+			restrictedUses += u.count
+		}
+	}
+	find("warning", "restricted-content", "content inside shortcodes that show it to some people only; it is kept in a marked block only editors see", restrictedUses)
+	r.Plugins = foundPlugins(cat, s, conv.uses)
+	hidden, layout := 0, 0
+	for _, pl := range r.Plugins {
+		if pl.Group == "access" && pl.State == "missing" {
+			hidden++
+		}
+		if pl.Group == "builder" && (pl.State == "design" || pl.State == "missing") {
+			layout += pl.Evidence["settings"]
+		}
+	}
+	find("warning", "access-rules-not-in-export", "SECURITY: a plugin that shows content to some people only left traces, but its rules are not in the export. Which pages were protected cannot be seen; at the import a person must decide who may read", hidden)
+	find("warning", "builder-layout-not-read", "settings of a page builder that keeps its layout outside the content; the copy in the content field is carried over (it can be empty)", layout)
 	find("info", "shared-blocks", "blocks shared by several posts; the content is copied into every post that uses one", types["wp_block"])
 	for _, c := range report.SortedCounts(other) {
 		find("warning", "item-type:"+c.Name, "items of a type without a counterpart yet (a plugin or the theme); listed as skipped in the import file", c.Count)
@@ -249,4 +294,53 @@ func Analyze(e *Export) (*report.Report, error) {
 		r.Readiness.Reason = "blocks or shortcodes without a complete counterpart in the wiki are in use; with gaps allowed the content is kept and what is missing is marked"
 	}
 	return r, nil
+}
+
+// pluginOf returns the plugin a block ("wp:vendor/name") or a shortcode
+// ("[name]") belongs to, or nil.
+func pluginOf(cat *catalogue, use string) *Plugin {
+	if name, ok := strings.CutPrefix(use, "wp:"); ok {
+		return cat.block(name)
+	}
+	return cat.shortcode(strings.Trim(use, "[]"))
+}
+
+// foundPlugins lists the plugins of the catalogue whose traces the export
+// shows, with the number of traces by kind. Only names of the catalogue
+// are compared; nothing of the content is read for it.
+func foundPlugins(cat *catalogue, s *site, uses map[string]*use) []report.Plugin {
+	found := map[*Plugin]map[string]int{}
+	add := func(p *Plugin, kind string, n int) {
+		if p == nil || n == 0 {
+			return
+		}
+		if found[p] == nil {
+			found[p] = map[string]int{}
+		}
+		found[p][kind] += n
+	}
+	for name, u := range uses {
+		kind := "shortcodes"
+		if strings.HasPrefix(name, "wp:") {
+			kind = "blocks"
+		}
+		add(pluginOf(cat, name), kind, u.count)
+	}
+	for _, it := range s.items {
+		add(cat.types[it.typ], "items", 1)
+	}
+	for key, n := range s.metaKeys {
+		add(cat.meta(key), "settings", n)
+	}
+	for tax, n := range s.terms {
+		add(cat.taxonomy(tax), "terms", n)
+	}
+	out := []report.Plugin{}
+	for i := range cat.file.Plugins {
+		p := &cat.file.Plugins[i]
+		if ev := found[p]; ev != nil {
+			out = append(out, report.Plugin{ID: p.ID, Name: p.Name, Group: p.Group, Evidence: ev, Export: p.Export, State: p.State, Wiki: p.Wiki})
+		}
+	}
+	return out
 }

@@ -19,7 +19,7 @@ import (
 // files, whichever system an export comes from.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.18.0"
+	ToolVersion = "0.19.0"
 )
 
 // Report is the result of the analysis of one export.
@@ -36,6 +36,23 @@ type Report struct {
 	Attachments Attachments    `json:"attachments"`
 	Structure   Structure      `json:"structure"`
 	Findings    []Finding      `json:"findings"`
+	// Plugins are the extensions of the source system whose traces the
+	// export shows (only for systems that have a catalogue of them).
+	Plugins []Plugin `json:"plugins,omitempty"`
+}
+
+// Plugin is an extension of the source system found by its traces: names
+// of blocks, shortcodes, types of items and settings. Evidence counts the
+// uses by the kind of trace. Export says what of its data the export
+// holds, State and Wiki what the wiki has for it.
+type Plugin struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Group    string         `json:"group"`
+	Evidence map[string]int `json:"evidence"`
+	Export   string         `json:"export"`
+	State    string         `json:"state"`
+	Wiki     string         `json:"wiki"`
 }
 
 // Tool names the program and the catalog that produced the report.
@@ -292,6 +309,10 @@ var labels = map[string][2]string{ // en, de
 	"assumed":        {"assumed from the name", "aus dem Namen vermutet"},
 	"missing_attrs":  {"attributes the wiki does not keep", "Attribute, die das Wiki nicht behält"},
 	"missing_params": {"parameters without a place in the wiki", "Parameter ohne Platz im Wiki"},
+	"plugins":        {"Plugins found by their traces (state, group, name)", "Plugins, an ihren Spuren erkannt (Zustand, Gruppe, Name)"},
+	"pl_evidence":    {"traces", "Spuren"},
+	"pl_export":      {"in the export", "im Export"},
+	"pl_wiki":        {"wiki", "Wiki"},
 	"nocontent":      {"This report contains no content of the export.", "Dieser Bericht enthält keine Inhalte des Exports."},
 }
 
@@ -308,6 +329,11 @@ var findingsDE = map[string]string{
 	"attachment-files-missing":   "Anhang-Objekte ohne Datei im Ordner der Anhänge",
 	"attachment-files-unmatched": "Dateien im Ordner der Anhänge, auf die kein Anhang-Objekt zeigt",
 	"no-attachment-files":        "Der Export enthält keine Dateien der Anhänge; bitte mit Anhängen neu exportieren",
+	"access-rules-not-in-export": "SICHERHEIT: Ein Plugin, das Inhalte nur bestimmten Personen zeigt, hat Spuren hinterlassen, aber seine Regeln stehen nicht im Export. Welche Seiten geschützt waren, ist nicht erkennbar; beim Import muss ein Mensch entscheiden, wer lesen darf",
+	"restricted-by-plugin":       "Beiträge, die ein Plugin nur bestimmten Personen zeigt; sie kommen als Entwurf an, die Regel wird nicht übernommen",
+	"restricted-content":         "Inhalte in Shortcodes, die nur bestimmten Personen gezeigt werden; sie stehen in einem markierten Block, den nur Bearbeitende sehen",
+	"plugin-types-as-drafts":     "Einträge von Plugin-Typen, die nicht für alle gedacht sind oder eine Funktion brauchen, die dem Wiki fehlt; sie kommen als Entwurf an",
+	"builder-layout-not-read":    "Seiten eines Page-Builders, der sein Layout nicht im Inhalt speichert; übernommen wird die Kopie im Inhaltsfeld (kann leer sein)",
 	"other-files":                "Dateien neben Objekten, Beschreibung und Anhängen (zum Beispiel Tabellen von Plugins); noch nicht gelesen",
 }
 
@@ -405,6 +431,19 @@ func (r *Report) WriteText(w io.Writer, lang string) error {
 			target += " -> " + pu.Wiki.Target
 		}
 		p("  %8d  %-8s %-28s %s", pu.Count, pu.Kind, pu.Type, target)
+	}
+	if len(r.Plugins) > 0 {
+		head("plugins")
+		for _, pl := range r.Plugins {
+			p("  %-8s %-15s %s (%s)", pl.State, pl.Group, pl.Name, pl.ID)
+			var ev []string
+			for _, c := range SortedCounts(pl.Evidence) {
+				ev = append(ev, fmt.Sprintf("%s %d", c.Name, c.Count))
+			}
+			p("      %s: %s", l("pl_evidence"), strings.Join(ev, ", "))
+			p("      %s: %s", l("pl_export"), pl.Export)
+			p("      %s: %s", l("pl_wiki"), pl.Wiki)
+		}
 	}
 	head("attachments")
 	a := r.Attachments

@@ -79,6 +79,8 @@ Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element 
 
 `properties` an einer Zeile `element` ist eine Liste aus `name`, `value`, `group` und `hidden`. Sie stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
 
+Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen des Beitrags und haben feste Namen: `featured_image` (Adresse einer Datei), `sticky`, `seo_title`, `seo_description`, `noindex` (die alte Site bat Suchmaschinen, die Seite nicht aufzulisten: Das Wiki muss das beachten oder fragen), `links_to` (die Seite führte nur auf diese Adresse), `translation_group` (Elemente mit demselben Wert sind Übersetzungen voneinander; die Sprache steht als `lang` an der Version), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. Der Wert ist Text, als HTML geschrieben.
+
 ### Kommentare zu einer Textstelle
 
 `anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.
@@ -144,7 +146,7 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |
 | `calendars` | Wohin Kalender und Termine der Quelle kommen, oder ob sie wegbleiben. |
 | `calendar_subscriptions` | Kalender, die einer Adresse außerhalb folgen: übernehmen oder nicht. Vorgabe: nicht abonnieren. Die Adresse kann ein Geheimnis enthalten, und das Wiki würde sie aufrufen. |
-| `protected` | Beiträge, die in der Quelle hinter einem Passwort lagen oder privat waren. Sie kommen als Entwurf an. Der Import veröffentlicht sie nie von selbst. |
+| `protected` | Beiträge, die in der Quelle hinter einem Passwort lagen, privat waren, von einem Plugin nur bestimmten Personen gezeigt wurden oder zu einer Art gehören, die nicht für alle gedacht ist (zum Beispiel Lektionen eines Kurses). Sie kommen als Entwurf an. Der Import veröffentlicht sie nie von selbst. Die Frage steht auch, wenn Regeln eines Plugins nicht im Export liegen: Dann muss ein Mensch entscheiden, wer überhaupt lesen darf. |
 | `comments_of_visitors` | Kommentare von Besuchern ohne Konto (nur der Name ist übernommen): übernehmen oder weglassen. |
 | `wp_categories` | Die Kategorien der Beiträge einer WordPress-Site sind als Schlagwörter übernommen: so lassen oder Kategorien des Wikis daraus machen. |
 
