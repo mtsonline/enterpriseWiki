@@ -3515,4 +3515,18 @@ var traps = []trap{
 		New:  "    IF false THEN",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryGroups$",
 	},
+	{
+		ID: "catgroups.name-is-site-group", About: "a name finds a group of a category with the same name",
+		File: "internal/auth/resolve.go",
+		Old:  "\t\tonly = \" AND category_id IS NULL\"",
+		New:  "\t\tonly = \"\"",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryGroups$",
+	},
+	{
+		ID: "catgroups.workflow-name", About: "a member of a group of a category counts as a member of the group of the site with the same name in workflows",
+		File: "plugins/workflow_process/plugin.go",
+		Old:  "`SELECT name FROM groups WHERE id = ANY($1) AND category_id IS NULL`, p.Groups)",
+		New:  "`SELECT name FROM groups WHERE id = ANY($1)`, p.Groups)",
+		Pkg:  "./internal/server/", Tests: "^TestWorkflowBranchesAndHandovers$",
+	},
 }

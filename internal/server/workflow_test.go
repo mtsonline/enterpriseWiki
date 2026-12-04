@@ -776,7 +776,7 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 	gus, _ := user("gus", team.ID)
 	hal, _ := user("hal", team.ID)
 	fred, fredID := user("fred")
-	ivy, _ := user("ivy")
+	ivy, ivyID := user("ivy")
 	var w cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Flows"}}, &w, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
@@ -896,6 +896,18 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 		}
 	}
 	hc := start(wf2, map[string]any{"topic": "Raise", "salary": "5000", "decision": "sneaked in"})
+	// a group of a category named like the group of the site is another
+	// group: its members are no assignees of "team"
+	var lookAlike cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Look-alike"}}, &lookAlike, 201)
+	var twin struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", lookAlike.ID), map[string]any{"name": "team", "scope": "global"}, &twin, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", twin.ID, ivyID), nil, nil, 204)
+	if code := ivy.do("GET", fmt.Sprintf("/api/v1/x/workflow.process/instances/%d", hc), nil, nil); code != 404 {
+		t.Fatalf("a member of a group of a category named team sees the task of team: %d", code)
+	}
 	g := get(gus, hc)
 	if _, ok := g.Data["salary"]; ok || g.Data["decision"] != nil || !has(g, "ok") || !has(g, "_claim") || !has(g, "_delegate") || !has(g, "_ask") {
 		t.Fatalf("assignee view: %+v", g)

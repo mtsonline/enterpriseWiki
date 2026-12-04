@@ -104,6 +104,20 @@ func TestCategoryGroups(t *testing.T) {
 	}
 	// a site group may not look like a group of a category
 	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Marketing / Editors"}, nil, 400)
+	// a name means the group of the site with that name, never a group of a
+	// category with the same name (workflows, forms, watches name groups)
+	var site struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Editors"}, &site, 201)
+	var wa struct {
+		SubjectID int64 `json:"subject_id"`
+	}
+	admin.must("POST", "/api/v1/admin/watch-assignments", map[string]any{"subject_type": "group", "subject_name": "Editors",
+		"target_type": "category", "target_id": fin.ID}, &wa, 201)
+	if wa.SubjectID != site.ID {
+		t.Fatalf("the name Editors found group %d, the group of the site is %d", wa.SubjectID, site.ID)
+	}
 	// not published: not among the groups of the site, not for sharing elsewhere
 	listed := func(c *client) bool {
 		var list []struct {
