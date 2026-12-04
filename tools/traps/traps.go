@@ -3410,4 +3410,18 @@ var traps = []trap{
 		New:  "\treturn ml != nil",
 		Pkg:  "./internal/license/", Tests: "^TestKeys$",
 	},
+	{
+		ID: "access.grant-adopts-category", About: "granting a request for access on a category without own rules cuts off those who had access from above",
+		File: "internal/content/search.go",
+		Old:  "\t\tif _, err := s.adoptTx(ctx, tx, categoryID, inh); err != nil {",
+		New:  "\t\tif _, err := s.adoptTx(ctx, tx, categoryID, nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestAccessGrantKeepsInherited$",
+	},
+	{
+		ID: "access.grant-adopts-element", About: "granting a request for access on a page without own rules cuts off those who had access through its category",
+		File: "internal/content/elementrights.go",
+		Old:  "\t\tadopt = adoptedElementRules(id, applying)\n\t\town = adopt",
+		New:  "\t\tadopt = adoptedElementRules(id, nil)\n\t\town = adopt",
+		Pkg:  "./internal/server/", Tests: "^TestAccessGrantKeepsInherited$",
+	},
 }
