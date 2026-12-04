@@ -287,7 +287,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		if !e.CanEdit {
+		if !e.CanDelete {
 			return nil, apperr.ErrForbidden
 		}
 		var after func()

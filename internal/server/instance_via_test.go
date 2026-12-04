@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -44,11 +45,13 @@ func TestInstanceVia(t *testing.T) {
 		t.Helper()
 		var list []map[string]any
 		for u, a := range r {
-			list = append(list, map[string]any{"subject_type": "user", "subject_id": ids[u], "actions": []string{a}})
+			list = append(list, map[string]any{"subject_type": "user", "subject_id": ids[u], "actions": strings.Split(a, ",")})
 		}
 		admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": list}, nil, 200)
 	}
-	rules(map[string]string{"ann": "content.blog.contribute", "bob": "content.blog.edit", "dan": "content.blog.manage"})
+	// ann writes and changes or deletes her own posts, bob all posts
+	own := "content.blog.write,content.blog.edit_own,content.blog.delete_own"
+	rules(map[string]string{"ann": own, "bob": "content.blog.write,content.blog.edit,content.blog.delete", "dan": "content.blog.manage"})
 	ann, bob, cy, dan, eve := login("ann"), login("bob"), login("cy"), login("dan"), login("eve")
 	post := func(c *client, cat int64, typ string, want int) obj {
 		t.Helper()
@@ -139,7 +142,7 @@ func TestInstanceVia(t *testing.T) {
 		t.Fatalf("published draft: %+v", pub)
 	}
 	// revoked: no more changes
-	rules(map[string]string{"ann": "content.blog.contribute"})
+	rules(map[string]string{"ann": own})
 	save(bob, mine.ID, 403)
 	// archived: read-only for everybody
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", home.ID), map[string]any{"archived": true}, nil, 200)

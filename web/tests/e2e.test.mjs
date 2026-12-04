@@ -3913,14 +3913,15 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   await pickPerson(dlg, name);
   await dlg.getByRole('button', { name: /^(add a person, group or role|person, gruppe oder rolle hinzufügen)$/i }).click();
   const rule = dlg.getByRole('group', { name: new RegExp(`Blogger ${run}`) });
-  await rule.getByRole('checkbox', { name: /^(edit all posts|alle beiträge bearbeiten)/i }).check();
+  await rule.getByRole('checkbox', { name: /^(write posts|beiträge schreiben)/i }).check();
+  await rule.getByRole('checkbox', { name: /^(change all posts|alle beiträge ändern)/i }).check();
   await a11y('permissions of an instance');
   await dlg.getByRole('tab', { name: /(changed|geändert)\)$/i }).waitFor();
   await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /^(saved|gespeichert)/i }).first().waitFor();
   await dlg.waitFor({ state: 'detached' });
   const r = await call('GET', `/api/v1/elements/${blog.id}/rights`);
-  assert.deepEqual(r.rules.filter((x) => x.subject_id === u.id).map((x) => [x.subject_id, x.actions]), [[u.id, ['content.blog.edit']]]);
+  assert.deepEqual(r.rules.filter((x) => x.subject_id === u.id).map((x) => [x.subject_id, x.actions]), [[u.id, ['content.blog.edit', 'content.blog.write']]]);
   // whoever created the blog manages it by a rule of the blog
   assert.deepEqual(r.rules.filter((x) => x.subject_id !== u.id).map((x) => x.actions), [['content.blog.manage']]);
   // the person sees their own permissions (no rules of others)
@@ -3937,8 +3938,9 @@ test('permissions of an instance: a blog editor without page permissions, own pe
     await p2.getByRole('button', { name: /^(permissions|rechte)$/i }).click();
     const own = p2.locator('dialog[open]');
     await own.getByText(/you have these permissions here|diese rechte haben sie hier/i).waitFor();
-    await own.getByText(/^(edit all posts|alle beiträge bearbeiten)$/i).waitFor();
-    await own.getByText(/^(contribute posts|beiträge beitragen)$/i).waitFor();
+    await own.getByText(/^(change all posts|alle beiträge ändern)$/i).waitFor();
+    await own.getByText(/^(change own posts|eigene beiträge ändern)$/i).waitFor();
+    await own.getByText(/^(write posts|beiträge schreiben)$/i).waitFor();
     assert.equal(await own.getByRole('checkbox').count(), 0, 'no rules to change');
     await own.getByRole('button', { name: /close|schließen/i }).first().click();
     // a post in the real editor on behalf of the blog, without page permissions
