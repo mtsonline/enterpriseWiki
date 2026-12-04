@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.5",
+ "version": "2026-12-04.6",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -2675,7 +2675,7 @@
    "set": {
     "color": "grey"
    },
-   "note": "Status a reader can switch with a click (app Handy Macros). Becomes the status of the wiki with the text that was set last. The app keeps its sets of statuses (names, text and background colours) in its settings (global, per space, per person), not in the page and not in an export; the parameter id names the set. The colour is therefore grey unless the mapping of the site gives the colours by text (derived). Lost: switching by readers, the history of changes. Missing in the wiki: a status that readers with the right to edit can switch in place, with sets of statuses and free colours."
+   "note": "Status a reader can switch with a click (app Handy Macros). Becomes the status of the wiki with the text that was set last. The app keeps its statuses (names, text and background colours, in sets: global, per space, per person) in tables of its own, not in the page and not in an export of a space; the parameter id is the number of the macro in these tables. When the export holds the tables or the operator adds them (option -plugin-tables), the status gets the nearest colour of the wiki and the exact colours travel with the block; otherwise the colour is grey unless the mapping of the site derives it from the text. Lost: switching by readers, the history of changes. Missing in the wiki: a status that readers with the right to edit can switch in place, with sets of statuses and free colours."
   },
   {
    "source": "button-handy",

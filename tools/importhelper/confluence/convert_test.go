@@ -60,6 +60,8 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`data-macro="import-missing"`, q(`"container-content-id":"78"`)}, []string{`f-1`, `<img`}},
 		{"link to a page named by its id", `<p><ac:link><ri:content-entity ri:content-id="77"/><ac:plain-text-link-body><![CDATA[there]]></ac:plain-text-link-body></ac:link></p>`,
 			[]string{`<a href="/.ewiki-import/ref/e-77">there</a>`}, nil},
+		{"status with the colours of the app", `<p>` + mac("status-handy", par("Status", "Done")+par("id", "9"), "") + `</p>`,
+			[]string{`<span data-macro="status"`, q(`"color":"green"`), q(`"background":"#36B37E"`), q(`"colour":"#ffffff"`)}, nil},
 		{"unknown macro that limits readers by its name", mac("authors-only-block", "", `<p>for authors</p>`), []string{`data-macro="import-missing"`, q(`"restricted":true`), `<p>for authors</p>`}, nil},
 		{"unknown macro without such a name", mac("fancy-frame", "", `<p>for all</p>`), []string{`data-macro="import-missing"`, `<p>for all</p>`}, []string{`restricted`}},
 		{"parameter without a value loses nothing", mac("expand", par("title", "T")+par("unknown-setting", ""), `<p>x</p>`), []string{`data-macro="expand"`}, []string{`_import`}},

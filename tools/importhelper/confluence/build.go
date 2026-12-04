@@ -183,6 +183,11 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err := e.pluginRows(b.pluginRow); err != nil {
 		return nil, err
 	}
+	for table := range b.plugins.statuses.unread {
+		// the table is there, but not in the form this program knows:
+		// say so with the names of its columns instead of guessing
+		b.conv.lose("table " + table + " of statuses without readable name and colour columns (columns: " + strings.Join(b.plugins.statuses.columns[table], ", ") + ")")
+	}
 	b.tree()
 	// #nosec G304 -- next to the import file
 	if b.spool, err = os.OpenFile(out+".bodies.tmp", os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600); err != nil {
@@ -217,6 +222,9 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	if b.conv.rawHTML {
 		m.Questions = append(m.Questions, "raw_html")
+	}
+	if b.conv.icons {
+		m.Questions = append(m.Questions, "icons")
 	}
 	if b.conv.anchors {
 		m.Questions = append(m.Questions, "inline_comments")
@@ -621,6 +629,14 @@ func (b *builder) byID(id string) string {
 		return ""
 	}
 	return "e-" + id
+}
+
+func (b *builder) statusColours(macroID, text string) (background, colour string) {
+	l, ok := b.plugins.statuses.look(macroID, text)
+	if !ok {
+		return "", ""
+	}
+	return l.background, l.text
 }
 
 func (b *builder) post(space, title string) string {

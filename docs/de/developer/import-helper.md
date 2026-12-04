@@ -43,6 +43,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-max-xml-gb` | Größte erlaubte Größe der Objektdatei im Export (Vorgabe 64 GiB). |
 | `-catalog` | Gibt den Katalog der bekannten Makros als JSON aus. |
 | `-site-mapping` | Zuordnung für die Makros der eigenen Site (siehe [Makros der eigenen Site](#makros-der-eigenen-site)). |
+| `-plugin-tables` | Ordner mit Tabellen von Plugins, die aus der Datenbank der Quelle als CSV exportiert wurden (je Tabelle eine Datei `AO_….csv`, Spaltennamen in der ersten Zeile). Für Daten, die ein Export eines Bereichs nicht enthält, siehe [Daten, die Apps außerhalb der Seite führen](#daten-die-apps-außerhalb-der-seite-führen). |
 | `-values` | Listet für ein Makro die Werte seiner Parameter in den aktuellen Seiten, mit Anzahl, und endet. Das sind Inhalte des Exports: Die Liste erscheint nur am Bildschirm und steht in keinem Bericht. |
 
 Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export stückweise; der Speicherbedarf hängt vom größten einzelnen Objekt ab, nicht von der Größe des Exports.
@@ -231,6 +232,19 @@ Die Liste zeigt je Parameter die Werte der aktuellen Seiten mit ihrer Anzahl (h�
 ```
 
 Die Werte links stehen in Kleinbuchstaben; `*` gilt für alle übrigen.
+
+## Daten, die Apps außerhalb der Seite führen
+
+Manche Apps speichern, was eine Seite zeigt, nicht in der Seite. Beispiel: Die App Handy Macros führt die Farben ihrer Status in eigenen Tabellen (`AO_9437C1_STATUS_ENTITY`, `AO_9437C1_STATUS_MACRO_ENTITY`). Ein Export eines Bereichs enthält diese Tabellen nicht; der Hersteller der App sagt das ausdrücklich. Das Programm liest sie, wenn
+
+- der Export sie enthält (Sicherung der Plugin-Tabellen in einer Site-Sicherung), oder
+- sie als CSV-Dateien in einem Ordner liegen: `-plugin-tables ordner`.
+
+Dann bekommt jeder Status die Farbe des Wikis, die seiner Hintergrundfarbe am nächsten kommt; die genauen Farben reisen in `_import` am Block mit (`background`, `colour`). Zugeordnet wird über die Nummer des Makros in der Seite, sonst über den Text, wenn alle Status mit diesem Text dieselben Farben haben. Ohne die Tabellen ist die Farbe grau, außer die Zuordnung der Site leitet sie ab.
+
+Die öffentliche Dokumentation der App nennt die Tabellen und ihre Schlüssel, nicht die Spalten mit Name und Farben. Das Programm erkennt diese Spalten an ihren Namen. Passt eine Tabelle nicht, rät es nicht: Die Liste der Verluste nennt die Tabelle mit den Namen ihrer Spalten.
+
+**Symbole:** Name und Größe eines Symbols stehen in der Seite. Der Name wird in die Form der Namen des Wikis gebracht, die Größe wird eine der Größen des Wikis; das Wiki sucht beim Import das passende Symbol (Frage `icons` in [`import-file.md`](import-file.md)).
 
 ## Sicherheit
 

@@ -1,6 +1,7 @@
 package confluence
 
 import (
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,12 +54,116 @@ type pluginData struct {
 	invited   map[string][]string // event -> people
 	excluded  map[string][]string // event -> times
 	shortcuts []bShortcut
+	statuses  statusSets
+}
+
+// statusSets is what the tables of the app Handy Macros say about its
+// statuses: the colours of every status, and which status a macro in a
+// page shows. The tables are not part of an export of a space; they are
+// read when the export holds them or the operator adds them (option
+// -plugin-tables). The public documentation of the app names the tables
+// and their keys, not the columns with name and colours: those are found
+// by their names, and a table without such columns is counted as a loss.
+type statusSets struct {
+	byID    map[string]statusLook   // id of a status
+	byName  map[string][]statusLook // name of a status (lower case), over all sets
+	ofMacro map[string]string       // id of a macro in a page -> id or name of its status
+	unread  map[string]bool         // tables whose columns were not understood
+	columns map[string][]string     // their columns, for the message
+}
+
+type statusLook struct{ name, background, text string }
+
+// The tables of the app (documented by its vendor for moving between servers).
+const (
+	tableHandyStatus = "AO_9437C1_STATUS_ENTITY"
+	tableHandyMacro  = "AO_9437C1_STATUS_MACRO_ENTITY"
+)
+
+var cssColour = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$`)
+
+func (s *statusSets) init() {
+	if s.byID == nil {
+		s.byID, s.byName, s.ofMacro = map[string]statusLook{}, map[string][]statusLook{}, map[string]string{}
+		s.unread, s.columns = map[string]bool{}, map[string][]string{}
+	}
+}
+
+// handyStatus reads one row of the table of statuses.
+func (s *statusSets) handyStatus(rec map[string]string) {
+	s.init()
+	var look statusLook
+	for _, c := range []string{"NAME", "TITLE", "STATUS_NAME", "TEXT", "VALUE", "LABEL"} {
+		if v := strings.TrimSpace(rec[c]); v != "" {
+			look.name = v
+			break
+		}
+	}
+	for c, v := range rec {
+		v = strings.TrimSpace(v)
+		if !cssColour.MatchString(v) {
+			continue
+		}
+		switch {
+		case strings.Contains(c, "BACKGROUND") || strings.Contains(c, "BG"):
+			look.background = v
+		case strings.Contains(c, "TEXT") || strings.Contains(c, "FONT") || strings.Contains(c, "FOREGROUND"):
+			look.text = v
+		case strings.Contains(c, "COLOR") || strings.Contains(c, "COLOUR"):
+			if look.background == "" {
+				look.background = v
+			}
+		}
+	}
+	if look.name == "" || look.background == "" {
+		s.unread[tableHandyStatus] = true
+		if s.columns[tableHandyStatus] == nil {
+			for c := range rec {
+				s.columns[tableHandyStatus] = append(s.columns[tableHandyStatus], identifier(kToken, c))
+			}
+			sort.Strings(s.columns[tableHandyStatus])
+		}
+		return
+	}
+	if id := rec["ID"]; id != "" {
+		s.byID[id] = look
+	}
+	key := strings.ToLower(look.name)
+	s.byName[key] = append(s.byName[key], look)
+}
+
+// look returns the colours of the status a macro shows: by the id of the
+// macro when the tables know it, else by the text when every status with
+// this text has the same colours.
+func (s *statusSets) look(macroID, text string) (statusLook, bool) {
+	if st := s.ofMacro[macroID]; st != "" {
+		if l, ok := s.byID[st]; ok && (text == "" || strings.EqualFold(l.name, text)) {
+			return l, true
+		}
+	}
+	same := s.byName[strings.ToLower(strings.TrimSpace(text))]
+	if len(same) == 0 {
+		return statusLook{}, false
+	}
+	for _, l := range same[1:] {
+		if !strings.EqualFold(l.background, same[0].background) || !strings.EqualFold(l.text, same[0].text) {
+			return statusLook{}, false // the same text in different colours: not decided here
+		}
+	}
+	return same[0], true
 }
 
 // pluginRow collects one row of a plugin table.
 func (b *builder) pluginRow(table string, rec map[string]string) error {
 	p := &b.plugins
 	switch table {
+	case tableHandyStatus:
+		p.statuses.handyStatus(rec)
+	case tableHandyMacro:
+		p.statuses.init()
+		if id, st := rec["ID"], rec["STATUS"]; id != "" && st != "" {
+			p.statuses.ofMacro[id] = st
+		}
 	case tableCalendars:
 		c := bCalendar{id: rec["ID"], name: rec["NAME"], description: rec["DESCRIPTION"], parent: rec["PARENT_ID"], spaceKey: rec["SPACE_KEY"],
 			store: rec["STORE_KEY"], colour: rec["COLOUR"], zone: rec["TIME_ZONE_ID"], created: rec["CREATED"], subscription: rec["SUBSCRIPTION_ID"]}

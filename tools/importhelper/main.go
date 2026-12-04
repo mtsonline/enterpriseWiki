@@ -51,6 +51,7 @@ func run(args []string) error {
 	allowGaps := fs.Bool("allow-gaps", false, "write the import file even when the wiki does not cover everything; what is missing is marked in the file")
 	verify := fs.String("verify", "", "check an import file completely and exit")
 	siteMapping := fs.String("site-mapping", "", "mapping for the macros of this site (user macros), in the form of the built-in mapping; kept outside the program")
+	pluginTables := fs.String("plugin-tables", "", "folder with tables of plugins exported from the database as CSV files (AO_….csv, column names in the first line), for data an export of a space does not hold")
 	values := fs.String("values", "", "print the values the parameters of this macro have in the current pages and exit; this is content of the export, shown on the screen only")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -139,6 +140,11 @@ func run(args []string) error {
 	}
 	defer exp.Close()
 
+	if *pluginTables != "" {
+		if err := exp.UsePluginTables(*pluginTables); err != nil {
+			return err
+		}
+	}
 	if *values != "" {
 		return printValues(exp, *values)
 	}

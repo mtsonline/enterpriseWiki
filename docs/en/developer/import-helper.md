@@ -43,6 +43,7 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-max-xml-gb` | Largest allowed size of the object file in the export (default 64 GiB). |
 | `-catalog` | Prints the catalog of known macros as JSON. |
 | `-site-mapping` | Mapping for the macros of the own site (see [Macros of the own site](#macros-of-the-own-site)). |
+| `-plugin-tables` | Folder with tables of plugins exported from the database of the source as CSV (one file `AO_….csv` per table, column names in the first line). For data an export of a space does not hold, see [Data that apps keep outside the page](#data-that-apps-keep-outside-the-page). |
 | `-values` | Lists the values the parameters of one macro have in the current pages, with counts, and exits. This is content of the export: the list appears on the screen only and is part of no report. |
 
 The program is a single file without dependencies. It reads the export piece by piece; the memory it needs depends on the largest single object, not on the size of the export.
@@ -231,6 +232,19 @@ The list shows the values of the current pages per parameter with their counts (
 ```
 
 The values on the left are in lower case; `*` stands for all others.
+
+## Data that apps keep outside the page
+
+Some apps do not store in the page what the page shows. Example: the app Handy Macros keeps the colours of its statuses in tables of its own (`AO_9437C1_STATUS_ENTITY`, `AO_9437C1_STATUS_MACRO_ENTITY`). An export of a space does not hold these tables; the vendor of the app says so explicitly. The program reads them when
+
+- the export holds them (backup of the plugin tables in a site backup), or
+- they lie as CSV files in a folder: `-plugin-tables folder`.
+
+Then every status gets the colour of the wiki nearest to its background colour; the exact colours travel in `_import` at the block (`background`, `colour`). The match is made by the id of the macro in the page, else by the text when every status with this text has the same colours. Without the tables the colour is grey, unless the mapping of the site derives it.
+
+The public documentation of the app names the tables and their keys, not the columns with name and colours. The program recognises these columns by their names. When a table does not fit, it does not guess: the list of losses names the table with the names of its columns.
+
+**Icons:** Name and size of an icon are in the page. The name is brought into the form of the names of the wiki, the size becomes one of the sizes of the wiki; the wiki looks up the matching icon at import (question `icons` in [`import-file.md`](import-file.md)).
 
 ## Security
 

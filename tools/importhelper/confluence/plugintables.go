@@ -193,6 +193,14 @@ func (e *Export) pluginTableNames() []string {
 // not set is "". Times are milliseconds or dates as the source writes
 // them; booleans are "true" or "false". The map is reused.
 func (e *Export) pluginRows(row func(table string, rec map[string]string) error) error {
+	if err := e.exportRows(row); err != nil {
+		return err
+	}
+	return e.extraRows(row)
+}
+
+// exportRows reads the plugin tables the export itself holds.
+func (e *Export) exportRows(row func(table string, rec map[string]string) error) error {
 	rec := map[string]string{}
 	if e.entities == nil {
 		for _, name := range e.pluginTableNames() {

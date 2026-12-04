@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.1",
+ "version": "2026-12-04.2",
  "sources": [
   {
    "id": "storage-5.4",
@@ -126,6 +126,11 @@
    "id": "navitabs-listing",
    "title": "Navitabs (public listing of the app: handpicked tabs, child tabs, label tabs, local tabs)",
    "url": "https://marketplace.atlassian.com/apps/28632"
+  },
+  {
+   "id": "handy-migration-docs",
+   "title": "Migration between Servers (vendor documentation of Handy Macros: its database tables; app data is not part of an XML export)",
+   "url": "https://docs.stiltsoft.com/hmfc/server-dc/security-migration-and-faq/migration-between-servers"
   }
  ],
  "macros": [
@@ -4663,7 +4668,7 @@
     "Status",
     "id"
    ],
-   "does": "Status a reader switches with a click (Handy Status); the sets of statuses with their colours live in the settings of the app.",
+   "does": "Status a reader switches with a click (Handy Status); the statuses with their colours live in tables of the app, the parameter id is the number of the macro there.",
    "listed": false,
    "source": "handy-status-docs"
   },

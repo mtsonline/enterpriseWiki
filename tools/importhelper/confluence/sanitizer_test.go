@@ -25,6 +25,12 @@ func (fakeResolver) page(_, title string) string {
 	return "e-1"
 }
 func (fakeResolver) post(_, _ string) string { return "e-2" }
+func (fakeResolver) statusColours(id, text string) (string, string) {
+	if id == "9" || text == "Coloured" {
+		return "#36B37E", "#ffffff"
+	}
+	return "", ""
+}
 func (fakeResolver) byID(id string) string {
 	if id == "77" {
 		return "e-77"

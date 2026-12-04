@@ -42,12 +42,13 @@ func DefaultLimits() Limits {
 // Export is an opened export package. It is either an XML export
 // (entities is set) or an export as tables (tables is set).
 type Export struct {
-	zr         *zip.ReadCloser
-	lim        Limits
-	entities   *zip.File
-	descriptor *zip.File
-	tables     map[string]*zip.File // table name -> file, see tables.go
-	pluginData *zip.File            // backup of the plugin tables of an XML export, see plugintables.go
+	zr          *zip.ReadCloser
+	lim         Limits
+	entities    *zip.File
+	descriptor  *zip.File
+	tables      map[string]*zip.File // table name -> file, see tables.go
+	pluginData  *zip.File            // backup of the plugin tables of an XML export, see plugintables.go
+	extraTables string               // folder with further plugin tables as CSV, see plugintables_extra.go
 }
 
 // Format returns "xml" or "csv".

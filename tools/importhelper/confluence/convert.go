@@ -47,6 +47,10 @@ type resolver interface {
 	byID(id string) string
 	// file returns the ref of a file of a page (pageRef "" = current page).
 	file(pageRef, name string) string
+	// statusColours returns the colours (CSS) the source keeps outside the
+	// page for a status of an app, by the id of the macro and its text;
+	// "" when the export does not hold them.
+	statusColours(macroID, text string) (background, colour string)
 	// user returns the ref of a person by key or by name.
 	user(key, name string) string
 	// space returns the ref of the category of a space.
@@ -66,6 +70,7 @@ type converter struct {
 	losses  map[string]int
 	rawHTML bool
 	anchors bool
+	icons   bool // a name of an icon of another set was carried over
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
 	// forms are the forms found in the body; formPrefix makes their refs
@@ -699,10 +704,27 @@ var (
 	hexShort  = regexp.MustCompile(`^#([0-9a-f])([0-9a-f])([0-9a-f])$`)
 )
 
+// statusColour names the colour of a status of the wiki nearest to a CSS
+// colour (the wiki has grey, blue, green, yellow and red).
+func statusColour(css string) string {
+	switch colourName(css) {
+	case "red":
+		return "red"
+	case "orange", "yellow":
+		return "yellow"
+	case "green":
+		return "green"
+	case "blue", "purple":
+		return "blue"
+	}
+	return "grey"
+}
+
 // colourName names the colour of the wiki nearest to a CSS colour: red,
 // orange, yellow, green, blue, purple or grey; "" for black, white and
 // values it cannot read.
 func colourName(css string) string {
+	css = strings.ToLower(strings.TrimSpace(css))
 	var r, g, bl int
 	switch {
 	case rgbColour.MatchString(css):
@@ -1013,6 +1035,15 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	for k, v := range mm.Set {
 		if _, given := out[k]; !given {
 			out[k] = v
+		}
+	}
+	if name == "status-handy" && target.Param("color") != nil {
+		// the app keeps the colours of its statuses in its own tables;
+		// when the export holds them, the status gets the nearest colour
+		// of the wiki, and the exact colours travel with the block
+		if bg, fg := c.res.statusColours(params["id"], params["Status"]); bg != "" {
+			out["color"] = statusColour(bg)
+			lost["background"], lost["colour"] = bg, fg
 		}
 	}
 	for to, d := range mm.Derived {
@@ -1406,6 +1437,18 @@ func (c *converter) paramValue(p *capabilities.Param, name, v string) string {
 			return importfile.RefPrefix + "ref/" + ref
 		}
 	}
+	if p != nil && p.Type == "custom:icon" {
+		// the name of an icon of another set: without the marks of its set
+		// and in the form of the names of the wiki; the import of the wiki
+		// finds the icon by this name or by its search words
+		if n := iconName(v); n != "" {
+			if n != v {
+				c.icons = true
+			}
+			return n
+		}
+		return v
+	}
 	if p == nil || len(p.Options) == 0 {
 		return v
 	}
@@ -1414,7 +1457,71 @@ func (c *converter) paramValue(p *capabilities.Param, name, v string) string {
 			return o
 		}
 	}
+	if slices.Contains(p.Options, "s") && slices.Contains(p.Options, "m") && slices.Contains(p.Options, "l") {
+		if size := sizeOption(v); size != "" && slices.Contains(p.Options, size) {
+			return size
+		}
+	}
 	return v
+}
+
+var (
+	iconSetMarks = regexp.MustCompile(`^(fa[srlbd]?|glyphicon|aui-icon|aui-iconfont|icon|mdi|bi|ti)[ -]+`)
+	iconForm     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	sizeForm     = regexp.MustCompile(`^(\d{1,3})(?:\.\d+)?\s*(px|pt|em|rem|x)?$`)
+)
+
+// iconName brings the name of an icon of a common set into the form of
+// the names of the wiki: lower case, without the marks of the set
+// ("fa fa-phone", "aui-iconfont-edit" -> "phone", "edit"); "" when the
+// rest is not a name.
+func iconName(v string) string {
+	n := strings.ToLower(strings.TrimSpace(v))
+	for iconSetMarks.MatchString(n) {
+		n = iconSetMarks.ReplaceAllString(n, "")
+	}
+	n = strings.ReplaceAll(strings.ReplaceAll(n, "_", "-"), " ", "-")
+	if !iconForm.MatchString(n) {
+		return ""
+	}
+	return n
+}
+
+// sizeOption turns a size written as a length or a factor into one of
+// the sizes s, m, l and xl ("" when it is not understood).
+func sizeOption(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "fa-"), "icon-")
+	switch v {
+	case "xs", "sm", "small":
+		return "s"
+	case "md", "medium", "normal":
+		return "m"
+	case "lg", "large":
+		return "l"
+	case "xl", "xxl", "huge":
+		return "xl"
+	}
+	m := sizeForm.FindStringSubmatch(v)
+	if m == nil {
+		return ""
+	}
+	n, _ := strconv.Atoi(m[1])
+	switch m[2] {
+	case "em", "rem", "x":
+		n *= 16
+	case "pt":
+		n = n * 4 / 3
+	}
+	switch {
+	case n < 16:
+		return "s"
+	case n < 24:
+		return "m"
+	case n < 40:
+		return "l"
+	}
+	return "xl"
 }
 
 // descendants returns the macros with this name directly inside a body
