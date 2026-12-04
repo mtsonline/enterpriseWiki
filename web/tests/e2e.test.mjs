@@ -2769,6 +2769,47 @@ test('comments on a page', async () => {
   await page.waitForFunction(() => !document.querySelector('.ewcm-list')?.textContent?.includes('A changed reply'));
 });
 
+test('approval of comments', async () => {
+  // the whole site: the page of the administration (saved unchanged: off)
+  await page.goto(`${BASE}/app/admin/comments`);
+  await idle();
+  const site = page.getByLabel(/^(new comments wait for approval|neue kommentare warten)/i);
+  assert.equal(await site.isChecked(), false);
+  await a11y('approval of comments on the whole site');
+  await page.locator('main').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /approval of comments saved|freigabe von kommentaren gespeichert/i }).first().waitFor();
+  // one page: comments wait for approval
+  await page.goto(`${BASE}/app/search?q=quokka${run}`);
+  await idle();
+  await page.locator('.ew-result a').first().click();
+  await idle();
+  await page.waitForSelector('.ewcm');
+  const box = page.locator('.ewcm-moderation-box');
+  await box.locator('summary').click();
+  await box.getByLabel(/^(approval of comments|freigabe von kommentaren)/i).selectOption('on');
+  await a11y('approval of comments of a page');
+  await box.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /approval of comments saved|freigabe von kommentaren gespeichert/i }).first().waitFor();
+  await page.reload();
+  await idle();
+  await page.locator('.ewcm .ew-help', { hasText: /wait for approval|warten hier auf eine freigabe/i }).waitFor();
+  await page.getByLabel(/your comment|ihr kommentar/i).fill(`Waiting ${run}`);
+  await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
+  await page.locator('.ew-toast', { hasText: /waits for approval|wartet auf eine freigabe/i }).first().waitFor();
+  const waiting = page.locator('.ewcm-item', { hasText: `Waiting ${run}` });
+  await waiting.locator('.ewcm-pending').waitFor();
+  await a11y('a comment waiting for approval');
+  await waiting.getByRole('button', { name: /^(approve the comment|kommentar von .* freigeben)/i }).click();
+  await page.locator('.ew-toast', { hasText: /comment approved|kommentar freigegeben/i }).first().waitFor();
+  await page.waitForFunction((t) => ![...document.querySelectorAll('.ewcm-item')].some((x) => x.textContent?.includes(t) && x.querySelector('.ewcm-pending')), `Waiting ${run}`);
+  // back to "as above"
+  const box2 = page.locator('.ewcm-moderation-box');
+  await box2.locator('summary').click();
+  await box2.getByLabel(/^(approval of comments|freigabe von kommentaren)/i).selectOption('');
+  await box2.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /approval of comments saved|freigabe von kommentaren gespeichert/i }).first().waitFor();
+});
+
 test('edit category texts and the default page from the category view', async () => {
   // the first top-level category; a new wiki gives it no default page (the
   // welcome page lies in the category Website): one is placed on its start page
