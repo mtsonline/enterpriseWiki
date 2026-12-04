@@ -1099,6 +1099,8 @@
  "perm.core.insights.view_help": "Views, popular and outdated pages of the category.",
  "perm.core.export.category": "Export the category",
  "perm.core.export.category_help": "Export the category with everything below it.",
+ "perm.core.elements.restrict": "Set the rights of single pages",
+ "perm.core.elements.restrict_help": "Give and change the rights of the pages you may view, without giving rights on the category.",
  "perm.core.roles.manage": "Manage roles and their permissions",
  "perm.core.roles.manage_help": "Create and edit roles, assign global permissions. Only administrators may grant permissions they do not have themselves.",
  "perm.core.settings.manage": "Change settings",

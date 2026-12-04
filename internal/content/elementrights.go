@@ -232,8 +232,16 @@ func (s *Service) keepsGrant(ctx context.Context, e *Element, rules []acl.Elemen
 	if p.Admin() || (cat&acl.Manage != 0 && s.acl.ManagesByRule(ctx, p, e.CategoryID)) {
 		return true
 	}
+	// a rule the caller gave themselves never carries them (it gives at most
+	// what its grantor has, see acl): only rules of others count
+	restrict := s.acl.CanAction(ctx, p, e.CategoryID, acl.RestrictPages)
 	for _, r := range rules {
-		if r.Permissions&acl.Grant != 0 && acl.MatchesAny([]acl.Subject{{Type: r.SubjectType, ID: r.SubjectID}}, p) {
+		if !acl.MatchesAny([]acl.Subject{{Type: r.SubjectType, ID: r.SubjectID}}, p) || (r.GrantedBy != nil && *r.GrantedBy == p.ID()) {
+			continue
+		}
+		// give rights: by a rule with it, or with core.elements.restrict on
+		// the category by a rule that lets them view the page
+		if r.Permissions&acl.Grant != 0 || (restrict && r.Permissions&acl.View != 0) {
 			return true
 		}
 	}
@@ -469,8 +477,13 @@ func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL,
 			if bits&acl.View == 0 {
 				continue
 			}
+			// permissions given on categories only stay there
+			acts := slices.DeleteFunc(slices.Clone(r.Actions), func(a string) bool {
+				d, _ := perm.Lookup(a)
+				return d.ManagePart || d.CategoryOnly
+			})
 			if _, err := tx.Exec(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
-				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, acts, r.GrantedBy, r.GrantorGone); err != nil {
 				return err
 			}
 		}

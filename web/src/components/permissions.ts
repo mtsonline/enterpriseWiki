@@ -9,7 +9,7 @@ import { state, translatePerm } from '../core/state';
 import { langName } from './widgets';
 import { checkbox, field, select } from './ui';
 
-export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string; manage_part?: boolean }
+export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string; manage_part?: boolean; category_only?: boolean }
 interface Catalog { permissions: PermDef[]; presets: Record<string, { permissions: number; actions: string[] | null }>; groups: Record<string, string> }
 
 let groupNames: Record<string, string> = {};
@@ -75,7 +75,7 @@ export interface RuleEditor {
 export async function ruleEditor(bits: number, actions: string[], opts: { guest?: boolean; element?: boolean; mine?: number; mineActions?: string[] } = {}): Promise<RuleEditor> {
   const cat = await loadCatalog();
   // the parts of managing a category are given on categories only
-  const defs = cat.permissions.filter((d) => d.scope === 'category' && !(opts.element && d.manage_part));
+  const defs = cat.permissions.filter((d) => d.scope === 'category' && !(opts.element && (d.manage_part || d.category_only)));
   // a rule of one page (element): view, edit, delete, give rights; presets
   // reader and editor (manager is a permission of categories)
   const list: readonly { bit: number; key: string }[] = opts.element ? ELEMENT_PERMS : PERMS;

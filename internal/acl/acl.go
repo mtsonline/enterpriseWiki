@@ -99,6 +99,9 @@ type snapshot struct {
 	elems map[int64]*elemInfo
 	// grantors of rules (with groups, roles and global permissions)
 	grantors map[int64]*identity.Principal
+	// restrictUsed: some rule gives RestrictPages (else elemPerms skips
+	// looking for it on every page)
+	restrictUsed bool
 }
 
 type elemInfo struct {
@@ -233,6 +236,9 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 			grantorIDs[*r.GrantedBy] = true
 		}
 		sn.rules[r.CategoryID] = append(sn.rules[r.CategoryID], r)
+		if slices.Contains(r.Actions, RestrictPages) {
+			sn.restrictUsed = true
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

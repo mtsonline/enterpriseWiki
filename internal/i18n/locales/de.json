@@ -1060,6 +1060,8 @@
  "perm.core.insights.view_help": "Aufrufe, beliebte und veraltete Seiten der Kategorie.",
  "perm.core.export.category": "Kategorie exportieren",
  "perm.core.export.category_help": "Die Kategorie mit allem darunter exportieren.",
+ "perm.core.elements.restrict": "Rechte einzelner Seiten setzen",
+ "perm.core.elements.restrict_help": "Rechte der Seiten vergeben und ändern, die Sie sehen dürfen, ohne Rechte an der Kategorie zu vergeben.",
  "perm.core.roles.manage": "Rollen und Rechte verwalten",
  "perm.core.roles.manage_help": "Rollen anlegen und ändern, Funktionsrechte vergeben. Nur Administratoren können Rechte vergeben, die sie selbst nicht haben.",
  "perm.core.settings.manage": "Einstellungen ändern",

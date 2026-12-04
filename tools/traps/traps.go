@@ -3564,4 +3564,32 @@ var traps = []trap{
 		New:  "\tc.CanDelete = own ||",
 		Pkg:  "./internal/server/", Tests: "^TestComments$",
 	},
+	{
+		ID: "restrict.view-needed", About: "core.elements.restrict gives rights on pages the person may not view",
+		File: "internal/acl/element.go",
+		Old:  "\tif sn.restrictUsed && out&View != 0 && out&Grant == 0 &&",
+		New:  "\tif sn.restrictUsed && out&Grant == 0 &&",
+		Pkg:  "./internal/server/", Tests: "^TestRestrictPages$",
+	},
+	{
+		ID: "restrict.self-granted", About: "a rule the caller gives themselves keeps them giving rights",
+		File: "internal/content/elementrights.go",
+		Old:  "|| (r.GrantedBy != nil && *r.GrantedBy == p.ID()) {",
+		New:  "{",
+		Pkg:  "./internal/server/", Tests: "^TestRestrictPages$",
+	},
+	{
+		ID: "restrict.adopt-strips", About: "taking over the rules of the category copies permissions of categories onto the page",
+		File: "internal/content/elementrights.go",
+		Old:  "\t\t\t\treturn d.ManagePart || d.CategoryOnly\n",
+		New:  "\t\t\t\treturn d.ManagePart && false\n",
+		Pkg:  "./internal/server/", Tests: "^TestRestrictPages$",
+	},
+	{
+		ID: "restrict.category-only", About: "core.elements.restrict is given in the rules of a page",
+		File: "internal/perm/perm.go",
+		Old:  "\t\tif d, _ := Lookup(k); d.ManagePart || d.CategoryOnly {",
+		New:  "\t\tif d, _ := Lookup(k); d.ManagePart {",
+		Pkg:  "./internal/server/", Tests: "^TestRestrictPages$",
+	},
 }

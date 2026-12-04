@@ -5,6 +5,7 @@ package perm
 // parts of manage below can also be granted alone.
 func init() {
 	MustRegister("core", manageParts...)
+	MustRegister("core", pageRights...)
 	MustRegister("core",
 		Def{Key: "core.categories.admin", Scope: Global, Label: "Category administrator",
 			Description: "Create top-level categories, move categories to the top level and manage the structure, settings and permissions of all categories (content only with editor permissions).",
@@ -63,6 +64,13 @@ func init() {
 		Def{Key: "core.spaces.personal", Scope: Global, Label: "Create a personal space",
 			Description: "Create one own space (top-level category) that only its owner sees until they share it."},
 	)
+}
+
+// pageRights are further category permissions (decision of the owner of
+// 03.12.2026): given alone, in no template unless stated.
+var pageRights = []Def{
+	{Key: "core.elements.restrict", Scope: Category, CategoryOnly: true, Label: "Set the rights of single pages",
+		Description: "Give and change the rights of the pages one may view, without giving rights on the category."},
 }
 
 // manageParts are the parts of managing a category (decision of the owner of
