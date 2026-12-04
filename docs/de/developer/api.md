@@ -356,6 +356,13 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/categories/{id}/retention` |
 | `POST` | `/api/v1/categories/{id}/acl/adopt` |
 | `GET` | `/api/v1/categories/{id}/access-requests` |
+| `GET` | `/api/v1/categories/{id}/groups` |
+| `GET` | `/api/v1/categories/{id}/usable-groups` |
+| `POST` | `/api/v1/categories/{id}/groups` |
+| `PUT` | `/api/v1/category-groups/{id}` |
+| `DELETE` | `/api/v1/category-groups/{id}` |
+| `PUT` | `/api/v1/category-groups/{id}/members/{user}` |
+| `DELETE` | `/api/v1/category-groups/{id}/members/{user}` |
 | `POST` | `/api/v1/categories/{id}/archive` |
 | `DELETE` | `/api/v1/acl/{id}` |
 | `GET` | `/api/v1/categories/{id}/history` |

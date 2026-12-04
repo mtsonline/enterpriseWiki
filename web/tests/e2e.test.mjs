@@ -3986,6 +3986,27 @@ test('groups of a category: created in the tab Groups, filled, named with the ca
   const groups = await call('GET', `/api/v1/categories/${cat}/groups`);
   assert.deepEqual(groups.map((g) => [g.name, g.scope, g.members.map((m) => m.id)]), [['Editors', 'subtree', [member.id]]]);
   await a11y('groups of a category');
+  // edited, a member removed, a second group deleted again
+  await sec.getByRole('button', { name: /^(edit editors|editors bearbeiten)$/i }).click();
+  const ed = page.locator('dialog[open]');
+  await ed.getByLabel(/^(description|beschreibung)/i).fill('Who writes');
+  await ed.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await ed.waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Editors' }).getByText('Who writes').waitFor();
+  await call('PUT', `/api/v1/category-groups/${groups[0].id}/members/${member.id}`, {}); // (already a member: no change)
+  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: new RegExp(`^(remove|entfernen) Grace ${run}|Grace ${run} aus Editors entfernen`, 'i') }).click();
+  await page.getByRole('region', { name: 'Editors' }).getByText(/^(no members|keine mitglieder)/i).waitFor();
+  await page.getByRole('button', { name: /^(new group|neue gruppe)$/i }).click();
+  const nd2 = page.locator('dialog[open]');
+  await nd2.getByLabel(/^(name)/i).fill('Interim');
+  await nd2.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await nd2.waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Interim' }).getByRole('button', { name: /^(delete interim|interim löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.getByRole('region', { name: 'Interim' }).waitFor({ state: 'detached' });
+  await pickPerson(page.getByRole('region', { name: 'Editors' }), `Grace ${run}`);
+  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: /^(add people to|personen zu) editors/i }).click();
+  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: new RegExp(`Grace ${run}`) }).first().waitFor();
   // the permission dialog offers it with the name of its category
   await page.getByRole('tab', { name: /^(permissions|berechtigungen)$/i }).click();
   await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();

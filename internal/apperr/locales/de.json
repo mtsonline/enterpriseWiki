@@ -1346,5 +1346,16 @@
  "legal_hold_note: say why the legal hold is set": "legal_hold_note: Bitte geben Sie an, warum die rechtliche Sperre gesetzt ist",
  "retention: every value is a number of days from 0 to 36500": "Aufbewahrung: Jeder Wert ist eine Anzahl Tage von 0 bis 36500",
  "under a legal hold: nothing here may be deleted for good until the hold is lifted": "Rechtliche Sperre: Hier darf nichts endgültig gelöscht werden, bis die Sperre gelöst ist",
- "%s is a part of managing a category and cannot be given on a page": "%s ist ein Teil der Verwaltung einer Kategorie und lässt sich nicht an einer Seite vergeben"
+ "%s is a part of managing a category and cannot be given on a page": "%s ist ein Teil der Verwaltung einer Kategorie und lässt sich nicht an einer Seite vergeben",
+ "%d rules outside the new scope name this group: remove them first": "%d Regeln außerhalb der neuen Geltung nennen diese Gruppe: Entfernen Sie sie zuerst",
+ "at most %d groups per category (expert setting %s)": "Höchstens %d Gruppen je Kategorie (Experteneinstellung %s)",
+ "scope must be category, subtree or global": "Die Geltung ist category, subtree oder global",
+ "the category Website has no groups of its own: groups of the site are managed in the administration": "Die Kategorie Website hat keine eigenen Gruppen: Gruppen der Website werden in der Administration verwaltet",
+ "the category has a group %q already": "Die Kategorie hat schon eine Gruppe %q",
+ "the description of a group has at most 500 characters": "Die Beschreibung einer Gruppe hat höchstens 500 Zeichen",
+ "the name of a group has 1 to 100 characters": "Der Name einer Gruppe hat 1 bis 100 Zeichen",
+ "the name of a group may not contain %q": "Der Name einer Gruppe darf %q nicht enthalten",
+ "this group belongs to a category and can only be used there": "Diese Gruppe gehört zu einer Kategorie und lässt sich nur dort nutzen",
+ "this group belongs to a category and is not published for the whole site": "Diese Gruppe gehört zu einer Kategorie und ist nicht für die ganze Website freigegeben",
+ "this group belongs to a category: manage it in the settings of the category": "Diese Gruppe gehört zu einer Kategorie: Verwalten Sie sie in den Einstellungen der Kategorie"
 }
