@@ -427,3 +427,74 @@ func (s *Service) UsableCategoryGroups(ctx context.Context, id int64) ([]UsableG
 func (s *Service) VisibleCategoryTitles(ctx context.Context, ids []int64) (map[int64]map[string]string, error) {
 	return s.visibleCategoryTitles(ctx, ids)
 }
+
+// SiteGroupsAt checks the groups of a use at category cat outside the rules
+// (sharing, assigned watches, people of a workflow step …): a group of a
+// category must apply at cat, otherwise the answer is the same as for a
+// group the caller may not choose. It returns the other groups – those of
+// the site and published ones – for the checks of the site
+// (auth.Service.SubjectsVisible). One query for all groups.
+func (s *Service) SiteGroupsAt(ctx context.Context, cat int64, ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	// acl: internal – which of the groups belong to a category and whether cat lies where they apply
+	rows, err := s.pool.Query(ctx, `SELECT g.id, g.scope, g.category_site = current_schema(),
+		g.category_id = $2,
+		EXISTS (SELECT 1 FROM categories gc JOIN categories c ON c.path <@ gc.path WHERE gc.id = g.category_id AND c.id = $2)
+		FROM groups g WHERE g.id = ANY($1) AND g.category_id IS NOT NULL`, ids, cat)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	handled := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var scope string
+		var here, same, inside bool
+		if err := rows.Scan(&id, &scope, &here, &same, &inside); err != nil {
+			return nil, err
+		}
+		switch {
+		case !here:
+			return nil, SubjectUnavailable("group", id)
+		case scope == GroupScopeGlobal:
+			continue // the checks of the site
+		case scope == GroupScopeCategory && same, scope == GroupScopeSubtree && inside:
+			handled[id] = true
+		default:
+			return nil, apperr.BadRequest("this group belongs to a category and can only be used there")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	site := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if !handled[id] {
+			site = append(site, id)
+		}
+	}
+	return site, nil
+}
+
+// TargetCategory returns the category of a target ("category": itself,
+// "element": the category of the page) for checking where a group of a
+// category applies; 404 for one that does not exist.
+func (s *Service) TargetCategory(ctx context.Context, target string, id int64) (int64, error) {
+	switch target {
+	case "category":
+		return id, nil
+	case "element":
+		var cat int64
+		// acl: internal – only the category of the target, for the scope of a group (the caller's own checks follow)
+		if err := s.pool.QueryRow(ctx, `SELECT category_id FROM elements WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&cat); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, apperr.NotFound("element")
+			}
+			return 0, err
+		}
+		return cat, nil
+	}
+	return 0, apperr.BadRequest("target_type must be category or element")
+}
