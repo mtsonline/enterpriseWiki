@@ -33,6 +33,15 @@ type formField struct {
 	Rows     int    `json:"rows,omitempty"`
 	// Options are the choices of a field to choose from.
 	Options []formOption `json:"options,omitempty"`
+	// ShowIf shows the field only when a field above it has a value.
+	ShowIf *formCondition `json:"show_if,omitempty"`
+}
+
+// formCondition is the condition of a field in the settings of the wiki.
+type formCondition struct {
+	Field string `json:"field"`
+	Op    string `json:"op"`
+	Value string `json:"value,omitempty"`
 }
 
 // formOption is one choice of a field.
@@ -62,7 +71,11 @@ var formChoiceTypes = map[string]string{
 }
 
 // formOpenMacros are fields the conversion cannot build.
-var formOpenMacros = setOf(`checkbox-matrix radio-matrix user-picker conditional-fields`)
+var formOpenMacros = setOf(`user-picker`)
+
+// formMatrixTypes: matrix macro -> type of the field each of its rows
+// becomes.
+var formMatrixTypes = map[string]string{"radio-matrix": "radio", "checkbox-matrix": "checkboxes"}
 
 // formOptions reads the choices of a field: from option macros in its body
 // (the older form: one macro per choice, the text is the label), or from a
@@ -113,35 +126,42 @@ func (c *converter) formOptions(n *node, params map[string]string) (options []fo
 	if len(options) > 0 {
 		return options, chosen, complete
 	}
-	for _, v := range params {
-		if !strings.HasPrefix(v, "[") {
-			continue
-		}
-		var list []map[string]any
-		if json.Unmarshal([]byte(v), &list) != nil || len(list) == 0 {
-			continue
-		}
-		for _, item := range list {
-			var value, label string
-			selected := false
-			for key, raw := range item {
-				text, _ := raw.(string)
-				switch strings.ToLower(key) {
-				case "value":
-					value = text
-				case "label", "text":
-					label = text
-				case "selected", "checked", "default":
-					selected = raw == true || text == "true"
-				}
-			}
-			add(value, label, selected)
-		}
-		if len(options) > 0 {
+	for _, key := range sortedKeys(params) {
+		if optionList(params[key], add) && len(options) > 0 {
 			return options, chosen, complete
 		}
 	}
 	return nil, "", false
+}
+
+// optionList reads a parameter that holds a list of objects with a label
+// or a value and hands every object to add. It reports whether the value
+// is such a list.
+func optionList(v string, add func(value, label string, selected bool)) bool {
+	if !strings.HasPrefix(v, "[") {
+		return false
+	}
+	var list []map[string]any
+	if json.Unmarshal([]byte(v), &list) != nil || len(list) == 0 {
+		return false
+	}
+	for _, item := range list {
+		var value, label string
+		selected := false
+		for key, raw := range item {
+			text, _ := raw.(string)
+			switch strings.ToLower(key) {
+			case "value":
+				value = text
+			case "label", "text":
+				label = text
+			case "selected", "checked", "default":
+				selected = raw == true || text == "true"
+			}
+		}
+		add(value, label, selected)
+	}
+	return true
 }
 
 var (
@@ -172,8 +192,16 @@ func fieldID(name string, used map[string]bool) string {
 func (c *converter) form(b *strings.Builder, n *node, params map[string]string, body string) bool {
 	var fields []formField
 	used := map[string]bool{}
-	radios := map[string]int{} // name of a group of single radio buttons -> index of its field
+	radios := map[string]int{}  // name of a group of single radio buttons -> index of its field
+	names := map[string][]int{} // name of a field in the source -> indices of its fields
+	var conds []formCond
 	complete := true
+	add := func(source string, f formField) {
+		if source != "" {
+			names[source] = append(names[source], len(fields))
+		}
+		fields = append(fields, f)
+	}
 	var walk func(*node, int)
 	walk = func(parent *node, depth int) {
 		if parent == nil || depth > 50 {
@@ -212,11 +240,28 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 				}
 				complete = complete && all
 				f.ID = fieldID(p["name"], used)
-				fields = append(fields, f)
+				add(p["name"], f)
+				continue
+			case formMatrixTypes[name] != "":
+				rows, all := formMatrix(formMatrixTypes[name], label(), p, used)
+				if len(rows) == 0 {
+					complete = false
+					continue
+				}
+				complete = complete && all
+				for _, f := range rows {
+					add(p["name"], f)
+				}
+				continue
+			case name == "conditional-fields":
+				found, all := formConditions(p)
+				conds = append(conds, found...)
+				complete = complete && all
+				walk(k.child("ac:rich-text-body"), depth+1)
 				continue
 			case name == "forms-attachment":
 				// which files the field takes is a setting of the wiki
-				fields = append(fields, formField{Type: "file", Label: label(), Help: p["description"], Required: p["required"] == "true", ID: fieldID(p["name"], used)})
+				add(p["name"], formField{Type: "file", Label: label(), Help: p["description"], Required: p["required"] == "true", ID: fieldID(p["name"], used)})
 				continue
 			case name == "mail-fieldset":
 				// a group of fields with a title: the title becomes a
@@ -235,7 +280,7 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 					f.Default = "true"
 				}
 				f.ID = fieldID(p["name"], used)
-				fields = append(fields, f)
+				add(p["name"], f)
 				continue
 			case name == "mail-radio":
 				// single buttons with the same name are one group
@@ -248,7 +293,7 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 				if !ok {
 					i = len(fields)
 					radios[p["name"]] = i
-					fields = append(fields, formField{Type: "radio", Label: label(), Required: p["required"] == "true", ID: fieldID(p["name"], used)})
+					add(p["name"], formField{Type: "radio", Label: label(), Required: p["required"] == "true", ID: fieldID(p["name"], used)})
 				}
 				f := &fields[i]
 				dup := len(f.Options) >= maxFormOptions
@@ -301,12 +346,15 @@ func (c *converter) form(b *strings.Builder, n *node, params map[string]string, 
 			if typ == "textarea" {
 				f.Rows = 5
 			}
-			fields = append(fields, f)
+			add(p["name"], f)
 		}
 	}
 	walk(n.child("ac:rich-text-body"), 0)
 	if len(fields) == 0 {
 		return false
+	}
+	if !applyConditions(fields, names, conds) {
+		complete = false
 	}
 	targets := map[string]any{"store": true}
 	def := formDef{ref: "e-form" + c.formPrefix + "-" + strconv.Itoa(len(c.forms)+1), title: strings.TrimSpace(params["subject"])}

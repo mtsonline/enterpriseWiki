@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.1",
+ "version": "2026-12-04.3",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -2414,7 +2414,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Field of a form built inside a page (app Forms for Confluence). Inside a mail-form every row of the matrix becomes a field of its own in the form element of the wiki (content.forms) with the columns as choices (checkboxes; a preselection has no counterpart), below a heading with the label of the matrix. The vendor does not publish how the macro stores rows and columns; the conversion reads a parameter whose name holds 'row' and one whose name holds 'col', each a list of objects with label and value, which no export has confirmed yet. Without readable rows and columns the matrix stays in the marked block and the form counts as incomplete. Lost: the layout as a table. Missing in the wiki: a matrix field for forms (one table, one question per row)."
   },
   {
    "source": "conditional-fields",
@@ -2422,7 +2422,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Rule of a form built inside a page (app Forms for Confluence): shows or hides a field when another field has a value. Inside a mail-form it becomes the condition show_if of the target field in the form element of the wiki: eq for the action show, ne for the action hide. The vendor does not publish how the macro stores its conditions; the conversion reads the parameters field, field value, action and target of the macro or a parameter that holds a list of such conditions, which no export has confirmed yet. Left out, and the form counts as incomplete: a second condition for the same field, a deciding field below its target, a value that is no choice of the deciding field, a matrix as deciding field, a hidden field as target, the action that goes to another page. Missing in the wiki: several conditions per field, conditions on fields below."
   },
   {
    "source": "dropdown-list",
@@ -2494,7 +2494,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "The form: becomes a form element of the wiki (content.forms) next to the page, with the fields the conversion knows (mail-input, mail-textarea, hidden-field-macro, mail-date-picker, star-rating; dropdown-list, radio-button-group and checkbox-button-group when their choices can be read), keeping submissions and, for an e-mail address as destination, sending them by e-mail. The page keeps a marked block with a link to the form and everything of the source. Not converted yet: fields whose choices cannot be read, matrix fields, people pickers, file uploads, conditional fields, a form id or a user name as destination. The parameter names label, description and required of the fields follow the labels in the vendor documentation and are not confirmed by an export."
+   "note": "The form: becomes a form element of the wiki (content.forms) next to the page, with the fields the conversion knows (mail-input, mail-textarea, hidden-field-macro, mail-date-picker, star-rating; dropdown-list, radio-button-group and checkbox-button-group when their choices can be read), keeping submissions and, for an e-mail address as destination, sending them by e-mail. The page keeps a marked block with a link to the form and everything of the source. Matrix fields become one field per row, conditional fields the condition of their target (see radio-matrix and conditional-fields). Not converted yet: fields whose choices or rows cannot be read, people pickers, conditions the wiki cannot hold, a form id or a user name as destination. The parameter names label, description and required of the fields follow the labels in the vendor documentation and are not confirmed by an export."
   },
   {
    "source": "mail-input",
@@ -2542,7 +2542,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Part of a form built inside a page (app Forms for Confluence): mail-form is the form, the other macros are its fields, texts and the table of answers. The wiki has forms as an element type of its own (content.forms) and the block form-results. Design open: turn every mail-form with its fields into a form element and put a link or an embedded form in its place. The parameters of the fields are not researched yet; until then the form stays as a marked block with everything inside."
+   "note": "Field of a form built inside a page (app Forms for Confluence). Inside a mail-form every row of the matrix becomes a field of its own in the form element of the wiki (content.forms) with the columns as choices (radio; the preselected column becomes the default of every row), below a heading with the label of the matrix. The vendor does not publish how the macro stores rows and columns; the conversion reads a parameter whose name holds 'row' and one whose name holds 'col', each a list of objects with label and value, which no export has confirmed yet. Without readable rows and columns the matrix stays in the marked block and the form counts as incomplete. Lost: the layout as a table. Missing in the wiki: a matrix field for forms (one table, one question per row)."
   },
   {
    "source": "responses-table",

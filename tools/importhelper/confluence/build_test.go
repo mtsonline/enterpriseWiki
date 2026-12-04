@@ -694,6 +694,88 @@ func TestBuildFormChoices(t *testing.T) {
 	}
 }
 
+// A matrix becomes one field per row, a condition the show_if of its
+// target; what does not fit stays out and the form counts as incomplete.
+func TestBuildFormMatrixAndConditions(t *testing.T) {
+	const pages, core = "com.atlassian.confluence.pages", "com.atlassian.confluence.core"
+	mac := func(name, params string) string {
+		return `<ac:structured-macro ac:name="` + name + `">` + params + `</ac:structured-macro>`
+	}
+	par := func(name, v string) string {
+		return `<ac:parameter ac:name="` + name + `">` + strings.ReplaceAll(v, `"`, "&quot;") + `</ac:parameter>`
+	}
+	build := func(fields string) (string, string) {
+		form := `<ac:structured-macro ac:name="mail-form">` + par("subject", "Lunch") + `<ac:rich-text-body>` + fields + `</ac:rich-text-body></ac:structured-macro>`
+		entities := `<hibernate-generic>` +
+			obj("Space", "com.atlassian.confluence.spaces", "100", str("name", "S")+str("key", "KEY")+ref("homePage", "Page", "1")) +
+			obj("Page", pages, "1", str("title", "Home")+raw("version", "1")+str("contentStatus", "current")+ref("space", "Space", "100")) +
+			obj("BodyContent", core, "2", str("body", form)+ref("content", "Page", "1")+raw("bodyType", "2")) +
+			`</hibernate-generic>`
+		_, out := buildTestFile(t, entities)
+		_, lines, _ := readImport(t, out)
+		config, page := "", ""
+		for _, r := range ofKind(lines, "revision") {
+			if r.Body.Format == "config" {
+				config = r.Body.Source
+			} else {
+				page += r.Body.Source
+			}
+		}
+		if f, err := content_forms.Decode([]byte(config)); err != nil {
+			t.Errorf("the forms element of the wiki cannot read the settings: %v", err)
+		} else if err := f.Validate(); err != nil {
+			t.Errorf("the forms element of the wiki refuses the settings: %v\n%s", err, config)
+		}
+		return config, page
+	}
+	restrictions := mac("radio-button-group", par("name", "restrictions")+par("label", "Dietary restrictions")+par("options", `[{"label":"Yes","value":"y"},{"label":"No","value":"n"}]`))
+	preferences := mac("mail-input", par("name", "preferences")+par("label", "Preferences"))
+	drinks := mac("radio-matrix", par("name", "drinks")+par("label", "Drinks")+
+		par("rows", `[{"label":"Coffee","value":"coffee"},{"label":"Tea","value":"tea"}]`)+
+		par("columns", `[{"label":"Like","value":"1","selected":true},{"label":"Dislike","value":"0"}]`))
+	times := mac("checkbox-matrix", par("name", "times")+par("label", "Times")+par("rows", `[{"label":"Monday"}]`)+par("columns", `[{"label":"Morning"},{"label":"Evening"}]`))
+
+	config, page := build(restrictions + preferences + drinks + times +
+		mac("conditional-fields", par("field", "restrictions")+par("fieldValue", "No")+par("action", "hide")+par("target", "preferences")) +
+		mac("conditional-fields", par("conditions", `[{"field":"restrictions","fieldValue":"y","action":"Show","target":"drinks"}]`)))
+	for _, want := range []string{
+		`{"id":"preferences","type":"text","label":"Preferences","show_if":{"field":"restrictions","op":"ne","value":"n"}}`,
+		`{"id":"matrix_drinks","type":"heading","label":"Drinks","show_if":{"field":"restrictions","op":"eq","value":"y"}}`,
+		`{"id":"drinks_coffee","type":"radio","label":"Drinks: Coffee","default":"1","options":[{"value":"1","label":"Like"},{"value":"0","label":"Dislike"}],"show_if":{"field":"restrictions","op":"eq","value":"y"}}`,
+		`{"id":"drinks_tea","type":"radio","label":"Drinks: Tea","default":"1",`,
+		`{"id":"times_monday","type":"checkboxes","label":"Times: Monday","options":[{"value":"Morning","label":"Morning"},{"value":"Evening","label":"Evening"}]}`,
+	} {
+		if !strings.Contains(config, want) {
+			t.Errorf("settings lack %s\n%s", want, config)
+		}
+	}
+	if !strings.Contains(page, `&#34;complete&#34;:true`) && !strings.Contains(page, `"complete":true`) {
+		t.Errorf("the form is fully converted but not marked complete:\n%s", page)
+	}
+
+	// conditions the wiki cannot hold stay out, and the form says so
+	for name, fields := range map[string]string{
+		"deciding field below":    preferences + restrictions + mac("conditional-fields", par("field", "restrictions")+par("fieldValue", "y")+par("action", "hide")+par("target", "preferences")),
+		"value that is no choice": restrictions + preferences + mac("conditional-fields", par("field", "restrictions")+par("fieldValue", "Maybe")+par("action", "hide")+par("target", "preferences")),
+		"other action":            restrictions + preferences + mac("conditional-fields", par("field", "restrictions")+par("fieldValue", "y")+par("action", "goto")+par("target", "preferences")),
+		"second condition":        restrictions + preferences + mac("conditional-fields", par("conditions", `[{"field":"restrictions","value":"y","action":"show","target":"preferences"},{"field":"restrictions","value":"n","action":"hide","target":"preferences"}]`)),
+		"matrix decides":          drinks + preferences + mac("conditional-fields", par("field", "drinks")+par("fieldValue", "1")+par("action", "show")+par("target", "preferences")),
+		"unknown target":          restrictions + preferences + mac("conditional-fields", par("field", "restrictions")+par("fieldValue", "y")+par("action", "show")+par("target", "other")),
+		"matrix without rows":     preferences + mac("radio-matrix", par("name", "m")+par("columns", `[{"label":"A"}]`)),
+	} {
+		config, page := build(fields)
+		if strings.Contains(page, `"complete":true`) || strings.Contains(page, `&#34;complete&#34;:true`) {
+			t.Errorf("%s: the form is marked complete", name)
+		}
+		if name != "second condition" && strings.Contains(config, "show_if") {
+			t.Errorf("%s: a condition was built: %s", name, config)
+		}
+		if name == "second condition" && strings.Count(config, "show_if") != 1 {
+			t.Errorf("%s: want exactly the first condition: %s", name, config)
+		}
+	}
+}
+
 // pluginBackup builds the backup of plugin tables of an XML export.
 // tables: name -> columns and rows; a value "<nil>" is not set, a value
 // starting with "#" is an integer, "?" a boolean, else a string.
