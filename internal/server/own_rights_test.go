@@ -485,6 +485,20 @@ func TestInstanceSingleRights(t *testing.T) {
 	del := func(cl *client, id int64) int {
 		return cl.do("DELETE", fmt.Sprintf("/api/v1/elements/%d", id), nil, nil)
 	}
+	// the blog offers "New post" to who may write, only to them
+	canCreate := func(cl *client) bool {
+		t.Helper()
+		var v struct {
+			Info struct {
+				CanCreate bool `json:"can_create"`
+			} `json:"info"`
+		}
+		cl.must("GET", fmt.Sprintf("/api/v1/x/content.blog/elements/%d/posts", blog.ID), nil, &v, 200)
+		return v.Info.CanCreate
+	}
+	if !canCreate(clients["writer"]) || canCreate(clients["changer"]) || canCreate(clients["remover"]) {
+		t.Fatal("the blog offers new posts to the wrong people")
+	}
 	// writing alone: a new post, but not changing or deleting it afterwards
 	w := post(clients["writer"])
 	if save(clients["writer"], w) != 403 || del(clients["writer"], w) != 403 {

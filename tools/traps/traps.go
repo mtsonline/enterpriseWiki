@@ -3844,4 +3844,11 @@ var traps = []trap{
 		New:  "\te.CanDelete = e.CanEdit || (view && (c.Delete || (mine && c.DeleteOwn)))",
 		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
 	},
+	{
+		ID: "instance.new-post-offer", About: "the blog offers new posts to people who may not write",
+		File: "internal/catlist/catlist.go",
+		Old:  "\twrite := hs.CanInstance(ctx, id, typeID+\".write\")",
+		New:  "\twrite := hs.CanInstance(ctx, id, typeID+\".edit\") || hs.CanInstance(ctx, id, typeID+\".write\")",
+		Pkg:  "./internal/server/", Tests: "^TestInstanceSingleRights$",
+	},
 }

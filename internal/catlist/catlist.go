@@ -105,7 +105,7 @@ type Info struct {
 	Scope      []int64 `json:"-"`
 	Categories []Cat   `json:"categories"`
 	// CanCreate: the caller may add entries somewhere in the scope
-	// (contribute permission of the instance).
+	// (the permission write of the instance).
 	CanCreate bool `json:"can_create"`
 	// CanManage: the caller may add sections (manage permission of the
 	// instance).
@@ -116,7 +116,7 @@ type Info struct {
 
 // Describe returns the categories of the scope with the caller's rights:
 // entries are written on behalf of the instance (element id), so its
-// permissions decide (contribute: new entries; manage: new sections).
+// permissions decide (write: new entries; manage: new sections).
 func Describe(ctx context.Context, hs *coreplugin.Host, src *Source, id int64, typeID string) (*Info, error) {
 	info := &Info{Categories: []Cat{}}
 	scope, err := hs.Content.Scope(ctx, src.CategoryID, src.Recursive)
@@ -125,7 +125,7 @@ func Describe(ctx context.Context, hs *coreplugin.Host, src *Source, id int64, t
 		return info, nil
 	}
 	info.Scope = scope
-	contribute := hs.CanInstance(ctx, id, typeID+".contribute")
+	write := hs.CanInstance(ctx, id, typeID+".write")
 	info.CanManage = hs.CanInstance(ctx, id, typeID+".manage")
 	rows, err := hs.DB.Query(ctx, `SELECT c.id, c.parent_id, nlevel(c.path) - nlevel(r.path), c.titles, c.descriptions, c.position
 		FROM categories c, categories r WHERE r.id = $1 AND c.id = ANY($2) ORDER BY c.path`, src.CategoryID, scope)
@@ -138,7 +138,7 @@ func Describe(ctx context.Context, hs *coreplugin.Host, src *Source, id int64, t
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.Depth, &c.Titles, &c.Descriptions, &c.Position); err != nil {
 			return nil, err
 		}
-		c.CanCreate = contribute && !hs.ACL.Archived(ctx, c.ID)
+		c.CanCreate = write && !hs.ACL.Archived(ctx, c.ID)
 		info.CanCreate = info.CanCreate || c.CanCreate
 		info.Categories = append(info.Categories, c)
 	}
