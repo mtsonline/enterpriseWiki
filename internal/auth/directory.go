@@ -350,18 +350,18 @@ func (s *Service) syncDirectoryTx(ctx context.Context, tx pgx.Tx, in DirectorySy
 	}
 	if len(gDelU) > 0 {
 		if _, err := tx.Exec(ctx, `DELETE FROM user_groups ug USING unnest($2::bigint[], $3::text[]) AS t(u, n), groups g
-			WHERE ug.user_id = t.u AND g.name = t.n AND ug.group_id = g.id AND ug.source = $1`, p, gDelU, gDelN); err != nil {
+			WHERE ug.user_id = t.u AND g.name = t.n AND g.category_id IS NULL AND ug.group_id = g.id AND ug.source = $1`, p, gDelU, gDelN); err != nil {
 			return err
 		}
 	}
 	if len(gAddU) > 0 {
 		// groups are created as at a sign-in (by name)
 		if _, err := tx.Exec(ctx, `INSERT INTO groups(name, source) SELECT DISTINCT n, $1 FROM unnest($2::text[]) AS t(n)
-			ON CONFLICT (name) DO NOTHING`, p, gAddN); err != nil {
+			ON CONFLICT (name) WHERE category_id IS NULL DO NOTHING`, p, gAddN); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO user_groups(user_id, group_id, source)
-			SELECT t.u, g.id, $1 FROM unnest($2::bigint[], $3::text[]) AS t(u, n) JOIN groups g ON g.name = t.n
+			SELECT t.u, g.id, $1 FROM unnest($2::bigint[], $3::text[]) AS t(u, n) JOIN groups g ON g.name = t.n AND g.category_id IS NULL
 			ON CONFLICT DO NOTHING`, p, gAddU, gAddN); err != nil {
 			return err
 		}
@@ -428,7 +428,7 @@ func loadDirAccounts(ctx context.Context, tx pgx.Tx, provider string) (map[strin
 			COALESCE((SELECT array_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id AND ur.source = $1), '{}'),
 			COALESCE((SELECT array_agg(g.name ORDER BY g.name) FROM user_groups ug JOIN groups g ON g.id = ug.group_id
-				WHERE ug.user_id = u.id), '{}'),
+				WHERE ug.user_id = u.id AND g.category_id IS NULL), '{}'),
 			COALESCE((SELECT array_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 				WHERE ur.user_id = u.id), '{}')
 		FROM users u WHERE u.provider = $1 FOR UPDATE OF u`, provider)

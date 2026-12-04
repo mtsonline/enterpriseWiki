@@ -60,7 +60,13 @@ func (s *Server) routesUsers() {
 		return h.NoContent{}, s.app.Auth.DeleteUser(r.Context(), id)
 	})
 	// action: core.groups.names
-	s.handle("GET /api/v1/groups", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.app.Auth.ListGroups(r.Context()) })
+	s.handle("GET /api/v1/groups", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list, err := s.app.Auth.ListGroups(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return s.withGroupCategories(r.Context(), list)
+	})
 	// action: core.roles.names
 	s.handle("GET /api/v1/roles", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.app.Auth.ListRoles(r.Context()) })
 	// action: core.users.lookup

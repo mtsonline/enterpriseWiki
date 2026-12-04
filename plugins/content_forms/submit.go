@@ -659,7 +659,7 @@ func (p *Plugin) resolveRecipients(ctx context.Context, q pgx.Tx, spec string, v
 			}
 		case strings.HasPrefix(r, "group:"):
 			rows, err := q.Query(ctx, `SELECT u.email FROM users u JOIN user_groups ug ON ug.user_id=u.id JOIN groups g ON g.id=ug.group_id
-				WHERE (lower(g.name)=lower($1) OR '#' || g.id::text = $1) AND NOT u.disabled AND u.email <> '' LIMIT 500`, strings.TrimPrefix(r, "group:"))
+				WHERE ((lower(g.name)=lower($1) AND g.category_id IS NULL) OR '#' || g.id::text = $1) AND NOT u.disabled AND u.email <> '' LIMIT 500`, strings.TrimPrefix(r, "group:"))
 			if err != nil {
 				return nil, err
 			}

@@ -14,7 +14,7 @@ import { type RightsPart } from './instanceRights';
 import { instanceRightsPanel } from './instanceRights';
 import { tabs } from './tabs';
 import { loadCatalog, ruleEditor, summary } from './permissions';
-import { transferRuleDialog, userPicker } from './subjects';
+import { groupName, groupsAt, transferRuleDialog, userPicker } from './subjects';
 
 interface ElementRule {
   id: number; subject_type: 'user' | 'group' | 'role' | 'guest' | 'authenticated'; subject_id: number | null; permissions: number; actions: string[];
@@ -115,6 +115,8 @@ async function elementRulesPanel(id: number, changed: () => void, pageDirty: () 
   try {
     [acl, groups, roles, requests] = await Promise.all([api.get<ElementACL>(`elements/${id}/acl`), api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => []),
       api.get<typeof requests>(`elements/${id}/access-requests`).catch(() => [])]);
+    // the groups of the categories that apply here, too
+    groups = await groupsAt(acl.category_id);
   } catch (e) {
     const el = h('p', { role: 'alert' }, errorText(e));
     return { el, dirty: () => false, save: async () => undefined };
@@ -130,7 +132,7 @@ async function elementRulesPanel(id: number, changed: () => void, pageDirty: () 
     switch (r.subject_type) {
       case 'guest': return t('acl.guest');
       case 'authenticated': return t('acl.authenticated');
-      case 'group': return `${t('acl.group')}: ${groups.find((g) => g.id === r.subject_id)?.name ?? r.subject_id}`;
+      case 'group': return `${t('acl.group')}: ${(() => { const g = groups.find((x) => x.id === r.subject_id); return g ? groupName(g) : r.subject_id; })()}`;
       case 'role': return `${t('acl.role')}: ${roles.find((x) => x.id === r.subject_id)?.name ?? r.subject_id}`;
       default: return `${t('acl.user')}: ${r.name ?? userName(r.subject_id)}`;
     }
@@ -217,7 +219,7 @@ async function elementRulesPanel(id: number, changed: () => void, pageDirty: () 
 
   const addRule = async () => {
     const type = select((['user', 'group', 'role', 'authenticated', 'guest'] as const).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'user');
-    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
     const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
     const user = userPicker({ label: t('acl.user') });
     const who = h('div');

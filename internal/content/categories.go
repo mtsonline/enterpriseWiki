@@ -635,7 +635,12 @@ func (s *Service) initialRules(ctx context.Context, parent *int64, in []RuleInpu
 				}
 			}
 		}
-		if err := s.checkSubject(ctx, &r); err != nil {
+		// the rule is for a new category below parent (none: a top-level one)
+		at := place{cat: -1}
+		if parent != nil {
+			at = place{cat: *parent, below: true}
+		}
+		if err := s.checkSubject(ctx, at, &r); err != nil {
 			return nil, err
 		}
 		key := r.SubjectType

@@ -34,6 +34,7 @@ const (
 	PlacementRows      = "core.placements.rows"
 	InventoryInstances = "core.content.inventory_instances"
 	ElementRules       = "core.elements.rules"
+	CategoryGroups     = "core.categories.groups"
 	CategoryPageSize   = "core.categories.page_size"
 	CategoryFeatured   = "core.categories.featured"
 	CategoryFull       = "core.categories.full"
@@ -115,6 +116,8 @@ func init() {
 			Label: "Included pages per page", Help: "How many pages one page may show with the block \"Include page\", counted over all levels. Further ones show a note."},
 		Def{Key: ElementRules, Group: "database", Unit: "count", Default: 100, Min: 5, Max: 2000,
 			Label: "Rules per page", Help: "How many own permission rules one page (element) may have."},
+		Def{Key: CategoryGroups, Group: "database", Unit: "count", Default: 50, Min: 1, Max: 1000,
+			Label: "Groups per category", Help: "How many groups of its own one category may have."},
 		Def{Key: FeedKeysPerUser, Group: "accounts", Unit: "count", Default: 50, Min: 1, Max: 1000,
 			Label: "Feed keys per person", Help: "Personal feed links a person may have at the same time (one per feed reader or calendar app). Beyond it, an old one must be deleted first."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,

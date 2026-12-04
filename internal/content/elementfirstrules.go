@@ -56,7 +56,7 @@ func (s *Service) checkFirstRules(ctx context.Context, cat int64, typ string, el
 				return nil, err
 			}
 			if r.SubjectID != nil {
-				if err := s.subjectChoosable(ctx, r.SubjectType, *r.SubjectID); err != nil {
+				if err := s.subjectChoosable(ctx, place{cat: cat}, r.SubjectType, *r.SubjectID); err != nil {
 					return nil, err
 				}
 			}
@@ -106,7 +106,7 @@ func (s *Service) checkFirstRules(ctx context.Context, cat int64, typ string, el
 					return nil, apperr.BadRequest("rule %d: subject_id is required", i+1)
 				}
 				if !(r.SubjectType == "user" && *r.SubjectID == p.ID()) {
-					if err := s.subjectChoosable(ctx, r.SubjectType, *r.SubjectID); err != nil {
+					if err := s.subjectChoosable(ctx, place{cat: cat}, r.SubjectType, *r.SubjectID); err != nil {
 						return nil, err
 					}
 				}

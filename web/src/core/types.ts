@@ -352,7 +352,12 @@ export interface Rule {
 }
 
 /** A group; source, members and roles only for people with core.groups.manage. */
-export interface Group { id: number; name: string; description: string; source?: string; members?: number; roles?: number[] }
+export interface Group {
+  id: number; name: string; description: string; source?: string; members?: number; roles?: number[];
+  /** a group of a category: its category, the titles of it (empty when the
+   * user may not see it) and where it applies (category, subtree, global) */
+  category_id?: number; category?: Record<string, string>; scope?: string;
+}
 /** A role; members and permissions only for people with core.roles.manage. */
 export interface Role { id: number; name: string; description: string; is_admin: boolean; members?: number; permissions?: string[] }
 

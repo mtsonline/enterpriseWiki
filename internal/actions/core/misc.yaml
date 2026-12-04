@@ -413,8 +413,8 @@ actions:
     success_status: 204
     summary:
       text:
-        en: Grant or refuse an access request (needs manage on the category)
-        de: Zugriffsanfrage gewähren oder ablehnen (braucht Verwalten der Kategorie)
+        en: Grant or refuse an access request (needs the part members of the category)
+        de: Zugriffsanfrage gewähren oder ablehnen (braucht den Teil Mitglieder der Kategorie)
     signed_in: true
     safety: {changes: true}
     cli: {command: [access, answer], args: [id]}

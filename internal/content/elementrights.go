@@ -215,11 +215,11 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 // newElementSubject checks that a new rule of a page may be for its person,
 // group or role (subjectChoosable); all signed-in people and guests need no
 // check. Changing a rule does not ask it again (the subject stays).
-func (s *Service) newElementSubject(ctx context.Context, in ElementRuleInput) error {
+func (s *Service) newElementSubject(ctx context.Context, cat int64, in ElementRuleInput) error {
 	if in.SubjectID == nil {
 		return nil
 	}
-	return s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID)
+	return s.subjectChoosable(ctx, place{cat: cat}, in.SubjectType, *in.SubjectID)
 }
 
 // keepsGrant reports whether the caller still may give rights on e with the
@@ -249,7 +249,7 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 	if err := s.checkElementGrant(ctx, e, &in); err != nil {
 		return nil, err
 	}
-	if err := s.newElementSubject(ctx, in); err != nil {
+	if err := s.newElementSubject(ctx, e.CategoryID, in); err != nil {
 		return nil, err
 	}
 	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}

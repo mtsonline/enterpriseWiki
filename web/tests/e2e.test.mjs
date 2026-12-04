@@ -3966,6 +3966,71 @@ test('parts of managing: given alone in the rule editor, locked under manage; th
   } finally { await ctx2.close(); }
 });
 
+test('groups of a category: created in the tab Groups, filled, named with the category in the permission dialog', async () => {
+  const title = `Team ${run}`;
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: title, de: title } })).id;
+  const member = await call('POST', '/api/v1/admin/users', { username: `gm${run}`, password: 'Group-Passw0rd-1!', display_name: `Grace ${run}` });
+  await page.goto(BASE + `/c/${cat}/settings?tab=groups`);
+  await idle();
+  await page.getByRole('button', { name: /^(new group|neue gruppe)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(name)/i).fill('Editors');
+  await dlg.getByLabel(/^(applies in|gilt in)/i).selectOption('subtree');
+  await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  const sec = page.getByRole('region', { name: 'Editors' });
+  await sec.waitFor();
+  await pickPerson(sec, `Grace ${run}`);
+  await sec.getByRole('button', { name: /^(add people to|personen zu) editors/i }).click();
+  // the list of members (not the choice in the picker) shows her once saved
+  await sec.locator('.ew-member-list li', { hasText: `Grace ${run}` }).waitFor();
+  const groups = await call('GET', `/api/v1/categories/${cat}/groups`);
+  assert.deepEqual(groups.map((g) => [g.name, g.scope, g.members.map((m) => m.id)]), [['Editors', 'subtree', [member.id]]]);
+  await a11y('groups of a category');
+  // edited, a member removed, a second group deleted again
+  await sec.getByRole('button', { name: /^(edit editors|editors bearbeiten)$/i }).click();
+  const ed = page.locator('dialog[open]');
+  await ed.getByLabel(/^(description|beschreibung)/i).fill('Who writes');
+  await ed.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await ed.waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Editors' }).getByText('Who writes').waitFor();
+  await call('PUT', `/api/v1/category-groups/${groups[0].id}/members/${member.id}`, {}); // (already a member: no change)
+  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: new RegExp(`^(remove|entfernen) Grace ${run}|Grace ${run} aus Editors entfernen`, 'i') }).click();
+  await page.getByRole('region', { name: 'Editors' }).getByText(/^(no members|keine mitglieder)/i).waitFor();
+  await page.getByRole('button', { name: /^(new group|neue gruppe)$/i }).click();
+  const nd2 = page.locator('dialog[open]');
+  await nd2.getByLabel(/^(name)/i).fill('Interim');
+  await nd2.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await nd2.waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Interim' }).getByRole('button', { name: /^(delete interim|interim löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await page.getByRole('region', { name: 'Interim' }).waitFor({ state: 'detached' });
+  await pickPerson(page.getByRole('region', { name: 'Editors' }), `Grace ${run}`);
+  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: /^(add people to|personen zu) editors/i }).click();
+  await page.getByRole('region', { name: 'Editors' }).locator('.ew-member-list li', { hasText: `Grace ${run}` }).waitFor();
+  // the permission dialog offers it with the name of its category
+  await page.getByRole('tab', { name: /^(permissions|berechtigungen)$/i }).click();
+  await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+  const add = page.locator('dialog[open]');
+  const opt = add.locator('option', { hasText: `${title} / Editors` });
+  assert.equal(await opt.count(), 1, 'the group of the category is offered');
+  await add.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  // the first rules of a new subcategory offer it too (it applies below)
+  await page.goto(`${BASE}/c/${cat}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') await edit.click();
+  await idle();
+  await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
+  const nd = page.locator('dialog[open]');
+  await nd.getByRole('tab', { name: /^(permissions|berechtigungen)$/i }).click();
+  await nd.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+  const inner = page.locator('dialog[open]').last();
+  await inner.locator('option', { hasText: `${title} / Editors` }).waitFor({ state: 'attached' });
+  await inner.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await nd.getByRole('button', { name: /^(cancel|abbrechen)$/i }).first().click();
+});
+
 test('placement: scope for a category – by default only the category itself, pages and subcategories when chosen', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Scope ${run}` } })).id;
   const sub = (await call('POST', '/api/v1/categories', { titles: { en: `Scope sub ${run}` }, parent_id: cat })).id;

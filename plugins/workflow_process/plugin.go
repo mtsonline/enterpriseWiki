@@ -182,7 +182,9 @@ func (pl *Plugin) caller(ctx context.Context) (*who, error) {
 		}
 	}
 	if len(p.Groups) > 0 {
-		rows, err := pl.host.DB.Query(ctx, `SELECT name FROM groups WHERE id = ANY($1)`, p.Groups)
+		// names only of the groups of the site: a group of a category with the
+		// same name is another group (it counts by "#ID" below)
+		rows, err := pl.host.DB.Query(ctx, `SELECT name FROM groups WHERE id = ANY($1) AND category_id IS NULL`, p.Groups)
 		if err != nil {
 			return nil, err
 		}

@@ -50,6 +50,28 @@ func companyCategories(d *demoRun, r *demoRefs) {
 	r.onboarding = cat(8, "Onboarding", "Einarbeitung", "The first weeks at Enterprise IT Services, as cards.", "Die ersten Wochen bei Enterprise IT Services, als Karten.")
 	r.rooms = cat(9, "Rooms", "Räume", "The meeting rooms with their seats, as a table.", "Die Besprechungsräume mit ihren Plätzen, als Tabelle.")
 	r.travel = cat(10, "How to find us", "Anfahrt", "Opening hours, address and parking – all on one page.", "Öffnungszeiten, Adresse und Parken – alles auf einer Seite.")
+	projectTeam(d, r)
+}
+
+// projectTeam: a group of the category Projects (applies there and below),
+// managed in the category itself, whose members edit the projects. The
+// rules from above are taken over first, so everybody keeps reading.
+func projectTeam(d *demoRun, r *demoRefs) {
+	var g struct {
+		ID int64 `json:"id"`
+	}
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/groups", r.projects),
+		map[string]any{"name": "Projektteam", "description": "Demo", "scope": "subtree"}, &g)
+	if d.err != nil || g.ID == 0 {
+		return
+	}
+	for _, u := range []string{"ben", "david"} {
+		if id := r.userIDs[u]; id != 0 {
+			d.call(http.MethodPut, fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, id), nil, nil)
+		}
+	}
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl/adopt", r.projects), nil, nil)
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.projects), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1 | 2 | 4}, nil)
 }
 
 // companyBasics: what the stations of the tour show or include, created

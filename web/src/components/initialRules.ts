@@ -6,10 +6,11 @@
 import { api } from '../core/api';
 import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
-import type { Group, Role } from '../core/types';
+import { toast } from '../core/announce';
+import type { Role } from '../core/types';
 import { button, field, formDialog, select } from './ui';
 import { loadCatalog, ruleEditor, summary } from './permissions';
-import { userPicker } from './subjects';
+import { groupName, groupsAt, userPicker } from './subjects';
 
 /** A rule of a category that is not created yet. */
 export interface DraftRule {
@@ -34,14 +35,21 @@ export interface InitialRules {
   /** the place of the new category changed: the defaults follow it as
    * long as nobody changed the rules */
   setTopLevel(topLevel: boolean): void;
+  /** the category the rules are given in changed (a new category: its
+   * parent): the groups of categories that apply there are offered */
+  setPlace(category: number): Promise<void>;
 }
 
 /** initialRulesEditor builds the tab with the first rules of a new
  * category, or of a new element (kind element: the permissions of a page,
  * no rules by default, so the rules of its category apply). */
-export async function initialRulesEditor(topLevel: boolean, kind: 'category' | 'element' = 'category'): Promise<InitialRules> {
+export async function initialRulesEditor(topLevel: boolean, kind: 'category' | 'element' = 'category', category = 0): Promise<InitialRules> {
   const element = kind === 'element';
-  const [groups, roles, catalog] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => []), loadCatalog()]);
+  // the groups that rules there may name: those of the site and, for a page,
+  // those of its category; for a new category those of its parent that apply below
+  const usable = (cat: number) => groupsAt(cat, !element);
+  const [first, roles, catalog] = await Promise.all([usable(category), api.get<Role[]>('roles').catch(() => []), loadCatalog()]);
+  let groups = first;
   const defs = catalog.permissions;
   let rules = element ? [] : defaultRules(topLevel);
   let top = topLevel;
@@ -50,7 +58,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
     switch (r.subject_type) {
       case 'guest': return t('acl.guest');
       case 'authenticated': return t('acl.authenticated');
-      case 'group': return `${t('acl.group')}: ${groups.find((g) => g.id === r.subject_id)?.name ?? r.subject_id}`;
+      case 'group': return `${t('acl.group')}: ${(() => { const g = groups.find((x) => x.id === r.subject_id); return g ? groupName(g) : r.subject_id; })()}`;
       case 'role': return `${t('acl.role')}: ${roles.find((x) => x.id === r.subject_id)?.name ?? r.subject_id}`;
       default: return `${t('acl.user')}: ${r.name ?? `#${r.subject_id}`}`;
     }
@@ -83,7 +91,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
   };
   const add = async () => {
     const type = select(['group', 'role', 'user', 'authenticated', 'guest'].map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
     const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
     const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
     const who = h('div');
@@ -128,6 +136,14 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
       if (element || v === top) return;
       top = v;
       if (!touched) rules = defaultRules(v);
+      draw();
+    },
+    async setPlace(cat: number) {
+      groups = await usable(cat);
+      // a group chosen before that does not apply at the new place goes (the server would refuse it)
+      const before = rules.length;
+      rules = rules.filter((r) => r.subject_type !== 'group' || groups.some((g) => g.id === r.subject_id));
+      if (rules.length !== before) toast(t('group.removed_not_here'));
       draw();
     },
   };
