@@ -1094,7 +1094,7 @@
  "perm.core.keys.view": "Schlüssel und Zertifikate ansehen",
  "perm.core.keys.view_help": "Das Verzeichnis der Schlüssel, Zertifikate und Geheimnisse mit der Quanten-Ampel (nur Angaben, nie ein Geheimnis).",
  "perm.core.keys.manage": "Schlüssel und Zertifikate verwalten",
- "perm.core.keys.manage_help": "Schlüssel erneuern und die Warnungen vor dem Ablauf von Schlüsseln und Zertifikaten bekommen. Eine neue Version signiert, die alte prüft nur noch.",
+ "perm.core.keys.manage_help": "Schlüssel erneuern: Eine neue Version signiert, die alte prüft nur noch.",
  "admin.keys": "Schlüssel und Zertifikate",
  "keys.intro": "Jeder Schlüssel, jedes Zertifikat und jedes Geheimnis des Wikis mit Zweck, Verfahren, Ablage und Schutz. Die Quanten-Ampel zeigt, was Quantencomputer später brechen könnten. Die Seite zeigt nur Angaben, nie ein Geheimnis.",
  "keys.summary": "{red} rot, {yellow} gelb, {green} grün",
