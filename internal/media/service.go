@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -919,6 +920,16 @@ func (s *Service) PurgeVersions(ctx context.Context, id int64) (*PurgeResult, er
 			return nil, apperr.NotFound("medium")
 		}
 		return nil, err
+	}
+	// never under a legal hold of its category (decision of the project
+	// owner, 04.12.2026): the hold keeps every version
+	var held bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media m JOIN categories c ON c.id = m.category_id
+		JOIN categories h ON h.legal_hold AND h.path @> c.path WHERE m.id = $1)`, id).Scan(&held); err != nil {
+		return nil, err
+	}
+	if held {
+		return nil, apperr.New(http.StatusConflict, "legal_hold", "under a legal hold: nothing here may be deleted for good until the hold is lifted")
 	}
 	rows, err := tx.Query(ctx, `DELETE FROM media_versions WHERE media_id=$1 AND version<>$2 RETURNING version, hash`, id, current)
 	if err != nil {

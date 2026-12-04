@@ -428,6 +428,18 @@ func (s *Server) removeDemo(ctx context.Context) error {
 		}
 		return out
 	}
+	// never when a category of the demo is held or holds one (the hold of
+	// a person who set it in the demo area stops removing and rebuilding)
+	if cats := ids("category"); len(cats) > 0 {
+		var held bool
+		if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories c JOIN categories h
+			ON h.legal_hold AND (h.path @> c.path OR h.path <@ c.path) WHERE c.id = ANY($1))`, cats).Scan(&held); err != nil {
+			return err
+		}
+		if held {
+			return content.ErrLegalHold
+		}
+	}
 	// the visitor account: deleted as every account is (its rules and the
 	// rules it gave are cleaned up like those of any person)
 	if err := s.removeDemoVisitor(ctx, ids("user")); err != nil {
@@ -587,6 +599,14 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 		if hash == nil || !auth.VerifyPassword(*hash, password) {
 			return apperr.New(http.StatusForbidden, "wrong_password", "wrong password")
 		}
+	}
+	// resetting deletes everything: never while a legal hold is set
+	// (decision of the project owner, 04.12.2026)
+	if held, err := s.app.Content.AnyLegalHold(ctx); err != nil || held {
+		if err != nil {
+			return err
+		}
+		return content.ErrLegalHold
 	}
 	// the demo first: its accounts may live in the shared schema
 	if err := s.demoLocked(ctx, func() error { return s.removeDemo(ctx) }); err != nil {

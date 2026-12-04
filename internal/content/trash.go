@@ -181,6 +181,17 @@ func (s *Service) purge(ctx context.Context, typ string, id int64) error {
 	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		switch typ {
 		case "element":
+			// never under a legal hold (decision of the project owner,
+			// 04.12.2026): not by hand, not by the retention run
+			var held bool
+			// acl: internal – purge (core.trash.manage)
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elements e JOIN categories c ON c.id = e.category_id
+				JOIN categories h ON h.legal_hold AND h.path @> c.path WHERE e.id = $1)`, id).Scan(&held); err != nil {
+				return err
+			}
+			if held {
+				return ErrLegalHold
+			}
 			if err := RemoveRefs(ctx, tx, []int64{id}, nil); err != nil {
 				return err
 			}
@@ -196,6 +207,15 @@ func (s *Service) purge(ctx context.Context, typ string, id int64) error {
 			var path string
 			if err := tx.QueryRow(ctx, `SELECT path::text FROM categories WHERE id=$1 AND deleted_at IS NOT NULL`, id).Scan(&path); err != nil {
 				return apperr.NotFound("trashed category")
+			}
+			// never under a legal hold: not when the category lies in a held
+			// one, is held or holds one
+			var held bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories h WHERE h.legal_hold AND (h.path @> $1::ltree OR h.path <@ $1::ltree))`, path).Scan(&held); err != nil {
+				return err
+			}
+			if held {
+				return ErrLegalHold
 			}
 			var alive int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM categories WHERE path <@ $1::ltree AND deleted_at IS NULL`, path).Scan(&alive); err != nil {

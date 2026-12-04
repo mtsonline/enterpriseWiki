@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,17 @@ import (
 // Both are part of the setup of the site: only who may manage the settings
 // (core.settings.manage) sees and changes them; a hold can be part of a
 // confidential matter.
+
+// ErrLegalHold refuses to delete for good what lies under a legal hold.
+var ErrLegalHold = apperr.New(http.StatusConflict, "legal_hold", "under a legal hold: nothing here may be deleted for good until the hold is lifted")
+
+// AnyLegalHold reports whether a legal hold is set anywhere on the site
+// (resetting the site deletes everything, so it is refused then).
+func (s *Service) AnyLegalHold(ctx context.Context) (bool, error) {
+	var held bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM categories WHERE legal_hold)`).Scan(&held)
+	return held, err
+}
 
 // RetentionPerm is the permission to see and change the retention of a
 // category and its legal hold.
