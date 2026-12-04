@@ -8575,6 +8575,15 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await page.keyboard.press('Escape');
   await a11y('keys and certificates');
   await a11yVariants('keys and certificates', '/app/admin/keys');
+  // renewing the seal (sealed evidence of the signatures before): a new
+  // version signs, the old one is retired
+  await page.goto(`${BASE}/app/admin/keys`);
+  await idle();
+  const seal = page.locator('tr[data-key^="core/seal@"]').filter({ has: page.getByRole('button', { name: /^(renew|.*erneuern)/i }) });
+  await seal.getByRole('button', { name: /^(renew|.*erneuern)/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(renew|erneuern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /key renewed|schlüssel erneuert/i }).first().waitFor();
+  await page.locator('tr[data-key^="core/seal@"]', { hasText: /only verifies since|prüft nur noch seit/i }).first().waitFor();
 });
 
 test('SAML key pairs: prepare a new one, switch to it, the previous one stays; light and dark', async () => {
