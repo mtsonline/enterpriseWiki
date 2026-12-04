@@ -1345,5 +1345,6 @@
  "legal_hold_note: say why the legal hold is set or lifted": "legal_hold_note: Bitte geben Sie an, warum die rechtliche Sperre gesetzt oder gelöst wird",
  "legal_hold_note: say why the legal hold is set": "legal_hold_note: Bitte geben Sie an, warum die rechtliche Sperre gesetzt ist",
  "retention: every value is a number of days from 0 to 36500": "Aufbewahrung: Jeder Wert ist eine Anzahl Tage von 0 bis 36500",
- "under a legal hold: nothing here may be deleted for good until the hold is lifted": "Rechtliche Sperre: Hier darf nichts endgültig gelöscht werden, bis die Sperre gelöst ist"
+ "under a legal hold: nothing here may be deleted for good until the hold is lifted": "Rechtliche Sperre: Hier darf nichts endgültig gelöscht werden, bis die Sperre gelöst ist",
+ "%s is a part of managing a category and cannot be given on a page": "%s ist ein Teil der Verwaltung einer Kategorie und lässt sich nicht an einer Seite vergeben"
 }

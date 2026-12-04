@@ -156,7 +156,7 @@ actions:
       text:
         en: Show an element of a category on its start page or not (the box "Show on the category start page"; it places the element in the content for the category itself)
         de: Element einer Kategorie auf ihrer Startseite anzeigen oder nicht (das Kästchen „Auf der Kategorie-Startseite anzeigen“; es platziert das Element im Inhalt, nur für die Kategorie selbst)
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.look, scope: SCOPE_CATEGORY, category_param: "id"}
     safety: {changes: true}
     cli: {command: [category, start-page, set], args: [id, element]}
     ui: {entry: /e/:id}
@@ -181,7 +181,7 @@ actions:
       text:
         en: Change the settings of a category, inherited by its subcategories (allowed types and macros can only be narrowed below)
         de: Einstellungen einer Kategorie ändern, vererbt an die Unterkategorien (erlaubte Typen und Makros lassen sich darunter nur einschränken)
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.look, scope: SCOPE_CATEGORY, category_param: "id"}
     safety: {changes: true}
     cli: {command: [category, settings, set], args: [id]}
     ui: {entry: /c/:id/settings}
@@ -228,7 +228,7 @@ actions:
       text:
         en: "Change a category (texts, settings, display)"
         de: "Kategorie ändern (Texte, Einstellungen, Darstellung)"
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.settings, scope: SCOPE_CATEGORY, category_param: "id"}
     safety: {changes: true}
     cli: {command: [category, update], args: [id]}
     ui: {entry: /c/:id/settings}
@@ -343,7 +343,7 @@ actions:
       text:
         en: Archive a space or take it out of the archive
         de: Bereich archivieren oder aus dem Archiv holen
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.archive, scope: SCOPE_CATEGORY, category_param: "id"}
     safety: {changes: true}
     cli: {command: [category, archive], args: [id]}
     ui: {entry: /c/:id/settings}
@@ -362,7 +362,7 @@ actions:
       text:
         en: Translate the texts of a category
         de: Texte einer Kategorie übersetzen
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.settings, scope: SCOPE_CATEGORY, category_param: "id"}
     safety: {changes: true}
     cli: {command: [category, translate], builtin: true}
     ui: {entry: /c/:id/settings}
@@ -953,7 +953,7 @@ actions:
       text:
         en: Export a category with its elements and files (needs manage)
         de: Kategorie mit Elementen und Dateien exportieren (braucht Verwalten)
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.export.category, scope: SCOPE_CATEGORY, category_param: "id"}
     cli: {command: [category, export], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -989,7 +989,7 @@ actions:
       text:
         en: Show views and activity of a category
         de: Aufrufe und Aktivität einer Kategorie anzeigen
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.insights.view, scope: SCOPE_CATEGORY, category_param: "id"}
     cli: {command: [category, insights], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1006,7 +1006,7 @@ actions:
       text:
         en: List the open access requests of a category
         de: Offene Zugriffsanfragen einer Kategorie auflisten
-    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    permission: {key: core.categories.members, scope: SCOPE_CATEGORY, category_param: "id"}
     cli: {command: [category, access-requests], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:

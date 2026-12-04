@@ -77,7 +77,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`ooxml`](../../../internal/ooxml/) | einfache Word- und Excel-Dateien ohne Abhängigkeiten |
 | [`pagecache`](../../../internal/pagecache/) | Cache der Seiten für Gäste |
 | [`pdfdoc`](../../../internal/pdfdoc/) | einfache PDF-Dokumente (Nachweise) |
-| [`perm`](../../../internal/perm/) | Register der Rechte (global und je Kategorie) |
+| [`perm`](../../../internal/perm/) | Register der Rechte (global und je Kategorie); die Teile der Verwaltung einer Kategorie in [`core.go`](../../../internal/perm/core.go) (`manageParts`), geprüft mit `acl.Service.CanPart` und `content.Service.requirePart` |
 | [`pgversion`](../../../internal/pgversion/) | Prüfungen der PostgreSQL-Version |
 | [`pluginmgr`](../../../internal/pluginmgr/) | Plugins installieren, aktualisieren und entfernen, das Programm neu bauen |
 | [`readability`](../../../internal/readability/) | lange Sätze und Wörter (einfache Sprache) |

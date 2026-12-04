@@ -77,7 +77,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`ooxml`](../../../internal/ooxml/) | simple Word and Excel files without dependencies |
 | [`pagecache`](../../../internal/pagecache/) | cache of pages for guests |
 | [`pdfdoc`](../../../internal/pdfdoc/) | simple PDF documents (records) |
-| [`perm`](../../../internal/perm/) | register of permissions (global and per category) |
+| [`perm`](../../../internal/perm/) | register of permissions (global and per category); the parts of managing a category in [`core.go`](../../../internal/perm/core.go) (`manageParts`), checked with `acl.Service.CanPart` and `content.Service.requirePart` |
 | [`pgversion`](../../../internal/pgversion/) | checks of the PostgreSQL version |
 | [`pluginmgr`](../../../internal/pluginmgr/) | installing, updating and removing plugins, rebuilding the program |
 | [`readability`](../../../internal/readability/) | long sentences and words (plain language) |

@@ -70,6 +70,8 @@ func TestManageParts(t *testing.T) {
 		{"core.categories.content", "POST", "/api/v1/categories", map[string]any{"parent_id": sub.ID, "titles": map[string]string{"en": "Below"}}, 201},
 		{"core.categories.members", "GET", fmt.Sprintf("/api/v1/categories/%d/access-requests", sub.ID), nil, 200},
 		{"core.insights.view", "GET", fmt.Sprintf("/api/v1/categories/%d/insights", sub.ID), nil, 200},
+		{"core.templates.manage", "POST", "/api/v1/templates", map[string]any{"name": "Minutes", "type": "core.html", "space_id": sub.ID,
+			"body": map[string]any{"format": "markdown", "source": "## Agenda"}}, 201},
 	}
 	for _, c := range calls {
 		// first everybody without the part (a change that went through
