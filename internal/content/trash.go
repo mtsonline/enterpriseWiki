@@ -28,6 +28,7 @@ type TrashItem struct {
 	DeletedBy   string            `json:"deleted_by"`              // display name only (content.PeopleRefs)
 	DeletedByID *int64            `json:"deleted_by_id,omitempty"` // only for who may open the person
 	deletedBy   *int64
+	createdBy   *int64 // elements: who created it (core.elements.delete_own)
 	Contains    int `json:"contains"` // number of objects deleted with it
 }
 
@@ -39,12 +40,12 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	}
 	// acl: filtered per item below (CanElement for pages; administrators see all)
 	rows, err := s.pool.Query(ctx, `
-		SELECT 'category', c.id, c.titles, c.parent_id, c.deleted_at, c.deleted_by,
+		SELECT 'category', c.id, c.titles, c.parent_id, c.deleted_at, c.deleted_by, NULL::bigint,
 			(SELECT count(*) FROM categories x WHERE x.path <@ c.path AND x.deleted_at = c.deleted_at) - 1 +
 			(SELECT count(*) FROM elements e WHERE e.deleted_at = c.deleted_at AND e.category_id IN (SELECT id FROM categories y WHERE y.path <@ c.path))
 		FROM categories c WHERE c.trash_root AND c.deleted_at IS NOT NULL
 		UNION ALL
-		SELECT 'element', e.id, e.titles, e.category_id, e.deleted_at, e.deleted_by, 0
+		SELECT 'element', e.id, e.titles, e.category_id, e.deleted_at, e.deleted_by, e.created_by, 0
 		FROM elements e WHERE e.trash_root AND e.deleted_at IS NOT NULL
 		ORDER BY 5 DESC LIMIT 1000`)
 	if err != nil {
@@ -52,7 +53,7 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TrashItem, error) {
 		var t TrashItem
-		return t, r.Scan(&t.Type, &t.ID, &t.Titles, &t.ParentID, &t.DeletedAt, &t.deletedBy, &t.Contains)
+		return t, r.Scan(&t.Type, &t.ID, &t.Titles, &t.ParentID, &t.DeletedAt, &t.deletedBy, &t.createdBy, &t.Contains)
 	})
 	if err != nil {
 		return nil, err
@@ -84,7 +85,8 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 			if s.acl.CanPart(ctx, p, *it.ParentID, "core.categories.content") { // categories: arrange the parent
 				out = append(out, it)
 			}
-		case s.acl.CanElement(ctx, p, it.ID, *it.ParentID, acl.Delete): // elements: delete permission on them
+		case s.acl.CanElement(ctx, p, it.ID, *it.ParentID, acl.Delete), // elements: delete permission on them
+			s.ownDeletable(ctx, p, it.ID, *it.ParentID, it.createdBy): // or the own page (core.elements.delete_own)
 			out = append(out, it)
 		}
 	}
@@ -151,7 +153,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 		if catDeleted {
 			return apperr.Conflict("the category of this element is in the trash; restore it first")
 		}
-		if !s.acl.CanElement(ctx, identity.From(ctx), e.ID, e.CategoryID, acl.Delete) {
+		if !s.acl.CanElement(ctx, identity.From(ctx), e.ID, e.CategoryID, acl.Delete) && !s.deletesOwn(ctx, e) {
 			return apperr.ErrForbidden
 		}
 		var noted int64

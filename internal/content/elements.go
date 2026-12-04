@@ -243,6 +243,9 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 		v.UpdatedBy, v.UpdatedByID = refs[*e.updatedByID].Name, refs[*e.updatedByID].ID
 	}
 	perms := s.elementPerms(ctx, e)
+	if perms&acl.Delete == 0 && s.deletesOwn(ctx, e) {
+		perms |= acl.Delete // the own page (core.elements.delete_own): the button to delete it
+	}
 	v.Permissions = perms.Strings()
 	var body json.RawMessage
 	err = s.pool.QueryRow(ctx, `SELECT lang, rev, title, body FROM element_revisions WHERE element_id=$1 AND lang = ANY($2)
@@ -967,13 +970,35 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 	return s.loadElement(ctx, s.pool, nid, false)
 }
 
+// DeleteOwnPerm lets a person delete the pages they created themselves,
+// without the permission to delete (decided by the project owner).
+const DeleteOwnPerm = "core.elements.delete_own"
+
+// deletesOwn reports whether the caller may put e in the trash as its
+// creator: signed in, created it, may view it and has core.elements.delete_own
+// there (on the page or its category). guardChange still applies (archive,
+// legal hold, lock).
+func (s *Service) deletesOwn(ctx context.Context, e *Element) bool {
+	return s.ownDeletable(ctx, identity.From(ctx), e.ID, e.CategoryID, e.CreatedByID)
+}
+
+// ownDeletable is deletesOwn for an element given by its id, category and
+// creator (also used for the trash, where the page is not loaded).
+func (s *Service) ownDeletable(ctx context.Context, p *identity.Principal, id, categoryID int64, createdBy *int64) bool {
+	if p == nil || p.UserID <= 0 || createdBy == nil || *createdBy != p.UserID {
+		return false
+	}
+	return s.acl.CanElement(ctx, p, id, categoryID, acl.View) &&
+		s.acl.CanElementAction(ctx, p, id, categoryID, DeleteOwnPerm)
+}
+
 // DeleteElement moves an element to the trash.
 func (s *Service) DeleteElement(ctx context.Context, id int64) error {
 	e, err := s.loadElement(ctx, s.pool, id, false)
 	if err != nil {
 		return err
 	}
-	if err := s.requireElement(ctx, e, acl.Delete); err != nil {
+	if err := s.requireElement(ctx, e, acl.Delete); err != nil && !s.deletesOwn(ctx, e) {
 		return err
 	}
 	if err := s.guardChange(ctx, e); err != nil {

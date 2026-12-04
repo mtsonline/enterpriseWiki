@@ -61,6 +61,8 @@ func init() {
 		Def{Key: "core.watches.assign", Scope: Global, Label: "Assign watches", Description: "Make users, groups and roles watch categories and elements (mandatory or optional).",
 			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
 		Def{Key: "core.templates.global", Scope: Global, Label: "Save templates for everybody"},
+		Def{Key: "core.categories.create_top", Scope: Global, Label: "Create top-level categories",
+			Description: "Create new top-level categories (and manage them), without managing all categories."},
 		Def{Key: "core.spaces.personal", Scope: Global, Label: "Create a personal space",
 			Description: "Create one own space (top-level category) that only its owner sees until they share it."},
 	)
@@ -69,6 +71,8 @@ func init() {
 // pageRights are further category permissions (decision of the owner of
 // 03.12.2026): given alone, in no template unless stated.
 var pageRights = []Def{
+	{Key: "core.elements.delete_own", Scope: Category, Label: "Delete own pages",
+		Description: "Put the pages one created oneself in the trash, without the permission to delete."},
 	{Key: "core.elements.restrict", Scope: Category, CategoryOnly: true, Label: "Set the rights of single pages",
 		Description: "Give and change the rights of the pages one may view, without giving rights on the category."},
 }

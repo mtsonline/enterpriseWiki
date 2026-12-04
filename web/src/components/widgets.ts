@@ -207,6 +207,11 @@ export function userMenu(): HTMLElement {
       } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link' })));
   }
+  // a new top-level category: also with core.categories.create_top alone
+  // (the dialog lives in views/content.ts, which listens for the event)
+  if (hasPerm('core.categories.create_top') || hasPerm('core.categories.admin')) {
+    items.splice(items.length - 1, 0, h('li', null, button(t('category.new_root'), () => { document.dispatchEvent(new CustomEvent('ewiki:new-top-category')); }, { variant: 'link' })));
+  }
   if (canOpenAdmin()) items.push(h('li', null, h('a', { href: '/app/admin' }, t('nav.admin'))));
   items.push(h('li', null, button(t('auth.logout'), () => void logout(), { variant: 'link' })));
   const list = h('ul', { id: menuId, class: 'ew-menu-list', hidden: true }, ...items);
@@ -364,7 +369,7 @@ export interface TreeNode { id: number; parent_id: number | null; depth: number;
 export async function categoryPicker(perm: string, selected: number, opts: { allowRoot?: boolean; exclude?: number } = {}): Promise<HTMLSelectElement> {
   const nodes = await api.get<TreeNode[]>('categories/tree');
   const sel = h('select', { class: 'ew-input' });
-  if (opts.allowRoot && hasPerm('core.categories.admin')) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
+  if (opts.allowRoot && (hasPerm('core.categories.admin') || hasPerm('core.categories.create_top'))) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
   let skipDepth = 0;
   for (const n of nodes) {
     if (skipDepth && n.depth > skipDepth) continue;

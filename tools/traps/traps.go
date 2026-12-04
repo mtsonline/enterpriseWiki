@@ -3448,8 +3448,8 @@ var traps = []trap{
 	{
 		ID: "parts.not-on-pages", About: "a part of managing a category is given on a page",
 		File: "internal/perm/perm.go",
-		Old:  "\t\tif d, _ := Lookup(k); d.ManagePart {",
-		New:  "\t\tif d, _ := Lookup(k); d.ManagePart && false {",
+		Old:  "\t\tif d, _ := Lookup(k); d.ManagePart || d.CategoryOnly {",
+		New:  "\t\tif d, _ := Lookup(k); d.CategoryOnly {",
 		Pkg:  "./internal/server/", Tests: "^TestManageParts$",
 	},
 	{
@@ -3591,5 +3591,33 @@ var traps = []trap{
 		Old:  "\t\tif d, _ := Lookup(k); d.ManagePart || d.CategoryOnly {",
 		New:  "\t\tif d, _ := Lookup(k); d.ManagePart {",
 		Pkg:  "./internal/server/", Tests: "^TestRestrictPages$",
+	},
+	{
+		ID: "delete-own.creator", About: "core.elements.delete_own lets a person delete pages of others",
+		File: "internal/content/elements.go",
+		Old:  "\tif p == nil || p.UserID <= 0 || createdBy == nil || *createdBy != p.UserID {",
+		New:  "\tif p == nil || p.UserID <= 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestDeleteOwnPages$",
+	},
+	{
+		ID: "delete-own.permission", About: "every creator may delete their pages, without core.elements.delete_own",
+		File: "internal/content/elements.go",
+		Old:  "\treturn s.acl.CanElement(ctx, p, id, categoryID, acl.View) &&\n\t\ts.acl.CanElementAction(ctx, p, id, categoryID, DeleteOwnPerm)",
+		New:  "\treturn s.acl.CanElement(ctx, p, id, categoryID, acl.View)",
+		Pkg:  "./internal/server/", Tests: "^TestDeleteOwnPages$",
+	},
+	{
+		ID: "delete-own.trash", About: "the own deleted page is missing from the trash",
+		File: "internal/content/trash.go",
+		Old:  "\t\t\ts.ownDeletable(ctx, p, it.ID, *it.ParentID, it.createdBy): // or the own page (core.elements.delete_own)",
+		New:  "\t\t\tfalse: // or the own page (core.elements.delete_own)",
+		Pkg:  "./internal/server/", Tests: "^TestDeleteOwnPages$",
+	},
+	{
+		ID: "create-top.permission", About: "core.categories.create_top does not let a person create top-level categories",
+		File: "internal/content/categories.go",
+		Old:  "\t\tif !perm.Has(ctx, \"core.categories.create_top\") {\n\t\t\tif err := s.requireTopLevel(ctx); err != nil {",
+		New:  "\t\tif true {\n\t\t\tif err := s.requireTopLevel(ctx); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCreateTopCategories$",
 	},
 }
