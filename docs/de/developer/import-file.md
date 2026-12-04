@@ -147,6 +147,7 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `calendars` | Wohin Kalender und Termine der Quelle kommen, oder ob sie wegbleiben. |
 | `calendar_subscriptions` | Kalender, die einer Adresse außerhalb folgen: übernehmen oder nicht. Vorgabe: nicht abonnieren. Die Adresse kann ein Geheimnis enthalten, und das Wiki würde sie aufrufen. |
 | `protected` | Beiträge, die in der Quelle hinter einem Passwort lagen, privat waren, von einem Plugin nur bestimmten Personen gezeigt wurden oder zu einer Art gehören, die nicht für alle gedacht ist (zum Beispiel Lektionen eines Kurses). Sie kommen als Entwurf an. Der Import veröffentlicht sie nie von selbst. Die Frage steht auch, wenn Regeln eines Plugins nicht im Export liegen: Dann muss ein Mensch entscheiden, wer überhaupt lesen darf. |
+| `custom_fields` | Werte eigener Felder der Quelle (WordPress). Sie kommen als versteckte Eigenschaften in der Gruppe `custom fields` an. Die Quelle zeigte sie nur, wo das Theme sie ausgab; der Import zeigt sie Lesern nie von selbst. |
 | `comments_of_visitors` | Kommentare von Besuchern ohne Konto (nur der Name ist übernommen): übernehmen oder weglassen. |
 | `wp_categories` | Die Kategorien der Beiträge einer WordPress-Site sind als Schlagwörter übernommen: so lassen oder Kategorien des Wikis daraus machen. |
 

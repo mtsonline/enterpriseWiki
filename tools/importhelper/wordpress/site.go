@@ -35,8 +35,10 @@ type item struct {
 	// draftType: such a type that always arrives as a draft
 	pluginType, draftType bool
 	form                  string // the list of fields of a form stored as JSON
-	lang                  string // language set by a plugin for several languages
-	group                 string // items with the same group are translations of each other
+	// fields are the values of custom fields of the item (see fields.go)
+	fields []customField
+	lang   string // language set by a plugin for several languages
+	group  string // items with the same group are translations of each other
 }
 
 type site struct {
@@ -48,6 +50,9 @@ type site struct {
 	byID                           map[string]*item
 	metaKeys                       map[string]int
 	children                       map[string]int // elements inside the items, for the report
+	// fieldTypes: key of a custom field ("field_…") -> its type, from the
+	// definitions in the export
+	fieldTypes map[string]string
 }
 
 var (
@@ -132,7 +137,7 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 	if err != nil {
 		return nil, 0, err
 	}
-	s := &site{hosts: map[string]bool{}, terms: map[string]int{}, byID: map[string]*item{}, metaKeys: map[string]int{}, children: map[string]int{}}
+	s := &site{hosts: map[string]bool{}, terms: map[string]int{}, byID: map[string]*item{}, metaKeys: map[string]int{}, children: map[string]int{}, fieldTypes: map[string]string{}}
 	n, err := e.Read(func(x *Elem) error {
 		switch x.Name {
 		case "title":
@@ -179,6 +184,10 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 			if it.typ == listFormType && len(body) <= maxFormBytes {
 				it.form = body
 			}
+			if it.typ == fieldDefType && fieldKey.MatchString(it.slug) {
+				s.fieldTypes[it.slug] = phpString(body, "type")
+			}
+			values, keys := map[string]string{}, map[string]string{}
 			for _, k := range x.Kids {
 				s.children[k.Name]++
 				switch k.Name {
@@ -196,6 +205,13 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 					if keptMeta[key] {
 						it.meta[key] = k.Get("wp:meta_value")
 					}
+					// a custom field stores its value under its name and the
+					// key of its definition under "_" and its name
+					if v := k.Get("wp:meta_value"); strings.HasPrefix(key, "_") && fieldKey.MatchString(v) {
+						keys[key[1:]] = v
+					} else if !strings.HasPrefix(key, "_") && len(v) <= maxFieldBytes && len(values) < maxFields {
+						values[key] = v
+					}
 					if p := cat.restrict[key]; p != nil && it.restricted == "" && restricts(key, k.Get("wp:meta_value")) {
 						it.restricted = p.ID
 					}
@@ -205,6 +221,11 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 					}
 				case "wp:comment":
 					it.comments++
+				}
+			}
+			for _, name := range sortedKeys(keys) {
+				if v, ok := values[name]; ok && fieldName.MatchString(name) {
+					it.fields = append(it.fields, customField{name: name, key: keys[name], value: v})
 				}
 			}
 			if v := it.meta["_wpml_import_language_code"]; it.lang == "" && langForm.MatchString(v) {

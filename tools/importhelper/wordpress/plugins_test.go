@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -63,6 +64,11 @@ const layoutJSON = `[{"id":"a1","elType":"section","settings":[],"elements":[
  {"id":"c8","elType":"widget","widgetType":"form","settings":{"form_name":"SECRET contact","email_to":"boss@example.org","webhooks":"https://hooks.example.org/SECRETHOOK","mailchimp_api_key":"SECRETKEY-us1","submit_actions":["email","webhook"],"form_fields":[{"custom_id":"name","field_type":"text","field_label":"SECRET label","required":"true"},{"custom_id":"topic","field_type":"select","field_label":"SECRET topic","field_options":"SECRET one|1\nSECRET two|2"},{"custom_id":"ok","field_type":"acceptance","field_label":"x","acceptance_text":"SECRET agree"},{"custom_id":"bot","field_type":"honeypot"}]},"elements":[]},
  {"id":"c9","elType":"widget","widgetType":"posts","settings":{"posts_per_page":6,"license_key":"SECRETLICENSE"},"elements":[]}]}]`
 
+// fieldDef is the definition of a custom field as the export holds it.
+func fieldDef(id, key, typ string) string {
+	return wxrItem(id, "acf-field", "publish", "0", "SECRET label", key, `a:2:{s:4:"type";s:`+strconv.Itoa(len(typ))+`:"`+typ+`";s:8:"required";i:0;}`, "")
+}
+
 func pluginWXR() string {
 	lang := `<category domain="language" nicename="de">` + cdata("Deutsch") + `</category><category domain="post_translations" nicename="pll_5f3a">` + cdata("pll_5f3a") + `</category>`
 	return `<?xml version="1.0" encoding="UTF-8" ?>
@@ -77,6 +83,13 @@ func pluginWXR() string {
 		wxrItem("12", "page", "publish", "0", "SECRET Open", "secret-open", "SECRET open page", meta("um_content_restriction", `a:2:{s:26:"_um_custom_access_settings";s:1:"0";s:14:"_um_accessible";s:1:"0";}`)) +
 		wxrItem("13", "page", "publish", "0", "SECRET Closed", "secret-closed", "SECRET closed page", meta("um_content_restriction", `a:2:{s:26:"_um_custom_access_settings";s:1:"1";s:14:"_um_accessible";s:1:"2";}`)) +
 		wxrItem("16", "page", "publish", "0", "SECRET Built", "secret-built", "SECRET plain copy", meta("_elementor_edit_mode", "builder")+meta("_elementor_data", layoutJSON)) +
+		wxrItem("17", "page", "publish", "0", "SECRET Fields", "secret-fields", "SECRET fields page",
+			meta("subtitle", "SECRET <b>subtitle</b>")+meta("_subtitle", "field_aaaa1111")+meta("intro", "<p>SECRET intro text</p>")+meta("_intro", "field_aaaa2222")+
+				meta("photo", "30")+meta("_photo", "field_aaaa3333")+meta("related", "10")+meta("_related", "field_aaaa4444")+meta("day", "20250501")+meta("_day", "field_aaaa5555")+
+				meta("pin", "SECRET1234")+meta("_pin", "field_aaaa6666")+meta("tags_list", `a:1:{i:0;s:1:"x";}`)+meta("_tags_list", "field_aaaa7777")+
+				meta("rows", "2")+meta("_rows", "field_aaaa8888")+meta("rows_0_name", "SECRET row")+meta("_rows_0_name", "field_aaaa9999")+meta("plain_meta", "SECRET not a field")) +
+		fieldDef("81", "field_aaaa2222", "wysiwyg") + fieldDef("82", "field_aaaa3333", "image") + fieldDef("83", "field_aaaa4444", "post_object") +
+		fieldDef("84", "field_aaaa5555", "date_picker") + fieldDef("85", "field_aaaa6666", "password") + fieldDef("86", "field_aaaa8888", "repeater") +
 		wxrItem("14", "post", "pitch", "0", "SECRET Pitch", "secret-pitch", "SECRET idea", "") +
 		wxrItem("30", "attachment", "inherit", "10", "SECRET photo", "secret-photo", "", "<wp:attachment_url>"+cdata("https://old.example.org/wp-content/uploads/2024/03/secret-photo.jpg")+"</wp:attachment_url>") +
 		wxrItem("40", "nav_menu_item", "publish", "0", "SECRET Staff", "40", "", meta("_menu_item_type", "post_type")+meta("_menu_item_object_id", "10")+meta("_nav_menu_role", `a:1:{i:0;s:6:"editor";}`)) +
@@ -256,7 +269,7 @@ func TestPluginReport(t *testing.T) {
 	for _, f := range r.Findings {
 		codes[f.Code] = f.Count
 	}
-	if codes["access-rules-not-in-export"] == 0 || codes["restricted-by-plugin"] != 3 || codes["restricted-content"] != 1 || codes["plugin-types-as-drafts"] != 2 || codes["plugin-items-skipped"] != 4 {
+	if codes["access-rules-not-in-export"] == 0 || codes["restricted-by-plugin"] != 3 || codes["restricted-content"] != 1 || codes["plugin-types-as-drafts"] != 2 || codes["plugin-items-skipped"] != 10 || codes["custom-fields"] != 9 {
 		t.Errorf("findings: %v", codes)
 	}
 	var text strings.Builder
@@ -345,6 +358,17 @@ func TestPluginAnonymizedCopy(t *testing.T) {
 			out = append(out, p.ID)
 		}
 		return strings.Join(out, ",")
+	}
+	count := func(r *report.Report, code string) int {
+		for _, f := range r.Findings {
+			if f.Code == code {
+				return f.Count
+			}
+		}
+		return 0
+	}
+	if count(got, "custom-fields") != count(want, "custom-fields") {
+		t.Errorf("custom fields of the copy: %d, of the original: %d", count(got, "custom-fields"), count(want, "custom-fields"))
 	}
 	if ids(got.Plugins) != ids(want.Plugins) {
 		t.Errorf("plugins of the copy:\n%s\nof the original:\n%s", ids(got.Plugins), ids(want.Plugins))
@@ -475,5 +499,33 @@ func TestPluginLayout(t *testing.T) {
 	}
 	if got := regexp.MustCompile(` (rel|target)="[^"]*"`).ReplaceAllString(core_html.Policy().Sanitize(body), ""); got != body {
 		t.Errorf("the sanitizer changes the page:\n%s\n%s", body, got)
+	}
+}
+
+// Custom fields arrive as hidden properties; a password never does.
+func TestPluginCustomFields(t *testing.T) {
+	m, lines, raw := buildPlugins(t)
+	var got []string
+	for _, l := range ofKind(lines, "element") {
+		if l.Ref != "e-17" {
+			continue
+		}
+		for _, p := range l.Properties {
+			if p.Group != "custom fields" || !p.Hidden {
+				t.Errorf("property %s: group %q, hidden %v", p.Name, p.Group, p.Hidden)
+			}
+			got = append(got, p.Name+"="+p.Value)
+		}
+	}
+	want := `day=2025-05-01;intro=<p>SECRET intro text</p>;photo=<a href="/.ewiki-import/file/f-30">SECRET photo</a>;` +
+		`related=<a href="/.ewiki-import/ref/e-10">SECRET About</a>;rows_0_name=SECRET row;subtitle=SECRET &lt;b&gt;subtitle&lt;/b&gt;`
+	if strings.Join(got, ";") != want {
+		t.Errorf("properties:\n%s\nwant\n%s", strings.Join(got, ";"), want)
+	}
+	if strings.Contains(raw, "SECRET1234") || strings.Contains(raw, "SECRET not a field") {
+		t.Error("a password or a setting that is no custom field is in the import file")
+	}
+	if !contains(m.Questions, "custom_fields") {
+		t.Errorf("the import is not asked about custom fields: %v", m.Questions)
 	}
 }

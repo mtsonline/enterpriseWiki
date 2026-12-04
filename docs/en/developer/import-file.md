@@ -147,6 +147,7 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `calendars` | Where calendars and events of the source go, or whether they are left out. |
 | `calendar_subscriptions` | Calendars that follow an address outside: carry over or not. Default: do not subscribe. The address can hold a secret, and the wiki would call it. |
 | `protected` | Posts that were behind a password in the source, were private, were shown to some people only by a plugin, or belong to a type that is not meant for everybody (for example lessons of a course). They arrive as drafts. The import never publishes them by itself. The question is also asked when rules of a plugin are not in the export: a person must then decide who may read at all. |
+| `custom_fields` | Values of custom fields of the source (WordPress). They arrive as hidden properties in the group `custom fields`. The source showed them only where the theme printed them; the import never shows them to readers by itself. |
 | `comments_of_visitors` | Comments of visitors without an account (only the name is carried over): carry over or leave out. |
 | `wp_categories` | The categories of the posts of a WordPress site are carried over as tags: keep it that way or make categories of the wiki from them. |
 

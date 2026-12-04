@@ -19,7 +19,7 @@ import (
 // files, whichever system an export comes from.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.22.0"
+	ToolVersion = "0.23.0"
 )
 
 // Report is the result of the analysis of one export.
@@ -330,6 +330,7 @@ var findingsDE = map[string]string{
 	"attachment-files-unmatched": "Dateien im Ordner der Anhänge, auf die kein Anhang-Objekt zeigt",
 	"no-attachment-files":        "Der Export enthält keine Dateien der Anhänge; bitte mit Anhängen neu exportieren",
 	"access-rules-not-in-export": "SICHERHEIT: Ein Plugin, das Inhalte nur bestimmten Personen zeigt, hat Spuren hinterlassen, aber seine Regeln stehen nicht im Export. Welche Seiten geschützt waren, ist nicht erkennbar; beim Import muss ein Mensch entscheiden, wer lesen darf",
+	"custom-fields":              "Werte eigener Felder; sie kommen als versteckte Eigenschaften an, und der Import fragt, bevor Leser sie sehen",
 	"restricted-by-plugin":       "Beiträge, die ein Plugin nur bestimmten Personen zeigt; sie kommen als Entwurf an, die Regel wird nicht übernommen",
 	"restricted-content":         "Inhalte in Shortcodes, die nur bestimmten Personen gezeigt werden; sie stehen in einem markierten Block, den nur Bearbeitende sehen",
 	"plugin-types-as-drafts":     "Einträge von Plugin-Typen, die nicht für alle gedacht sind oder eine Funktion brauchen, die dem Wiki fehlt; sie kommen als Entwurf an",

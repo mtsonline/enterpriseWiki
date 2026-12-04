@@ -372,6 +372,8 @@ func (a *anonymizer) elem(x *Elem, depth int) {
 			case "wp:meta_value":
 				if rule := metaRules[key]; rule != "" {
 					k.Text = a.value(rule, k.Text)
+				} else if fieldKey.MatchString(k.Text) {
+					k.Text = a.allow(k.Text) // the key of the definition of a custom field: no content
 				} else {
 					k.Text = a.filler(k.Text)
 				}

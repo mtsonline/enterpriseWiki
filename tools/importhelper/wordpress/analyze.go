@@ -261,6 +261,13 @@ func Analyze(e *Export) (*report.Report, error) {
 	find("info", "comments-unapproved", "comments that were not approved; not carried over", unapproved)
 	find("info", "pingbacks", "pingbacks and trackbacks; not carried over", pings)
 	find("info", "menu-entries", "entries of menus; carried over as links of the navigation, without the structure of the menus", types["nav_menu_item"])
+	fieldValues := 0
+	for _, it := range s.items {
+		if it.carried() {
+			fieldValues += len(it.fields)
+		}
+	}
+	find("info", "custom-fields", "values of custom fields; they arrive as hidden properties and the import asks before readers see them", fieldValues)
 	find("info", "plugin-types", "items of types of plugins that are content for readers; they arrive as pages in a category per type", pluginItems)
 	find("info", "plugin-items-skipped", "items of plugins that are not content for readers (settings, forms, orders, logs); listed as skipped in the import file with the reason", pluginSkipped)
 	find("warning", "plugin-types-as-drafts", "items of types of plugins that are not meant for everybody or need a function the wiki lacks; they arrive as drafts", draftTypes)

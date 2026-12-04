@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.4",
+ "version": "2026-12-04.5",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -3485,8 +3485,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "field groups and fields as items; values as settings of each item",
-   "state": "design",
-   "wiki": "Custom fields. The definitions (acf-field-group, acf-field) and the values are in the export; each value has a second setting with the same name and a leading underscore that names its field. Carrying the values over as properties is the next step. The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
+   "state": "partial",
+   "wiki": "Custom fields. Each value has a second setting with the same name and a leading underscore that names its field; by that pair the values are found even when the definitions are not in the export. They arrive as hidden properties (text, number, date, yes or no, formatted text, file, reference to a post), and the import asks before readers see them. Lists, people, galleries and the layout of repeaters are not carried over; a password never is. The wiki has properties of an element and a property database (content.propdb). Values arrive only for fields the conversion knows; all other names are listed in the report. Settings that start with an underscore are internal."
   },
   {
    "id": "pods",

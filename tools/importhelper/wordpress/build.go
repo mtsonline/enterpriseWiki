@@ -587,6 +587,7 @@ func (b *builder) write(w *importfile.Writer) error {
 			l.Properties = append(l.Properties, importfile.Property{Name: "featured_image", Value: importfile.RefPrefix + "file/f-" + id})
 		}
 		l.Properties = append(l.Properties, b.properties(it)...)
+		l.Properties = append(l.Properties, b.fieldProperties(it)...)
 		switch {
 		case it.restricted != "":
 			b.conv.lose("limit of a plugin on who may see a post (the post arrives as a draft; the rule is not carried over)")
