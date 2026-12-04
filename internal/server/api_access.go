@@ -373,7 +373,7 @@ func (s *Server) answerAccess(ctx context.Context, id int64, grant bool, preset 
 		// the requester may get the rule without being in the answerer's view
 		ctx := content.ForRequester(ctx, uid)
 		if req.ElementID != nil {
-			if _, err := s.app.Content.GrantElementAccess(ctx, *req.ElementID, uid, preset); err != nil {
+			if _, err := s.app.Content.AddElementRule(ctx, *req.ElementID, content.ElementRuleInput{SubjectType: "user", SubjectID: &uid, Preset: preset}); err != nil {
 				return err
 			}
 		} else if _, err := s.app.Content.GrantAccess(ctx, req.CategoryID, uid, preset); err != nil {

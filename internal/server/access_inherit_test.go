@@ -43,7 +43,8 @@ func TestAccessGrantKeepsInherited(t *testing.T) {
 	rosa.must("GET", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, nil, 200)
 	ida.must("GET", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, nil, 200) // still there
 
-	// the same for a page without rules of its own
+	// a page without rules of its own: the request goes to its category
+	// (which has rules of its own here), everybody keeps their access
 	var page elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": space.ID, "type": "core.html", "title": "Plan", "body": htmlBody("<p>x</p>")}, &page, 201)
 	var ole struct {

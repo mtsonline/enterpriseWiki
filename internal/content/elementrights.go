@@ -464,8 +464,15 @@ func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL,
 		if max := limits.Value(s.cfg.Get(), limits.ElementRules); int64(len(applying)) > max {
 			return apperr.BadRequest("at most %d rules per page (expert setting %s)", max, limits.ElementRules)
 		}
-		if err := insertAdopted(ctx, tx, id, adoptedElementRules(id, applying)); err != nil {
-			return err
+		for _, r := range applying {
+			bits := r.Permissions & (acl.View | acl.Edit | acl.Delete)
+			if bits&acl.View == 0 {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+				return err
+			}
 		}
 		if err := queueSearch(ctx, tx, id); err != nil {
 			return err
@@ -477,108 +484,6 @@ func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL,
 	}
 	s.aclChanged(ctx)
 	return s.GetElementACL(ctx, id)
-}
-
-// adoptedElementRules are the rules of the category that applies to element
-// id (categoryRulesFor), as rules of the element: viewing, editing and
-// deleting, only for those who may view.
-func adoptedElementRules(id int64, applying []acl.Rule) []acl.ElementRule {
-	out := []acl.ElementRule{}
-	for _, r := range applying {
-		bits := r.Permissions & (acl.View | acl.Edit | acl.Delete)
-		if bits&acl.View == 0 {
-			continue
-		}
-		out = append(out, acl.ElementRule{ElementID: id, SubjectType: r.SubjectType, SubjectID: r.SubjectID, Permissions: bits,
-			Actions: r.Actions, GrantedBy: r.GrantedBy, GrantorGone: r.GrantorGone})
-	}
-	return out
-}
-
-// insertAdopted stores adopted rules of an element (adoptedElementRules).
-func insertAdopted(ctx context.Context, tx pgx.Tx, id int64, rules []acl.ElementRule) error {
-	for _, r := range rules {
-		if _, err := tx.Exec(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// GrantElementAccess answers a request for access to a page with a rule for
-// one user (preset reader or editor), with the permission to give rights on
-// it. A page without rules of its own takes over the rules of its category
-// first, in the same transaction: its first rule would replace them and cut
-// everybody else off.
-func (s *Service) GrantElementAccess(ctx context.Context, id, userID int64, preset string) (*acl.ElementRule, error) {
-	if preset != "reader" && preset != "editor" {
-		return nil, apperr.BadRequest("preset must be reader or editor")
-	}
-	e, err := s.requireGrant(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	in := ElementRuleInput{SubjectType: "user", SubjectID: &userID, Preset: preset}
-	if err := s.checkElementGrant(ctx, e, &in); err != nil {
-		return nil, err
-	}
-	if err := s.newElementSubject(ctx, in); err != nil {
-		return nil, err
-	}
-	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
-	own, _, err := s.acl.ElementRules(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	var adopt []acl.ElementRule
-	if len(own) == 0 {
-		applying, err := s.categoryRulesFor(ctx, e)
-		if err != nil {
-			return nil, err
-		}
-		adopt = adoptedElementRules(id, applying)
-		own = adopt
-	}
-	if !s.keepsGrant(ctx, e, append(slices.Clone(own), *r)) {
-		return nil, apperr.BadRequest("you would lose the permission to give rights on this page: give yourself a rule with it first")
-	}
-	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.lockElementRules(ctx, tx, id); err != nil {
-			return err
-		}
-		var n int64
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM element_rules WHERE element_id=$1`, id).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			adopt = nil // rules of its own came in the meantime: they stay as they are
-		}
-		if max := limits.Value(s.cfg.Get(), limits.ElementRules); n+int64(len(adopt)) >= max {
-			return apperr.BadRequest("at most %d rules per page (expert setting %s)", max, limits.ElementRules)
-		}
-		if len(adopt) > 0 {
-			if err := insertAdopted(ctx, tx, id, adopt); err != nil {
-				return err
-			}
-			if err := audit.Log(ctx, tx, "element.acl.adopt", "element", id, nil, map[string]any{"rules": len(adopt)}); err != nil {
-				return err
-			}
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy).Scan(&r.ID); err != nil {
-			return err
-		}
-		if err := queueSearch(ctx, tx, id); err != nil {
-			return err
-		}
-		return audit.Log(ctx, tx, "element.acl.add", "element", id, nil, r)
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.aclChanged(ctx)
-	return r, nil
 }
 
 // lockElementRules serializes changes of the rights of one element.
