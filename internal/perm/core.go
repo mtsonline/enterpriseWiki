@@ -9,7 +9,8 @@ func init() {
 	MustRegister("core",
 		Def{Key: "core.categories.admin", Scope: Global, Label: "Category administrator",
 			Description: "Create top-level categories, move categories to the top level and manage the structure, settings and permissions of all categories (content only with editor permissions).",
-			Implies:     []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
+			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all",
+				"core.categories.create_top", "core.categories.arrange_top", "core.categories.settings_top", "core.categories.delete_top"}},
 		Def{Key: "core.users.manage", Scope: Global, Label: "Manage users", Description: "Create, edit, disable and delete users, including their profiles.",
 			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
 		// listing users, groups and roles (people pickers, permission and
@@ -61,8 +62,17 @@ func init() {
 		Def{Key: "core.watches.assign", Scope: Global, Label: "Assign watches", Description: "Make users, groups and roles watch categories and elements (mandatory or optional).",
 			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
 		Def{Key: "core.templates.global", Scope: Global, Label: "Save templates for everybody"},
+		// the top level in single permissions (decision of the project owner,
+		// 04.12.2026); the category administrator has all of them. They act
+		// on the top-level categories only, never on what lies below.
 		Def{Key: "core.categories.create_top", Scope: Global, Label: "Create top-level categories",
 			Description: "Create new top-level categories (and manage them), without managing all categories."},
+		Def{Key: "core.categories.arrange_top", Scope: Global, Label: "Arrange the top level",
+			Description: "Order the top-level categories, move categories to the top level and copy them there."},
+		Def{Key: "core.categories.settings_top", Scope: Global, Label: "Edit all top-level categories",
+			Description: "Change name, description, look and settings of every top-level category one may see (not the categories below)."},
+		Def{Key: "core.categories.delete_top", Scope: Global, Label: "Delete top-level categories",
+			Description: "Put top-level categories one may see in the trash and restore them."},
 		Def{Key: "core.spaces.personal", Scope: Global, Label: "Create a personal space",
 			Description: "Create one own space (top-level category) that only its owner sees until they share it."},
 	)
@@ -84,6 +94,21 @@ var pageRights = []Def{
 	{Key: "core.files.delete", Scope: Category, Presets: []string{Editor}, Label: "Delete files",
 		Description: "Delete the files of the category and pages of the type file."},
 }
+
+// Parts of managing a category that code refers to by name.
+const (
+	PartSettings = "core.categories.settings"
+	PartLook     = "core.categories.look"
+	PartDelete   = "core.categories.delete"
+)
+
+// The single permissions of the top level (global).
+const (
+	CreateTop   = "core.categories.create_top"
+	ArrangeTop  = "core.categories.arrange_top"
+	SettingsTop = "core.categories.settings_top"
+	DeleteTop   = "core.categories.delete_top"
+)
 
 // The single permissions of files (see pageRights).
 const (

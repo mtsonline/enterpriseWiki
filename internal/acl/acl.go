@@ -623,6 +623,16 @@ func (s *Service) Parts(ctx context.Context, p *identity.Principal, categoryID i
 		return []string{}, nil
 	}
 	granted := sn.grantedActions(p, anc)
+	// a top-level category (not the category Website): the global single
+	// permissions of the top level give some parts there, never below
+	if len(anc) == 1 && anc[0] != 0 && p.Via != "apikey" {
+		if perm.HasP(p, perm.SettingsTop) {
+			granted[perm.PartSettings], granted[perm.PartLook] = true, true
+		}
+		if perm.HasP(p, perm.DeleteTop) {
+			granted[perm.PartDelete] = true
+		}
+	}
 	archived := sn.isArchived(anc)
 	out := []string{}
 	for _, part := range all {

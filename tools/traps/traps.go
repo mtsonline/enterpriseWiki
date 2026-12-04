@@ -3711,4 +3711,32 @@ var traps = []trap{
 		New:  "\tif len(in.Actions) == 1 {\n\t\tin.Actions = []string{}",
 		Pkg:  "./internal/server/", Tests: "^TestPresetsAreSingleRights$",
 	},
+	{
+		ID: "top.single-right", About: "the single permissions of the top level do not count",
+		File: "internal/content/sitecategory.go",
+		Old:  "\tif perm.Has(ctx, key) {\n\t\treturn nil\n\t}\n\treturn s.requireTopLevel(ctx)",
+		New:  "\tif perm.Has(ctx, key) && false {\n\t\treturn nil\n\t}\n\treturn s.requireTopLevel(ctx)",
+		Pkg:  "./internal/server/", Tests: "^TestTopLevelRights$",
+	},
+	{
+		ID: "top.parts-only-top", About: "the single permissions of the top level act on categories below it",
+		File: "internal/acl/acl.go",
+		Old:  "\tif len(anc) == 1 && anc[0] != 0 && p.Via != \"apikey\" {",
+		New:  "\tif anc[0] != 0 && p.Via != \"apikey\" {",
+		Pkg:  "./internal/server/", Tests: "^TestTopLevelRights$",
+	},
+	{
+		ID: "top.arrange-is-not-delete", About: "arranging the top level allows deleting top-level categories",
+		File: "internal/content/categories.go",
+		Old:  "\tif c.ParentID == nil {\n\t\tif err := s.requireTop(ctx, perm.DeleteTop); err != nil {",
+		New:  "\tif c.ParentID == nil {\n\t\tif err := s.requireTop(ctx, perm.ArrangeTop); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestTopLevelRights$",
+	},
+	{
+		ID: "top.trash", About: "top-level categories in the trash are hidden from who may restore them",
+		File: "internal/content/trash.go",
+		Old:  "\t\t\tif it.Type == \"category\" && perm.HasP(p, perm.DeleteTop) {",
+		New:  "\t\t\tif it.Type == \"category\" && false {",
+		Pkg:  "./internal/server/", Tests: "^TestTopLevelRights$",
+	},
 }

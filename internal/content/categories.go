@@ -923,7 +923,7 @@ func (s *Service) MoveCategory(ctx context.Context, id, newParent int64, positio
 		return nil, err
 	}
 	if newParent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return nil, err
 		}
 	} else if err := s.require(ctx, newParent, acl.Manage); err != nil {
@@ -1028,7 +1028,7 @@ func (s *Service) Reorder(ctx context.Context, parent int64, ids []int64) error 
 		return errSiteMove
 	}
 	if parent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return err
 		}
 	} else if err := s.requirePart(ctx, parent, "core.categories.content"); err != nil {
@@ -1093,7 +1093,7 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 		return nil, apperr.Forbidden("strictly confidential content is not copied")
 	}
 	if targetParent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return nil, err
 		}
 	} else if err := s.requirePart(ctx, targetParent, "core.categories.content"); err != nil {
@@ -1410,7 +1410,7 @@ func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 		return err
 	}
 	if c.ParentID == nil {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.DeleteTop); err != nil {
 			return err
 		}
 	}

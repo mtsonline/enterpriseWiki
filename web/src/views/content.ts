@@ -327,7 +327,7 @@ document.addEventListener('ewiki:new-top-category', () => newCategoryDialog(0));
 
 export function newCategoryDialog(parent: number): void {
   void (async () => {
-    const parentSel = await categoryPicker('manage', parent, { allowRoot: true });
+    const parentSel = await categoryPicker('manage', parent, { allowRoot: 'create' });
     const titles = langFields(t('common.title'), {}, { required: true });
     const descs = langFields(t('common.description'), {}, { multiline: true });
     const tags = textInput({ name: 'tags' });
@@ -426,7 +426,7 @@ export function splitTags(s: string): string[] {
 
 function moveCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: true, exclude: c.id });
+    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange', exclude: c.id });
     formDialog(t('category.move_title', { title: pick(c.titles, L(), D()) }), field(t('category.new_parent'), sel), t('common.move'), async () => {
       await api.post(`categories/${c.id}/move`, { parent_id: Number(sel.value) });
       invalidateTree();
@@ -438,7 +438,7 @@ function moveCategoryDialog(c: Category): void {
 
 function duplicateCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: true });
+    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange' });
     formDialog(t('category.duplicate_title', { title: pick(c.titles, L(), D()) }),
       [h('p', null, t('category.duplicate_help')), field(t('category.target'), sel)], t('common.duplicate'), async () => {
         const n = await api.post<Category>(`categories/${c.id}/duplicate`, { parent_id: Number(sel.value) });
