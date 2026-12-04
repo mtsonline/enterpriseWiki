@@ -1340,5 +1340,9 @@
  "the demo account cannot change this": "Das Demo-Konto kann das nicht ändern",
  "the administrator who created the demo is no administrator any more: create the demo again": "Wer die Demo angelegt hat, ist nicht mehr Administrator: Legen Sie die Demo neu an",
  "the demo is not installed": "Die Demo ist nicht angelegt",
- "rebuild_at must be a time HH:MM (24 hours) or empty": "rebuild_at muss eine Uhrzeit HH:MM (24 Stunden) oder leer sein"
+ "rebuild_at must be a time HH:MM (24 hours) or empty": "rebuild_at muss eine Uhrzeit HH:MM (24 Stunden) oder leer sein",
+ "legal_hold_note: at most 2000 characters": "legal_hold_note: höchstens 2000 Zeichen",
+ "legal_hold_note: say why the legal hold is set or lifted": "legal_hold_note: Bitte geben Sie an, warum die rechtliche Sperre gesetzt oder gelöst wird",
+ "legal_hold_note: say why the legal hold is set": "legal_hold_note: Bitte geben Sie an, warum die rechtliche Sperre gesetzt ist",
+ "retention: every value is a number of days from 0 to 36500": "Aufbewahrung: Jeder Wert ist eine Anzahl Tage von 0 bis 36500"
 }

@@ -148,11 +148,20 @@ CREATE TABLE categories (
     -- deleted, moved, copied or archived (decision of the project owner,
     -- 02.12.2026)
     personal_root      boolean NOT NULL DEFAULT false,
+    -- retention of versions here and below (content.CategoryRetention;
+    -- NULL = as above): only ever keeps more than the site's rules
+    retention          jsonb,
+    -- legal hold here and below: the retention run deletes nothing (no
+    -- versions, nothing from the trash) while it is on; set and lifted
+    -- with a note, both in the audit log
+    legal_hold         boolean NOT NULL DEFAULT false,
+    legal_hold_note    text NOT NULL DEFAULT '',
     CHECK (NOT site OR (id = 0 AND parent_id IS NULL AND hidden AND deleted_at IS NULL AND archived_at IS NULL)),
     CHECK (NOT personal_root OR (NOT site AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL))
 );
 CREATE UNIQUE INDEX categories_site ON categories(site) WHERE site;
 CREATE UNIQUE INDEX categories_personal_root ON categories(personal_root) WHERE personal_root;
+CREATE INDEX categories_rules_of_retention ON categories USING gist (path) WHERE retention IS NOT NULL OR legal_hold;
 CREATE INDEX categories_path ON categories USING gist(path);
 CREATE UNIQUE INDEX categories_personal ON categories((space->>'personal')) WHERE deleted_at IS NULL AND space ? 'personal';
 CREATE INDEX categories_parent ON categories(parent_id, position);

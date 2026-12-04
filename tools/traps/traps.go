@@ -19,6 +19,27 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "element-acl.replace-lose-grant", About: "saving the rules of a page at once lets someone take away their own permission to give rights",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\tif !s.keepsGrant(ctx, e, result) {",
+		New:  "\tif false && !s.keepsGrant(ctx, e, result) {",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
+		ID: "element-acl.replace-stale", About: "saving the rules of a page at once accepts an id that is no rule of the page",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\t\t\tif !ok || kept[r.ID] {\n\t\t\t\treturn nil, apperr.Conflict(\"the rules changed meanwhile; load them again\")\n\t\t\t}\n\t\t\tkept[r.ID] = true\n\t\t\tc.before, c.rule = r, r\n\t\t\tif in.Preset == \"\" && in.Permissions == r.Permissions",
+		New:  "\t\t\tif !ok {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tkept[r.ID] = true\n\t\t\tc.before, c.rule = r, r\n\t\t\tif in.Preset == \"\" && in.Permissions == r.Permissions",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
+		ID: "element-acl.replace-any-subject", About: "saving the rules of a page at once takes a new subject the caller may not choose",
+		File: "internal/content/elementrulesreplace.go",
+		Old:  "\t\t\tif err := s.newElementSubject(ctx, in.ElementRuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
+	},
+	{
 		ID: "acl.replace-any-subject", About: "saving the rules at once lets a manager choose a group or person they may not see",
 		File: "internal/content/rulesreplace.go",
 		Old:  "\t\t\tif err := s.checkSubject(ctx, &in.RuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
@@ -76,23 +97,23 @@ var traps = []trap{
 	},
 	{
 		ID: "retention.thin-translation-source", About: "thinning removes a version a translation is based on",
-		File: "internal/content/trash.go",
+		File: "internal/content/retentionquery.go",
 		Old:  "AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang <> x.lang AND t.source_rev = x.rev)\n",
 		New:  "\n",
 		Pkg:  "./internal/server/", Tests: "^TestRetentionThinning$",
 	},
 	{
 		ID: "retention.thin-current-medium", About: "thinning removes the current version of a medium",
-		File: "internal/content/trash.go",
-		Old:  "AND ranked.n > $4\n\t\tAND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = x.media_id AND m.current = x.version)`",
-		New:  "AND ranked.n > $4`",
+		File: "internal/content/retentionquery.go",
+		Old:  "WHERE x.nb > 1 AND x.n > $4\nAND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = x.media_id AND m.current = x.version)`",
+		New:  "WHERE x.nb > 1 AND x.n > $4`",
 		Pkg:  "./internal/server/", Tests: "^TestRetentionThinning$",
 	},
 	{
 		ID: "retention.thin-inside-all-days", About: "thinning also removes versions younger than revisions_all_days",
-		File: "internal/content/trash.go",
-		Old:  "WHEN created_at >= now() - make_interval(days => $1) THEN NULL\n",
-		New:  "WHEN created_at >= now() - make_interval(days => $1) THEN date_trunc('day', created_at)\n",
+		File: "internal/content/retentionquery.go",
+		Old:  "\tWHEN v.created_at >= now() - make_interval(days => p.a) THEN NULL\n",
+		New:  "\tWHEN v.created_at >= now() - make_interval(days => p.a) THEN date_trunc('day', v.created_at)\n",
 		Pkg:  "./internal/server/", Tests: "^TestRetentionThinning$",
 	},
 	{
@@ -128,6 +149,13 @@ var traps = []trap{
 		File: "internal/server/demovisitor.go",
 		Old:  "\t\t\tif err != nil || tag.RowsAffected() == 0 {",
 		New:  "\t\t\tif err != nil || tag.RowsAffected() < 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestDemoRebuild$",
+	},
+	{
+		ID: "demo.rebuild-overlaps", About: "rebuilds of the demo at the same time overlap (one removes what the other builds)",
+		File: "internal/server/demo.go",
+		Old:  "\tif _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, key); err != nil {",
+		New:  "\tif _, err := conn.Exec(ctx, `SELECT hashtext($1)`, key); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestDemoRebuild$",
 	},
 	{
@@ -3297,5 +3325,33 @@ var traps = []trap{
 		Old:  "\tcontent.RegisterElementBlock(TypeID + \"/\")\n",
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestCarouselElements$|^TestPlacements$",
+	},
+	{
+		ID: "retention.hold-ignored", About: "the retention run thins versions under a legal hold",
+		File: "internal/content/retentionquery.go",
+		Old:  "\t\tEXISTS (SELECT 1 FROM categories h WHERE h.legal_hold AND h.path @> c.path) AS held,",
+		New:  "\t\tfalse AS held,",
+		Pkg:  "./internal/server/", Tests: "^TestRetentionPerCategory$",
+	},
+	{
+		ID: "retention.hold-trash", About: "the retention run purges the trash of a category under a legal hold",
+		File: "internal/content/retentionquery.go",
+		Old:  "\tAND NOT EXISTS (SELECT 1 FROM categories c JOIN categories h ON h.legal_hold AND h.path @> c.path WHERE c.id = e.category_id)",
+		New:  "\tAND true",
+		Pkg:  "./internal/server/", Tests: "^TestRetentionPerCategory$",
+	},
+	{
+		ID: "retention.category-keeps-less", About: "the rule of a category does not keep versions longer than the site",
+		File: "internal/content/retentionquery.go",
+		Old:  "\tt0 AS (SELECT id, held, rule, GREATEST($1::int, COALESCE((rule->>'all_days')::int, 0)) AS a FROM rc),",
+		New:  "\tt0 AS (SELECT id, held, rule, $1::int AS a FROM rc),",
+		Pkg:  "./internal/server/", Tests: "^TestRetentionPerCategory$",
+	},
+	{
+		ID: "retention.category-open", About: "anyone who manages a category sees its retention and legal hold",
+		File: "internal/content/retentioncat.go",
+		Old:  "func (s *Service) CategoryRetention(ctx context.Context, id int64) (*CategoryRetentionView, error) {\n\tif err := perm.Require(ctx, RetentionPerm); err != nil {",
+		New:  "func (s *Service) CategoryRetention(ctx context.Context, id int64) (*CategoryRetentionView, error) {\n\tif err := error(nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestRetentionPerCategory$",
 	},
 }

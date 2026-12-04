@@ -304,7 +304,8 @@ ewiki file upload --file file=@notes.txt    # upload (multipart): --form NAME=VA
 ## Demo content and reset
 
 Under *Administration → Demo* (administrators only) **Create demo** creates a space "Demo: Enterprise Wiki"
-(key `DEMO`, short URL `/demo`) with two ways into the wiki:
+(key `DEMO`, short URL `/demo`) with two ways into the wiki (while it is built, the page says "The demo is being created …";
+after a few seconds a note says that it takes a while, with *OK* to close it – the demo is created in any case):
 
 - **Example company** ("Enterprise IT Services", a fictional IT service company): an intranet the way a company uses it – start
   page with quick links, news (blog with a comment, @mention and reaction), events with registration and a series,
@@ -353,7 +354,8 @@ and dark.
   person is no administrator any more, it is refused. **Every day:** with `demo.rebuild_at: "03:00"`
   (*Administration → Demo → Build anew every day*, `PUT /api/v1/admin/demo/settings`) the job `demo.rebuild` does
   this once a day at that time of the server (a missed time follows the same day; in a cluster only once). Off by
-  default.
+  default. Creating, removing and building anew never overlap: a second request waits until the first is done
+  (also by hand while the daily rebuild runs, and across the nodes of a cluster).
 - Everything the demo creates is noted in `demo_objects`. **Remove demo** deletes exactly that, completely:
   content with versions, translations, addresses, comments, reactions, favourites, notifications,
   media and stored files, accounts and groups of the demo and their entries in the audit log. Own content

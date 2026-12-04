@@ -173,6 +173,7 @@ Signatures
 
 Maintenance
   retention run                 apply retention rules now
+  retention preview             show what a retention run would remove, per category
   jobs list | jobs run NAME     background jobs (mail, workflow timers, ...)
 
 Environment: EWIKI_CONFIG (config path), EWIKI_LOG_LEVEL (debug|info|warn|error),
@@ -645,9 +646,17 @@ func (e *env) dispatch(args []string) error {
 	case "login-page":
 		err = e.loginPage(args[1:])
 	case "retention":
+		// run: apply the rules now; preview: what a run would remove
+		method, path := "POST", "/api/v1/admin/retention/run"
+		switch {
+		case len(args) > 1 && args[1] == "preview":
+			method, path = "GET", "/api/v1/admin/retention/preview"
+		case len(args) > 1 && args[1] != "run":
+			return errUnknownCommand
+		}
 		err = e.withApp(false, func(ctx context.Context, a *app.App) error {
 			var res json.RawMessage
-			if err := cliAPI(ctx, a).do("POST", "/api/v1/admin/retention/run", nil, &res); err != nil {
+			if err := cliAPI(ctx, a).do(method, path, nil, &res); err != nil {
 				return err
 			}
 			printJSON(e.stdout, res)

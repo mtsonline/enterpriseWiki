@@ -121,8 +121,6 @@
  "template.d_layout": "Positionen darin",
  "template.d_layout_row": "Nebeneinander",
  "template.d_layout_column": "Untereinander",
- "template.d_leave": "Das Template hat Änderungen, die nicht gespeichert sind. Ohne Speichern verlassen?",
- "template.d_leave_ok": "Ohne Speichern verlassen",
  "template.d_logo": "Logo",
  "template.d_logo_help": "Adresse eines PNG-, WebP- oder JPEG-Bildes des Wikis (/api/v1/files/…); leer: der Name des Wikis. Die Einstellungen des Templates können es ersetzen.",
  "template.d_mode": "Ansicht des Designers",

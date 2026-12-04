@@ -35,6 +35,9 @@ type ElementACL struct {
 	Users                   map[int64]RuleUser `json:"users"`
 	// Mine are the caller's permissions on the element.
 	Mine []string `json:"mine"`
+	// FromCategory: while the element has no rules, the rules of its
+	// category that apply to it (to take over, see ElementRuleItem.From)
+	FromCategory []acl.Rule `json:"from_category"`
 }
 
 // ElementRuleInput adds or changes a rule of an element.
@@ -54,6 +57,9 @@ type ElementRuleInput struct {
 // ElementRightsInput changes the classification of an element.
 type ElementRightsInput struct {
 	Classification *int `json:"classification"`
+	// Rules, when given, replace the rules of the element in the same
+	// transaction (the dialog Rights saves as one unit; elementrulesreplace.go).
+	Rules *[]ElementRuleItem `json:"rules,omitempty"`
 }
 
 // requireGrant loads element id and checks that the caller may give rights
@@ -95,6 +101,20 @@ func (s *Service) GetElementACL(ctx context.Context, id int64) (*ElementACL, err
 		}
 		if r.GrantedBy != nil {
 			ids = append(ids, *r.GrantedBy)
+		}
+	}
+	out.FromCategory = []acl.Rule{}
+	if len(rules) == 0 {
+		if out.FromCategory, err = s.categoryRulesFor(ctx, e); err != nil {
+			return nil, err
+		}
+		for _, r := range out.FromCategory {
+			if r.SubjectType == "user" && r.SubjectID != nil {
+				ids = append(ids, *r.SubjectID)
+			}
+			if r.GrantedBy != nil {
+				ids = append(ids, *r.GrantedBy)
+			}
 		}
 	}
 	if out.Users, err = s.ruleUsers(ctx, ids); err != nil {
@@ -371,8 +391,9 @@ func (s *Service) DeleteElementRule(ctx context.Context, ruleID int64) error {
 	return nil
 }
 
-// SetElementRights changes the classification of an element (needs the
-// permission to give rights on it).
+// SetElementRights changes the classification of an element and, when
+// given, replaces its rules, in one transaction (needs the permission to
+// give rights on it).
 func (s *Service) SetElementRights(ctx context.Context, id int64, in ElementRightsInput) (*ElementACL, error) {
 	e, err := s.requireGrant(ctx, id)
 	if err != nil {
@@ -381,9 +402,20 @@ func (s *Service) SetElementRights(ctx context.Context, id int64, in ElementRigh
 	if in.Classification != nil && (*in.Classification < acl.Public || *in.Classification > acl.StrictConfidential) {
 		return nil, apperr.BadRequest("classification: 0–3")
 	}
+	var plan *elementRulesPlan
+	if in.Rules != nil {
+		if plan, err = s.planElementRules(ctx, e, *in.Rules); err != nil {
+			return nil, err
+		}
+	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.lockElementRules(ctx, tx, id); err != nil {
 			return err
+		}
+		if plan != nil {
+			if err := plan.apply(ctx, tx); err != nil {
+				return err
+			}
 		}
 		before := map[string]any{"classification": e.Classification}
 		after := map[string]any{"classification": e.Classification}
@@ -414,13 +446,9 @@ func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL,
 	if err != nil {
 		return nil, err
 	}
-	own, inh, err := s.acl.Rules(ctx, e.CategoryID)
+	applying, err := s.categoryRulesFor(ctx, e)
 	if err != nil {
 		return nil, err
-	}
-	applying := own
-	if len(applying) == 0 && len(inh) > 0 {
-		applying = slices.DeleteFunc(slices.Clone(inh), func(r acl.Rule) bool { return r.CategoryID != inh[0].CategoryID })
 	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.lockElementRules(ctx, tx, id); err != nil {
@@ -470,4 +498,18 @@ func (s *Service) lockElementRules(ctx context.Context, tx pgx.Tx, id int64) err
 func queueSearch(ctx context.Context, tx pgx.Tx, id int64) error {
 	_, err := tx.Exec(ctx, `INSERT INTO search_changes(element_id) VALUES ($1)`, id)
 	return err
+}
+
+// categoryRulesFor returns the rules of its category that apply to element
+// e: the own rules of the category, else those of the nearest category
+// above with rules.
+func (s *Service) categoryRulesFor(ctx context.Context, e *Element) ([]acl.Rule, error) {
+	own, inh, err := s.acl.Rules(ctx, e.CategoryID)
+	if err != nil {
+		return nil, err
+	}
+	if len(own) == 0 && len(inh) > 0 {
+		return slices.DeleteFunc(slices.Clone(inh), func(r acl.Rule) bool { return r.CategoryID != inh[0].CategoryID }), nil
+	}
+	return own, nil
 }

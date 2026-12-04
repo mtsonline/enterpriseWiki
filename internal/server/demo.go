@@ -73,7 +73,7 @@ func (s *Server) routesDemo() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		if err := s.rebuildDemo(r.Context()); err != nil {
+		if err := s.demoLocked(r.Context(), func() error { return s.rebuildDemo(r.Context()) }); err != nil {
 			return nil, err
 		}
 		return s.demoStatus(r.Context())
@@ -117,7 +117,8 @@ func (s *Server) routesDemo() {
 				return nil, err
 			}
 		}
-		skipped, err := s.createDemo(r.Context(), in.Visitor)
+		var skipped []string
+		err := s.demoLocked(r.Context(), func() (err error) { skipped, err = s.createDemo(r.Context(), in.Visitor); return err })
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +133,7 @@ func (s *Server) routesDemo() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		return h.NoContent{}, s.removeDemo(r.Context())
+		return h.NoContent{}, s.demoLocked(r.Context(), func() error { return s.removeDemo(r.Context()) })
 	})
 	// action: core.demo.reset
 	s.handle("POST /api/v1/admin/reset", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -303,6 +304,26 @@ func multipartFile(meta any, name string, data []byte) *multipartBody {
 	_, _ = fw.Write(data)
 	_ = mw.Close()
 	return &multipartBody{buf: buf, ct: mw.FormDataContentType()}
+}
+
+// demoLocked runs fn while it holds the lock of the demo of this site:
+// creating, removing and rebuilding never overlap, neither a rebuild by hand
+// with the daily one nor two nodes of a cluster (else one removes what the
+// other is building, and the visitor account was lost). The lock is a
+// PostgreSQL advisory lock on a connection of its own; it goes with the
+// connection if the node dies.
+func (s *Server) demoLocked(ctx context.Context, fn func() error) error {
+	conn, err := s.app.DB.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	key := "ewiki.demo:" + s.app.Site
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, key); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, key) }()
+	return fn()
 }
 
 func (s *Server) createDemo(ctx context.Context, visitor bool) ([]string, error) {
@@ -541,7 +562,7 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 		}
 	}
 	// the demo first: its accounts may live in the shared schema
-	if err := s.removeDemo(ctx); err != nil {
+	if err := s.demoLocked(ctx, func() error { return s.removeDemo(ctx) }); err != nil {
 		return err
 	}
 	shared := !s.app.SeparateAccounts

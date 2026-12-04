@@ -17,10 +17,11 @@ import { api, qs } from '../core/api';
 import { h, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { navigate, pageTitlePart } from '../core/router';
+import { guardLeave, navigate, pageTitlePart } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import { slotLabel, listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext } from '../coreplugin';
+import { slotLabel, listTemplateCardSources, listTemplateTabs, listTemplates, placeableBlocks, positionLabel, resolveTemplate, setTriedTemplate, templateLabel, triedTemplate, type TemplateCardInfo, type TemplateTab, type TemplateTabContext, type TemplateUnitPart } from '../coreplugin';
 import { button, confirmDialog, errorText } from '../components/ui';
+import { tabs as tabsOf } from '../components/tabs';
 import { categorySelect } from '../components/pickers';
 import { placementEditor } from '../components/placement';
 import { settingsTab } from './templateSettings';
@@ -82,15 +83,11 @@ export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams)
     edit = ids.includes(tpl) ? tpl : state.site.template;
     history.replaceState(history.state, '', editAddress(edit, tab));
   }
-  // the check of the tab shown before another view opens
-  let mayLeave: () => Promise<boolean> = async () => true;
-  const go = (to: string) => void (async () => { if (await mayLeave()) navigate(to); })();
+  // (leaving the edit view with changes asks: guardLeave in editUnit)
+  const go = (to: string) => navigate(to);
   const ctxBase = {
     edit: (template: string, to?: string) => go(editAddress(template, to)),
     overview: () => go(ADDRESS),
-    guard: (f: () => Promise<boolean>) => { mayLeave = f; },
-    leaving: () => mayLeave(),
-    reset: () => { mayLeave = async () => true; },
   };
   if (!edit) {
     const tabs: Tab[] = [
@@ -115,20 +112,100 @@ export async function templatesAdmin(panel: HTMLElement, query: URLSearchParams)
     panel.replaceChildren(...head, h('p', { role: 'alert' }, t('error.forbidden')));
     return;
   }
-  await tabbed(panel, head, tabs, query, { ...ctxBase, template: edit }, { edit });
+  await editUnit(panel, head, tabs, query, ctxBase, edit);
+}
+
+/** The edit view of one template as one unit (decision of the project
+ * owner, 03.12.2026): the tabs only switch the view and keep their
+ * changes; a tab that changes something registers its part (ctx.unit) and
+ * has no save button of its own; Save and Cancel below every tab save or
+ * drop all parts; a tab with changes says so; leaving with changes asks. */
+async function editUnit(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Tab[], query: URLSearchParams,
+  base: Pick<TemplateTabContext, 'edit' | 'overview'>, template: string): Promise<void> {
+  const parts = new Map<string, TemplateUnitPart>();
+  const filled = new Set<string>();
+  const panels = tabs.map(() => h('div', { class: 'ew-tabpanel' }));
+  const dirty = () => [...parts.values()].some((x) => x.dirty());
+  // (the tabs are built below; a tab may register its part while it is drawn)
+  let ui: ReturnType<typeof tabsOf> | null = null;
+  const marks = () => tabs.forEach((x, i) => ui?.setLabel(i, parts.get(x.id)?.dirty() ? t('settings.tab_changed', { tab: x.label }) : x.label));
+  const params = Object.fromEntries([...query].filter(([k]) => k !== 'tab' && k !== 'edit' && k !== 't'));
+  const fill = async (i: number, p: Record<string, string> = {}) => {
+    const tab = tabs[i];
+    if (filled.has(tab.id)) return;
+    filled.add(tab.id);
+    const q = new URLSearchParams({ edit: template, tab: tab.id, ...p });
+    const ctx: TemplateTabContext = { template, edit: base.edit, overview: base.overview, params: q,
+      open: (x, pp) => { const j = tabs.findIndex((y) => y.id === x); if (j >= 0) { void fill(j, pp); ui?.choose(j, true); } },
+      unit: (part) => { parts.set(tab.id, part); marks(); }, unitDirty: () => dirty() };
+    try {
+      await tab.render(panels[i], ctx);
+    } catch (e) {
+      panels[i].replaceChildren(h('p', { role: 'alert' }, errorText(e)));
+    }
+  };
+  const initial = Math.max(0, tabs.findIndex((x) => x.id === (query.get('tab') ?? '')));
+  ui = tabsOf(t('sitetpl.tabs'), tabs.map((x, i) => ({ label: x.label, panel: panels[i] })), initial, (i) => {
+    // the address names the tab (a link opens it again), without drawing
+    // anew; the address opened keeps its parameters for its first tab
+    if (ui) {
+      const q = new URLSearchParams({ edit: template, ...(i === 0 ? {} : { tab: tabs[i].id }) });
+      history.replaceState(history.state, '', `${location.pathname}?${q}`);
+    }
+    pageTitlePart(i === 0 ? null : tabs[i].label);
+    void fill(i, i === initial ? params : {});
+  });
+  const tabsUI = ui;
+  const alert = h('div', { class: 'ew-form-alert', role: 'alert', tabindex: '-1' });
+  const save = button(t('common.save'), async () => {
+    alert.textContent = '';
+    const todo = tabs.filter((x) => parts.get(x.id)?.dirty());
+    if (!todo.length) { toast(t('settings.nothing_changed')); return; }
+    save.disabled = true;
+    try {
+      for (const x of todo) {
+        try {
+          await parts.get(x.id)!.save();
+        } catch (e) {
+          tabsUI.choose(tabs.indexOf(x));
+          alert.textContent = t('settings.save_failed', { tab: x.label, error: errorText(e) });
+          alert.scrollIntoView({ block: 'nearest' });
+          alert.focus();
+          marks();
+          return;
+        }
+      }
+      // each part keeps its saved state itself (the settings draw their tab anew)
+      toast(t('common.saved'));
+      marks();
+    } finally {
+      save.disabled = false;
+    }
+  }, { variant: 'primary' });
+  const cancel = button(t('common.cancel'), async () => {
+    if (dirty() && !(await confirmDialog(t('settings.discard_confirm'), t('settings.discard'), true))) return;
+    if (dirty()) navigate(location.pathname + location.search, { replace: true, force: true });
+    else base.overview();
+  });
+  const root = h('div', { class: 'ew-settings' }, ...tabsUI.nodes,
+    h('div', { class: 'ew-settings-actions' }, alert, h('div', { class: 'ew-form-actions' }, save, cancel)));
+  root.addEventListener('input', marks);
+  root.addEventListener('change', marks);
+  root.addEventListener('click', () => queueMicrotask(marks));
+  panel.replaceChildren(...head.filter((x): x is HTMLElement => !!x), root);
+  // leaving the edit view (back to the overview, another page) asks first
+  guardLeave(dirty, () => confirmDialog(t('settings.leave_confirm'), t('settings.discard'), true));
 }
 
 /** Tabs after a heading (WAI-ARIA tabs: arrow keys, Home and End move
  * between the tabs; only the tab chosen is in the tab order). keep holds
  * the parameters that stay in the address on every tab (the template). */
 async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Tab[], query: URLSearchParams,
-  base: Omit<TemplateTabContext, 'params' | 'open'> & { leaving: () => Promise<boolean>; reset: () => void }, keep: Record<string, string>): Promise<void> {
+  base: Omit<TemplateTabContext, 'params' | 'open'>, keep: Record<string, string>): Promise<void> {
   const buttons: HTMLButtonElement[] = [];
   const body = h('div', { role: 'tabpanel', tabindex: '0', class: 'ew-tabpanel' });
   let current = '';
   const open = async (id: string, params: Record<string, string> = {}, focus = false) => {
-    if (current && !(await base.leaving())) return;
-    base.reset();
     const i = Math.max(0, tabs.findIndex((x) => x.id === id));
     const tab = tabs[i];
     buttons.forEach((b, j) => { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
@@ -141,7 +218,7 @@ async function tabbed(panel: HTMLElement, head: (HTMLElement | null)[], tabs: Ta
     history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}`);
     current = tab.id;
     pageTitlePart(i === 0 ? null : tab.label);
-    const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, guard: base.guard, params: q, open: (x, p) => void open(x, p) };
+    const ctx: TemplateTabContext = { template: base.template, edit: base.edit, overview: base.overview, params: q, open: (x, p) => void open(x, p) };
     body.replaceChildren();
     try {
       await tab.render(body, ctx);
@@ -295,7 +372,7 @@ interface TemplateWish {
  * level site of this template, nothing is overwritten (decisions of the
  * project owner, 29.11.2026). A plugin that is missing or off is named
  * with a warning; who may manage plugins finds the way there. */
-async function wishesSection(template: string, done: () => void): Promise<HTMLElement | null> {
+async function wishesSection(template: string, done: () => void, unsaved?: () => boolean): Promise<HTMLElement | null> {
   if (!hasPerm('core.settings.manage')) return null;
   let wishes: TemplateWish[];
   try { wishes = await api.get<TemplateWish[]>(`admin/templates/wishes${qs({ template })}`); } catch { return null; }
@@ -314,6 +391,8 @@ async function wishesSection(template: string, done: () => void): Promise<HTMLEl
   const needsCategory = open.some((w) => w.needs_category && !w.placed);
   const cat = needsCategory ? await categorySelect({ perm: 'create' }) : null;
   const create = button(t('sitetpl.wishes_create'), async () => {
+    // an immediate action: unsaved changes of the edit view come first
+    if (unsaved?.()) { toast(t('settings.save_first'), 'error'); return; }
     const what = open.map((w) => `${nameOf(w)} (${positionLabel(w.position)})`).join(', ');
     if (!(await confirmDialog(t('sitetpl.wishes_confirm', { what }), t('sitetpl.wishes_create')))) return;
     try {
@@ -347,9 +426,13 @@ async function placementsTab(panel: HTMLElement, ctx: TemplateTabContext): Promi
     const m = usage?.missing?.[ctx.template];
     if (m?.count) warning = missingWarning(m, await blockLabels());
   }
+  // in the edit view the placements are a part of the unit (ctx.unit):
+  // no own save button; Save below the tabs stores them
+  const editor = await placementEditor('site', '', { schematic: true, templateId: ctx.template, kinds: ['site', 'element'], deferSave: !!ctx.unit });
+  ctx.unit?.({ dirty: () => editor.changed?.() ?? false, save: async () => { await editor.saveTo?.(''); } });
   panel.replaceChildren(h('p', { class: 'ew-help' }, t('sitetpl.placements_help')), warning ?? '',
-    await wishesSection(ctx.template, () => void placementsTab(panel, ctx)) ?? '',
-    await placementEditor('site', '', { schematic: true, templateId: ctx.template, kinds: ['site', 'element'] }),
+    await wishesSection(ctx.template, () => void placementsTab(panel, ctx), ctx.unitDirty) ?? '',
+    editor,
     // the arrangement of each element type is in its view under Administration → Content (decision 16 of 30.11.2026)
     h('h2', null, t('sitetpl.placements_types')), h('p', { class: 'ew-help' }, t('sitetpl.placements_types_moved'), ' ', h('a', { href: '/app/admin/elements' }, t('sitetpl.placements_types_link'))),
     // the dashboard is the same for every template: Appearance → Dashboard (decision 17 of 30.11.2026)

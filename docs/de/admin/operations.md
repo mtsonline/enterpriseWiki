@@ -305,7 +305,9 @@ ewiki file upload --file file=@notizen.txt  # Hochladen (multipart): --form NAME
 ## Demo-Inhalte und Zurücksetzen
 
 Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** einen Bereich „Demo: Enterprise Wiki“
-(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an:
+(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
+angelegt …“; nach einigen Sekunden sagt ein Hinweis, dass es etwas dauert, mit *OK* zum Schließen – die Demo wird auf
+jeden Fall angelegt):
 
 - **Beispiel-Firma** („Enterprise IT Services“, ein erfundener IT-Dienstleister): ein Intranet, wie es eine Firma nutzt –
   Startseite mit Schnellzugriffen, Neuigkeiten (Blog mit Kommentar, @Erwähnung und Reaktion), Termine mit Anmeldung
@@ -356,7 +358,8 @@ Browser-Tests prüfen jede Seite mit axe, hell und dunkel.
   mehr Administrator, wird es abgelehnt. **Jeden Tag:** Mit `demo.rebuild_at: "03:00"`
   (*Administration → Demo → Täglich neu aufbauen*, `PUT /api/v1/admin/demo/settings`) macht der Job `demo.rebuild`
   das einmal am Tag zu dieser Uhrzeit des Servers (eine verpasste Zeit folgt am selben Tag; im Cluster nur einmal).
-  Vorgabe aus.
+  Vorgabe aus. Anlegen, Entfernen und Neuaufbau laufen nie gleichzeitig: Eine zweite Anfrage wartet, bis die erste
+  fertig ist (auch von Hand, während der tägliche Neuaufbau läuft, und über die Knoten eines Clusters).
 - Alles, was die Demo anlegt, wird in `demo_objects` vermerkt. **Demo entfernen** löscht genau das restlos:
   Inhalte samt Versionen, Übersetzungen, Adressen, Kommentaren, Reaktionen, Favoriten, Benachrichtigungen,
   Medien und gespeicherten Dateien, Konten und Gruppen der Demo sowie ihre Einträge im Audit-Log. Eigene Inhalte

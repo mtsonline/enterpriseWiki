@@ -123,14 +123,14 @@ export interface DialogHandle {
 }
 
 /** Opens a modal dialog (native <dialog>: focus trap, Escape to close). */
-export function openDialog(title: string, content: Child, actions: Child[] = [], opts: { onClose?: () => void; wide?: boolean } = {}): DialogHandle {
+export function openDialog(title: string, content: Child, actions: Child[] = [], opts: { onClose?: () => void; wide?: boolean; mayClose?: () => Promise<boolean> } = {}): DialogHandle {
   const opener = document.activeElement as HTMLElement | null;
   const titleId = uid('dlg');
   const heading = h('h2', { id: titleId }, title);
   const dialog = h('dialog', { class: ['ew-dialog', opts.wide && 'ew-dialog--wide'], 'aria-labelledby': titleId },
     h('div', { class: 'ew-dialog-head' },
       heading,
-      button(h('span', { 'aria-hidden': 'true' }, '×'), () => close(), { variant: 'subtle', ariaLabel: t('common.close') })),
+      button(h('span', { 'aria-hidden': 'true' }, '×'), () => void ask(), { variant: 'subtle', ariaLabel: t('common.close') })),
     h('div', { class: 'ew-dialog-body' }, content),
     actions.length ? h('div', { class: 'ew-dialog-actions' }, ...actions) : null,
   );
@@ -148,6 +148,16 @@ export function openDialog(title: string, content: Child, actions: Child[] = [],
     if (dialog.open) dialog.close();
     finish();
   };
+  // closing by the person (× or Escape) asks first when mayClose says so
+  // (e.g. changes not saved yet)
+  const ask = async () => {
+    if (!opts.mayClose || await opts.mayClose()) close();
+  };
+  dialog.addEventListener('cancel', (ev) => {
+    if (!opts.mayClose) return;
+    ev.preventDefault();
+    void ask();
+  });
   // Escape and forms with method="dialog" close it without close()
   dialog.addEventListener('close', finish);
   // a dialog belongs to the page it was opened on: going to another page
@@ -171,8 +181,16 @@ export function openDialog(title: string, content: Child, actions: Child[] = [],
 /**
  * Asks whether to keep waiting for the answer to a change or to cancel it
  * (see core/api: setWaitPrompt). Closing the dialog means "keep waiting".
+ * With a note (a change known to take long, api.long) there is nothing to
+ * decide: the note with OK, which only closes it.
  */
-export function waitDialog(keepWaiting: () => void, cancel: () => void): { close: () => void } {
+export function waitDialog(keepWaiting: () => void, cancel: () => void, note?: string): { close: () => void } {
+  if (note) {
+    const n = openDialog(t('wait.long_title'), h('p', null, note), [button(t('common.ok'), () => n.close(), { variant: 'primary' })],
+      { onClose: keepWaiting });
+    n.dialog.setAttribute('role', 'alertdialog');
+    return { close: () => n.close() };
+  }
   let decided = false;
   const d = openDialog(t('wait.title'), h('p', null, t('wait.text')), [
     button(t('wait.keep'), () => d.close(), { variant: 'primary' }),

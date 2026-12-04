@@ -28,6 +28,13 @@ func (s *Server) routesSettings() {
 	})
 	// action: core.settings.update
 	s.handle("PUT /api/v1/admin/settings", s.updateSettings)
+	// action: core.retention.preview
+	s.handle("GET /api/v1/admin/retention/preview", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		return s.app.Content.PreviewRetention(r.Context())
+	})
 	// action: core.retention.run
 	s.handle("POST /api/v1/admin/retention/run", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
