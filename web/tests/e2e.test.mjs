@@ -10352,7 +10352,15 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   await page.getByRole('button', { name: /^(build the demo anew|demo neu aufbauen)$/i }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(build the demo anew|demo neu aufbauen)$/i }).click();
   await page.locator('.ew-toast', { hasText: /built anew|neu aufgebaut/i }).first().waitFor({ timeout: 90000 });
-  assert.equal((await call('GET', '/api/v1/admin/demo')).visitor, true, 'the visitor account stays');
+  // the daily rebuild may run now too (its time has passed): the status
+  // says busy until it is done, then the visitor account is there again
+  let st = await call('GET', '/api/v1/admin/demo');
+  for (let i = 0; st.busy && i < 60; i++) {
+    await page.waitForTimeout(1000);
+    st = await call('GET', '/api/v1/admin/demo');
+  }
+  assert.equal(st.busy, false, 'the rebuild ends');
+  assert.equal(st.visitor, true, 'the visitor account stays');
   await call('PUT', '/api/v1/admin/demo/settings', { rebuild_at: '' });
   // a visitor: the sign-in page shows the access and fills it in
   const vctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
