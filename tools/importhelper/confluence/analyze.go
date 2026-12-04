@@ -753,6 +753,11 @@ func wikiPlace(mm *MacroMapping, used []report.MacroParameter) report.MacroWiki 
 	}
 	w := report.MacroWiki{State: mm.State, Target: mm.Target, Note: mm.Note, As: mm.As}
 	for _, p := range used {
+		// a parameter that never has a value says nothing: nothing is
+		// missing for it (the conversion does the same)
+		if len(p.Kinds) == 1 && p.Kinds["empty"] > 0 {
+			continue
+		}
 		// a macro that does not become a block has no place for parameters
 		// by its nature; its note says what is lost
 		if _, ok := mm.Params[p.Name]; !ok && mm.As == "" {

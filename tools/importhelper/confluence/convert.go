@@ -42,6 +42,9 @@ type resolver interface {
 	post(space, title string) string
 	// blog returns the ref of the category with the blog posts of a space.
 	blog(space string) string
+	// byID returns the ref of the current page or blog post that has this
+	// id in the source (or had it in an old version), or "".
+	byID(id string) string
 	// file returns the ref of a file of a page (pageRef "" = current page).
 	file(pageRef, name string) string
 	// user returns the ref of a person by key or by name.
@@ -832,12 +835,26 @@ func (c *converter) target(n *node) string {
 				return importfile.RefPrefix + "ref/" + ref
 			}
 		case "ri:attachment":
-			pageRef := ""
+			pageRef, other := "", false
 			if p := k.child("ri:page"); p != nil {
-				pageRef = c.res.page(p.attr("ri:space-key"), p.attr("ri:content-title"))
+				pageRef, other = c.res.page(p.attr("ri:space-key"), p.attr("ri:content-title")), true
+			} else if p := k.child("ri:blog-post"); p != nil {
+				pageRef, other = c.res.post(p.attr("ri:space-key"), p.attr("ri:content-title")), true
+			} else if e := k.child("ri:content-entity"); e != nil {
+				// the page the file hangs on, named by its id
+				pageRef, other = c.res.byID(e.attr("ri:content-id")), true
+			}
+			if other && pageRef == "" {
+				// the file of a page outside the export: never the file
+				// with the same name of the current page
+				continue
 			}
 			if ref := c.res.file(pageRef, k.attr("ri:filename")); ref != "" {
 				return importfile.RefPrefix + "file/" + ref
+			}
+		case "ri:content-entity":
+			if ref := c.res.byID(k.attr("ri:content-id")); ref != "" {
+				return importfile.RefPrefix + "ref/" + ref
 			}
 		case "ri:user":
 			if ref := c.res.user(k.attr("ri:userkey")+k.attr("ri:account-id"), k.attr("ri:username")); ref != "" {
@@ -1469,6 +1486,15 @@ func linkTarget(n *node) map[string]string {
 			out["kind"] = strings.TrimPrefix(k.name, "ri:")
 			for a, v := range k.attrs {
 				out[strings.TrimPrefix(a, "ri:")] = v
+			}
+			// the page a file hangs on
+			for _, in := range k.kids {
+				if strings.HasPrefix(in.name, "ri:") {
+					out["container-kind"] = strings.TrimPrefix(in.name, "ri:")
+					for a, v := range in.attrs {
+						out["container-"+strings.TrimPrefix(a, "ri:")] = v
+					}
+				}
 			}
 		}
 	}

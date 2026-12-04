@@ -25,7 +25,13 @@ func (fakeResolver) page(_, title string) string {
 	return "e-1"
 }
 func (fakeResolver) post(_, _ string) string { return "e-2" }
-func (fakeResolver) blog(_ string) string    { return "c-b1" }
+func (fakeResolver) byID(id string) string {
+	if id == "77" {
+		return "e-77"
+	}
+	return ""
+}
+func (fakeResolver) blog(_ string) string { return "c-b1" }
 func (fakeResolver) file(page, _ string) string {
 	if page != "" {
 		return "f-other"

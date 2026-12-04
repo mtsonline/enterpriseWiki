@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03",
+ "version": "2026-12-04",
  "elements": [
   {
    "element": "ac:structured-macro",
@@ -34,161 +34,189 @@
   },
   {
    "element": "ac:link",
-   "state": "design",
-   "note": "Link to a page, blog post, attachment, space, person or anchor. Becomes a normal link of the wiki; the import needs the table old id and title -> new address (pages become categories and pages). Links to content outside the export need a rule."
+   "state": "mapped",
+   "note": "Link to a page, a blog post, a file, a space, a person or an anchor. Becomes a link of the wiki; the import replaces the address by the new one. A target that is not part of the export keeps its text and travels in a marked block.",
+   "target": null
   },
   {
    "element": "ri:page",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:blog-post",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:attachment",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:space",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:url",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:content-entity",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Names a page or a blog post by its id, in a link or as the page a file hangs on. Resolved when the page is part of the export; see ac:link.",
+   "target": null
   },
   {
    "element": "ri:shortcut",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "missing",
+   "note": "Link through a shortcut of the site (a short name for an address pattern). The shortcuts are settings of the site and not part of an export of a space: the link keeps its text and travels in a marked block with the shortcut.",
+   "target": null
   },
   {
    "element": "ac:link-body",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ac:plain-text-link-body",
-   "state": "design",
-   "note": "Part of a link or an image; see ac:link and ac:image."
+   "state": "mapped",
+   "note": "Part of a link or an image; see ac:link and ac:image.",
+   "target": null
   },
   {
    "element": "ri:user",
-   "state": "design",
-   "note": "A person, in a link (mention) or as the value of a parameter. Becomes a mention of the wiki; needs the mapping of the users of the source to users of the wiki, and a rule for people who do not exist there."
+   "state": "mapped",
+   "note": "A person, in a link (mention) or as the value of a parameter. Becomes a mention; the import replaces the address by the person of the wiki. A person that is not in the export keeps the text.",
+   "target": null
   },
   {
    "element": "ac:image",
-   "state": "design",
-   "note": "Image from an attachment or an address. Becomes an image of the wiki (figure with caption). The wiki requires an alternative text; images without one need a rule. Size, alignment, border and thumbnail with a click to the full image have to be checked against the image of the wiki."
+   "state": "partial",
+   "note": "Image from a file or an address. Becomes an image with width, height, title and alternative text; with a caption it becomes a figure. An image without alternative text is counted. Lost: alignment, border, thumbnail and effects (the wiki removes style and class). An image whose file is not in the export travels in a marked block.",
+   "target": null
   },
   {
    "element": "ac:caption",
-   "state": "design",
-   "note": "Caption of an image; becomes the caption of the figure."
+   "state": "mapped",
+   "note": "Caption of an image; becomes the caption of the figure.",
+   "target": null
   },
   {
    "element": "ac:task-list",
-   "state": "design",
-   "note": "List of tasks. Becomes a task list of the wiki text. Assignee (a mention in the body) and due date (a date in the body) have to be checked against the tasks of the wiki."
+   "state": "mapped",
+   "note": "List of tasks. Becomes a task list of the wiki text with the state of every task; the person (a mention in the text) and the due date (a date in the text) stay in the text of the task.",
+   "target": null
   },
   {
    "element": "ac:task",
-   "state": "design",
-   "note": "Part of a task; see ac:task-list."
+   "state": "mapped",
+   "note": "Part of a task; see ac:task-list.",
+   "target": null
   },
   {
    "element": "ac:task-id",
-   "state": "design",
-   "note": "Part of a task; see ac:task-list."
+   "state": "mapped",
+   "note": "Number of a task in the source; not carried over, the wiki numbers its tasks itself.",
+   "target": null
   },
   {
    "element": "ac:task-status",
-   "state": "design",
-   "note": "Part of a task; see ac:task-list."
+   "state": "mapped",
+   "note": "Part of a task; see ac:task-list.",
+   "target": null
   },
   {
    "element": "ac:task-body",
-   "state": "design",
-   "note": "Part of a task; see ac:task-list."
+   "state": "mapped",
+   "note": "Part of a task; see ac:task-list.",
+   "target": null
   },
   {
    "element": "ac:task-uuid",
-   "state": "design",
-   "note": "Part of a task; see ac:task-list."
+   "state": "mapped",
+   "note": "Number of a task in the source; not carried over, the wiki numbers its tasks itself.",
+   "target": null
   },
   {
    "element": "ac:layout",
-   "state": "design",
+   "state": "partial",
    "target": "grid",
-   "note": "Page layout: sections with one to three cells of fixed proportions (ac:type of the section). Becomes the grid of the wiki with one part per cell and widths from the type."
+   "note": "Page layout: sections with one to five cells. A section with several cells becomes the grid of the wiki with one part per cell; a section with one cell is plain content. Missing in the wiki: cells of different widths (the kind of the section travels with the block), more than five cells."
   },
   {
    "element": "ac:layout-section",
-   "state": "design",
+   "state": "partial",
    "target": "grid",
    "note": "See ac:layout."
   },
   {
    "element": "ac:layout-cell",
-   "state": "design",
+   "state": "partial",
    "target": "grid",
    "note": "See ac:layout."
   },
   {
    "element": "ac:emoticon",
-   "state": "design",
-   "note": "Emoticon by name or emoji. Becomes the Unicode character; the import needs the table of names. Custom emoji of a site are images and need a rule."
+   "state": "partial",
+   "note": "Emoticon by name or emoji. Becomes the character; a name without a character stays as text (:name:). Lost: emoji a site made itself (they are images).",
+   "target": null
   },
   {
    "element": "ac:inline-comment-marker",
-   "state": "missing",
-   "note": "Marks the text an inline comment belongs to. The wiki has no comments on a selected piece of text."
+   "state": "design",
+   "note": "Marks the text a comment belongs to. The mark travels as a block of its own (import-comment-anchor) around the text, the comment as a comment with its mark. Waits for the wiki: comments on a piece of text.",
+   "target": null
   },
   {
    "element": "ac:placeholder",
    "state": "missing",
-   "note": "Instruction text in a template that disappears when typing."
+   "note": "Hint text in a template that disappears when typing. Kept as a marked block with its text. Missing in the wiki: hint texts in templates.",
+   "target": null
   },
   {
    "element": "at:declarations",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "at:var",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "at:string",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "at:textarea",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "at:list",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "at:option",
-   "state": "missing",
-   "note": "Variable of a page template that is asked for when a page is created from it."
+   "state": "design",
+   "note": "Variable of a page template that is asked for when a page is created from it. The variables are listed at the template in the import file (name, kind, options); the place of a variable in the text is a marked block. Waits for the wiki: templates with variables.",
+   "target": null
   },
   {
    "element": "time",
@@ -198,33 +226,45 @@
   },
   {
    "element": "ac:adf-extension",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
   },
   {
    "element": "ac:adf-node",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
   },
   {
    "element": "ac:adf-attribute",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
   },
   {
    "element": "ac:adf-content",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
   },
   {
    "element": "ac:adf-fallback",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
   },
   {
    "element": "ac:adf-mark",
-   "state": "design",
-   "note": "Content of the newer editor of the Cloud variant (for example panels with types, decisions, expands) wrapped for the storage format. Needs research per kind of node; the fallback content can be used meanwhile."
+   "state": "partial",
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves.",
+   "target": null
+  },
+  {
+   "element": "ac:adf-parameter",
+   "state": "partial",
+   "target": null,
+   "note": "Content of the newer editor of the Cloud variant, wrapped for the storage format. Hint boxes and lists of decisions become blocks of the wiki; other kinds are replaced by the fallback the format offers; macros of Cloud apps travel in one marked block with what they say about themselves."
   }
  ]
 }

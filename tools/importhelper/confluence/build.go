@@ -614,6 +614,15 @@ func (b *builder) page(space, title string) string {
 	return b.titles[[2]string{strings.ToLower(space), strings.ToLower(title)}]
 }
 
+func (b *builder) byID(id string) string {
+	id = b.stable(id)
+	c := b.content[id]
+	if c == nil || !current(c) || (c.class != "Page" && c.class != "BlogPost") || b.pageCat[id] == "" {
+		return ""
+	}
+	return "e-" + id
+}
+
 func (b *builder) post(space, title string) string {
 	if space == "" {
 		space = b.curSpace

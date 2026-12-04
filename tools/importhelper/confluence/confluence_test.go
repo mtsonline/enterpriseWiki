@@ -713,8 +713,11 @@ func TestElementsAndTheWiki(t *testing.T) {
 	if p := byName["p"]; p.Wiki.State != StateMapped {
 		t.Errorf("p: %+v", p.Wiki)
 	}
-	if img := byName["ac:image"]; img.Wiki.State != StateDesign || img.Attributes["ac:alt"] != 1 {
+	if img := byName["ac:image"]; img.Wiki.State != StatePartial || img.Attributes["ac:alt"] != 1 {
 		t.Errorf("ac:image: %+v", img)
+	}
+	if l := byName["ac:link"]; l.Wiki.State != StateMapped {
+		t.Errorf("ac:link: %+v", l.Wiki)
 	}
 	if m := byName["ac:structured-macro"]; m.Wiki.State != StateMacro {
 		t.Errorf("ac:structured-macro: %+v", m.Wiki)
