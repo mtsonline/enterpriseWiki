@@ -567,7 +567,7 @@ func (s *Service) syncProviderGroups(ctx context.Context, uid int64, provider st
 			}
 			var gid int64
 			if err := tx.QueryRow(ctx, `INSERT INTO groups(name, source) VALUES ($1,$2)
-				ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id`, n, provider).Scan(&gid); err != nil {
+				ON CONFLICT (name) WHERE category_id IS NULL DO UPDATE SET name=EXCLUDED.name RETURNING id`, n, provider).Scan(&gid); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO user_groups(user_id, group_id, source) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, uid, gid, provider); err != nil {

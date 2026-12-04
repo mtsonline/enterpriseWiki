@@ -186,7 +186,9 @@ func (s *Service) SetInstanceRights(ctx context.Context, elementID int64, in []I
 			if r.SubjectID == nil || *r.SubjectID <= 0 {
 				return nil, apperr.BadRequest("rule %d: subject_id is required", i+1)
 			}
-			check := s.subjectChoosable
+			check := func(ctx context.Context, kind string, id int64) error {
+				return s.subjectChoosable(ctx, place{cat: inst.CategoryID}, kind, id)
+			}
 			if had[r.SubjectType+":"+strconv.FormatInt(*r.SubjectID, 10)] {
 				check = s.subjectExists
 			}

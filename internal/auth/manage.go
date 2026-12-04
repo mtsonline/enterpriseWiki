@@ -643,6 +643,9 @@ type Group struct {
 	Source      string  `json:"source"`
 	Members     int     `json:"members"`
 	Roles       []int64 `json:"roles"`
+	// CategoryID and Scope: a group of a category (see CategoryOf)
+	CategoryID *int64 `json:"category_id,omitempty"`
+	Scope      string `json:"scope,omitempty"`
 }
 
 // Role is a role; admin roles bypass ACL checks.
@@ -660,6 +663,8 @@ type GroupName struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// CategoryID: a group of a category, published for the whole site
+	CategoryID *int64 `json:"category_id,omitempty"`
 }
 
 // Which users, groups or roles the caller may list (see ListScope).
@@ -697,23 +702,30 @@ func (s *Service) ListGroups(ctx context.Context) (any, error) {
 	if scope == ListNone {
 		return nil, listForbidden("groups")
 	}
+	// groups of a category: those published for the whole site, and for
+	// who manages groups all of this site (they are managed in their
+	// category); never those of another site
+	manage := perm.HasP(p, "core.groups.manage")
 	rows, err := s.pool.Query(ctx, `SELECT g.id, g.name, g.description, g.source,
 		(SELECT count(*) FROM user_groups WHERE group_id=g.id),
-		COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM group_roles WHERE group_id=g.id), '{}')
-		FROM groups g WHERE $1 OR g.id = ANY($2) ORDER BY g.name`, scope == ListAll, p.Groups)
+		COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM group_roles WHERE group_id=g.id), '{}'),
+		g.category_id, COALESCE(g.scope, '')
+		FROM groups g WHERE ($1 OR g.id = ANY($2))
+		AND (g.category_id IS NULL OR (g.category_site = $3 AND ($4 OR g.scope = 'global')))
+		ORDER BY g.name`, scope == ListAll, p.Groups, siteSchema(ctx), manage)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Group, error) {
 		var g Group
-		return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Source, &g.Members, &g.Roles)
+		return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Source, &g.Members, &g.Roles, &g.CategoryID, &g.Scope)
 	})
-	if err != nil || perm.HasP(p, "core.groups.manage") {
+	if err != nil || manage {
 		return list, err
 	}
 	out := make([]GroupName, len(list))
 	for i, g := range list {
-		out[i] = GroupName{g.ID, g.Name, g.Description}
+		out[i] = GroupName{g.ID, g.Name, g.Description, g.CategoryID}
 	}
 	return out, nil
 }
@@ -745,6 +757,19 @@ func (s *Service) SubjectsVisible(ctx context.Context, users, groups, roles []in
 	}
 	if err := check("groups", groups, p.Groups); err != nil {
 		return err
+	}
+	if len(groups) > 0 {
+		// a group of a category is chosen only where it may be used
+		// (content.Service: in its category); outside it only when it is
+		// published for this site
+		var n int
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM groups WHERE id = ANY($1) AND category_id IS NOT NULL
+			AND (scope <> 'global' OR category_site <> $2)`, groups, siteSchema(ctx)).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return apperr.Forbidden("this group belongs to a category and is not published for the whole site")
+		}
 	}
 	if err := check("roles", roles, p.Roles); err != nil {
 		return err
@@ -805,6 +830,16 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name, description str
 	if name == "" {
 		return 0, apperr.BadRequest("name is required")
 	}
+	// " / " separates the category from the name of a group of a category:
+	// a group of the site never looks like one
+	if strings.Contains(name, CategorySeparator) {
+		return 0, apperr.BadRequest("the name of a group may not contain %q", CategorySeparator)
+	}
+	if id != 0 {
+		if err := s.notCategoryGroup(ctx, id); err != nil {
+			return 0, err
+		}
+	}
 	if s.requireShared(ctx) != nil { // site administrators only assign roles to existing groups
 		var curName, curDesc string
 		if id == 0 || s.pool.QueryRow(ctx, `SELECT name, description FROM groups WHERE id=$1`, id).Scan(&curName, &curDesc) != nil ||
@@ -861,6 +896,9 @@ func (s *Service) DeleteGroup(ctx context.Context, id int64) error {
 	if err := perm.Require(ctx, "core.groups.manage"); err != nil {
 		return err
 	}
+	if err := s.notCategoryGroup(ctx, id); err != nil {
+		return err
+	}
 	if err := s.requireShared(ctx); err != nil {
 		return err
 	}
@@ -911,6 +949,9 @@ func (s *Service) GroupMembers(ctx context.Context, id int64) ([]int64, error) {
 // administrator stays. Returns whether something changed.
 func (s *Service) SetGroupMember(ctx context.Context, group, user int64, member bool) (bool, error) {
 	if err := perm.Require(ctx, "core.groups.manage"); err != nil {
+		return false, err
+	}
+	if err := s.notCategoryGroup(ctx, group); err != nil {
 		return false, err
 	}
 	if err := s.requireShared(ctx); err != nil {
@@ -1417,4 +1458,31 @@ func (s *Service) DeleteSSHKey(ctx context.Context, id int64) error {
 		return apperr.NotFound("ssh key")
 	}
 	return audit.Log(ctx, s.pool, "sshkey.delete", "sshkey", id, nil, nil)
+}
+
+// CategorySeparator separates the category and the name of a group of a
+// category where it is shown ("Marketing / Editors").
+const CategorySeparator = " / "
+
+// siteSchema is the schema of the site of ctx: groups of a category name it
+// (groups.category_site), and the site schema sees it as current_schema().
+func siteSchema(ctx context.Context) string { return db.SiteSchema(identity.Site(ctx)) }
+
+// ErrCategoryGroup refuses the routes of the administration for a group of a
+// category: it is managed in its category (content.Service), with the
+// checks that belong to it there.
+var ErrCategoryGroup = apperr.Conflict("this group belongs to a category: manage it in the settings of the category")
+
+func (s *Service) notCategoryGroup(ctx context.Context, id int64) error {
+	var cat bool
+	if err := s.pool.QueryRow(ctx, `SELECT category_id IS NOT NULL FROM groups WHERE id=$1`, id).Scan(&cat); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound("group")
+		}
+		return err
+	}
+	if cat {
+		return ErrCategoryGroup
+	}
+	return nil
 }

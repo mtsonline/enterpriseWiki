@@ -632,6 +632,36 @@ END $$;
 CREATE TRIGGER acl_rules_search_changed AFTER INSERT OR UPDATE OR DELETE ON acl_rules
     FOR EACH ROW EXECUTE FUNCTION search_changes_acl();
 
+-- groups of a category (account tables, see identity/0001_identity.sql) go
+-- with their category when it is deleted for good, together with every rule
+-- that names them; their category is a category of this schema
+-- (category_site = current_schema())
+CREATE FUNCTION category_groups_drop() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM acl_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM element_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM instance_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM groups WHERE category_site = current_schema() AND category_id = OLD.id;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER categories_drop_groups AFTER DELETE ON categories
+    FOR EACH ROW EXECUTE FUNCTION category_groups_drop();
+
+-- a group of a category never has roles: roles give permissions for the
+-- whole site, which those who manage a category must not hand out
+CREATE FUNCTION group_roles_site_groups_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM groups WHERE id = NEW.group_id AND category_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'a group of a category has no roles' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER group_roles_site_groups_only BEFORE INSERT OR UPDATE ON group_roles
+    FOR EACH ROW EXECUTE FUNCTION group_roles_site_groups_only();
+
 CREATE TABLE api_keys (
     id           bigserial PRIMARY KEY,
     user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,

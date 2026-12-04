@@ -64,13 +64,30 @@ CREATE UNIQUE INDEX users_alias ON users(lower(alias)) WHERE alias IS NOT NULL;
 
 CREATE TABLE groups (
     id          bigserial PRIMARY KEY,
-    name        text NOT NULL UNIQUE,
+    name        text NOT NULL,
     description text NOT NULL DEFAULT '',
     source      text NOT NULL DEFAULT 'local',
     created_at  timestamptz NOT NULL DEFAULT now(),
     scim_client bigint REFERENCES scim_clients(id) ON DELETE SET NULL,  -- managed by a SCIM client
-    external_id text NOT NULL DEFAULT ''
+    external_id text NOT NULL DEFAULT '',
+    -- a group of a category (decision of the owner, 04.12.2026): managed by
+    -- those with the part core.categories.members there, always local, never
+    -- with roles; usable in that category (scope category), also below it
+    -- (subtree) or everywhere (global, core.groups.publish). The category
+    -- lies in the schema of a site: its site_categories row (see the site
+    -- schema, category_groups) removes the group with the category.
+    category_site text,
+    category_id   bigint,
+    scope         text,
+    CHECK ((category_id IS NULL) = (category_site IS NULL) AND (category_id IS NULL) = (scope IS NULL)),
+    CHECK (scope IS NULL OR scope IN ('category', 'subtree', 'global')),
+    CHECK (category_id IS NULL OR (source = 'local' AND scim_client IS NULL))
 );
+-- names of the groups of the site are unique (sign-in providers and
+-- directories find their groups by name, never a group of a category);
+-- those of a category only within it
+CREATE UNIQUE INDEX groups_name ON groups(name) WHERE category_id IS NULL;
+CREATE UNIQUE INDEX groups_category_name ON groups(category_site, category_id, lower(name)) WHERE category_id IS NOT NULL;
 
 CREATE TABLE roles (
     id          bigserial PRIMARY KEY,

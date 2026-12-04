@@ -419,9 +419,15 @@ func (s *Service) subjectExists(ctx context.Context, kind string, id int64) erro
 // own permissions, so that someone without them hears that first. Changing
 // an existing rule does not ask it again: whoever has a rule keeps it, also
 // when the one who changes it cannot list them.
-func (s *Service) subjectChoosable(ctx context.Context, kind string, id int64) error {
+func (s *Service) subjectChoosable(ctx context.Context, at place, kind string, id int64) error {
 	if r, ok := ctx.Value(requesterKey{}).(int64); ok && kind == "user" && r == id {
 		return s.subjectExists(ctx, kind, id)
+	}
+	if kind == "group" {
+		// a group of a category: only where its scope allows it
+		if handled, err := s.categoryGroupUsable(ctx, at, id); handled {
+			return err
+		}
 	}
 	if s.subjectInView != nil && !s.subjectInView(ctx, kind, id) {
 		return SubjectUnavailable(kind, id)
@@ -441,7 +447,7 @@ func ForRequester(ctx context.Context, uid int64) context.Context {
 // checkSubject checks whom a new rule of a category is for: a user, group
 // or role the caller may choose (subjectChoosable), all signed-in people or
 // guests (view only).
-func (s *Service) checkSubject(ctx context.Context, in *RuleInput) error {
+func (s *Service) checkSubject(ctx context.Context, at place, in *RuleInput) error {
 	switch in.SubjectType {
 	case "guest", "authenticated":
 		in.SubjectID = nil
@@ -449,7 +455,7 @@ func (s *Service) checkSubject(ctx context.Context, in *RuleInput) error {
 		if in.SubjectID == nil {
 			return apperr.BadRequest("subject_id is required")
 		}
-		if err := s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID); err != nil {
+		if err := s.subjectChoosable(ctx, at, in.SubjectType, *in.SubjectID); err != nil {
 			return err
 		}
 	default:
@@ -470,7 +476,7 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 	if err := s.checkGrant(ctx, categoryID, &in); err != nil {
 		return nil, err
 	}
-	if err := s.checkSubject(ctx, &in); err != nil {
+	if err := s.checkSubject(ctx, place{cat: categoryID}, &in); err != nil {
 		return nil, err
 	}
 	if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {
@@ -619,7 +625,7 @@ func (s *Service) GrantAccess(ctx context.Context, categoryID, userID int64, pre
 	if err := s.checkGrant(ctx, categoryID, &in); err != nil {
 		return nil, err
 	}
-	if err := s.checkSubject(ctx, &in); err != nil {
+	if err := s.checkSubject(ctx, place{cat: categoryID}, &in); err != nil {
 		return nil, err
 	}
 	if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {

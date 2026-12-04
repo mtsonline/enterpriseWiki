@@ -79,7 +79,7 @@ func (s *Service) PreviewSignIn(ctx context.Context, provider string, in Preview
 		JIT: !ext.NoJIT, TrustEmail: ext.TrustEmail, Verified: ext.EmailVerified}
 	for _, g := range ext.Groups {
 		var exists bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM groups WHERE lower(name)=lower($1))`, g).Scan(&exists); err != nil {
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM groups WHERE lower(name)=lower($1) AND category_id IS NULL)`, g).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if !exists {

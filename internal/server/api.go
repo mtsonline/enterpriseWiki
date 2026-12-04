@@ -123,6 +123,7 @@ func (s *Server) routes() {
 	s.routesLicense()
 	s.routesPermissions()
 	s.routesAccess()
+	s.routesCategoryGroups()
 	s.routesAudit()
 	s.routesLimits()
 	s.routesTemplates()

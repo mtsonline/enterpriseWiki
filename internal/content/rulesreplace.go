@@ -125,7 +125,7 @@ func (s *Service) ReplaceRules(ctx context.Context, categoryID int64, items []Ru
 			if err := s.checkGrant(ctx, categoryID, &in.RuleInput); err != nil {
 				return nil, err
 			}
-			if err := s.checkSubject(ctx, &in.RuleInput); err != nil {
+			if err := s.checkSubject(ctx, place{cat: categoryID}, &in.RuleInput); err != nil {
 				return nil, err
 			}
 			if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {

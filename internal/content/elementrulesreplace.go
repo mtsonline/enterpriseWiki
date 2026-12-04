@@ -120,7 +120,7 @@ func (s *Service) planElementRules(ctx context.Context, e *Element, items []Elem
 			if err := s.checkElementGrant(ctx, e, &in.ElementRuleInput); err != nil {
 				return nil, err
 			}
-			if err := s.newElementSubject(ctx, in.ElementRuleInput); err != nil {
+			if err := s.newElementSubject(ctx, e.CategoryID, in.ElementRuleInput); err != nil {
 				return nil, err
 			}
 			c.kind = "add"

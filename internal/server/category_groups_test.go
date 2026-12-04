@@ -1,0 +1,172 @@
+package server_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
+
+// TestCategoryGroups: whoever manages the members of a category creates
+// groups there and fills them; a group counts only in its scope; publishing
+// it for the site needs core.groups.publish; the administration routes leave
+// it to its category; it never has roles (decision of the owner of
+// 04.12.2026).
+func TestCategoryGroups(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var mkt, camp, fin cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Marketing"}}, &mkt, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": mkt.ID, "titles": map[string]string{"en": "Campaigns"}}, &camp, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Finance"}}, &fin, 201)
+	pw := "Passw0rd!Passw0rd"
+	ids := map[string]int64{}
+	for _, n := range []string{"mia", "bob", "eve"} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		ids[n] = u.ID
+	}
+	// mia: the part members of Marketing (with view); she may list everybody
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", mkt.ID), map[string]any{"subject_type": "user", "subject_id": ids["mia"], "permissions": 1,
+		"actions": []string{"core.categories.members"}}, nil, 201)
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Finders", "permissions": []string{"core.users.list_all"}}, &role, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", ids["mia"]), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+	mia, bob, eve := e.client(), e.client(), e.client()
+	mia.login("mia", pw)
+	bob.login("bob", pw)
+	eve.login("eve", pw)
+
+	type group struct {
+		ID      int64  `json:"id"`
+		Name    string `json:"name"`
+		Scope   string `json:"scope"`
+		Members []struct {
+			ID int64 `json:"id"`
+		} `json:"members"`
+	}
+	var g group
+	mia.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "Editors"}, &g, 201)
+	if g.Scope != "category" {
+		t.Fatalf("default scope: %+v", g)
+	}
+	// the same name twice, the separator, publishing without the permission,
+	// a category without the part
+	mia.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "editors"}, nil, 409)
+	mia.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "A / B"}, nil, 400)
+	mia.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "All", "scope": "global"}, nil, 403)
+	if code := mia.do("POST", fmt.Sprintf("/api/v1/categories/%d/groups", fin.ID), map[string]any{"name": "Editors"}, nil); code != 403 && code != 404 {
+		t.Fatalf("group in a category without the part: %d", code)
+	}
+	if code := eve.do("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["eve"]), nil, nil); code != 404 {
+		t.Fatalf("eve changed the group: %d", code)
+	}
+	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, &g, 200)
+	if len(g.Members) != 1 || g.Members[0].ID != ids["bob"] {
+		t.Fatalf("members: %+v", g.Members)
+	}
+	// the group counts in its category only
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", mkt.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", camp.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 400)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", fin.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 400)
+	bob.must("GET", fmt.Sprintf("/api/v1/categories/%d", mkt.ID), nil, nil, 200) // through the group
+	if code := eve.do("GET", fmt.Sprintf("/api/v1/categories/%d", mkt.ID), nil, nil); code != 404 {
+		t.Fatalf("eve sees Marketing: %d", code)
+	}
+	// rules below may name it once it applies below; narrowing is refused
+	// while such a rule exists
+	var usable []struct {
+		ID int64 `json:"id"`
+	}
+	bob.must("GET", fmt.Sprintf("/api/v1/categories/%d/usable-groups", camp.ID), nil, &usable, 200)
+	if len(usable) != 0 {
+		t.Fatalf("usable below before subtree: %+v", usable)
+	}
+	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d", g.ID), map[string]any{"name": "Editors", "scope": "subtree"}, &g, 200)
+	bob.must("GET", fmt.Sprintf("/api/v1/categories/%d/usable-groups", camp.ID), nil, &usable, 200)
+	if len(usable) != 1 || usable[0].ID != g.ID {
+		t.Fatalf("usable below: %+v", usable)
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", camp.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 201)
+	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d", g.ID), map[string]any{"name": "Editors", "scope": "category"}, nil, 409)
+	// the administration leaves it to its category; no roles
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d", g.ID), map[string]any{"name": "Editors", "roles": []int64{role.ID}}, nil, 409)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", g.ID, ids["eve"]), nil, nil, 409)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/groups/%d", g.ID), nil, nil, 409)
+	if _, err := e.app.DB.Exec(t.Context(), `INSERT INTO group_roles(group_id, role_id) VALUES ($1,$2)`, g.ID, role.ID); err == nil {
+		t.Fatal("the database gave a group of a category a role")
+	}
+	// a site group may not look like a group of a category
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Marketing / Editors"}, nil, 400)
+	// not published: not among the groups of the site, not for sharing elsewhere
+	listed := func(c *client) bool {
+		var list []struct {
+			ID int64 `json:"id"`
+		}
+		c.must("GET", "/api/v1/groups", nil, &list, 200)
+		return slices.ContainsFunc(list, func(x struct {
+			ID int64 `json:"id"`
+		}) bool {
+			return x.ID == g.ID
+		})
+	}
+	if listed(bob) {
+		t.Fatal("a group of a category is listed for the site")
+	}
+	// published by who may: listed with its category, usable everywhere
+	admin.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d", g.ID), map[string]any{"name": "Editors", "scope": "global"}, &g, 200)
+	if !listed(bob) {
+		t.Fatal("a published group is not listed")
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", fin.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 201)
+	// taking it back needs the permission too
+	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d", g.ID), map[string]any{"name": "Editors", "scope": "subtree"}, nil, 403)
+	// removing a member takes the access away
+	mia.must("DELETE", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, &g, 200)
+	if code := bob.do("GET", fmt.Sprintf("/api/v1/categories/%d", fin.ID), nil, nil); code != 404 {
+		t.Fatalf("bob still sees Finance: %d", code)
+	}
+	// deleting the category for good takes its groups and their rules along
+	admin.must("DELETE", fmt.Sprintf("/api/v1/categories/%d", mkt.ID), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/trash/category/%d", mkt.ID), nil, nil, 204)
+	var left int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM groups WHERE id=$1) + (SELECT count(*) FROM acl_rules WHERE subject_type='group' AND subject_id=$1)`, g.ID).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("left after deleting the category: %d %v", left, err)
+	}
+}
+
+// TestCategoryGroupNotForProviders: a sign-in provider finds its groups by
+// name among the groups of the site only, never a group of a category with
+// the same name.
+func TestCategoryGroupNotForProviders(t *testing.T) {
+	e := setup(t)
+	idp := newFakeOIDC(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var mkt cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Marketing"}}, &mkt, 201)
+	var g struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "Sales", "scope": "global"}, &g, 201)
+	e.setPluginSettings(t, "auth.oidc", map[string]any{"name": "Company SSO", "issuer": idp.srv.URL, "client_id": "wiki", "client_secret": "s3cret",
+		"keep_unmapped_groups": false, "group_mapping": map[string]any{"sales": "Sales"}})
+	c := e.client()
+	idp.login(t, e, c)
+	var me meResp
+	c.must("GET", "/api/v1/auth/me", nil, &me, 200)
+	if me.User == nil || len(me.User.Groups) != 1 || me.User.Groups[0] == g.ID {
+		t.Fatalf("groups of the provider: %+v (group of the category %d)", me.User, g.ID)
+	}
+	if names := groupNames(t, e, me.User.Groups); len(names) != 1 || names[0] != "Sales" {
+		t.Fatalf("group names: %v", names)
+	}
+	var members int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM user_groups WHERE group_id=$1`, g.ID).Scan(&members); err != nil || members != 0 {
+		t.Fatalf("members of the group of the category: %d %v", members, err)
+	}
+}

@@ -268,8 +268,9 @@ func (s *Service) scanScimUsers(ctx context.Context, rows pgx.Rows) ([]ScimUser,
 		out[idx[uid]].Emails = append(out[idx[uid]].Emails, e)
 	}
 	er.Close()
+	// the groups of categories are the wiki's own: never handed to a client
 	gr, err := s.pool.Query(ctx, `SELECT ug.user_id, g.id, g.name FROM user_groups ug JOIN groups g ON g.id=ug.group_id
-		WHERE ug.user_id = ANY($1) ORDER BY g.name`, ids)
+		WHERE ug.user_id = ANY($1) AND g.category_id IS NULL ORDER BY g.name`, ids)
 	if err != nil {
 		return nil, err
 	}

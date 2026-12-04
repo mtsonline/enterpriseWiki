@@ -34,7 +34,11 @@ func init() {
 		Def{Key: "core.photos.view", Scope: Global, Label: "See all profile photos",
 			Description: "See every profile photo, also those their owners show to nobody (e.g. for identity checks)."},
 		Def{Key: "core.groups.manage", Scope: Global, Label: "Manage groups", Description: "Create and edit groups and their members.",
-			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
+			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all", "core.groups.publish"}},
+		// groups of a category are managed there (core.categories.members);
+		// using one on the whole site is a decision for the site
+		Def{Key: "core.groups.publish", Scope: Global, Label: "Publish groups of categories",
+			Description: "Let a group of a category be used on the whole site, or take that back."},
 		Def{Key: "core.roles.manage", Scope: Global, Label: "Manage roles and their permissions",
 			Description: "Create and edit roles, assign global permissions. Only administrators may grant permissions they do not have themselves.",
 			Implies:     []string{"core.roles.list_all"}},
@@ -80,7 +84,7 @@ var manageParts = []Def{
 	{Key: "core.categories.delete", Scope: Category, ManagePart: true, Label: "Delete the category",
 		Description: "Move the category itself to the trash."},
 	{Key: "core.categories.members", Scope: Category, ManagePart: true, Label: "Manage the members of the category",
-		Description: "Answer requests for access."},
+		Description: "Answer requests for access and manage the groups of the category."},
 	{Key: "core.templates.manage", Scope: Category, ManagePart: true, Label: "Manage page templates",
 		Description: "Create, change and delete the page templates of the category."},
 	{Key: "core.insights.view", Scope: Category, ManagePart: true, Label: "View the insights",
