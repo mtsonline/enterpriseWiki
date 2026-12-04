@@ -421,7 +421,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `workflow.process.assignees` | Plugin *Workflow*: Einträge bei den Zuständigen eines Schritts (Personen, Gruppen, Rollen und die Person, die den Vorgang gestartet hat, zusammen; 1–200) | 20 |
 | `core.audit.value_guest_bytes` | längster Wert im Audit-Protokoll bei Ereignissen ohne angemeldeten Benutzer | 1024 Bytes |
 | `core.audit.value_bytes` | längster Vorher-/Nachher-Wert bei Ereignissen angemeldeter Benutzer | 65536 Bytes |
-| `core.ui.wait_notice_s` | nach dieser Zeit ohne Antwort auf eine Änderung fragt die Oberfläche „weiter warten oder abbrechen“; die Eingabe bleibt in beiden Fällen erhalten | 5 s |
+| `core.ui.wait_notice_s` | nach dieser Zeit ohne Antwort auf eine Änderung fragt die Oberfläche „weiter warten oder abbrechen“; die Eingabe bleibt in beiden Fällen erhalten. Arbeit, die ohnehin zu Ende läuft (Demo anlegen, neu aufbauen oder entfernen), zeigt nur einen Hinweis mit *OK*, der sich von selbst schließt, wenn sie fertig ist | 5 s |
 | `core.ui.readability_kb` | so viel von einem Text prüft der Hinweis auf lange Sätze beim Schreiben; der Rest wird nicht geprüft, und der Hinweis sagt das | 512 KB |
 
 Zu große Anfragen erhalten `413`, zu viele `429` mit `Retry-After`.

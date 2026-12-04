@@ -47,19 +47,20 @@ function fromPreload(url: string): { hit: boolean; data?: unknown } {
  */
 export interface WaitPrompt { close: () => void }
 let waitNotice = 5;
-let waitPrompt: ((keepWaiting: () => void, cancel: () => void) => WaitPrompt) | null = null;
+/** note: a change known to take long (api.long): only says so, with OK */
+let waitPrompt: ((keepWaiting: () => void, cancel: () => void, note?: string) => WaitPrompt) | null = null;
 export function setWaitNotice(seconds: number | undefined): void { if (seconds && seconds > 0) waitNotice = seconds; }
 export function setWaitPrompt(fn: typeof waitPrompt): void { waitPrompt = fn; }
 
 /** fetch for changes: asks the user after waitNotice seconds without an answer. */
-async function patientFetch(url: string, init: RequestInit): Promise<Response> {
+async function patientFetch(url: string, init: RequestInit, note?: string): Promise<Response> {
   if (!waitPrompt || init.method === 'GET') return fetch(url, init);
   const ctl = new AbortController();
   let prompt: WaitPrompt | null = null;
   let timer = 0;
   const arm = () => {
     timer = window.setTimeout(() => {
-      prompt = waitPrompt!(() => { prompt = null; arm(); }, () => { prompt = null; ctl.abort(); });
+      prompt = waitPrompt!(() => { prompt = null; if (!note) arm(); }, () => { prompt = null; ctl.abort(); }, note);
     }, waitNotice * 1000);
   };
   arm();
@@ -71,7 +72,7 @@ async function patientFetch(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, background = false): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, background = false, note?: string): Promise<T> {
   const url = path.startsWith('/') ? path : `/api/v1/${path}`;
   if (method === 'GET') {
     const p = fromPreload(url);
@@ -90,7 +91,7 @@ async function request<T>(method: string, path: string, body?: unknown, backgrou
   }
   let res: Response;
   try {
-    res = await patientFetch(url, init);
+    res = await patientFetch(url, init, note);
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw new ApiError(0, 'cancelled', 'cancelled');
     throw new ApiError(0, 'network', 'network error');
@@ -123,6 +124,11 @@ export const api = {
   put: <T>(p: string, b: unknown) => request<T>('PUT', p, b),
   patch: <T>(p: string, b: unknown) => request<T>('PATCH', p, b),
   del: <T>(p: string) => request<T>('DELETE', p),
+  /** A change that is known to take long and runs to its end on the server
+   * anyway (creating the demo): no question whether to keep waiting or to
+   * cancel; after the usual time a note says that it takes a while, with OK
+   * to close it, and it closes itself when the answer comes. */
+  long: <T>(method: 'POST' | 'PUT' | 'DELETE', p: string, note: string, b?: unknown) => request<T>(method, p, b ?? (method === 'DELETE' ? undefined : {}), false, note),
 };
 
 /** Builds a query string, skipping empty values. */

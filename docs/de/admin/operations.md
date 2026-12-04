@@ -305,7 +305,9 @@ ewiki file upload --file file=@notizen.txt  # Hochladen (multipart): --form NAME
 ## Demo-Inhalte und Zurücksetzen
 
 Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** einen Bereich „Demo: Enterprise Wiki“
-(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an:
+(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
+angelegt …“; nach einigen Sekunden sagt ein Hinweis, dass es etwas dauert, mit *OK* zum Schließen – die Demo wird auf
+jeden Fall angelegt):
 
 - **Beispiel-Firma** („Enterprise IT Services“, ein erfundener IT-Dienstleister): ein Intranet, wie es eine Firma nutzt –
   Startseite mit Schnellzugriffen, Neuigkeiten (Blog mit Kommentar, @Erwähnung und Reaktion), Termine mit Anmeldung

@@ -10278,7 +10278,28 @@ test('demo: create, remove, create again, reset the site, create and remove agai
   };
   await createDemo();
   await removeDemo();
-  await createDemo(true);
+  // creating takes a while: the status on the page says so at once; after
+  // the wait time a note with OK only (it is created anyway), no question
+  // whether to keep waiting or to cancel; the note closes itself at the end
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.wait_notice_s': 1 } });
+  try {
+    await page.goto(`${BASE}/app/admin/demo`);
+    await idle();
+    await page.getByRole('checkbox', { name: /^(create a visitor account|besucher-konto anlegen)/i }).check();
+    await page.getByRole('button', { name: /^(Create demo|Demo anlegen)$/ }).click();
+    await page.locator('main [role=status]', { hasText: /^(the demo is being created|die demo wird angelegt) …$/i }).waitFor();
+    const note = page.getByRole('alertdialog', { name: /^(this takes a while|das dauert etwas)$/i });
+    await note.waitFor();
+    assert.equal(await note.getByRole('button', { name: /^(cancel|abbrechen|keep waiting|weiter warten)$/i }).count(), 0, 'nothing to decide');
+    await a11y('the note while the demo is created');
+    await note.getByRole('button', { name: /^ok$/i }).click();
+    await note.waitFor({ state: 'detached' });
+    await page.waitForURL(/\/demo$/, { timeout: 90000 });
+    await idle();
+    await page.locator('main .ewl-iconbox a[href^="/c/"]').first().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.wait_notice_s': null } });
+  }
   // the visitor account: shown in the administration, built anew by hand,
   // every day at a time
   await page.goto(`${BASE}/app/admin/demo`);
