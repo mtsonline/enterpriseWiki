@@ -6416,6 +6416,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
   const before = (await call('GET', '/api/v1/admin/settings')).config;
   const imports = [];
   let key = '';
+  let drawerMenu = 0;
   try {
     await page.goto(`${BASE}/app/admin/templates`);
     await idle();
@@ -6516,6 +6517,10 @@ test('templates of data: copy, check while typing, save, versions, use for the s
         head.mobile = { ...(head.mobile ?? {}), drawer: ['menu', ...(toolsId ? [toolsId] : [])] };
         d0.rows = d0.rows.filter((r) => r === head || r.role !== 'banner');
         await call('PUT', `/api/v1/x/core.template/templates/${key}`, { version: c0.version, design: d0 });
+        // a menu of its own in the header (the test does not rely on the
+        // menus of tests before it; an empty drawer has no button)
+        drawerMenu = (await call('POST', '/api/v1/x/core.menu/menus', { name: `Drawer ${run}`, location: 'header-nav',
+          items: Array.from({ length: 8 }, (_, i) => ({ label: { en: `Entry ${i + 1}`, de: `Eintrag ${i + 1}` }, type: 'url', url: '/' })) })).id;
         const long = await call('POST', '/api/v1/elements', { category_id: await m6Category(), type: 'core.html', title: `Long ${run}`,
           body: { format: 'markdown', source: Array.from({ length: 150 }, (_, i) => `Paragraph ${i} of a long page.`).join('\n\n') } });
         await page.setViewportSize({ width: 375, height: 760 });
@@ -6609,6 +6614,7 @@ test('templates of data: copy, check while typing, save, versions, use for the s
     imports.length = 0;
   } finally {
     await call('PUT', '/api/v1/admin/settings', { ui: before.ui });
+    if (drawerMenu) await call('DELETE', `/api/v1/x/core.menu/menus/${drawerMenu}`).catch(() => {});
     if (key) await call('DELETE', `/api/v1/x/core.template/templates/${key}`);
     for (const k of imports) {
       // to the trash first (it may be there already), then for good
