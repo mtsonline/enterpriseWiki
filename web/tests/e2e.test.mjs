@@ -8645,6 +8645,13 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
     await page.getByRole('button', { name: new RegExp(`^(restore Back ${run}|Back ${run} wiederherstellen)$`, 'i') }).click();
     await toastOn(/^(restored\.|wiederhergestellt\.)$/i);
     assert.equal((await call('GET', `/api/v1/elements/${back}`)).title, `Back ${run}`);
+    // under a legal hold nothing is deleted for good, also not by hand
+    await call('PUT', `/api/v1/categories/${cat}/retention`, { legal_hold: true, legal_hold_note: 'Case 17' });
+    await page.getByRole('button', { name: new RegExp(`^(delete permanently|endgültig löschen): Gone ${run}$`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(delete permanently|endgültig löschen)/i }).click();
+    await toastOn(/legal hold|rechtliche sperre/i);
+    assert.equal((await call('GET', '/api/v1/trash')).some((x) => x.id === gone), true, 'still in the trash');
+    await call('PUT', `/api/v1/categories/${cat}/retention`, { legal_hold: false, legal_hold_note: 'Case closed' });
     await page.getByRole('button', { name: new RegExp(`^(delete permanently|endgültig löschen): Gone ${run}$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(delete permanently|endgültig löschen)/i }).click();
     await toastOn(/deleted permanently|endgültig gelöscht/i);
