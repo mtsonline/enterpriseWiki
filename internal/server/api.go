@@ -22,6 +22,7 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/users", "core.users.manage"},
 	{"/api/v1/admin/keys", "core.keys.view"},
+	{"/api/v1/admin/keys/renew", "core.keys.manage"},
 	{"/api/v1/admin/groups", "core.groups.manage"},
 	{"/api/v1/admin/roles", "core.roles.manage"},
 	{"/api/v1/admin/permissions", "core.roles.manage"},

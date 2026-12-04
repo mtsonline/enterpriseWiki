@@ -4,14 +4,15 @@
 import { api } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { t } from '../core/i18n';
-import { state } from '../core/state';
-import { pageHeader } from '../components/ui';
+import { hasPerm, state } from '../core/state';
+import { toast } from '../core/announce';
+import { button, confirmDialog, errorText, pageHeader } from '../components/ui';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
 export interface KeyItem {
   id: string; owner: string; kind: string; purpose: string; algorithm: string; store: string; protected: boolean;
-  count?: number; created?: string; expires?: string; retired?: string; light: Light; advice?: string;
+  count?: number; created?: string; expires?: string; retired?: string; light: Light; advice?: string; renewable?: boolean;
 }
 
 /** The light as symbol and text: never colour alone (WCAG 1.4.1). */
@@ -31,6 +32,21 @@ function dates(it: KeyItem): HTMLElement {
   return h('ul', { class: 'ew-plain-list' }, ...lines.map((x) => h('li', null, x)));
 }
 
+/** renewButton renews a key (core.keys.manage): a new version signs from
+ * now on, the old one only verifies. */
+function renewButton(it: KeyItem, panel: HTMLElement): HTMLElement | null {
+  if (!it.renewable || !hasPerm('core.keys.manage')) return null;
+  const name = it.id.split('@')[0];
+  return h('div', null, button(t('keys.renew'), async () => {
+    if (!(await confirmDialog(t('keys.renew_confirm', { key: name }), t('keys.renew')))) return;
+    try {
+      await api.post('admin/keys/renew', { name });
+      toast(t('keys.renewed'));
+      await keysAdmin(panel);
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'secondary', ariaLabel: t('keys.renew_label', { key: name }) }));
+}
+
 export async function keysAdmin(panel: HTMLElement): Promise<void> {
   const res = await api.get<{ items: KeyItem[]; lights: Record<'green' | 'yellow' | 'red', number> }>('admin/keys');
   const head = ['light', 'purpose', 'algorithm', 'store', 'protected', 'dates', 'advice'];
@@ -44,7 +60,7 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
         h('td', null, t(`keys.store.${it.store}`)),
         h('td', null, it.store === 'none' || it.store === 'program' ? '–' : t(it.protected ? 'keys.yes' : 'keys.no')),
         h('td', null, dates(it)),
-        h('td', null, it.advice ? t(it.advice) : '')))))) : h('p', null, t('keys.empty'));
+        h('td', null, it.advice ? t(it.advice) : '', renewButton(it, panel))))))) : h('p', null, t('keys.empty'));
   mount(panel, pageHeader(t('admin.keys')),
     h('p', null, t('keys.intro')),
     h('p', { class: 'ew-help' }, t('keys.light_help')),

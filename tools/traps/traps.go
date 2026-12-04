@@ -3851,4 +3851,25 @@ var traps = []trap{
 		New:  "\twrite := hs.CanInstance(ctx, id, typeID+\".edit\") || hs.CanInstance(ctx, id, typeID+\".write\")",
 		Pkg:  "./internal/server/", Tests: "^TestInstanceSingleRights$",
 	},
+	{
+		ID: "keys.renew-permission", About: "keys are renewed with the permission to view them",
+		File: "internal/server/api.go",
+		Old:  "\t{\"/api/v1/admin/keys/renew\", \"core.keys.manage\"},\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestKeyRenewal$",
+	},
+	{
+		ID: "keys.renew-retires", About: "after a renewal the old version still signs",
+		File: "internal/keys/store.go",
+		Old:  "\tif _, err := tx.Exec(ctx, `UPDATE keys SET retired_at = now() WHERE name = $1 AND id <> $2 AND retired_at IS NULL`, name, k.ID); err != nil {",
+		New:  "\tif _, err := tx.Exec(ctx, `SELECT $1::text, $2::bigint`, name, k.ID); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestKeyRenewal$",
+	},
+	{
+		ID: "keys.renew-registered", About: "keys without a registered renewal are offered for renewal",
+		File: "internal/keys/keys.go",
+		Old:  "\treturn it.Kind == \"key\" && it.Retired == nil && r.renew[name] != nil",
+		New:  "\treturn it.Kind == \"key\" && it.Retired == nil && name != \"\"",
+		Pkg:  "./internal/server/", Tests: "^TestKeyRenewal$",
+	},
 }
