@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -87,13 +88,14 @@ type Store struct {
 	// Box returns the vault that seals the secret parts (nil: plain).
 	Box func() *secrets.Box
 
-	mu    sync.RWMutex
-	cache map[int64]*hybrid // opened secret parts, by id
+	mu       sync.RWMutex
+	cache    map[int64]*hybrid       // opened secret parts, by id
+	certKeys map[int64]crypto.Signer // opened keys of certificates (x509.go), by id
 }
 
 // NewStore returns a store sealing with box.
 func NewStore(box func() *secrets.Box) *Store {
-	return &Store{Box: box, cache: map[int64]*hybrid{}}
+	return &Store{Box: box, cache: map[int64]*hybrid{}, certKeys: map[int64]crypto.Signer{}}
 }
 
 func init() {
@@ -316,6 +318,7 @@ func VerifyHybrid(public, msg []byte, sig HybridSignature, context string) (edOK
 func (s *Store) Forget() {
 	s.mu.Lock()
 	s.cache = map[int64]*hybrid{}
+	s.certKeys = map[int64]crypto.Signer{}
 	s.mu.Unlock()
 }
 
@@ -324,10 +327,12 @@ var algorithmName = map[string]string{HybridSig: "Ed25519 + ML-DSA-65"}
 
 // Inventory lists the keys of the store for the inventory: every version,
 // its owner taken from its name. A hybrid key is green; one whose secret
-// part is not sealed (vault in the mode plain at the time) says so.
+// part is not sealed (vault in the mode plain at the time) says so. Keys
+// of certificates are listed by their owners, who know the certificates
+// (and count personal ones instead of naming each person).
 func (s *Store) Inventory(ctx context.Context, q db.Querier) ([]Item, error) {
 	// keys: facts about the secret parts (sealed or not), never the parts
-	rows, err := q.Query(ctx, `SELECT `+storedCols+`, private FROM keys ORDER BY name, version`)
+	rows, err := q.Query(ctx, `SELECT `+storedCols+`, private FROM keys WHERE algorithm <> $1 ORDER BY name, version`, X509)
 	if err != nil {
 		return nil, err
 	}
