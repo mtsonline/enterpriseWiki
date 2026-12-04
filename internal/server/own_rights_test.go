@@ -398,8 +398,8 @@ func TestGuestRights(t *testing.T) {
 	comments := fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", el.ID)
 	admin.must("POST", comments, map[string]any{"body": "Hi"}, nil, 201)
 	rules := fmt.Sprintf("/api/v1/categories/%d/acl", c.ID)
-	// never what needs an account or writes
-	for _, acts := range [][]string{{"core.comments.write"}, {"core.comments.edit_own"}, {"core.comments.delete_own"}, {"core.files.add"}} {
+	// never what needs an account (writing comments is for guests, with approval)
+	for _, acts := range [][]string{{"core.comments.edit_own"}, {"core.comments.delete_own"}, {"core.files.add"}} {
 		if code := admin.do("POST", rules, map[string]any{"subject_type": "guest", "permissions": 1, "actions": acts}, nil); code != 400 {
 			t.Fatalf("guest rule with %v: %d", acts, code)
 		}

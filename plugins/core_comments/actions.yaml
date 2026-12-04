@@ -73,3 +73,88 @@ actions:
         given: ['core.comments.create#default']
         path_params_json: '{"id": "${given.core.comments.create#default.id}"}'
         status: 204
+  - id: core.comments.settings.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: settings
+    success_status: 200
+    summary:
+      text:
+        en: Show whether comments wait for approval on the whole site
+        de: Anzeigen, ob Kommentare auf der ganzen Website auf eine Freigabe warten
+    signed_in: true
+    cli: {command: [comment, settings]}
+    ui: {entry: /app/admin/comments}
+    examples:
+      - name: default
+        as: member
+  - id: core.comments.settings.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: settings
+    success_status: 200
+    summary:
+      text:
+        en: Switch the approval of comments on the whole site on or off
+        de: Die Freigabe von Kommentaren für die ganze Website ein- oder ausschalten
+    permission: {key: core.comments.settings, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [comment, settings-set]}
+    ui: {entry: /app/admin/comments}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"moderation": false}'
+  - id: core.comments.moderation.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: moderation
+    success_status: 200
+    summary:
+      text:
+        en: Show whether comments of a category or page wait for approval, and where that is set
+        de: Anzeigen, ob Kommentare einer Kategorie oder Seite auf eine Freigabe warten und wo das festgelegt ist
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "category"}
+    cli: {command: [comment, moderation]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        query_json: '{"category": "${given.core.categories.create#default.id}"}'
+  - id: core.comments.moderation.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: moderation
+    success_status: 200
+    summary:
+      text:
+        en: "Set whether comments of a category or page wait for approval (null: as above)"
+        de: "Festlegen, ob Kommentare einer Kategorie oder Seite auf eine Freigabe warten (null: wie darüber)"
+    permission: {key: core.comments.moderate, scope: SCOPE_CATEGORY, category_param: "category_id"}
+    safety: {changes: true}
+    cli: {command: [comment, moderation-set]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "moderated": true}'
+  - id: core.comments.approve
+    category: CATEGORY_ACTION
+    method: POST
+    path: "comments/{id}/approve"
+    success_status: 200
+    summary:
+      text:
+        en: Approve a comment that waits for approval (core.comments.moderate)
+        de: Einen wartenden Kommentar freigeben (core.comments.moderate)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [comment, approve], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: published
+        given: ['core.comments.create#default']
+        path_params_json: '{"id": "${given.core.comments.create#default.id}"}'
+        status: 409

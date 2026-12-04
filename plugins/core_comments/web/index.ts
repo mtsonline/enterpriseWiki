@@ -1,5 +1,6 @@
 // Comments below element pages.
-import { api, ApiError, button, personName, prefetchReactions, reactionBar, confirmDialog, errorText, field, fmtDate, h, registerElementExtension, state, t, textArea, toast, trustedHTML, type ElementView } from '@ewiki/coreplugin';
+import { api, ApiError, button, personName, prefetchReactions, reactionBar, confirmDialog, errorText, field, fmtDate, h, registerAdminPage, registerCategorySettingsTab, registerElementExtension, state, t, textArea, textInput, toast, trustedHTML, type ElementView } from '@ewiki/coreplugin';
+import { moderationChoice, sitePage } from './moderation';
 import './style.css';
 
 const BASE = 'x/core.comments';
@@ -7,22 +8,27 @@ const BASE = 'x/core.comments';
 interface Comment {
   id: number; element_id: number; parent_id: number | null; author: string; author_id?: number; body: string; html: string;
   created_at: string; updated_at: string; edited: boolean; deleted_at: string | null; can_edit: boolean; can_delete: boolean;
+  pending?: boolean; guest?: boolean;
 }
-interface ListResponse { comments: Comment[]; can_read: boolean; can_comment: boolean }
+interface ListResponse { comments: Comment[]; can_read: boolean; can_comment: boolean; can_moderate?: boolean; moderated?: boolean }
 
-function editor(label: string, value: string, submitLabel: string, onSubmit: (body: string) => Promise<void>, onCancel?: () => void): HTMLFormElement {
+function editor(label: string, value: string, submitLabel: string, onSubmit: (body: string, name: string) => Promise<void>, onCancel?: () => void): HTMLFormElement {
   const ta = textArea({ value, rows: 4 });
   ta.maxLength = 10000;
+  // guests give their name (their comments wait for approval)
+  const name = state.user ? null : textInput({ maxlength: 80, autocomplete: 'name' });
   const err = h('p', { class: 'ew-field-error', role: 'alert' });
   const submit = button(submitLabel, () => undefined, { type: 'submit', variant: 'primary' });
-  const form = h('form', { class: 'ewcm-form', novalidate: true }, field(label, ta, { required: true }), err,
+  const form = h('form', { class: 'ewcm-form', novalidate: true }, name ? field(t('core.comments.guest_name'), name, { required: true }) : null,
+    field(label, ta, { required: true }), err,
     h('div', { class: 'ew-actions' }, submit, onCancel ? button(t('common.cancel'), onCancel) : null));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     err.textContent = '';
+    if (name && name.value.trim().length < 2) { err.textContent = t('core.comments.name_error'); name.focus(); return; }
     if (!ta.value.trim()) { err.textContent = t('core.comments.empty_error'); ta.focus(); return; }
     submit.disabled = true;
-    try { await onSubmit(ta.value); } catch (e) { err.textContent = errorText(e); submit.disabled = false; }
+    try { await onSubmit(ta.value, name?.value ?? ''); } catch (e) { err.textContent = errorText(e); submit.disabled = false; }
   });
   return form;
 }
@@ -53,7 +59,7 @@ async function section(el: ElementView): Promise<Node | null> {
       if (data.can_comment) actions.append(button(t('core.comments.reply'), () => {
         const f = editor(t('core.comments.reply_label', { author: c.author }), '', t('core.comments.reply'), async (b) => {
           const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, { body: b, parent_id: c.id });
-          toast(t('core.comments.added'));
+          toast(t(n.pending ? 'core.comments.pending_note' : 'core.comments.added'));
           await reload(n.id);
         }, () => { f.remove(); }); 
         art.append(f);
@@ -68,6 +74,9 @@ async function section(el: ElementView): Promise<Node | null> {
         body.replaceChildren(f);
         f.querySelector('textarea')?.focus();
       }, { variant: 'link' }));
+      if (c.pending && data.can_moderate) actions.append(button(t('core.comments.approve'), async () => {
+        try { await api.post(`${BASE}/comments/${c.id}/approve`, {}); toast(t('core.comments.approved')); await reload(c.id); } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'link', ariaLabel: t('core.comments.approve_label', { author: c.author }) }));
       if (c.can_delete) actions.append(button(t('common.delete'), async () => {
         if (!(await confirmDialog(t('core.comments.delete_confirm'), t('common.delete'), true))) return;
         try { await api.del(`${BASE}/comments/${c.id}`); toast(t('core.comments.removed')); await reload(); } catch (e) { toast(errorText(e), 'error'); }
@@ -76,27 +85,35 @@ async function section(el: ElementView): Promise<Node | null> {
     const art = h('article', { class: 'ewcm-item', id: `comment-${c.id}`, tabindex: '-1', 'aria-labelledby': `comment-${c.id}-h` },
       h('header', { class: 'ewcm-head', id: `comment-${c.id}-h` }, h('strong', null, personName(c.author, c.author_id)), ' ',
         h('time', { datetime: c.created_at, class: 'ew-muted' }, fmtDate(c.created_at, state.lang)),
-        c.edited && !c.deleted_at ? h('span', { class: 'ew-muted' }, ` · ${t('core.comments.edited')}`) : null),
-      body, actions, c.deleted_at ? null : reactionBar('comment', c.id, t('core.comments.reaction_target', { author: c.author })));
+        c.guest ? h('span', { class: 'ew-muted' }, ` · ${t('core.comments.guest')}`) : null,
+        c.edited && !c.deleted_at ? h('span', { class: 'ew-muted' }, ` · ${t('core.comments.edited')}`) : null,
+        c.pending && !c.deleted_at ? h('span', { class: 'ew-badge ewcm-pending' }, t('core.comments.pending')) : null),
+      body, actions, c.deleted_at || c.pending ? null : reactionBar('comment', c.id, t('core.comments.reaction_target', { author: c.author })));
     return art;
   };
   const draw = () => {
     const top = data.comments.filter((c) => !c.parent_id);
-    const count = data.comments.filter((c) => !c.deleted_at).length;
+    const count = data.comments.filter((c) => !c.deleted_at && !c.pending).length;
     root.replaceChildren(
       h('h2', { id: 'ewcm-title' }, t('core.comments.title'), ...(data.can_read ? [' ', h('span', { class: 'ew-badge' }, String(count))] : [])),
       !data.can_read ? h('p', { class: 'ew-muted' }, t('core.comments.write_only')) : top.length ? h('ol', { class: 'ewcm-list' }, ...top.map((c) => {
         const replies = data.comments.filter((r) => r.parent_id === c.id);
         return h('li', null, item(c), replies.length ? h('ol', { class: 'ewcm-replies', 'aria-label': t('core.comments.replies') }, ...replies.map((r) => h('li', null, item(r)))) : null);
       })) : h('p', { class: 'ew-muted' }, t('core.comments.none')),
+      ...(data.can_comment && data.moderated ? [h('p', { class: 'ew-help' }, t('core.comments.moderated_note'))] : []),
       data.can_comment
-        ? editor(t('core.comments.new'), '', t('core.comments.add'), async (b) => {
-          const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, { body: b });
-          toast(t('core.comments.added'));
-          await reload(data.can_read ? n.id : undefined);
+        ? editor(t('core.comments.new'), '', t('core.comments.add'), async (b, name) => {
+          const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, state.user ? { body: b } : { body: b, name });
+          toast(t(n.pending ? 'core.comments.pending_note' : 'core.comments.added'));
+          // a guest cannot see their waiting comment: nothing to focus
+          await reload(data.can_read && state.user ? n.id : undefined);
         })
-        : h('p', { class: 'ew-muted' }, state.user ? t('core.comments.no_permission') : h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname)}` }, t('core.comments.login'))));
+        : h('p', { class: 'ew-muted' }, state.user ? t('core.comments.no_permission') : h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname)}` }, t('core.comments.login'))),
+      // moderators decide here whether comments on this page wait for approval
+      ...(data.can_moderate ? [moderationBox] : []));
   };
+  const moderationBox = h('details', { class: 'ewcm-moderation-box' }, h('summary', null, t('core.comments.page_moderation')));
+  if (data.can_moderate) moderationBox.append(await moderationChoice({ element_id: el.id }));
   await prefetchReactions('comment', data.comments.filter((c) => !c.deleted_at).map((c) => c.id));
   draw();
   return root;
@@ -104,4 +121,11 @@ async function section(el: ElementView): Promise<Node | null> {
 
 export function register(): void {
   registerElementExtension({ id: 'core.comments', order: 50, label: () => t('core.comments.title'), render: section });
+  // approval of comments: category settings (the server decides who may change it) and administration
+  registerCategorySettingsTab({
+    id: 'comments', order: 60, label: () => t('core.comments.moderation'),
+    visible: () => !!state.user,
+    render: async (panel, c) => { panel.replaceChildren(await moderationChoice({ category_id: c.id })); },
+  });
+  registerAdminPage({ id: 'comments', area: 'content', label: () => t('core.comments.admin'), permission: 'core.comments.settings', render: sitePage });
 }
