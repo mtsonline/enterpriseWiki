@@ -232,7 +232,10 @@ type Host struct {
 	// Keys is the inventory of keys and certificates; plugins name theirs
 	// with RegisterKeys.
 	Keys *keys.Registry
-	Log  *slog.Logger
+	// KeyStore holds the keys of the core and the plugins (table keys); a
+	// plugin reaches its own names through OwnKeys.
+	KeyStore *keys.Store
+	Log      *slog.Logger
 
 	Mux       *http.ServeMux
 	IsEnabled func(pluginID string) bool
@@ -454,6 +457,16 @@ func (h *Host) Can(ctx context.Context, categoryID int64, action string) bool {
 // (comments, reactions …) instead of Can.
 func (h *Host) CanElement(ctx context.Context, elementID, categoryID int64, action string) bool {
 	return h.ACL.CanElementAction(ctx, identity.From(ctx), elementID, categoryID, action)
+}
+
+// OwnKeys is the key store for the names of this plugin (<plugin id>/…):
+// it signs with them and never hands out the secret parts; the keys of
+// another plugin or of the core are out of reach.
+func (h *Host) OwnKeys() *keys.Owned {
+	if h.KeyStore == nil {
+		return nil
+	}
+	return h.KeyStore.For(h.Manifest.ID)
 }
 
 // RegisterKeys names keys, certificates or secrets of the plugin in the

@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strconv"
 	"strings"
 	"time"
 
@@ -33,7 +32,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
-	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
 //go:embed plugin.json
@@ -59,7 +57,6 @@ type Plugin struct {
 
 func init() {
 	coreplugin.Register(&Plugin{})
-	secrets.Register(secrets.Column{Table: table, Key: "id", Value: "key", OwnEntry: true})
 	notify.RegisterKind(ID+".expiry", "signature.smime.notify_expiry")
 }
 
@@ -111,8 +108,6 @@ func (p *Plugin) settings() Settings {
 
 // ---------------------------------------------------------------- keys
 
-func aad(id int64) string { return secrets.AAD(table, strconv.FormatInt(id, 10)) }
-
 // loaded is a certificate ready to sign.
 type loaded struct {
 	id      int64
@@ -122,22 +117,16 @@ type loaded struct {
 	key     crypto.Signer
 }
 
-func (p *Plugin) load(id int64, userID *int64, chain string, sealed []byte) (*loaded, error) {
+// load prepares certificate id for signing: its chain, and a signer of the
+// key store (the private key stays in the store, see internal/keys).
+func (p *Plugin) load(ctx context.Context, q db.Querier, id int64, userID *int64, chain string, keyID int64) (*loaded, error) {
 	cert, parents, err := parseChainPEM(chain)
 	if err != nil {
 		return nil, fmt.Errorf("certificate %d: %w", id, err)
 	}
-	der, err := p.host.Secrets.Open(sealed, aad(id))
-	if err != nil {
-		return nil, fmt.Errorf("certificate %d: the private key cannot be opened: %w", id, err)
-	}
-	k, err := x509.ParsePKCS8PrivateKey(der)
+	signer, err := p.host.OwnKeys().Signer(ctx, q, keyID, p.now())
 	if err != nil {
 		return nil, fmt.Errorf("certificate %d: %w", id, err)
-	}
-	signer, ok := k.(crypto.Signer)
-	if !ok {
-		return nil, fmt.Errorf("certificate %d: the key cannot sign", id)
 	}
 	return &loaded{id: id, userID: userID, cert: cert, parents: parents, key: signer}, nil
 }
@@ -163,12 +152,12 @@ func (p *Plugin) SignDetached(ctx context.Context, from string, msgID int64, con
 			id     int64
 			userID *int64
 			chain  string
-			key    []byte
+			key    int64
 		)
-		sql := `SELECT c.id, c.user_id, c.chain, c.key FROM plugin_smime_certs c WHERE c.user_id IS NULL AND c.sign_mail
+		sql := `SELECT c.id, c.user_id, c.chain, c.key_id FROM plugin_smime_certs c WHERE c.user_id IS NULL AND c.sign_mail
 			AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 ORDER BY c.not_before DESC, c.id DESC LIMIT 1`
 		if personal {
-			sql = `SELECT c.id, c.user_id, c.chain, c.key FROM plugin_smime_certs c JOIN users u ON u.id = c.user_id
+			sql = `SELECT c.id, c.user_id, c.chain, c.key_id FROM plugin_smime_certs c JOIN users u ON u.id = c.user_id
 				WHERE c.sign_mail AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 AND NOT u.disabled
 				AND EXISTS (SELECT 1 FROM user_emails e WHERE e.user_id = u.id AND e.email = $1 AND e.verified)
 				ORDER BY c.not_before DESC, c.id DESC LIMIT 1`
@@ -180,7 +169,7 @@ func (p *Plugin) SignDetached(ctx context.Context, from string, msgID int64, con
 		if err != nil {
 			return nil, err
 		}
-		return p.load(id, userID, chain, key)
+		return p.load(ctx, p.host.DB, id, userID, chain, key)
 	}
 	var (
 		c   *loaded
@@ -231,9 +220,9 @@ func (p *Plugin) seal(ctx context.Context, q db.Querier, msg []byte) ([]byte, er
 	var (
 		id    int64
 		chain string
-		key   []byte
+		key   int64
 	)
-	err := q.QueryRow(ctx, `SELECT id, chain, key FROM plugin_smime_certs WHERE user_id IS NULL AND seal
+	err := q.QueryRow(ctx, `SELECT id, chain, key_id FROM plugin_smime_certs WHERE user_id IS NULL AND seal
 		AND not_before <= $1 AND not_after > $1 ORDER BY not_before DESC, id DESC LIMIT 1`, p.now()).Scan(&id, &chain, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		p.host.Log.Warn("S/MIME seal of signature evidence is on, but no valid certificate is marked for it")
@@ -242,7 +231,7 @@ func (p *Plugin) seal(ctx context.Context, q db.Querier, msg []byte) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	c, err := p.load(id, nil, chain, key)
+	c, err := p.load(ctx, q, id, nil, chain, key)
 	if err != nil {
 		return nil, err
 	}

@@ -3382,4 +3382,25 @@ var traps = []trap{
 		New:  "\tif held, err := s.app.Content.AnyLegalHold(ctx); err != nil || held && false {",
 		Pkg:  "./internal/server/", Tests: "^TestLegalHoldBlocksFinalDeletion$",
 	},
+	{
+		ID: "keys.x509-other-owner", About: "another owner signs with a certificate key of the store",
+		File: "internal/keys/x509.go",
+		Old:  "func (s *Store) Signer(ctx context.Context, q db.Querier, owner string, k *Stored, now time.Time) (crypto.Signer, error) {\n\tif OwnerOf(k.Name) != owner {",
+		New:  "func (s *Store) Signer(ctx context.Context, q db.Querier, owner string, k *Stored, now time.Time) (crypto.Signer, error) {\n\tif OwnerOf(k.Name) == \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSMIMEKeysInTheStore$",
+	},
+	{
+		ID: "smime.key-stays", About: "the key of a deleted S/MIME certificate stays in the key store",
+		File: "plugins/signature_smime/migrations/0001_smime.sql",
+		Old:  "    DELETE FROM keys WHERE id = OLD.key_id;",
+		New:  "    PERFORM 1;",
+		Pkg:  "./internal/server/", Tests: "^TestSMIMEKeysInTheStore$",
+	},
+	{
+		ID: "smime.renewal-new-name", About: "a renewed S/MIME certificate gets a new name instead of the next version",
+		File: "plugins/signature_smime/keys.go",
+		Old:  "\tif err == nil {\n\t\treturn name, nil\n\t}",
+		New:  "\tif err == nil && false {\n\t\treturn name, nil\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSMIMEKeysInTheStore$",
+	},
 }

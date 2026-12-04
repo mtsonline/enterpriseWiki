@@ -2,7 +2,6 @@ package signature_smime
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"math"
@@ -176,10 +175,6 @@ func (p *Plugin) upload(ctx context.Context, in Upload) (*Cert, error) {
 			return nil, apperr.BadRequest("no address of the certificate (%s) is a confirmed address of your account", strings.Join(c.emails, ", "))
 		}
 	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(c.key)
-	if err != nil {
-		return nil, err
-	}
 	signMail := in.SignMail == nil || *in.SignMail
 	var createdBy *int64
 	if pr.UserID > 0 {
@@ -187,29 +182,38 @@ func (p *Plugin) upload(ctx context.Context, in Upload) (*Cert, error) {
 	}
 	var id int64
 	err = pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO plugin_smime_certs(user_id, label, emails, subject, issuer, serial, fingerprint, not_before, not_after,
-				trusted, chain, key, sign_mail, seal, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'\x',$12,$13,$14)
-			ON CONFLICT (fingerprint, COALESCE(user_id, 0)) DO NOTHING RETURNING id`,
-			owner, in.Label, c.emails, c.cert.Subject.String(), c.cert.Issuer.String(), c.cert.SerialNumber.Text(16), fingerprintOf(c.cert),
-			c.cert.NotBefore, c.cert.NotAfter, c.trusted, chainPEM(c.cert, c.parents), signMail, in.Seal, createdBy).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		var dup bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_smime_certs WHERE fingerprint=$1 AND user_id IS NOT DISTINCT FROM $2)`,
+			fingerprintOf(c.cert), owner).Scan(&dup); err != nil {
+			return err
+		}
+		if dup {
 			return apperr.Conflict("this certificate is already stored")
 		}
+		name, err := p.keyName(ctx, tx, owner, c.emails)
 		if err != nil {
 			return err
 		}
-		sealed, err := p.host.Secrets.Seal(keyDER, aad(id))
+		purpose := "signature.smime.keys_org"
+		if owner != nil {
+			purpose = "signature.smime.keys_personal"
+		}
+		chain := chainPEM(c.cert, c.parents)
+		k, err := p.host.OwnKeys().AddX509(ctx, tx, name, purpose, c.key, c.cert, chain)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE plugin_smime_certs SET key=$2 WHERE id=$1`, id, sealed); err != nil {
+		err = tx.QueryRow(ctx, `INSERT INTO plugin_smime_certs(user_id, label, emails, subject, issuer, serial, fingerprint, not_before, not_after,
+				trusted, chain, key_id, key_name, sign_mail, seal, created_by)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+			owner, in.Label, c.emails, c.cert.Subject.String(), c.cert.Issuer.String(), c.cert.SerialNumber.Text(16), fingerprintOf(c.cert),
+			c.cert.NotBefore, c.cert.NotAfter, c.trusted, chain, k.ID, name, signMail, in.Seal, createdBy).Scan(&id)
+		if err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, "signature.smime.cert_add", "smime_cert", id, nil,
-			map[string]any{"user_id": owner, "emails": c.emails, "fingerprint": fingerprintOf(c.cert), "not_after": c.cert.NotAfter})
+			map[string]any{"user_id": owner, "emails": c.emails, "fingerprint": fingerprintOf(c.cert), "not_after": c.cert.NotAfter, "key": k.Ref()})
 	})
-	clear(keyDER)
 	if err != nil {
 		return nil, err
 	}
