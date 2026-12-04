@@ -92,12 +92,9 @@ func (p *Plugin) inventory(ctx context.Context) ([]keys.Item, error) {
 // the project owner, 04.12.2026): a renewal (same holder, the same
 // addresses) is the next version of the name of the certificate it renews;
 // any other certificate gets a name of its own, org-<n> for the
-// organisation, user-<id>-<n> for a person. Runs in tx with a lock, so two
-// uploads never take the same new name.
+// organisation, user-<id>-<n> for a person. The caller holds the lock of
+// the names (upload), so two uploads never take the same new name.
 func (p *Plugin) keyName(ctx context.Context, tx pgx.Tx, owner *int64, emails []string) (string, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('signature.smime:names'))`); err != nil {
-		return "", err
-	}
 	var name string
 	err := tx.QueryRow(ctx, `SELECT key_name FROM plugin_smime_certs WHERE user_id IS NOT DISTINCT FROM $1 AND emails @> $2 AND emails <@ $2
 		ORDER BY not_before DESC, id DESC LIMIT 1`, owner, emails).Scan(&name)

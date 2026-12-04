@@ -182,6 +182,11 @@ func (p *Plugin) upload(ctx context.Context, in Upload) (*Cert, error) {
 	}
 	var id int64
 	err = pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		// one upload at a time: the check for the same certificate and the
+		// choice of the key name see each other's result
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('signature.smime:names'))`); err != nil {
+			return err
+		}
 		var dup bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_smime_certs WHERE fingerprint=$1 AND user_id IS NOT DISTINCT FROM $2)`,
 			fingerprintOf(c.cert), owner).Scan(&dup); err != nil {

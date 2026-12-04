@@ -81,7 +81,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`pgversion`](../../../internal/pgversion/) | checks of the PostgreSQL version |
 | [`pluginmgr`](../../../internal/pluginmgr/) | installing, updating and removing plugins, rebuilding the program |
 | [`readability`](../../../internal/readability/) | long sentences and words (plain language) |
-| [`keys`](../../../internal/keys/) | inventory of keys, certificates and secrets with the quantum traffic light (`keys.go`); core entries in `internal/app/keys.go`, plugins through `Host.RegisterKeys`. Key store (`store.go`): table `keys`, sealed secret parts, signing only by the owner of the name |
+| [`keys`](../../../internal/keys/) | inventory of keys, certificates and secrets with the quantum traffic light (`keys.go`); core entries in `internal/app/keys.go`, plugins through `Host.RegisterKeys`. Key store (`store.go`): table `keys`, sealed secret parts, signing only by the owner of the name; keys of certificates (`x509.go`: RSA/ECDSA with certificate, a crypto.Signer instead of the key, the view of one owner `Owned`) |
 | [`secrets`](../../../internal/secrets/) | protection of secrets stored in the database |
 | [`server`](../../../internal/server/) | the REST API (`/api/v1`) and delivery of the frontend; routes by area, see below |
 | [`shellcmd`](../../../internal/shellcmd/) | shell commands of the macro and of workflow steps: approval by exact text, safe running |

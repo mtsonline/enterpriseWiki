@@ -81,7 +81,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`pgversion`](../../../internal/pgversion/) | Prüfungen der PostgreSQL-Version |
 | [`pluginmgr`](../../../internal/pluginmgr/) | Plugins installieren, aktualisieren und entfernen, das Programm neu bauen |
 | [`readability`](../../../internal/readability/) | lange Sätze und Wörter (einfache Sprache) |
-| [`keys`](../../../internal/keys/) | Inventar der Schlüssel, Zertifikate und Geheimnisse mit Quanten-Ampel (`keys.go`); Kern-Einträge in `internal/app/keys.go`, Plugins über `Host.RegisterKeys`. Schlüsselspeicher (`store.go`): Tabelle `keys`, versiegelte geheime Teile, Signieren nur durch den Besitzer des Namens |
+| [`keys`](../../../internal/keys/) | Inventar der Schlüssel, Zertifikate und Geheimnisse mit Quanten-Ampel (`keys.go`); Kern-Einträge in `internal/app/keys.go`, Plugins über `Host.RegisterKeys`. Schlüsselspeicher (`store.go`): Tabelle `keys`, versiegelte geheime Teile, Signieren nur durch den Besitzer des Namens; Schlüssel von Zertifikaten (`x509.go`: RSA/ECDSA mit Zertifikat, ein crypto.Signer statt des Schlüssels, die Sicht eines Besitzers `Owned`) |
 | [`secrets`](../../../internal/secrets/) | Schutz der in der Datenbank gespeicherten Geheimnisse |
 | [`server`](../../../internal/server/) | die REST-API (`/api/v1`) und die Auslieferung des Frontends; Routen nach Bereich, siehe unten |
 | [`shellcmd`](../../../internal/shellcmd/) | Shell-Befehle von Makro und Workflow-Schritten: Freigabe nach genauem Text, sicheres Ausführen |
