@@ -900,7 +900,7 @@ var traps = []trap{
 		ID: "attach.upload-right", About: "the upload button shows for people who may not add files",
 		File: "plugins/core_macros/attachments.go",
 		Old:  "(slices.Contains(c.Permissions, \"manage\") || mc.Service.CanAction(ctx, cat, perm.FilesAdd))",
-		New:  "c != nil",
+		New:  "(c != nil || mc.Service.CanAction(ctx, cat, perm.FilesAdd))",
 		Pkg:  "./internal/server/", Tests: "^TestAttachmentsAndCode$",
 	},
 	{
