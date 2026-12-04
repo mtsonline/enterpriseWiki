@@ -3410,4 +3410,11 @@ var traps = []trap{
 		New:  "\treturn ml != nil",
 		Pkg:  "./internal/license/", Tests: "^TestKeys$",
 	},
+	{
+		ID: "access.grant-adopts-category", About: "granting a request for access on a category without own rules cuts off those who had access from above",
+		File: "internal/content/search.go",
+		Old:  "\t\tif _, err := s.adoptTx(ctx, tx, categoryID, inh); err != nil {",
+		New:  "\t\tif _, err := s.adoptTx(ctx, tx, categoryID, inh[:0]); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestAccessGrantKeepsInherited$",
+	},
 }

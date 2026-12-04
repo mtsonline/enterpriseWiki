@@ -675,8 +675,18 @@ func TestAccessRequests(t *testing.T) {
 		} `json:"own"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", sub.ID), nil, &acl, 200)
-	if len(acl.Own) != 1 || acl.Own[0].SubjectID == nil || *acl.Own[0].SubjectID != req.ID || acl.Own[0].Permissions&2 != 0 {
-		t.Fatalf("rule: %+v", acl.Own)
+	// the rules from above were taken over first (TestAccessGrantKeepsInherited)
+	granted := 0
+	for _, r := range acl.Own {
+		if r.SubjectID != nil && *r.SubjectID == req.ID {
+			granted++
+			if r.Permissions != 1 {
+				t.Fatalf("rule of the requester: %+v", r)
+			}
+		}
+	}
+	if granted != 1 || len(acl.Own) < 2 {
+		t.Fatalf("rules: %+v", acl.Own)
 	}
 	// rate limit
 	for i := 0; i < 12; i++ {
