@@ -774,7 +774,11 @@ func (c *converter) block(b *strings.Builder, name string, params map[string]any
 	} else {
 		c.needs["macro:"+name] = true
 	}
-	data, _ := json.Marshal(params) // a map of strings and maps of strings
+	// Security: settings that hold a key or a password never travel
+	clean := importfile.WithoutSecrets(params, func() {
+		c.lose("setting of a macro that holds a key, a password or the address of a service (not carried over)")
+	})
+	data, _ := json.Marshal(clean) // a map of strings and maps of strings
 	b.WriteString("<" + tag + ` data-macro="` + name + `" data-params="` + esc(string(data)) + `">` + body + "</" + tag + ">")
 }
 

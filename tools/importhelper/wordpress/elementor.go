@@ -2,10 +2,12 @@ package wordpress
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
@@ -31,6 +33,7 @@ const (
 
 // layoutNode is one node of the tree.
 type layoutNode struct {
+	ID       string          `json:"id"`
 	Type     string          `json:"elType"` // section, column, container, widget
 	Widget   string          `json:"widgetType"`
 	Settings json.RawMessage `json:"settings"` // an object; an empty list when nothing is set
@@ -72,6 +75,18 @@ func (s layoutSettings) list(key string) []layoutSettings {
 // postBody converts the content of a post: its layout tree when the page
 // builder wrote one, else its content field.
 func (c *converter) postBody(x *Elem) string {
+	c.page = x.Get("wp:post_id")
+	layout := layoutOf(x)
+	if layout != "" {
+		if body, ok := c.layout(layout); ok {
+			return body
+		}
+	}
+	return c.convert(x.Get("content:encoded"))
+}
+
+// layoutOf returns the layout tree of a post the page builder wrote, or "".
+func layoutOf(x *Elem) string {
 	layout, mode := "", ""
 	for _, k := range x.Kids {
 		if k.Name != "wp:postmeta" {
@@ -84,12 +99,138 @@ func (c *converter) postBody(x *Elem) string {
 			mode = k.Get("wp:meta_value")
 		}
 	}
-	if mode == "builder" && layout != "" {
-		if body, ok := c.layout(layout); ok {
-			return body
+	if mode != "builder" || len(layout) > maxLayoutBytes {
+		return ""
+	}
+	return layout
+}
+
+// layoutForms returns the forms built inside the layout of a post, by the
+// id of their widget.
+func layoutForms(x *Elem) map[string]*form {
+	var nodes []layoutNode
+	layout := layoutOf(x)
+	if layout == "" || !strings.Contains(layout, `"form"`) || json.Unmarshal([]byte(layout), &nodes) != nil {
+		return nil
+	}
+	out := map[string]*form{}
+	var walk func(list []layoutNode, depth int)
+	walk = func(list []layoutNode, depth int) {
+		for i := range list {
+			n := &list[i]
+			if n.Type == "widget" && n.Widget == "form" && widgetID.MatchString(n.ID) && depth <= maxContentDepth {
+				set := layoutSettings{}
+				_ = json.Unmarshal(n.Settings, &set)
+				if f := widgetForm(set); len(f.fields) > 0 {
+					out[n.ID] = f
+				}
+			}
+			if depth < maxContentDepth {
+				walk(n.Elements, depth+1)
+			}
 		}
 	}
-	return c.convert(x.Get("content:encoded"))
+	walk(nodes, 0)
+	return out
+}
+
+var widgetID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
+
+// widgetTypes: type of a field of the form widget -> type of the wiki.
+var widgetTypes = map[string]string{"": "text", "text": "text", "email": "email", "textarea": "textarea", "url": "url", "tel": "tel", "number": "number",
+	"date": "date", "time": "time", "radio": "radio", "select": "select", "checkbox": "checkboxes", "acceptance": "consent", "upload": "file", "hidden": "hidden"}
+
+// widgetDropped are fields that protect the form against misuse.
+var widgetDropped = map[string]bool{"recaptcha": true, "recaptcha_v3": true, "honeypot": true}
+
+// widgetForm converts the form widget of the page builder. The same rules
+// as for the forms of form plugins apply (see forms.go): only one plain
+// address becomes an e-mail target, and everything the wiki has no place
+// for marks the form as incomplete.
+func widgetForm(set layoutSettings) *form {
+	f := &form{title: set.text("form_name"), complete: true}
+	if f.title == "" {
+		f.title = "Form"
+	}
+	used := map[string]bool{}
+	for _, fs := range set.list("form_fields") {
+		typ := fs.text("field_type")
+		wiki, known := widgetTypes[typ]
+		switch {
+		case widgetDropped[typ]:
+			continue
+		case !known || len(f.fields) >= formdef.MaxFields:
+			f.complete = false // password, HTML written by hand, steps
+			continue
+		}
+		label := fs.text("field_label")
+		if len(label) > formdef.MaxLabel {
+			label = label[:formdef.MaxLabel]
+		}
+		name := fs.text("custom_id")
+		if name == "" {
+			name = label
+		}
+		fd := formdef.Field{Type: wiki, Label: label, Required: fs.text("required") == "true", Placeholder: fs.text("placeholder"), ID: formdef.ID(name, used)}
+		if fd.Label == "" && wiki != "hidden" {
+			fd.Label = name
+		}
+		switch wiki {
+		case "select", "radio", "checkboxes":
+			seen := map[string]bool{}
+			for _, line := range strings.Split(fs.text("field_options"), "\n") {
+				// "label|value": the form shows the label and sends the value
+				label, value, piped := strings.Cut(strings.TrimSpace(line), "|")
+				if !piped {
+					value = label
+				}
+				if value == "" {
+					continue
+				}
+				if seen[value] || len(value) > 200 || len(fd.Options) >= formdef.MaxOptions {
+					f.complete = false
+					continue
+				}
+				seen[value] = true
+				fd.Options = append(fd.Options, formdef.Option{Value: value, Label: label})
+			}
+			if len(fd.Options) == 0 {
+				f.complete = false
+				continue
+			}
+			if wiki == "select" && fs.text("allow_multiple") == "true" {
+				fd.Type = "multiselect"
+			}
+			fd.Placeholder = ""
+		case "consent":
+			if text := strings.Join(formText(fs.text("acceptance_text")), " "); text != "" && len(text) <= formdef.MaxLabel {
+				fd.Label = text
+			}
+			fd.Placeholder = ""
+		case "textarea":
+			fd.Rows = 5
+		case "hidden":
+			fd.Default, fd.Placeholder = fs.text("field_value"), ""
+		case "file":
+			fd.Placeholder = ""
+			if n, err := strconv.Atoi(fs.text("file_sizes")); err == nil && n > 0 {
+				fd.MaxSizeMB = n
+			}
+			for _, ext := range strings.Split(fs.text("file_types"), ",") {
+				if ext = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ext)), "."); fileExt.MatchString(ext) {
+					fd.Accept = append(fd.Accept, "."+ext)
+				}
+			}
+		}
+		f.fields = append(f.fields, fd)
+	}
+	f.mail(set.text("email_to"), set.text("email_subject"))
+	// what else the form did when it was sent (a second mail, a call to a
+	// service, a redirect) has no counterpart
+	if actions, _ := set["submit_actions"].([]any); len(actions) > 1 {
+		f.complete = false
+	}
+	return f
 }
 
 // layout converts a layout tree. It reports false when the tree cannot be
@@ -120,6 +261,7 @@ func (c *converter) layoutNode(n *layoutNode, depth int) string {
 	_ = json.Unmarshal(n.Settings, &set) // an empty list stays an empty map
 	if n.Type == "widget" {
 		var b strings.Builder
+		c.widgetID = n.ID
 		c.widget(&b, n.Widget, set, n.Settings)
 		return b.String()
 	}
@@ -398,6 +540,22 @@ func (c *converter) widget(b *strings.Builder, name string, set layoutSettings, 
 		c.out(b, importfile.BlockRawHTML, map[string]any{"source": "widget html", "html": strings.ToValidUTF8(set.text("html"), "")}, "", false)
 	case "shortcode":
 		b.WriteString(c.convert(set.text("shortcode")))
+	case "form":
+		if ref, complete := c.res.layoutForm(c.page, c.widgetID); ref != "" {
+			href := importfile.RefPrefix + "ref/" + ref
+			title := set.text("form_name")
+			if title == "" {
+				title = "Form"
+			}
+			c.needs["type:content.forms"] = true
+			c.lose("form widget of a page builder (became a form element; the page links to it)")
+			// the settings of the widget stay out: the form element holds
+			// what was converted, and the rest may name recipients
+			c.out(b, importfile.BlockMissing, map[string]any{"source": "widget form", "form": href, "complete": complete},
+				`<a href="`+esc(href)+`">`+esc(title)+`</a>`, false)
+			return
+		}
+		fallthrough
 	default:
 		// a widget of an add-on, a form, a list of posts, a template: its
 		// settings stay with the block
@@ -407,7 +565,7 @@ func (c *converter) widget(b *strings.Builder, name string, set layoutSettings, 
 		// has decided; settings that hold a secret are left out altogether.
 		var params any = keys
 		if len(raw) <= maxWidgetSettings {
-			params = set
+			params = map[string]any(set) // the plain type: the check for secrets reads it
 		}
 		c.lose("widget " + lossName(name) + " of a page builder (kept as " + importfile.BlockMissing + ", shown to editors only)")
 		c.out(b, importfile.BlockMissing, map[string]any{"source": "widget " + name, "params": params, "restricted": true}, "", false)

@@ -63,6 +63,7 @@ type builder struct {
 	types     map[string]bool   // types of items of plugins that become elements
 	forms     map[string]*form  // item of a form plugin -> the form
 	formUsed  map[string]bool   // number or title of a form a current page shows
+	pageForms map[string]*form  // "post-widget" -> form built inside a page
 	cat       *catalogue
 }
 
@@ -175,7 +176,7 @@ func (b *builder) form(id, title string) (string, bool) {
 		return "e-" + id, f.complete
 	}
 	for _, key := range sortedKeys(b.forms) {
-		if hash := b.s.byID[key].meta["_hash"]; len(id) >= 7 && strings.HasPrefix(hash, id) {
+		if hash := b.formItem(key).meta["_hash"]; len(id) >= 7 && strings.HasPrefix(hash, id) {
 			return "e-" + key, b.forms[key].complete
 		}
 	}
@@ -187,9 +188,42 @@ func (b *builder) form(id, title string) (string, bool) {
 	return "", false
 }
 
+// formKind names what a form was in the source.
+func (b *builder) formKind(key string) string {
+	if b.forms[key].page != "" {
+		return "form widget"
+	}
+	return b.s.byID[key].typ
+}
+
+// formItem returns the item a form comes from: the form itself, or the
+// page it was built in.
+func (b *builder) formItem(key string) *item {
+	if page := b.forms[key].page; page != "" {
+		return b.s.byID[page]
+	}
+	return b.s.byID[key]
+}
+
+// layoutForm implements resolver: the form element a form built inside a
+// page became.
+func (b *builder) layoutForm(page, widget string) (string, bool) {
+	if f := b.forms[page+"-"+widget]; f != nil {
+		return "e-" + page + "-" + widget, f.complete
+	}
+	return "", false
+}
+
 // formState: a form a current page shows is current. A form no page
 // shows was reachable by nobody; it arrives as a draft.
 func (b *builder) formState(it *item) string {
+	if it.carried() {
+		// a form built inside a page is as visible as its page
+		if s := it.state(); s != "" {
+			return s
+		}
+		return "draft"
+	}
 	hash := it.meta["_hash"]
 	for id := range b.formUsed {
 		if id == it.id || (len(id) >= 7 && strings.HasPrefix(hash, id)) {
@@ -211,6 +245,9 @@ func (b *builder) plan() {
 				b.forms[it.id] = f
 			}
 		}
+	}
+	for key, f := range b.pageForms {
+		b.forms[key] = f
 	}
 	for id, f := range b.forms {
 		if len(f.fields) == 0 {
@@ -292,8 +329,14 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	// the blocks several posts share are kept: a post that uses one gets
 	// its content
 	shared, sharedBytes := map[string]string{}, 0
-	formUsed := map[string]bool{}
+	formUsed, pageForms := map[string]bool{}, map[string]*form{}
 	s, _, err := readSite(e, func(it *item, x *Elem) error {
+		if it.carried() && it.state() != "" {
+			for widget, f := range layoutForms(x) {
+				f.page = it.id
+				pageForms[it.id+"-"+widget] = f
+			}
+		}
 		if it.carried() && it.state() == "current" {
 			for _, m := range formUse.FindAllStringSubmatch(x.Get("content:encoded"), -1) {
 				formUsed[m[1]+m[2]] = true
@@ -311,7 +354,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		return nil, err
 	}
 	b := &builder{e: e, s: s, blocks: shared, users: map[string]string{}, byUID: map[string]string{}, isElement: map[string]bool{}, category: map[string]string{},
-		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}, types: map[string]bool{}, forms: map[string]*form{}, formUsed: formUsed}
+		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}, types: map[string]bool{}, forms: map[string]*form{}, formUsed: formUsed, pageForms: pageForms}
 	if b.cat, err = plugins(); err != nil {
 		return nil, err
 	}
@@ -502,13 +545,13 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 	for _, id := range sortedKeys(b.forms) {
-		it := s.byID[id]
+		it := b.formItem(id)
 		b.conv.needs["type:content.forms"] = true
 		if !b.forms[id].complete {
 			b.conv.lose("form of a form plugin (became a form element without the fields and targets the conversion does not know)")
 		}
 		if err := add(importfile.Line{Kind: "element", Ref: "e-" + id, Category: formsRef, Type: "content.forms", State: b.formState(it),
-			CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Source: &importfile.Source{Kind: it.typ, ID: id, Title: it.title}}); err != nil {
+			CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Source: &importfile.Source{Kind: b.formKind(id), ID: id, Title: b.forms[id].title}}); err != nil {
 			return err
 		}
 	}
@@ -569,7 +612,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 	for _, id := range sortedKeys(b.forms) {
-		it := s.byID[id]
+		it := b.formItem(id)
 		if err := add(importfile.Line{Kind: "revision", Element: "e-" + id, Number: 1, Title: b.forms[id].title, Author: b.userRef(it.creator), At: it.date,
 			Body: &importfile.Body{Format: "config", Source: b.forms[id].config()}}); err != nil {
 			return err

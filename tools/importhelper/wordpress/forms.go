@@ -28,6 +28,9 @@ type form struct {
 	mailTo   string // one plain address, or ""
 	subject  string
 	complete bool // everything of the form has a place in the wiki
+	// page is the post a form built inside a page belongs to ("" for a
+	// form that is an item of its own)
+	page string
 }
 
 // config returns the settings of the form element.

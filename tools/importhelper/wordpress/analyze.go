@@ -15,12 +15,13 @@ var versionForm = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$`)
 // nobody resolves nothing: the report only counts.
 type nobody struct{}
 
-func (nobody) link(string) string                 { return "" }
-func (nobody) file(string) string                 { return "" }
-func (nobody) fileByID(string) string             { return "" }
-func (nobody) attached(string) []string           { return nil }
-func (nobody) shared(string) (string, bool)       { return "", false }
-func (nobody) form(string, string) (string, bool) { return "", false }
+func (nobody) link(string) string                       { return "" }
+func (nobody) file(string) string                       { return "" }
+func (nobody) fileByID(string) string                   { return "" }
+func (nobody) attached(string) []string                 { return nil }
+func (nobody) shared(string) (string, bool)             { return "", false }
+func (nobody) form(string, string) (string, bool)       { return "", false }
+func (nobody) layoutForm(string, string) (string, bool) { return "", false }
 
 // Analyze reads the export and describes its structure: kinds of items,
 // blocks and shortcodes with the names of their settings, files, and how

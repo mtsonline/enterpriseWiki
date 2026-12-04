@@ -28,6 +28,8 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`<div data-macro="tabs"`, q(`"label":"One"`), `<h3>One</h3><p>first</p><hr><h3>Two &amp; more</h3><p>second</p>`}, nil},
 		{"steps", mac("ui-steps", "", mac("ui-step", par("title", "A"), `<p>a</p>`)+mac("ui-step", par("title", "B"), `<p>b</p>`)),
 			[]string{`data-macro="timeline"`, q(`"direction":"vertical"`), `<h3>A</h3><p>a</p><hr><h3>B</h3><p>b</p>`}, nil},
+		{"settings with a secret never travel", mac("sql-query", par("dataSource", "main")+par("password", "hunter2")+par("apiToken", "tok-1"), `<p>select 1</p>`),
+			[]string{`data-macro="import-missing"`, q(`"dataSource":"main"`)}, []string{"hunter2", "tok-1", "password", "apiToken"}},
 		{"column without a body", mac("section", "", mac("column", "", "")+mac("column", "", `<p>b</p>`)), []string{`data-macro="grid"`, `<hr><p>b</p>`}, nil},
 		{"query of a list", mac("contentbylabel", par("cql", `label = "a" and space = "KEY"`)+par("max", "5"), ""),
 			[]string{`data-macro="import-missing"`, q(`"query":{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"]},{"filter":"category","op":"=","values":["KEY"]}]}`)}, nil},

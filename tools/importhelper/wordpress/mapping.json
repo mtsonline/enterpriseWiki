@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.5",
+ "version": "2026-12-04.6",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -2186,9 +2186,9 @@
   },
   {
    "source": "elementor:form",
-   "state": "missing",
+   "state": "partial",
    "as": "missing",
-   "note": "Widget of a page builder that keeps its layout in a setting of the post. Form built in the page (paid version of the builder). Kept as a marked block only editors see, with its fields; settings that hold a key or the address of a service are left out. A converter to a form element is the next step. Names of the settings follow the public source of the builder and are not confirmed by an export."
+   "note": "Form built in the page (paid version of the builder). Becomes a form element of the wiki (content.forms) with its fields; the page keeps a marked block with a link to it. Only one plain e-mail address becomes an e-mail target and the import asks before a form sends anything; calls to services, a second mail and redirects are not carried over and the form then counts as incomplete. Names of the settings follow the public source of the builder and are not confirmed by an export."
   },
   {
    "source": "elementor:template",

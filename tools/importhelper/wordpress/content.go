@@ -45,6 +45,9 @@ type resolver interface {
 	// form returns the form element a form of a form plugin became, named
 	// by its number or its title, and whether all of it was converted.
 	form(id, title string) (ref string, complete bool)
+	// layoutForm returns the form element a form built inside a page
+	// became, named by the post and the widget.
+	layoutForm(page, widget string) (ref string, complete bool)
 }
 
 // use counts how often a block or shortcode occurs and which settings it
@@ -55,12 +58,14 @@ type use struct {
 }
 
 type converter struct {
-	wiki   *capabilities.List
-	blocks map[string]*Mapping
-	res    resolver
-	losses map[string]int
-	needs  map[string]bool
-	uses   map[string]*use
+	page     string // number of the post whose layout is converted
+	widgetID string // id of the widget being converted
+	wiki     *capabilities.List
+	blocks   map[string]*Mapping
+	res      resolver
+	losses   map[string]int
+	needs    map[string]bool
+	uses     map[string]*use
 	// inMissing counts the marked blocks around the place being written:
 	// a block without a counterpart inside one is part of it and gets no
 	// mark of its own
@@ -396,50 +401,15 @@ paragraph:
 }
 
 // out writes a block of the wiki or of the import.
-// secretName matches the names of settings that hold a key, a password or
-// the address of a service to call. Plugins store such values in the
-// settings of blocks, shortcodes and widgets.
-var secretName = regexp.MustCompile(`(?i)passw|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|site[_-]?key|licen[cs]e|webhook|credential|oauth|authorization`)
-
-// scrub returns the settings of a block without the ones whose name says
-// they hold a secret. Security: the settings travel inside the page,
-// where everybody who may read the page can see them; on the old site only
-// editors saw them. The names of what was left out are not kept either.
-func (c *converter) scrub(v any, depth int) any {
-	if depth > 20 {
-		return nil
+// scrub returns the settings of a block without the ones that hold a
+// secret (see importfile.WithoutSecrets).
+func (c *converter) scrub(v any) any {
+	if set, ok := v.(layoutSettings); ok {
+		v = map[string]any(set)
 	}
-	switch m := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(m))
-		for k, x := range m {
-			if secretName.MatchString(k) {
-				c.lose("setting of a block, shortcode or widget that holds a key, a password or the address of a service (not carried over)")
-				continue
-			}
-			out[k] = c.scrub(x, depth+1)
-		}
-		return out
-	case layoutSettings:
-		return c.scrub(map[string]any(m), depth)
-	case map[string]string:
-		out := make(map[string]string, len(m))
-		for k, x := range m {
-			if secretName.MatchString(k) {
-				c.lose("setting of a block, shortcode or widget that holds a key, a password or the address of a service (not carried over)")
-				continue
-			}
-			out[k] = x
-		}
-		return out
-	case []any:
-		out := make([]any, len(m))
-		for i, x := range m {
-			out[i] = c.scrub(x, depth+1)
-		}
-		return out
-	}
-	return v
+	return importfile.WithoutSecrets(v, func() {
+		c.lose("setting of a block, shortcode or widget that holds a key, a password or the address of a service (not carried over)")
+	})
 }
 
 func (c *converter) out(b *strings.Builder, name string, params map[string]any, body string, inline bool) {
@@ -452,7 +422,7 @@ func (c *converter) out(b *strings.Builder, name string, params map[string]any, 
 	} else {
 		c.needs["macro:"+name] = true
 	}
-	data, _ := json.Marshal(c.scrub(params, 0))
+	data, _ := json.Marshal(c.scrub(params))
 	b.WriteString("<" + tag + ` data-macro="` + name + `" data-params="` + esc(string(data)) + `">` + body + "</" + tag + ">")
 }
 

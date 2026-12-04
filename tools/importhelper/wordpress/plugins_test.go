@@ -60,7 +60,8 @@ const layoutJSON = `[{"id":"a1","elType":"section","settings":[],"elements":[
  {"id":"c5","elType":"widget","widgetType":"accordion","settings":{"tabs":[{"tab_title":"SECRET q1","tab_content":"<p>SECRET a1</p>"},{"tab_title":"SECRET q2","tab_content":"<p>SECRET a2</p>"}]},"elements":[]},
  {"id":"c6","elType":"widget","widgetType":"counter","settings":{"ending_number":1234,"title":"SECRET customers","suffix":"+"},"elements":[]},
  {"id":"c7","elType":"widget","widgetType":"html","settings":{"html":"<script>steal()</script>"},"elements":[]},
- {"id":"c8","elType":"widget","widgetType":"form","settings":{"form_name":"SECRET contact","email_to":"boss@example.org","webhooks":"https://hooks.example.org/SECRETHOOK","mailchimp_api_key":"SECRETKEY-us1","form_fields":[{"custom_id":"name","field_label":"SECRET label"}]},"elements":[]}]}]`
+ {"id":"c8","elType":"widget","widgetType":"form","settings":{"form_name":"SECRET contact","email_to":"boss@example.org","webhooks":"https://hooks.example.org/SECRETHOOK","mailchimp_api_key":"SECRETKEY-us1","submit_actions":["email","webhook"],"form_fields":[{"custom_id":"name","field_type":"text","field_label":"SECRET label","required":"true"},{"custom_id":"topic","field_type":"select","field_label":"SECRET topic","field_options":"SECRET one|1\nSECRET two|2"},{"custom_id":"ok","field_type":"acceptance","field_label":"x","acceptance_text":"SECRET agree"},{"custom_id":"bot","field_type":"honeypot"}]},"elements":[]},
+ {"id":"c9","elType":"widget","widgetType":"posts","settings":{"posts_per_page":6,"license_key":"SECRETLICENSE"},"elements":[]}]}]`
 
 func pluginWXR() string {
 	lang := `<category domain="language" nicename="de">` + cdata("Deutsch") + `</category><category domain="post_translations" nicename="pll_5f3a">` + cdata("pll_5f3a") + `</category>`
@@ -434,8 +435,8 @@ func TestPluginLayout(t *testing.T) {
 		`<div data-macro="accordion" data-params="{}"><h3>SECRET q1</h3><p>SECRET a1</p><hr><h3>SECRET q2</h3><p>SECRET a2</p></div>`,
 		`<div data-macro="counter" data-params="{&#34;label&#34;:&#34;SECRET customers&#34;,&#34;suffix&#34;:&#34;+&#34;,&#34;value&#34;:&#34;1234&#34;}"></div>`,
 		`data-macro="import-raw-html"`,
-		`&#34;restricted&#34;:true,&#34;source&#34;:&#34;widget form&#34;`,
-		`&#34;email_to&#34;:&#34;boss@example.org&#34;`,
+		`data-params="{&#34;complete&#34;:false,&#34;form&#34;:&#34;/.ewiki-import/ref/e-16-c8&#34;,&#34;source&#34;:&#34;widget form&#34;}"><a href="/.ewiki-import/ref/e-16-c8">SECRET contact</a></div>`,
+		`data-params="{&#34;params&#34;:{&#34;posts_per_page&#34;:6},&#34;restricted&#34;:true,&#34;source&#34;:&#34;widget posts&#34;}"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %s\n%s", want, body)
@@ -445,7 +446,29 @@ func TestPluginLayout(t *testing.T) {
 		t.Errorf("the plain copy or a script is in the page: %s", body)
 	}
 	// Security: keys and addresses of services never travel
-	for _, secret := range []string{"SECRETKEY", "SECRETHOOK", "mailchimp_api_key", "webhooks"} {
+	config, state := "", ""
+	for _, l := range lines {
+		if l.Kind == "revision" && l.Element == "e-16-c8" {
+			config = l.Body.Source
+		}
+		if l.Kind == "element" && l.Ref == "e-16-c8" {
+			state = l.State + " " + l.Type + " " + l.Category
+		}
+	}
+	if want := `{"fields":[{"id":"name","type":"text","label":"SECRET label","required":true},` +
+		`{"id":"topic","type":"select","label":"SECRET topic","options":[{"value":"1","label":"SECRET one"},{"value":"2","label":"SECRET two"}]},` +
+		`{"id":"ok","type":"consent","label":"SECRET agree"}],"targets":{"email":[{"body":"{{all}}","subject":"SECRET contact","to":"boss@example.org"}],"store":true}}`; config != want {
+		t.Errorf("form of the widget:\n%s\nwant\n%s", config, want)
+	}
+	if f, err := content_forms.Decode([]byte(config)); err != nil {
+		t.Errorf("the forms element of the wiki cannot read the settings: %v", err)
+	} else if err := f.Validate(); err != nil {
+		t.Errorf("the forms element of the wiki refuses the settings: %v", err)
+	}
+	if state != "current content.forms c-forms" {
+		t.Errorf("form element: %q", state)
+	}
+	for _, secret := range []string{"SECRETKEY", "SECRETHOOK", "SECRETLICENSE", "mailchimp_api_key", "webhooks", "license_key"} {
 		if strings.Contains(raw, secret) {
 			t.Errorf("%q is in the import file", secret)
 		}
