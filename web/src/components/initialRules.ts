@@ -23,9 +23,10 @@ export interface DraftRule {
 }
 
 /** The rules a new category gets when the tab is not touched: on the top
- * level reading by all signed-in people, below none (the rules from above). */
-export function defaultRules(topLevel: boolean): DraftRule[] {
-  return topLevel ? [{ subject_type: 'authenticated', subject_id: null, permissions: 1, actions: [] }] : [];
+ * level the template Reader for all signed-in people (view and its single
+ * permissions such as commenting), below none (the rules from above). */
+export function defaultRules(topLevel: boolean, readerActions: string[]): DraftRule[] {
+  return topLevel ? [{ subject_type: 'authenticated', subject_id: null, permissions: 1, actions: [...readerActions] }] : [];
 }
 
 export interface InitialRules {
@@ -51,7 +52,8 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
   const [first, roles, catalog] = await Promise.all([usable(category), api.get<Role[]>('roles').catch(() => []), loadCatalog()]);
   let groups = first;
   const defs = catalog.permissions;
-  let rules = element ? [] : defaultRules(topLevel);
+  const readerActions = catalog.presets.reader?.actions ?? [];
+  let rules = element ? [] : defaultRules(topLevel, readerActions);
   let top = topLevel;
   let touched = false;
   const subject = (r: DraftRule): string => {
@@ -135,7 +137,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
     setTopLevel(v: boolean) {
       if (element || v === top) return;
       top = v;
-      if (!touched) rules = defaultRules(v);
+      if (!touched) rules = defaultRules(v, readerActions);
       draw();
     },
     async setPlace(cat: number) {

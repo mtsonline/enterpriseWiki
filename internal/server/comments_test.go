@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/mtsonline/enterprisewiki/internal/config"
 )
+
+// commenting are the single permissions of comments in the template Reader
+// (rules of tests that comment give them along with the core bits).
+var commenting = []string{"core.comments.read", "core.comments.write", "core.comments.edit_own", "core.comments.delete_own"}
 
 func TestComments(t *testing.T) {
 	e := setup(t)
@@ -17,7 +19,9 @@ func TestComments(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"guest_visible": true, "titles": map[string]string{"en": "Team"}}, &root, 201)
 	var el elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": root.ID, "type": "core.html", "title": "Plan", "body": htmlBody("<p>x</p>")}, &el, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	// reading, writing and editing own comments, but not deleting them
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 1,
+		"actions": []string{"core.comments.read", "core.comments.write", "core.comments.edit_own"}}, nil, 201)
 	var bob idResp
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob"}, &bob, 201)
 	bobc := e.client()
@@ -97,15 +101,51 @@ func TestComments(t *testing.T) {
 	if len(audit.Entries) < 5 {
 		t.Fatalf("comment changes not audited: %+v", audit)
 	}
-	// stricter setting: commenting needs Edit permission
-	if err := e.app.Config.Update(func(c *config.Config) error {
-		c.Settings = map[string]map[string]any{"core.comments": {"write_permission": "edit"}}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	// each single permission on its own: a page where all signed-in people
+	// only view, bob writes without reading, carol reads without writing
+	var only elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": root.ID, "type": "core.html", "title": "Only", "body": htmlBody("<p>x</p>")}, &only, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", only.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", only.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1,
+		"actions": []string{"core.comments.write"}}, nil, 201)
+	var carol idResp
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "carol", "password": "Carol-Passw0rd!x", "display_name": "Carol"}, &carol, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", only.ID), map[string]any{"subject_type": "user", "subject_id": carol.ID, "permissions": 1,
+		"actions": []string{"core.comments.read"}}, nil, 201)
+	carolc := e.client()
+	carolc.login("carol", "Carol-Passw0rd!x")
+	ob := fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", only.ID)
+	var first comment
+	admin.must("POST", ob, map[string]any{"body": "First"}, &first, 201)
+	var seen struct {
+		Comments   []comment `json:"comments"`
+		CanRead    bool      `json:"can_read"`
+		CanComment bool      `json:"can_comment"`
 	}
-	if got := bobc.do("POST", base, map[string]any{"body": "x"}, nil); got != 403 {
-		t.Fatalf("view-only user comments with write_permission=edit: %d", got)
+	bobc.must("GET", ob, nil, &seen, 200)
+	if seen.CanRead || len(seen.Comments) != 0 || !seen.CanComment {
+		t.Fatalf("writing without reading: %+v", seen)
+	}
+	var mine comment
+	bobc.must("POST", ob, map[string]any{"body": "Blind"}, &mine, 201)
+	if mine.CanEdit || mine.CanDelete {
+		t.Fatalf("own comment editable without edit_own/delete_own: %+v", mine)
+	}
+	if got := bobc.do("POST", ob, map[string]any{"body": "Re", "parent_id": first.ID}, nil); got != 400 {
+		t.Fatalf("replying without reading: %d", got)
+	}
+	if got := bobc.do("PUT", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", mine.ID), map[string]any{"body": "x"}, nil); got != 403 {
+		t.Fatalf("editing the own comment without edit_own: %d", got)
+	}
+	if got := bobc.do("GET", fmt.Sprintf("/api/v1/x/core.reactions/comment/%d", first.ID), nil, nil); got != 404 {
+		t.Fatalf("reactions of a comment bob may not read: %d", got)
+	}
+	carolc.must("GET", ob, nil, &seen, 200)
+	if !seen.CanRead || len(seen.Comments) != 2 || seen.CanComment {
+		t.Fatalf("reading without writing: %+v", seen)
+	}
+	if got := carolc.do("POST", ob, map[string]any{"body": "x"}, nil); got != 403 {
+		t.Fatalf("commenting without write: %d", got)
 	}
 }
 
@@ -118,7 +158,7 @@ func TestCommentNotifications(t *testing.T) {
 	var root, secret cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &root, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": root.ID, "titles": map[string]string{"en": "Board"}}, &secret, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 7}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "authenticated", "permissions": 7, "actions": commenting}, nil, 201)
 	closed(t, admin, secret.ID)
 	for _, n := range []string{"amy", "bo"} {
 		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "display_name": n, "email": n + "@example.com"}, nil, 201)
@@ -136,6 +176,18 @@ func TestCommentNotifications(t *testing.T) {
 	e.flushMail(t)
 	if !c.find("amy@example.com", "bo commented on") || !c.find("bo@example.com", "amy commented on") || c.find("amy@example.com", "Thanks!") {
 		t.Fatalf("comment notifications: %d", c.count())
+	}
+	// a page whose people view and comment, but do not read the comments:
+	// its creator is not told about a comment
+	var blind elem
+	amy.must("POST", "/api/v1/elements", map[string]any{"category_id": root.ID, "type": "core.html", "title": "Blind", "body": htmlBody("<p>x</p>")}, &blind, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", blind.ID), map[string]any{"subject_type": "authenticated", "permissions": 1,
+		"actions": []string{"core.comments.write"}}, nil, 201)
+	before := c.count()
+	bo.must("POST", fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", blind.ID), map[string]any{"body": "Unseen"}, nil, 201)
+	e.flushMail(t)
+	if c.count() != before {
+		t.Fatal("notification about a comment the recipient may not read")
 	}
 	// a page in a hidden category: commenters' notifications only go to users who can see it
 	var hidden elem

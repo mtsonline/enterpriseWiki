@@ -458,7 +458,7 @@ In den *Kategorie-Einstellungen* lässt sich ein **Atom/RSS-Feed** einschalten (
 Unter *Mein Profil → E-Mail-Benachrichtigungen* legen Sie fest, worüber Sie per E-Mail informiert werden: neue Aufgaben und Erinnerungen, Abschluss Ihrer Vorgänge, Kommentare zu Ihren Seiten und Antworten in Diskussionen sowie Änderungen an beobachteten Inhalten. Voraussetzung ist eine E-Mail-Adresse im Profil. Ist der E-Mail-Versand vom Betrieb abgeschaltet, weist das Profil darauf hin.
 
 ## Kommentare
-Unter jeder Seite können angemeldete Benutzer kommentieren und auf Kommentare antworten. Eigene Kommentare lassen sich bearbeiten; zum Löschen brauchen Sie das Recht *Eigene Kommentare löschen* (in der Vorlage *Leser*). Links werden automatisch verlinkt.
+Unter jeder Seite können angemeldete Benutzer kommentieren und auf Kommentare antworten. Lesen, Schreiben, Bearbeiten und Löschen der eigenen Kommentare sind einzelne Rechte (*Kommentare lesen*, *Kommentieren*, *Eigene Kommentare bearbeiten*, *Eigene Kommentare löschen*); die Vorlage *Leser* enthält alle vier, so lassen sie sich einzeln wegnehmen. Links werden automatisch verlinkt.
 
 ## Verlauf und Wiederherstellen
 

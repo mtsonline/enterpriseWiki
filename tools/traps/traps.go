@@ -2480,8 +2480,15 @@ var traps = []trap{
 	{
 		ID: "comments.notice-without-view-right", About: "a notice of a comment goes to people who may not see the page",
 		File: "plugins/core_comments/plugin.go",
-		Old:  "		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) {",
+		Old:  "		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) && p.readsAs(ctx, pr, c.ElementID, cat) {",
 		New:  "		if true {",
+		Pkg:  "./internal/server/", Tests: "Comment",
+	},
+	{
+		ID: "comments.notice-without-read", About: "a notice of a comment goes to people who may not read the comments",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) && p.readsAs(ctx, pr, c.ElementID, cat) {",
+		New:  "		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) {",
 		Pkg:  "./internal/server/", Tests: "Comment",
 	},
 	{
@@ -3560,7 +3567,7 @@ var traps = []trap{
 	{
 		ID: "comments.delete-own-needs-permission", About: "the author deletes the own comment without core.comments.delete_own",
 		File: "plugins/core_comments/plugin.go",
-		Old:  "\tc.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, \"core.comments.delete_own\")) ||",
+		Old:  "\tc.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, permDelOwn)) ||",
 		New:  "\tc.CanDelete = own ||",
 		Pkg:  "./internal/server/", Tests: "^TestComments$",
 	},
@@ -3619,5 +3626,40 @@ var traps = []trap{
 		Old:  "\t\tif !perm.Has(ctx, \"core.categories.create_top\") {\n\t\t\tif err := s.requireTopLevel(ctx); err != nil {",
 		New:  "\t\tif true {\n\t\t\tif err := s.requireTopLevel(ctx); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestCreateTopCategories$",
+	},
+	{
+		ID: "comments.read", About: "the comments of a page are listed without core.comments.read",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "\t\tif !p.canRead(ctx, id, cat) {\n\t\t\t// the page is visible, its comments are not: nothing to list",
+		New:  "\t\tif false {\n\t\t\t// the page is visible, its comments are not: nothing to list",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
+	},
+	{
+		ID: "comments.write", About: "commenting works without core.comments.write",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "me != nil && me.ID() != 0 && p.host.CanElement(ctx, elementID, cat, permWrite) && !p.host.ACL.Archived(ctx, cat)",
+		New:  "me != nil && me.ID() != 0 && !p.host.ACL.Archived(ctx, cat)",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
+	},
+	{
+		ID: "comments.edit-own", About: "the own comment is editable without core.comments.edit_own",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "\tc.CanEdit = own && p.host.CanElement(ctx, c.ElementID, cat, permEditOwn) && !p.host.ACL.Archived(ctx, cat)",
+		New:  "\tc.CanEdit = own && !p.host.ACL.Archived(ctx, cat)",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
+	},
+	{
+		ID: "comments.reply-reads", About: "a reply works without reading the thread",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "\t\t\tif !p.canRead(ctx, id, cat) {\n\t\t\t\treturn nil, apperr.BadRequest(\"invalid parent comment\")",
+		New:  "\t\t\tif false {\n\t\t\t\treturn nil, apperr.BadRequest(\"invalid parent comment\")",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
+	},
+	{
+		ID: "comments.reactions-read", About: "the reactions of a comment are shown without reading the comments",
+		File: "plugins/core_reactions/plugin.go",
+		Old:  "\t\tif me != nil && me.ID() != 0 && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
+		New:  "\t\tif false && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
 	},
 }

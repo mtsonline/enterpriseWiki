@@ -328,7 +328,7 @@ func buildDemo(d *demoRun) {
 	r.root = d.category(0, "Demo: Enterprise Wiki", "Demo: Enterprise Wiki",
 		"Two ways into the wiki: an example company and a tour of all features – created under Administration → Demo, removed there without a trace.",
 		"Zwei Wege ins Wiki: eine Beispiel-Firma und ein Rundgang durch alle Funktionen – angelegt unter Administration → Demo und dort spurlos wieder entfernt.", nil)
-	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil)
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "preset": "reader"}, nil)
 	demoPeople(d, r)
 	demoMedia(d, r)
 	if d.err != nil {

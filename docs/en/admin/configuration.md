@@ -372,7 +372,6 @@ Further plugin settings:
 | Plugin | Keys | Meaning |
 |---|---|---|
 | `search.external` | `engine`, `url`, `index`, `api_key`, `username`, `password` | external search engine, see [plugins.md](plugins.md#external-search-engine) |
-| `core.comments` | `write_permission` | `view` (default): every signed-in user with read permission may comment; `edit`: only with edit permission |
 
 The settings of the sign-in methods (`auth.ldap`, `auth.oidc`, `auth.shib`) are described in [authentication.md](authentication.md).
 

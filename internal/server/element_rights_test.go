@@ -39,7 +39,7 @@ func TestElementRights(t *testing.T) {
 		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"groups": []int64{staff.ID}}, nil, 200)
 	}
 	rule := func(c int64, who string, perms int) {
-		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": users[who], "permissions": perms}, nil, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "user", "subject_id": users[who], "permissions": perms, "actions": commenting}, nil, 201)
 	}
 	rule(cat.ID, "rea", 1)
 	rule(cat.ID, "edi", 1|2|4|8)
@@ -71,7 +71,7 @@ func TestElementRights(t *testing.T) {
 		t.Fatalf("acl: %+v", acl)
 	}
 	var graRule obj
-	man.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), map[string]any{"subject_type": "user", "subject_id": users["gra"], "permissions": 1 | 32}, &graRule, 201)
+	man.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", secret.ID), map[string]any{"subject_type": "user", "subject_id": users["gra"], "permissions": 1 | 32, "actions": []string{"core.comments.read"}}, &graRule, 201)
 
 	// --- people without a rule: nothing on any path
 	for _, who := range []struct {

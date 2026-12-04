@@ -460,7 +460,7 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
 ## Comments
-Below every page, signed-in users can comment and answer comments. Your own comments can be edited; deleting them needs the permission *Delete own comments* (in the template *Reader*). Links are linked automatically.
+Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one. Links are linked automatically.
 
 ## History and restoring
 

@@ -110,3 +110,93 @@ func TestCreateTopCategories(t *testing.T) {
 		t.Fatalf("moving a category to the top level: %d", code)
 	}
 }
+
+// TestPresetsAreSingleRights: every right of the templates Reader, Editor
+// and Manager also exists on its own (decision of the project owner,
+// 04.12.2026): each core bit and each named permission of a template can be
+// given alone, and the rule then holds exactly it. A right that would only
+// come with a template makes this test fail.
+func TestPresetsAreSingleRights(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var catalog struct {
+		Permissions []struct {
+			Key   string `json:"key"`
+			Scope string `json:"scope"`
+		} `json:"permissions"`
+		Presets map[string]struct {
+			Permissions int      `json:"permissions"`
+			Actions     []string `json:"actions"`
+		} `json:"presets"`
+	}
+	admin.must("GET", "/api/v1/permissions", nil, &catalog, 200)
+	declared := map[string]string{}
+	for _, d := range catalog.Permissions {
+		declared[d.Key] = d.Scope
+	}
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Single"}}, &c, 201)
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "single", "password": "Passw0rd!Passw0rd", "display_name": "Single", "email": "single@example.com"}, &u, 201)
+	type rule struct {
+		ID          int64    `json:"id"`
+		Permissions int      `json:"permissions"`
+		Actions     []string `json:"actions"`
+		Effective   int      `json:"effective"`
+		EffActions  []string `json:"effective_actions"`
+	}
+	alone := func(bits int, actions []string) rule {
+		t.Helper()
+		var r rule
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID,
+			"permissions": bits, "actions": actions}, &r, 201)
+		var rules struct {
+			Own []rule `json:"own"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), nil, &rules, 200)
+		for _, x := range rules.Own {
+			if x.ID == r.ID {
+				r = x
+			}
+		}
+		admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", r.ID), nil, nil, 204)
+		return r
+	}
+	seen := map[string]bool{}
+	for _, name := range []string{"reader", "editor", "manager"} {
+		p, ok := catalog.Presets[name]
+		if !ok || p.Permissions == 0 {
+			t.Fatalf("template %s missing: %+v", name, catalog.Presets)
+		}
+		for bit := 1; bit <= p.Permissions; bit <<= 1 {
+			if p.Permissions&bit == 0 || seen[fmt.Sprint(bit)] {
+				continue
+			}
+			seen[fmt.Sprint(bit)] = true
+			if r := alone(1|bit, []string{}); r.Permissions != 1|bit || len(r.Actions) != 0 || r.Effective != 1|bit {
+				t.Fatalf("template %s: the bit %d alone gave %+v", name, bit, r)
+			}
+		}
+		for _, a := range p.Actions {
+			if seen[a] {
+				continue
+			}
+			seen[a] = true
+			if declared[a] != "category" {
+				t.Fatalf("template %s: %s is not a declared permission of categories", name, a)
+			}
+			if r := alone(1, []string{a}); r.Permissions != 1 || !slices.Equal(r.Actions, []string{a}) || !slices.Equal(r.EffActions, []string{a}) {
+				t.Fatalf("template %s: %s alone gave %+v", name, a, r)
+			}
+		}
+	}
+	// the single permissions of comments are among them
+	for _, a := range []string{"core.comments.read", "core.comments.write", "core.comments.edit_own", "core.comments.delete_own"} {
+		if !slices.Contains(catalog.Presets["reader"].Actions, a) {
+			t.Fatalf("template reader without %s", a)
+		}
+	}
+}
