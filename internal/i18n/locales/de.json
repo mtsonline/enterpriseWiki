@@ -3583,7 +3583,7 @@
  "retention.cat_thinning_off": "Die Website dünnt alte Versionen nicht aus (alle drei Grenzen sind 0): Die Werte fürs Ausdünnen wirken nicht.",
  "retention.hold_title": "Rechtliche Sperre",
  "retention.hold": "Rechtliche Sperre für diese Kategorie und alle darunter",
- "retention.hold_help": "Solange sie an ist, löscht der Aufbewahrungs-Lauf hier nichts: keine Versionen, nichts aus dem Papierkorb. Setzen und Lösen stehen im Protokoll.",
+ "retention.hold_help": "Solange sie an ist, wird hier nichts endgültig gelöscht: nicht vom Aufbewahrungs-Lauf und nicht von Hand (Papierkorb, ältere Versionen von Medien). Setzen und Lösen stehen im Protokoll.",
  "retention.hold_note": "Grund",
  "retention.hold_note_help": "Pflicht, wenn Sie die Sperre setzen oder lösen, zum Beispiel das Aktenzeichen.",
  "retention.held_above": "Hier gilt die rechtliche Sperre einer Kategorie darüber.",
