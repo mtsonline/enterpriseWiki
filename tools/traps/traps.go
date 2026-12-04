@@ -3659,7 +3659,7 @@ var traps = []trap{
 		ID: "comments.reactions-read", About: "the reactions of a comment are shown without reading the comments",
 		File: "plugins/core_reactions/plugin.go",
 		Old:  "\t\tif me != nil && me.ID() != 0 && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
-		New:  "\t\tif false && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
+		New:  "\t\tif false && me != nil && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
 		Pkg:  "./internal/server/", Tests: "^TestComments$",
 	},
 	{
