@@ -186,6 +186,27 @@ func TestDemoRebuild(t *testing.T) {
 	if !st.Installed || !st.Visitor {
 		t.Fatalf("after rebuilds at the same time: %+v", st)
 	}
+	// while a rebuild holds the lock, the status says busy
+	conn, err := e.app.DB.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), `SELECT pg_advisory_lock(hashtext($1))`, "ewiki.demo:"+e.app.Site); err != nil {
+		t.Fatal(err)
+	}
+	var busy struct {
+		Busy bool `json:"busy"`
+	}
+	admin.must("GET", "/api/v1/admin/demo", nil, &busy, 200)
+	_, _ = conn.Exec(t.Context(), `SELECT pg_advisory_unlock(hashtext($1))`, "ewiki.demo:"+e.app.Site)
+	conn.Release()
+	if !busy.Busy {
+		t.Fatal("the status does not say busy during a rebuild")
+	}
+	admin.must("GET", "/api/v1/admin/demo", nil, &busy, 200)
+	if busy.Busy {
+		t.Fatal("still busy after the rebuild")
+	}
 	var roots int
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM demo_objects WHERE kind='creator'`).Scan(&roots); err != nil || roots != 1 {
 		t.Fatalf("one demo: %d creators, %v", roots, err)

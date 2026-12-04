@@ -60,6 +60,9 @@ type demoStatus struct {
 	Skipped []string `json:"skipped,omitempty"`
 	// Visitor: the demo has the visitor account (demovisitor.go)
 	Visitor bool `json:"visitor"`
+	// Busy: the demo is being created, removed or built anew right now (by
+	// hand or the daily rebuild); the other values may be in between then
+	Busy bool `json:"busy"`
 	// RebuildAt: the daily rebuild (demo.rebuild_at, "" = never)
 	RebuildAt string `json:"rebuild_at"`
 	// LastRebuild: the day of the last daily rebuild
@@ -181,6 +184,9 @@ func (s *Server) demoStatus(ctx context.Context) (*demoStatus, error) {
 	}
 	rows.Close()
 	st.RebuildAt = s.app.Config.Get().Demo.RebuildAt
+	if st.Busy, err = s.demoBusy(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN demo_objects o ON o.kind='user' AND o.ref=u.id::text WHERE u.demo_visitor),
 		(SELECT max(at) FROM demo_rebuilds)`).Scan(&st.Visitor, &st.LastRebuild); err != nil {
 		return nil, err
@@ -318,12 +324,33 @@ func (s *Server) demoLocked(ctx context.Context, fn func() error) error {
 		return err
 	}
 	defer conn.Release()
-	key := "ewiki.demo:" + s.app.Site
+	key := s.demoLockKey()
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, key); err != nil {
 		return err
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, key) }()
 	return fn()
+}
+
+func (s *Server) demoLockKey() string { return "ewiki.demo:" + s.app.Site }
+
+// demoBusy reports whether the demo is being created, removed or built
+// anew right now (someone holds the lock of demoLocked). It only tries the
+// lock and gives it back at once.
+func (s *Server) demoBusy(ctx context.Context) (bool, error) {
+	conn, err := s.app.DB.Acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer conn.Release()
+	var got bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext($1))`, s.demoLockKey()).Scan(&got); err != nil {
+		return false, err
+	}
+	if got {
+		_, err = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, s.demoLockKey())
+	}
+	return !got, err
 }
 
 func (s *Server) createDemo(ctx context.Context, visitor bool) ([]string, error) {

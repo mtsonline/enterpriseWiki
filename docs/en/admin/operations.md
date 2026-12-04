@@ -355,7 +355,8 @@ and dark.
   (*Administration → Demo → Build anew every day*, `PUT /api/v1/admin/demo/settings`) the job `demo.rebuild` does
   this once a day at that time of the server (a missed time follows the same day; in a cluster only once). Off by
   default. Creating, removing and building anew never overlap: a second request waits until the first is done
-  (also by hand while the daily rebuild runs, and across the nodes of a cluster).
+  (also by hand while the daily rebuild runs, and across the nodes of a cluster). While one runs, the status says so
+  (`busy` in `GET /api/v1/admin/demo`; the page shows "The demo is being built right now …" and shows the result when it is done).
 - Everything the demo creates is noted in `demo_objects`. **Remove demo** deletes exactly that, completely:
   content with versions, translations, addresses, comments, reactions, favourites, notifications,
   media and stored files, accounts and groups of the demo and their entries in the audit log. Own content
