@@ -1075,7 +1075,7 @@ function retentionPreview(): HTMLElement {
   return h('div', null, h('p', { class: 'ew-help' }, t('retention.preview_help')), show, out);
 }
 
-interface DemoStatus { installed: boolean; created_at?: string; objects: Record<string, number>; site_name: string; skipped?: string[]; visitor: boolean; rebuild_at: string; last_rebuild?: string }
+interface DemoStatus { installed: boolean; created_at?: string; objects: Record<string, number>; site_name: string; skipped?: string[]; visitor: boolean; busy: boolean; rebuild_at: string; last_rebuild?: string }
 
 /** Demo content of all features, and the reset of the site to its first start. */
 async function demoAdmin(panel: HTMLElement): Promise<void> {
@@ -1183,4 +1183,16 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     st.installed ? h('section', { class: 'ew-section', 'aria-labelledby': 'demo-daily-h' }, h('h2', { id: 'demo-daily-h' }, t('demo.daily_title')), dailyForm) : null,
     h('section', { class: 'ew-section', 'aria-labelledby': 'reset-h' }, h('h2', { id: 'reset-h' }, t('demo.reset_title')),
       h('p', null, t('demo.reset_help')), resetForm));
+  // the demo is being built right now (the daily rebuild, another
+  // administrator): the page says so, waits and shows the result
+  if (st.busy) {
+    busy(true, t('demo.busy'));
+    const wait = async () => {
+      if (!panel.isConnected) return;
+      const now = await api.poll<DemoStatus>('admin/demo').catch(() => null);
+      if (now && !now.busy) reload();
+      else window.setTimeout(() => void wait(), 3000);
+    };
+    window.setTimeout(() => void wait(), 3000);
+  }
 }

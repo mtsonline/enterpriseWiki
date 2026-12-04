@@ -359,7 +359,9 @@ Browser-Tests prüfen jede Seite mit axe, hell und dunkel.
   (*Administration → Demo → Täglich neu aufbauen*, `PUT /api/v1/admin/demo/settings`) macht der Job `demo.rebuild`
   das einmal am Tag zu dieser Uhrzeit des Servers (eine verpasste Zeit folgt am selben Tag; im Cluster nur einmal).
   Vorgabe aus. Anlegen, Entfernen und Neuaufbau laufen nie gleichzeitig: Eine zweite Anfrage wartet, bis die erste
-  fertig ist (auch von Hand, während der tägliche Neuaufbau läuft, und über die Knoten eines Clusters).
+  fertig ist (auch von Hand, während der tägliche Neuaufbau läuft, und über die Knoten eines Clusters). Solange einer
+  läuft, sagt der Status das (`busy` in `GET /api/v1/admin/demo`; die Seite zeigt „Die Demo wird gerade aufgebaut …“ und
+  danach das Ergebnis).
 - Alles, was die Demo anlegt, wird in `demo_objects` vermerkt. **Demo entfernen** löscht genau das restlos:
   Inhalte samt Versionen, Übersetzungen, Adressen, Kommentaren, Reaktionen, Favoriten, Benachrichtigungen,
   Medien und gespeicherten Dateien, Konten und Gruppen der Demo sowie ihre Einträge im Audit-Log. Eigene Inhalte
