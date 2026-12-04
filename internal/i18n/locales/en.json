@@ -3557,5 +3557,7 @@
  "demo.daily": "Build the demo anew every day",
  "demo.daily_help": "At the chosen time of the server, the demo is removed and created again. What visitors changed is gone afterwards. The visitor account stays.",
  "demo.daily_at": "Time",
- "demo.last_rebuild": "Last built anew: {date}"
+ "demo.last_rebuild": "Last built anew: {date}",
+ "erights.pending": "The changes apply only after “Save” below.",
+ "erights.edit_pending": "The change applies only after “Save” in the dialog Rights."
 }
