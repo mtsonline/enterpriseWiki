@@ -52,9 +52,11 @@ export function userPicker(opts: { label: string; multiple?: boolean; initial?: 
   return { el: list.el, value: list.value, names: () => list.chosen().map((x) => x.name), handles: () => list.chosen().flatMap((x) => (x.handle ? [x.handle] : [])), focus: list.focus };
 }
 
-/** Picks one or more groups (several: checkboxes or a list with a filter, see choiceList). */
-export async function groupPicker(opts: { label: string; multiple?: boolean; initial?: number[]; help?: string; onChange?: () => void }): Promise<{ el: HTMLElement; value: () => number[] }> {
-  const { groups } = await groupsAndRoles();
+/** Picks one or more groups (several: checkboxes or a list with a filter,
+ * see choiceList). With category, also the groups of categories that apply
+ * there (groupsAt); without, the groups of the site and published ones. */
+export async function groupPicker(opts: { label: string; multiple?: boolean; initial?: number[]; help?: string; onChange?: () => void; category?: number }): Promise<{ el: HTMLElement; value: () => number[] }> {
+  const groups = opts.category ? await groupsAt(opts.category) : (await groupsAndRoles()).groups;
   return namedPicker(groups, opts);
 }
 

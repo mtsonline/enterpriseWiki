@@ -3,6 +3,7 @@ package server_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -184,5 +185,63 @@ func TestCategoryGroupNotForProviders(t *testing.T) {
 	var members int
 	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM user_groups WHERE group_id=$1`, g.ID).Scan(&members); err != nil || members != 0 {
 		t.Fatalf("members of the group of the category: %d %v", members, err)
+	}
+}
+
+// TestCategoryGroupsEverywhere: outside the rules a group of a category is
+// used only where it applies too – sharing, assigned watches, workflows,
+// team pages – and a step that changes memberships never changes it.
+func TestCategoryGroupsEverywhere(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var mkt, fin cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Marketing"}}, &mkt, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Finance"}}, &fin, 201)
+	var g struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), map[string]any{"name": "Editors"}, &g, 201)
+	var inMkt, inFin elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": mkt.ID, "type": "core.html", "title": "Plan", "body": htmlBody("<p>x</p>")}, &inMkt, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": fin.ID, "type": "core.html", "title": "Budget", "body": htmlBody("<p>x</p>")}, &inFin, 201)
+	// sharing
+	admin.must("POST", "/api/v1/x/core.share/check", map[string]any{"target_type": "element", "target_id": inMkt.ID, "groups": []int64{g.ID}}, nil, 200)
+	admin.must("POST", "/api/v1/x/core.share/check", map[string]any{"target_type": "element", "target_id": inFin.ID, "groups": []int64{g.ID}}, nil, 400)
+	// assigned watches
+	admin.must("POST", "/api/v1/admin/watch-assignments", map[string]any{"subject_type": "group", "subject_id": g.ID, "target_type": "category", "target_id": mkt.ID}, nil, 201)
+	admin.must("POST", "/api/v1/admin/watch-assignments", map[string]any{"subject_type": "group", "subject_id": g.ID, "target_type": "element", "target_id": inFin.ID}, nil, 400)
+	// workflows: as assignees where they apply, never in a step that changes memberships
+	wf := func(cat int64, steps []map[string]any) int {
+		return admin.do("POST", "/api/v1/elements", map[string]any{"category_id": cat, "type": "workflow.process", "title": "Flow",
+			"body": map[string]any{"description": "", "fields": []any{}, "steps": steps}}, nil)
+	}
+	step := []map[string]any{
+		{"id": "check", "name": "Check", "assignees": []map[string]string{{"type": "group", "value": fmt.Sprintf("#%d", g.ID)}},
+			"actions": []map[string]any{{"id": "ok", "label": "OK", "next": "done"}}},
+		{"id": "done", "name": "Done", "type": "end", "outcome": "success"}}
+	if code := wf(mkt.ID, step); code != 201 {
+		t.Fatalf("workflow in Marketing: %d", code)
+	}
+	if code := wf(fin.ID, step); code != 400 {
+		t.Fatalf("workflow in Finance: %d", code)
+	}
+	member := []map[string]any{
+		{"id": "join", "name": "Join", "type": "membership", "membership": map[string]any{"mode": "add", "group": g.ID, "user": "starter"}, "next": "done"},
+		{"id": "done", "name": "Done", "type": "end", "outcome": "success"}}
+	if code, res := admin.rawJSON("POST", "/api/v1/elements", map[string]any{"category_id": mkt.ID, "type": "workflow.process", "title": "Flow",
+		"body": map[string]any{"description": "", "fields": []any{}, "steps": member}}); code != 400 || !strings.Contains(fmt.Sprint(res), "belongs to a category") {
+		t.Fatalf("a step changes the members of a group of a category: %d %v", code, res)
+	}
+	// team pages
+	team := func(cat int64) int {
+		return admin.do("POST", "/api/v1/elements", map[string]any{"category_id": cat, "type": "content.team", "title": "Team",
+			"body": map[string]any{"groups": []int64{g.ID}, "fields": []string{"job_title"}, "description": map[string]string{"format": "markdown", "source": ""}}}, nil)
+	}
+	if code := team(mkt.ID); code != 201 {
+		t.Fatalf("team page in Marketing: %d", code)
+	}
+	if code := team(fin.ID); code != 400 {
+		t.Fatalf("team page in Finance: %d", code)
 	}
 }

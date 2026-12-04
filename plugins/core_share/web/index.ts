@@ -1,13 +1,14 @@
 // Share pages and categories with users, groups and roles.
-import { api, button, choiceList, errorText, field, h, hasPerm, openDialog, registerPageAction, searchUsers, state, t, textArea, toast, type Group, type Role } from '@ewiki/coreplugin';
+import { api, button, choiceList, currentCategory, errorText, field, groupName, groupsAt, h, hasPerm, openDialog, registerPageAction, searchUsers, state, t, textArea, toast, type Role } from '@ewiki/coreplugin';
 
 interface Result { recipients: number; without_access: string[]; sent: boolean }
 
 async function shareDialog(target: { type: 'element' | 'category'; id: number; title: string }): Promise<void> {
-  const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
+  // the groups that apply where the page or category lies
+  const [groups, roles] = await Promise.all([groupsAt(target.type === 'category' ? target.id : currentCategory()), api.get<Role[]>('roles').catch(() => [])]);
   // people are searched (2 letters); groups and roles: checkboxes or a list with a filter
   const users = choiceList({ label: t('core.share.users'), search: searchUsers, help: t('core.share.users_help') });
-  const groupList = groups.length ? choiceList({ label: t('core.share.groups'), items: groups.map((g) => ({ id: g.id, name: g.name })) }) : null;
+  const groupList = groups.length ? choiceList({ label: t('core.share.groups'), items: groups.map((g) => ({ id: g.id, name: groupName(g) })) }) : null;
   const shareRoles = roles.filter((r) => !r.is_admin);
   const roleList = shareRoles.length ? choiceList({ label: t('core.share.roles'), items: shareRoles.map((r) => ({ id: r.id, name: r.name })) }) : null;
   const message = textArea({ rows: 3 });

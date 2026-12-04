@@ -3529,4 +3529,32 @@ var traps = []trap{
 		New:  "`SELECT name FROM groups WHERE id = ANY($1)`, p.Groups)",
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowBranchesAndHandovers$",
 	},
+	{
+		ID: "catgroups.share-where-applies", About: "a page is shared with a group of a category where the group does not apply",
+		File: "plugins/core_share/plugin.go",
+		Old:  "\tsite, err := p.host.Content.SiteGroupsAt(ctx, t.category, in.Groups)",
+		New:  "\tsite, err := in.Groups, error(nil)",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
+	},
+	{
+		ID: "catgroups.watch-where-applies", About: "a watch is assigned to a group of a category where the group does not apply",
+		File: "internal/server/api_permissions.go",
+		Old:  "\t\tif len(site) == 0 {\n\t\t\treturn nil // a group of a category that applies there\n\t\t}",
+		New:  "\t\tif len(site) >= 0 {\n\t\t\treturn nil // a group of a category that applies there\n\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
+	},
+	{
+		ID: "catgroups.workflow-where-applies", About: "a workflow names a group of a category where the group does not apply",
+		File: "plugins/workflow_process/definition.go",
+		Old:  "\tif _, err := svc.SiteGroupsAt(ctx, categoryID, ids); err != nil {",
+		New:  "\tif _, err := svc.SiteGroupsAt(ctx, categoryID, nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
+	},
+	{
+		ID: "catgroups.team-where-applies", About: "a team page shows a group of a category where the group does not apply",
+		File: "plugins/content_team/plugin.go",
+		Old:  "\t\tif _, err := svc.SiteGroupsAt(ctx, el.CategoryID, added); err != nil {",
+		New:  "\t\tif _, err := svc.SiteGroupsAt(ctx, el.CategoryID, nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
+	},
 }
