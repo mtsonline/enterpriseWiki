@@ -35,14 +35,14 @@ var traps = []trap{
 	{
 		ID: "element-acl.replace-any-subject", About: "saving the rules of a page at once takes a new subject the caller may not choose",
 		File: "internal/content/elementrulesreplace.go",
-		Old:  "\t\t\tif err := s.newElementSubject(ctx, in.ElementRuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
+		Old:  "\t\t\tif err := s.newElementSubject(ctx, e.CategoryID, in.ElementRuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestReplaceElementRules$",
 	},
 	{
 		ID: "acl.replace-any-subject", About: "saving the rules at once lets a manager choose a group or person they may not see",
 		File: "internal/content/rulesreplace.go",
-		Old:  "\t\t\tif err := s.checkSubject(ctx, &in.RuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
+		Old:  "\t\t\tif err := s.checkSubject(ctx, place{cat: categoryID}, &in.RuleInput); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n",
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
 	},
@@ -91,8 +91,8 @@ var traps = []trap{
 	{
 		ID: "categories.first-rules-subject", About: "the first rules of a new category take any subject",
 		File: "internal/content/categories.go",
-		Old:  "		if err := s.checkSubject(ctx, &r); err != nil {\n			return nil, err\n		}\n		key := r.SubjectType",
-		New:  "		key := r.SubjectType",
+		Old:  "		if err := s.checkSubject(ctx, at, &r); err != nil {\n			return nil, err\n		}\n		key := r.SubjectType",
+		New:  "		_ = at\n		key := r.SubjectType",
 		Pkg:  "./internal/server/", Tests: "^TestNewCategoryRules$",
 	},
 	{
@@ -2934,8 +2934,8 @@ var traps = []trap{
 	{
 		ID: "subject.instance-unchecked", About: "a rule of a building block can be given to a person the caller may not list",
 		File: "internal/content/instances.go",
-		Old:  "\t\t\tcheck := s.subjectChoosable\n",
-		New:  "\t\t\tcheck := s.subjectExists\n",
+		Old:  "\t\t\t\treturn s.subjectChoosable(ctx, place{cat: inst.CategoryID}, kind, id)\n",
+		New:  "\t\t\t\treturn s.subjectExists(ctx, kind, id)\n",
 		Pkg:  "./internal/server/", Tests: "^TestInstanceRights$",
 	},
 	{
