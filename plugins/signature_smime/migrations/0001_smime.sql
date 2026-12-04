@@ -13,7 +13,12 @@ CREATE TABLE plugin_smime_certs (
     not_after     timestamptz NOT NULL,
     trusted       boolean NOT NULL,           -- chain verified against the system roots at upload
     chain         text NOT NULL,              -- PEM: the certificate first, then the intermediates
-    key           bytea NOT NULL,             -- PKCS#8 private key, sealed (secrets.mode)
+    -- the private key lives in the key store (table keys, K1c): one name per
+    -- certificate (signature.smime/org-<n>, signature.smime/user-<id>-<n>),
+    -- a renewal is the next version of that name; every version is kept
+    -- until somebody deletes its certificate
+    key_id        bigint NOT NULL REFERENCES keys(id),
+    key_name      text NOT NULL,
     sign_mail     boolean NOT NULL DEFAULT true,
     seal          boolean NOT NULL DEFAULT false, -- organisation only: also seal signature evidence
     warned_days   int,                        -- smallest warning threshold already sent (days)
@@ -25,3 +30,14 @@ CREATE TABLE plugin_smime_certs (
 CREATE UNIQUE INDEX plugin_smime_certs_unique ON plugin_smime_certs(fingerprint, COALESCE(user_id, 0));
 CREATE INDEX plugin_smime_certs_emails ON plugin_smime_certs USING gin(emails);
 CREATE INDEX plugin_smime_certs_user ON plugin_smime_certs(user_id);
+CREATE UNIQUE INDEX plugin_smime_certs_key ON plugin_smime_certs(key_id);
+
+-- a certificate that goes (deleted by hand, or with its person) takes its
+-- key out of the key store: no secret part stays behind
+CREATE FUNCTION plugin_smime_certs_drop_key() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM keys WHERE id = OLD.key_id;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER plugin_smime_certs_drop_key AFTER DELETE ON plugin_smime_certs
+    FOR EACH ROW EXECUTE FUNCTION plugin_smime_certs_drop_key();
