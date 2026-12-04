@@ -135,6 +135,14 @@ func TestManageParts(t *testing.T) {
 		}
 	}
 	people["core.categories.archive"].must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", sub.ID), map[string]any{"archived": true}, nil, 200)
+	// on an archived category only restoring, insights and export remain
+	for part, want := range map[string][]string{"core.categories.look": {}, "core.categories.archive": {"core.categories.archive"}, "core.insights.view": {"core.insights.view"}} {
+		var got withParts
+		people[part].must("GET", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, &got, 200)
+		if !slices.Equal(got.Category.Parts, want) {
+			t.Fatalf("archived, %s: parts %v", part, got.Category.Parts)
+		}
+	}
 	// restoring works on the archived category with the part alone
 	people["core.categories.archive"].must("POST", fmt.Sprintf("/api/v1/categories/%d/archive", sub.ID), map[string]any{"archived": false}, nil, 200)
 	for _, part := range parts {

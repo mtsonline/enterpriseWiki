@@ -3456,7 +3456,7 @@ var traps = []trap{
 		ID: "parts.archived-only-some", About: "every part works on an archived category",
 		File: "internal/acl/acl.go",
 		Old:  "\t\tif granted[part] && (!archived || archivedParts[part]) {",
-		New:  "\t\tif granted[part] {",
+		New:  "\t\tif granted[part] && (!archived || archivedParts[part] || true) {",
 		Pkg:  "./internal/server/", Tests: "^TestManageParts$",
 	},
 	{
