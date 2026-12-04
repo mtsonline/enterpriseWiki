@@ -797,3 +797,25 @@ func TestStructureAndPermissions(t *testing.T) {
 		}
 	}
 }
+
+// The operator can list the values of the parameters of one macro in the
+// current pages; references and other macros are left out, and the report
+// stays free of them (TestReportHasNoContent).
+func TestParamValues(t *testing.T) {
+	e, err := Open(writeTestExport(t, testEntities()), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	got, err := ParamValues(e, "inhouse-secretproject-macro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["customer"]["SECRET customer"] != 1 {
+		t.Errorf("values: %v", got)
+	}
+	none, err := ParamValues(e, "no-such-macro")
+	if err != nil || len(none) != 0 {
+		t.Errorf("values of an unknown macro: %v %v", none, err)
+	}
+}

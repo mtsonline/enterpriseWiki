@@ -29,6 +29,8 @@ func TestSiteMapping(t *testing.T) {
 		"unknown parameter": `{"macros":[{"source":"acme-box","state":"partial","target":"expand","params":{"t":"no-such-setting"}}]}`,
 		"unknown field":     `{"macros":[{"source":"acme-box","state":"partial","target":"expand","parms":{}}]}`,
 		"no JSON":           `macros: acme-box`,
+		"derived value":     `{"macros":[{"source":"acme-box","state":"partial","target":"status","params":{"s":"text"},"derived":{"color":{"from":"s","values":{"x":"pink"}}}}]}`,
+		"derived parameter": `{"macros":[{"source":"acme-box","state":"partial","target":"status","params":{"s":"text"},"derived":{"colour":{"from":"s","values":{"x":"red"}}}}]}`,
 	} {
 		if err := UseSiteMapping(write(bad), wiki); err == nil {
 			t.Errorf("%s: the file was accepted", name)
@@ -38,6 +40,8 @@ func TestSiteMapping(t *testing.T) {
 		}
 	}
 	good := `{"macros":[{"source":"acme-box","state":"partial","target":"expand","params":{"heading":"title"},"note":"n"},
+		{"source":"status-handy","state":"partial","target":"status","params":{"Status":"text","id":"-"},"set":{"color":"grey"},
+		 "derived":{"color":{"from":"Status","values":{"done":"green","*":"yellow"}}}},
 		{"source":"expand","state":"partial","target":"expand","params":{"title":"title"},"note":"site"}]}`
 	if err := UseSiteMapping(write(good), wiki); err != nil {
 		t.Fatal(err)
@@ -62,5 +66,12 @@ func TestSiteMapping(t *testing.T) {
 	c := newConverter(wiki, m, fakeResolver{})
 	if got, err := c.convert(mac("acme-box", par("heading", "Hi"), `<p>x</p>`)); err != nil || !strings.Contains(got, `data-macro="expand"`) || !strings.Contains(got, `Hi`) {
 		t.Errorf("a macro of the site is not converted: %s", got)
+	}
+	// the colour of a status follows from its text, as the site says
+	for text, colour := range map[string]string{"Done": "green", "Waiting": "yellow"} {
+		got, err := newConverter(wiki, m, fakeResolver{}).convert(`<p>` + mac("status-handy", par("Status", text)+par("id", "7"), "") + `</p>`)
+		if err != nil || !strings.Contains(got, `&#34;color&#34;:&#34;`+colour+`&#34;`) || !strings.Contains(got, text) {
+			t.Errorf("status %s: %s", text, got)
+		}
 	}
 }

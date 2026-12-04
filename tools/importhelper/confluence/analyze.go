@@ -55,6 +55,9 @@ type analysis struct {
 	history map[string]int    // latest version -> number of old versions
 	replies int               // comments that answer a comment
 	wiki    int               // bodies of pages, posts or comments in the old wiki markup
+	// valuesOf and values: see ParamValues
+	valuesOf string
+	values   map[string]map[string]int
 }
 
 type macroTotal struct {
@@ -85,6 +88,31 @@ func Analyze(e *Export) (*report.Report, error) {
 		return nil, err
 	}
 	return a.report(cat, size)
+}
+
+// ParamValues lists the values the parameters of one macro have in the
+// current pages of an export, with their counts (the first 64 bytes of a
+// value, at most maxListedValues different values per parameter).
+//
+// Values are content of the site. The report never holds them; this list
+// is for the operator alone, who needs it to write the mapping of the
+// site (for example which text of a status has which colour).
+func ParamValues(e *Export, macro string) (map[string]map[string]int, error) {
+	a := &analysis{
+		e: e, cat: map[string]*CatalogMacro{}, classes: map[string]*classStats{}, content: map[string]contentInfo{},
+		stable: map[string]string{}, states: map[[2]string]*report.ContentCount{}, store: map[string]string{},
+		ext: map[string]int{}, media: map[string]int{},
+		bodies: map[[2]string]*report.BodyCount{}, macros: map[string]*macroTotal{}, elems: map[string]int{},
+		attrs: map[string]map[string]int{}, parents: map[string]string{}, history: map[string]int{},
+		valuesOf: macro, values: map[string]map[string]int{},
+	}
+	var err error
+	if e.Format() == "csv" {
+		_, err = a.readTables()
+	} else {
+		_, err = a.readObjects()
+	}
+	return a.values, err
 }
 
 // readObjects reads entities.xml twice: first all objects, then the bodies,
@@ -334,6 +362,9 @@ func (a *analysis) addBody(owner, ownerID, bodyType, text string) error {
 		return nil
 	}
 	facts := newBodyFacts()
+	if a.valuesOf != "" && current {
+		facts.ValuesOf, facts.Values = a.valuesOf, a.values
+	}
 	if _, err := walkBody(text, nil, facts); err != nil {
 		return err
 	}

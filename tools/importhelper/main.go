@@ -51,6 +51,7 @@ func run(args []string) error {
 	allowGaps := fs.Bool("allow-gaps", false, "write the import file even when the wiki does not cover everything; what is missing is marked in the file")
 	verify := fs.String("verify", "", "check an import file completely and exit")
 	siteMapping := fs.String("site-mapping", "", "mapping for the macros of this site (user macros), in the form of the built-in mapping; kept outside the program")
+	values := fs.String("values", "", "print the values the parameters of this macro have in the current pages and exit; this is content of the export, shown on the screen only")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -138,6 +139,9 @@ func run(args []string) error {
 	}
 	defer exp.Close()
 
+	if *values != "" {
+		return printValues(exp, *values)
+	}
 	rep, err := confluence.Analyze(exp)
 	if err != nil {
 		return err
@@ -166,6 +170,40 @@ func run(args []string) error {
 	fmt.Println("  " + text[3])
 	for _, n := range res.KeptNames {
 		fmt.Println("    " + n)
+	}
+	return nil
+}
+
+// printValues lists the values of the parameters of one macro, most
+// frequent first. The list is content and goes to the screen only.
+func printValues(exp *confluence.Export, macro string) error {
+	all, err := confluence.ParamValues(exp, macro)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(all))
+	for name := range all {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Printf("%s / %q\n", macro, name)
+		vals := make([]string, 0, len(all[name]))
+		for v := range all[name] {
+			vals = append(vals, v)
+		}
+		sort.Slice(vals, func(i, j int) bool {
+			if all[name][vals[i]] != all[name][vals[j]] {
+				return all[name][vals[i]] > all[name][vals[j]]
+			}
+			return vals[i] < vals[j]
+		})
+		for _, v := range vals {
+			fmt.Printf("  %6d  %q\n", all[name][v], v)
+		}
+	}
+	if len(names) == 0 {
+		fmt.Println("no parameters found for this macro in current pages")
 	}
 	return nil
 }

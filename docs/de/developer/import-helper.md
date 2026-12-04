@@ -42,6 +42,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-lang` | Sprache der Übersicht am Bildschirm: `en` oder `de`. |
 | `-max-xml-gb` | Größte erlaubte Größe der Objektdatei im Export (Vorgabe 64 GiB). |
 | `-catalog` | Gibt den Katalog der bekannten Makros als JSON aus. |
+| `-site-mapping` | Zuordnung für die Makros der eigenen Site (siehe [Makros der eigenen Site](#makros-der-eigenen-site)). |
+| `-values` | Listet für ein Makro die Werte seiner Parameter in den aktuellen Seiten, mit Anzahl, und endet. Das sind Inhalte des Exports: Die Liste erscheint nur am Bildschirm und steht in keinem Bericht. |
 
 Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export stückweise; der Speicherbedarf hängt vom größten einzelnen Objekt ab, nicht von der Größe des Exports.
 
@@ -91,8 +93,15 @@ Ein Makro wird nicht immer zu einem Block des Wikis. Das Feld `as` der Zuordnung
 | `language` | Der Inhalt der Seite in einer Sprache. Auf oberster Ebene der Seite wird daraus je Sprache eine Übersetzung. |
 | `diagram` | Ein Diagramm, das als Datei an der Seite hängt. Gezeigt wird sein Bild; die Datei bleibt angehängt. |
 | `markdown` | Markdown im Textinhalt; wird wie der Rest der Seite umgewandelt. |
+| `pages` | Der Inhalt ist eine Liste von Links auf Seiten. Jede Seite wird ein Teil des Ziels (zum Beispiel ein Reiter), der wie die Seite heißt und sie zeigt (Block `include`). |
 
-Weitere Felder: `parts` (welche Makros im Inhalt die Teile sind und welcher Parameter ihr Titel ist), `body_to` (Parameter des Ziels, der den Textinhalt bekommt), `values` (Übersetzung von Werten eines Parameters), `preview` (Parameter, die die Datei eines Diagramms nennen).
+Weitere Felder: `parts` (welche Makros im Inhalt die Teile sind, welcher Parameter ihr Titel ist und, mit `link`, welcher Parameter den Link nennt, zu dem der ganze Teil führt; der Teil endet dann mit diesem Link), `derived` (Parameter des Ziels, dessen Wert aus dem Wert eines Parameters der Quelle folgt), `body_to` (Parameter des Ziels, der den Textinhalt bekommt), `values` (Übersetzung von Werten eines Parameters), `preview` (Parameter, die die Datei eines Diagramms nennen).
+
+Drei Regeln gelten für jedes Makro:
+
+- Ein Parameter ohne Wert geht nicht als Verlust in die Zählung ein.
+- Ein Makro mit Teilen, in dem kein Teil steht, hat seinen Inhalt selbst erzeugt (zum Beispiel Karten aus Seiten mit einem Stichwort). Es bleibt als markierter Block mit allen Einstellungen erhalten, statt als leerer Block zu erscheinen.
+- **Sicherheit:** Ein Makro, das keine Zuordnung kennt, hat Inhalt, und sein Name sagt, dass es einschränkt, wer den Inhalt sieht (zum Beispiel `only`, `hide`, `restrict`, `private`, `internal`, `admin`). Dann sehen den Inhalt nur Bearbeitende (`restricted`), bis ein Mensch entschieden hat. Die Liste der Verluste zählt diese Fälle.
 
 Wer ein Makro im Wiki baut oder ändert: Fähigkeitsliste neu schreiben, den Eintrag in der Zuordnung anpassen, beides committen.
 
@@ -204,6 +213,24 @@ Jede Confluence-Site hat eigene Makros (Benutzermakros, von ihren Administratore
 Die Datei hat die Form der eingebauten Zuordnung ([`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json)): `{"macros": [ … ]}` mit `source`, `state`, `target`, `params` und den übrigen Feldern. Das Programm prüft sie beim Start gegen die Fähigkeitsliste des Wikis und bricht bei einem Fehler ab (unbekannter Baustein, unbekannte Einstellung, falsch geschriebenes Feld). Ein Eintrag für ein Makro, das die eingebaute Zuordnung kennt, ersetzt deren Eintrag. Im Bericht steht bei solchen Makros als Herkunft `site`, und die Version der Zuordnung endet auf `+site`.
 
 Welche Makros der Site noch fehlen, zeigt der Bericht: Herkunft `unknown`, mit den Namen ihrer Parameter und der Art ihres Inhalts. Daraus lässt sich die Datei schreiben, ohne den Inhalt der Seiten zu kennen.
+
+Manche Zuordnung braucht die Werte eines Parameters, zum Beispiel die Namen der Symbole oder die Texte eines Status. Der Bericht enthält sie nie. Wer den Export besitzt, listet sie selbst:
+
+```bash
+./ewiki-import-helper -in export.zip -values status-handy
+```
+
+Die Liste zeigt je Parameter die Werte der aktuellen Seiten mit ihrer Anzahl (höchstens 500 verschiedene, je die ersten 64 Bytes). Sie erscheint nur am Bildschirm.
+
+**Farbe aus dem Text:** Manche Apps speichern die Farbe eines Status nicht in der Seite, sondern in ihren Einstellungen; ein Export enthält sie nicht. Die Zuordnung der Site kann die Farbe aus dem Text ableiten:
+
+```json
+{"source": "status-handy", "state": "partial", "target": "status",
+ "params": {"Status": "text", "id": "-"},
+ "derived": {"color": {"from": "Status", "values": {"erledigt": "green", "offen": "red", "*": "grey"}}}}
+```
+
+Die Werte links stehen in Kleinbuchstaben; `*` gilt für alle übrigen.
 
 ## Sicherheit
 

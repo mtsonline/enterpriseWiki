@@ -66,12 +66,29 @@ type MacroMapping struct {
 	// Preview: the parameters that name the file a diagram is stored in;
 	// the picture of the diagram is the file with this name and ".png".
 	Preview []string `json:"preview,omitempty"`
+	// Derived are parameters of the target whose value follows from the
+	// value of a parameter of the source, for example the colour of a
+	// status from its text when the source keeps the colours outside the
+	// page.
+	Derived map[string]Derivation `json:"derived,omitempty"`
+}
+
+// Derivation gives a parameter of the target its value from a parameter
+// of the source: Values translates the value (lower case); "*" stands for
+// every other value. A value without a translation leaves the parameter
+// of the target as it is.
+type Derivation struct {
+	From   string            `json:"from"`
+	Values map[string]string `json:"values"`
 }
 
 // PartsMapping says which macros inside a macro are its parts.
 type PartsMapping struct {
 	Macros []string `json:"macros"`
 	Title  string   `json:"title"`
+	// Link names the parameter of a part that holds the address the whole
+	// part leads to (a card that is a link); the part ends with this link.
+	Link string `json:"link,omitempty"`
 }
 
 // The ways a macro is converted besides becoming a block of the wiki.
@@ -86,6 +103,7 @@ const (
 	AsLanguage   = "language"   // the content of the page in one language
 	AsDiagram    = "diagram"    // a diagram stored in a file; its picture is shown
 	AsMarkdown   = "markdown"   // Markdown in the plain body; converted like the rest of the page
+	AsPages      = "pages"      // every page the body links to becomes a part of the target that shows this page
 )
 
 // DroppedParam marks a parameter that is left out on purpose.
@@ -259,6 +277,10 @@ func (m *Mapping) Check(wiki *capabilities.List) []string {
 		seen[mm.Source] = true
 		switch mm.As {
 		case "", AsUnwrap, AsHidden, AsRestricted, AsPart, AsText, AsCode, AsLanguage, AsDiagram, AsMarkdown:
+		case AsPages:
+			if t := wiki.Macro(mm.Target); t == nil || !t.Parts || wiki.Macro("include") == nil {
+				bad("the way %q needs a target with parts and the macro include of the wiki", mm.As)
+			}
 		case AsElement:
 			if !wiki.HTML.KeepsElement(mm.Element) {
 				bad("the wiki does not keep the element %q", mm.Element)
@@ -301,6 +323,18 @@ func (m *Mapping) Check(wiki *capabilities.List) []string {
 		}
 		if mm.Parts != nil && !target.Parts {
 			bad("the macro %s of the wiki has no parts", mm.Target)
+		}
+		for to, d := range mm.Derived {
+			p := target.Param(to)
+			if p == nil {
+				bad("derived parameter: the macro %s of the wiki has no parameter %q", mm.Target, to)
+				continue
+			}
+			for _, v := range d.Values {
+				if len(p.Options) > 0 && !slices.Contains(p.Options, v) {
+					bad("derived parameter %q: %q is not an option of %s/%s", to, v, mm.Target, to)
+				}
+			}
 		}
 		for from, values := range mm.Values {
 			to := mm.Params[from]

@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-03.6",
+ "version": "2026-12-04.1",
  "sources": [
   {
    "id": "storage-5.4",
@@ -91,6 +91,41 @@
    "id": "forms-docs",
    "title": "Input Field Macros (vendor documentation of Forms for Confluence: the fields of a form and their settings)",
    "url": "https://docs.adaptavist.com/f4cs/latest/build-your-forms/input-field-macros/"
+  },
+  {
+   "id": "keysight-html-elements",
+   "title": "HTML Elements Plugin (public documentation of an open-source plugin: buttons, tabs, multimedia, forms)",
+   "url": "https://bitbucket.org/keysight/keysight-plugins-for-atlassian-products/wiki/Confluence%20Plugins/HTML%20Elements%20Plugin"
+  },
+  {
+   "id": "keysight-include-content",
+   "title": "Include Content Plugin (public documentation of an open-source plugin: shared blocks, including children and pages with replacement)",
+   "url": "https://bitbucket.org/keysight/keysight-plugins-for-atlassian-products/wiki/Confluence%20Plugins/Include%20Content%20Plugin"
+  },
+  {
+   "id": "handy-cards-docs",
+   "title": "How to use Handy Cards, Server and Data Center (vendor documentation of Handy Macros)",
+   "url": "https://docs.stiltsoft.com/hmfc/server-dc/handy-cards/how-to-use-handy-cards"
+  },
+  {
+   "id": "handy-status-docs",
+   "title": "How to use Handy Status, Server and Data Center (vendor documentation of Handy Macros)",
+   "url": "https://docs.stiltsoft.com/hmfc/server-dc/handy-status/how-to-use-handy-status"
+  },
+  {
+   "id": "image-slider-docs",
+   "title": "Deprecated Macros for Confluence Server (vendor documentation of Image Slider: image slider, gallery slider, content slider)",
+   "url": "https://appfire.atlassian.net/wiki/spaces/IMG/pages/150634511/Deprecated+Macros+for+Confluence+Server"
+  },
+  {
+   "id": "polls-docs",
+   "title": "Polls for Confluence Server (vendor documentation: the Polls macro and its parameters)",
+   "url": "https://support.appfire.com/space/POLL/151846956/Polls%20for%20Confluence%20Server"
+  },
+  {
+   "id": "navitabs-listing",
+   "title": "Navitabs (public listing of the app: handpicked tabs, child tabs, label tabs, local tabs)",
+   "url": "https://marketplace.atlassian.com/apps/28632"
   }
  ],
  "macros": [
@@ -4488,6 +4523,318 @@
    "listed": true,
    "source": "team-calendar-docs",
    "params_seen": []
+  },
+  {
+   "name": "button",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "button-text",
+    "button-url",
+    "button-style"
+   ],
+   "does": "Link shown as a button (AUI Button): text, target (page, file or address), style standard, primary, link or subtle.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "split-button",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "button-text",
+    "button-url",
+    "create-button-group",
+    "atlassian-macro-output-type"
+   ],
+   "does": "Button with a menu (AUI Split Button): the body lists the further links.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "aui-tab-group",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Tabs written in the page; holds aui-tab macros. Horizontal or vertical.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "aui-tab",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "title",
+    "active"
+   ],
+   "does": "One tab of aui-tab-group: title, and whether it is open first.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "aui-child-tab",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "vertical"
+   ],
+   "does": "One tab per child page, named like the child and showing its content.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "aui-pages-tab",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Tabs for a list of pages: the body is a list of links, one tab per page.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "shared-block",
+   "title": "",
+   "origin": "app",
+   "app": "Include Content (Keysight plugins)",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "shared-block-key"
+   ],
+   "does": "Named part of a page that other pages include; a page can hold several.",
+   "listed": false,
+   "source": "keysight-include-content"
+  },
+  {
+   "name": "include-children",
+   "title": "",
+   "origin": "app",
+   "app": "Include Content (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "page"
+   ],
+   "does": "Writes the content of the child pages into the page, one after the other.",
+   "listed": false,
+   "source": "keysight-include-content"
+  },
+  {
+   "name": "include-page-with-replacement",
+   "title": "",
+   "origin": "app",
+   "app": "Include Content (Keysight plugins)",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [
+    "page"
+   ],
+   "does": "Shows another page and replaces text in it; the body holds one rule per line.",
+   "listed": false,
+   "source": "keysight-include-content"
+  },
+  {
+   "name": "status-handy",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "Status",
+    "id"
+   ],
+   "does": "Status a reader switches with a click (Handy Status); the sets of statuses with their colours live in the settings of the app.",
+   "listed": false,
+   "source": "handy-status-docs"
+  },
+  {
+   "name": "button-handy",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "name",
+    "link",
+    "color"
+   ],
+   "does": "Link shown as a button (Handy Button).",
+   "listed": false,
+   "source": "handy-status-docs"
+  },
+  {
+   "name": "handy-post-organizer",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "view",
+    "type",
+    "content-type",
+    "text-source",
+    "text-length",
+    "image-source",
+    "columns-number",
+    "limit",
+    "sort",
+    "space",
+    "labels"
+   ],
+   "does": "Cards (Handy Cards): written in the page, built from child pages, or built from pages and posts by label.",
+   "listed": false,
+   "source": "handy-cards-docs"
+  },
+  {
+   "name": "handy-post-organizer-content",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "link"
+   ],
+   "does": "One card written in the page (Handy Cards Content): a link and free content.",
+   "listed": false,
+   "source": "handy-cards-docs"
+  },
+  {
+   "name": "contentslider",
+   "title": "",
+   "origin": "app",
+   "app": "Image Slider for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "width",
+    "height"
+   ],
+   "does": "Slides with free content; holds contentslider-entry macros.",
+   "listed": false,
+   "source": "image-slider-docs"
+  },
+  {
+   "name": "contentslider-entry",
+   "title": "",
+   "origin": "app",
+   "app": "Image Slider for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "One slide of contentslider.",
+   "listed": false,
+   "source": "image-slider-docs"
+  },
+  {
+   "name": "imageslider",
+   "title": "",
+   "origin": "app",
+   "app": "Image Slider for Confluence",
+   "body": "none",
+   "params": [
+    "width",
+    "responsiveWidth",
+    "height",
+    "label",
+    "spaces",
+    "enableLinks",
+    "openLinksInNewWindow",
+    "effect",
+    "autoSlide",
+    "delay"
+   ],
+   "params_seen": [
+    "reverseSort"
+   ],
+   "does": "Slides of the pictures attached to the page or of pictures by label.",
+   "listed": false,
+   "source": "image-slider-docs"
+  },
+  {
+   "name": "polls",
+   "title": "",
+   "origin": "app",
+   "app": "Polls for Confluence",
+   "body": "none",
+   "params": [
+    "poll",
+    "showName",
+    "showDescription"
+   ],
+   "params_seen": [],
+   "does": "Shows a poll (multiple choice or dates) kept by the app.",
+   "listed": false,
+   "source": "polls-docs"
+  },
+  {
+   "name": "localtabgroup",
+   "title": "",
+   "origin": "app",
+   "app": "Navitabs",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "vertical",
+    "width"
+   ],
+   "does": "Tabs written in the page; holds localtab macros. The plugin HTML Elements offers the same name.",
+   "listed": false,
+   "source": "navitabs-listing"
+  },
+  {
+   "name": "localtab",
+   "title": "",
+   "origin": "app",
+   "app": "Navitabs",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [
+    "title",
+    "active"
+   ],
+   "does": "One tab of localtabgroup.",
+   "listed": false,
+   "source": "navitabs-listing"
+  },
+  {
+   "name": "handpickedtabs",
+   "title": "",
+   "origin": "app",
+   "app": "Navitabs",
+   "body": "none",
+   "params": [],
+   "params_seen": [
+    "pageIds",
+    "onlyexcerpt",
+    "vertical",
+    "tabStyle"
+   ],
+   "does": "Tabs that show chosen pages (Handpicked Tabs).",
+   "listed": false,
+   "source": "navitabs-listing"
   }
  ],
  "unresolved": [
@@ -4498,6 +4845,18 @@
   {
    "title": "Team Calendar Macro",
    "note": "In the list of Data Center 11.0; name in the storage format and parameters not yet confirmed by a source."
+  },
+  {
+   "title": "Include Shared Block (Include Content plugin)",
+   "note": "Shows a shared block of another page (page, key of the block). The public documentation gives no name in the storage format; shared-block is confirmed by an export."
+  },
+  {
+   "title": "Include Shared Block With Replacement, Include Code, FAQ, Help Text (Include Content plugin)",
+   "note": "Documented in the public wiki of the plugin without names in the storage format."
+  },
+  {
+   "title": "AUI Button Group, AUI Pages By Label Tabs, HTML5 Multimedia, Compact Form, Author's Only Block (HTML Elements plugin)",
+   "note": "Documented in the public wiki of the plugin without names in the storage format. Author's Only Block limits who sees its content: it has to become content for editors only once its name is known."
   }
  ]
 }

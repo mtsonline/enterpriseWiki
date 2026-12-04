@@ -37,7 +37,19 @@ type bodyFacts struct {
 	Elements map[string]int
 	// Attrs counts the attributes of every element (names only).
 	Attrs map[string]map[string]int
+	// ValuesOf names a macro whose parameter values are collected in
+	// Values (parameter -> value -> count). Values are content: they are
+	// only collected when the operator asks for them (see ParamValues).
+	ValuesOf string
+	Values   map[string]map[string]int
 }
+
+// maxListedValues limits the different values listed per parameter;
+// further ones are counted under moreValues.
+const (
+	maxListedValues = 500
+	moreValues      = "(more values)"
+)
 
 func newBodyFacts() *bodyFacts {
 	return &bodyFacts{Macros: map[string]*macroUse{}, Elements: map[string]int{}, Attrs: map[string]map[string]int{}}
@@ -202,6 +214,17 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 			u.Params[f.pname] = map[string]int{}
 		}
 		u.Params[f.pname][shape]++
+		if facts.ValuesOf == m.name && facts.Values != nil && !f.pelem {
+			v := strings.TrimSpace(html.UnescapeString(string(f.ptext)))
+			if facts.Values[f.pname] == nil {
+				facts.Values[f.pname] = map[string]int{}
+			}
+			if _, known := facts.Values[f.pname][v]; known || len(facts.Values[f.pname]) < maxListedValues {
+				facts.Values[f.pname][v]++
+			} else {
+				facts.Values[f.pname][moreValues]++
+			}
+		}
 	}
 	text := func(raw []byte) string {
 		if len(stack) > 0 && stack[len(stack)-1].param {

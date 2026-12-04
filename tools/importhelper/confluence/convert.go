@@ -863,6 +863,11 @@ func (c *converter) target(n *node) string {
 // safeURL reports whether an address is one the wiki keeps as it is.
 func safeURL(v string) bool { return len(v) <= 2000 && urlForm.MatchString(v) }
 
+// limitsReaders matches names of macros that say they limit who sees
+// their content (an "authors only" block, a "hide from" container). It is
+// only used for macros no mapping knows.
+var limitsReaders = regexp.MustCompile(`(?i)only|hid(e|den)|restrict|privat|secret|confidential|internal|visib|protect|permission|admin|staff|anonym|logged|authori[sz]|authors?[-_]|editors?[-_]`)
+
 var codeLang = regexp.MustCompile(`^[A-Za-z0-9+#._-]{1,30}$`)
 
 // macro converts one macro of the source.
@@ -948,6 +953,13 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	if mm == nil || mm.Target == "" || c.wiki.Macro(mm.Target) == nil || mm.State == StateMissing {
 		c.lose("macro " + identifier(kMacroName, name) + " (kept as " + importfile.BlockMissing + ")")
 		missing := map[string]any{"source": "macro " + name, "params": params}
+		if mm == nil && strings.TrimSpace(body) != "" && limitsReaders.MatchString(name) {
+			// Security: nobody has described this macro, and its name says
+			// that it limits who sees its content. Until someone decides,
+			// only editors see the content.
+			missing["restricted"] = true
+			c.lose("unknown macro whose name says that it limits who sees its content (shown to editors only until decided)")
+		}
 		if filters != nil {
 			missing["query"] = filters
 		}
@@ -960,6 +972,8 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	for p, v := range params {
 		to, ok := mm.Params[p]
 		switch {
+		case !ok && v == "":
+			// a parameter without a value says nothing: nothing is lost
 		case !ok:
 			lost[p] = v
 			c.lose("parameter " + identifier(kMacroName, name) + "/" + identifier(kParamName, p))
@@ -984,6 +998,15 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 			out[k] = v
 		}
 	}
+	for to, d := range mm.Derived {
+		key := strings.ToLower(params[d.From])
+		if _, known := d.Values[key]; !known {
+			key = "*"
+		}
+		if v, known := d.Values[key]; known {
+			out[to] = v
+		}
+	}
 	if mm.BodyTo != "" {
 		if plainBody == "" { // a formatted body: its text
 			if rb := n.child("ac:rich-text-body"); rb != nil {
@@ -995,6 +1018,13 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	}
 	if mm.Parts != nil {
 		body = c.parts(n, mm.Parts, out, target)
+		if body == "" {
+			// no part at all: the macro built its content itself (a list
+			// of pages, for example); an empty block would hide that
+			c.lose("macro " + identifier(kMacroName, name) + " without parts (kept as " + importfile.BlockMissing + ")")
+			c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, "", false)
+			return
+		}
 	}
 	// blocks that show a part of the page tree: the page they start at
 	// became a category
@@ -1065,6 +1095,9 @@ func (c *converter) parts(n *node, pm *PartsMapping, out map[string]any, target 
 				if title != "" {
 					inner = "<h3>" + esc(title) + "</h3>" + inner
 				}
+				if pm.Link != "" {
+					inner += c.partLink(k, pm.Link)
+				}
 				parts = append(parts, inner)
 			case k.name == "p" || k.name == "div" || k.name == "ac:rich-text-body":
 				walk(k) // editors wrap the part macros in paragraphs
@@ -1083,6 +1116,61 @@ func (c *converter) parts(n *node, pm *PartsMapping, out map[string]any, target 
 		out["label"] = first
 	}
 	return strings.Join(parts, "<hr>")
+}
+
+// partLink writes the link a part leads to as its last paragraph. The
+// parameter holds a link of the storage format or an address.
+func (c *converter) partLink(part *node, param string) string {
+	for _, k := range part.kids {
+		if k.name != "ac:parameter" || k.attr("ac:name") != param {
+			continue
+		}
+		var b strings.Builder
+		if l := k.child("ac:link"); l != nil {
+			c.link(&b, l)
+		} else if v := c.macroParams(part)[param]; safeURL(v) {
+			b.WriteString(`<a href="` + esc(v) + `">` + esc(v) + `</a>`)
+		}
+		if b.Len() == 0 {
+			return ""
+		}
+		return "<p>" + b.String() + "</p>"
+	}
+	return ""
+}
+
+// pages builds the parts of a block from the pages a body links to: each
+// part is named like its page and shows it (block include).
+func (c *converter) pages(n *node) (body, first string) {
+	var parts []string
+	var walk func(*node)
+	walk = func(parent *node) {
+		for _, k := range parent.kids {
+			if k.name != "ac:link" {
+				walk(k)
+				continue
+			}
+			title := linkTitle(k)
+			if title == "" {
+				continue
+			}
+			if first == "" {
+				first = title
+			}
+			var b strings.Builder
+			b.WriteString("<h3>" + esc(title) + "</h3>")
+			if ref := c.target(k); strings.HasPrefix(ref, importfile.RefPrefix+"ref/") {
+				c.block(&b, "include", map[string]any{"page": ref}, "", false)
+			} else {
+				c.link(&b, k) // outside the export: the link is kept, marked
+			}
+			parts = append(parts, b.String())
+		}
+	}
+	if rb := n.child("ac:rich-text-body"); rb != nil {
+		walk(rb)
+	}
+	return strings.Join(parts, "<hr>"), first
 }
 
 // special converts the macros that do not simply become a block. It
@@ -1105,6 +1193,29 @@ func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, param
 			c.lose("macro " + safe + " (kept in the page, not shown)")
 		}
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params, key: true}, body, inline && body == "")
+	case AsPages:
+		target := c.wiki.Macro(mm.Target)
+		parts, first := c.pages(n)
+		if target == nil || parts == "" {
+			c.lose("macro " + safe + " without links to pages (kept as " + importfile.BlockMissing + ")")
+			c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, body, false)
+			return true
+		}
+		out := map[string]any{}
+		if target.Param("label") != nil {
+			out["label"] = first
+		}
+		lost := map[string]string{}
+		for p, v := range params {
+			if _, ok := mm.Params[p]; !ok && v != "" {
+				lost[p] = v
+				c.lose("parameter " + safe + "/" + identifier(kParamName, p))
+			}
+		}
+		if len(lost) > 0 {
+			out["_import"] = map[string]any{"source": name, "params": lost}
+		}
+		c.block(b, mm.Target, out, parts, false)
 	case AsPart:
 		// outside its container a part is plain content
 		c.lose("macro " + safe + " outside its container (content kept)")

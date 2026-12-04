@@ -42,6 +42,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-lang` | Language of the summary on the screen: `en` or `de`. |
 | `-max-xml-gb` | Largest allowed size of the object file in the export (default 64 GiB). |
 | `-catalog` | Prints the catalog of known macros as JSON. |
+| `-site-mapping` | Mapping for the macros of the own site (see [Macros of the own site](#macros-of-the-own-site)). |
+| `-values` | Lists the values the parameters of one macro have in the current pages, with counts, and exits. This is content of the export: the list appears on the screen only and is part of no report. |
 
 The program is a single file without dependencies. It reads the export piece by piece; the memory it needs depends on the largest single object, not on the size of the export.
 
@@ -91,8 +93,15 @@ A macro does not always become a block of the wiki. The field `as` of the mappin
 | `language` | The content of the page in one language. At the top level of the page every language becomes a translation. |
 | `diagram` | A diagram stored as a file attached to the page. Its picture is shown; the file stays attached. |
 | `markdown` | Markdown in the text content; converted like the rest of the page. |
+| `pages` | The body is a list of links to pages. Every page becomes a part of the target (a tab, for example) that is named like the page and shows it (block `include`). |
 
-Further fields: `parts` (which macros in the body are the parts and which parameter is their title), `body_to` (parameter of the target that gets the text content), `values` (translation of the values of a parameter), `preview` (parameters that name the file of a diagram).
+Further fields: `parts` (which macros in the body are the parts, which parameter is their title and, with `link`, which parameter names the link the whole part leads to; the part then ends with this link), `derived` (a parameter of the target whose value follows from the value of a parameter of the source), `body_to` (parameter of the target that gets the text content), `values` (translation of the values of a parameter), `preview` (parameters that name the file of a diagram).
+
+Three rules hold for every macro:
+
+- A parameter without a value is not counted as a loss.
+- A macro with parts that holds no part has built its content itself (cards from pages with a label, for example). It is kept as a marked block with all its settings instead of appearing as an empty block.
+- **Security:** A macro that no mapping knows has content, and its name says that it limits who sees the content (for example `only`, `hide`, `restrict`, `private`, `internal`, `admin`). Then only editors see the content (`restricted`) until a person has decided. The list of losses counts these cases.
 
 Whoever builds or changes a macro of the wiki: write the list of capabilities again, adjust the entry in the mapping, commit both.
 
@@ -204,6 +213,24 @@ Every Confluence site has macros of its own (user macros written by its administ
 The file has the form of the built-in mapping ([`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json)): `{"macros": [ … ]}` with `source`, `state`, `target`, `params` and the other fields. The program checks it against the list of capabilities of the wiki at the start and stops on an error (unknown block, unknown setting, misspelled field). An entry for a macro the built-in mapping knows replaces that entry. The report names `site` as the origin of such macros, and the version of the mapping ends in `+site`.
 
 The report shows which macros of the site are still missing: origin `unknown`, with the names of their parameters and the kind of their body. The file can be written from that without knowing the content of the pages.
+
+Some mappings need the values of a parameter, for example the names of icons or the texts of a status. The report never holds them. Whoever owns the export lists them:
+
+```bash
+./ewiki-import-helper -in export.zip -values status-handy
+```
+
+The list shows the values of the current pages per parameter with their counts (at most 500 different values, the first 64 bytes of each). It appears on the screen only.
+
+**Colour from the text:** Some apps do not store the colour of a status in the page but in their settings; an export does not hold it. The mapping of the site can derive the colour from the text:
+
+```json
+{"source": "status-handy", "state": "partial", "target": "status",
+ "params": {"Status": "text", "id": "-"},
+ "derived": {"color": {"from": "Status", "values": {"done": "green", "open": "red", "*": "grey"}}}}
+```
+
+The values on the left are in lower case; `*` stands for all others.
 
 ## Security
 

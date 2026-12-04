@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.4",
+ "version": "2026-12-04.5",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -2675,7 +2675,7 @@
    "set": {
     "color": "grey"
    },
-   "note": "Status a reader can switch with a click (app Handy Macros). Becomes the status of the wiki with the text that was set last. Lost: switching by readers, and the colour, which belongs to the set of statuses the app keeps outside the page (the parameter id names the set). Missing in the wiki: a status readers with the right to edit can switch in place."
+   "note": "Status a reader can switch with a click (app Handy Macros). Becomes the status of the wiki with the text that was set last. The app keeps its sets of statuses (names, text and background colours) in its settings (global, per space, per person), not in the page and not in an export; the parameter id names the set. The colour is therefore grey unless the mapping of the site gives the colours by text (derived). Lost: switching by readers, the history of changes. Missing in the wiki: a status that readers with the right to edit can switch in place, with sets of statuses and free colours."
   },
   {
    "source": "button-handy",
@@ -2692,11 +2692,12 @@
   {
    "source": "shared-block",
    "state": "partial",
-   "target": null,
-   "params": {},
+   "target": "excerpt",
+   "params": {
+    "shared-block-key": "name"
+   },
    "set": null,
-   "as": "unwrap",
-   "note": "Part of a page with a key that other pages can include (blueprints of the source system, used by include-shared-block). The content is kept in its page; including it elsewhere by its key is lost. Missing in the wiki: a named part of a page that include can show (the wiki includes whole elements or excerpts)."
+   "note": "Named part of a page that other pages include (app Include Content, an open-source plugin; a page can hold several). Becomes a named excerpt of the wiki; the macro that includes it is include-shared-block. Missing: a block that only shows where it is included (hidden), showing it to readers who may not read its page."
   },
   {
    "source": "localtabgroup",
@@ -2710,7 +2711,7 @@
     ],
     "title": "title"
    },
-   "note": "Tabs written in the page (app Navitabs). Every tab is a part, its title the heading. Missing: the tab that is open first (active), vertical tabs."
+   "note": "Tabs written in the page (app Navitabs; the open-source plugin HTML Elements offers the same names). Every tab is a part, its title the heading. Missing: the tab that is open first (active), vertical tabs."
   },
   {
    "source": "localtab",
@@ -2720,6 +2721,178 @@
    "set": null,
    "as": "part",
    "note": "Part of localtabgroup (see there)."
+  },
+  {
+   "source": "button",
+   "state": "partial",
+   "target": "button",
+   "params": {
+    "button-text": "text",
+    "button-url": "link",
+    "button-style": "look"
+   },
+   "set": null,
+   "note": "Link shown as a button (app HTML Elements, an open-source plugin): text, target (page, file or address) and style. The styles standard, link and subtle become the second look of the wiki.",
+   "values": {
+    "button-style": {
+     "primary": "primary",
+     "*": "secondary"
+    }
+   }
+  },
+  {
+   "source": "split-button",
+   "state": "partial",
+   "target": "expand",
+   "params": {
+    "button-text": "title",
+    "create-button-group": "-",
+    "atlassian-macro-output-type": "-"
+   },
+   "set": null,
+   "note": "Button with a menu (app HTML Elements, an open-source plugin): the body lists the further links. Becomes text that opens on a click, named like the button, with the links inside. Lost: the link of the button itself (button-url), when it has one."
+  },
+  {
+   "source": "aui-tab-group",
+   "state": "partial",
+   "target": "tabs",
+   "params": {},
+   "set": null,
+   "note": "Tabs written in the page (app HTML Elements, an open-source plugin). Every aui-tab is a part, its title the heading. Missing: vertical tabs, the tab that is open first (active).",
+   "parts": {
+    "macros": [
+     "aui-tab"
+    ],
+    "title": "title"
+   }
+  },
+  {
+   "source": "aui-tab",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Part of aui-tab-group (see there).",
+   "as": "part"
+  },
+  {
+   "source": "aui-pages-tab",
+   "state": "partial",
+   "target": "tabs",
+   "params": {},
+   "set": null,
+   "note": "Tabs that show other pages (app HTML Elements, an open-source plugin): the body is a list of links to pages. Every page becomes a tab named like the page that shows it (block include). Missing: vertical tabs, hiding tabs the reader may not see (the wiki shows an included page only to who may read it), pages as they were on a date.",
+   "as": "pages"
+  },
+  {
+   "source": "aui-child-tab",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "set": null,
+   "note": "One tab per child page that shows the content of the child (app HTML Elements, an open-source plugin). Becomes the list of child pages until the wiki can do more. Missing in the wiki: a block that shows the child pages themselves (as tabs or one after the other), see include-children."
+  },
+  {
+   "source": "include-children",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "set": null,
+   "note": "Writes the content of all child pages into the page, one after the other, titles as headings (app Include Content, an open-source plugin). Becomes the list of child pages until the wiki can do more. Missing in the wiki: a block that shows the child pages themselves, with a depth."
+  },
+  {
+   "source": "include-page-with-replacement",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "page": "page"
+   },
+   "set": null,
+   "note": "Shows another page and replaces text in it by rules written in the body, one per line (/search/replacement/, the search is a regular expression) (app Include Content, an open-source plugin). Becomes include; the rules travel with the block and have no effect. Missing in the wiki: replacing text of an included page."
+  },
+  {
+   "source": "handy-post-organizer",
+   "state": "design",
+   "target": "cards",
+   "params": {
+    "columns-number": "columns"
+   },
+   "set": null,
+   "note": "Cards (app Handy Macros, Handy Cards). Three kinds (parameter type): cards written in the page (each a handy-post-organizer-content with a link), cards built from the child pages, and cards built from pages or posts with labels (space, labels, limit, sort; text from the beginning of the page or its excerpt, with the first picture). Cards written in the page become the cards of the wiki, each ending with its link. Cards built from pages have no body: they are kept as a marked block with all settings. Missing in the wiki: cards built from child pages or from pages by label, with picture and beginning of the text.",
+   "parts": {
+    "macros": [
+     "handy-post-organizer-content"
+    ],
+    "title": "",
+    "link": "link"
+   },
+   "values": {
+    "columns-number": {
+     "1": "2",
+     "2": "2",
+     "3": "3",
+     "4": "4",
+     "*": "4"
+    }
+   }
+  },
+  {
+   "source": "handy-post-organizer-content",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "One card of handy-post-organizer (see there).",
+   "as": "part"
+  },
+  {
+   "source": "contentslider",
+   "state": "partial",
+   "target": "slider",
+   "params": {},
+   "set": {
+    "label": "Slides"
+   },
+   "note": "Slides with free content (app Image Slider, macro Content Slider). Every contentslider-entry is a slide. Missing: fixed width and height, background colour, effect, time per slide.",
+   "parts": {
+    "macros": [
+     "contentslider-entry"
+    ],
+    "title": ""
+   }
+  },
+  {
+   "source": "contentslider-entry",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "One slide of contentslider (see there).",
+   "as": "part"
+  },
+  {
+   "source": "imageslider",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Slides of pictures (app Image Slider, older macro): the pictures attached to the page, or all pictures with a label on their file from the named spaces (label, spaces); time per picture (delay), links to the pages of the pictures (enableLinks), order (reverseSort). Missing in the wiki: a slider or gallery filled from the files of a page or from files by label."
+  },
+  {
+   "source": "polls",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows a poll of the app Polls for Confluence (parameter poll: the id of the poll; showName, showDescription). Question, choices and votes are kept by the app outside the page and are not part of an export. Missing in the wiki: a poll in a page; a form with one choice field and the block form-results comes closest. The polls themselves have to be exported from the app."
+  },
+  {
+   "source": "handpickedtabs",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Tabs that show chosen pages (app Navitabs): pageIds lists the pages by their ids, onlyexcerpt shows only their excerpts. Not converted yet: the ids have to be resolved to pages; then it becomes tabs that include the pages, like aui-pages-tab."
   }
  ]
 }
