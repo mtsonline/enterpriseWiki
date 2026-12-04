@@ -161,6 +161,20 @@ func (s *Service) require(ctx context.Context, categoryID int64, want acl.Perm) 
 	return apperr.ErrForbidden
 }
 
+// requirePart checks that the caller may do one part of managing category
+// id (acl.Service.CanPart): with manage or with the part granted alone.
+func (s *Service) requirePart(ctx context.Context, categoryID int64, part string) error {
+	if s.acl.CanPart(ctx, identity.From(ctx), categoryID, part) {
+		return nil
+	}
+	return s.require(ctx, categoryID, acl.Manage) // the right error (401, 404 or 403)
+}
+
+// RequirePart is requirePart for the server and plugins.
+func (s *Service) RequirePart(ctx context.Context, categoryID int64, part string) error {
+	return s.requirePart(ctx, categoryID, part)
+}
+
 // Require checks that the caller has want on category id (for plugins).
 func (s *Service) Require(ctx context.Context, categoryID int64, want acl.Perm) error {
 	return s.require(ctx, categoryID, want)

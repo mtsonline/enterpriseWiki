@@ -15,7 +15,7 @@ import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, select, textInput } from '../components/ui';
 import { tabs } from '../components/tabs';
 import { permissionsSection, type SettingsSection } from './categoryRules';
-import { breadcrumbs, can, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
+import { breadcrumbs, can, canPart, ctx, invalidateTree, langName, lockControls, setContext, setParts, setSpace } from '../components/widgets';
 import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
 import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
@@ -37,12 +37,16 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   }
   const c = data.category;
   setContext(c.id, c.path, c.permissions, c.effective_template);
+  setParts(c.parts);
   setSpace(data.space ?? null);
   const title = pick(c.titles, state.lang, state.site.default_language);
   // tabs of plugins (e.g. properties) where they apply
   const extra = listCategorySettingsTabs().filter((x) => x.visible?.(c) ?? true);
   // retention and legal hold: part of the setup of the site (core.settings.manage)
-  const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance', 'transfer'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []),
+  // each tab with the part of managing it needs (the parts of manage,
+  // decision of the project owner, 03.12.2026); permissions: manage itself
+  const ids = [...TABS.slice(0, 1), ...(appearanceAllowed() ? ['appearance'] : []), ...(transferAllowed(c) ? ['transfer'] : []),
+    ...TABS.slice(1), ...(canPart('core.categories.look') ? ['placement'] : []), ...(canPart('core.insights.view') ? ['insights'] : []),
     ...(hasPerm('core.settings.manage') ? ['retention'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (tb: string) => extra.find((x) => x.id === tb)?.label() ?? t(`category.tab.${tb}`);
   const initial = Math.max(0, ids.indexOf(query.get('tab') ?? 'general'));
@@ -157,19 +161,24 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   guardLeave(dirty, () => confirmDialog(t('settings.leave_confirm'), t('settings.discard'), true));
 }
 
+const appearanceAllowed = () => canPart('core.categories.look') || canPart('core.categories.policy');
+// export: the part export; import below: arranging (the categories are created like by hand)
+const transferAllowed = (c: Category) => c.site ? can('manage') : canPart('core.export.category') || canPart('core.categories.content');
+const generalAllowed = () => ['core.categories.settings', 'core.categories.look', 'core.categories.policy', 'core.categories.archive'].some(canPart);
+
 /** renderTab fills the panel of one tab; a tab that changes settings
  * returns its part of the unit (saved with the button Save). */
 async function renderTab(tab: string, panel: HTMLElement, c: Category, data: CategoryResponse, changed: () => void, pageDirty: () => boolean,
   extra: ReturnType<typeof listCategorySettingsTabs>): Promise<SettingsSection | null> {
   if (tab === 'general') return general(panel, c, pageDirty);
-  if (tab === 'appearance' && can('manage')) return appearanceSettings(panel, c, data.breadcrumbs);
-  if (tab === 'transfer' && can('manage')) transferPanel(panel, c);
-  if (tab === 'insights' && can('manage')) await insightsPanel(panel, c);
+  if (tab === 'appearance' && appearanceAllowed()) return appearanceSettings(panel, c, data.breadcrumbs);
+  if (tab === 'transfer' && transferAllowed(c)) transferPanel(panel, c);
+  if (tab === 'insights' && canPart('core.insights.view')) await insightsPanel(panel, c);
   // where the building blocks appear in this category and below
   // the category Website is the general level: its placement is the one of
   // the whole website, for the template of the website (decision of the
   // project owner, 02.12.2026); the dashboard has its own page
-  if (tab === 'placement' && can('manage')) {
+  if (tab === 'placement' && canPart('core.categories.look')) {
     let ed: DeferredPlacement;
     if (c.site) {
       ed = await placementEditor('site', '', { schematic: true, kinds: ['site', 'element'], deferSave: true });
@@ -201,12 +210,16 @@ async function renderTab(tab: string, panel: HTMLElement, c: Category, data: Cat
 /** The tab General: texts, address, visibility, template, toolbar,
  * classification and file protection (formerly also the dialog "Edit"). */
 function general(panel: HTMLElement, c: Category, pageDirty: () => boolean): SettingsSection | null {
-  if (!can('manage')) {
+  if (!generalAllowed()) {
     panel.append(h('p', null, t('error.forbidden')));
     return null;
   }
+  // which groups of fields the user may change (the server checks each)
+  const mayText = canPart('core.categories.settings');
+  const mayLook = canPart('core.categories.look');
+  const mayPolicy = canPart('core.categories.policy');
   // the category Website is never archived
-  if (!c.site) panel.append(archiveSection(c, pageDirty));
+  if (!c.site && canPart('core.categories.archive')) panel.append(archiveSection(c, pageDirty));
   if (c.archived) return null; // read-only: texts and settings stay as they are
   const titles = langFields(t('common.title'), c.titles, { required: true });
   const descs = langFields(t('common.description'), c.descriptions, { multiline: true });
@@ -236,20 +249,33 @@ function general(panel: HTMLElement, c: Category, pageDirty: () => boolean): Set
   const parentTools = c.editor_tools ? undefined : (c.effective_editor_tools ?? state.site.editor_tools ?? ['*']);
   const tools = editorToolsField(c.editor_tools, { inherit: true, inherited: parentTools });
   const orig = select(state.site.languages.map((l) => ({ value: l, label: langName(l) })), c.original_lang || state.site.default_language);
-  const form = h('form', { class: 'ew-form ew-settings-unit', novalidate: true }, titles.el, descs.el,
-    state.site.languages.length > 1 ? field(t('translation.original_lang'), orig, { help: t('translation.original_lang_help') }) : null,
-    field(t('common.tags'), tags, { help: t('common.tags_help') }),
-    field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) }), only.el, hidden.el,
+  const origField = state.site.languages.length > 1 ? field(t('translation.original_lang'), orig, { help: t('translation.original_lang_help') }) : null;
+  const tagsField = field(t('common.tags'), tags, { help: t('common.tags_help') });
+  const shortField = field(t('shorturl.label'), short, { help: t('shorturl.help', { origin: location.origin }) });
+  const feedField = field(t('feed.setting'), feed, { help: t('feed.setting_help') });
+  const tplField = field(t('category.template'), tpl, { help: t('category.template_help') });
+  const clsField = field(t('class.label'), cls, { help: t('class.help') });
+  const wmField = field(t('protect.wm'), wm, { help: t('protect.wm_help') });
+  const dlField = field(t('protect.dl'), dl, { help: t('protect.dl_help') });
+  const textEls = [titles.el, descs.el, origField, tagsField, shortField, only.el, hidden.el, feedField];
+  const policyEls = [tools.el, clsField, wmField, dlField];
+  const locked = !mayText || !mayLook || !mayPolicy;
+  const form = h('form', { class: 'ew-form ew-settings-unit', novalidate: true },
+    locked ? h('p', { class: 'ew-help' }, t('category.parts_locked')) : null,
+    titles.el, descs.el, origField, tagsField, shortField, only.el, hidden.el,
     // the start page: its default elements are placements (decision of the project owner, 30.11.2026)
     h('p', { class: 'ew-help' }, t('category.start_page_help'), ' ', h('a', { href: `/c/${c.id}/settings?tab=placement` }, t('category.tab.placement'))),
-    field(t('feed.setting'), feed, { help: t('feed.setting_help') }),
-    field(t('category.template'), tpl, { help: t('category.template_help') }),
-    tools.el,
-    field(t('class.label'), cls, { help: t('class.help') }),
-    field(t('protect.wm'), wm, { help: t('protect.wm_help') }),
-    field(t('protect.dl'), dl, { help: t('protect.dl_help') }));
-  const payload = () => ({ titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked, hidden: hidden.input.checked,
-    feed: feed.value, template: tpl.value, editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value, original_lang: orig.value });
+    feedField, tplField, ...policyEls);
+  if (!mayText) lockControls(...textEls);
+  if (!mayLook) lockControls(tplField);
+  if (!mayPolicy) lockControls(...policyEls);
+  // only the groups the user may change are sent: each needs its part
+  const payload = () => ({
+    ...(mayText ? { titles: titles.get(), descriptions: descs.get(), tags: splitTags(tags.value), short_url: short.value, short_only: only.input.checked,
+      hidden: hidden.input.checked, feed: feed.value, original_lang: orig.value } : {}),
+    ...(mayLook ? { template: tpl.value } : {}),
+    ...(mayPolicy ? { editor_tools: tools.get(), classification: Number(cls.value), watermark: wm.value, downloads: dl.value } : {}),
+  });
   const initial = JSON.stringify(payload());
   panel.append(form);
   return {

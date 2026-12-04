@@ -81,7 +81,7 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 		switch {
 		case it.ParentID == nil:
 		case it.Type == "category":
-			if s.acl.Can(ctx, p, *it.ParentID, acl.Manage) { // categories: manage the parent
+			if s.acl.CanPart(ctx, p, *it.ParentID, "core.categories.content") { // categories: arrange the parent
 				out = append(out, it)
 			}
 		case s.acl.CanElement(ctx, p, it.ID, *it.ParentID, acl.Delete): // elements: delete permission on them
@@ -115,7 +115,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 			if parentDeleted {
 				return apperr.Conflict("the parent category is in the trash; restore it first")
 			}
-			if !s.acl.Can(ctx, identity.From(ctx), *c.ParentID, acl.Manage) {
+			if !s.acl.CanPart(ctx, identity.From(ctx), *c.ParentID, "core.categories.content") {
 				return apperr.ErrForbidden
 			}
 		}

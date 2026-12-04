@@ -61,6 +61,11 @@ type Def struct {
 	// this category permission can also be granted on, one instance at a
 	// time (a blog, a form …; see acl.Service.CanInstance).
 	Instance string `json:"instance,omitempty"`
+	// ManagePart marks a category permission that is one part of managing
+	// a category: everyone with the permission bit manage has it, and it
+	// can also be granted alone (see acl.Service.CanPart). Only the core
+	// declares parts.
+	ManagePart bool `json:"manage_part,omitempty"`
 }
 
 var keyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,62}\.[a-z0-9_]{1,40}$`)
@@ -88,6 +93,9 @@ func Register(group string, list ...Def) error {
 		}
 		if d.Instance != "" && (d.Scope != Category || (d.Instance != group && !strings.HasPrefix(d.Instance, group+"."))) {
 			return fmt.Errorf("permission %s: instance permissions are category permissions for an element type of %s", d.Key, group)
+		}
+		if d.ManagePart && (group != "core" || d.Scope != Category) {
+			return fmt.Errorf("permission %s: only category permissions of the core can be parts of manage", d.Key)
 		}
 		for _, p := range d.Presets {
 			ok := p == Reader || p == Editor || p == Manager
@@ -166,6 +174,17 @@ func Keys(scope string) []string {
 	return out
 }
 
+// ManageParts returns the keys of the parts of managing a category.
+func ManageParts() []string {
+	var out []string
+	for _, d := range All() {
+		if d.ManagePart {
+			out = append(out, d.Key)
+		}
+	}
+	return out
+}
+
 // Validate checks that every key is a declared permission of scope.
 func Validate(scope string, keys []string) error {
 	for _, k := range keys {
@@ -175,6 +194,20 @@ func Validate(scope string, keys []string) error {
 		}
 		if d.Scope != scope {
 			return apperr.BadRequest("permission %q is a %s permission", k, d.Scope)
+		}
+	}
+	return nil
+}
+
+// ValidateElement is Validate for the rules of one element: the parts of
+// managing a category are given on categories only.
+func ValidateElement(keys []string) error {
+	if err := Validate(Category, keys); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if d, _ := Lookup(k); d.ManagePart {
+			return apperr.BadRequest("%s is a part of managing a category and cannot be given on a page", k)
 		}
 	}
 	return nil

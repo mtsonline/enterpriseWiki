@@ -290,7 +290,7 @@ func (s *Service) requirePlacementLevel(ctx context.Context, level, target strin
 		if _, err := s.loadCategory(ctx, s.pool, id, false); err != nil {
 			return err
 		}
-		return s.require(ctx, id, acl.Manage)
+		return s.requirePart(ctx, id, "core.categories.look")
 	case LevelType:
 		if s.Type(target) == nil {
 			return apperr.BadRequest("unknown element type %q", target)

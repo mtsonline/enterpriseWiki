@@ -114,6 +114,8 @@ export interface Category {
   has_children: boolean;
   element_count: number;
   permissions: string[] | null;
+  /** the parts of managing it the user may do (only on a single category) */
+  parts?: string[];
   original_lang: string;
   text_rev: number;
   translations: { lang: string; status: 'original' | 'current' | 'outdated' | 'missing'; based_on?: number }[];

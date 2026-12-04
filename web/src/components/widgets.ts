@@ -17,6 +17,8 @@ export const ctx = {
   elementId: 0,
   path: [] as number[],
   perms: [] as string[],
+  /** the parts of managing the category the user may do (all with manage) */
+  parts: [] as string[],
   /** website template of the category ('' = the site template) */
   template: '',
 };
@@ -29,7 +31,14 @@ export function setContext(categoryId: number, path: number[], perms: string[] |
   setPlacementContext(categoryId, elementId, categoryId > 0 || path.length > 0);
   ctx.path = path;
   ctx.perms = perms ?? [];
+  ctx.parts = [];
   ctx.template = template;
+}
+
+/** setParts sets the parts of managing the category shown (Category.parts;
+ * after setContext, which clears them). */
+export function setParts(parts: string[] | undefined): void {
+  ctx.parts = parts ?? [];
 }
 
 /** The space of the page shown (null: none or not visible). */
@@ -50,6 +59,27 @@ export function canEditHere(): boolean {
 
 export function can(perm: string): boolean {
   return ctx.perms.includes(perm);
+}
+
+/** canPart: the user may do one part of managing the category shown
+ * (manage includes every part). The server checks it again. */
+export function canPart(part: string): boolean {
+  return ctx.perms.includes('manage') || ctx.parts.includes(part);
+}
+
+/** lockControls disables every control in the elements (settings the user
+ * may see but not change; the server refuses them anyway). */
+export function lockControls(...els: (Element | null | undefined)[]): void {
+  for (const el of els) {
+    el?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>('input, select, textarea, button')
+      .forEach((x) => { x.disabled = true; });
+    if (el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName)) (el as HTMLInputElement).disabled = true;
+  }
+}
+
+/** canAnyPart: the user may do at least one part of managing it. */
+export function canAnyPart(): boolean {
+  return ctx.perms.includes('manage') || ctx.parts.length > 0;
 }
 
 // ---------------------------------------------------------------- search

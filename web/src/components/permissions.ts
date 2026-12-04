@@ -9,7 +9,7 @@ import { state, translatePerm } from '../core/state';
 import { langName } from './widgets';
 import { checkbox, field, select } from './ui';
 
-export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string }
+export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string; manage_part?: boolean }
 interface Catalog { permissions: PermDef[]; presets: Record<string, { permissions: number; actions: string[] | null }>; groups: Record<string, string> }
 
 let groupNames: Record<string, string> = {};
@@ -74,7 +74,8 @@ export interface RuleEditor {
 /** ruleEditor edits the permissions of a category rule: a preset or single permissions. */
 export async function ruleEditor(bits: number, actions: string[], opts: { guest?: boolean; element?: boolean; mine?: number; mineActions?: string[] } = {}): Promise<RuleEditor> {
   const cat = await loadCatalog();
-  const defs = cat.permissions.filter((d) => d.scope === 'category');
+  // the parts of managing a category are given on categories only
+  const defs = cat.permissions.filter((d) => d.scope === 'category' && !(opts.element && d.manage_part));
   // a rule of one page (element): view, edit, delete, give rights; presets
   // reader and editor (manager is a permission of categories)
   const list: readonly { bit: number; key: string }[] = opts.element ? ELEMENT_PERMS : PERMS;
@@ -89,7 +90,8 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
   if (opts.mineActions) for (const a of acts) a.cb.input.disabled = !opts.mineActions.includes(a.d.key) && !actions.includes(a.d.key);
   const presetOf = (): string => {
     const curBits = core.filter((c) => c.cb.input.checked).reduce((a, c) => a | c.p.bit, 0);
-    const curActs = acts.filter((a) => a.cb.input.checked).map((a) => a.d.key).sort().join(',');
+    const manageOn = core.some((c) => c.p.key === 'manage' && c.cb.input.checked);
+    const curActs = acts.filter((a) => a.cb.input.checked && !(a.d.manage_part && manageOn)).map((a) => a.d.key).sort().join(',');
     for (const [name, p] of Object.entries(presets)) {
       if (p.permissions === curBits && [...(p.actions ?? [])].sort().join(',') === curActs) return name;
     }
@@ -102,13 +104,36 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
     if (!p) return;
     for (const c of core) if (!c.cb.input.disabled) c.cb.input.checked = (p.permissions & c.p.bit) !== 0;
     for (const a of acts) if (!a.cb.input.disabled) a.cb.input.checked = (p.actions ?? []).includes(a.d.key);
+    syncParts();
   });
+  // manage includes every part of it: checked and locked while manage is
+  // chosen (and not stored with the rule, see value)
+  const manageBox = core.find((c) => c.p.key === 'manage')?.cb.input;
+  const partActs = acts.filter((a) => a.d.manage_part);
+  // the choice of single parts comes back when manage is taken away again
+  const partWas = new Map(partActs.map((a) => [a, a.cb.input.checked]));
+  let manageWas = false;
+  const syncParts = () => {
+    const on = !!manageBox?.checked;
+    for (const a of partActs) {
+      if (on && !manageWas) partWas.set(a, a.cb.input.checked);
+      if (on) a.cb.input.checked = true;
+      else if (manageWas) a.cb.input.checked = partWas.get(a) ?? false;
+      a.cb.input.disabled = on || (opts.mineActions !== undefined && !opts.mineActions.includes(a.d.key) && !actions.includes(a.d.key));
+    }
+    manageWas = on;
+  };
+  manageBox?.addEventListener('change', syncParts);
+  syncParts();
   for (const x of [...core.map((c) => c.cb.input), ...acts.map((a) => a.cb.input)]) x.addEventListener('change', () => { preset.value = presetOf(); });
-  const groups = [...byGroup(defs).entries()];
+  const groups = [...byGroup(defs.filter((d) => !d.manage_part)).entries()];
   const presetField = field(t('acl.preset'), preset, { help: t('acl.preset_help') });
   const guestNote = h('p', { class: 'ew-help' }, t('acl.guest_view_only_help'));
   const actionSets = groups.map(([g, list]) => h('fieldset', null, h('legend', null, groupLabel(g)),
     ...acts.filter((a) => list.includes(a.d)).map((a) => a.cb.el)));
+  const partSet = partActs.length ? h('fieldset', null, h('legend', null, t('acl.manage_parts')), h('p', { class: 'ew-help' }, t('acl.manage_parts_help')),
+    ...partActs.map((a) => a.cb.el)) : null;
+  if (partSet) actionSets.unshift(partSet);
   const el = h('div', { class: 'ew-perm-editor' }, guestNote, presetField,
     h('fieldset', null, h('legend', null, t('acl.core_permissions')), ...core.map((c) => c.cb.el)), ...actionSets);
   let guest = false;
@@ -130,7 +155,7 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
     // for guests only what is shown counts (view), never a hidden box
     value: () => ({
       permissions: core.filter((c) => c.cb.input.checked && !(guest && c.p.key !== 'view')).reduce((a, c) => a | c.p.bit, 0),
-      actions: guest ? [] : acts.filter((a) => a.cb.input.checked).map((a) => a.d.key),
+      actions: guest ? [] : acts.filter((a) => a.cb.input.checked && !(a.d.manage_part && manageBox?.checked)).map((a) => a.d.key),
     }),
     setGuest,
   };

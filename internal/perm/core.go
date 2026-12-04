@@ -1,8 +1,10 @@
 package perm
 
 // Global permissions of the core. The category permissions view, edit,
-// create, delete and manage are the bits of acl.Perm (see acl.Names).
+// create, delete and manage are the bits of acl.Perm (see acl.Names); the
+// parts of manage below can also be granted alone.
 func init() {
+	MustRegister("core", manageParts...)
 	MustRegister("core",
 		Def{Key: "core.categories.admin", Scope: Global, Label: "Category administrator",
 			Description: "Create top-level categories, move categories to the top level and manage the structure, settings and permissions of all categories (content only with editor permissions).",
@@ -57,4 +59,32 @@ func init() {
 		Def{Key: "core.spaces.personal", Scope: Global, Label: "Create a personal space",
 			Description: "Create one own space (top-level category) that only its owner sees until they share it."},
 	)
+}
+
+// manageParts are the parts of managing a category (decision of the owner of
+// 03.12.2026): whoever has manage has all of them, and each can be granted
+// alone. Changing permissions (rules) and seeing invisible categories stay
+// with manage itself, because whoever changes rules can give themselves
+// everything.
+var manageParts = []Def{
+	{Key: "core.categories.settings", Scope: Category, ManagePart: true, Label: "Edit the category",
+		Description: "Name, description, tags, short address, feed and translations of the category."},
+	{Key: "core.categories.look", Scope: Category, ManagePart: true, Label: "Change the look of the category",
+		Description: "Website template, logo, accent colour, navigation, placements and start page."},
+	{Key: "core.categories.policy", Scope: Category, ManagePart: true, Label: "Set the rules of the category",
+		Description: "Classification, file protection, toolbar, allowed element types and macros, and the language of new elements."},
+	{Key: "core.categories.content", Scope: Category, ManagePart: true, Label: "Arrange the category",
+		Description: "Create, reorder and copy subcategories, import below it, and its trash."},
+	{Key: "core.categories.archive", Scope: Category, ManagePart: true, Label: "Archive the category",
+		Description: "Archive the category with everything in it and restore it."},
+	{Key: "core.categories.delete", Scope: Category, ManagePart: true, Label: "Delete the category",
+		Description: "Move the category itself to the trash."},
+	{Key: "core.categories.members", Scope: Category, ManagePart: true, Label: "Manage the members of the category",
+		Description: "Answer requests for access."},
+	{Key: "core.templates.manage", Scope: Category, ManagePart: true, Label: "Manage page templates",
+		Description: "Create, change and delete the page templates of the category."},
+	{Key: "core.insights.view", Scope: Category, ManagePart: true, Label: "View the insights",
+		Description: "Views, popular and outdated pages of the category."},
+	{Key: "core.export.category", Scope: Category, ManagePart: true, Label: "Export the category",
+		Description: "Export the category with everything below it."},
 }

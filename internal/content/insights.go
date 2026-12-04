@@ -96,7 +96,7 @@ type DayViews struct {
 // view (Manage on the category): views, popular and outdated pages,
 // contributors.
 func (s *Service) Insights(ctx context.Context, id int64, days int, lang string) (*Insights, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, id, "core.insights.view"); err != nil {
 		return nil, err
 	}
 	if days <= 0 || days > 365 {

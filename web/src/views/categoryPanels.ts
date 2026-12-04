@@ -9,7 +9,7 @@ import { navigate } from '../core/router';
 import { state } from '../core/state';
 import type { Category, CategoryDisplay, SpaceInfo } from '../core/types';
 import { button, checkbox, errorText, field, formDialog, openDialog, select, textInput } from '../components/ui';
-import { invalidateTree, langName } from '../components/widgets';
+import { can, canPart, invalidateTree, langName, lockControls } from '../components/widgets';
 import { typeLabel } from '../coreplugin';
 import { displayEditor } from '../components/categoryDisplay';
 import { previewImageInput } from '../components/previewimage';
@@ -43,8 +43,8 @@ export function transferPanel(panel: HTMLElement, c: Category): void {
   // the category Website is the top level: a package becomes a new top-level category
   const actions = c.site
     ? [button(t('space.import'), () => importDialog(0), { variant: 'secondary' })]
-    : [h('a', { class: 'ew-btn ew-btn--secondary', href: `/api/v1/categories/${c.id}/export`, download: '' }, t('space.export')),
-      button(t('space.import_below'), () => importDialog(c.id), { variant: 'secondary' })];
+    : [canPart('core.export.category') ? h('a', { class: 'ew-btn ew-btn--secondary', href: `/api/v1/categories/${c.id}/export`, download: '' }, t('space.export')) : null,
+      canPart('core.categories.content') ? button(t('space.import_below'), () => importDialog(c.id), { variant: 'secondary' }) : null];
   panel.append(h('section', { class: 'ew-section', 'aria-labelledby': 'ew-io-h' }, h('h2', { id: 'ew-io-h' }, t('space.io')),
     h('p', null, t(c.site ? 'space.import_help' : 'space.io_help')), h('div', { class: 'ew-actions' }, ...actions)));
 }
@@ -81,7 +81,8 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
   syncAccent();
   const lang = select([{ value: '', label: t('settings.language_inherit') }, ...state.site.languages.map((l) => ({ value: l, label: langName(l) }))], sp.language);
   // offered as template for new categories (not for the categories of the wiki itself)
-  const isTpl = c.site || c.personal_root ? null : checkbox(t('space.is_template'), !!sp.is_template, { help: t('space.is_template_help') });
+  // (with manage itself: a template hands its settings to new categories)
+  const isTpl = c.site || c.personal_root || !can('manage') ? null : checkbox(t('space.is_template'), !!sp.is_template, { help: t('space.is_template_help') });
   // shortcuts: label (UI language) and address
   const rows = h('ol', { class: 'ew-space-shortcuts' });
   const addRow = (l?: { label: Record<string, string>; url: string }) => {
@@ -113,18 +114,27 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
     .map((x) => ({ id: x.id, cb: checkbox(typeLabel(x.id), sp.allowed_types.includes(x.id)) }));
   const typesId = uid('types');
   const display = displayFields(c.id, sp.display ?? null, st.effective.display ?? null, from('display'));
+  const shortcutsSet = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('space.shortcuts')), h('p', { class: 'ew-help' }, t('space.shortcuts_help')), rows,
+    button(t('space.shortcut_add'), () => addRow().focus(), { variant: 'secondary' }));
+  const typesSet = h('fieldset', { class: 'ew-fieldset', 'aria-describedby': typesId }, h('legend', null, t('space.allowed_types')),
+    h('p', { class: 'ew-help', id: typesId }, t('settings.allowed_types_help')), from('allowed_types'), h('div', { class: 'ew-checks' }, ...typeBoxes.map((b) => b.cb.el)));
+  const macrosSet = macroBoxes.length ? h('fieldset', { class: 'ew-fieldset', 'aria-describedby': macrosId }, h('legend', null, t('space.allowed_macros')),
+    h('p', { class: 'ew-help', id: macrosId }, t('settings.allowed_macros_help')), from('allowed_macros'), h('div', { class: 'ew-checks' }, ...macroBoxes.map((b) => b.cb.el))) : null;
+  const langField = field(t('space.language'), lang, { help: t('settings.language_help') });
+  // the look and the rules of the category are parts of managing it of
+  // their own: what the user may not change is shown locked
+  const mayLook = canPart('core.categories.look');
+  const mayPolicy = canPart('core.categories.policy');
   const form = h('form', { class: 'ew-form ew-settings-unit', novalidate: true },
     h('p', null, t('settings.help')),
+    !mayLook || !mayPolicy ? h('p', { class: 'ew-help' }, t('category.parts_locked')) : null,
     display.el,
     own.el, from('own_tree'), logo.el, from('logo'), useAccent.el, accentField, from('accent'),
-    h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('space.shortcuts')), h('p', { class: 'ew-help' }, t('space.shortcuts_help')), rows,
-      button(t('space.shortcut_add'), () => addRow().focus(), { variant: 'secondary' })),
-    h('fieldset', { class: 'ew-fieldset', 'aria-describedby': typesId }, h('legend', null, t('space.allowed_types')),
-      h('p', { class: 'ew-help', id: typesId }, t('settings.allowed_types_help')), from('allowed_types'), h('div', { class: 'ew-checks' }, ...typeBoxes.map((b) => b.cb.el))),
-    macroBoxes.length ? h('fieldset', { class: 'ew-fieldset', 'aria-describedby': macrosId }, h('legend', null, t('space.allowed_macros')),
-      h('p', { class: 'ew-help', id: macrosId }, t('settings.allowed_macros_help')), from('allowed_macros'), h('div', { class: 'ew-checks' }, ...macroBoxes.map((b) => b.cb.el))) : '',
-    field(t('space.language'), lang, { help: t('settings.language_help') }), from('language'),
+    shortcutsSet, typesSet, macrosSet ?? '',
+    langField, from('language'),
     isTpl?.el ?? null);
+  if (!mayLook) lockControls(display.el, own.el, logo.el, useAccent.el, accentField, shortcutsSet);
+  if (!mayPolicy) lockControls(typesSet, macrosSet, langField);
   const payload = () => ({
     own_tree: own.input.checked, language: lang.value,
     shortcuts: [...rows.children].map((li) => (li as HTMLElement & { get: () => { label: Record<string, string>; url: string } | null }).get()).filter((x) => x !== null),

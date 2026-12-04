@@ -145,7 +145,7 @@ func (s *Server) routesAccess() {
 		if err != nil {
 			return nil, err
 		}
-		if err := s.app.Content.Require(r.Context(), id, acl.Manage); err != nil {
+		if err := s.app.Content.RequirePart(r.Context(), id, "core.categories.members"); err != nil {
 			return nil, err
 		}
 		rows, err := s.app.DB.Query(r.Context(), `SELECT a.id, a.user_id, u.display_name, a.category_id, a.element_id, a.message, a.status, a.created_at
@@ -301,12 +301,14 @@ func (s *Server) grantersOf(ctx context.Context, element, cat int64) ([]int64, e
 	return out, nil
 }
 
-// managersOf returns the users who may manage a category through rules on it
-// or above (users, groups, roles; at most 50), without everybody-rules.
+// managersOf returns the users who may answer requests for access to a
+// category through rules on it or above (manage or the part
+// core.categories.members; users, groups, roles; at most 50), without
+// everybody-rules.
 func (s *Server) managersOf(ctx context.Context, cat int64) ([]int64, error) {
 	rows, err := s.app.DB.Query(ctx, `SELECT DISTINCT m.user_id FROM categories c
 		JOIN categories a ON a.path @> c.path
-		JOIN acl_rules r ON r.category_id = a.id AND r.permissions & 16 <> 0
+		JOIN acl_rules r ON r.category_id = a.id AND (r.permissions & 16 <> 0 OR 'core.categories.members' = ANY(r.actions))
 		JOIN LATERAL (
 			SELECT r.subject_id AS user_id WHERE r.subject_type = 'user'
 			UNION SELECT ug.user_id FROM user_groups ug WHERE r.subject_type = 'group' AND ug.group_id = r.subject_id
@@ -327,7 +329,7 @@ func (s *Server) managersOf(ctx context.Context, cat int64) ([]int64, error) {
 		return nil, err
 	}
 	for _, p := range ps {
-		if s.app.ACL.Can(ctx, p, cat, acl.Manage) {
+		if s.app.ACL.CanPart(ctx, p, cat, "core.categories.members") {
 			out = append(out, p.UserID)
 		}
 		if len(out) == 50 {
@@ -358,7 +360,7 @@ func (s *Server) answerAccess(ctx context.Context, id int64, grant bool, preset 
 			}
 			return err
 		}
-	} else if err := s.app.Content.Require(ctx, req.CategoryID, acl.Manage); err != nil {
+	} else if err := s.app.Content.RequirePart(ctx, req.CategoryID, "core.categories.members"); err != nil {
 		return err
 	}
 	if req.Status != "open" {
