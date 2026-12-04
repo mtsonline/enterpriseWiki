@@ -193,6 +193,18 @@ Der verbreitetste Page-Builder schreibt sein Layout nicht in den Inhalt, sondern
 
 Andere Page-Builder, die ihr Layout außerhalb des Inhalts speichern, sind noch nicht gelesen: Übernommen wird die Kopie im Inhaltsfeld (Texte, Bilder, Links), das Layout nicht. Der Bericht meldet das (`builder-layout-not-read`).
 
+## Makros der eigenen Site
+
+Jede Confluence-Site hat eigene Makros (Benutzermakros, von ihren Administratoren geschrieben), die keine öffentliche Liste kennt. Ihre Namen sagen etwas über die Site aus. Sie gehören deshalb nicht in die eingebaute Zuordnung, sondern in eine eigene Datei, die außerhalb des Programms liegt:
+
+```bash
+./ewiki-import-helper -in export.zip -site-mapping site-mapping.json -report bericht.json
+```
+
+Die Datei hat die Form der eingebauten Zuordnung ([`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json)): `{"macros": [ … ]}` mit `source`, `state`, `target`, `params` und den übrigen Feldern. Das Programm prüft sie beim Start gegen die Fähigkeitsliste des Wikis und bricht bei einem Fehler ab (unbekannter Baustein, unbekannte Einstellung, falsch geschriebenes Feld). Ein Eintrag für ein Makro, das die eingebaute Zuordnung kennt, ersetzt deren Eintrag. Im Bericht steht bei solchen Makros als Herkunft `site`, und die Version der Zuordnung endet auf `+site`.
+
+Welche Makros der Site noch fehlen, zeigt der Bericht: Herkunft `unknown`, mit den Namen ihrer Parameter und der Art ihres Inhalts. Daraus lässt sich die Datei schreiben, ohne den Inhalt der Seiten zu kennen.
+
 ## Sicherheit
 
 Ein Export ist eine fremde Eingabe. Das Programm entpackt nichts auf die Platte, löst keine XML-Entitäten auf, begrenzt die Größe der Objektdatei, eines Objekts, die Schachtelung und die Zahl der Dateien und überschreibt nie eine vorhandene Datei. Bericht und Kopie werden mit den Rechten `0600` angelegt. Kaputtes Markup führt nicht zu einem Abbruch: Was kein Tag ist, ist Text und wird ersetzt.

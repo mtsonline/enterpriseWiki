@@ -808,6 +808,10 @@ func (c *converter) macroParams(n *node) map[string]string {
 		value := strings.TrimSpace(k.plain())
 		if ref := c.target(k); ref != "" {
 			value = ref
+		} else if a := k.child("a"); a != nil && safeURL(a.attrs["href"]) {
+			// a parameter that holds a link written as HTML (user macros
+			// do that): the address is the value, not the text of the link
+			value = a.attrs["href"]
 		}
 		params[name] = value
 	}

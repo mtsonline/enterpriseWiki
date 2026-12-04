@@ -614,6 +614,9 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 			Name: name, Catalog: "unknown", Parameters: []report.MacroParameter{}, Uses: t.use.Uses, UsesCurrent: t.usesCurrent, Bodies: t.bodies,
 			BodiesCurrent: t.bodiesCurent, Legacy: t.use.Legacy, BodyKinds: t.use.Body, Schema: t.use.Schema, Parents: t.use.Parents,
 		}
+		if siteMacro(name) {
+			m.Catalog = "site" // a macro of this site, mapped by the mapping of the site
+		}
 		known := map[string]bool{}
 		if cm := a.cat[name]; cm != nil {
 			m.Catalog, m.Title, m.Docs, m.Does = cm.Origin, cm.Title, cat.sourceURL(cm.Source), cm.Does

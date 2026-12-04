@@ -1,10 +1,13 @@
 package confluence
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 )
@@ -165,7 +168,71 @@ func LoadMapping() (*Mapping, error) {
 	if err := json.Unmarshal(mappingJSON, &m); err != nil {
 		return nil, err
 	}
+	if len(siteMacros) > 0 {
+		// the mapping of the site wins over the built-in one
+		own := map[string]bool{}
+		for _, mm := range siteMacros {
+			own[mm.Source] = true
+		}
+		kept := m.Macros[:0]
+		for _, mm := range m.Macros {
+			if !own[mm.Source] {
+				kept = append(kept, mm)
+			}
+		}
+		m.Macros = append(kept, siteMacros...)
+		m.Version += "+site"
+	}
 	return &m, nil
+}
+
+// siteMacros is the mapping of one site (see UseSiteMapping).
+var siteMacros []MacroMapping
+
+// siteMacro reports whether the mapping of the site names a macro.
+func siteMacro(name string) bool {
+	for i := range siteMacros {
+		if siteMacros[i].Source == name {
+			return true
+		}
+	}
+	return false
+}
+
+// maxSiteMappingBytes limits the file with the mapping of a site.
+const maxSiteMappingBytes = 4 << 20
+
+// UseSiteMapping adds the mapping of one site to the built-in mapping.
+//
+// Every Confluence site has macros of its own (user macros written by its
+// administrators) that no public list knows. Their names say something
+// about the site, so they do not belong into the built-in mapping. The
+// file has the form of the built-in mapping ({"macros": […]}) and is
+// checked against the wiki like it; an entry for a macro the built-in
+// mapping knows replaces that one.
+func UseSiteMapping(path string, wiki *capabilities.List) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Size() > maxSiteMappingBytes {
+		return fmt.Errorf("site mapping: the file is larger than %d bytes", maxSiteMappingBytes)
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- the file the operator named on the command line
+	if err != nil {
+		return err
+	}
+	var m Mapping
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields() // a misspelled field must not be ignored silently
+	if err := dec.Decode(&m); err != nil {
+		return fmt.Errorf("site mapping: %w", err)
+	}
+	if problems := m.Check(wiki); len(problems) > 0 {
+		return fmt.Errorf("site mapping: %s", strings.Join(problems, "; "))
+	}
+	siteMacros = m.Macros
+	return nil
 }
 
 func (m *Mapping) bySource() map[string]*MacroMapping {

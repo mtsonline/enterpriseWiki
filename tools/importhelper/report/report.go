@@ -19,7 +19,7 @@ import (
 // files, whichever system an export comes from.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.24.0"
+	ToolVersion = "0.25.0"
 )
 
 // Report is the result of the analysis of one export.

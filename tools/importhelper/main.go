@@ -23,6 +23,7 @@ import (
 	"os"
 	"sort"
 
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/confluence"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
@@ -49,6 +50,7 @@ func run(args []string) error {
 	build := fs.String("build", "", "write the import file for the wiki to this file (must not exist); holds all content")
 	allowGaps := fs.Bool("allow-gaps", false, "write the import file even when the wiki does not cover everything; what is missing is marked in the file")
 	verify := fs.String("verify", "", "check an import file completely and exit")
+	siteMapping := fs.String("site-mapping", "", "mapping for the macros of this site (user macros), in the form of the built-in mapping; kept outside the program")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -117,6 +119,15 @@ func run(args []string) error {
 		return nil
 	default:
 		return fmt.Errorf("system %q is not supported yet", *system)
+	}
+	if *siteMapping != "" {
+		wiki, err := capabilities.Load()
+		if err != nil {
+			return err
+		}
+		if err := confluence.UseSiteMapping(*siteMapping, wiki); err != nil {
+			return err
+		}
 	}
 	lim := confluence.DefaultLimits()
 	lim.MaxXMLBytes = *maxXML << 30

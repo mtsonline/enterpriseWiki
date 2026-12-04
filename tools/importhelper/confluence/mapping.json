@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.3",
+ "version": "2026-12-04.4",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -2663,6 +2663,63 @@
    "params": {},
    "set": null,
    "note": "Shows calendars of Team Calendars in a page (parameters id, defaultView, width). The calendars and events live outside the page, in the tables of the plugin; the import file carries them as lines of the kinds calendar and event. Missing in the wiki: where such calendars go and a block that shows one in a page; see the requirements for the developer instance, sections 13 and 14."
+  },
+  {
+   "source": "status-handy",
+   "state": "partial",
+   "target": "status",
+   "params": {
+    "Status": "text",
+    "id": "-"
+   },
+   "set": {
+    "color": "grey"
+   },
+   "note": "Status a reader can switch with a click (app Handy Macros). Becomes the status of the wiki with the text that was set last. Lost: switching by readers, and the colour, which belongs to the set of statuses the app keeps outside the page (the parameter id names the set). Missing in the wiki: a status readers with the right to edit can switch in place."
+  },
+  {
+   "source": "button-handy",
+   "state": "partial",
+   "target": "button",
+   "params": {
+    "name": "text",
+    "link": "link",
+    "color": "-"
+   },
+   "set": null,
+   "note": "Button (app Handy Macros). Missing: colours."
+  },
+  {
+   "source": "shared-block",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "as": "unwrap",
+   "note": "Part of a page with a key that other pages can include (blueprints of the source system, used by include-shared-block). The content is kept in its page; including it elsewhere by its key is lost. Missing in the wiki: a named part of a page that include can show (the wiki includes whole elements or excerpts)."
+  },
+  {
+   "source": "localtabgroup",
+   "state": "partial",
+   "target": "tabs",
+   "params": {},
+   "set": null,
+   "parts": {
+    "macros": [
+     "localtab"
+    ],
+    "title": "title"
+   },
+   "note": "Tabs written in the page (app Navitabs). Every tab is a part, its title the heading. Missing: the tab that is open first (active), vertical tabs."
+  },
+  {
+   "source": "localtab",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "as": "part",
+   "note": "Part of localtabgroup (see there)."
   }
  ]
 }

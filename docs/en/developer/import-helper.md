@@ -193,6 +193,18 @@ The page builder in widest use does not write its layout into the content but as
 
 Other page builders that keep their layout outside the content are not read yet: the copy in the content field (texts, pictures, links) is carried over, the layout is not. The report says so (`builder-layout-not-read`).
 
+## Macros of the own site
+
+Every Confluence site has macros of its own (user macros written by its administrators) that no public list knows. Their names say something about the site. So they do not belong into the built-in mapping but into a file of their own that is kept outside the program:
+
+```bash
+./ewiki-import-helper -in export.zip -site-mapping site-mapping.json -report report.json
+```
+
+The file has the form of the built-in mapping ([`tools/importhelper/confluence/mapping.json`](../../../tools/importhelper/confluence/mapping.json)): `{"macros": [ … ]}` with `source`, `state`, `target`, `params` and the other fields. The program checks it against the list of capabilities of the wiki at the start and stops on an error (unknown block, unknown setting, misspelled field). An entry for a macro the built-in mapping knows replaces that entry. The report names `site` as the origin of such macros, and the version of the mapping ends in `+site`.
+
+The report shows which macros of the site are still missing: origin `unknown`, with the names of their parameters and the kind of their body. The file can be written from that without knowing the content of the pages.
+
 ## Security
 
 An export is foreign input. The program unpacks nothing to disk, resolves no XML entities, limits the size of the object file, of one object, the nesting and the number of files, and never overwrites an existing file. Report and copy are created with the permissions `0600`. Broken markup does not stop the program: what is not a tag is text and is replaced.
