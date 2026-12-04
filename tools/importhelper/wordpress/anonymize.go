@@ -238,13 +238,65 @@ var leafRules = map[string]string{
 // metaRules: what the value of a setting of an item holds, for the
 // settings the conversion reads. Every other value becomes filler.
 var metaRules = map[string]string{"_thumbnail_id": "token", "_menu_item_object_id": "token", "_menu_item_menu_item_parent": "token", "_menu_item_type": "token",
-	"_menu_item_object": "token", "_menu_item_url": "address"}
+	"_menu_item_object": "token", "_menu_item_url": "address", layoutModeKey: "token", layoutKey: "layout"}
+
+// layoutKept are the settings of a layout tree whose values are names of
+// the page builder, not content.
+var layoutKept = map[string]bool{"elType": true, "widgetType": true, "isInner": true, "header_size": true, "flex_direction": true, "container_type": true,
+	"video_type": true, "link_to": true, "alert_type": true}
+
+// layout keeps the tree of a layout (nodes, names of widgets and of their
+// settings, numbers of pictures) and replaces every other value.
+func (a *anonymizer) layout(v any, key string, depth int) any {
+	if depth > maxContentDepth {
+		return nil
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, inner := range x {
+			if !tokenForm.MatchString(k) {
+				continue // no name of a setting
+			}
+			out[a.allow(k)] = a.layout(inner, k, depth+1)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, inner := range x {
+			out[i] = a.layout(inner, key, depth+1)
+		}
+		return out
+	case string:
+		if (layoutKept[key] && tokenForm.MatchString(x)) || (key == "id" && digitsOnly.MatchString(x)) {
+			return a.allow(x)
+		}
+		return a.filler(x)
+	case float64:
+		if key == "id" {
+			return x
+		}
+		a.replaced++
+		return 0
+	}
+	return v
+}
 
 func (a *anonymizer) value(rule, v string) string {
 	if strings.TrimSpace(v) == "" {
 		return v
 	}
 	switch rule {
+	case "layout":
+		var tree any
+		if len(v) > maxLayoutBytes || json.Unmarshal([]byte(v), &tree) != nil {
+			return a.filler(v)
+		}
+		data, err := json.Marshal(a.layout(tree, "", 0))
+		if err != nil {
+			return a.filler(v)
+		}
+		return string(data)
 	case "token":
 		if tokenForm.MatchString(strings.TrimSpace(v)) {
 			return a.allow(v)

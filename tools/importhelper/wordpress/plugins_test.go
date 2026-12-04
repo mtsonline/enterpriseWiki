@@ -48,6 +48,20 @@ const listFormJSON = `{"fields":{"3":{"id":"3","type":"name","label":"SECRET Nam
 "6":{"id":"6","type":"payment-single","label":"SECRET Pay"},"7":{"id":"7","type":"captcha","label":"x"}},
 "settings":{"form_title":"SECRET survey","notifications":{"1":{"email":"{admin_email}","subject":"SECRET new entry"}}}}`
 
+// layoutJSON is the layout of a page as the page builder stores it.
+const layoutJSON = `[{"id":"a1","elType":"section","settings":[],"elements":[
+{"id":"b1","elType":"column","settings":{"_column_size":50},"elements":[
+ {"id":"c1","elType":"widget","widgetType":"heading","settings":{"title":"SECRET layout heading","header_size":"h3","link":{"url":"https://old.example.org/secret-about/"}},"elements":[]},
+ {"id":"c2","elType":"widget","widgetType":"text-editor","settings":{"editor":"<p>SECRET layout text</p>"},"elements":[]}]},
+{"id":"b2","elType":"column","settings":{"_column_size":50},"elements":[
+ {"id":"c3","elType":"widget","widgetType":"image","settings":{"image":{"id":30,"url":"https://old.example.org/wp-content/uploads/2024/03/secret-photo.jpg"},"caption":"SECRET caption"},"elements":[]},
+ {"id":"c4","elType":"widget","widgetType":"button","settings":{"text":"SECRET go","link":{"url":"https://partner.example.org/x"}},"elements":[]}]}]},
+{"id":"a2","elType":"container","settings":{"flex_direction":"column"},"elements":[
+ {"id":"c5","elType":"widget","widgetType":"accordion","settings":{"tabs":[{"tab_title":"SECRET q1","tab_content":"<p>SECRET a1</p>"},{"tab_title":"SECRET q2","tab_content":"<p>SECRET a2</p>"}]},"elements":[]},
+ {"id":"c6","elType":"widget","widgetType":"counter","settings":{"ending_number":1234,"title":"SECRET customers","suffix":"+"},"elements":[]},
+ {"id":"c7","elType":"widget","widgetType":"html","settings":{"html":"<script>steal()</script>"},"elements":[]},
+ {"id":"c8","elType":"widget","widgetType":"form","settings":{"form_name":"SECRET contact","email_to":"boss@example.org","webhooks":"https://hooks.example.org/SECRETHOOK","mailchimp_api_key":"SECRETKEY-us1","form_fields":[{"custom_id":"name","field_label":"SECRET label"}]},"elements":[]}]}]`
+
 func pluginWXR() string {
 	lang := `<category domain="language" nicename="de">` + cdata("Deutsch") + `</category><category domain="post_translations" nicename="pll_5f3a">` + cdata("pll_5f3a") + `</category>`
 	return `<?xml version="1.0" encoding="UTF-8" ?>
@@ -61,6 +75,7 @@ func pluginWXR() string {
 		wxrItem("11", "page", "publish", "0", "SECRET Members", "secret-members", "SECRET members page", meta("_members_access_role", "subscriber")) +
 		wxrItem("12", "page", "publish", "0", "SECRET Open", "secret-open", "SECRET open page", meta("um_content_restriction", `a:2:{s:26:"_um_custom_access_settings";s:1:"0";s:14:"_um_accessible";s:1:"0";}`)) +
 		wxrItem("13", "page", "publish", "0", "SECRET Closed", "secret-closed", "SECRET closed page", meta("um_content_restriction", `a:2:{s:26:"_um_custom_access_settings";s:1:"1";s:14:"_um_accessible";s:1:"2";}`)) +
+		wxrItem("16", "page", "publish", "0", "SECRET Built", "secret-built", "SECRET plain copy", meta("_elementor_edit_mode", "builder")+meta("_elementor_data", layoutJSON)) +
 		wxrItem("14", "post", "pitch", "0", "SECRET Pitch", "secret-pitch", "SECRET idea", "") +
 		wxrItem("30", "attachment", "inherit", "10", "SECRET photo", "secret-photo", "", "<wp:attachment_url>"+cdata("https://old.example.org/wp-content/uploads/2024/03/secret-photo.jpg")+"</wp:attachment_url>") +
 		wxrItem("40", "nav_menu_item", "publish", "0", "SECRET Staff", "40", "", meta("_menu_item_type", "post_type")+meta("_menu_item_object_id", "10")+meta("_nav_menu_role", `a:1:{i:0;s:6:"editor";}`)) +
@@ -230,7 +245,7 @@ func TestPluginReport(t *testing.T) {
 	if found["wpforms-lite"]["items"] == 0 {
 		t.Errorf("the second form plugin is not found: %v", found)
 	}
-	for id, kind := range map[string]string{"js_composer": "shortcodes", "wordpress-seo": "settings", "members": "settings", "ultimate-member": "settings", "paid-memberships-pro": "shortcodes",
+	for id, kind := range map[string]string{"elementor": "widgets", "js_composer": "shortcodes", "wordpress-seo": "settings", "members": "settings", "ultimate-member": "settings", "paid-memberships-pro": "shortcodes",
 		"the-events-calendar": "items", "sfwd-lms": "items", "tablepress": "items", "contact-form-7": "items", "woocommerce": "items", "nav-menu-roles": "settings", "syntaxhighlighter": "shortcodes"} {
 		if found[id][kind] == 0 {
 			t.Errorf("plugin %s not found by its %s: %v", id, kind, found[id])
@@ -400,5 +415,42 @@ func TestPluginForms(t *testing.T) {
 		`{"id":"secret_choice","type":"radio","label":"SECRET Choice","default":"SECRET yes","options":[{"value":"SECRET yes","label":"SECRET yes"},{"value":"SECRET no","label":"SECRET no"}]},` +
 		`{"id":"secret_when","type":"date","label":"SECRET When"}],"targets":{"store":true}}`; config["e-73"] != want {
 		t.Errorf("form from a list of fields:\n%s\nwant\n%s", config["e-73"], want)
+	}
+}
+
+// The layout a page builder keeps in a setting of the post becomes blocks
+// of the wiki; what the conversion does not know is shown to editors
+// only, and no key of a service travels with it.
+func TestPluginLayout(t *testing.T) {
+	_, lines, raw := buildPlugins(t)
+	body := ""
+	for _, l := range ofKind(lines, "revision") {
+		if l.Element == "e-16" {
+			body = l.Body.Source
+		}
+	}
+	for _, want := range []string{
+		`<div data-macro="grid" data-params="{&#34;desktop&#34;:&#34;2&#34;}"><h3><a href="/.ewiki-import/ref/e-10">SECRET layout heading</a></h3><p>SECRET layout text</p><hr><figure><img alt="" src="/.ewiki-import/file/f-30"><figcaption>SECRET caption</figcaption></figure><div data-macro="button" data-params="{&#34;link&#34;:&#34;https://partner.example.org/x&#34;,&#34;look&#34;:&#34;primary&#34;,&#34;text&#34;:&#34;SECRET go&#34;}"></div></div>`,
+		`<div data-macro="accordion" data-params="{}"><h3>SECRET q1</h3><p>SECRET a1</p><hr><h3>SECRET q2</h3><p>SECRET a2</p></div>`,
+		`<div data-macro="counter" data-params="{&#34;label&#34;:&#34;SECRET customers&#34;,&#34;suffix&#34;:&#34;+&#34;,&#34;value&#34;:&#34;1234&#34;}"></div>`,
+		`data-macro="import-raw-html"`,
+		`&#34;restricted&#34;:true,&#34;source&#34;:&#34;widget form&#34;`,
+		`&#34;email_to&#34;:&#34;boss@example.org&#34;`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "plain copy") || strings.Contains(body, "<script") {
+		t.Errorf("the plain copy or a script is in the page: %s", body)
+	}
+	// Security: keys and addresses of services never travel
+	for _, secret := range []string{"SECRETKEY", "SECRETHOOK", "mailchimp_api_key", "webhooks"} {
+		if strings.Contains(raw, secret) {
+			t.Errorf("%q is in the import file", secret)
+		}
+	}
+	if got := regexp.MustCompile(` (rel|target)="[^"]*"`).ReplaceAllString(core_html.Policy().Sanitize(body), ""); got != body {
+		t.Errorf("the sanitizer changes the page:\n%s\n%s", body, got)
 	}
 }

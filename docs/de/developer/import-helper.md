@@ -184,7 +184,11 @@ Was das Programm aus den Spuren macht:
 - Ein Beitrag mit einem Zustand, den ein Plugin hinzugefügt hat, kommt als Entwurf an.
 - Code-Schnipsel, Skripte und von Hand geschriebenes HTML der alten Site werden nie ausgeführt oder gezeigt.
 
-Page-Builder, die ihr Layout nicht in den Inhalt schreiben, sondern in eine Einstellung des Beitrags, sind noch nicht gelesen: Übernommen wird die Kopie im Inhaltsfeld (Texte, Bilder, Links), das Layout nicht. Der Bericht meldet das (`builder-layout-not-read`).
+Der verbreitetste Page-Builder schreibt sein Layout nicht in den Inhalt, sondern als Baum (JSON) in eine Einstellung des Beitrags. Das Programm liest diesen Baum ([`elementor.go`](../../../tools/importhelper/wordpress/elementor.go)): Abschnitte mit Spalten und Container mit Zeilen-Richtung werden der Baustein `grid`; Überschrift, Text, Bild, Schaltfläche, Listen, Tabs, Akkordeon, Zähler, Fortschritt, Hinweis, Kundenstimme, Handlungsaufruf und Karte werden Inhalt oder Bausteine. Im Bericht stehen die Widgets als `elementor:NAME`. Ein Widget, das das Programm nicht kennt (Formulare, Listen von Beiträgen, Vorlagen, Widgets von Zusatz-Plugins), bleibt ein markierter Block mit seinen Einstellungen, den nur Bearbeitende sehen. Lässt sich der Baum nicht lesen, wird die Kopie im Inhaltsfeld übernommen.
+
+**Einstellungen mit Geheimnissen reisen nie mit:** Blöcke, Shortcodes und Widgets tragen ihre Einstellungen in der Seite, wo sie jeder sehen kann, der die Seite lesen darf. Eine Einstellung, deren Name auf einen Schlüssel, ein Passwort oder die Adresse eines Dienstes hinweist (zum Beispiel `api_key`, `token`, `webhook`), wird weggelassen und gezählt.
+
+Andere Page-Builder, die ihr Layout außerhalb des Inhalts speichern, sind noch nicht gelesen: Übernommen wird die Kopie im Inhaltsfeld (Texte, Bilder, Links), das Layout nicht. Der Bericht meldet das (`builder-layout-not-read`).
 
 ## Sicherheit
 

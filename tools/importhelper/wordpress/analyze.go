@@ -79,7 +79,7 @@ func Analyze(e *Export) (*report.Report, error) {
 		for name, u := range conv.uses {
 			before[name] = u.count
 		}
-		conv.convert(x.Get("content:encoded")) // the result is dropped: only the counts stay
+		conv.postBody(x) // the result is dropped: only the counts stay
 		if it.state() == "current" {
 			for name, u := range conv.uses {
 				current[name] += u.count - before[name]
@@ -303,6 +303,9 @@ func pluginOf(cat *catalogue, use string) *Plugin {
 	if name, ok := strings.CutPrefix(use, "wp:"); ok {
 		return cat.block(name)
 	}
+	if strings.HasPrefix(use, "elementor:") {
+		return cat.byID["elementor"]
+	}
 	return cat.shortcode(strings.Trim(use, "[]"))
 }
 
@@ -324,6 +327,8 @@ func foundPlugins(cat *catalogue, s *site, uses map[string]*use) []report.Plugin
 		kind := "shortcodes"
 		if strings.HasPrefix(name, "wp:") {
 			kind = "blocks"
+		} else if strings.HasPrefix(name, "elementor:") {
+			kind = "widgets"
 		}
 		add(pluginOf(cat, name), kind, u.count)
 	}

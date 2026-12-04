@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.2",
+ "version": "2026-12-04.3",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -491,8 +491,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "layout as a setting of each item (JSON); the content field holds a plain copy of the texts",
-   "state": "design",
-   "wiki": "Page builder. The layout is the setting _elementor_data, a tree of sections, columns and widgets. Today the plain copy in the content is carried over: texts, pictures and links arrive, the layout does not. A converter for the tree is the next step. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
+   "state": "partial",
+   "wiki": "Page builder. The layout is the setting _elementor_data, a tree of sections, columns, containers and widgets. It is read: sections with columns and containers laid out in a row become a grid; headings, text, pictures, buttons, lists, tabs, accordions, counters, progress bars, alerts, testimonials, calls to action and maps become content or blocks. Widgets of add-ons, forms, lists of posts and templates stay marked blocks only editors see, without settings that hold a secret. Names follow the public source of the builder and are not confirmed by an export. The wiki has the blocks grid, section, heading, button, accordion, tabs, expand, panel, cta, hero, testimonial, counter, divider and slider; widths, colours, animations and the responsive settings of the builder are lost."
   },
   {
    "id": "js_composer",

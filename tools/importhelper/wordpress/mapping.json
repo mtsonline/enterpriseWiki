@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.4",
+ "version": "2026-12-04.5",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -2023,6 +2023,298 @@
    "state": "partial",
    "as": "missing",
    "note": "Place of a form of a form plugin in a page. When the form is in the export it becomes a form element of the wiki (content.forms) and this place a marked block with a link to it and the note whether all of the form was converted; else the place stays a marked block with the number of the form."
+  },
+  {
+   "source": "elementor:heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:text-editor",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:icon-list",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:image-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:icon-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:social-icons",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:shortcode",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes content: heading, text, list or title with text. Fonts, colours and icons are lost. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:image",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Pictures of the media library; a gallery or carousel becomes pictures one after another. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:image-gallery",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Pictures of the media library; a gallery or carousel becomes pictures one after another. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:image-carousel",
+   "state": "partial",
+   "as": "html",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Pictures of the media library; a gallery or carousel becomes pictures one after another. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:button",
+   "state": "partial",
+   "as": "button",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block button. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:divider",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block divider. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Only spacing or a jump mark. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:menu-anchor",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Only spacing or a jump mark. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:accordion",
+   "state": "partial",
+   "as": "macro",
+   "target": "accordion",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block accordion with a part per entry. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:toggle",
+   "state": "partial",
+   "as": "macro",
+   "target": "accordion",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block accordion with a part per entry. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:tabs",
+   "state": "partial",
+   "as": "macro",
+   "target": "tabs",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block tabs with a part per entry. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:testimonial",
+   "state": "partial",
+   "as": "macro",
+   "target": "testimonial",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block testimonial; the portrait is not carried over. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:counter",
+   "state": "partial",
+   "as": "macro",
+   "target": "counter",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block counter. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:progress",
+   "state": "partial",
+   "as": "macro",
+   "target": "progress",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block progress. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:alert",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block panel. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:call-to-action",
+   "state": "partial",
+   "as": "macro",
+   "target": "cta",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block cta when it has a title, a button and an address. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:google_maps",
+   "state": "partial",
+   "as": "macro",
+   "target": "map",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Becomes the block map with the place as text; the wiki shows the map only after the reader agrees. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:video",
+   "state": "design",
+   "as": "embed",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. A video is never embedded without a decision: the address stays as a link in a marked block. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:html",
+   "state": "design",
+   "as": "raw",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. HTML written by hand: kept apart for a decision, never shown as it is. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Form built in the page (paid version of the builder). Kept as a marked block only editors see, with its fields; settings that hold a key or the address of a service are left out. A converter to a form element is the next step. Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:template",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:global",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:nav-menu",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:posts",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:portfolio",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:login",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:search-form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:sidebar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:wp-widget-text",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:slides",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:price-table",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:price-list",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:flip-box",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:share-buttons",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:blockquote",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:star-rating",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:rating",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:animated-headline",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:table-of-contents",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "elementor:lottie",
+   "state": "missing",
+   "as": "missing",
+   "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
   }
  ]
 }

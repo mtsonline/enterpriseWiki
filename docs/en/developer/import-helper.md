@@ -184,7 +184,11 @@ What the program makes of the traces:
 - A post with a status a plugin added arrives as a draft.
 - Code snippets, scripts and HTML written by hand on the old site are never run or shown.
 
-Page builders that do not write their layout into the content but into a setting of the post are not read yet: the copy in the content field (texts, pictures, links) is carried over, the layout is not. The report says so (`builder-layout-not-read`).
+The page builder in widest use does not write its layout into the content but as a tree (JSON) into a setting of the post. The program reads this tree ([`elementor.go`](../../../tools/importhelper/wordpress/elementor.go)): sections with columns and containers laid out in a row become the block `grid`; heading, text, picture, button, lists, tabs, accordion, counter, progress, alert, testimonial, call to action and map become content or blocks. The report lists the widgets as `elementor:NAME`. A widget the program does not know (forms, lists of posts, templates, widgets of add-ons) stays a marked block with its settings that only editors see. When the tree cannot be read, the copy in the content field is carried over.
+
+**Settings with secrets never travel:** blocks, shortcodes and widgets carry their settings inside the page, where everybody who may read the page can see them. A setting whose name points to a key, a password or the address of a service (for example `api_key`, `token`, `webhook`) is left out and counted.
+
+Other page builders that keep their layout outside the content are not read yet: the copy in the content field (texts, pictures, links) is carried over, the layout is not. The report says so (`builder-layout-not-read`).
 
 ## Security
 

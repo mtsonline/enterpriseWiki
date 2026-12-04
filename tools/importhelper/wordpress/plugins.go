@@ -63,6 +63,7 @@ type catalogue struct {
 	content    map[string]bool // type of items -> becomes an element
 	draft      map[string]bool // type of items -> becomes an element, always a draft
 	restrict   map[string]*Plugin
+	byID       map[string]*Plugin
 	prefixes   struct{ shortcodes, blocks, meta, taxonomies []prefix }
 }
 
@@ -86,7 +87,7 @@ var plugins = sync.OnceValues(func() (*catalogue, error) {
 		return nil, fmt.Errorf("plugins: %w", err)
 	}
 	c := &catalogue{file: &f, shortcodes: map[string]*Plugin{}, types: map[string]*Plugin{}, taxonomies: map[string]*Plugin{},
-		content: map[string]bool{}, draft: map[string]bool{}, restrict: map[string]*Plugin{}}
+		content: map[string]bool{}, draft: map[string]bool{}, restrict: map[string]*Plugin{}, byID: map[string]*Plugin{}}
 	states := map[string]bool{"mapped": true, "partial": true, "design": true, "missing": true, "nothing": true}
 	ids := map[string]bool{}
 	for i := range f.Plugins {
@@ -95,6 +96,7 @@ var plugins = sync.OnceValues(func() (*catalogue, error) {
 			return nil, fmt.Errorf("plugins: entry %d (%q) lacks a field, has an unknown state or an id used twice", i, p.ID)
 		}
 		ids[p.ID] = true
+		c.byID[p.ID] = p
 		for _, s := range p.Signs.Shortcodes {
 			if rest, ok := strings.CutSuffix(s, "*"); ok {
 				c.prefixes.shortcodes = append(c.prefixes.shortcodes, prefix{rest, p})

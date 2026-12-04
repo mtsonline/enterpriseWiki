@@ -601,7 +601,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		if it.typ == "tablepress_table" {
 			body = b.table(x.Get("content:encoded"), it.meta["_tablepress_table_options"])
 		} else {
-			body = b.conv.convert(x.Get("content:encoded"))
+			body = b.conv.postBody(x)
 		}
 		if err := add(importfile.Line{Kind: "revision", Element: "e-" + it.id, Number: 1, Title: it.title, Author: b.userRef(it.creator), At: at,
 			Lang: strings.ReplaceAll(it.lang, "_", "-"), Body: &importfile.Body{Format: "html", Source: body}}); err != nil {
