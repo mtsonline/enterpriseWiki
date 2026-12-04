@@ -3982,7 +3982,8 @@ test('groups of a category: created in the tab Groups, filled, named with the ca
   await sec.waitFor();
   await pickPerson(sec, `Grace ${run}`);
   await sec.getByRole('button', { name: /^(add people to|personen zu) editors/i }).click();
-  await sec.getByRole('button', { name: new RegExp(`^(remove|entfernen)? ?.*Grace ${run}`, 'i') }).first().waitFor();
+  // the list of members (not the choice in the picker) shows her once saved
+  await sec.locator('.ew-member-list li', { hasText: `Grace ${run}` }).waitFor();
   const groups = await call('GET', `/api/v1/categories/${cat}/groups`);
   assert.deepEqual(groups.map((g) => [g.name, g.scope, g.members.map((m) => m.id)]), [['Editors', 'subtree', [member.id]]]);
   await a11y('groups of a category');
@@ -4006,7 +4007,7 @@ test('groups of a category: created in the tab Groups, filled, named with the ca
   await page.getByRole('region', { name: 'Interim' }).waitFor({ state: 'detached' });
   await pickPerson(page.getByRole('region', { name: 'Editors' }), `Grace ${run}`);
   await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: /^(add people to|personen zu) editors/i }).click();
-  await page.getByRole('region', { name: 'Editors' }).getByRole('button', { name: new RegExp(`Grace ${run}`) }).first().waitFor();
+  await page.getByRole('region', { name: 'Editors' }).locator('.ew-member-list li', { hasText: `Grace ${run}` }).waitFor();
   // the permission dialog offers it with the name of its category
   await page.getByRole('tab', { name: /^(permissions|berechtigungen)$/i }).click();
   await page.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
