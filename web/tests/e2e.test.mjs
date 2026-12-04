@@ -10257,6 +10257,38 @@ test('new page: the first rules and the additional permissions in the editor', a
 });
 
 // the last test: it resets the site (everything else is gone afterwards)
+test('retention per category: keep longer, legal hold with a reason, the preview names the held category', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Contracts ${run}` } });
+  try {
+    await page.goto(`${BASE}/c/${cat.id}/settings?tab=retention`);
+    await idle();
+    const tab = page.getByRole('tab', { name: /^(retention|aufbewahrung)$/i });
+    assert.equal(await tab.getAttribute('aria-selected'), 'true');
+    await page.getByLabel(/^(all versions up to|alle versionen bis)/i).fill('400');
+    await page.getByRole('checkbox', { name: /^(legal hold for this category|rechtliche sperre für diese kategorie)/i }).check();
+    await page.getByRole('tab', { name: /^(retention|aufbewahrung) \((changed|geändert)\)$/i }).waitFor();
+    await a11y('retention of a category');
+    // a hold without a reason is refused; the message is shown, nothing is lost
+    await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-settings-actions [role=alert]').getByText(/(give a reason|grund an)/i).waitFor();
+    await page.getByLabel(/^(reason|grund)/i).fill('Case 2026-17');
+    await saveSettings();
+    const v = await call('GET', `/api/v1/categories/${cat.id}/retention`);
+    assert.deepEqual([v.own, v.legal_hold, v.legal_hold_note, v.effective.all_days], [{ all_days: 400 }, true, 'Case 2026-17', 400]);
+    // the preview of the next run names the held category; nothing is changed
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    await page.getByRole('button', { name: /^(preview of the next run|vorschau des nächsten laufs)$/i }).click();
+    const out = page.locator('.ew-retention-preview');
+    await out.getByRole('heading', { name: /^(what the next run would remove|was der nächste lauf entfernen würde)$/i }).waitFor();
+    await out.getByRole('note').getByRole('link', { name: `Contracts ${run}` }).waitFor();
+    await a11y('preview of the retention run');
+  } finally {
+    await call('PUT', `/api/v1/categories/${cat.id}/retention`, { inherit: true, legal_hold: false, legal_hold_note: 'Test done' }).catch(() => {});
+    await call('DELETE', `/api/v1/categories/${cat.id}`).catch(() => {});
+  }
+});
+
 test('demo: create, remove, create again, reset the site, create and remove again', async () => {
   const site = await call('GET', '/api/v1/admin/demo');
   const createDemo = async (visitor = false) => {

@@ -332,6 +332,26 @@ func (s *Server) routesCategories() {
 		rule, err := s.app.Content.AddRule(r.Context(), id, in)
 		return h.Created{V: rule}, err
 	})
+	// action: core.categories.retention.get
+	s.handle("GET /api/v1/categories/{id}/retention", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.CategoryRetention(r.Context(), id)
+	})
+	// action: core.categories.retention.set
+	s.handle("PUT /api/v1/categories/{id}/retention", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in content.CategoryRetentionInput
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.SetCategoryRetention(r.Context(), id, in)
+	})
 	// action: core.categories.acl.replace
 	s.handle("PUT /api/v1/categories/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

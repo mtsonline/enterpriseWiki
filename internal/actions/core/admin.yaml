@@ -76,6 +76,21 @@ actions:
       - name: search_meilisearch_wrong_key
         requires: [meilisearch]
         body_json: '{"plugin_settings": {"search.external": {"engine": "meilisearch", "url": "${system.meilisearch.url}", "api_key": "wrong", "index": "ewiki_ex_${unique}"}}}'
+  - id: core.retention.preview
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/retention/preview
+    success_status: 200
+    summary:
+      text:
+        en: "Show what the next retention run would remove, per category (nothing is changed; categories with a legal hold are named)"
+        de: "Zeigen, was der nächste Aufbewahrungs-Lauf entfernen würde, je Kategorie (nichts wird geändert; Kategorien mit rechtlicher Sperre werden genannt)"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [retention, preview], builtin: true}
+    ui: {entry: /app/admin/settings}
+    examples:
+      - name: default
+        as: member
   - id: core.retention.run
     category: CATEGORY_ACTION
     method: POST

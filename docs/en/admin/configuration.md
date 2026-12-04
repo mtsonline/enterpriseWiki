@@ -112,6 +112,12 @@ Older versions are thinned out, for pages and for media: up to `revisions_all_da
 
 The current version is never deleted. Only items in the trash are deleted. The rules run every hour or at once with *Settings → Apply retention now* or `ewiki retention run`.
 
+**Per category** (tab *Retention* of the category settings, `PUT /api/v1/categories/{id}/retention`, `ewiki category retention set`): a category may keep versions longer than these rules: all versions, one per day and one per week up to a larger age, or a larger maximum age (`0` = never deleted for age). It applies to the category and below; the nearest category with a rule counts. Per value the rule that keeps more applies, so a category never keeps less than the site. Without thinning on the site, a category does not start it.
+
+**Legal hold** (same tab): while a category or one above it has a legal hold, the retention run deletes nothing there: no versions of pages or media, nothing from the trash (also not a category in the trash that holds such a category). Setting and lifting it needs a reason; both go into the audit log (`category.legal_hold.set`, `category.legal_hold.lift`). Rule and hold are part of the setup of the site: only who has `core.settings.manage` sees and changes them; the category itself does not show them.
+
+**Preview** (*Settings → Retention → Preview of the next run*, `GET /api/v1/admin/retention/preview`, `ewiki retention preview`): what the next run would remove with the saved settings, per category, with the same queries as the run; nothing is changed. Categories you may not see are only counted in the total; categories with a legal hold are named.
+
 ### `plugins`
 | Key | Meaning |
 |---|---|

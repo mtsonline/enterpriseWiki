@@ -19,7 +19,7 @@ import { databaseFacts, databaseNotice, type DatabaseStatus } from './adminDatab
 import { elementSelect } from '../components/pickers';
 import { api, qs } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
-import { pluginName, t } from '../core/i18n';
+import { pick, pluginName, t } from '../core/i18n';
 import { navigate, type RouteCtx } from '../core/router';
 import { canTranslateAny, hasPerm, isAdmin, isInstanceAdmin, state } from '../core/state';
 import { globalEditor, loadCatalog, permLabel } from '../components/permissions';
@@ -806,7 +806,8 @@ async function settings(panel: HTMLElement): Promise<void> {
     fs(t('settings.lists'), field(t('settings.lists_max'), listsMax, { help: t('settings.lists_max_help') })),
     fs(t('settings.retention'), h('p', { class: 'ew-help' }, t('settings.retention_help')), field(t('settings.revisions_keep_days'), keepDays, { help: t('settings.zero_forever') }), field(t('settings.revisions_keep_min'), keepMin),
       h('p', { class: 'ew-help' }, t('settings.revisions_thin_help')), field(t('settings.revisions_all_days'), allDays), field(t('settings.revisions_daily_days'), dailyDays), field(t('settings.revisions_weekly_days'), weeklyDays),
-      field(t('settings.trash_days'), trashDays, { help: t('settings.zero_never') }), field(t('settings.audit_days'), auditDays, { help: t('settings.zero_forever') })),
+      field(t('settings.trash_days'), trashDays, { help: t('settings.zero_never') }), field(t('settings.audit_days'), auditDays, { help: t('settings.zero_forever') }),
+      retentionPreview()),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' }),
       button(t('settings.run_retention'), async () => {
         try { const r = await api.post<{ revisions: number; media_versions: number; trash: number; audit: number }>('admin/retention/run'); toast(t('settings.retention_done', r)); } catch (e) { toast(errorText(e), 'error'); }
@@ -1044,6 +1045,34 @@ async function cacheAdmin(panel: HTMLElement): Promise<void> {
         try { await api.del('admin/cache'); toast(t('cache.cleared')); reload(); } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' }), button(t('cache.refresh'), () => reload(), { variant: 'subtle' }))),
     h('section', { class: 'ew-section', 'aria-labelledby': 'cc-h' }, h('h2', { id: 'cc-h' }, t('cache.settings')), form));
+}
+
+interface RetentionPreviewCategory { id: number; titles: Record<string, string>; revisions: number; media_versions: number; trash: number }
+interface RetentionPreview { revisions: number; media_versions: number; trash: number; audit: number; categories: RetentionPreviewCategory[]; others: boolean; held: RetentionPreviewCategory[] }
+
+/** What the next retention run would remove, per category, with the saved
+ * settings (nothing is changed); categories with a legal hold are named. */
+function retentionPreview(): HTMLElement {
+  const out = h('div', { class: 'ew-retention-preview', 'aria-live': 'polite' });
+  const show = button(t('retention.preview'), async () => {
+    show.disabled = true;
+    try {
+      const p = await api.get<RetentionPreview>('admin/retention/preview');
+      const name = (c: RetentionPreviewCategory) => h('a', { href: `/c/${c.id}/settings?tab=retention` }, pick(c.titles, state.lang, state.site.default_language) || `#${c.id}`);
+      out.replaceChildren(h('h3', null, t('retention.preview_title')),
+        h('p', null, t('retention.preview_total', { revisions: p.revisions, media: p.media_versions, trash: p.trash, audit: p.audit })),
+        p.categories.length ? table(t('retention.preview_title'), [t('retention.preview_category'), t('retention.preview_revisions'), t('retention.preview_media'), t('retention.preview_trash')],
+          p.categories.map((c) => h('tr', null, h('th', { scope: 'row' }, name(c)), h('td', null, String(c.revisions)), h('td', null, String(c.media_versions)), h('td', null, String(c.trash)))), t('retention.preview_none'))
+          : h('p', null, t('retention.preview_none')),
+        p.others ? h('p', { class: 'ew-help' }, t('retention.preview_others')) : '',
+        p.held.length ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('retention.preview_held'), ' ', ...p.held.flatMap((c, i) => [i ? ', ' : '', name(c)])) : '');
+    } catch (e) {
+      out.replaceChildren(h('p', { role: 'alert' }, errorText(e)));
+    } finally {
+      show.disabled = false;
+    }
+  }, { variant: 'secondary' });
+  return h('div', null, h('p', { class: 'ew-help' }, t('retention.preview_help')), show, out);
 }
 
 interface DemoStatus { installed: boolean; created_at?: string; objects: Record<string, number>; site_name: string; skipped?: string[]; visitor: boolean; rebuild_at: string; last_rebuild?: string }

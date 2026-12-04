@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { pick, pluginName, t } from '../core/i18n';
 import { guardLeave, navigate, pageTitlePart, rerender, type RouteCtx } from '../core/router';
-import { state } from '../core/state';
+import { hasPerm, state } from '../core/state';
 import { ruleEditor } from '../components/permissions';
 import { type AuditEntry, type Category, type ElementSummary, type SpaceInfo, type Rule } from '../core/types';
 import { toast } from '../core/announce';
@@ -20,6 +20,7 @@ import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
 import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
 import { forgetFeatured, setShownCategory } from './category';
+import { retentionSection } from './categoryRetention';
 
 interface CategoryResponse { category: Category; breadcrumbs: Category[]; elements: ElementSummary[]; space?: SpaceInfo | null }
 
@@ -40,7 +41,9 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   const title = pick(c.titles, state.lang, state.site.default_language);
   // tabs of plugins (e.g. properties) where they apply
   const extra = listCategorySettingsTabs().filter((x) => x.visible?.(c) ?? true);
-  const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance', 'transfer'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []), ...extra.map((x) => x.id)];
+  // retention and legal hold: part of the setup of the site (core.settings.manage)
+  const ids = [...TABS.slice(0, 1), ...(can('manage') ? ['appearance', 'transfer'] : []), ...TABS.slice(1), ...(can('manage') ? ['placement', 'insights'] : []),
+    ...(hasPerm('core.settings.manage') ? ['retention'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (tb: string) => extra.find((x) => x.id === tb)?.label() ?? t(`category.tab.${tb}`);
   const initial = Math.max(0, ids.indexOf(query.get('tab') ?? 'general'));
   // the settings are one unit (decision of the project owner, 03.12.2026):
@@ -188,6 +191,7 @@ async function renderTab(tab: string, panel: HTMLElement, c: Category, data: Cat
     };
   }
   if (tab === 'permissions') return permissionsSection(panel, c, changed, pageDirty);
+  if (tab === 'retention' && hasPerm('core.settings.manage')) return retentionSection(panel, c);
   if (tab === 'history') await history(panel, c);
   const x = extra.find((e) => e.id === tab);
   if (x) await x.render(panel, c);
