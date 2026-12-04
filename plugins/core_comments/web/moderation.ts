@@ -38,11 +38,14 @@ export async function moderationChoice(target: { category_id: number } | { eleme
 export async function sitePage(main: HTMLElement): Promise<void> {
   const s = await api.get<{ moderation: boolean }>(`${BASE}/settings`);
   const on = checkbox(t('core.comments.site_moderation'), s.moderation, { help: t('core.comments.site_moderation_help') });
-  const save = button(t('common.save'), async () => {
+  const f = h('form', { class: 'ew-form', novalidate: true }, on.el,
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
     try {
       await api.put(`${BASE}/settings`, { moderation: on.input.checked });
       toast(t('core.comments.moderation_saved'));
     } catch (e) { toast(errorText(e), 'error'); }
-  }, { variant: 'primary' });
-  main.replaceChildren(h('h2', null, t('core.comments.admin')), on.el, h('div', { class: 'ew-actions' }, save));
+  });
+  main.replaceChildren(h('div', { class: 'ew-page-header' }, h('h1', null, t('core.comments.admin'))), f);
 }
