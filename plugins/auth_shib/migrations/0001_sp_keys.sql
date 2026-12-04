@@ -3,15 +3,13 @@
 -- the predecessor still decrypts after the switch; see spkeys.go).
 CREATE TABLE plugin_shib_sp (
     id              int PRIMARY KEY CHECK (id = 1),
-    key_pem         text NOT NULL,
-    cert_pem        text NOT NULL,
+    -- the pairs are versions of auth.shib/sp in the key store (table keys):
+    -- the sealed private keys stay there, these are references
+    key_id          bigint NOT NULL REFERENCES keys(id),
     created_at      timestamptz NOT NULL DEFAULT now(),
-    next_key_pem    text,
-    next_cert_pem   text,
+    next_key_id     bigint REFERENCES keys(id),
     next_created_at timestamptz,
-    prev_key_pem    text,
-    prev_cert_pem   text,
+    prev_key_id     bigint REFERENCES keys(id),
     changed_at      timestamptz NOT NULL DEFAULT now(),
-    CHECK ((next_key_pem IS NULL) = (next_cert_pem IS NULL) AND (next_key_pem IS NULL) = (next_created_at IS NULL)),
-    CHECK ((prev_key_pem IS NULL) = (prev_cert_pem IS NULL))
+    CHECK ((next_key_id IS NULL) = (next_created_at IS NULL))
 );

@@ -55,7 +55,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
-	"github.com/mtsonline/enterprisewiki/internal/secrets"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 )
 
 //go:embed plugin.json
@@ -72,13 +72,7 @@ type Plugin struct{}
 
 func init() {
 	coreplugin.Register(&Plugin{})
-	// the private key of the SP is a secret like any other: sealed with
-	// secrets.mode, bound to its row, part of "rewrap"
-	secrets.Register(secrets.Column{Table: "plugin_shib_sp", Key: "id", Value: "key_pem", Text: true, OwnEntry: true})
 }
-
-// spKeyAAD binds the sealed SP key to its row.
-var spKeyAAD = secrets.AAD("plugin_shib_sp", "1")
 
 // Manifest implements coreplugin.Plugin.
 func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifest(manifest) }
@@ -93,7 +87,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	replay := host.Auth.ReplayCache("saml")
 	set := auth.NewInstanceSet("shib", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, box: host.Secrets, replay: replay, log: host.Log}
+		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, keyStore: host.OwnKeys(), replay: replay, log: host.Log}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	host.RegisterKeys(spInventory(host))
@@ -135,7 +129,7 @@ type Provider struct {
 	settings func() map[string]any
 	cfg      *config.Store
 	pool     *pgxpool.Pool
-	box      *secrets.Box
+	keyStore *keys.Owned
 	replay   saml.AssertionReplayCache
 	log      *slog.Logger
 
