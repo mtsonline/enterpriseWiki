@@ -67,7 +67,7 @@ Pages are stored as **Markdown** (GitHub Markdown). There are two editors; you c
 With *New page*, choose the element type **File**, upload the file and describe it. PDFs, images and videos are shown directly, other files are available for download. Uploading and saving a new file creates a new version. Earlier files stay in the history. The text of PDFs can be found through the search.
 
 ### Media library
-Under *User menu → Media* (`/app/media`) are all images, documents and other files of the site. Every file belongs to a category and has its permissions. **Invisible categories** (*Category settings → Invisible category*) are suitable as "folders" for media: they do not appear in navigation, menus, lists and search, but have completely normal permissions.
+Under *User menu → Media* (`/app/media`) are all images, documents and other files of the site. Every file belongs to a category and has its permissions. **Invisible categories** (*Category settings → Invisible category*) are suitable as "folders" for media: they do not appear in navigation, menus, lists and search, but have completely normal permissions. Adding, editing and deleting files are single permissions of the category (*Add files*, *Edit files*, *Delete files*, all three in the template *Editor*); editing the text of pages alone does not allow them. They also apply to pages of the type *File*: a new one needs *Add files*, another file in it *Edit files*, deleting or moving it *Delete files*.
 
 When **uploading** you set:
 - **Category** – determines the permissions. Whoever may see a page in which the file is embedded also sees it there.
@@ -460,7 +460,7 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
 ## Comments
-Below every page, signed-in users can comment and answer comments. Your own comments can be edited and deleted. Links are linked automatically.
+Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one. Links are linked automatically.
 
 ## History and restoring
 
@@ -537,7 +537,7 @@ Under *Administration → Content → Website* administrators find the category 
 
 With the permission *Manage* you set under *Category settings → Permissions* who may do what: user, group, role, all signed-in people or guests. Choose a template (**Reader**, **Category editor**, **Category manager**) or single permissions, also the permissions of plugins (e.g. *Create workflows*). Rules of a category's own replace the rules from above; without rules of its own, those of the nearest category above apply. These are shown with their origin. With *Take over* you copy them into the category and then adjust them. Whoever manages a category keeps all permissions in all categories below it. Every rule shows who gave it. It never gives more than this person has right now; if the person loses permissions, the rule only applies in part. Details: [docs/en/admin/security.md](../admin/security.md#permissions).
 
-**Parts of managing:** Instead of *Manage* you can give single parts of it, for example only *Change the look* or only *Members* (answer requests for access). *Manage* includes all parts; while it is chosen, the parts are ticked and locked. Whoever has only some parts sees the other settings locked, and with only *Members* the tab *Permissions* shows just the open requests for access. Changing permissions always needs *Manage*. The list of parts: [docs/en/admin/security.md](../admin/security.md#category-permissions).
+**Parts of managing:** Instead of *Manage* you can give single parts of it, for example only *Change the look* or only *Members* (answer requests for access). *Manage* includes all parts; while it is chosen, the parts are ticked and locked. Whoever has only some parts sees the other settings locked, and with only *Members* the tab *Permissions* shows just the open requests for access. Changing permissions always needs *Manage*. Further single permissions: *Delete own pages* (your own pages into the trash without *Delete*), *Set the rights of single pages* (rights on single pages without rights on the category) and, globally, *Create top-level categories* (also in the user menu: *New space*). The list of parts: [docs/en/admin/security.md](../admin/security.md#category-permissions).
 
 **Groups of a category:** With the part *Members* you find the tab *Groups* in the category settings. *New group* creates a group with a name and where it applies: only in this category, also below it, or – if you may publish groups – on the whole site. Add people by name and remove them again; each change is saved at once. In the permission dialogs the group appears as “category / name”. *Delete* also removes the permissions that name the group.
 

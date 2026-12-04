@@ -1,0 +1,292 @@
+package server_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
+
+// TestDeleteOwnPages: core.elements.delete_own lets a person put the pages
+// they created in the trash (and take them back out) without the permission
+// to delete; never pages of others, never for good.
+func TestDeleteOwnPages(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Notes"}}, &c, 201)
+	pw := "Passw0rd!Passw0rd"
+	ids := map[string]int64{}
+	for _, n := range []string{"rita", "sam"} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		ids[n] = u.ID
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["rita"], "permissions": 1 | 2 | 4,
+		"actions": []string{"core.elements.delete_own"}}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["sam"], "permissions": 1 | 2 | 4}, nil, 201)
+	rita, sam := e.client(), e.client()
+	rita.login("rita", pw)
+	sam.login("sam", pw)
+	page := func(cl *client, title string) int64 {
+		var el elem
+		cl.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": title, "body": htmlBody("<p>x</p>")}, &el, 201)
+		return el.ID
+	}
+	own, others, samsOwn := page(rita, "Mine"), page(admin, "Others"), page(sam, "Sam's")
+	// the page tells the interface that she may delete it (the button)
+	var got struct {
+		Permissions []string `json:"permissions"`
+	}
+	rita.must("GET", fmt.Sprintf("/api/v1/elements/%d", own), nil, &got, 200)
+	if !slices.Contains(got.Permissions, "delete") {
+		t.Fatalf("own page without delete: %v", got.Permissions)
+	}
+	rita.must("GET", fmt.Sprintf("/api/v1/elements/%d", others), nil, &got, 200)
+	if slices.Contains(got.Permissions, "delete") {
+		t.Fatalf("page of another with delete: %v", got.Permissions)
+	}
+	if code := rita.do("DELETE", fmt.Sprintf("/api/v1/elements/%d", others), nil, nil); code != 403 {
+		t.Fatalf("deleting a page of another: %d", code)
+	}
+	if code := sam.do("DELETE", fmt.Sprintf("/api/v1/elements/%d", samsOwn), nil, nil); code != 403 {
+		t.Fatalf("deleting the own page without the permission: %d", code)
+	}
+	rita.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", own), nil, nil, 204)
+	// in her trash; she may restore it, but not delete it for good
+	var trash []struct {
+		ID int64 `json:"id"`
+	}
+	rita.must("GET", "/api/v1/trash", nil, &trash, 200)
+	if !slices.ContainsFunc(trash, func(it struct {
+		ID int64 `json:"id"`
+	}) bool {
+		return it.ID == own
+	}) {
+		t.Fatalf("own page not in the trash: %+v", trash)
+	}
+	if code := rita.do("DELETE", fmt.Sprintf("/api/v1/trash/element/%d", own), nil, nil); code != 403 {
+		t.Fatalf("purging the own page: %d", code)
+	}
+	rita.must("POST", fmt.Sprintf("/api/v1/trash/element/%d/restore", own), nil, nil, 204)
+	// a permission of categories and pages alike: on the page it works too
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/acl", samsOwn), map[string]any{"subject_type": "user", "subject_id": ids["sam"], "permissions": 1 | 2,
+		"actions": []string{"core.elements.delete_own"}}, nil, 201)
+	sam.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", samsOwn), nil, nil, 204)
+}
+
+// TestCreateTopCategories: core.categories.create_top lets a person create
+// top-level categories (managing what they created), but not manage the top
+// level otherwise: no moving a category to the top.
+func TestCreateTopCategories(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	pw := "Passw0rd!Passw0rd"
+	var role, u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Founders", "permissions": []string{"core.categories.create_top"}}, &role, 201)
+	for _, n := range []string{"rita", "sam"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		if n == "rita" {
+			admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		}
+	}
+	rita, sam := e.client(), e.client()
+	rita.login("rita", pw)
+	sam.login("sam", pw)
+	if code := sam.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Nope"}}, nil); code != 403 {
+		t.Fatalf("top-level category without the permission: %d", code)
+	}
+	var top, sub cat
+	rita.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Rita's space"}}, &top, 201)
+	// she manages what she created: a subcategory below it
+	rita.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Inner"}, "parent_id": top.ID}, &sub, 201)
+	// but arranging the top level stays with who manages it
+	if code := rita.do("POST", fmt.Sprintf("/api/v1/categories/%d/move", sub.ID), map[string]any{"parent_id": 0}, nil); code != 403 {
+		t.Fatalf("moving a category to the top level: %d", code)
+	}
+}
+
+// TestPresetsAreSingleRights: every right of the templates Reader, Editor
+// and Manager also exists on its own (decision of the project owner,
+// 04.12.2026): each core bit and each named permission of a template can be
+// given alone, and the rule then holds exactly it. A right that would only
+// come with a template makes this test fail.
+func TestPresetsAreSingleRights(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var catalog struct {
+		Permissions []struct {
+			Key   string `json:"key"`
+			Scope string `json:"scope"`
+		} `json:"permissions"`
+		Presets map[string]struct {
+			Permissions int      `json:"permissions"`
+			Actions     []string `json:"actions"`
+		} `json:"presets"`
+	}
+	admin.must("GET", "/api/v1/permissions", nil, &catalog, 200)
+	declared := map[string]string{}
+	for _, d := range catalog.Permissions {
+		declared[d.Key] = d.Scope
+	}
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Single"}}, &c, 201)
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "single", "password": "Passw0rd!Passw0rd", "display_name": "Single", "email": "single@example.com"}, &u, 201)
+	type rule struct {
+		ID          int64    `json:"id"`
+		Permissions int      `json:"permissions"`
+		Actions     []string `json:"actions"`
+		Effective   int      `json:"effective"`
+		EffActions  []string `json:"effective_actions"`
+	}
+	alone := func(bits int, actions []string) rule {
+		t.Helper()
+		var r rule
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID,
+			"permissions": bits, "actions": actions}, &r, 201)
+		var rules struct {
+			Own []rule `json:"own"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), nil, &rules, 200)
+		for _, x := range rules.Own {
+			if x.ID == r.ID {
+				r = x
+			}
+		}
+		admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", r.ID), nil, nil, 204)
+		return r
+	}
+	seen := map[string]bool{}
+	for _, name := range []string{"reader", "editor", "manager"} {
+		p, ok := catalog.Presets[name]
+		if !ok || p.Permissions == 0 {
+			t.Fatalf("template %s missing: %+v", name, catalog.Presets)
+		}
+		for bit := 1; bit <= p.Permissions; bit <<= 1 {
+			if p.Permissions&bit == 0 || seen[fmt.Sprint(bit)] {
+				continue
+			}
+			seen[fmt.Sprint(bit)] = true
+			if r := alone(1|bit, []string{}); r.Permissions != 1|bit || len(r.Actions) != 0 || r.Effective != 1|bit {
+				t.Fatalf("template %s: the bit %d alone gave %+v", name, bit, r)
+			}
+		}
+		for _, a := range p.Actions {
+			if seen[a] {
+				continue
+			}
+			seen[a] = true
+			if declared[a] != "category" {
+				t.Fatalf("template %s: %s is not a declared permission of categories", name, a)
+			}
+			if r := alone(1, []string{a}); r.Permissions != 1 || !slices.Equal(r.Actions, []string{a}) || !slices.Equal(r.EffActions, []string{a}) {
+				t.Fatalf("template %s: %s alone gave %+v", name, a, r)
+			}
+		}
+	}
+	// the single permissions of comments are among them
+	for _, a := range []string{"core.comments.read", "core.comments.write", "core.comments.edit_own", "core.comments.delete_own"} {
+		if !slices.Contains(catalog.Presets["reader"].Actions, a) {
+			t.Fatalf("template reader without %s", a)
+		}
+	}
+}
+
+// filing are the single permissions of files in the template Editor (rules
+// of tests that change files give them along with the core bits).
+var filing = []string{"core.files.add", "core.files.edit", "core.files.delete"}
+
+// TestFilePermissions: adding, changing and deleting files are single
+// permissions (core.files.add, .edit, .delete), not part of editing pages:
+// in the media library and for pages of the type file.
+func TestFilePermissions(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Files"}}, &c, 201)
+	pw := "Passw0rd!Passw0rd"
+	clients := map[string]*client{}
+	// text edits pages only; adder, changer and remover have one file right each
+	for n, acts := range map[string][]string{"text": {}, "adder": {"core.files.add"}, "changer": {"core.files.edit"}, "remover": {"core.files.delete"}} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID,
+			"permissions": 1 | 2 | 4 | 8, "actions": acts}, nil, 201)
+		clients[n] = e.client()
+		clients[n].login(n, pw)
+	}
+	meta := map[string]any{"category_id": c.ID, "title": "Plan"}
+	if code, _ := clients["text"].uploadMedium(t, "/api/v1/media", meta, "plan.png", testPNG(20, 20)); code != 403 {
+		t.Fatalf("upload by editing pages alone: %d", code)
+	}
+	code, m := clients["adder"].uploadMedium(t, "/api/v1/media", meta, "plan.png", testPNG(20, 20))
+	if code != 201 {
+		t.Fatalf("upload with core.files.add: %d", code)
+	}
+	path := fmt.Sprintf("/api/v1/media/%d", m.ID)
+	for _, n := range []string{"text", "adder", "remover"} {
+		if code := clients[n].do("PATCH", path, map[string]any{"title": "x"}, nil); code != 403 {
+			t.Fatalf("%s changes a file without core.files.edit: %d", n, code)
+		}
+	}
+	clients["changer"].must("PATCH", path, map[string]any{"title": "Plan 2"}, nil, 200)
+	for _, n := range []string{"text", "adder", "changer"} {
+		if code := clients[n].do("DELETE", path, nil, nil); code != 403 {
+			t.Fatalf("%s deletes a file without core.files.delete: %d", n, code)
+		}
+	}
+	var got mediumResp
+	clients["remover"].must("GET", path, nil, &got, 200)
+	if !slices.Contains(got.Permissions, "delete") || slices.Contains(got.Permissions, "edit") {
+		t.Fatalf("rights of the remover: %v", got.Permissions)
+	}
+	clients["remover"].must("DELETE", path, nil, nil, 204)
+
+	// pages of the type file
+	_, f1 := clients["text"].upload(t, "a.pdf", MinimalPDF("first"))
+	_, f2 := clients["text"].upload(t, "b.pdf", MinimalPDF("second"))
+	body := func(h string) map[string]any {
+		return map[string]any{"file": map[string]string{"hash": h, "name": "a.pdf"}, "description": "d"}
+	}
+	newPage := map[string]any{"category_id": c.ID, "type": "core.attachment", "title": "Report", "body": body(f1.Hash)}
+	if code := clients["text"].do("POST", "/api/v1/elements", newPage, nil); code != 403 {
+		t.Fatalf("file page by editing pages alone: %d", code)
+	}
+	var el elem
+	clients["adder"].must("POST", "/api/v1/elements", newPage, &el, 201)
+	save := func(cl *client, h, desc string) int {
+		var cur struct {
+			Rev int `json:"rev"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, &cur, 200)
+		b := body(h)
+		b["description"] = desc
+		return cl.do("PUT", fmt.Sprintf("/api/v1/elements/%d", el.ID), map[string]any{"lang": "en", "title": "Report", "body": b, "base_rev": cur.Rev}, nil)
+	}
+	// the description is text; another file needs core.files.edit
+	if code := save(clients["text"], f1.Hash, "new text"); code != 200 {
+		t.Fatalf("changing the description: %d", code)
+	}
+	if code := save(clients["text"], f2.Hash, "new text"); code != 403 {
+		t.Fatalf("another file without core.files.edit: %d", code)
+	}
+	if code := save(clients["changer"], f2.Hash, "new text"); code != 200 {
+		t.Fatalf("another file with core.files.edit: %d", code)
+	}
+	if code := clients["text"].do("DELETE", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, nil); code != 403 {
+		t.Fatalf("deleting a file page without core.files.delete: %d", code)
+	}
+	clients["remover"].must("DELETE", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, nil, 204)
+}

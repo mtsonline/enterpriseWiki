@@ -450,8 +450,12 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 		in = CategoryInput{ParentID: in.ParentID, Titles: in.Titles, Descriptions: in.Descriptions, Tags: in.Tags, Position: in.Position, Slug: in.Slug}
 	} else if in.ParentID == nil || *in.ParentID == 0 {
 		in.ParentID = nil
-		if err := s.requireTopLevel(ctx); err != nil {
-			return nil, err
+		// creating a top-level category: also with core.categories.create_top
+		// alone (the creator manages the new category, see creatorRules)
+		if !perm.Has(ctx, "core.categories.create_top") {
+			if err := s.requireTopLevel(ctx); err != nil {
+				return nil, err
+			}
 		}
 	} else if personal, _ := ctx.Value(personalSpaceKey{}).(bool); personal {
 		// a personal space in the category Personal (CreatePersonalSpace

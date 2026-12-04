@@ -51,7 +51,7 @@ func TestOfficeWOPI(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob"}, &bob, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "eve", "password": "Eve-Passw0rd!x", "display_name": "Eve"}, &eve, 201)
 	// bob may edit, eve may only view
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3, "actions": filing}, nil, 201)
 	var eveRule struct {
 		ID int64 `json:"id"`
 	}

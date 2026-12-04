@@ -3,7 +3,7 @@ import { api, ApiError, qs } from '../core/api';
 import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
-import { state } from '../core/state';
+import { hasPerm, state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
 import { initialRulesEditor, type DraftRule } from '../components/initialRules';
@@ -11,7 +11,7 @@ import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { moreActions } from '../components/moreActions';
-import { breadcrumbs, can, categoryPicker, ctx, currentCategory, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
+import { breadcrumbs, can, canAnyPart, canPart, categoryPicker, ctx, currentCategory, invalidateTree, langName, setContext, setParts, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
 import { elementRightsDialog, elementRightsNote } from '../components/elementRights';
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
@@ -195,6 +195,7 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   forgetFeatured();
   invalidatePlacements();
   setContext(c.id, c.path, c.permissions, c.effective_template);
+  setParts(c.parts);
   setSpace(data.space ?? null);
   showReadableURL(c.urls, c.url);
   const title = pick(c.titles, L(), D());
@@ -243,24 +244,27 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const c = cp.category;
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
-  if (can('manage')) {
-    // the category Website (category 0) is the root: its subcategories are
-    // the top-level categories; it is never moved, deleted or copied (the
-    // server refuses it too)
+  // each action with the part of managing it needs (manage includes all;
+  // the server checks each again); moving stays with manage itself
+  // the category Website (category 0) is the root: its subcategories are
+  // the top-level categories; it is never moved, deleted or copied (the
+  // server refuses it too)
+  const newTop = c.site && (can('manage') || hasPerm('core.categories.create_top'));
+  if (newTop || (!c.site && canPart('core.categories.content'))) {
     actions.push(button(c.site ? t('category.new_root') : t('category.new_sub'), () => newCategoryDialog(c.site ? 0 : c.id), { variant: 'secondary' }));
-    actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
-    const more = moreActions(t('common.more_actions'), [
-      state.site.languages.length > 1 ? button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
-        () => categoryTranslationsDialog(c), { variant: 'link', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }) : null,
-      ...(c.site ? [] : [
-        button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'link' }),
-        button(t('common.move'), () => moveCategoryDialog(c), { variant: 'link' }),
-        button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'link' }),
-        button(t('common.delete'), () => void deleteCategory(c), { variant: 'link' }),
-      ]),
-    ]);
-    if (more) actions.push(more);
   }
+  if (canAnyPart()) actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
+  const more = moreActions(t('common.more_actions'), [
+    state.site.languages.length > 1 && canPart('core.categories.settings') ? button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
+      () => categoryTranslationsDialog(c), { variant: 'link', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }) : null,
+    ...(c.site ? [] : [
+      canPart('core.categories.look') ? button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'link' }) : null,
+      can('manage') ? button(t('common.move'), () => moveCategoryDialog(c), { variant: 'link' }) : null,
+      canPart('core.categories.content') ? button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'link' }) : null,
+      canPart('core.categories.delete') ? button(t('common.delete'), () => void deleteCategory(c), { variant: 'link' }) : null,
+    ]),
+  ]);
+  if (more) actions.push(more);
   return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }
 
@@ -317,6 +321,9 @@ export function reorderButtons(parent: number, siblings: Category[], i: number):
     i > 0 ? button(t('category.move_up'), () => void move(-1), { variant: 'link', ariaLabel: t('category.move_up_named', { title }) }) : null,
     i < siblings.length - 1 ? button(t('category.move_down'), () => void move(1), { variant: 'link', ariaLabel: t('category.move_down_named', { title }) }) : null);
 }
+
+// the user menu offers a new top-level category (components/widgets.ts)
+document.addEventListener('ewiki:new-top-category', () => newCategoryDialog(0));
 
 export function newCategoryDialog(parent: number): void {
   void (async () => {

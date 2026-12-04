@@ -102,11 +102,37 @@ func Format(s string) string {
 	return b.String()
 }
 
-func (p *Plugin) minPerm() acl.Perm {
-	if v, _ := p.host.Settings()["write_permission"].(string); v == "edit" {
-		return acl.Edit
+// The single permissions of comments (all of them in the template Reader,
+// moderating in Manager; decisions of the project owner, 04.12.2026). Each
+// is checked on the page, so rules of a page apply too.
+const (
+	permRead     = "core.comments.read"
+	permWrite    = "core.comments.write"
+	permEditOwn  = "core.comments.edit_own"
+	permDelOwn   = "core.comments.delete_own"
+	permModerate = "core.comments.moderate"
+)
+
+// canRead reports whether the caller may read the comments of an element
+// (core.comments.read, or moderating them). Guests, whose rules only ever
+// give View, read the comments of the pages they may view; they never write.
+func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {
+	if me := identity.From(ctx); me == nil || me.ID() == 0 {
+		return true // the caller checked View on the page
 	}
-	return acl.View
+	return p.host.CanElement(ctx, elementID, cat, permRead) || p.host.CanElement(ctx, elementID, cat, permModerate)
+}
+
+// readsAs is canRead for another person (recipients of notifications).
+func (p *Plugin) readsAs(ctx context.Context, pr *identity.Principal, elementID, cat int64) bool {
+	return p.host.ACL.CanElementAction(ctx, pr, elementID, cat, permRead) || p.host.ACL.CanElementAction(ctx, pr, elementID, cat, permModerate)
+}
+
+// canWrite reports whether the caller may comment on an element: signed in,
+// core.comments.write there, and the page not archived.
+func (p *Plugin) canWrite(ctx context.Context, elementID, cat int64) bool {
+	me := identity.From(ctx)
+	return me != nil && me.ID() != 0 && p.host.CanElement(ctx, elementID, cat, permWrite) && !p.host.ACL.Archived(ctx, cat)
 }
 
 func (p *Plugin) get(ctx context.Context, id int64) (*Comment, int64, error) {
@@ -123,10 +149,15 @@ func (p *Plugin) get(ctx context.Context, id int64) (*Comment, int64, error) {
 	if err != nil {
 		return nil, 0, apperr.NotFound("comment")
 	}
+	me := identity.From(ctx)
+	own := me != nil && c.AuthorID != nil && *c.AuthorID == me.ID()
+	if !own && !p.canRead(ctx, c.ElementID, cat) {
+		return nil, 0, apperr.NotFound("comment")
+	}
 	return &c, cat, nil
 }
 
-func (p *Plugin) decorate(ctx context.Context, c *Comment, perms acl.Perm, cat int64) {
+func (p *Plugin) decorate(ctx context.Context, c *Comment, cat int64) {
 	me := identity.From(ctx)
 	own := me != nil && c.AuthorID != nil && *c.AuthorID == me.ID()
 	if c.DeletedAt != nil {
@@ -139,8 +170,11 @@ func (p *Plugin) decorate(ctx context.Context, c *Comment, perms acl.Perm, cat i
 		// as names() renders them for the reader
 		c.Body = ""
 	}
-	c.CanEdit = own && perms&p.minPerm() != 0 && !p.host.ACL.Archived(ctx, cat)
-	c.CanDelete = own || p.host.CanElement(ctx, c.ElementID, cat, "core.comments.moderate")
+	c.CanEdit = own && p.host.CanElement(ctx, c.ElementID, cat, permEditOwn) && !p.host.ACL.Archived(ctx, cat)
+	// the own comments with core.comments.delete_own (in the template
+	// reader), those of others only when moderating
+	c.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, permDelOwn)) ||
+		p.host.CanElement(ctx, c.ElementID, cat, permModerate)
 }
 
 func validBody(s string) (string, error) {
@@ -170,6 +204,10 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
+		if !p.canRead(ctx, id, cat) {
+			// the page is visible, its comments are not: nothing to list
+			return map[string]any{"comments": []*Comment{}, "can_read": false, "can_comment": p.canWrite(ctx, id, cat)}, nil
+		}
 		rows, err := host.DB.Query(ctx, `SELECT id, element_id, parent_id, author_id, author, body, created_at, updated_at, edited, deleted_at
 			FROM plugin_comments WHERE element_id=$1 ORDER BY id LIMIT 2000`, id)
 		if err != nil {
@@ -182,18 +220,13 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), id, cat)
-		if err != nil {
-			return nil, err
-		}
 		for _, c := range list {
-			p.decorate(ctx, c, perms, cat)
+			p.decorate(ctx, c, cat)
 		}
 		if err := p.names(ctx, list...); err != nil {
 			return nil, err
 		}
-		me := identity.From(ctx)
-		return map[string]any{"comments": list, "can_comment": me != nil && me.ID() != 0 && perms&p.minPerm() != 0 && !host.ACL.Archived(ctx, cat)}, nil
+		return map[string]any{"comments": list, "can_read": true, "can_comment": p.canWrite(ctx, id, cat)}, nil
 	})
 
 	// POST /elements/{id}/comments adds a comment: {"body": "...", "parent_id": null}.
@@ -208,12 +241,15 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if me == nil || me.ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
-		cat, err := host.Content.ElementCategory(ctx, id, p.minPerm())
+		cat, err := host.Content.ElementCategory(ctx, id, acl.View)
 		if err != nil {
 			return nil, err
 		}
 		if host.ACL.Archived(ctx, cat) {
 			return nil, apperr.BadRequest("the page is archived (read-only)")
+		}
+		if !p.canWrite(ctx, id, cat) {
+			return nil, apperr.ErrForbidden
 		}
 		var in struct {
 			Body     string `json:"body"`
@@ -231,6 +267,10 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			var el int64
 			var pp *int64
 			if err := host.DB.QueryRow(ctx, `SELECT element_id, parent_id FROM plugin_comments WHERE id=$1`, *in.ParentID).Scan(&el, &pp); err != nil || el != id {
+				return nil, apperr.BadRequest("invalid parent comment")
+			}
+			// replying needs reading the thread
+			if !p.canRead(ctx, id, cat) {
 				return nil, apperr.BadRequest("invalid parent comment")
 			}
 			if pp != nil {
@@ -260,7 +300,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 					title = t
 				}
 			}
-			if err := core_mentions.NotifyTx(ctx, tx, "comment", c.ID, c.ElementID, cat, title, fmt.Sprintf("/e/%d#comment-%d", c.ElementID, c.ID), body); err != nil {
+			if err := core_mentions.NotifyTx(ctx, tx, "comment", c.ID, c.ElementID, cat, title, fmt.Sprintf("/e/%d#comment-%d", c.ElementID, c.ID), body, func(pr *identity.Principal) bool {
+				return p.readsAs(ctx, pr, c.ElementID, cat)
+			}); err != nil {
 				return err
 			}
 			return audit.Log(ctx, tx, "comment.create", "comment", c.ID, nil, map[string]any{"element_id": id, "body": body})
@@ -268,8 +310,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		perms, _ := host.ACL.ElementPerms(ctx, me, id, cat)
-		p.decorate(ctx, &c, perms, cat)
+		p.decorate(ctx, &c, cat)
 		p.emitComment(ctx, &c, cat, body)
 		if err := p.names(ctx, &c); err != nil {
 			return nil, err
@@ -289,11 +330,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), c.ElementID, cat)
-		if err != nil {
-			return nil, err
-		}
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if !c.CanEdit {
 			return nil, apperr.ErrForbidden
 		}
@@ -318,7 +355,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		c.Body, c.Edited = body, true
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if err := p.names(ctx, c); err != nil {
 			return nil, err
 		}
@@ -340,12 +377,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if c.DeletedAt != nil {
 			return h.NoContent{}, nil
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), c.ElementID, cat)
-		if err != nil {
-			return nil, err
-		}
 		body := c.Body
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if !c.CanDelete {
 			return nil, apperr.ErrForbidden
 		}
@@ -398,7 +431,8 @@ func (p *Plugin) notify(ctx context.Context, tx pgx.Tx, c *Comment, cat int64) e
 		return err
 	}
 	for _, pr := range prs {
-		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) {
+		// only who may read the comments there (core.comments.read or moderate)
+		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) && p.readsAs(ctx, pr, c.ElementID, cat) {
 			list = append(list, pr.UserID)
 		}
 	}

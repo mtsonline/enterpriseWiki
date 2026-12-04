@@ -267,8 +267,8 @@ func seed(o Options) (*World, error) {
 		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.EditorsGroup, "preset": "editor"}},
 		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.ReadersGroup, "preset": "reader"}},
 		{w.Public, map[string]any{"subject_type": "guest", "permissions": 1}},
-		{w.Public, map[string]any{"subject_type": "authenticated", "permissions": 1}},
-		{w.Root, map[string]any{"subject_type": "authenticated", "permissions": 1}},
+		{w.Public, map[string]any{"subject_type": "authenticated", "preset": "reader"}},
+		{w.Root, map[string]any{"subject_type": "authenticated", "preset": "reader"}},
 	} {
 		if err := rule(x.cat, x.in); err != nil {
 			return nil, fmt.Errorf("rule on %d: %w", x.cat, err)

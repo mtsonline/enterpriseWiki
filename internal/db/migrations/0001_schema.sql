@@ -475,7 +475,7 @@ CREATE TABLE media_acl (
     media_id     bigint NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     subject_type text NOT NULL CHECK (subject_type IN ('user','group','role','guest','authenticated')),
     subject_id   bigint,
-    perms        int NOT NULL CHECK (perms > 0 AND perms < 16),
+    perms        int NOT NULL CHECK (perms > 0 AND perms < 32),
     CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL))
 );
 CREATE INDEX media_acl_media ON media_acl(media_id);

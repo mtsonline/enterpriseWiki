@@ -21,7 +21,7 @@ func TestManyConcurrentCommentsDoNotBlock(t *testing.T) {
 	admin.login("admin", adminPW)
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Talk"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3, "actions": commenting}, nil, 201)
 	var page elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Event", "body": htmlBody("<p>x</p>")}, &page, 201)
 	var users []*client
@@ -141,7 +141,7 @@ func TestHardening(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Approvers"}, &g, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "appr", "password": "Appr-Passw0rd!", "display_name": "Appr", "roles": []int64{}, "groups": []int64{g.ID}}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1, "actions": commenting}, nil, 201)
 	def := map[string]any{"description": "", "fields": []any{},
 		"steps": []map[string]any{
 			{"id": "check", "name": "Check", "assignees": []map[string]string{{"type": "group", "value": fmt.Sprintf("#%d", g.ID)}},

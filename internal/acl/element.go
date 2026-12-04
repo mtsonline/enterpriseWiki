@@ -10,6 +10,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
+// RestrictPages is the category permission to give rights on single pages
+// (core.elements.restrict).
+const RestrictPages = "core.elements.restrict"
+
 // ElementRule gives permissions on one element; as soon as an element has
 // rules, they replace those of its category (managers of the category keep
 // theirs).
@@ -85,6 +89,12 @@ func (s *Service) elemPerms(sn *snapshot, p *identity.Principal, elementID, cate
 		}
 	}
 	if manager && out&Manage != 0 {
+		out |= Grant
+	}
+	// core.elements.restrict on the category: giving rights on its pages
+	// without managing the category, only on pages one may view (rights are
+	// given at most as one has them, and nobody locks themselves out)
+	if sn.restrictUsed && out&View != 0 && out&Grant == 0 && p != nil && p.UserID > 0 && slices.Contains(s.actions(sn, p, categoryID), RestrictPages) {
 		out |= Grant
 	}
 	if out == None {

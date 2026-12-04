@@ -5,6 +5,7 @@ package perm
 // parts of manage below can also be granted alone.
 func init() {
 	MustRegister("core", manageParts...)
+	MustRegister("core", pageRights...)
 	MustRegister("core",
 		Def{Key: "core.categories.admin", Scope: Global, Label: "Category administrator",
 			Description: "Create top-level categories, move categories to the top level and manage the structure, settings and permissions of all categories (content only with editor permissions).",
@@ -60,10 +61,36 @@ func init() {
 		Def{Key: "core.watches.assign", Scope: Global, Label: "Assign watches", Description: "Make users, groups and roles watch categories and elements (mandatory or optional).",
 			Implies: []string{"core.users.list_all", "core.groups.list_all", "core.roles.list_all"}},
 		Def{Key: "core.templates.global", Scope: Global, Label: "Save templates for everybody"},
+		Def{Key: "core.categories.create_top", Scope: Global, Label: "Create top-level categories",
+			Description: "Create new top-level categories (and manage them), without managing all categories."},
 		Def{Key: "core.spaces.personal", Scope: Global, Label: "Create a personal space",
 			Description: "Create one own space (top-level category) that only its owner sees until they share it."},
 	)
 }
+
+// pageRights are further category permissions (decision of the owner of
+// 03.12.2026): given alone, in no template unless stated.
+var pageRights = []Def{
+	{Key: "core.elements.delete_own", Scope: Category, Label: "Delete own pages",
+		Description: "Put the pages one created oneself in the trash, without the permission to delete."},
+	{Key: "core.elements.restrict", Scope: Category, CategoryOnly: true, Label: "Set the rights of single pages",
+		Description: "Give and change the rights of the pages one may view, without giving rights on the category."},
+	// files: separate from editing the text of pages (decision of the
+	// project owner, 04.12.2026); all three in the template editor
+	{Key: "core.files.add", Scope: Category, Presets: []string{Editor}, Label: "Add files",
+		Description: "Upload files to the media library of the category and attach files to pages."},
+	{Key: "core.files.edit", Scope: Category, Presets: []string{Editor}, Label: "Edit files",
+		Description: "Change the files of the category: texts, new versions, image editor."},
+	{Key: "core.files.delete", Scope: Category, Presets: []string{Editor}, Label: "Delete files",
+		Description: "Delete the files of the category and pages of the type file."},
+}
+
+// The single permissions of files (see pageRights).
+const (
+	FilesAdd    = "core.files.add"
+	FilesEdit   = "core.files.edit"
+	FilesDelete = "core.files.delete"
+)
 
 // manageParts are the parts of managing a category (decision of the owner of
 // 03.12.2026): whoever has manage has all of them, and each can be granted

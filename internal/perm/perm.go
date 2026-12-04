@@ -66,6 +66,9 @@ type Def struct {
 	// can also be granted alone (see acl.Service.CanPart). Only the core
 	// declares parts.
 	ManagePart bool `json:"manage_part,omitempty"`
+	// CategoryOnly: a category permission that is given on categories only,
+	// never in the rules of a page (e.g. the rights of single pages).
+	CategoryOnly bool `json:"category_only,omitempty"`
 }
 
 var keyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,62}\.[a-z0-9_]{1,40}$`)
@@ -206,7 +209,7 @@ func ValidateElement(keys []string) error {
 		return err
 	}
 	for _, k := range keys {
-		if d, _ := Lookup(k); d.ManagePart {
+		if d, _ := Lookup(k); d.ManagePart || d.CategoryOnly {
 			return apperr.BadRequest("%s is a part of managing a category and cannot be given on a page", k)
 		}
 	}

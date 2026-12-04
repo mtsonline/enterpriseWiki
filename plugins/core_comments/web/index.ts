@@ -8,7 +8,7 @@ interface Comment {
   id: number; element_id: number; parent_id: number | null; author: string; author_id?: number; body: string; html: string;
   created_at: string; updated_at: string; edited: boolean; deleted_at: string | null; can_edit: boolean; can_delete: boolean;
 }
-interface ListResponse { comments: Comment[]; can_comment: boolean }
+interface ListResponse { comments: Comment[]; can_read: boolean; can_comment: boolean }
 
 function editor(label: string, value: string, submitLabel: string, onSubmit: (body: string) => Promise<void>, onCancel?: () => void): HTMLFormElement {
   const ta = textArea({ value, rows: 4 });
@@ -35,6 +35,8 @@ async function section(el: ElementView): Promise<Node | null> {
     if (e instanceof ApiError && (e.status === 404 || e.status === 401)) return null;
     throw e;
   }
+  // signed in without reading or writing comments: no section at all
+  if (!data.can_read && !data.can_comment && state.user) return null;
   const root = h('section', { class: 'ewcm', 'aria-labelledby': 'ewcm-title' });
   const reload = async (focusId?: number) => {
     data = await api.get<ListResponse>(`${BASE}/elements/${el.id}/comments`);
@@ -82,8 +84,8 @@ async function section(el: ElementView): Promise<Node | null> {
     const top = data.comments.filter((c) => !c.parent_id);
     const count = data.comments.filter((c) => !c.deleted_at).length;
     root.replaceChildren(
-      h('h2', { id: 'ewcm-title' }, t('core.comments.title'), ' ', h('span', { class: 'ew-badge' }, String(count))),
-      top.length ? h('ol', { class: 'ewcm-list' }, ...top.map((c) => {
+      h('h2', { id: 'ewcm-title' }, t('core.comments.title'), ...(data.can_read ? [' ', h('span', { class: 'ew-badge' }, String(count))] : [])),
+      !data.can_read ? h('p', { class: 'ew-muted' }, t('core.comments.write_only')) : top.length ? h('ol', { class: 'ewcm-list' }, ...top.map((c) => {
         const replies = data.comments.filter((r) => r.parent_id === c.id);
         return h('li', null, item(c), replies.length ? h('ol', { class: 'ewcm-replies', 'aria-label': t('core.comments.replies') }, ...replies.map((r) => h('li', null, item(r)))) : null);
       })) : h('p', { class: 'ew-muted' }, t('core.comments.none')),
@@ -91,7 +93,7 @@ async function section(el: ElementView): Promise<Node | null> {
         ? editor(t('core.comments.new'), '', t('core.comments.add'), async (b) => {
           const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, { body: b });
           toast(t('core.comments.added'));
-          await reload(n.id);
+          await reload(data.can_read ? n.id : undefined);
         })
         : h('p', { class: 'ew-muted' }, state.user ? t('core.comments.no_permission') : h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname)}` }, t('core.comments.login'))));
   };
