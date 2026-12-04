@@ -266,7 +266,7 @@ func seed(o Options) (*World, error) {
 		{w.Private, map[string]any{"subject_type": "user", "subject_id": me.User.ID, "permissions": 1}},
 		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.EditorsGroup, "preset": "editor"}},
 		{w.Team, map[string]any{"subject_type": "group", "subject_id": w.ReadersGroup, "preset": "reader"}},
-		{w.Public, map[string]any{"subject_type": "guest", "permissions": 1}},
+		{w.Public, map[string]any{"subject_type": "guest", "preset": "guest"}},
 		{w.Public, map[string]any{"subject_type": "authenticated", "preset": "reader"}},
 		{w.Root, map[string]any{"subject_type": "authenticated", "preset": "reader"}},
 	} {

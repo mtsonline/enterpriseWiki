@@ -114,12 +114,9 @@ const (
 )
 
 // canRead reports whether the caller may read the comments of an element
-// (core.comments.read, or moderating them). Guests, whose rules only ever
-// give View, read the comments of the pages they may view; they never write.
+// (core.comments.read, or moderating them); guests too, with the
+// permission in their rules (template guest).
 func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {
-	if me := identity.From(ctx); me == nil || me.ID() == 0 {
-		return true // the caller checked View on the page
-	}
 	return p.host.CanElement(ctx, elementID, cat, permRead) || p.host.CanElement(ctx, elementID, cat, permModerate)
 }
 

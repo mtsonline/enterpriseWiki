@@ -383,3 +383,62 @@ func TestTopLevelRights(t *testing.T) {
 		}
 	}
 }
+
+// TestGuestRights: rules for guests take the template guest or the single
+// permissions marked for guests (reading comments), nothing that needs an
+// account; guests read comments only with that permission.
+func TestGuestRights(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &c, 201)
+	var el elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Hello", "body": htmlBody("<p>x</p>")}, &el, 201)
+	comments := fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", el.ID)
+	admin.must("POST", comments, map[string]any{"body": "Hi"}, nil, 201)
+	rules := fmt.Sprintf("/api/v1/categories/%d/acl", c.ID)
+	// never what needs an account or writes
+	for _, acts := range [][]string{{"core.comments.write"}, {"core.comments.edit_own"}, {"core.comments.delete_own"}, {"core.files.add"}} {
+		if code := admin.do("POST", rules, map[string]any{"subject_type": "guest", "permissions": 1, "actions": acts}, nil); code != 400 {
+			t.Fatalf("guest rule with %v: %d", acts, code)
+		}
+	}
+	if code := admin.do("POST", rules, map[string]any{"subject_type": "guest", "preset": "reader"}, nil); code != 400 {
+		t.Fatalf("guest rule with the template reader: %d", code)
+	}
+	guest := e.client()
+	var list struct {
+		Comments []struct {
+			ID int64 `json:"id"`
+		} `json:"comments"`
+		CanRead bool `json:"can_read"`
+	}
+	// view only: the page, not its comments
+	var only struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", rules, map[string]any{"subject_type": "guest", "permissions": 1}, &only, 201)
+	guest.must("GET", comments, nil, &list, 200)
+	if list.CanRead || len(list.Comments) != 0 {
+		t.Fatalf("guest reads comments with view only: %+v", list)
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", only.ID), nil, nil, 204)
+	// the template guest: view and reading comments
+	var r struct {
+		Actions []string `json:"actions"`
+	}
+	admin.must("POST", rules, map[string]any{"subject_type": "guest", "preset": "guest"}, &r, 201)
+	if !slices.Equal(r.Actions, []string{"core.comments.read"}) {
+		t.Fatalf("template guest: %v", r.Actions)
+	}
+	guest.must("GET", comments, nil, &list, 200)
+	if !list.CanRead || len(list.Comments) != 1 {
+		t.Fatalf("guest with the template guest: %+v", list)
+	}
+	// internal and above: nothing for guests, whatever the rules say
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d", c.ID), map[string]any{"classification": 1}, nil, 200)
+	if code := guest.do("GET", comments, nil, nil); code != 404 && code != 401 {
+		t.Fatalf("guest reads comments of an internal page: %d", code)
+	}
+}

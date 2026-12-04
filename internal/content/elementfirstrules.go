@@ -152,8 +152,10 @@ func checkElementRuleShape(in *ElementRuleInput) error {
 		in.Permissions, in.Actions = acl.View, perm.Preset(perm.Reader)
 	case perm.Editor:
 		in.Permissions, in.Actions = acl.View|acl.Edit|acl.Delete, perm.Preset(perm.Editor)
+	case perm.Guest:
+		in.Permissions, in.Actions = acl.View, perm.Preset(perm.Guest)
 	default:
-		return apperr.BadRequest("preset must be reader or editor")
+		return apperr.BadRequest("preset must be reader, editor or guest")
 	}
 	if in.Actions == nil {
 		in.Actions = []string{}
@@ -177,8 +179,8 @@ func checkElementRuleShape(in *ElementRuleInput) error {
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
 	}
-	if in.SubjectType == "guest" && (in.Permissions != acl.View || len(in.Actions) > 0) {
-		return apperr.BadRequest("guests can only be granted view permission")
+	if in.SubjectType == "guest" && (in.Permissions != acl.View || !perm.ForGuests(in.Actions)) {
+		return apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	return nil
 }

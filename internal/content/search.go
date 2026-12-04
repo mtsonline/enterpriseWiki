@@ -341,6 +341,8 @@ func PresetPerms(name string) (acl.Perm, []string, bool) {
 		return acl.View | acl.Edit | acl.Create | acl.Delete, perm.Preset(perm.Editor), true
 	case perm.Manager:
 		return acl.All, perm.Preset(perm.Manager), true
+	case perm.Guest:
+		return acl.View, perm.Preset(perm.Guest), true
 	}
 	return 0, nil, false
 }
@@ -352,7 +354,7 @@ func (s *Service) checkGrant(ctx context.Context, categoryID int64, in *RuleInpu
 	if in.Preset != "" {
 		bits, acts, ok := PresetPerms(in.Preset)
 		if !ok {
-			return apperr.BadRequest("preset must be reader, editor or manager")
+			return apperr.BadRequest("preset must be reader, editor, manager or guest")
 		}
 		in.Permissions, in.Actions = bits, acts
 	}
@@ -461,8 +463,8 @@ func (s *Service) checkSubject(ctx context.Context, at place, in *RuleInput) err
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
 	}
-	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-		return apperr.BadRequest("guests can only be granted view permission")
+	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+		return apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	return nil
 }
@@ -509,8 +511,8 @@ func (s *Service) UpdateRule(ctx context.Context, ruleID int64, in RuleInput) (*
 	if err := s.checkGrant(ctx, r.CategoryID, &in); err != nil {
 		return nil, err
 	}
-	if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-		return nil, apperr.BadRequest("guests can only be granted view permission")
+	if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+		return nil, apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	before := r
 	// whoever changes a rule gives it from now on (and limits it)

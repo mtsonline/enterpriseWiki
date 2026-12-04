@@ -166,7 +166,7 @@ func (s *Service) elemActions(sn *snapshot, p *identity.Principal, elementID, ca
 			}
 		}
 	}
-	out := perm.Expand(keysOf(set))
+	out := guestsOnly(p, perm.Expand(keysOf(set)))
 	slices.Sort(out)
 	return out
 }

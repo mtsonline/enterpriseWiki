@@ -42,6 +42,9 @@ const (
 	Reader  = "reader"
 	Editor  = "editor"
 	Manager = "manager"
+	// Guest is the template of rules for guests: View and the permissions
+	// marked for it (not part of the other templates' chain).
+	Guest = "guest"
 )
 
 // Def declares a permission.
@@ -69,6 +72,12 @@ type Def struct {
 	// CategoryOnly: a category permission that is given on categories only,
 	// never in the rules of a page (e.g. the rights of single pages).
 	CategoryOnly bool `json:"category_only,omitempty"`
+	// Guests: a category permission that may also be given to guests
+	// (people who are not signed in). Only what works without a person:
+	// never "own" permissions, nothing that needs an account (decision of
+	// the project owner, 04.12.2026). Rules for guests hold View and only
+	// such permissions.
+	Guests bool `json:"guests,omitempty"`
 }
 
 var keyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,62}\.[a-z0-9_]{1,40}$`)
@@ -100,8 +109,11 @@ func Register(group string, list ...Def) error {
 		if d.ManagePart && (group != "core" || d.Scope != Category) {
 			return fmt.Errorf("permission %s: only category permissions of the core can be parts of manage", d.Key)
 		}
+		if d.Guests && (d.Scope != Category || d.ManagePart || d.Instance != "") {
+			return fmt.Errorf("permission %s: only plain category permissions can be given to guests", d.Key)
+		}
 		for _, p := range d.Presets {
-			ok := p == Reader || p == Editor || p == Manager
+			ok := p == Reader || p == Editor || p == Manager || (p == Guest && d.Guests)
 			if d.Scope == Global {
 				ok = p == "authenticated"
 			}
@@ -241,13 +253,24 @@ func Preset(name string) []string {
 			continue
 		}
 		for _, p := range d.Presets {
-			if p == name || (name == Manager && p == Editor) || (name != Reader && p == Reader) {
+			if p == name || (name != Guest && ((name == Manager && p == Editor) || (name != Reader && p == Reader))) {
 				out = append(out, d.Key)
 				break
 			}
 		}
 	}
 	return out
+}
+
+// ForGuests reports whether all actions may be given to guests (see
+// Def.Guests).
+func ForGuests(actions []string) bool {
+	for _, a := range actions {
+		if d, ok := Lookup(a); !ok || !d.Guests {
+			return false
+		}
+	}
+	return true
 }
 
 // DefaultAuthenticated returns the global permissions every signed-in user

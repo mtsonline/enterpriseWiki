@@ -574,13 +574,25 @@ func (s *Service) actions(sn *snapshot, p *identity.Principal, categoryID int64)
 	if p != nil && p.Via == "apikey" && (Perm(p.KeyPerms)&Edit == 0 || (p.KeyCategory != 0 && !contains(anc, p.KeyCategory))) {
 		return nil // API keys need edit permission for named actions
 	}
+	if (p == nil || p.UserID <= 0) && s.perms(sn, p, categoryID)&View == 0 {
+		return nil // guests: nothing where they may not view (classification)
+	}
 	acts := sn.grantedActions(p, anc)
 	if s.perms(sn, p, categoryID)&Manage != 0 {
 		for _, a := range perm.ManageParts() {
 			acts[a] = true // manage includes all its parts
 		}
 	}
-	return perm.Expand(keysOf(acts))
+	return guestsOnly(p, perm.Expand(keysOf(acts)))
+}
+
+// guestsOnly keeps for guests only the permissions that may be given to
+// guests (perm.Def.Guests), whatever a rule holds.
+func guestsOnly(p *identity.Principal, acts []string) []string {
+	if p != nil && p.UserID > 0 {
+		return acts
+	}
+	return slices.DeleteFunc(acts, func(a string) bool { return !perm.ForGuests([]string{a}) })
 }
 
 // archivedParts are the parts of manage that work on archived categories

@@ -9,7 +9,7 @@ import { state, translatePerm } from '../core/state';
 import { langName } from './widgets';
 import { checkbox, field, select } from './ui';
 
-export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string; manage_part?: boolean; category_only?: boolean }
+export interface PermDef { key: string; scope: 'global' | 'category'; label: string; description?: string; presets?: string[]; group: string; implies?: string[]; instance?: string; manage_part?: boolean; category_only?: boolean; guests?: boolean }
 interface Catalog { permissions: PermDef[]; presets: Record<string, { permissions: number; actions: string[] | null }>; groups: Record<string, string> }
 
 let groupNames: Record<string, string> = {};
@@ -80,9 +80,11 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
   // reader and editor (manager is a permission of categories)
   const list: readonly { bit: number; key: string }[] = opts.element ? ELEMENT_PERMS : PERMS;
   const elementBits = ELEMENT_PERMS.reduce((a, p) => a | p.bit, 0);
-  const presets: Catalog['presets'] = opts.element
-    ? Object.fromEntries(['reader', 'editor'].filter((n) => cat.presets[n]).map((n) => [n, { permissions: cat.presets[n].permissions & elementBits, actions: cat.presets[n].actions }]))
+  const allPresets: Catalog['presets'] = opts.element
+    ? Object.fromEntries(['reader', 'editor', 'guest'].filter((n) => cat.presets[n]).map((n) => [n, { permissions: cat.presets[n].permissions & elementBits, actions: cat.presets[n].actions }]))
     : cat.presets;
+  // guests: only the template guest; the others: every template but guest
+  let presets: Catalog['presets'] = {};
   const core = list.map((p) => ({ p, cb: checkbox(t(`perm.${p.key}`), (bits & p.bit) !== 0, { help: t(`perm.${p.key}_help`) }) }));
   const acts = defs.map((d) => ({ d, cb: checkbox(permLabel(d), actions.includes(d.key), { help: permHelp(d) }) }));
   // nobody gives what they do not have themselves
@@ -97,8 +99,12 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
     }
     return 'custom';
   };
-  const preset = select([...Object.keys(presets), 'custom'].map((x) => ({ value: x, label: t(`acl.preset.${x}`) })), 'custom');
-  preset.value = presetOf();
+  const preset = select([], 'custom');
+  const fillPresets = (guestMode: boolean) => {
+    presets = Object.fromEntries(Object.entries(allPresets).filter(([n]) => (n === 'guest') === guestMode));
+    preset.replaceChildren(...[...Object.keys(presets), 'custom'].map((x) => h('option', { value: x }, t(`acl.preset.${x}`))));
+    preset.value = presetOf();
+  };
   preset.addEventListener('change', () => {
     const p = presets[preset.value];
     if (!p) return;
@@ -137,25 +143,35 @@ export async function ruleEditor(bits: number, actions: string[], opts: { guest?
   const el = h('div', { class: 'ew-perm-editor' }, guestNote, presetField,
     h('fieldset', null, h('legend', null, t('acl.core_permissions')), ...core.map((c) => c.cb.el)), ...actionSets);
   let guest = false;
-  const setGuest = (on: boolean) => {
+  // guests: view and the permissions marked for guests (the server checks
+  // the same); everything else is hidden and never sent
+  const setGuest = (on: boolean, apply = true) => {
+    const was = guest;
     guest = on;
     guestNote.hidden = !on;
-    presetField.hidden = on;
-    for (const f of actionSets) f.hidden = on;
     for (const c of core) {
       c.cb.el.hidden = on && c.p.key !== 'view';
       if (on) c.cb.input.checked = c.p.key === 'view';
     }
-    if (on) for (const a of acts) a.cb.input.checked = false;
-    preset.value = presetOf();
+    for (const a of acts) {
+      a.cb.el.hidden = on && !a.d.guests;
+      if (on && !a.d.guests) a.cb.input.checked = false;
+    }
+    for (const f of actionSets) f.hidden = on && !f.querySelector('.ew-check:not([hidden])');
+    fillPresets(on);
+    // a rule newly switched to guests starts with the template guest
+    if (apply && on && !was && presets.guest) {
+      preset.value = 'guest';
+      preset.dispatchEvent(new Event('change'));
+    }
   };
-  setGuest(!!opts.guest);
+  setGuest(!!opts.guest, false);
   return {
     el,
     // for guests only what is shown counts (view), never a hidden box
     value: () => ({
       permissions: core.filter((c) => c.cb.input.checked && !(guest && c.p.key !== 'view')).reduce((a, c) => a | c.p.bit, 0),
-      actions: guest ? [] : acts.filter((a) => a.cb.input.checked && !(a.d.manage_part && manageBox?.checked)).map((a) => a.d.key),
+      actions: acts.filter((a) => a.cb.input.checked && !(guest && !a.d.guests) && !(a.d.manage_part && manageBox?.checked)).map((a) => a.d.key),
     }),
     setGuest,
   };
