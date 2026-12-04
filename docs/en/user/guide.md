@@ -67,7 +67,7 @@ Pages are stored as **Markdown** (GitHub Markdown). There are two editors; you c
 With *New page*, choose the element type **File**, upload the file and describe it. PDFs, images and videos are shown directly, other files are available for download. Uploading and saving a new file creates a new version. Earlier files stay in the history. The text of PDFs can be found through the search.
 
 ### Media library
-Under *User menu → Media* (`/app/media`) are all images, documents and other files of the site. Every file belongs to a category and has its permissions. **Invisible categories** (*Category settings → Invisible category*) are suitable as "folders" for media: they do not appear in navigation, menus, lists and search, but have completely normal permissions.
+Under *User menu → Media* (`/app/media`) are all images, documents and other files of the site. Every file belongs to a category and has its permissions. **Invisible categories** (*Category settings → Invisible category*) are suitable as "folders" for media: they do not appear in navigation, menus, lists and search, but have completely normal permissions. Adding, editing and deleting files are single permissions of the category (*Add files*, *Edit files*, *Delete files*, all three in the template *Editor*); editing the text of pages alone does not allow them. They also apply to pages of the type *File*: a new one needs *Add files*, another file in it *Edit files*, deleting or moving it *Delete files*.
 
 When **uploading** you set:
 - **Category** – determines the permissions. Whoever may see a page in which the file is embedded also sees it there.

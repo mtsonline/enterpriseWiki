@@ -204,3 +204,89 @@ func TestPresetsAreSingleRights(t *testing.T) {
 // filing are the single permissions of files in the template Editor (rules
 // of tests that change files give them along with the core bits).
 var filing = []string{"core.files.add", "core.files.edit", "core.files.delete"}
+
+// TestFilePermissions: adding, changing and deleting files are single
+// permissions (core.files.add, .edit, .delete), not part of editing pages:
+// in the media library and for pages of the type file.
+func TestFilePermissions(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Files"}}, &c, 201)
+	pw := "Passw0rd!Passw0rd"
+	clients := map[string]*client{}
+	// text edits pages only; adder, changer and remover have one file right each
+	for n, acts := range map[string][]string{"text": {}, "adder": {"core.files.add"}, "changer": {"core.files.edit"}, "remover": {"core.files.delete"}} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u.ID,
+			"permissions": 1 | 2 | 4 | 8, "actions": acts}, nil, 201)
+		clients[n] = e.client()
+		clients[n].login(n, pw)
+	}
+	meta := map[string]any{"category_id": c.ID, "title": "Plan"}
+	if code, _ := clients["text"].uploadMedium(t, "/api/v1/media", meta, "plan.png", testPNG(20, 20)); code != 403 {
+		t.Fatalf("upload by editing pages alone: %d", code)
+	}
+	code, m := clients["adder"].uploadMedium(t, "/api/v1/media", meta, "plan.png", testPNG(20, 20))
+	if code != 201 {
+		t.Fatalf("upload with core.files.add: %d", code)
+	}
+	path := fmt.Sprintf("/api/v1/media/%d", m.ID)
+	for _, n := range []string{"text", "adder", "remover"} {
+		if code := clients[n].do("PATCH", path, map[string]any{"title": "x"}, nil); code != 403 {
+			t.Fatalf("%s changes a file without core.files.edit: %d", n, code)
+		}
+	}
+	clients["changer"].must("PATCH", path, map[string]any{"title": "Plan 2"}, nil, 200)
+	for _, n := range []string{"text", "adder", "changer"} {
+		if code := clients[n].do("DELETE", path, nil, nil); code != 403 {
+			t.Fatalf("%s deletes a file without core.files.delete: %d", n, code)
+		}
+	}
+	var got mediumResp
+	clients["remover"].must("GET", path, nil, &got, 200)
+	if !slices.Contains(got.Permissions, "delete") || slices.Contains(got.Permissions, "edit") {
+		t.Fatalf("rights of the remover: %v", got.Permissions)
+	}
+	clients["remover"].must("DELETE", path, nil, nil, 204)
+
+	// pages of the type file
+	_, f1 := clients["text"].upload(t, "a.pdf", MinimalPDF("first"))
+	_, f2 := clients["text"].upload(t, "b.pdf", MinimalPDF("second"))
+	body := func(h string) map[string]any {
+		return map[string]any{"file": map[string]string{"hash": h, "name": "a.pdf"}, "description": "d"}
+	}
+	newPage := map[string]any{"category_id": c.ID, "type": "core.attachment", "title": "Report", "body": body(f1.Hash)}
+	if code := clients["text"].do("POST", "/api/v1/elements", newPage, nil); code != 403 {
+		t.Fatalf("file page by editing pages alone: %d", code)
+	}
+	var el elem
+	clients["adder"].must("POST", "/api/v1/elements", newPage, &el, 201)
+	save := func(cl *client, h, desc string) int {
+		var cur struct {
+			Rev int `json:"rev"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, &cur, 200)
+		b := body(h)
+		b["description"] = desc
+		return cl.do("PUT", fmt.Sprintf("/api/v1/elements/%d", el.ID), map[string]any{"lang": "en", "title": "Report", "body": b, "base_rev": cur.Rev}, nil)
+	}
+	// the description is text; another file needs core.files.edit
+	if code := save(clients["text"], f1.Hash, "new text"); code != 200 {
+		t.Fatalf("changing the description: %d", code)
+	}
+	if code := save(clients["text"], f2.Hash, "new text"); code != 403 {
+		t.Fatalf("another file without core.files.edit: %d", code)
+	}
+	if code := save(clients["changer"], f2.Hash, "new text"); code != 200 {
+		t.Fatalf("another file with core.files.edit: %d", code)
+	}
+	if code := clients["text"].do("DELETE", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, nil); code != 403 {
+		t.Fatalf("deleting a file page without core.files.delete: %d", code)
+	}
+	clients["remover"].must("DELETE", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, nil, 204)
+}

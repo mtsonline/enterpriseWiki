@@ -7,13 +7,13 @@ Implemented in `internal/media` (service, permissions, delivery, image editing, 
 - `categories.hidden boolean` – hidden categories do not appear in navigation, menus, lists and search, but they are normal categories with permissions (freely manageable "folders", e.g. for media).
 - `media` – one medium: `id`, `category_id`, `name`, `title`, `alt`, `description`, `current` (current version), `download` (download allowed), `own_acl` (own permissions instead of category/embedding), `watermark jsonb` (`mode`, `user`, `date`, `comment`), `created_by`, `created_at`, `updated_at`, `deleted_at`.
 - `media_versions` – `media_id`, `version`, `hash` (file in storage), `mime`, `size`, `width`, `height`, `ops jsonb` (editing steps), `note`, `created_by`, `created_at`. Every edit in the image editor is a new version; embeddings always show the current one. `DELETE /api/v1/media/{id}/versions` (right *manage*, CLI `ewiki media purge-versions ID`) removes all versions but the current one and deletes their files at once if nothing else uses them (`storage.RemoveUnreferenced`, derived files included); it answers `{versions, files, kept}` and writes `media.versions_purge` to the audit log. The editing step `redact` (`x`, `y`, `w`, `h`, `mode` `fill` or `pixelate`, `size` ≥ 12) makes an area unreadable for good.
-- `media_acl` – own permissions of a medium: `subject_type` (user, group, role, guest, authenticated), `subject_id`, `perms` (bits: view 1, download 2, edit 4, manage 8).
+- `media_acl` – own permissions of a medium: `subject_type` (user, group, role, guest, authenticated), `subject_id`, `perms` (bits: view 1, download 2, edit 4, manage 8, delete 16; manage includes delete).
 - `media_usage` – (`media_id`, `element_id`): determined from the content when an element is saved (references `/api/v1/media/{id}/…` and macros).
 
 ## Permissions (order)
 
 1. `own_acl`: only `media_acl` counts (narrower or wider than the category; you can only grant permissions you have yourself).
-2. Otherwise: whoever may view the category **or** an element in which the medium is embedded may view it; downloading additionally only when `download` is set. Edit/manage: edit permission in the category.
+2. Otherwise: whoever may view the category **or** an element in which the medium is embedded may view it; downloading additionally only when `download` is set. Adding files to a category: `core.files.add`; editing (texts, new versions, image editor): `core.files.edit`; deleting: `core.files.delete` – single permissions of the category, all three in the template *Editor*, not the permission to edit pages. *Manage* in the category includes all of them and the settings of a file.
 3. Administrators may do everything.
 
 `GET /api/v1/files/{hash}` then only delivers: profile photos, images from the settings (logo etc.), files of media the caller may see, and attachments whose element the caller may see. Everything else: 404.

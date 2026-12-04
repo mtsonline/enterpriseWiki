@@ -15,6 +15,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/media"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 type attachments struct{ svc *media.Service }
@@ -113,10 +114,10 @@ func (a attachments) Render(ctx context.Context, mc content.MacroContext) (strin
 		}
 		b.WriteString(`</tbody></table></div>`)
 	}
-	// uploading needs the right to add or change content in the category;
-	// the media service checks it again on the upload
+	// uploading needs core.files.add (or managing) in the category; the
+	// media service checks it again on the upload
 	if cat > 0 && mc.Params["upload"] != "false" {
-		if c, err := mc.Service.GetCategory(ctx, cat); err == nil && (slices.Contains(c.Permissions, "create") || slices.Contains(c.Permissions, "edit")) {
+		if c, err := mc.Service.GetCategory(ctx, cat); err == nil && (slices.Contains(c.Permissions, "manage") || mc.Service.CanAction(ctx, cat, perm.FilesAdd)) {
 			fmt.Fprintf(&b, `<div data-ew-widget="core.macros.upload" data-category="%d"></div>`, cat)
 		}
 	}
