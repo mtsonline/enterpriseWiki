@@ -460,7 +460,7 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
 ## Comments
-Below every page, signed-in users can comment and answer comments. Your own comments can be edited and deleted. Links are linked automatically.
+Below every page, signed-in users can comment and answer comments. Your own comments can be edited; deleting them needs the permission *Delete own comments* (in the template *Reader*). Links are linked automatically.
 
 ## History and restoring
 
@@ -537,7 +537,7 @@ Under *Administration → Content → Website* administrators find the category 
 
 With the permission *Manage* you set under *Category settings → Permissions* who may do what: user, group, role, all signed-in people or guests. Choose a template (**Reader**, **Category editor**, **Category manager**) or single permissions, also the permissions of plugins (e.g. *Create workflows*). Rules of a category's own replace the rules from above; without rules of its own, those of the nearest category above apply. These are shown with their origin. With *Take over* you copy them into the category and then adjust them. Whoever manages a category keeps all permissions in all categories below it. Every rule shows who gave it. It never gives more than this person has right now; if the person loses permissions, the rule only applies in part. Details: [docs/en/admin/security.md](../admin/security.md#permissions).
 
-**Parts of managing:** Instead of *Manage* you can give single parts of it, for example only *Change the look* or only *Members* (answer requests for access). *Manage* includes all parts; while it is chosen, the parts are ticked and locked. Whoever has only some parts sees the other settings locked, and with only *Members* the tab *Permissions* shows just the open requests for access. Changing permissions always needs *Manage*. The list of parts: [docs/en/admin/security.md](../admin/security.md#category-permissions).
+**Parts of managing:** Instead of *Manage* you can give single parts of it, for example only *Change the look* or only *Members* (answer requests for access). *Manage* includes all parts; while it is chosen, the parts are ticked and locked. Whoever has only some parts sees the other settings locked, and with only *Members* the tab *Permissions* shows just the open requests for access. Changing permissions always needs *Manage*. Further single permissions: *Delete own pages* (your own pages into the trash without *Delete*), *Set the rights of single pages* (rights on single pages without rights on the category) and, globally, *Create top-level categories* (also in the user menu: *New space*). The list of parts: [docs/en/admin/security.md](../admin/security.md#category-permissions).
 
 **Groups of a category:** With the part *Members* you find the tab *Groups* in the category settings. *New group* creates a group with a name and where it applies: only in this category, also below it, or – if you may publish groups – on the whole site. Add people by name and remove them again; each change is saved at once. In the permission dialogs the group appears as “category / name”. *Delete* also removes the permissions that name the group.
 

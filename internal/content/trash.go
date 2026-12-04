@@ -29,7 +29,7 @@ type TrashItem struct {
 	DeletedByID *int64            `json:"deleted_by_id,omitempty"` // only for who may open the person
 	deletedBy   *int64
 	createdBy   *int64 // elements: who created it (core.elements.delete_own)
-	Contains    int `json:"contains"` // number of objects deleted with it
+	Contains    int    `json:"contains"` // number of objects deleted with it
 }
 
 // Trash lists the objects the caller deleted or may restore. Admins see all.
