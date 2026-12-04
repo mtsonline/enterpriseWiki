@@ -61,6 +61,20 @@ func TestComments(t *testing.T) {
 		t.Fatalf("bob deletes admin's comment: %d", got)
 	}
 	bobc.must("PUT", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", c1.ID), map[string]any{"body": "Edited"}, nil, 200)
+	// deleting the own comment needs core.comments.delete_own (in the
+	// template reader); the rule here gives only view
+	if got := bobc.do("DELETE", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", c3.ID), nil, nil); got != 403 {
+		t.Fatalf("bob deletes his comment without delete_own: %d", got)
+	}
+	var bobRule struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1,
+		"actions": []string{"core.comments.delete_own"}}, &bobRule, 201)
+	if got := bobc.do("DELETE", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", c2.ID), nil, nil); got != 403 {
+		t.Fatalf("delete_own lets bob delete the comment of another: %d", got)
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", bobRule.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", c1.ID), nil, nil, 204)
 	var list struct {
 		Comments   []comment `json:"comments"`
@@ -70,6 +84,10 @@ func TestComments(t *testing.T) {
 	if len(list.Comments) != 3 || list.Comments[0].DeletedAt == nil || list.Comments[0].Body != "" || !list.CanComment {
 		t.Fatalf("list after delete: %+v", list)
 	}
+	// with core.comments.delete_own bob deletes his own comment
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", root.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 1,
+		"actions": []string{"core.comments.delete_own"}}, nil, 201)
+	bobc.must("DELETE", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", c3.ID), nil, nil, 204)
 	var audit struct {
 		Entries []struct {
 			Action string `json:"action"`

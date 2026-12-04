@@ -140,7 +140,10 @@ func (p *Plugin) decorate(ctx context.Context, c *Comment, perms acl.Perm, cat i
 		c.Body = ""
 	}
 	c.CanEdit = own && perms&p.minPerm() != 0 && !p.host.ACL.Archived(ctx, cat)
-	c.CanDelete = own || p.host.CanElement(ctx, c.ElementID, cat, "core.comments.moderate")
+	// the own comments with core.comments.delete_own (in the template
+	// reader), those of others only when moderating
+	c.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, "core.comments.delete_own")) ||
+		p.host.CanElement(ctx, c.ElementID, cat, "core.comments.moderate")
 }
 
 func validBody(s string) (string, error) {

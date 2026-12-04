@@ -15,6 +15,15 @@
       "presets": [
         "manager"
       ]
+    },
+    {
+      "key": "core.comments.delete_own",
+      "scope": "category",
+      "label": "Delete own comments",
+      "description": "Delete the comments one wrote oneself.",
+      "presets": [
+        "reader"
+      ]
     }
   ],
   "element_parts": [

@@ -3557,4 +3557,11 @@ var traps = []trap{
 		New:  "\t\tif _, err := svc.SiteGroupsAt(ctx, el.CategoryID, nil); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
 	},
+	{
+		ID: "comments.delete-own-needs-permission", About: "the author deletes the own comment without core.comments.delete_own",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "\tc.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, \"core.comments.delete_own\")) ||",
+		New:  "\tc.CanDelete = own ||",
+		Pkg:  "./internal/server/", Tests: "^TestComments$",
+	},
 }
