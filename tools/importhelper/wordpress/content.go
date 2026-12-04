@@ -235,6 +235,29 @@ var attrForms = map[string]*regexp.Regexp{
 var removed = map[string]bool{"script": true, "style": true, "noscript": true, "template": true, "object": true, "embed": true, "applet": true,
 	"head": true, "title": true, "meta": true, "link": true, "base": true, "select": true, "textarea": true, "button": true, "input": true, "svg": true, "math": true}
 
+// columnList returns the list of nodes that holds the columns of a row:
+// the comments of the column blocks, below the elements the editor puts
+// around them.
+func columnList(nodes []*xhtml.Node, names map[string]bool, depth int) []*xhtml.Node {
+	for _, n := range nodes {
+		if n.Type == xhtml.CommentNode {
+			if name, _, kind := blockComment(n.Data); names[name] && kind == "open" {
+				return nodes
+			}
+		}
+	}
+	if depth < 6 {
+		for _, n := range nodes {
+			if n.Type == xhtml.ElementNode {
+				if found := columnList(siblings(n), names, depth+1); found != nil {
+					return found
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // blockContainers can hold blocks; inside every other element a block of
 // the wiki is written as an inline one.
 var blockContainers = map[string]bool{"div": true, "blockquote": true, "li": true, "td": true, "th": true, "figure": true, "details": true,
@@ -382,6 +405,21 @@ paragraph:
 		// a block inside a paragraph is not valid HTML
 		if name == "p" && (strings.Contains(inner, "<div ") || strings.Contains(inner, "<figure")) {
 			name = "div"
+		}
+	}
+	if n.Data == "div" && len(attrs) == 0 && !inline {
+		// an element that only groups blocks (editors and block libraries
+		// nest several of them) says nothing without its class: its
+		// content stands for it. An element with text of its own stays.
+		groups := true
+		for _, k := range siblings(n) {
+			if k.Type == xhtml.TextNode && strings.TrimSpace(k.Data) != "" {
+				groups = false
+			}
+		}
+		if groups {
+			b.WriteString(inner)
+			return
 		}
 	}
 	b.WriteString("<" + name)
@@ -547,36 +585,44 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		// the columns become the parts of a grid, divided by a line. The
 		// editor wraps them in one element; each column is a block in it.
 		var parts []string
-		if wrapper := firstElement(inner, "div", 0); wrapper != nil {
-			cols := siblings(wrapper)
-			for i := 0; i < len(cols); i++ {
-				if cols[i].Type != xhtml.CommentNode {
+		names := map[string]bool{"column": true}
+		if m != nil && m.Parts != "" {
+			names = nameSet(m.Parts)
+		}
+		// columns of the same kind can lie inside a column: the end of a
+		// column is the end comment at the same depth
+		cols := columnList(inner, names, 0)
+		for i := 0; i < len(cols); i++ {
+			if n, _, kind := blockComment(cols[i].Data); cols[i].Type != xhtml.CommentNode || !names[n] || kind != "open" {
+				continue
+			}
+			end, open := i+1, 1
+			for ; end < len(cols); end++ {
+				if cols[end].Type != xhtml.CommentNode {
 					continue
 				}
-				if n, _, kind := blockComment(cols[i].Data); n != "column" || kind != "open" {
-					continue
-				}
-				end := i + 1
-				for end < len(cols) {
-					if n, _, kind := blockComment(cols[end].Data); cols[end].Type == xhtml.CommentNode && n == "column" && kind == "close" {
+				if n, _, kind := blockComment(cols[end].Data); names[n] && kind == "open" {
+					open++
+				} else if names[n] && kind == "close" {
+					if open--; open == 0 {
 						break
 					}
-					end++
 				}
-				c.used("wp:column", nil)
-				var in strings.Builder
-				for _, k := range cols[i+1 : min(end, len(cols))] {
-					if k.Type == xhtml.ElementNode && k.Data == "div" {
-						c.list(&in, siblings(k), false, depth+1) // the element around one column
-					} else {
-						c.list(&in, []*xhtml.Node{k}, false, depth+1)
-					}
-				}
-				if s := strings.TrimSpace(in.String()); s != "" {
-					parts = append(parts, s)
-				}
-				i = end
 			}
+			n, _, _ := blockComment(cols[i].Data)
+			c.used("wp:"+n, nil)
+			var in strings.Builder
+			for _, k := range cols[i+1 : min(end, len(cols))] {
+				if k.Type == xhtml.ElementNode && k.Data == "div" {
+					c.list(&in, siblings(k), false, depth+1) // the element around one column
+				} else {
+					c.list(&in, []*xhtml.Node{k}, false, depth+1)
+				}
+			}
+			if s := strings.TrimSpace(in.String()); s != "" {
+				parts = append(parts, s)
+			}
+			i = end
 		}
 		// a line inside a column would be read as the end of the part
 		for _, part := range parts {
@@ -589,6 +635,16 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 			return
 		}
 		c.out(b, "grid", map[string]any{"desktop": strconv.Itoa(min(len(parts), 5))}, strings.Join(parts, "<hr>"), false)
+	case AsTitled:
+		// a part with a title the visitor clicks on (a panel of an
+		// accordion): the title stands in a button, which is no content
+		// of a page of the wiki; it becomes a heading
+		if btn := firstElement(inner, "button", 0); btn != nil {
+			if title := strings.TrimSpace(plain(siblings(btn), 0)); title != "" {
+				b.WriteString("<h3>" + esc(title) + "</h3>")
+			}
+		}
+		b.WriteString(render())
 	case AsButton:
 		a := firstElement(inner, "a", 0)
 		text, link := "", ""
@@ -637,6 +693,11 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		c.inMissing++
 		body := render()
 		c.inMissing--
+		if m != nil && m.EditorsOnly {
+			c.lose("block " + name + " (kept as " + importfile.BlockMissing + ", shown to editors only)")
+			c.out(b, importfile.BlockMissing, map[string]any{"source": "block " + name, "params": attrs, "restricted": true}, body, false)
+			return
+		}
 		c.missing(b, "block "+name, attrs, body)
 	}
 }

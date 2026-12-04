@@ -176,6 +176,8 @@ What the program makes of the traces:
 | Table of contents, placed by hand | block `toc` |
 | Code with colours | code block |
 
+Blocks of block libraries (249 blocks of 13 libraries in the mapping): rows with columns become the block `grid`, also when the library puts several elements around the columns. Headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks. The title of a panel of an accordion stands in a button in the source and becomes a heading. A grid inside a part of a grid has no place: the outer row is then written one column after another and the inner one stays a grid. Form blocks stay marked blocks only editors see (field `editors_only` in the mapping), because their settings name recipients. Elements that only group other blocks and say nothing without their class are dropped.
+
 **Security with plugins:**
 
 - A post a plugin shows to some people only (a setting of the post, for example roles or groups) arrives as a draft. The rule itself is not carried over.

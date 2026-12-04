@@ -27,7 +27,11 @@ type Mapping struct {
 	// Parts names the shortcodes inside that are the parts of this one
 	// (columns of a row, panels of an accordion), divided by "|".
 	Parts string `json:"parts,omitempty"`
-	Note  string `json:"note,omitempty"`
+	// EditorsOnly marks a block whose settings may name what only editors
+	// saw in the source (the recipients of a form): the marked block it
+	// stays is shown to editors only until a person has decided.
+	EditorsOnly bool   `json:"editors_only,omitempty"`
+	Note        string `json:"note,omitempty"`
 }
 
 // The ways of the conversion.
@@ -94,7 +98,9 @@ func readMapping() (*MappingFile, map[string]*Mapping, error) {
 			return nil, nil, fmt.Errorf("mapping: %s has an unknown state or way", m.Source)
 		case (m.As == AsMacro || m.As == AsParts) != (m.Target != ""):
 			return nil, nil, fmt.Errorf("mapping: %s: a target belongs to the ways %q and %q and only to them", m.Source, AsMacro, AsParts)
-		case (m.As == AsParts || (m.As == AsGrid && m.Source[0] == '[')) != (m.Parts != ""):
+		case m.As == AsGrid && m.Source[0] != '[':
+			// a row of blocks: its columns are the block "column" unless parts names others
+		case (m.As == AsParts || m.As == AsGrid) != (m.Parts != ""):
 			return nil, nil, fmt.Errorf("mapping: %s: parts belong to a shortcode with the way %q or %q", m.Source, AsParts, AsGrid)
 		}
 		by[m.Source] = m

@@ -69,6 +69,42 @@ func fieldDef(id, key, typ string) string {
 	return wxrItem(id, "acf-field", "publish", "0", "SECRET label", key, `a:2:{s:4:"type";s:`+strconv.Itoa(len(typ))+`:"`+typ+`";s:8:"required";i:0;}`, "")
 }
 
+// libraryBlocks is a page built with the blocks of a block library.
+const libraryBlocks = `<!-- wp:kadence/rowlayout {"uniqueID":"1_a","columns":2} -->
+<div class="kb-row-layout-wrap"><div class="kt-row-column-wrap"><!-- wp:kadence/column {"uniqueID":"1_b"} -->
+<div class="wp-block-kadence-column"><div class="kt-inside-inner-col"><!-- wp:kadence/advancedheading {"uniqueID":"1_c"} -->
+<h2 class="kt-adv-heading1_c">SECRET library heading</h2>
+<!-- /wp:kadence/advancedheading -->
+
+<!-- wp:kadence/rowlayout {"uniqueID":"1_x","columns":2} -->
+<div class="kb-row-layout-wrap"><div class="kt-row-column-wrap"><!-- wp:kadence/column {"uniqueID":"1_y"} -->
+<div class="wp-block-kadence-column"><div class="kt-inside-inner-col"><!-- wp:paragraph --><p>SECRET inner one</p><!-- /wp:paragraph --></div></div>
+<!-- /wp:kadence/column -->
+<!-- wp:kadence/column {"uniqueID":"1_z"} -->
+<div class="wp-block-kadence-column"><div class="kt-inside-inner-col"><!-- wp:paragraph --><p>SECRET inner two</p><!-- /wp:paragraph --></div></div>
+<!-- /wp:kadence/column --></div></div>
+<!-- /wp:kadence/rowlayout --></div></div>
+<!-- /wp:kadence/column -->
+
+<!-- wp:kadence/column {"uniqueID":"1_d"} -->
+<div class="wp-block-kadence-column"><div class="kt-inside-inner-col"><!-- wp:kadence/advancedbtn {"uniqueID":"1_e"} -->
+<div class="wp-block-kadence-advancedbtn"><!-- wp:kadence/singlebtn {"uniqueID":"1_f","text":"x"} --><a class="kb-button" href="https://old.example.org/secret-about/"><span class="kt-btn-inner-text">SECRET press</span></a><!-- /wp:kadence/singlebtn --></div>
+<!-- /wp:kadence/advancedbtn --></div></div>
+<!-- /wp:kadence/column --></div></div>
+<!-- /wp:kadence/rowlayout -->
+
+<!-- wp:kadence/accordion {"uniqueID":"1_g"} -->
+<div class="wp-block-kadence-accordion"><div class="kt-accordion-wrap"><!-- wp:kadence/pane {"uniqueID":"1_h"} -->
+<div class="kt-accordion-pane"><div class="kt-accordion-header-wrap"><button class="kt-blocks-accordion-header"><span class="kt-blocks-accordion-title">SECRET pane title</span></button></div><div class="kt-accordion-panel"><div class="kt-accordion-panel-inner"><!-- wp:paragraph --><p>SECRET pane text</p><!-- /wp:paragraph --></div></div></div>
+<!-- /wp:kadence/pane --></div></div>
+<!-- /wp:kadence/accordion -->
+
+<!-- wp:kadence/spacer {"uniqueID":"1_i"} --><div class="wp-block-kadence-spacer"></div><!-- /wp:kadence/spacer -->
+
+<!-- wp:uagb/forms {"block_id":"f1","afterSubmitToEmail":"boss@example.org","reCaptchaSecretKeyV2":"SECRETCAPTCHA"} -->
+<div class="wp-block-uagb-forms"><form><input type="text" name="n"/></form></div>
+<!-- /wp:uagb/forms -->`
+
 func pluginWXR() string {
 	lang := `<category domain="language" nicename="de">` + cdata("Deutsch") + `</category><category domain="post_translations" nicename="pll_5f3a">` + cdata("pll_5f3a") + `</category>`
 	return `<?xml version="1.0" encoding="UTF-8" ?>
@@ -90,6 +126,7 @@ func pluginWXR() string {
 				meta("rows", "2")+meta("_rows", "field_aaaa8888")+meta("rows_0_name", "SECRET row")+meta("_rows_0_name", "field_aaaa9999")+meta("plain_meta", "SECRET not a field")) +
 		fieldDef("81", "field_aaaa2222", "wysiwyg") + fieldDef("82", "field_aaaa3333", "image") + fieldDef("83", "field_aaaa4444", "post_object") +
 		fieldDef("84", "field_aaaa5555", "date_picker") + fieldDef("85", "field_aaaa6666", "password") + fieldDef("86", "field_aaaa8888", "repeater") +
+		wxrItem("18", "page", "publish", "0", "SECRET Blocks", "secret-blocks", libraryBlocks, "") +
 		wxrItem("14", "post", "pitch", "0", "SECRET Pitch", "secret-pitch", "SECRET idea", "") +
 		wxrItem("30", "attachment", "inherit", "10", "SECRET photo", "secret-photo", "", "<wp:attachment_url>"+cdata("https://old.example.org/wp-content/uploads/2024/03/secret-photo.jpg")+"</wp:attachment_url>") +
 		wxrItem("40", "nav_menu_item", "publish", "0", "SECRET Staff", "40", "", meta("_menu_item_type", "post_type")+meta("_menu_item_object_id", "10")+meta("_nav_menu_role", `a:1:{i:0;s:6:"editor";}`)) +
@@ -527,5 +564,37 @@ func TestPluginCustomFields(t *testing.T) {
 	}
 	if !contains(m.Questions, "custom_fields") {
 		t.Errorf("the import is not asked about custom fields: %v", m.Questions)
+	}
+}
+
+// The blocks of a block library become blocks of the wiki: rows with
+// columns (also one inside another), buttons, panels with their titles.
+func TestPluginLibraryBlocks(t *testing.T) {
+	_, lines, raw := buildPlugins(t)
+	body := ""
+	for _, l := range ofKind(lines, "revision") {
+		if l.Element == "e-18" {
+			body = strings.ReplaceAll(l.Body.Source, "\n", "")
+		}
+	}
+	for _, want := range []string{
+		// a grid inside a part of a grid has no place: the outer row is
+		// written one column after another, the inner row stays a grid
+		`<h2>SECRET library heading</h2><div data-macro="grid" data-params="{&#34;desktop&#34;:&#34;2&#34;}"><p>SECRET inner one</p><hr><p>SECRET inner two</p></div><div data-macro="button" data-params="{&#34;link&#34;:&#34;/.ewiki-import/ref/e-10&#34;,&#34;look&#34;:&#34;primary&#34;,&#34;text&#34;:&#34;SECRET press&#34;}"></div>`,
+		`<h3>SECRET pane title</h3><p>SECRET pane text</p>`,
+		`&#34;afterSubmitToEmail&#34;:&#34;boss@example.org&#34;`, `&#34;restricted&#34;:true,&#34;source&#34;:&#34;block uagb/forms&#34;`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	if strings.Contains(raw, "SECRETCAPTCHA") || strings.Contains(body, "<form") || strings.Contains(body, "<input") {
+		t.Errorf("a secret or a form control is in the page: %s", body)
+	}
+	if got := regexp.MustCompile(` (rel|target)="[^"]*"`).ReplaceAllString(core_html.Policy().Sanitize(body), ""); got != body {
+		t.Errorf("the sanitizer changes the page:\n%s\n%s", body, got)
+	}
+	if t.Failed() {
+		t.Log(body)
 	}
 }

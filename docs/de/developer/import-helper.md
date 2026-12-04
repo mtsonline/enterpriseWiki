@@ -176,6 +176,8 @@ Was das Programm aus den Spuren macht:
 | Inhaltsverzeichnis, von Hand gesetzt | Baustein `toc` |
 | Code mit Farben | Code-Block |
 
+Blöcke von Block-Sammlungen (249 Blöcke aus 13 Sammlungen in der Zuordnung): Zeilen mit Spalten werden der Baustein `grid`, auch wenn die Sammlung mehrere Elemente um die Spalten legt. Überschriften, Text, Listen, Boxen, Bilder und Galerien bleiben Inhalt; Schaltflächen, Trennlinien, Inhaltsverzeichnisse und Listen von Beiträgen werden Bausteine. Der Titel eines Akkordeon-Teils steht in der Quelle in einer Schaltfläche und wird eine Überschrift. Ein Raster in einem Teil eines Rasters hat keinen Platz: Dann steht die äußere Zeile Spalte für Spalte untereinander, die innere bleibt ein Raster. Formular-Blöcke bleiben markierte Blöcke, die nur Bearbeitende sehen (Feld `editors_only` in der Zuordnung), weil ihre Einstellungen Empfänger nennen. Elemente, die nur andere Blöcke gruppieren und ohne ihre Klasse nichts aussagen, entfallen.
+
 **Sicherheit bei Plugins:**
 
 - Ein Beitrag, den ein Plugin nur bestimmten Personen zeigt (Einstellung am Beitrag, zum Beispiel Rollen oder Gruppen), kommt als Entwurf an. Die Regel selbst wird nicht übernommen.

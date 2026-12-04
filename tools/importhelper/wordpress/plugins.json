@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.5",
+ "version": "2026-12-04.6",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -855,7 +855,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "ultimate-addons-for-gutenberg",
@@ -876,7 +876,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "generateblocks",
@@ -896,7 +896,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "stackable-ultimate-gutenberg-blocks",
@@ -917,7 +917,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "coblocks",
@@ -937,7 +937,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "otter-blocks",
@@ -957,7 +957,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "essential-blocks",
@@ -977,7 +977,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "ultimate-blocks",
@@ -997,7 +997,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "genesis-blocks",
@@ -1018,7 +1018,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "getwid",
@@ -1038,7 +1038,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "qubely",
@@ -1058,7 +1058,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "blocksy-companion",
@@ -1078,7 +1078,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "gutenkit-blocks-addon",
@@ -1098,7 +1098,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "premium-blocks-for-gutenberg",
@@ -1118,7 +1118,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "the-plus-addons-for-block-editor",
@@ -1138,7 +1138,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "greenshift-animation-and-page-builder-blocks",
@@ -1158,7 +1158,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "advanced-gutenberg",
@@ -1178,7 +1178,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "editorskit",
@@ -1198,7 +1198,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "gutentor",
@@ -1218,7 +1218,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "kioken-blocks",
@@ -1238,7 +1238,7 @@
    "restrict_meta": [],
    "export": "blocks in the content",
    "state": "partial",
-   "wiki": "Library of blocks for the block editor. The HTML each block saved is carried over inside a marked block; blocks built anew on every view (lists of posts, forms) leave only their settings. The wiki has counterparts for many of them (grid, accordion, tabs, button, counter, testimonial, pricing, toc, faq, icon list, countdown, progress, slider); a mapping block by block is the next step."
+   "wiki": "Library of blocks for the block editor. Rows with columns become a grid; headings, text, lists, boxes, pictures and galleries stay content; buttons, dividers, tables of contents and lists of posts become blocks of the wiki; panels of accordions keep their titles as headings, and tabs and accordions arrive with their parts one after another. Forms, maps, counters, countdowns, sliders and popups stay marked blocks; a form block is shown to editors only. The names follow the public source of the libraries and no export has confirmed the HTML they save."
   },
   {
    "id": "jetpack",

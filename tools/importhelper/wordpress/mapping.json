@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.6",
+ "version": "2026-12-04.7",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -363,7 +363,8 @@
    "source": "wp:post-comments-form",
    "state": "missing",
    "as": "missing",
-   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block.",
+   "editors_only": true
   },
   {
    "source": "wp:read-more",
@@ -2315,6 +2316,1596 @@
    "state": "missing",
    "as": "missing",
    "note": "Widget of a page builder that keeps its layout in a setting of the post. Kept as a marked block only editors see, with its settings (without the ones that hold a secret). Names of the settings follow the public source of the builder and are not confirmed by an export."
+  },
+  {
+   "source": "wp:kadence/rowlayout",
+   "state": "partial",
+   "as": "grid",
+   "parts": "kadence/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "uagb/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "stackable/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ugb/columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "ugb/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/row",
+   "state": "partial",
+   "as": "grid",
+   "parts": "coblocks/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/advanced-columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "themeisle-blocks/advanced-column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/row",
+   "state": "partial",
+   "as": "grid",
+   "parts": "essential-blocks/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "genesis-blocks/gb-column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/row",
+   "state": "partial",
+   "as": "grid",
+   "parts": "qubely/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/grid",
+   "state": "partial",
+   "as": "grid",
+   "parts": "generateblocks/container",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/columns",
+   "state": "partial",
+   "as": "grid",
+   "parts": "advgb/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kioken/rowlayout",
+   "state": "partial",
+   "as": "grid",
+   "parts": "kioken/column",
+   "note": "Block of a block library. Row: its columns become the parts of a grid. Widths, backgrounds and the stacking on small screens of the library are lost. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ugb/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/advanced-column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kioken/column",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/container",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/container",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/element",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/section",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-container",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/wrapper",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/hero",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/features",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/feature",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/advancedheading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/advanced-heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/headline",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/text",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/text",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/subtitle",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/advanced-heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/advanced-heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/advanced-heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/text",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/adv-heading",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/iconlist",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/listitem",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/icon-list",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/icon-list-child",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/icon-list",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/icon-list-item",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/feature-list",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/icon-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/image-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/infobox",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/info-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/card",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/feature",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/feature-grid",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/icon-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/image-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/notification",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/blockquote",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/call-to-action",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/hero",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/infobox",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/infobox",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/image",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/advancedgallery",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/image",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/image-gallery",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/image",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/image",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/gallery-masonry",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/gallery-stacked",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/gallery-collage",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/gallery-carousel",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/gallery-offset",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/advanced-image",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/image-gallery",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/images-stack",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/testimonials",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/testimonial",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/testimonial",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/testimonial",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/team",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/team-member",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/blockquote",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/call-to-action",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/inline-notice",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/content-timeline",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/content-timeline-child",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/how-to",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/review",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/alert",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/highlight",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/click-to-tweet",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/author",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/accordion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/accordion-item",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/services",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/service",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/pricing-table",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/pricing-table-item",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/icon",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-notice",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-cta",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-testimonial",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-profile-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-drop-cap",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-accordion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-pricing",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-pricing-table",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/advancedbtn",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/buttons",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/button-container",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/button-group",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/buttons",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/button-group",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/button-group",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/accordion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/tabs",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/tab",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/faq",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/faq-child",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/tabs",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/tabs-child",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/accordion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/tabs",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/tab-content",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/accordion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/accordion-item",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/accordions",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/accordion-item",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/content-toggle-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/content-toggle-panel-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/tabbed-content-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/tab-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/styled-box",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/call-to-action-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/testimonial",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/review",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/feature-box-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/notification-box-block",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/click-to-tweet",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/styled-list",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/expand",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/expand-portion",
+   "state": "partial",
+   "as": "html",
+   "note": "Block of a block library. Its saved content is kept: text, headings, pictures, lists and links. The design of the library is lost. Tabs and accordions arrive with their parts one after another. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/pane",
+   "state": "partial",
+   "as": "titled",
+   "note": "Block of a block library. Panel of an accordion: its title becomes a heading, its content follows. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/singlebtn",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/buttons-child",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/button",
+   "state": "partial",
+   "as": "button",
+   "note": "Block of a block library. Button: becomes the block button with its text and address when the saved content holds a link. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/separator",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Block of a block library. A line between contents becomes the block divider. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/divider",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Block of a block library. A line between contents becomes the block divider. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/dynamic-separator",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Block of a block library. A line between contents becomes the block divider. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/divider",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Block of a block library. A line between contents becomes the block divider. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/advanced-divider",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "Block of a block library. A line between contents becomes the block divider. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Block of a block library. Only spacing or decoration. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Block of a block library. Only spacing or decoration. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/separator",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Block of a block library. Only spacing or decoration. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Block of a block library. Only spacing or decoration. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/spacer",
+   "state": "mapped",
+   "as": "drop",
+   "note": "Block of a block library. Only spacing or decoration. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/tableofcontents",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Block of a block library. Table of contents: becomes the block toc. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/table-of-contents",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Block of a block library. Table of contents: becomes the block toc. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/table-of-contents",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Block of a block library. Table of contents: becomes the block toc. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/table-of-contents-block",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Block of a block library. Table of contents: becomes the block toc. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/table-of-contents",
+   "state": "partial",
+   "as": "macro",
+   "target": "toc",
+   "note": "Block of a block library. Table of contents: becomes the block toc. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/post-grid",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/post-carousel",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/post-masonry",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/post-timeline",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/blog-posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:generateblocks/query-loop",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/post-carousel",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/posts-grid",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/post-grid",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:genesis-blocks/gb-post-grid",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/recent-posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:qubely/postgrid",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:advgb/recent-posts",
+   "state": "partial",
+   "as": "macro",
+   "target": "recent",
+   "set": {
+    "scope": "all"
+   },
+   "note": "Block of a block library. List of posts built anew on every view: becomes the block recent; the settings of the source (number, category, order, layout) are kept for later. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/advanced-form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:kadence/form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:uagb/forms",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:coblocks/form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:themeisle-blocks/form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:essential-blocks/form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:essential-blocks/fluent-forms",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:genesis-blocks/gb-newsletter",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:getwid/contact-form",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:qubely/contactform",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save.",
+   "editors_only": true
+  },
+  {
+   "source": "wp:ub/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/googlemaps",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/google-map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:coblocks/map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/google-map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/leaflet-map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/google-map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/map",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/countdown",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/countup",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/counter",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/count-up",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/number-box",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/counter",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/counter",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/progress-bar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/progress-bar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/progress-circle",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:essential-blocks/progress-bar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:getwid/progress-bar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:ub/progress-bar",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/lottie",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/lottie",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:themeisle-blocks/lottie",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/show-more",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/modal",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/popup-builder",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/video-popup",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/videopopup",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/slider",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/slider-child",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/carousel",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/horizontal-scroller",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/navigation",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/header",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:kadence/query",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/taxonomy-list",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/marketing-button",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/star-rating",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/social-share",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/price-list",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:uagb/restaurant-menu",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/pricing-box",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "wp:stackable/timeline",
+   "state": "missing",
+   "as": "missing",
+   "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
   }
  ]
 }
