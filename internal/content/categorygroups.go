@@ -498,3 +498,15 @@ func (s *Service) TargetCategory(ctx context.Context, target string, id int64) (
 	}
 	return 0, apperr.BadRequest("target_type must be category or element")
 }
+
+// CategoryGroupsAmong returns those of ids that are groups of a category.
+func (s *Service) CategoryGroupsAmong(ctx context.Context, ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id FROM groups WHERE id = ANY($1) AND category_id IS NOT NULL ORDER BY id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
