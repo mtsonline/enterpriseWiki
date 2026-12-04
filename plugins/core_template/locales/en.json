@@ -121,8 +121,6 @@
  "template.d_layout": "Positions inside",
  "template.d_layout_row": "Side by side",
  "template.d_layout_column": "One below the other",
- "template.d_leave": "The template has changes that are not saved. Leave without saving?",
- "template.d_leave_ok": "Leave without saving",
  "template.d_logo": "Logo",
  "template.d_logo_help": "Address of a PNG, WebP or JPEG picture of the wiki (/api/v1/files/…); empty: the name of the wiki. The settings of the template can replace it.",
  "template.d_mode": "View of the designer",

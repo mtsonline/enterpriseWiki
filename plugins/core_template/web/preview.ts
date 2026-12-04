@@ -19,6 +19,9 @@ function draftOfParent(): Design | null {
   try {
     // throws for a window of another origin
     if (designerWindow.location.origin !== location.origin) return null;
+    // only while the designer is open: a draft left behind after the
+    // edit view was left is not shown
+    if (!designerWindow.document.querySelector('.ewd-designer')) return null;
     return designerWindow.__ewdDraft ?? null;
   } catch {
     return null;
