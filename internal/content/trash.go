@@ -678,9 +678,7 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 	res := &RetentionResult{}
 	ctx = identity.With(ctx, &identity.Principal{Username: "retention", Provider: "system", IsAdmin: true, Via: "cli"})
 	if cfg.RevisionsKeepDays > 0 {
-		tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions r USING (
-				SELECT id, row_number() OVER (PARTITION BY element_id, lang ORDER BY rev DESC) AS n FROM element_revisions) ranked
-			WHERE r.id = ranked.id AND ranked.n > $1 AND r.created_at < now() - make_interval(days => $2)`, cfg.RevisionsKeepMin, cfg.RevisionsKeepDays)
+		tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions WHERE id IN (SELECT id FROM (`+tooOldRevisions+`) d)`, cfg.RevisionsKeepDays, cfg.RevisionsKeepMin)
 		if err != nil {
 			return res, err
 		}
@@ -696,8 +694,7 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 	}
 	if cfg.TrashDays > 0 {
 		// acl: internal – retention (system)
-		rows, err := s.pool.Query(ctx, `SELECT 'element', id FROM elements WHERE trash_root AND deleted_at < now() - make_interval(days => $1)
-			UNION ALL SELECT 'category', id FROM categories WHERE trash_root AND deleted_at < now() - make_interval(days => $1)`, cfg.TrashDays)
+		rows, err := s.pool.Query(ctx, `SELECT kind, id FROM (`+trashDue+`) d`, cfg.TrashDays)
 		if err != nil {
 			return res, err
 		}
@@ -742,22 +739,13 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 // each page language and medium (the current one among them), a version a
 // translation is based on (source_rev) and one that was restored
 // (restored_from) while the restoring version is there. Versions with a
-// note are not treated otherwise. One statement per table: the windows
-// are computed by the database, never page by page.
+// note are not treated otherwise. A category may keep more (its rule,
+// inherited; see retentioncat.go) and nothing is thinned under a legal
+// hold. One statement per table: the windows are computed by the
+// database, never page by page; the preview counts the same rows
+// (retentionquery.go).
 func (s *Service) thinVersions(ctx context.Context, allDays, dailyDays, weeklyDays, keepMin int) (revisions, media int64, err error) {
-	const bucket = `CASE
-			WHEN created_at >= now() - make_interval(days => $1) THEN NULL
-			WHEN created_at >= now() - make_interval(days => $2) THEN date_trunc('day', created_at)
-			WHEN created_at >= now() - make_interval(days => $3) THEN date_trunc('week', created_at)
-			ELSE date_trunc('month', created_at) END`
-	tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions x USING (
-			SELECT id, row_number() OVER (PARTITION BY element_id, lang, b ORDER BY rev DESC) AS nb, n
-			FROM (SELECT id, element_id, lang, rev, `+bucket+` AS b,
-				row_number() OVER (PARTITION BY element_id, lang ORDER BY rev DESC) AS n FROM element_revisions) r
-			WHERE b IS NOT NULL) ranked
-		WHERE x.id = ranked.id AND ranked.nb > 1 AND ranked.n > $4
-		AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang <> x.lang AND t.source_rev = x.rev)
-		AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang = x.lang AND t.restored_from = x.rev)`,
+	tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions WHERE id IN (SELECT id FROM (`+thinnedRevisions+`) d)`,
 		allDays, dailyDays, weeklyDays, keepMin)
 	if err != nil {
 		return 0, 0, err
@@ -765,13 +753,8 @@ func (s *Service) thinVersions(ctx context.Context, allDays, dailyDays, weeklyDa
 	revisions = tag.RowsAffected()
 	// media: never the current version (media.current); files without a
 	// version left go with the clean-up of files
-	tag, err = s.pool.Exec(ctx, `DELETE FROM media_versions x USING (
-			SELECT media_id, version, row_number() OVER (PARTITION BY media_id, b ORDER BY version DESC) AS nb, n
-			FROM (SELECT media_id, version, `+bucket+` AS b,
-				row_number() OVER (PARTITION BY media_id ORDER BY version DESC) AS n FROM media_versions) r
-			WHERE b IS NOT NULL) ranked
-		WHERE x.media_id = ranked.media_id AND x.version = ranked.version AND ranked.nb > 1 AND ranked.n > $4
-		AND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = x.media_id AND m.current = x.version)`,
+	tag, err = s.pool.Exec(ctx, `DELETE FROM media_versions x USING (`+thinnedMediaVersions+`) d
+		WHERE x.media_id = d.media_id AND x.version = d.version`,
 		allDays, dailyDays, weeklyDays, keepMin)
 	if err != nil {
 		return revisions, 0, err

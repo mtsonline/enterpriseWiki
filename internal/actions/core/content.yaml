@@ -446,6 +446,57 @@ actions:
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
         body_json: '{"subject_type": "user", "subject_id": ${self.id}, "permissions": 1}'
         status: 201
+  - id: core.categories.retention.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/retention
+    success_status: 200
+    summary:
+      text:
+        en: Show the retention of versions of a category (own rule, the one that applies, the site's) and its legal hold
+        de: Die Aufbewahrung der Versionen einer Kategorie zeigen (eigene Regel, die geltende, die der Website) und ihre rechtliche Sperre
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [category, retention, get], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        expect_json: '{"own": null, "rule_from": 0, "legal_hold": false, "held_by": 0}'
+  - id: core.categories.retention.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/categories/{id}/retention
+    success_status: 200
+    summary:
+      text:
+        en: Set the retention of versions of a category (it only ever keeps more than the site; inherit removes it) or set or lift its legal hold (with a note; both in the audit log)
+        de: Die Aufbewahrung der Versionen einer Kategorie setzen (sie behält immer nur mehr als die Website; inherit entfernt sie) oder ihre rechtliche Sperre setzen oder lösen (mit Notiz; beides im Protokoll)
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [category, retention, set], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"retention": {"all_days": 365, "keep_days": 0}}'
+        expect_json: '{"own": {"all_days": 365, "keep_days": 0}, "rule_from": ${given.core.categories.create#default.id}}'
+      - name: legal_hold
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"legal_hold": true, "legal_hold_note": "Case 2026-17"}'
+        expect_json: '{"legal_hold": true, "legal_hold_note": "Case 2026-17", "held_by": ${given.core.categories.create#default.id}}'
+      - name: legal_hold_without_note
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"legal_hold": true}'
+        status: 400
+      - name: too_long
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"retention": {"weekly_days": 36501}}'
+        status: 400
   - id: core.categories.acl.replace
     category: CATEGORY_ACTION
     method: PUT
