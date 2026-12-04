@@ -605,11 +605,11 @@ func (s *Service) adoptTx(ctx context.Context, tx pgx.Tx, id int64, inh []acl.Ru
 }
 
 // GrantAccess answers a request for access with a rule for one user (preset
-// reader or editor), with the permission manage. A category
+// reader or editor), with the part core.categories.members. A category
 // without rules of its own takes over the rules from above first, in the same
 // transaction: its first rule would replace them and cut everybody else off.
 func (s *Service) GrantAccess(ctx context.Context, categoryID, userID int64, preset string) (*acl.Rule, error) {
-	if err := s.require(ctx, categoryID, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, categoryID, "core.categories.members"); err != nil {
 		return nil, err
 	}
 	if preset != "reader" && preset != "editor" {

@@ -16,7 +16,7 @@ import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/pe
 import { personName } from '../components/person';
 import { transferRuleDialog, userPicker } from '../components/subjects';
 import { button, errorText, field, formDialog, select } from '../components/ui';
-import { can } from '../components/widgets';
+import { can, canPart } from '../components/widgets';
 
 /** A part of the settings that is saved with the button Save of the page. */
 export interface SettingsSection {
@@ -49,7 +49,9 @@ const sameActs = (a: string[], b: string[]) => [...a].sort().join(',') === [...b
  * part of the settings has changes. */
 export async function permissionsSection(panel: HTMLElement, c: Category, changed: () => void, pageDirty: () => boolean): Promise<SettingsSection | null> {
   if (!can('manage')) {
-    panel.append(h('p', null, t('error.forbidden')));
+    // the part "members" alone: the open requests for access, not the rules
+    const requests = canPart('core.categories.members') ? await accessRequests(c, pageDirty) : null;
+    panel.append(requests ?? h('p', null, t(canPart('core.categories.members') ? 'access.none_open' : 'error.forbidden')));
     return null;
   }
   let acl: ACL;

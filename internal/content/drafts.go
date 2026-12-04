@@ -647,7 +647,7 @@ func (s *Service) SaveTemplate(ctx context.Context, id int64, in TemplateInput) 
 	}
 	if in.SpaceID != 0 {
 		in.Global = false
-		if err := s.require(ctx, in.SpaceID, acl.Manage); err != nil {
+		if err := s.requirePart(ctx, in.SpaceID, "core.templates.manage"); err != nil {
 			return nil, err
 		}
 
@@ -717,7 +717,7 @@ func (s *Service) canChangeTemplate(ctx context.Context, id int64) error {
 		if s.require(ctx, *space, acl.View) != nil {
 			return apperr.NotFound("template")
 		}
-		return s.require(ctx, *space, acl.Manage)
+		return s.requirePart(ctx, *space, "core.templates.manage")
 	}
 	if owner == nil {
 		if !perm.HasP(p, "core.templates.global") {

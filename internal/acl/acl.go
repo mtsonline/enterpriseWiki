@@ -568,7 +568,63 @@ func (s *Service) actions(sn *snapshot, p *identity.Principal, categoryID int64)
 	if p != nil && p.Via == "apikey" && (Perm(p.KeyPerms)&Edit == 0 || (p.KeyCategory != 0 && !contains(anc, p.KeyCategory))) {
 		return nil // API keys need edit permission for named actions
 	}
-	return perm.Expand(keysOf(sn.grantedActions(p, anc)))
+	acts := sn.grantedActions(p, anc)
+	if s.perms(sn, p, categoryID)&Manage != 0 {
+		for _, a := range perm.ManageParts() {
+			acts[a] = true // manage includes all its parts
+		}
+	}
+	return perm.Expand(keysOf(acts))
+}
+
+// archivedParts are the parts of manage that work on archived categories
+// (restoring, reading the figures, exporting); all others need an active one.
+var archivedParts = map[string]bool{"core.categories.archive": true, "core.insights.view": true, "core.export.category": true}
+
+// CanPart reports whether p may do one part of managing category id
+// (perm.Def.ManagePart): with the permission manage, which includes every
+// part, or with the part granted alone. Guests never manage; API keys need
+// the bit manage in their mask.
+func (s *Service) CanPart(ctx context.Context, p *identity.Principal, categoryID int64, part string) bool {
+	if d, ok := perm.Lookup(part); !ok || !d.ManagePart {
+		s.log.Error("check for an undeclared part of manage", "permission", part)
+		return false
+	}
+	parts, err := s.Parts(ctx, p, categoryID)
+	if err != nil {
+		s.log.Error("acl check failed", "err", err)
+		return false
+	}
+	return slices.Contains(parts, part)
+}
+
+// Parts returns the parts of managing category id that p may do (all of
+// them with manage; see CanPart).
+func (s *Service) Parts(ctx context.Context, p *identity.Principal, categoryID int64) ([]string, error) {
+	sn, err := s.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := perm.ManageParts()
+	if s.perms(sn, p, categoryID)&Manage != 0 {
+		return all, nil
+	}
+	anc, ok := sn.ancestors[categoryID]
+	if !ok || p == nil || p.UserID <= 0 || sn.deletedPath(anc) {
+		return []string{}, nil
+	}
+	if p.Via == "apikey" && (Perm(p.KeyPerms)&Manage == 0 || (p.KeyCategory != 0 && !contains(anc, p.KeyCategory))) {
+		return []string{}, nil
+	}
+	granted := sn.grantedActions(p, anc)
+	archived := sn.isArchived(anc)
+	out := []string{}
+	for _, part := range all {
+		if granted[part] && (!archived || archivedParts[part]) {
+			out = append(out, part)
+		}
+	}
+	return out, nil
 }
 
 // CanAction reports whether p has the named category permission action

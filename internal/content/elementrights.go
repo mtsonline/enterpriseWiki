@@ -168,7 +168,7 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 	if in.Permissions&acl.View == 0 {
 		return apperr.BadRequest("a rule of a page always includes view")
 	}
-	if err := perm.Validate(perm.Category, in.Actions); err != nil {
+	if err := perm.ValidateElement(in.Actions); err != nil {
 		return err
 	}
 	switch in.SubjectType {
