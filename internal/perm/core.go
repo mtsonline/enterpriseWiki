@@ -75,7 +75,22 @@ var pageRights = []Def{
 		Description: "Put the pages one created oneself in the trash, without the permission to delete."},
 	{Key: "core.elements.restrict", Scope: Category, CategoryOnly: true, Label: "Set the rights of single pages",
 		Description: "Give and change the rights of the pages one may view, without giving rights on the category."},
+	// files: separate from editing the text of pages (decision of the
+	// project owner, 04.12.2026); all three in the template editor
+	{Key: "core.files.add", Scope: Category, Presets: []string{Editor}, Label: "Add files",
+		Description: "Upload files to the media library of the category and attach files to pages."},
+	{Key: "core.files.edit", Scope: Category, Presets: []string{Editor}, Label: "Edit files",
+		Description: "Change the files of the category: texts, new versions, image editor."},
+	{Key: "core.files.delete", Scope: Category, Presets: []string{Editor}, Label: "Delete files",
+		Description: "Delete the files of the category and pages of the type file."},
 }
+
+// The single permissions of files (see pageRights).
+const (
+	FilesAdd    = "core.files.add"
+	FilesEdit   = "core.files.edit"
+	FilesDelete = "core.files.delete"
+)
 
 // manageParts are the parts of managing a category (decision of the owner of
 // 03.12.2026): whoever has manage has all of them, and each can be granted

@@ -25,7 +25,7 @@ func TestMediaRedactAndPurge(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "bob", "password": "Bob-Passw0rd!x", "display_name": "Bob Baum"}, &bob, 201)
 	// bob may view and edit, but not manage
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", folder.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 3, "actions": filing}, nil, 201)
 	bc := e.client()
 	bc.login("bob", "Bob-Passw0rd!x")
 

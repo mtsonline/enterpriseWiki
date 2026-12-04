@@ -23,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
@@ -120,6 +121,63 @@ func (t *Type) Labels() map[string]string { return map[string]string{"en": "File
 
 // EmptyBody implements content.ElementType.
 func (t *Type) EmptyBody() json.RawMessage { return json.RawMessage(`{"file":null,"description":""}`) }
+
+// mayFiles reports whether the caller has the file permission action on
+// the element (or, for a new one, in its category); managing the category
+// and administrators include it.
+func mayFiles(ctx context.Context, svc *content.Service, elementID, categoryID int64, action string) bool {
+	if p := identity.From(ctx); p != nil && p.Admin() {
+		return true
+	}
+	if svc.Require(ctx, categoryID, acl.Manage) == nil {
+		return true
+	}
+	if elementID == 0 {
+		return svc.CanAction(ctx, categoryID, action)
+	}
+	return svc.CanElementAction(ctx, elementID, categoryID, action)
+}
+
+// CheckCreate implements content.Guard: a page of the type file adds a file
+// (core.files.add, separate from editing text; decision of the project
+// owner, 04.12.2026).
+func (t *Type) CheckCreate(ctx context.Context, svc *content.Service, categoryID int64) error {
+	if !mayFiles(ctx, svc, 0, categoryID, perm.FilesAdd) {
+		return apperr.Forbidden("adding files needs the permission %q", perm.FilesAdd)
+	}
+	return nil
+}
+
+// CheckChange implements content.Guard: another file in an existing page
+// needs core.files.edit; deleting or moving the page core.files.delete. The
+// description alone is text (the permission to edit suffices).
+func (t *Type) CheckChange(ctx context.Context, svc *content.Service, el *content.Element, oldBody, newBody json.RawMessage) error {
+	if newBody == nil {
+		if !mayFiles(ctx, svc, el.ID, el.CategoryID, perm.FilesDelete) {
+			return apperr.Forbidden("deleting files needs the permission %q", perm.FilesDelete)
+		}
+		return nil
+	}
+	if el.ID == 0 {
+		return nil // a new page: CheckCreate checked core.files.add
+	}
+	if fileHash(oldBody) != fileHash(newBody) && !mayFiles(ctx, svc, el.ID, el.CategoryID, perm.FilesEdit) {
+		return apperr.Forbidden("changing files needs the permission %q", perm.FilesEdit)
+	}
+	return nil
+}
+
+// fileHash returns the hash of the file of a body ("" without one).
+func fileHash(raw json.RawMessage) string {
+	if raw == nil {
+		return ""
+	}
+	b, err := decode(raw)
+	if err != nil || b.File == nil {
+		return ""
+	}
+	return b.File.Hash
+}
 
 func decode(raw json.RawMessage) (*Body, error) {
 	var b Body

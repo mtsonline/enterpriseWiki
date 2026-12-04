@@ -15,7 +15,7 @@ import { externalDefault, officeButtons, officeURL } from './office';
 import { ctx } from './widgets';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, select, textArea, textInput } from './ui';
 
-export const MEDIA_RIGHTS = ['view', 'download', 'edit', 'manage'] as const;
+export const MEDIA_RIGHTS = ['view', 'download', 'edit', 'delete', 'manage'] as const;
 
 /** URL of the shown file (w: width for thumbnails). */
 export function mediaURL(m: Pick<Medium, 'id'>, opts: { w?: number; v?: number; download?: boolean } = {}): string {
@@ -455,8 +455,8 @@ export async function mediaDetails(id: number, changed: () => void): Promise<voi
       if (isImage(m)) actions.append(button(t('media.edit_image'), () => imageEditor(m, (n) => { m = n; void draw(); })));
       actions.append(button(t('media.replace'), () => void replaceFile()));
     }
-    if (has(m, 'manage')) {
-      actions.append(button(t('media.settings'), () => void editSettings()));
+    if (has(m, 'manage')) actions.append(button(t('media.settings'), () => void editSettings()));
+    if (has(m, 'delete')) {
       actions.append(button(t('common.delete'), async () => {
         if (!(await confirmDialog(t('media.delete_confirm', { name: m.title || m.name }), t('common.delete'), true))) return;
         await api.del(`media/${m.id}`);

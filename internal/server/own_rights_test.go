@@ -200,3 +200,7 @@ func TestPresetsAreSingleRights(t *testing.T) {
 		}
 	}
 }
+
+// filing are the single permissions of files in the template Editor (rules
+// of tests that change files give them along with the core bits).
+var filing = []string{"core.files.add", "core.files.edit", "core.files.delete"}

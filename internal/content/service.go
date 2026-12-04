@@ -233,6 +233,12 @@ func (s *Service) ElementPerms(ctx context.Context, id, cat int64) acl.Perm {
 	return got
 }
 
+// CanAction reports whether the caller has the category permission action
+// on category cat.
+func (s *Service) CanAction(ctx context.Context, cat int64, action string) bool {
+	return s.acl.CanAction(ctx, identity.From(ctx), cat, action)
+}
+
 // CanElementAction reports whether the caller has the category permission
 // action on element id in category cat (the element's own rights apply).
 func (s *Service) CanElementAction(ctx context.Context, id, cat int64, action string) bool {

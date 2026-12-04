@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
@@ -32,8 +34,9 @@ const (
 	View     Perm = 1 << iota // see / display it
 	Download                  // download the file
 	Edit                      // metadata, new versions, image editor
-	Manage                    // rights, download switch, watermark, delete
-	All      = View | Download | Edit | Manage
+	Manage                    // rights, download switch, watermark; includes Delete
+	Delete                    // delete it (core.files.delete; included in Manage)
+	All      = View | Download | Edit | Manage | Delete
 )
 
 // Strings returns the names of the set bits.
@@ -42,7 +45,7 @@ func (p Perm) Strings() []string {
 	for _, x := range []struct {
 		b Perm
 		n string
-	}{{View, "view"}, {Download, "download"}, {Edit, "edit"}, {Manage, "manage"}} {
+	}{{View, "view"}, {Download, "download"}, {Edit, "edit"}, {Delete, "delete"}, {Manage, "manage"}} {
 		if p&x.b != 0 {
 			out = append(out, x.n)
 		}
@@ -179,19 +182,49 @@ func (s *Service) load(ctx context.Context, id int64) (*Medium, error) {
 	return m, err
 }
 
-// catPerms maps category rights to media rights.
-func catPerms(p acl.Perm) Perm {
+// catPerms maps the rights in a category to media rights: viewing the
+// category shows its files; changing and deleting them are the single
+// permissions core.files.edit and core.files.delete (not editing pages,
+// decision of the project owner, 04.12.2026); Manage includes everything.
+func catPerms(p acl.Perm, actions []string) Perm {
 	var out Perm
 	if p&acl.View != 0 {
 		out |= View | Download
 	}
-	if p&(acl.Edit|acl.Create) != 0 {
+	if slices.Contains(actions, perm.FilesEdit) {
 		out |= Edit
 	}
+	if slices.Contains(actions, perm.FilesDelete) {
+		out |= Delete
+	}
 	if p&acl.Manage != 0 {
-		out |= Manage
+		out |= Edit | Delete | Manage
 	}
 	return out
+}
+
+// inCategory returns the media rights the caller has from a category.
+func (s *Service) inCategory(ctx context.Context, p *identity.Principal, categoryID int64) (Perm, acl.Perm, error) {
+	cat, err := s.acl.Perms(ctx, p, categoryID)
+	if err != nil {
+		return 0, 0, err
+	}
+	var acts []string
+	if cat&acl.View != 0 {
+		if acts, err = s.acl.Actions(ctx, p, categoryID); err != nil {
+			return 0, 0, err
+		}
+	}
+	return catPerms(cat, acts), cat, nil
+}
+
+// mayAdd reports whether the caller may add files to a category:
+// core.files.add or Manage there (administrators always).
+func (s *Service) mayAdd(ctx context.Context, p *identity.Principal, categoryID int64) bool {
+	if p != nil && (p.IsAdmin || p.InstanceAdmin) && p.Via != "apikey" {
+		return true
+	}
+	return s.acl.Can(ctx, p, categoryID, acl.Manage) || s.acl.CanAction(ctx, p, categoryID, perm.FilesAdd)
 }
 
 func (s *Service) ownPerms(ctx context.Context, p *identity.Principal, id int64) (Perm, error) {
@@ -249,7 +282,7 @@ func contains(l []int64, v int64) bool {
 // Perms returns the rights of the caller on m (see docs/en/developer/media.md).
 func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 	p := identity.From(ctx)
-	cat, err := s.acl.Perms(ctx, p, m.CategoryID)
+	fromCat, _, err := s.inCategory(ctx, p, m.CategoryID)
 	if err != nil {
 		return 0, err
 	}
@@ -262,11 +295,14 @@ func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 		if out, err = s.ownPerms(ctx, p, m.ID); err != nil {
 			return 0, err
 		}
+		if out&Manage != 0 {
+			out |= Delete // own rules from before the single right: manage deletes
+		}
 		if p != nil && p.Via == "apikey" { // keys never exceed their category limits
-			out &= catPerms(cat)
+			out &= fromCat
 		}
 	default:
-		out = catPerms(cat)
+		out = fromCat
 		if out&View == 0 {
 			// embedded in an element the caller may see
 			// acl: checked per element below (CanElement)
@@ -469,11 +505,11 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, r io.Reader) (*Med
 	if err != nil {
 		return nil, err
 	}
-	if catPerms(cat)&Edit == 0 && !(p != nil && p.IsAdmin) {
+	if !s.mayAdd(ctx, p, in.CategoryID) {
 		if cat&acl.View == 0 {
 			return nil, apperr.NotFound("category")
 		}
-		return nil, apperr.ErrForbidden
+		return nil, apperr.Forbidden("adding files needs the permission %q", perm.FilesAdd)
 	}
 	if err := in.Watermark.normalize(); err != nil {
 		return nil, err
@@ -558,8 +594,10 @@ func permOf(names []string) (Perm, error) {
 			p |= View | Download
 		case "edit":
 			p |= View | Edit
+		case "delete":
+			p |= View | Delete
 		case "manage":
-			p |= All
+			p |= View | Download | Edit | Manage // Delete comes with Manage (Perms)
 		default:
 			return 0, apperr.BadRequest("unknown right %q", n)
 		}
@@ -574,11 +612,10 @@ func (s *Service) checkRules(ctx context.Context, categoryID int64, in []Rule) (
 		return nil, nil
 	}
 	p := identity.From(ctx)
-	cat, err := s.acl.Perms(ctx, p, categoryID)
+	allowed, _, err := s.inCategory(ctx, p, categoryID)
 	if err != nil {
 		return nil, err
 	}
-	allowed := catPerms(cat)
 	if p != nil && (p.IsAdmin || p.InstanceAdmin) && p.Via != "apikey" {
 		allowed = All
 	}
@@ -672,7 +709,7 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 		return nil, err
 	}
 	if in.CategoryID != nil && *in.CategoryID != m.CategoryID {
-		if !s.acl.Can(ctx, identity.From(ctx), *in.CategoryID, acl.Create) && !s.acl.Can(ctx, identity.From(ctx), *in.CategoryID, acl.Edit) {
+		if !s.mayAdd(ctx, identity.From(ctx), *in.CategoryID) {
 			return nil, apperr.Forbidden("no right to add media to the target category")
 		}
 		m.CategoryID = *in.CategoryID
@@ -747,7 +784,7 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 
 // Delete moves a medium to the trash (right "manage").
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	if _, _, err := s.require(ctx, id, Manage); err != nil {
+	if _, _, err := s.require(ctx, id, Delete); err != nil {
 		return err
 	}
 	p := identity.From(ctx)
