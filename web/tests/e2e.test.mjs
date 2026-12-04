@@ -3910,6 +3910,62 @@ test('permissions of an instance: a blog editor without page permissions, own pe
   } finally { await ctx2.close(); }
 });
 
+test('parts of managing: given alone in the rule editor, locked under manage; the look alone in the settings', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Parts ${run}` } })).id;
+  const name = `looker${run}`;
+  const pw = 'Look-Passw0rd-1!';
+  const u = await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Looker ${run}` });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1, actions: ['core.categories.look'] });
+  // the rule editor: the parts in a group of their own; manage ticks and locks them
+  await page.goto(BASE + `/c/${cat}/settings?tab=permissions`);
+  await idle();
+  await page.getByRole('button', { name: new RegExp(`^(edit permissions of|rechte von) .*Looker ${run}`, 'i') }).click();
+  const dlg = page.locator('dialog[open]');
+  const parts = dlg.getByRole('group', { name: /^(parts of managing|teile der verwaltung)$/i });
+  const look = parts.getByRole('checkbox', { name: /^(change the look of the category|aussehen der kategorie ändern)/i });
+  const del = parts.getByRole('checkbox', { name: /^(delete the category|kategorie löschen)/i });
+  const manage = dlg.getByRole('checkbox', { name: /^(manage category|kategorie verwalten)/i });
+  assert.ok(await look.isChecked() && await look.isEnabled(), 'the part given is ticked');
+  assert.ok(!(await del.isChecked()), 'the others are not');
+  await manage.check();
+  assert.ok(await del.isChecked() && await del.isDisabled() && await look.isDisabled(), 'manage includes every part');
+  await a11y('rule editor with the parts of managing');
+  await manage.uncheck();
+  assert.ok(await look.isChecked() && await look.isEnabled() && !(await del.isChecked()), 'the single choice comes back');
+  await dlg.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  // the person with the look alone: only its tabs, the other settings locked
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(`looker: ${e.message}`));
+  try {
+    await p2.goto(BASE + '/app/login?local=1');
+    await p2.locator('input[name=username]').fill(name);
+    await p2.locator('input[type=password]').fill(pw);
+    await p2.keyboard.press('Enter');
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
+    await p2.goto(BASE + `/c/${cat}/settings`);
+    await p2.getByRole('tab', { name: /^(appearance and content|darstellung und inhalte)$/i }).waitFor();
+    assert.equal(await p2.getByRole('tab', { name: /^(insights|auswertung)$/i }).count(), 0, 'no insights without the part');
+    assert.equal(await p2.getByRole('tab', { name: /^(export and import|export und import)$/i }).count(), 0, 'no export without the part');
+    await p2.getByText(/^(some settings are locked|einige einstellungen sind gesperrt)/i).first().waitFor();
+    assert.ok(await p2.getByRole('textbox', { name: /^(title|titel)/i }).first().isDisabled(), 'the texts need their own part');
+    await p2.getByRole('tab', { name: /^(appearance and content|darstellung und inhalte)$/i }).click();
+    const accent = p2.getByRole('checkbox', { name: /^(own accent color|eigene akzentfarbe)$/i });
+    await accent.waitFor();
+    assert.ok(await accent.isEnabled(), 'the look can be changed');
+    const types = p2.getByRole('group', { name: /^(allowed element types|erlaubte elementtypen)$/i });
+    assert.ok(await types.getByRole('checkbox').first().isDisabled(), 'the allowed types are the rules of the category');
+    await a11y('category settings with the look alone', p2);
+    await accent.check();
+    const saved = p2.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${cat}/settings`) && r.request().method() === 'PUT');
+    await p2.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    assert.equal((await saved).status(), 200);
+    const st = await call('GET', `/api/v1/categories/${cat}/settings`);
+    assert.ok(st.own.accent, 'the accent colour is saved');
+  } finally { await ctx2.close(); }
+});
+
 test('placement: scope for a category – by default only the category itself, pages and subcategories when chosen', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Scope ${run}` } })).id;
   const sub = (await call('POST', '/api/v1/categories', { titles: { en: `Scope sub ${run}` }, parent_id: cat })).id;
