@@ -8645,8 +8645,22 @@ test('expert settings: a limit, the limit of an API key, secrets stored again; c
     await page.getByRole('button', { name: new RegExp(`^(restore Back ${run}|Back ${run} wiederherstellen)$`, 'i') }).click();
     await toastOn(/^(restored\.|wiederhergestellt\.)$/i);
     assert.equal((await call('GET', `/api/v1/elements/${back}`)).title, `Back ${run}`);
-    await page.getByRole('button', { name: new RegExp(`^(delete permanently|endgültig löschen): Gone ${run}$`, 'i') }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /^(delete permanently|endgültig löschen)/i }).click();
+    // under a legal hold nothing is deleted for good, also not by hand
+    await call('PUT', `/api/v1/categories/${cat}/retention`, { legal_hold: true, legal_hold_note: 'Case 17' });
+    const purge = async () => {
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/trash/element/${gone}` && r.request().method() === 'DELETE');
+      await page.getByRole('button', { name: new RegExp(`^(delete permanently|endgültig löschen): Gone ${run}$`, 'i') }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /^(delete permanently|endgültig löschen)/i }).click();
+      return (await answer).status();
+    };
+    const logged = errors.length;
+    assert.equal(await purge(), 409);
+    await toastOn(/legal hold|rechtliche sperre/i);
+    // refused on purpose: the browser logs the answer 409
+    errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 409/.test(e)));
+    assert.equal((await call('GET', '/api/v1/trash')).some((x) => x.id === gone), true, 'still in the trash');
+    await call('PUT', `/api/v1/categories/${cat}/retention`, { legal_hold: false, legal_hold_note: 'Case closed' });
+    assert.equal(await purge(), 204);
     await toastOn(/deleted permanently|endgültig gelöscht/i);
     assert.equal(await page.evaluate(async (id) => (await __e2eFetch(`/api/v1/elements/${id}`)).status, gone), 404);
     assert.equal((await call('GET', '/api/v1/trash')).some((x) => x.id === gone), false, 'gone from the trash too');

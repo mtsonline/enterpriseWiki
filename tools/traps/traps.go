@@ -3354,4 +3354,32 @@ var traps = []trap{
 		New:  "func (s *Service) CategoryRetention(ctx context.Context, id int64) (*CategoryRetentionView, error) {\n\tif err := error(nil); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestRetentionPerCategory$",
 	},
+	{
+		ID: "legal-hold.purge-element", About: "a page under a legal hold is deleted for good from the trash",
+		File: "internal/content/trash.go",
+		Old:  "\t\t\t\tJOIN categories h ON h.legal_hold AND h.path @> c.path WHERE e.id = $1)`, id).Scan(&held); err != nil {",
+		New:  "\t\t\t\tJOIN categories h ON false WHERE e.id = $1)`, id).Scan(&held); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestLegalHoldBlocksFinalDeletion$",
+	},
+	{
+		ID: "legal-hold.purge-category", About: "a category that lies in a held one is deleted for good from the trash",
+		File: "internal/content/trash.go",
+		Old:  "`SELECT EXISTS (SELECT 1 FROM categories h WHERE h.legal_hold AND (h.path @> $1::ltree OR h.path <@ $1::ltree))`",
+		New:  "`SELECT EXISTS (SELECT 1 FROM categories h WHERE h.legal_hold AND h.path <@ $1::ltree)`",
+		Pkg:  "./internal/server/", Tests: "^TestLegalHoldBlocksFinalDeletion$",
+	},
+	{
+		ID: "legal-hold.media-versions", About: "the older versions of a medium under a legal hold are deleted",
+		File: "internal/media/service.go",
+		Old:  "\t\tJOIN categories h ON h.legal_hold AND h.path @> c.path WHERE m.id = $1)`, id).Scan(&held); err != nil {",
+		New:  "\t\tJOIN categories h ON false WHERE m.id = $1)`, id).Scan(&held); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestLegalHoldBlocksFinalDeletion$",
+	},
+	{
+		ID: "legal-hold.reset", About: "the site is reset while a legal hold is set",
+		File: "internal/server/demo.go",
+		Old:  "\tif held, err := s.app.Content.AnyLegalHold(ctx); err != nil || held {",
+		New:  "\tif held, err := s.app.Content.AnyLegalHold(ctx); err != nil || held && false {",
+		Pkg:  "./internal/server/", Tests: "^TestLegalHoldBlocksFinalDeletion$",
+	},
 }

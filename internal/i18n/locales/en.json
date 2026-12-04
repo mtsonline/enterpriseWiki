@@ -3583,7 +3583,7 @@
  "retention.cat_thinning_off": "The website does not thin old versions (all three ages are 0): the values for thinning have no effect.",
  "retention.hold_title": "Legal hold",
  "retention.hold": "Legal hold for this category and all below",
- "retention.hold_help": "While it is on, the retention run deletes nothing here: no versions, nothing from the trash. Setting and lifting it is recorded in the log.",
+ "retention.hold_help": "While it is on, nothing here is deleted for good: not by the retention run, not by hand (trash, older versions of media). Setting and lifting it is recorded in the log.",
  "retention.hold_note": "Reason",
  "retention.hold_note_help": "Required when you set or lift the hold, e.g. the reference of the case.",
  "retention.held_above": "A legal hold of a category above applies here.",
