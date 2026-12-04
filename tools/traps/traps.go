@@ -3539,8 +3539,8 @@ var traps = []trap{
 	{
 		ID: "catgroups.watch-where-applies", About: "a watch is assigned to a group of a category where the group does not apply",
 		File: "internal/server/api_permissions.go",
-		Old:  "\t\tif len(site) == 0 {\n\t\t\treturn nil // a group of a category that applies there\n\t\t}",
-		New:  "\t\tif len(site) >= 0 {\n\t\t\treturn nil // a group of a category that applies there\n\t\t}",
+		Old:  "\t\tsite, err := s.app.Content.SiteGroupsAt(ctx, cat, []int64{*id})",
+		New:  "\t\tsite, err := []int64{cat}[:0], error(nil)",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryGroupsEverywhere$",
 	},
 	{
