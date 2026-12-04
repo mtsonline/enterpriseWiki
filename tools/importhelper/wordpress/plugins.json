@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.1",
+ "version": "2026-12-04.2",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -170,8 +170,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "forms as items with their settings",
-   "state": "design",
-   "wiki": "The wiki has forms as an element type (content.forms). Each form is an item (wpcf7_contact_form) with its fields as a template text and the e-mail settings; a converter to a form element is the next step. Until then the place of a form in a page is a marked block and the form is listed as skipped. Entries people sent are never part of this export."
+   "state": "partial",
+   "wiki": "The wiki has forms as an element type (content.forms). Each form (wpcf7_contact_form) becomes a form element: text, e-mail, address, phone, number, range, date, long text, select, checkboxes, radio buttons, file, hidden field and consent, with labels, required marks, choices, limits and placeholders. One plain e-mail address as recipient becomes an e-mail target, and the import asks before a form sends anything; a placeholder as recipient and the second mail (the answer to the visitor) are not carried over. Tags of add-ons and conditional groups are left out and the form counts as incomplete. A form no published page shows arrives as a draft. Entries people sent are never part of this export."
   },
   {
    "id": "wpforms-lite",
@@ -195,8 +195,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "forms as items with their settings",
-   "state": "design",
-   "wiki": "The wiki has forms as an element type (content.forms). Each form is an item (wpforms) whose content is the list of fields; a converter to a form element is the next step. Entries people sent are never part of this export."
+   "state": "partial",
+   "wiki": "The wiki has forms as an element type (content.forms). Each form (wpforms) becomes a form element from its list of fields: text, name, long text, e-mail, number, phone, address, select, radio buttons, checkboxes, date and time, file, hidden field, rating, consent, slider, sections and page breaks. Payment fields, passwords, signatures and HTML written by hand are left out and the form counts as incomplete. The layout of the stored list follows the public source of the plugin and is not confirmed by an export. Entries people sent are never part of this export."
   },
   {
    "id": "gravityforms",

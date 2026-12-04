@@ -34,6 +34,7 @@ type item struct {
 	// pluginType: the type belongs to a plugin and is content for readers;
 	// draftType: such a type that always arrives as a draft
 	pluginType, draftType bool
+	form                  string // the list of fields of a form stored as JSON
 	lang                  string // language set by a plugin for several languages
 	group                 string // items with the same group are translations of each other
 }
@@ -69,7 +70,16 @@ var keptMeta = map[string]bool{"_thumbnail_id": true, "_wp_attachment_image_alt"
 	// a page that only leads to another address; dates of an event; a table
 	"_links_to": true, "_EventStartDateUTC": true, "_EventEndDateUTC": true, "_EventAllDay": true, "_EventURL": true, "_tablepress_table_options": true,
 	// the language, written by the export add-on of a plugin for several languages
-	"_wpml_import_language_code": true, "_wpml_import_translation_group": true}
+	"_wpml_import_language_code": true, "_wpml_import_translation_group": true,
+	// a form of a form plugin: its template, its e-mail settings, its second number
+	"_form": true, "_mail": true, "_hash": true}
+
+// The types of items of the two form plugins whose forms are in the export.
+const (
+	templateFormType = "wpcf7_contact_form"
+	listFormType     = "wpforms"
+	maxFormBytes     = 1 << 20
+)
 
 var (
 	langForm  = regexp.MustCompile(`^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$`)
@@ -166,6 +176,9 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 			it.order, _ = atoi(x.Get("wp:menu_order"))
 			body := x.Get("content:encoded")
 			it.blocks, it.bytes = strings.Contains(body, "<!-- wp:"), len(body)
+			if it.typ == listFormType && len(body) <= maxFormBytes {
+				it.form = body
+			}
 			for _, k := range x.Kids {
 				s.children[k.Name]++
 				switch k.Name {

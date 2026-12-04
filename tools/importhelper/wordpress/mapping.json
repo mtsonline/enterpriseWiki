@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.3",
+ "version": "2026-12-04.4",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -2011,6 +2011,18 @@
    "state": "partial",
    "as": "restricted",
    "note": "SECURITY: this shortcode shows its content to some people only (members, roles, people who are signed in or not). The content is kept in a marked block that only editors see, until a person has decided who may read it. The name follows the public documentation of the plugin."
+  },
+  {
+   "source": "[contact-form-7]",
+   "state": "partial",
+   "as": "missing",
+   "note": "Place of a form of a form plugin in a page. When the form is in the export it becomes a form element of the wiki (content.forms) and this place a marked block with a link to it and the note whether all of the form was converted; else the place stays a marked block with the number of the form."
+  },
+  {
+   "source": "[wpforms]",
+   "state": "partial",
+   "as": "missing",
+   "note": "Place of a form of a form plugin in a page. When the form is in the export it becomes a form element of the wiki (content.forms) and this place a marked block with a link to it and the note whether all of the form was converted; else the place stays a marked block with the number of the form."
   }
  ]
 }

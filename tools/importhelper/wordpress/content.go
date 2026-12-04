@@ -42,6 +42,9 @@ type resolver interface {
 	// shared returns the content of a block that several posts share
 	// (a synced pattern), by its number.
 	shared(id string) (string, bool)
+	// form returns the form element a form of a form plugin became, named
+	// by its number or its title, and whether all of it was converted.
+	form(id, title string) (ref string, complete bool)
 }
 
 // use counts how often a block or shortcode occurs and which settings it
@@ -492,6 +495,23 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 			return
 		}
 	}
+	if name == "contact-form-7/contact-form-selector" || name == "wpforms/form-selector" {
+		id := ""
+		for _, key := range []string{"id", "formId", "hash"} {
+			switch v := attrs[key].(type) {
+			case float64:
+				id = strconv.FormatInt(int64(v), 10)
+			case string:
+				if id == "" {
+					id = v
+				}
+			}
+		}
+		title, _ := attrs["title"].(string)
+		if c.formLink(b, "block "+name, id, title, attrs, false) {
+			return
+		}
+	}
 	if c.inMissing > 0 && (as == AsMissing || as == AsMacro || as == AsEmbed) {
 		// part of a block that is kept as a whole
 		c.list(b, inner, false, depth+1)
@@ -610,6 +630,26 @@ func (c *converter) missing(b *strings.Builder, what string, params any, body st
 	c.out(b, importfile.BlockMissing, map[string]any{"source": what, "params": params}, body, false)
 }
 
+// formLink writes the place of a form in a page: a marked block with a
+// link to the form element the form became. It reports false when the
+// form is not in the export.
+func (c *converter) formLink(b *strings.Builder, source, id, title string, params any, inline bool) bool {
+	ref, complete := c.res.form(id, title)
+	if ref == "" {
+		return false
+	}
+	href := importfile.RefPrefix + "ref/" + ref
+	text := title
+	if text == "" {
+		text = "Form"
+	}
+	c.needs["type:content.forms"] = true
+	c.lose(source + " (became a form element; the page links to it)")
+	c.out(b, importfile.BlockMissing, map[string]any{"source": source, "params": params, "form": href, "complete": complete},
+		`<a href="`+esc(href)+`">`+esc(text)+`</a>`, inline)
+	return true
+}
+
 // shortcode converts one shortcode. The element was written by
 // markShortcodes.
 func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, depth int) {
@@ -663,6 +703,9 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 			b.WriteString(pics.String())
 			return
 		}
+	}
+	if (name == "contact-form-7" || name == "wpforms") && c.formLink(b, "shortcode "+name, attrs["id"], attrs["title"], attrs, inline) {
+		return
 	}
 	if m := c.blocks["["+name+"]"]; m != nil && c.mapped(b, m, name, attrs, inner, inline, depth) {
 		return

@@ -67,6 +67,12 @@ func TestImportCapabilities(t *testing.T) {
 	}
 	sort.Strings(list.Permissions.Category)
 	for _, d := range perm.All() {
+		// The right to translate exists once per language of a site, so it
+		// depends on the site and on what other tests of this package
+		// added, not on the program: it is no part of the list.
+		if strings.HasPrefix(d.Key, "core.i18n.translate.") {
+			continue
+		}
 		list.Permissions.Named = append(list.Permissions.Named, capabilities.Permission{Key: d.Key, Scope: d.Scope})
 	}
 	sort.Slice(list.Permissions.Named, func(i, j int) bool { return list.Permissions.Named[i].Key < list.Permissions.Named[j].Key })
@@ -90,6 +96,32 @@ func TestImportCapabilities(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatalf("%s is not up to date with the macros and element types of the wiki; run this test with EWIKI_UPDATE_CAPABILITIES=1 and commit the file", file)
+		t.Fatalf("%s is not up to date with the macros and element types of the wiki; run this test with EWIKI_UPDATE_CAPABILITIES=1 and commit the file\n%s",
+			file, lineDiff(string(got), string(want)))
 	}
+}
+
+// lineDiff names the first lines only one of two texts has, so that a
+// failure says what changed in the wiki.
+func lineDiff(file, wiki string) string {
+	in := func(text string) map[string]bool {
+		set := map[string]bool{}
+		for _, l := range strings.Split(text, "\n") {
+			set[strings.TrimSpace(l)] = true
+		}
+		return set
+	}
+	a, b := in(file), in(wiki)
+	var out []string
+	for _, l := range strings.Split(wiki, "\n") {
+		if l = strings.TrimSpace(l); !a[l] && len(out) < 20 {
+			out = append(out, "only in the wiki: "+l)
+		}
+	}
+	for _, l := range strings.Split(file, "\n") {
+		if l = strings.TrimSpace(l); !b[l] && len(out) < 40 {
+			out = append(out, "only in the file: "+l)
+		}
+	}
+	return strings.Join(out, "\n")
 }

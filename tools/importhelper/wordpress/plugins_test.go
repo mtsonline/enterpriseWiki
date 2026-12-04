@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
@@ -27,6 +28,25 @@ SECRET left text
 [contact-form-7 id="70" title="SECRET form"]
 [toc]
 [sourcecode language="php"]<?php echo "SECRET code"; ?>[/sourcecode]`
+
+const contactTemplate = `<p>SECRET intro</p>
+<label> SECRET your name
+    [text* your-name autocomplete:name placeholder "SECRET hint"] </label>
+
+<label> SECRET mail [email* your-email default:user_email] </label>
+<label> SECRET topic [select topic default:2 "SECRET A|a" "SECRET B|b"] </label>
+[checkbox extras "SECRET one" "SECRET two"]
+<label> SECRET age [number age min:18 max:99] </label>
+<label> SECRET file [file cv limit:2mb filetypes:pdf|docx] </label>
+[acceptance terms] SECRET I agree to the <a href="/privacy">terms</a> [/acceptance]
+[quiz q "1+1=?|2"]
+[dynamictext dyn "CF7_URL"]
+[submit "SECRET send"]`
+
+const listFormJSON = `{"fields":{"3":{"id":"3","type":"name","label":"SECRET Name","required":"1"},"1":{"id":"1","type":"radio","label":"SECRET Choice",
+"choices":{"2":{"label":"SECRET yes","value":"","default":"1"},"1":{"label":"SECRET no","value":""}}},"5":{"id":"5","type":"date-time","label":"SECRET When","format":"date"},
+"6":{"id":"6","type":"payment-single","label":"SECRET Pay"},"7":{"id":"7","type":"captcha","label":"x"}},
+"settings":{"form_title":"SECRET survey","notifications":{"1":{"email":"{admin_email}","subject":"SECRET new entry"}}}}`
 
 func pluginWXR() string {
 	lang := `<category domain="language" nicename="de">` + cdata("Deutsch") + `</category><category domain="post_translations" nicename="pll_5f3a">` + cdata("pll_5f3a") + `</category>`
@@ -48,7 +68,12 @@ func pluginWXR() string {
 			meta("_EventStartDateUTC", "2025-05-01 08:00:00")+meta("_EventEndDateUTC", "2025-05-01 10:30:00")+meta("_EventURL", "https://partner.example.org/e")) +
 		wxrItem("51", "sfwd-lessons", "publish", "0", "SECRET Lesson", "lessons/secret-lesson", "SECRET paid lesson", "") +
 		wxrItem("52", "tablepress_table", "publish", "0", "SECRET Table", "secret-table", `[["SECRET head","B"],["SECRET <strong>cell</strong>","<script>x()</script>2"]]`, meta("_tablepress_table_options", `{"table_head":true}`)) +
-		wxrItem("70", "wpcf7_contact_form", "publish", "0", "SECRET form", "secret-form", "[text* your-name]", meta("_mail", "a:1:{s:9:\"recipient\";s:17:\"boss@example.org\";}")) +
+		wxrItem("70", "wpcf7_contact_form", "publish", "0", "SECRET form", "secret-form", "", meta("_form", contactTemplate)+meta("_hash", "0123456789abcdef")+
+			meta("_mail", `a:3:{s:6:"active";b:1;s:7:"subject";s:14:"SECRET subject";s:9:"recipient";s:16:"boss@example.org";}`)+
+			meta("_mail_2", `a:1:{s:9:"recipient";s:12:"[your-email]";}`)) +
+		wxrItem("72", "wpcf7_contact_form", "publish", "0", "SECRET unused", "secret-unused", "", meta("_form", "[text nick]")+meta("_mail", `a:1:{s:9:"recipient";s:19:"[_site_admin_email]";}`)) +
+		wxrItem("73", "wpforms", "publish", "0", "SECRET survey", "secret-survey", listFormJSON, "") +
+		wxrItem("15", "page", "publish", "0", "SECRET Survey page", "secret-survey-page", `<!-- wp:wpforms/form-selector {"formId":"73"} /-->`, "") +
 		wxrItem("71", "shop_order", "wc-completed", "0", "SECRET Order", "order-71", "", meta("_billing_email", "buyer@example.org")) +
 		`</channel></rss>`
 }
@@ -107,7 +132,7 @@ func TestPluginContent(t *testing.T) {
 		`<div data-macro="divider"`,
 		`<div data-macro="toc"`,
 		`<pre><code>&lt;?php echo &#34;SECRET code&#34;; ?&gt;</code></pre>`,
-		`&#34;source&#34;:&#34;shortcode contact-form-7&#34;`,
+		`&#34;complete&#34;:false,&#34;form&#34;:&#34;/.ewiki-import/ref/e-70&#34;,&#34;params&#34;:{&#34;id&#34;:&#34;70&#34;,&#34;title&#34;:&#34;SECRET form&#34;},&#34;source&#34;:&#34;shortcode contact-form-7&#34;}"><a href="/.ewiki-import/ref/e-70">SECRET form</a></div>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %s", want)
@@ -172,10 +197,10 @@ func TestPluginContent(t *testing.T) {
 	for _, l := range ofKind(lines, "skipped") {
 		reasons[l.Source.Kind] = l.Reason
 	}
-	if !strings.Contains(reasons["wpcf7_contact_form"], "contact-form-7") || !strings.Contains(reasons["shop_order"], "woocommerce") || !strings.Contains(reasons["menu entry"], "limits who sees") {
+	if reasons["wpcf7_contact_form"] != "" || !strings.Contains(reasons["shop_order"], "woocommerce") || !strings.Contains(reasons["menu entry"], "limits who sees") {
 		t.Errorf("reasons: %v", reasons)
 	}
-	for _, secret := range []string{"boss@example.org", "buyer@example.org", "SECRET Order", "your-name"} {
+	for _, secret := range []string{"buyer@example.org", "SECRET Order", "[your-email]", "_site_admin_email", "admin_email", "SECRET send"} {
 		if strings.Contains(raw, secret) {
 			t.Errorf("%q is in the import file", secret)
 		}
@@ -202,6 +227,9 @@ func TestPluginReport(t *testing.T) {
 	for _, p := range r.Plugins {
 		found[p.ID] = p.Evidence
 	}
+	if found["wpforms-lite"]["items"] == 0 {
+		t.Errorf("the second form plugin is not found: %v", found)
+	}
 	for id, kind := range map[string]string{"js_composer": "shortcodes", "wordpress-seo": "settings", "members": "settings", "ultimate-member": "settings", "paid-memberships-pro": "shortcodes",
 		"the-events-calendar": "items", "sfwd-lms": "items", "tablepress": "items", "contact-form-7": "items", "woocommerce": "items", "nav-menu-roles": "settings", "syntaxhighlighter": "shortcodes"} {
 		if found[id][kind] == 0 {
@@ -212,7 +240,7 @@ func TestPluginReport(t *testing.T) {
 	for _, f := range r.Findings {
 		codes[f.Code] = f.Count
 	}
-	if codes["access-rules-not-in-export"] == 0 || codes["restricted-by-plugin"] != 3 || codes["restricted-content"] != 1 || codes["plugin-types-as-drafts"] != 2 || codes["plugin-items-skipped"] != 2 {
+	if codes["access-rules-not-in-export"] == 0 || codes["restricted-by-plugin"] != 3 || codes["restricted-content"] != 1 || codes["plugin-types-as-drafts"] != 2 || codes["plugin-items-skipped"] != 4 {
 		t.Errorf("findings: %v", codes)
 	}
 	var text strings.Builder
@@ -314,5 +342,63 @@ func TestPluginAnonymizedCopy(t *testing.T) {
 	}
 	if names(got.Macros) != names(want.Macros) {
 		t.Errorf("blocks and shortcodes of the copy:\n%s\nof the original:\n%s", names(got.Macros), names(want.Macros))
+	}
+}
+
+// The forms of the two form plugins whose forms are in the export become
+// form elements the wiki accepts.
+func TestPluginForms(t *testing.T) {
+	m, lines, _ := buildPlugins(t)
+	el, config := map[string]importfile.Line{}, map[string]string{}
+	for _, l := range ofKind(lines, "element") {
+		el[l.Ref] = l
+	}
+	for _, l := range ofKind(lines, "revision") {
+		if l.Body.Format == "config" {
+			config[l.Element] = l.Body.Source
+		}
+	}
+	for ref, c := range config {
+		if f, err := content_forms.Decode([]byte(c)); err != nil {
+			t.Errorf("%s: the forms element of the wiki cannot read the settings: %v", ref, err)
+		} else if err := f.Validate(); err != nil {
+			t.Errorf("%s: the forms element of the wiki refuses the settings: %v\n%s", ref, err, c)
+		}
+	}
+	for _, want := range []string{
+		`{"id":"text","type":"paragraph","label":"SECRET intro"}`,
+		`{"id":"your_name","type":"text","label":"SECRET your name","required":true,"placeholder":"SECRET hint"}`,
+		`{"id":"your_email","type":"email","label":"SECRET mail","required":true,"prefill":"user.email"}`,
+		`{"id":"topic","type":"select","label":"SECRET topic","default":"b","options":[{"value":"a","label":"SECRET A"},{"value":"b","label":"SECRET B"}]}`,
+		`{"id":"extras","type":"checkboxes","label":"extras","options":[{"value":"SECRET one","label":"SECRET one"},{"value":"SECRET two","label":"SECRET two"}]}`,
+		`{"id":"age","type":"number","label":"SECRET age","min":18,"max":99}`,
+		`{"id":"cv","type":"file","label":"SECRET file","accept":[".pdf",".docx"],"max_size_mb":2}`,
+		`{"id":"terms","type":"consent","label":"SECRET I agree to the terms","required":true}`,
+		`"targets":{"email":[{"body":"{{all}}","subject":"SECRET subject","to":"boss@example.org"}],"store":true}`,
+	} {
+		if !strings.Contains(config["e-70"], want) {
+			t.Errorf("the form lacks %s\n%s", want, config["e-70"])
+		}
+	}
+	for _, bad := range []string{"quiz", "1+1", "dyn", "CF7_URL", "submit"} {
+		if strings.Contains(config["e-70"], bad) {
+			t.Errorf("%q is in the form: %s", bad, config["e-70"])
+		}
+	}
+	// Security: a placeholder as recipient is no e-mail target, and a form
+	// no page shows arrives as a draft
+	if strings.Contains(config["e-72"], "email") || strings.Contains(config["e-73"], "email") {
+		t.Errorf("an e-mail target from a placeholder: %s %s", config["e-72"], config["e-73"])
+	}
+	if el["e-70"].State != "current" || el["e-72"].State != "draft" || el["e-73"].State != "current" || el["e-70"].Type != "content.forms" || el["e-70"].Category != "c-forms" {
+		t.Errorf("forms: %q %q %q %q %q", el["e-70"].State, el["e-72"].State, el["e-73"].State, el["e-70"].Type, el["e-70"].Category)
+	}
+	if !contains(m.Questions, "form_mail") || !contains(m.Needs, "type:content.forms") {
+		t.Errorf("questions %v needs %v", m.Questions, m.Needs)
+	}
+	if want := `{"fields":[{"id":"secret_name","type":"text","label":"SECRET Name","required":true},` +
+		`{"id":"secret_choice","type":"radio","label":"SECRET Choice","default":"SECRET yes","options":[{"value":"SECRET yes","label":"SECRET yes"},{"value":"SECRET no","label":"SECRET no"}]},` +
+		`{"id":"secret_when","type":"date","label":"SECRET When"}],"targets":{"store":true}}`; config["e-73"] != want {
+		t.Errorf("form from a list of fields:\n%s\nwant\n%s", config["e-73"], want)
 	}
 }

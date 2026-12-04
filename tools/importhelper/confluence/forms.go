@@ -2,10 +2,10 @@ package confluence
 
 import (
 	"encoding/json"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
@@ -21,37 +21,15 @@ type formDef struct {
 	mail               bool // the form sends e-mail
 }
 
-// formField is a field in the settings of a form element of the wiki.
-type formField struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Label    string `json:"label"`
-	Help     string `json:"help,omitempty"`
-	Required bool   `json:"required,omitempty"`
-	Default  string `json:"default,omitempty"`
-	Prefill  string `json:"prefill,omitempty"`
-	Rows     int    `json:"rows,omitempty"`
-	// Options are the choices of a field to choose from.
-	Options []formOption `json:"options,omitempty"`
-	// ShowIf shows the field only when a field above it has a value.
-	ShowIf *formCondition `json:"show_if,omitempty"`
-}
-
-// formCondition is the condition of a field in the settings of the wiki.
-type formCondition struct {
-	Field string `json:"field"`
-	Op    string `json:"op"`
-	Value string `json:"value,omitempty"`
-}
-
-// formOption is one choice of a field.
-type formOption struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-}
+// The settings of a form element are the same for every source system.
+type (
+	formField     = formdef.Field
+	formOption    = formdef.Option
+	formCondition = formdef.Condition
+)
 
 // maxFormOptions is the limit of the wiki for the choices of one field.
-const maxFormOptions = 200
+const maxFormOptions = formdef.MaxOptions
 
 // formFieldTypes: field macro of the source -> type of the wiki.
 var formFieldTypes = map[string]string{
@@ -164,28 +142,11 @@ func optionList(v string, add func(value, label string, selected bool)) bool {
 	return true
 }
 
-var (
-	notIDChar   = regexp.MustCompile(`[^a-z0-9_]+`)
-	mailAddress = regexp.MustCompile(`^[^\s@,;<>"]{1,64}@[A-Za-z0-9.-]{1,200}\.[A-Za-z]{2,24}$`)
-)
+// mailAddress is the form of one plain e-mail address.
+var mailAddress = formdef.MailAddress
 
-// fieldID makes the id of a field from its name: lower case letters,
-// digits and underscores, starting with a letter, unique in the form.
-func fieldID(name string, used map[string]bool) string {
-	id := strings.Trim(notIDChar.ReplaceAllString(strings.ToLower(name), "_"), "_")
-	if id == "" || id[0] < 'a' || id[0] > 'z' {
-		id = "f_" + id
-	}
-	if len(id) > 36 {
-		id = id[:36]
-	}
-	id = strings.TrimRight(id, "_")
-	for base, n := id, 2; used[id]; n++ {
-		id = base + "_" + strconv.Itoa(n)
-	}
-	used[id] = true
-	return id
-}
+// fieldID makes the id of a field from its name, unique in the form.
+func fieldID(name string, used map[string]bool) string { return formdef.ID(name, used) }
 
 // form converts a mail-form. It reports false when the form holds no
 // field it can build; the macro then stays a marked block as before.

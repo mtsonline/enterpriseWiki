@@ -3496,18 +3496,6 @@
     "scope": "global"
    },
    {
-    "key": "core.i18n.translate.de",
-    "scope": "global"
-   },
-   {
-    "key": "core.i18n.translate.en",
-    "scope": "global"
-   },
-   {
-    "key": "core.i18n.translate.fr",
-    "scope": "global"
-   },
-   {
     "key": "core.keys.view",
     "scope": "global"
    },

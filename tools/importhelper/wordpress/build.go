@@ -10,6 +10,7 @@ import (
 	"mime"
 	"os"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -60,6 +61,8 @@ type builder struct {
 	skipped   []importfile.Line
 	blocks    map[string]string // number of a shared block -> its content
 	types     map[string]bool   // types of items of plugins that become elements
+	forms     map[string]*form  // item of a form plugin -> the form
+	formUsed  map[string]bool   // number or title of a form a current page shows
 	cat       *catalogue
 }
 
@@ -159,9 +162,63 @@ func fileAddress(address string) string {
 	return p
 }
 
+// formUse finds the number of a form a page shows: in a shortcode or in
+// the comment of a block.
+var formUse = regexp.MustCompile(`\[(?:contact-form-7|wpforms)\s[^\]]{0,300}?\bid="?([0-9a-f]{1,40})|wp:(?:contact-form-7/contact-form-selector|wpforms/form-selector)\s[^>]{0,300}?"(?:id|formId|hash)":"?([0-9a-f]{1,40})`)
+
+const formsRef = "c-forms"
+
+// form implements resolver: the form a page names by its number (or by
+// the first characters of its second number) or, failing that, its title.
+func (b *builder) form(id, title string) (string, bool) {
+	if f := b.forms[id]; f != nil {
+		return "e-" + id, f.complete
+	}
+	for _, key := range sortedKeys(b.forms) {
+		if hash := b.s.byID[key].meta["_hash"]; len(id) >= 7 && strings.HasPrefix(hash, id) {
+			return "e-" + key, b.forms[key].complete
+		}
+	}
+	for _, key := range sortedKeys(b.forms) {
+		if title != "" && id == "" && b.forms[key].title == title {
+			return "e-" + key, b.forms[key].complete
+		}
+	}
+	return "", false
+}
+
+// formState: a form a current page shows is current. A form no page
+// shows was reachable by nobody; it arrives as a draft.
+func (b *builder) formState(it *item) string {
+	hash := it.meta["_hash"]
+	for id := range b.formUsed {
+		if id == it.id || (len(id) >= 7 && strings.HasPrefix(hash, id)) {
+			return "current"
+		}
+	}
+	return "draft"
+}
+
 // plan decides what every item becomes, before anything is written.
 func (b *builder) plan() {
 	s := b.s
+	for _, it := range s.items {
+		switch {
+		case it.typ == templateFormType && it.status == "publish" && it.meta["_form"] != "":
+			b.forms[it.id] = templateForm(it.title, it.meta["_form"], it.meta["_mail"])
+		case it.typ == listFormType && it.status == "publish" && it.form != "":
+			if f := listForm(it.title, it.form); f != nil {
+				b.forms[it.id] = f
+			}
+		}
+	}
+	for id, f := range b.forms {
+		if len(f.fields) == 0 {
+			delete(b.forms, id) // nothing of it has a place in the wiki
+		} else if f.mailTo != "" {
+			b.questions["form_mail"] = true
+		}
+	}
 	for _, it := range s.items {
 		switch {
 		case it.carried() && it.state() != "":
@@ -235,7 +292,13 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	// the blocks several posts share are kept: a post that uses one gets
 	// its content
 	shared, sharedBytes := map[string]string{}, 0
+	formUsed := map[string]bool{}
 	s, _, err := readSite(e, func(it *item, x *Elem) error {
+		if it.carried() && it.state() == "current" {
+			for _, m := range formUse.FindAllStringSubmatch(x.Get("content:encoded"), -1) {
+				formUsed[m[1]+m[2]] = true
+			}
+		}
 		if it.typ == "wp_block" && it.status == "publish" {
 			if body := x.Get("content:encoded"); sharedBytes+len(body) <= maxSharedBytes {
 				shared[it.id] = body
@@ -248,7 +311,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		return nil, err
 	}
 	b := &builder{e: e, s: s, blocks: shared, users: map[string]string{}, byUID: map[string]string{}, isElement: map[string]bool{}, category: map[string]string{},
-		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}, types: map[string]bool{}}
+		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}, types: map[string]bool{}, forms: map[string]*form{}, formUsed: formUsed}
 	if b.cat, err = plugins(); err != nil {
 		return nil, err
 	}
@@ -404,6 +467,11 @@ func (b *builder) write(w *importfile.Writer) error {
 			return err
 		}
 	}
+	if len(b.forms) > 0 {
+		if err := add(importfile.Line{Kind: "category", Ref: formsRef, Parent: rootRef, Title: "Forms", Source: &importfile.Source{Kind: "forms"}}); err != nil {
+			return err
+		}
+	}
 	// a category after the category it lies in
 	depth := func(it *item) int {
 		n := 0
@@ -430,6 +498,17 @@ func (b *builder) write(w *importfile.Writer) error {
 	if hasPosts {
 		b.conv.needs["type:content.blog"] = true
 		if err := add(importfile.Line{Kind: "element", Ref: "e-blog", Category: rootRef, Type: "content.blog", State: "current", Source: &importfile.Source{Kind: "posts"}}); err != nil {
+			return err
+		}
+	}
+	for _, id := range sortedKeys(b.forms) {
+		it := s.byID[id]
+		b.conv.needs["type:content.forms"] = true
+		if !b.forms[id].complete {
+			b.conv.lose("form of a form plugin (became a form element without the fields and targets the conversion does not know)")
+		}
+		if err := add(importfile.Line{Kind: "element", Ref: "e-" + id, Category: formsRef, Type: "content.forms", State: b.formState(it),
+			CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Source: &importfile.Source{Kind: it.typ, ID: id, Title: it.title}}); err != nil {
 			return err
 		}
 	}
@@ -486,6 +565,13 @@ func (b *builder) write(w *importfile.Writer) error {
 	if hasPosts {
 		config, _ := json.Marshal(map[string]any{"category": importfile.RefPrefix + "ref/" + blogRef, "order": "created", "recursive": false})
 		if err := add(importfile.Line{Kind: "revision", Element: "e-blog", Number: 1, Title: "Blog", Body: &importfile.Body{Format: "config", Source: string(config)}}); err != nil {
+			return err
+		}
+	}
+	for _, id := range sortedKeys(b.forms) {
+		it := s.byID[id]
+		if err := add(importfile.Line{Kind: "revision", Element: "e-" + id, Number: 1, Title: b.forms[id].title, Author: b.userRef(it.creator), At: it.date,
+			Body: &importfile.Body{Format: "config", Source: b.forms[id].config()}}); err != nil {
 			return err
 		}
 	}
@@ -649,7 +735,7 @@ func (b *builder) write(w *importfile.Writer) error {
 	// everything else, with the reason
 	for _, it := range s.items {
 		switch {
-		case b.isElement[it.id] || it.typ == "attachment" || it.typ == "nav_menu_item":
+		case b.isElement[it.id] || b.forms[it.id] != nil || it.typ == "attachment" || it.typ == "nav_menu_item":
 		case it.carried():
 			b.skip(it.typ, it.id, "state "+identifier(it.status)+" is not carried over")
 		case it.typ == "wp_block":
