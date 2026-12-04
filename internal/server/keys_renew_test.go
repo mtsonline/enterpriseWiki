@@ -94,3 +94,82 @@ func TestKeyRenewal(t *testing.T) {
 		t.Fatalf("the new version does not sign: %v", err)
 	}
 }
+
+// TestKeyExpiryWarnings: an entry of the key inventory that ends soon is
+// announced 60, 30 and 7 days before and when it has ended, once each, to
+// whoever manages keys – not to people who may only view them; a renewed
+// key warns no more about its old version.
+func TestKeyExpiryWarnings(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	st := e.app.KeyStore
+	var k *keys.Stored
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		var err error
+		k, err = st.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.client()
+	admin.login("admin", adminPW)
+	ids := map[string]int64{}
+	for n, key := range map[string]string{"viewer": "core.keys.view", "keeper": "core.keys.manage"} {
+		var u, role struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Keys " + n, "permissions": []string{key}}, &role, 201)
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		ids[n] = u.ID
+	}
+	warnings := func(who string) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id=$1 AND kind='keys_expiry'`, ids[who]).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	run := func() {
+		t.Helper()
+		if err := e.app.Workers.RunOnce(ctx, "keys.expiry"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setEnd := func(id int64, d string) {
+		t.Helper()
+		if _, err := e.app.DB.Exec(ctx, `UPDATE keys SET not_after = now() + $2::interval WHERE id=$1`, id, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 90 days: nothing yet; 20 days: the warning of 30 days, once
+	setEnd(k.ID, "90 days")
+	run()
+	if warnings("keeper") != 0 {
+		t.Fatal("a warning 90 days before the end")
+	}
+	setEnd(k.ID, "20 days")
+	run()
+	run()
+	if warnings("keeper") != 1 || warnings("viewer") != 0 {
+		t.Fatalf("warnings 20 days before: keeper %d, viewer %d", warnings("keeper"), warnings("viewer"))
+	}
+	// ended: one more
+	setEnd(k.ID, "-1 day")
+	run()
+	if warnings("keeper") != 2 {
+		t.Fatalf("warnings after the end: %d", warnings("keeper"))
+	}
+	// renewed: the old version is retired and warns no more
+	if code := admin.do("POST", "/api/v1/admin/keys/renew", map[string]any{"name": "core/seal"}, nil); code != 204 {
+		t.Fatalf("renew: %d", code)
+	}
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM key_warnings`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if warnings("keeper") != 2 {
+		t.Fatalf("a retired version warns: %d", warnings("keeper"))
+	}
+}

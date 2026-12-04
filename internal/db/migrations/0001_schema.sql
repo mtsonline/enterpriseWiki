@@ -300,6 +300,18 @@ CREATE TABLE keys (
     UNIQUE (name, version)
 );
 
+-- Warnings before an entry of the key inventory ends (internal/app,
+-- K2b): one row per entry, end date and threshold (days, 0: ended), claimed
+-- in the transaction that sends the notifications. A new end date (a
+-- renewed certificate) warns again.
+CREATE TABLE key_warnings (
+    item      text NOT NULL,
+    expires   timestamptz NOT NULL,
+    threshold int NOT NULL CHECK (threshold >= 0),
+    sent_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (item, expires, threshold)
+);
+
 -- Signatures (internal/signature): started signatures and the evidence,
 -- sealed with the key core/seal of the key store. Record and proof are kept
 -- as the exact text that was signed.
