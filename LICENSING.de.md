@@ -31,7 +31,8 @@ sie jeder nach den Regeln der AGPL nutzen. Neuere Versionen bleiben bis zu ihrem
 ## Lizenzschlüssel
 
 Organisationen erhalten einen **Lizenzschlüssel** (beginnt mit `EWL1.`). Er enthält Lizenznehmer, Lizenzart,
-Anzahl der Benutzer und Laufzeit und ist digital signiert (Ed25519). Die Prüfung erfolgt **offline** – das Wiki
+Anzahl der Benutzer und Laufzeit und ist digital signiert, hybrid mit Ed25519 und ML-DSA-65 (Post-Quanten; ein Schlüssel
+gilt nur, wenn beide Signaturen stimmen). Die Prüfung erfolgt **offline** – das Wiki
 nimmt dafür keine Verbindung nach außen auf.
 
 - Einspielen: *Administration → Lizenz* oder `ewiki license install KEY` (gespeichert in `config.yaml` unter `license.key`).

@@ -2,17 +2,25 @@ package license
 
 import (
 	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
+func newKey(t *testing.T) *SigningKey {
+	t.Helper()
+	k, _, err := NewSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
 func TestKeys(t *testing.T) {
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	other, _, _ := ed25519.GenerateKey(rand.Reader)
-	pubs := []string{base64.StdEncoding.EncodeToString(other), base64.StdEncoding.EncodeToString(pub)}
+	priv, other := newKey(t), newKey(t)
+	pubs := []PublicKey{{Key: other.Public()}, {Key: priv.Public()}}
 	key, err := Sign(License{ID: "L-1", Licensee: "Universität Musterstadt", Edition: "edu", Users: 500, Issued: "2026-11-03", Expires: "2027-11-02"}, priv)
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +41,35 @@ func TestKeys(t *testing.T) {
 	if _, err := ParseWith("hello", pubs); err != ErrFormat {
 		t.Fatalf("garbage: %v", err)
 	}
+	// both parts are needed: a valid Ed25519 signature with a broken
+	// ML-DSA part, and the other way round, are refused
+	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	for _, i := range []int{3, ed25519.SignatureSize + 3} {
+		bad := append([]byte(nil), sig...)
+		bad[i] ^= 1
+		if _, err := ParseWith(parts[0]+"."+parts[1]+"."+base64.RawURLEncoding.EncodeToString(bad), pubs); err != ErrSignature {
+			t.Fatalf("one part broken (byte %d): %v", i, err)
+		}
+	}
+	// an Ed25519 signature alone (the old format) is no longer enough
+	if _, err := ParseWith(parts[0]+"."+parts[1]+"."+base64.RawURLEncoding.EncodeToString(sig[:ed25519.SignatureSize]), pubs); err == nil {
+		t.Fatalf("Ed25519 alone: %v", err)
+	}
+}
+
+// TestNoTestKeyInRelease refuses a release with a key for the test
+// versions compiled in (decision of the project owner, 04.12.2026): the
+// step of the release (docker-publish, tags v*) runs it with
+// EWIKI_RELEASE=1. Without it, it only checks that the test key works.
+func TestNoTestKeyInRelease(t *testing.T) {
+	for i, k := range PublicKeys {
+		if _, err := base64.StdEncoding.DecodeString(k.Key); err != nil || len(k.Key) < 100 {
+			t.Fatalf("public key %d is broken", i)
+		}
+		if k.Test && os.Getenv("EWIKI_RELEASE") == "1" {
+			t.Fatalf("public key %d is the key of the test versions: put in the key of the release first (only its public part)", i)
+		}
+	}
 }
 
 func TestEvaluate(t *testing.T) {
@@ -46,8 +83,8 @@ func TestEvaluate(t *testing.T) {
 }
 
 func TestEvaluateTerms(t *testing.T) {
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	pubs := []string{base64.StdEncoding.EncodeToString(pub)}
+	priv := newKey(t)
+	pubs := []PublicKey{{Key: priv.Public()}}
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.Local)
 	key := func(users int, expires string) string {
 		k, _ := Sign(License{ID: "L", Licensee: "Org", Edition: "business", Users: users, Issued: "2026-01-01", Expires: expires}, priv)

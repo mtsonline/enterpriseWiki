@@ -1128,7 +1128,7 @@
  "keys.advice.vault_plain": "Secrets are kept without encryption (mode plain, the default). The modes aes and pq encrypt them; see the administrator documentation.",
  "keys.advice.vault_password": "The key file is not protected by a password. A password (secrets.password_env) protects it if the file gets out.",
  "keys.advice.rewrap": "Some values are not encrypted yet. Choose “Store all values in the current mode” under Administration → Expert settings → Secrets in the database.",
- "keys.advice.license_hybrid": "License keys are checked with Ed25519 only. The hybrid format with ML-DSA-65 is decided and comes with a coming version.",
+ "keys.advice.license_test": "This is the key of the test versions. Before the first release it is replaced by the key of the release; a release with it is refused.",
  "keys.empty": "No keys yet.",
  "perm.core.audit.manage": "Configure the audit log",
  "perm.core.audit.manage_help": "What is logged, retention and forwarding to other systems.",

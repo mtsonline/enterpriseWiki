@@ -41,6 +41,17 @@ jobs:
           fetch-depth: 0
       - id: version
         run: echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+      # a release (tag v*) never ships the license key of the test versions
+      # (decision of the project owner, 04.12.2026)
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        name: no license key of the test versions in a release
+        run: EWIKI_RELEASE=1 go test -count=1 -run '^TestNoTestKeyInRelease$' ./internal/license/
       - id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/enterprisewiki" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
