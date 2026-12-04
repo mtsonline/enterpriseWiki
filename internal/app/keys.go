@@ -27,11 +27,15 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 			return nil, err
 		}
 		items = append(items, cols...)
-		for i := range license.PublicKeys {
-			// Ed25519 alone: a quantum computer could forge license keys
-			// later; the hybrid format is decided (K3) but not built yet
-			items = append(items, keys.Item{ID: fmt.Sprintf("core/license@%d", i+1), Kind: "key", Purpose: "keys.purpose.license",
-				Algorithm: "Ed25519", Store: keys.StoreProgram, Protected: true, Light: keys.Yellow, Advice: "keys.advice.license_hybrid"})
+		for i, k := range license.PublicKeys {
+			// hybrid (K3): green; the key of the test versions is yellow
+			// with the note that the key of the release replaces it
+			it := keys.Item{ID: fmt.Sprintf("core/license@%d", i+1), Kind: "key", Purpose: "keys.purpose.license",
+				Algorithm: "Ed25519 + ML-DSA-65", Store: keys.StoreProgram, Protected: true, Light: keys.Green}
+			if k.Test {
+				it.Light, it.Advice = keys.Yellow, "keys.advice.license_test"
+			}
+			items = append(items, it)
 		}
 		ssh, err := a.sshKeys(ctx)
 		if err != nil {

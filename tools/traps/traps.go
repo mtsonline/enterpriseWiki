@@ -3403,4 +3403,11 @@ var traps = []trap{
 		New:  "\tif err == nil && false {\n\t\treturn name, nil\n\t}",
 		Pkg:  "./internal/server/", Tests: "^TestSMIMEKeysInTheStore$",
 	},
+	{
+		ID: "license.ed25519-only", About: "a license key is valid with a valid Ed25519 signature alone (ML-DSA-65 not checked)",
+		File: "internal/license/license.go",
+		Old:  "\treturn mldsa.Verify(ml, []byte(head), sig[ed25519.SignatureSize:], &mldsa.Options{Context: mldsaContext}) == nil",
+		New:  "\treturn ml != nil",
+		Pkg:  "./internal/license/", Tests: "^TestKeys$",
+	},
 }

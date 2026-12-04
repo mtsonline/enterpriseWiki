@@ -31,7 +31,8 @@ anyone may use it under the rules of the AGPL. Newer versions stay under the BSL
 ## License keys
 
 Organisations receive a **license key** (starts with `EWL1.`). It contains licensee, license type,
-number of users and term and is digitally signed (Ed25519). The check happens **offline** – the wiki
+number of users and term and is digitally signed, hybridly with Ed25519 and ML-DSA-65 (post-quantum; a key is only
+valid if both signatures are). The check happens **offline** – the wiki
 does not connect to the outside for it.
 
 - Installing: *Administration → License* or `ewiki license install KEY` (stored in `config.yaml` under `license.key`).

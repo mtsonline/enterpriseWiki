@@ -48,7 +48,8 @@ func TestKeysInventory(t *testing.T) {
 	if v := by["core/vault"]; v.Algorithm != "plain" || v.Store != "unsealed" || v.Light != "" || v.Advice != "keys.advice.vault_plain" {
 		t.Fatalf("vault in the mode plain: %+v", v)
 	}
-	if l := by["core/license@1"]; l.Algorithm != "Ed25519" || l.Light != "yellow" || l.Store != "program" {
+	// hybrid; the key of the test versions is yellow with the note to replace it
+	if l := by["core/license@1"]; l.Algorithm != "Ed25519 + ML-DSA-65" || l.Light != "yellow" || l.Store != "program" || l.Advice != "keys.advice.license_test" {
 		t.Fatalf("license key: %+v", l)
 	}
 	if w := by["core/secrets.webhooks"]; w.Count == nil || *w.Count != 1 || w.Purpose != "keys.purpose.webhooks" || w.Protected || w.Light != "green" || w.Advice != "" {
