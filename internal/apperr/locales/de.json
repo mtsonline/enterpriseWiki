@@ -1357,5 +1357,6 @@
  "the name of a group may not contain %q": "Der Name einer Gruppe darf %q nicht enthalten",
  "this group belongs to a category and can only be used there": "Diese Gruppe gehört zu einer Kategorie und lässt sich nur dort nutzen",
  "this group belongs to a category and is not published for the whole site": "Diese Gruppe gehört zu einer Kategorie und ist nicht für die ganze Website freigegeben",
- "this group belongs to a category: manage it in the settings of the category": "Diese Gruppe gehört zu einer Kategorie: Verwalten Sie sie in den Einstellungen der Kategorie"
+ "this group belongs to a category: manage it in the settings of the category": "Diese Gruppe gehört zu einer Kategorie: Verwalten Sie sie in den Einstellungen der Kategorie",
+ "a step that changes memberships changes groups of the site: group %d belongs to a category": "Ein Schritt, der Mitgliedschaften ändert, ändert Gruppen der Website: Gruppe %d gehört zu einer Kategorie"
 }

@@ -132,8 +132,14 @@ func (p *Plugin) share(ctx context.Context, in Input, send bool) (*Result, error
 	if err != nil {
 		return nil, err
 	}
-	// only people, groups and roles the caller may list (no probing of others)
-	if err := p.host.Auth.SubjectsVisible(ctx, in.Users, in.Groups, in.Roles); err != nil {
+	// groups of a category only where they apply (the page or category
+	// shared lies there); all others: only people, groups and roles the
+	// caller may list (no probing of others)
+	site, err := p.host.Content.SiteGroupsAt(ctx, t.category, in.Groups)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.host.Auth.SubjectsVisible(ctx, in.Users, site, in.Roles); err != nil {
 		return nil, err
 	}
 	ids, err := p.host.Members(ctx, in.Users, in.Groups, in.Roles)

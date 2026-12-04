@@ -4029,6 +4029,14 @@ test('groups of a category: created in the tab Groups, filled, named with the ca
   await inner.locator('option', { hasText: `${title} / Editors` }).waitFor({ state: 'attached' });
   await inner.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
   await nd.getByRole('button', { name: /^(cancel|abbrechen)$/i }).first().click();
+  // sharing a page there offers it as well
+  const pg = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Plan ${run}`, body: { format: 'markdown', source: 'x' } });
+  await page.goto(`${BASE}/e/${pg.id}`);
+  await idle();
+  await page.getByRole('button', { name: /^(share|teilen)/i }).first().click();
+  const sd = page.locator('dialog[open]');
+  await sd.getByText(`${title} / Editors`).first().waitFor();
+  await sd.getByRole('button', { name: /close|schließen/i }).first().click();
 });
 
 test('placement: scope for a category – by default only the category itself, pages and subcategories when chosen', async () => {

@@ -4,7 +4,7 @@
 // Names (from a workflow template or written by hand) are matched with this
 // wiki; those it does not know stay in the list with a warning, so nothing
 // is lost unseen.
-import { button, checkbox, groupPicker, h, knownGroupsAndRoles, rolePicker, t, userPicker } from '@ewiki/coreplugin';
+import { button, checkbox, currentCategory, groupPicker, h, knownGroupsAndRoles, rolePicker, t, userPicker } from '@ewiki/coreplugin';
 import type { Assignee } from './types';
 
 type Named = { id: number; name: string };
@@ -44,7 +44,8 @@ export function assigneesEditor(get: () => Assignee[], set: (list: Assignee[]) =
     // people already chosen are known by their user name only (negative ids keep them apart)
     const people = userPicker({ label: t('workflow.assignee.people'), multiple: true, onChange: update,
       initial: start.filter((a) => a.type === 'user').map((a, i) => ({ id: -(i + 1), name: a.value, handle: a.value })) });
-    const groupList = await groupPicker({ label: t('workflow.assignee.groups'), multiple: true, initial: groupIds, onChange: update });
+    // the groups that apply where the workflow lies
+    const groupList = await groupPicker({ label: t('workflow.assignee.groups'), multiple: true, initial: groupIds, onChange: update, category: currentCategory() });
     const roleList = await rolePicker({ label: t('workflow.assignee.roles'), multiple: true, initial: roleIds, onChange: update });
     const missing = h('ul', { class: 'ewf-assignees-unknown' });
     const drawMissing = () => missing.replaceChildren(...unknown.map((a, i) => h('li', { class: 'ew-notice ew-notice--warning' },

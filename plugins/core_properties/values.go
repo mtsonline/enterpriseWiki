@@ -136,6 +136,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 	}
 	pr := identity.From(ctx)
 	ch := &change{New: elementID == 0}
+	var groupRefs []int64 // values of the type group (checked below)
 	existing := map[string]Value{}
 	if elementID != 0 {
 		m, err := p.load(ctx, p.host.DB, []int64{elementID})
@@ -198,6 +199,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 				}
 				continue
 			}
+			if d.Type == "group" {
+				groupRefs = append(groupRefs, tv.Refs...)
+			}
 			ch.Set = append(ch.Set, setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
 			continue
 		}
@@ -245,7 +249,16 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			}
 			continue
 		}
+		if tname == "group" {
+			groupRefs = append(groupRefs, tv.Refs...)
+		}
 		ch.Set = append(ch.Set, setValue{Key: k, Type: tname, Label: label, Raw: tv.Raw})
+	}
+	// a group of a category: only as a value of a page where it applies
+	if svc != nil {
+		if _, err := svc.SiteGroupsAt(ctx, categoryID, groupRefs); err != nil {
+			return nil, err
+		}
 	}
 	for k := range in.Free {
 		if _, ok := in.Values[k]; !ok {

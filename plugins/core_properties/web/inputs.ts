@@ -1,5 +1,5 @@
 // An input for a value of each type (with its label, help and required mark).
-import { checkbox, elementSelect, field, groupPicker, h, select, state, t, textArea, textInput, userPicker, categorySelect, pickMedium, button, mediaURL } from '@ewiki/coreplugin';
+import { checkbox, elementSelect, field, groupPicker, h, select, state, t, textArea, textInput, userPicker, categorySelect, pickMedium, button, mediaURL, currentCategory } from '@ewiki/coreplugin';
 import { choiceLabel, formatDuration, type Options, type Ref } from './model';
 
 export interface ValueInput {
@@ -138,7 +138,8 @@ export async function valueInput(s: Spec, value: unknown, refs: Record<string, R
       return { el: p.el, get: () => (p.value().length ? p.value() : null), validate: () => (s.required && !p.value().length ? (p.focus(), t('props.required', { name: s.label })) : null) };
     }
     case 'group': {
-      const p = await groupPicker({ label: s.label, multiple: !!o.multiple, help: s.help, initial: Array.isArray(value) ? (value as number[]) : [] });
+      // the groups that apply where the page lies
+      const p = await groupPicker({ label: s.label, multiple: !!o.multiple, help: s.help, initial: Array.isArray(value) ? (value as number[]) : [], category: currentCategory() });
       return { el: p.el, get: () => (p.value().length ? p.value() : null), validate: () => (s.required && !p.value().length ? t('props.required', { name: s.label }) : null) };
     }
     case 'element': {

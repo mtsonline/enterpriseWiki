@@ -284,6 +284,26 @@ func (s *Server) subjectByName(ctx context.Context, kind string, id **int64, nam
 // groups and roles outside the caller's view. New rules are checked in the
 // content service (SetSubjectCheck); this is for the routes that name
 // subjects outside it.
+// subjectVisibleAt is subjectVisible for a use at a page or category
+// (target "element" or "category"): a group of a category must apply at its
+// category (content.Service.SiteGroupsAt), all others as subjectVisible.
+func (s *Server) subjectVisibleAt(ctx context.Context, kind string, id *int64, target string, targetID int64) error {
+	if kind == "group" && id != nil {
+		cat, err := s.app.Content.TargetCategory(ctx, target, targetID)
+		if err != nil {
+			return err
+		}
+		site, err := s.app.Content.SiteGroupsAt(ctx, cat, []int64{*id})
+		if err != nil {
+			return err
+		}
+		if len(site) == 0 {
+			return nil // a group of a category that applies there
+		}
+	}
+	return s.subjectVisible(ctx, kind, id)
+}
+
 func (s *Server) subjectVisible(ctx context.Context, kind string, id *int64) error {
 	if id == nil {
 		return nil
