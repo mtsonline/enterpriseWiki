@@ -88,7 +88,7 @@ CMD ["serve"]
 # ---------------------------------------------------------------- lite
 # Lite image (default, ghcr.io/…/enterprisewiki:latest): only the binary.
 # Plugins can be enabled and disabled; installing needs the full image.
-FROM alpine:3.25@sha256:c0842bd71f735671dfed8716632d34c9774e108e836aaae37b7109f30ad238e1 AS lite
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS lite
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
