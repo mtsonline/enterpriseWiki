@@ -112,6 +112,12 @@ Sprachen werden in der Oberfläche unter *Administration → Sprachen* hinzugef�
 
 Die jeweils aktuelle Version wird nie gelöscht. Gelöscht wird nur aus dem Papierkorb. Die Regeln laufen stündlich oder sofort über *Einstellungen → Aufbewahrung jetzt anwenden* bzw. `ewiki retention run`.
 
+**Je Kategorie** (Tab *Aufbewahrung* der Kategorie-Einstellungen, `PUT /api/v1/categories/{id}/retention`, `ewiki category retention set`): Eine Kategorie kann Versionen länger aufbewahren als diese Regeln. Möglich sind alle Versionen, eine je Tag und eine je Woche bis zu einem höheren Alter oder ein höheres Höchstalter (`0` = nie wegen des Alters gelöscht). Die Regel gilt für die Kategorie und darunter; es zählt die nächste Kategorie mit eigener Regel. Je Wert gilt die Regel, die mehr behält. Eine Kategorie behält also nie weniger als die Website. Dünnt die Website nicht aus, startet eine Kategorie das Ausdünnen auch nicht.
+
+**Rechtliche Sperre** (derselbe Tab): Solange eine Kategorie oder eine darüber gesperrt ist, löscht der Aufbewahrungs-Lauf dort nichts. Das gilt für Versionen von Seiten und Medien und für den Papierkorb (auch nicht für eine Kategorie im Papierkorb, die eine solche Kategorie enthält). Setzen und Lösen brauchen einen Grund; beides kommt ins Protokoll (`category.legal_hold.set`, `category.legal_hold.lift`). Regel und Sperre gehören zur Einrichtung der Website: Nur wer `core.settings.manage` hat, sieht und ändert sie; die Kategorie selbst zeigt sie nicht.
+
+**Vorschau** (*Einstellungen → Aufbewahrung → Vorschau des nächsten Laufs*, `GET /api/v1/admin/retention/preview`, `ewiki retention preview`): Was der nächste Lauf mit den gespeicherten Einstellungen entfernen würde, je Kategorie, mit denselben Abfragen wie der Lauf; nichts wird geändert. Kategorien, die Sie nicht sehen dürfen, zählen nur in der Summe; Kategorien mit rechtlicher Sperre werden genannt.
+
 ### `plugins`
 | Schlüssel | Bedeutung |
 |---|---|

@@ -3598,5 +3598,6 @@
  "retention.preview_trash": "Papierkorb",
  "retention.preview_none": "Aus Kategorien würde nichts entfernt.",
  "retention.preview_others": "Auch in Kategorien, die Sie nicht sehen dürfen (in der Summe gezählt).",
- "retention.preview_held": "Unter rechtlicher Sperre wird nichts entfernt:"
+ "retention.preview_held": "Unter rechtlicher Sperre wird nichts entfernt:",
+ "retention.hold_note_needed": "Bitte geben Sie einen Grund an, um die rechtliche Sperre zu setzen oder zu lösen."
 }

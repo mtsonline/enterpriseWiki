@@ -84,6 +84,12 @@ export async function retentionSection(panel: HTMLElement, c: Category): Promise
         else body.inherit = true;
       }
       if (holdChanged()) {
+        // the reason is required (the server checks it too)
+        if (!note.value.trim()) {
+          note.setAttribute('aria-invalid', 'true');
+          throw new Error(t('retention.hold_note_needed'));
+        }
+        note.removeAttribute('aria-invalid');
         body.legal_hold = hold.input.checked;
         body.legal_hold_note = note.value;
       }

@@ -3598,5 +3598,6 @@
  "retention.preview_trash": "Trash",
  "retention.preview_none": "Nothing would be removed from categories.",
  "retention.preview_others": "Also in categories you may not see (counted in the total).",
- "retention.preview_held": "Nothing is removed under a legal hold:"
+ "retention.preview_held": "Nothing is removed under a legal hold:",
+ "retention.hold_note_needed": "Please give a reason for setting or lifting the legal hold."
 }
