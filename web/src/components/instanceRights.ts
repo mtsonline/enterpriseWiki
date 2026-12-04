@@ -8,7 +8,7 @@ import { toast } from '../core/announce';
 import type { Group, Role } from '../core/types';
 import { button, checkbox, errorText, field, select } from './ui';
 import { elementRightsDialog } from './elementRights';
-import { userPicker } from './subjects';
+import { groupName, userPicker } from './subjects';
 import { loadCatalog } from './permissions';
 
 interface PermDef { key: string; label: string; description?: string }
@@ -40,7 +40,7 @@ export async function instanceRightsPanel(id: number): Promise<RightsPart> {
   }
   const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
-    : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? groups.find((g) => g.id === x.subject_id)?.name : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
+    : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? (() => { const g = groups.find((y) => y.id === x.subject_id); return g ? groupName(g) : undefined; })() : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
   const rows: { rule: Rule; boxes: Map<string, HTMLInputElement> }[] = [];
   const list = h('div', { class: 'ew-instance-rules' });
   const draw = () => list.replaceChildren(...(rows.length ? rows.map((row) => {
@@ -61,7 +61,7 @@ export async function instanceRightsPanel(id: number): Promise<RightsPart> {
   draw();
   // add a rule for a person, group, role or all signed-in people
   const type = select((['group', 'role', 'user', 'authenticated'] as const).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
   const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
   const user = userPicker({ label: t('acl.user') });
   const who = h('div');
@@ -113,7 +113,7 @@ export async function firstInstanceRulesEditor(type: string): Promise<{ el: HTML
   if (!available.length) return { el: h('p', null, t('instance.rights_no_extra')), value: () => [] };
   const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
-    : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? groups.find((g) => g.id === x.subject_id)?.name : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
+    : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? (() => { const g = groups.find((y) => y.id === x.subject_id); return g ? groupName(g) : undefined; })() : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
   const rows: { rule: Rule; boxes: Map<string, HTMLInputElement> }[] = [];
   const list = h('div', { class: 'ew-instance-rules' });
   const draw = () => list.replaceChildren(...(rows.length ? rows.map((row) => {
@@ -130,7 +130,7 @@ export async function firstInstanceRulesEditor(type: string): Promise<{ el: HTML
   }) : [h('p', null, t('instance.first_none'))]));
   draw();
   const type2 = select((['group', 'role', 'user', 'authenticated'] as const).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
   const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
   const user = userPicker({ label: t('acl.user') });
   const who = h('div');

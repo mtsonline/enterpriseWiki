@@ -3,7 +3,8 @@
 // and an editor for a list of subjects (who may see or change something).
 import { api } from '../core/api';
 import { h } from '../core/dom';
-import { t } from '../core/i18n';
+import { pick, t } from '../core/i18n';
+import { state } from '../core/state';
 import type { Group, Role } from '../core/types';
 import { type Choice, choiceList } from './choicelist';
 import { toast } from '../core/announce';
@@ -18,6 +19,23 @@ function groupsAndRoles() {
 }
 
 interface Chip { id: number; name: string; handle?: string }
+
+/** groupName names a group; a group of a category with its category
+ * ("Marketing / Editors"), so that it never looks like a group of the site
+ * (a category the user may not see stays unnamed). */
+export function groupName(g: Group): string {
+  if (!g.category_id) return g.name;
+  const cat = g.category && Object.keys(g.category).length ? pick(g.category, state.lang, state.site.default_language) : t('group.hidden_category');
+  return t('group.of_category', { category: cat, name: g.name });
+}
+
+/** groupsAt returns the groups that rules in category id may name: those of
+ * the site (with published groups of categories) and the groups of this
+ * category and of the categories above it that apply below. */
+export async function groupsAt(id: number): Promise<Group[]> {
+  const [site, local] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Group[]>(`categories/${id}/usable-groups`).catch(() => [])]);
+  return [...local, ...site.filter((g) => !local.some((x) => x.id === g.id))];
+}
 
 /** Looks people up by name or user name (at least SEARCH_MIN letters; the server limits the answer). */
 export async function searchUsers(q: string): Promise<Choice[]> {
@@ -46,13 +64,16 @@ export async function rolePicker(opts: { label: string; multiple?: boolean; init
 /** The groups and roles known to the browser (loaded once per page). */
 export function knownGroupsAndRoles(): Promise<{ groups: Group[]; roles: Role[] }> { return groupsAndRoles(); }
 
+/** nameOf names a group (groupName) or a role. */
+const nameOf = (x: { id: number; name: string; category_id?: number }): string => (x.category_id ? groupName(x as Group) : x.name);
+
 function namedPicker(items: { id: number; name: string }[], opts: { label: string; multiple?: boolean; initial?: number[]; help?: string; onChange?: () => void }): { el: HTMLElement; value: () => number[] } {
   if (!opts.multiple) {
-    const s = select([{ value: '', label: '—' }, ...items.map((g) => ({ value: String(g.id), label: g.name }))], opts.initial?.[0] ? String(opts.initial[0]) : '');
+    const s = select([{ value: '', label: '—' }, ...items.map((g) => ({ value: String(g.id), label: nameOf(g) }))], opts.initial?.[0] ? String(opts.initial[0]) : '');
     if (opts.onChange) s.addEventListener('change', opts.onChange);
     return { el: field(opts.label, s, { help: opts.help }), value: () => (s.value ? [Number(s.value)] : []) };
   }
-  const list = choiceList({ label: opts.label, items: items.map((g) => ({ id: g.id, name: g.name })), selected: opts.initial, help: opts.help, onChange: opts.onChange });
+  const list = choiceList({ label: opts.label, items: items.map((g) => ({ id: g.id, name: nameOf(g) })), selected: opts.initial, help: opts.help, onChange: opts.onChange });
   return { el: list.el, value: list.value };
 }
 
@@ -64,7 +85,7 @@ export async function subjectsEditor(legend: string, help: string, initial: Subj
   const addRow = (s: Subject) => {
     const type = select((['group', 'role', 'user', 'authenticated', 'guest'] as const).map((x) => ({ value: x, label: t(`acl.${x}`) })), s.type);
     type.setAttribute('aria-label', t('acl.subject_type'));
-    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })), s.type === 'group' ? String(s.id) : undefined);
+    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })), s.type === 'group' ? String(s.id) : undefined);
     groupSel.setAttribute('aria-label', t('acl.group'));
     const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })), s.type === 'role' ? String(s.id) : undefined);
     roleSel.setAttribute('aria-label', t('acl.role'));
@@ -103,7 +124,7 @@ export async function subjectChooser(opts: { guest?: boolean; initial?: Subject[
   const { groups, roles } = await groupsAndRoles();
   const kinds = (['user', 'group', 'role', 'authenticated', ...(opts.guest ? ['guest'] : [])] as const);
   const type = select(kinds.map((x) => ({ value: x, label: t(`acl.${x}`) })), opts.initial ?? 'user');
-  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
   const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })));
   const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
   const wrap = h('div');

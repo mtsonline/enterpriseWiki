@@ -21,6 +21,7 @@ import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
 import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
 import { forgetFeatured, setShownCategory } from './category';
 import { retentionSection } from './categoryRetention';
+import { groupsPanel } from './categoryGroups';
 
 interface CategoryResponse { category: Category; breadcrumbs: Category[]; elements: ElementSummary[]; space?: SpaceInfo | null }
 
@@ -46,7 +47,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   // each tab with the part of managing it needs (the parts of manage,
   // decision of the project owner, 03.12.2026); permissions: manage itself
   const ids = [...TABS.slice(0, 1), ...(appearanceAllowed() ? ['appearance'] : []), ...(transferAllowed(c) ? ['transfer'] : []),
-    ...TABS.slice(1), ...(canPart('core.categories.look') ? ['placement'] : []), ...(canPart('core.insights.view') ? ['insights'] : []),
+    ...TABS.slice(1), ...(canPart('core.categories.members') && !c.site ? ['groups'] : []), ...(canPart('core.categories.look') ? ['placement'] : []), ...(canPart('core.insights.view') ? ['insights'] : []),
     ...(hasPerm('core.settings.manage') ? ['retention'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (tb: string) => extra.find((x) => x.id === tb)?.label() ?? t(`category.tab.${tb}`);
   const initial = Math.max(0, ids.indexOf(query.get('tab') ?? 'general'));
@@ -174,6 +175,7 @@ async function renderTab(tab: string, panel: HTMLElement, c: Category, data: Cat
   if (tab === 'appearance' && appearanceAllowed()) return appearanceSettings(panel, c, data.breadcrumbs);
   if (tab === 'transfer' && transferAllowed(c)) transferPanel(panel, c);
   if (tab === 'insights' && canPart('core.insights.view')) await insightsPanel(panel, c);
+  if (tab === 'groups' && canPart('core.categories.members') && !c.site) await groupsPanel(panel, c);
   // where the building blocks appear in this category and below
   // the category Website is the general level: its placement is the one of
   // the whole website, for the template of the website (decision of the

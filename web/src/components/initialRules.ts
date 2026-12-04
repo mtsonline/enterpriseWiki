@@ -9,7 +9,7 @@ import { t } from '../core/i18n';
 import type { Group, Role } from '../core/types';
 import { button, field, formDialog, select } from './ui';
 import { loadCatalog, ruleEditor, summary } from './permissions';
-import { userPicker } from './subjects';
+import { groupName, userPicker } from './subjects';
 
 /** A rule of a category that is not created yet. */
 export interface DraftRule {
@@ -50,7 +50,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
     switch (r.subject_type) {
       case 'guest': return t('acl.guest');
       case 'authenticated': return t('acl.authenticated');
-      case 'group': return `${t('acl.group')}: ${groups.find((g) => g.id === r.subject_id)?.name ?? r.subject_id}`;
+      case 'group': return `${t('acl.group')}: ${(() => { const g = groups.find((x) => x.id === r.subject_id); return g ? groupName(g) : r.subject_id; })()}`;
       case 'role': return `${t('acl.role')}: ${roles.find((x) => x.id === r.subject_id)?.name ?? r.subject_id}`;
       default: return `${t('acl.user')}: ${r.name ?? `#${r.subject_id}`}`;
     }
@@ -83,7 +83,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
   };
   const add = async () => {
     const type = select(['group', 'role', 'user', 'authenticated', 'guest'].map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
     const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
     const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
     const who = h('div');

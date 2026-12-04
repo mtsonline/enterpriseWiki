@@ -14,7 +14,7 @@ import { toast } from '../core/announce';
 import { type Category, type Group, type Role, type Rule } from '../core/types';
 import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/permissions';
 import { personName } from '../components/person';
-import { transferRuleDialog, userPicker } from '../components/subjects';
+import { groupName, groupsAt, transferRuleDialog, userPicker } from '../components/subjects';
 import { button, errorText, field, formDialog, select } from '../components/ui';
 import { can, canPart } from '../components/widgets';
 
@@ -60,7 +60,7 @@ export async function permissionsSection(panel: HTMLElement, c: Category, change
   let defs: PermDef[] = [];
   try {
     let catalog;
-    [acl, groups, roles, catalog] = await Promise.all([api.get<ACL>(`categories/${c.id}/acl`), api.get<Group[]>('groups'), api.get<Role[]>('roles'), loadCatalog()]);
+    [acl, groups, roles, catalog] = await Promise.all([api.get<ACL>(`categories/${c.id}/acl`), groupsAt(c.id), api.get<Role[]>('roles'), loadCatalog()]);
     defs = catalog.permissions;
   } catch (e) {
     panel.append(h('p', { role: 'alert' }, errorText(e)));
@@ -77,7 +77,7 @@ export async function permissionsSection(panel: HTMLElement, c: Category, change
     switch (r.subject_type) {
       case 'guest': return t('acl.guest');
       case 'authenticated': return t('acl.authenticated');
-      case 'group': return `${t('acl.group')}: ${groups.find((g) => g.id === r.subject_id)?.name ?? r.subject_id}`;
+      case 'group': return `${t('acl.group')}: ${(() => { const g = groups.find((x) => x.id === r.subject_id); return g ? groupName(g) : r.subject_id; })()}`;
       case 'role': return `${t('acl.role')}: ${roles.find((x) => x.id === r.subject_id)?.name ?? r.subject_id}`;
       default: return `${t('acl.user')}: ${r.name ?? users.get(r.subject_id!) ?? '#' + r.subject_id}`;
     }
@@ -147,7 +147,7 @@ export async function permissionsSection(panel: HTMLElement, c: Category, change
   const add = async () => {
     // on the category Website never for everybody (the server refuses it too)
     const type = select((site ? ['group', 'role', 'user'] : ['group', 'role', 'user', 'authenticated', 'guest']).map((x) => ({ value: x, label: t(`acl.${x}`) })), 'group');
-    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })));
+    const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })));
     const roleSel = select(roles.map((o) => ({ value: String(o.id), label: o.name })));
     const user = userPicker({ label: t('acl.user'), help: t('acl.user_help') });
     const who = h('div');

@@ -27,6 +27,7 @@ import { permissionsAdmin } from './adminPermissions';
 import { auditAdmin } from './adminAudit';
 import { adminIdentityDialog, inviteDialog, scimAdmin } from './identity';
 import type { Group, MediaViewers, Role } from '../core/types';
+import { groupName } from '../components/subjects';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
 import { langName, setContext } from '../components/widgets';
@@ -367,9 +368,10 @@ async function groups(panel: HTMLElement): Promise<void> {
   };
   mount(panel, pageHeader(t('admin.groups'), sharedEditable() ? button(t('admin.group_create'), () => dialog(null), { variant: 'primary' }) : null), sharedNotice(), h('p', null, t('admin.groups_help')),
     table(t('admin.groups'), [t('common.name'), t('common.description'), t('admin.source'), t('admin.members'), t('admin.roles'), t('common.actions')],
-      gs.map((g) => h('tr', null, h('th', { scope: 'row' }, g.name), h('td', null, g.description), h('td', null, g.source ?? ''), h('td', null, String(g.members ?? '–')),
+      gs.map((g) => h('tr', null, h('th', { scope: 'row' }, groupName(g)), h('td', null, g.description), h('td', null, g.category_id ? t(`group.scope.${g.scope}`) : g.source ?? ''), h('td', null, String(g.members ?? '–')),
         h('td', null, (g.roles ?? []).map((id) => rs.find((r) => r.id === id)?.name ?? id).join(', ')),
-        h('td', { class: 'ew-actions' },
+        // a group of a category is managed in its category
+        g.category_id ? h('td', { class: 'ew-actions' }, h('a', { href: `/c/${g.category_id}/settings?tab=groups`, 'aria-label': t('group.manage_in_category_named', { name: groupName(g) }) }, t('group.manage_in_category'))) : h('td', { class: 'ew-actions' },
           button(t('admin.show_members'), () => void membersDialog(g, reload), { variant: 'link', ariaLabel: t('admin.members_of', { name: g.name }) }),
           button(t('common.edit'), () => dialog(g), { variant: 'link', ariaLabel: t('admin.edit_named', { name: g.name }) }),
           button(t('common.delete'), async () => {
