@@ -65,9 +65,11 @@ func TestCategoryGroups(t *testing.T) {
 	if code := eve.do("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["eve"]), nil, nil); code != 404 {
 		t.Fatalf("eve changed the group: %d", code)
 	}
-	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, &g, 200)
-	if len(g.Members) != 1 || g.Members[0].ID != ids["bob"] {
-		t.Fatalf("members: %+v", g.Members)
+	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, nil, 204)
+	var list []group
+	mia.must("GET", fmt.Sprintf("/api/v1/categories/%d/groups", mkt.ID), nil, &list, 200)
+	if len(list) != 1 || len(list[0].Members) != 1 || list[0].Members[0].ID != ids["bob"] {
+		t.Fatalf("members: %+v", list)
 	}
 	// the group counts in its category only
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", mkt.ID), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1}, nil, 201)
@@ -126,7 +128,7 @@ func TestCategoryGroups(t *testing.T) {
 	// taking it back needs the permission too
 	mia.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d", g.ID), map[string]any{"name": "Editors", "scope": "subtree"}, nil, 403)
 	// removing a member takes the access away
-	mia.must("DELETE", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, &g, 200)
+	mia.must("DELETE", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, ids["bob"]), nil, nil, 204)
 	if code := bob.do("GET", fmt.Sprintf("/api/v1/categories/%d", fin.ID), nil, nil); code != 404 {
 		t.Fatalf("bob still sees Finance: %d", code)
 	}

@@ -337,14 +337,14 @@ func (s *Service) DeleteCategoryGroup(ctx context.Context, id int64) error {
 
 // SetCategoryGroupMember adds (member) or removes a person. A new member
 // must be someone the caller may choose (the rules for finding people).
-func (s *Service) SetCategoryGroupMember(ctx context.Context, id, userID int64, member bool) (*CategoryGroup, error) {
+func (s *Service) SetCategoryGroupMember(ctx context.Context, id, userID int64, member bool) error {
 	g, err := s.categoryGroup(ctx, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if member {
 		if err := s.subjectChoosable(ctx, place{cat: g.CategoryID}, "user", userID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	changed := false
@@ -369,12 +369,12 @@ func (s *Service) SetCategoryGroupMember(ctx context.Context, id, userID int64, 
 		return audit.Log(ctx, tx, action, "category", g.CategoryID, nil, map[string]int64{"group": id, "user": userID})
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if changed {
 		s.membersChanged(ctx)
 	}
-	return s.withMembers(ctx, g)
+	return nil
 }
 
 // membersChanged renews the accounts (their groups) and the permission

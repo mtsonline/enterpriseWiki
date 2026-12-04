@@ -1027,6 +1027,143 @@ actions:
       - name: open
         given: ['core.categories.create#default', 'core.access.request#other']
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+  - id: core.categories.groups.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/groups
+    success_status: 200
+    summary:
+      text:
+        en: List the groups of a category with their members
+        de: Die Gruppen einer Kategorie mit ihren Mitgliedern auflisten
+    permission: {key: core.categories.members, scope: SCOPE_CATEGORY, category_param: "id"}
+    cli: {command: [category, groups, list], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        expect_json: '[{"name": "Editors", "scope": "category"}]'
+  - id: core.categories.groups.usable
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/usable-groups
+    success_status: 200
+    summary:
+      text:
+        en: List the groups of categories that rules in a category may name (besides the groups of the site)
+        de: Die Gruppen von Kategorien auflisten, die Regeln in einer Kategorie nennen dürfen (neben den Gruppen der Website)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "id"}
+    cli: {command: [category, groups, usable], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        expect_json: '[{"name": "Editors"}]'
+  - id: core.categories.groups.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/categories/{id}/groups
+    success_status: 201
+    summary:
+      text:
+        en: Create a group of a category (scope category, subtree or – with core.groups.publish – global)
+        de: Eine Gruppe einer Kategorie anlegen (Geltung Kategorie, darunter oder – mit core.groups.publish – global)
+    permission: {key: core.categories.members, scope: SCOPE_CATEGORY, category_param: "id"}
+    safety: {changes: true}
+    cli: {command: [category, groups, create], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"name": "Editors", "description": "Who writes the pages"}'
+        expect_json: '{"name": "Editors", "scope": "category"}'
+      - name: global_without_permission
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"name": "Everybody", "scope": "global"}'
+        status: 403
+      - name: separator
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"name": "A / B"}'
+        status: 400
+  - id: core.categories.groups.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/category-groups/{id}
+    success_status: 200
+    summary:
+      text:
+        en: Change name, description and scope of a group of a category (part members of its category; global needs core.groups.publish)
+        de: Name, Beschreibung und Geltung einer Gruppe einer Kategorie ändern (Teil Mitglieder ihrer Kategorie; global braucht core.groups.publish)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, groups, update], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.create#default']
+        path_params_json: '{"id": "${given.core.categories.groups.create#default.id}"}'
+        body_json: '{"name": "Editors", "scope": "subtree"}'
+        expect_json: '{"scope": "subtree"}'
+  - id: core.categories.groups.members.add
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/category-groups/{id}/members/{user}
+    success_status: 204
+    summary:
+      text:
+        en: Add a person to a group of a category
+        de: Eine Person zu einer Gruppe einer Kategorie hinzufügen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, groups, add-member], args: [id, user]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.create#default', 'core.users.create#default']
+        path_params_json: '{"id": "${given.core.categories.groups.create#default.id}", "user": "${given.core.users.create#default.id}"}'
+  - id: core.categories.groups.members.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/category-groups/{id}/members/{user}
+    success_status: 204
+    summary:
+      text:
+        en: Remove a person from a group of a category
+        de: Eine Person aus einer Gruppe einer Kategorie entfernen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, groups, remove-member], args: [id, user]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.members.add#default']
+        path_params_json: '{"id": "${given.core.categories.groups.create#default.id}", "user": "${given.core.users.create#default.id}"}'
+  - id: core.categories.groups.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/category-groups/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Delete a group of a category and every rule that names it
+        de: Eine Gruppe einer Kategorie löschen, mit allen Regeln, die sie nennen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, groups, delete], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.groups.create#default']
+        path_params_json: '{"id": "${given.core.categories.groups.create#default.id}"}'
   - id: core.elements.access_requests
     category: CATEGORY_ACTION
     method: GET

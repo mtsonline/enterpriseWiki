@@ -79,7 +79,7 @@ func (s *Server) routesCategoryGroups() {
 			if err != nil {
 				return nil, err
 			}
-			return s.app.Content.SetCategoryGroupMember(r.Context(), id, uid, add)
+			return h.NoContent{}, s.app.Content.SetCategoryGroupMember(r.Context(), id, uid, add)
 		}
 	}
 	// action: core.categories.groups.members.add
