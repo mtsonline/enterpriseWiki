@@ -5,15 +5,15 @@ import { h, uid } from '../core/dom';
 import { t } from '../core/i18n';
 import { state } from '../core/state';
 import { toast } from '../core/announce';
-import type { Group, Role } from '../core/types';
+import type { Role } from '../core/types';
 import { button, checkbox, errorText, field, select } from './ui';
 import { elementRightsDialog } from './elementRights';
-import { groupName, userPicker } from './subjects';
+import { groupName, groupsAt, userPicker } from './subjects';
 import { loadCatalog } from './permissions';
 
 interface PermDef { key: string; label: string; description?: string }
 interface Rule { subject_type: 'user' | 'group' | 'role' | 'authenticated'; subject_id: number | null; actions: string[]; name?: string }
-interface Rights { type: string; available: PermDef[]; mine: string[]; manage: boolean; rules?: Rule[] }
+interface Rights { type: string; category_id: number; available: PermDef[]; mine: string[]; manage: boolean; rules?: Rule[] }
 
 const label = (d: PermDef) => t(`perm.${d.key}`) || d.label;
 const help = (d: PermDef) => t(`perm.${d.key}_help`) || d.description || '';
@@ -38,7 +38,8 @@ export async function instanceRightsPanel(id: number): Promise<RightsPart> {
       h('p', null, r.mine.length ? t('instance.rights_mine') : t('instance.rights_none')),
       r.mine.length ? h('ul', null, ...r.available.filter((d) => r.mine.includes(d.key)).map((d) => h('li', null, label(d)))) : null));
   }
-  const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
+  // the groups that rules in the category of the instance may name
+  const [groups, roles] = await Promise.all([groupsAt(r.category_id), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
     : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? (() => { const g = groups.find((y) => y.id === x.subject_id); return g ? groupName(g) : undefined; })() : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
   const rows: { rule: Rule; boxes: Map<string, HTMLInputElement> }[] = [];
@@ -107,11 +108,11 @@ export interface FirstInstanceRule { subject_type: Rule['subject_type']; subject
  * of type (the tab "Additional permissions" of the editor when it creates
  * an element). The creator manages it in any case; the rules here are for
  * others. A type without such permissions says so. */
-export async function firstInstanceRulesEditor(type: string): Promise<{ el: HTMLElement; value(): FirstInstanceRule[] }> {
+export async function firstInstanceRulesEditor(type: string, category = 0): Promise<{ el: HTMLElement; value(): FirstInstanceRule[] }> {
   const catalog = await loadCatalog();
   const available = catalog.permissions.filter((d) => d.instance === type);
   if (!available.length) return { el: h('p', null, t('instance.rights_no_extra')), value: () => [] };
-  const [groups, roles] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Role[]>('roles').catch(() => [])]);
+  const [groups, roles] = await Promise.all([groupsAt(category), api.get<Role[]>('roles').catch(() => [])]);
   const subjectName = (x: Rule) => x.subject_type === 'authenticated' ? t('acl.authenticated')
     : `${t(`acl.${x.subject_type}`)}: ${x.name || (x.subject_type === 'group' ? (() => { const g = groups.find((y) => y.id === x.subject_id); return g ? groupName(g) : undefined; })() : x.subject_type === 'role' ? roles.find((o) => o.id === x.subject_id)?.name : '') || `#${x.subject_id}`}`;
   const rows: { rule: Rule; boxes: Map<string, HTMLInputElement> }[] = [];

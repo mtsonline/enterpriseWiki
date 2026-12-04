@@ -1387,6 +1387,7 @@
  "group.hidden_category": "Category",
  "group.manage_in_category": "In the category",
  "group.manage_in_category_named": "Manage {name} in its category",
+ "group.removed_not_here": "A group of a category that does not apply at the new place was removed from the rules.",
  "category.parts_locked": "Some settings are locked: you may change only the parts of managing this category that were given to you.",
  "placement.hidden": "Not shown",
  "placement.inherited": "inherited",

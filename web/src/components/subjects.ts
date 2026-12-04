@@ -32,8 +32,11 @@ export function groupName(g: Group): string {
 /** groupsAt returns the groups that rules in category id may name: those of
  * the site (with published groups of categories) and the groups of this
  * category and of the categories above it that apply below. */
-export async function groupsAt(id: number): Promise<Group[]> {
-  const [site, local] = await Promise.all([api.get<Group[]>('groups').catch(() => []), api.get<Group[]>(`categories/${id}/usable-groups`).catch(() => [])]);
+export async function groupsAt(id: number, below = false): Promise<Group[]> {
+  const [site, here] = await Promise.all([api.get<Group[]>('groups').catch(() => []),
+    id > 0 ? api.get<Group[]>(`categories/${id}/usable-groups`).catch(() => []) : Promise.resolve([] as Group[])]);
+  // for a new category below id: a group of id that applies only in id itself does not
+  const local = below ? here.filter((g) => !(g.scope === 'category' && g.category_id === id)) : here;
   return [...local, ...site.filter((g) => !local.some((x) => x.id === g.id))];
 }
 

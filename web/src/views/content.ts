@@ -11,7 +11,7 @@ import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { moreActions } from '../components/moreActions';
-import { breadcrumbs, can, categoryPicker, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
+import { breadcrumbs, can, categoryPicker, ctx, currentCategory, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
 import { elementRightsDialog, elementRightsNote } from '../components/elementRights';
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
@@ -334,13 +334,14 @@ export function newCategoryDialog(parent: number): void {
     // the tab "Permissions" as for an existing category (decision of the
     // project owner, 03.12.2026): on the top level reading by all signed-in
     // people is filled in; a template brings its own permissions
-    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0);
+    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0, 'category', Number(parentSel.value) || 0);
     const fromTemplate = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.rules_from_template'));
     const sync = () => {
       const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl;
       rules.el.hidden = tpl; fromTemplate.hidden = !tpl;
       rules.setTopLevel((Number(parentSel.value) || 0) === 0);
     };
+    parentSel.addEventListener('change', () => void rules.setPlace(Number(parentSel.value) || 0));
     from.addEventListener('change', sync);
     parentSel.addEventListener('change', sync);
     sync();
@@ -1047,7 +1048,7 @@ async function newElementRights(type: string): Promise<{ el: HTMLElement | null;
   const instance = !!state.site.element_types.find((x) => x.id === type)?.instance;
   const manage = can('manage');
   if (!state.user || (!manage && !instance)) return { el: null, value: () => ({}) };
-  const [rules, extra] = await Promise.all([manage ? initialRulesEditor(false, 'element') : null, firstInstanceRulesEditor(type)]);
+  const [rules, extra] = await Promise.all([manage ? initialRulesEditor(false, 'element', currentCategory()) : null, firstInstanceRulesEditor(type, currentCategory())]);
   const tabbed = tabs(t('erights.tabs'), [
     { label: t('erights.tab_rules'), panel: rules ? rules.el : h('p', null, t('erights.first_not_allowed')) },
     { label: t('erights.tab_extra'), panel: extra.el }]);

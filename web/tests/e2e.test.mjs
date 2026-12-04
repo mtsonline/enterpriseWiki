@@ -3993,6 +3993,20 @@ test('groups of a category: created in the tab Groups, filled, named with the ca
   const opt = add.locator('option', { hasText: `${title} / Editors` });
   assert.equal(await opt.count(), 1, 'the group of the category is offered');
   await add.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  // the first rules of a new subcategory offer it too (it applies below)
+  await page.goto(`${BASE}/c/${cat}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') await edit.click();
+  await idle();
+  await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
+  const nd = page.locator('dialog[open]');
+  await nd.getByRole('tab', { name: /^(permissions|berechtigungen)$/i }).click();
+  await nd.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
+  const inner = page.locator('dialog[open]').last();
+  await inner.locator('option', { hasText: `${title} / Editors` }).waitFor({ state: 'attached' });
+  await inner.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await nd.getByRole('button', { name: /^(cancel|abbrechen)$/i }).first().click();
 });
 
 test('placement: scope for a category – by default only the category itself, pages and subcategories when chosen', async () => {

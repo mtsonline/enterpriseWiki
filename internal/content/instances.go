@@ -45,6 +45,8 @@ func (s *Service) viewableType(ctx context.Context, elementID int64) (int64, str
 // InstanceRightsView is what GET /elements/{id}/rights returns.
 type InstanceRightsView struct {
 	Type string `json:"type"`
+	// CategoryID is the category of the instance (its groups apply there).
+	CategoryID int64 `json:"category_id"`
 	// Available are the permissions of the type (key, label, description).
 	Available []perm.Def `json:"available"`
 	// Mine are the caller's own permissions on the instance.
@@ -90,7 +92,7 @@ func (s *Service) InstanceRights(ctx context.Context, elementID int64) (*Instanc
 	if err != nil {
 		return nil, err
 	}
-	v := &InstanceRightsView{Type: inst.Type, Available: []perm.Def{}, Mine: mine}
+	v := &InstanceRightsView{Type: inst.Type, CategoryID: inst.CategoryID, Available: []perm.Def{}, Mine: mine}
 	for _, k := range perm.InstanceKeys(inst.Type) {
 		d, _ := perm.Lookup(k)
 		v.Available = append(v.Available, d)

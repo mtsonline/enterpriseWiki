@@ -1387,6 +1387,7 @@
  "group.hidden_category": "Kategorie",
  "group.manage_in_category": "In der Kategorie",
  "group.manage_in_category_named": "{name} in ihrer Kategorie verwalten",
+ "group.removed_not_here": "Eine Gruppe einer Kategorie, die am neuen Ort nicht gilt, wurde aus den Regeln entfernt.",
  "category.parts_locked": "Einige Einstellungen sind gesperrt. Sie dürfen nur die Teile der Verwaltung ändern, die Ihnen gegeben wurden.",
  "placement.hidden": "Nicht anzeigen",
  "placement.inherited": "geerbt",
