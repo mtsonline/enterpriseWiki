@@ -36,6 +36,12 @@ type resolver interface {
 	file(src string) string
 	// fileByID does the same for the number of an attachment.
 	fileByID(id string) string
+	// attached returns the pictures that belong to a post, in the order
+	// of the media library.
+	attached(post string) []string
+	// shared returns the content of a block that several posts share
+	// (a synced pattern), by its number.
+	shared(id string) (string, bool)
 }
 
 // use counts how often a block or shortcode occurs and which settings it
@@ -56,6 +62,11 @@ type converter struct {
 	// a block without a counterpart inside one is part of it and gets no
 	// mark of its own
 	inMissing int
+	// post is the number of the post being converted
+	post string
+	// sharing holds the shared blocks being written, against a block that
+	// contains itself
+	sharing map[string]bool
 }
 
 func newConverter(wiki *capabilities.List, blocks map[string]*Mapping, res resolver) *converter {
@@ -438,6 +449,30 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 	if m != nil {
 		as = m.As
 	}
+	if name == "block" {
+		// a block several posts share: its content is written here. It
+		// is a copy from now on; a change no longer reaches the others.
+		ref := ""
+		switch v := attrs["ref"].(type) {
+		case float64:
+			ref = strconv.FormatInt(int64(v), 10)
+		case string:
+			ref = v
+		}
+		if content, ok := c.res.shared(ref); ok && !c.sharing[ref] && len(c.sharing) < 10 {
+			if c.sharing == nil {
+				c.sharing = map[string]bool{}
+			}
+			c.sharing[ref] = true
+			nodes, err := xhtml.ParseFragment(strings.NewReader(newlines.Replace(markShortcodes(content))), &xhtml.Node{Type: xhtml.ElementNode, Data: "body", DataAtom: atom.Body})
+			if err == nil {
+				c.list(b, nodes, false, depth+1)
+			}
+			delete(c.sharing, ref)
+			c.lose("block shared by several posts (its content is copied into each of them)")
+			return
+		}
+	}
 	if c.inMissing > 0 && (as == AsMissing || as == AsMacro || as == AsEmbed) {
 		// part of a block that is kept as a whole
 		c.list(b, inner, false, depth+1)
@@ -595,6 +630,12 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 		var pics strings.Builder
 		for _, id := range strings.Split(attrs["ids"]+","+attrs["include"], ",") {
 			if ref := c.res.fileByID(strings.TrimSpace(id)); ref != "" {
+				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+			}
+		}
+		if attrs["ids"] == "" && attrs["include"] == "" {
+			// without numbers the gallery shows the pictures of its post
+			for _, ref := range c.res.attached(c.post) {
 				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
 			}
 		}

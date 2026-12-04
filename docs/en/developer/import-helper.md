@@ -15,7 +15,7 @@ It can do three things:
 2. **Anonymized copy:** the same export with the same structure, but without content, people and files. It allows developing the importer without the original leaving the house.
 3. **Import file:** the export converted into the format the wiki imports, with all content and files. Format and specification for the wiki: [import-file.md](import-file.md). The wiki itself cannot import the file yet.
 
-The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: the anonymized copy for WordPress, and further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
+The report compares the macros and elements in use with what the wiki covers (see below). The report compares the kinds of permissions as well. Not built yet: further systems. Bodies in the old wiki markup are converted; the import file counts them, so that such pages get compared with the source.
 
 The program is checked against exports built by hand and against 95 public sample exports of the open-source importer of XWiki (several versions, both formats). Every anonymized copy gave the same report as its original. These samples are not in the repository.
 
@@ -127,7 +127,7 @@ With `-system wordpress` the program reads the export of a WordPress site (forma
 ./ewiki-import-helper -system wordpress -in site.zip -report report.json -build site.ewikiimport -allow-gaps
 ```
 
-For WordPress there are the report and the import file; the anonymized copy is not built yet.
+For WordPress there are the report, the import file and the anonymized copy (`-anonymize`). The copy keeps the structure: items with type and state, the tree of pages, blocks and shortcodes with the names of their settings, the references between posts and the names of the files (empty). Text becomes filler (every letter an x), names and addresses become pseudonyms that are the same for the same original. A password becomes `x`. At the end the program reads the copy again: no word of a replaced value may be in it, unless it is a name of the structure as well. The names of blocks, shortcodes, settings and types stay readable; the program lists them so that you look at them before passing the copy on.
 
 | From the export | In the import file |
 |---|---|
@@ -140,6 +140,7 @@ For WordPress there are the report and the import file; the anonymized copy is n
 | Entry of a menu | link of the navigation (`shortcut`); the name of the menu and the nesting are lost (counted) |
 | old address of a post | redirect (`redirect`; the path is in `source` as `path`) |
 | featured image, "sticky" | properties `featured_image`, `sticky` |
+| Block that several posts share | its content is copied into every post that uses it (counted) |
 | other kinds of items (of plugins or the theme) | skipped, with kind and id |
 
 The export holds only the current content, no older versions.
@@ -210,4 +211,4 @@ Sources:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): forms, list queries, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki.
-- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file).
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file), `anonymize.go` (anonymized copy).

@@ -46,6 +46,8 @@ A link to <a href="https://old.example.org/secret-about/" onclick="steal()" clas
 
 [gallery ids="30,999"]
 
+[gallery columns="2"]
+
 Brackets that are no shortcode stay [sic] and [1].
 [orderform id="7" title="SECRET form"]
 <script>alert("SECRET script")</script><iframe src="https://video.example.org/embed/1" width="560"></iframe>
@@ -95,6 +97,10 @@ https://video.example.org/watch?v=1
 
 <!-- wp:latest-posts {"postsToShow":3} /-->
 
+<!-- wp:block {"ref":60} /-->
+
+<!-- wp:block {"ref":61} /-->
+
 <!-- wp:acme/price-widget {"priceSetting":"SECRET value"} -->
 <div class="wp-block-acme">SECRET widget</div>
 <!-- /wp:acme/price-widget -->`
@@ -131,6 +137,7 @@ func testWXR() string {
 		wxrItem("40", "nav_menu_item", "publish", "0", "", "40", "", meta("_menu_item_type", "post_type")+meta("_menu_item_object_id", "10")) +
 		wxrItem("41", "nav_menu_item", "publish", "0", "SECRET Outside", "41", "", meta("_menu_item_type", "custom")+meta("_menu_item_url", "https://partner.example.org/")) +
 		wxrItem("42", "nav_menu_item", "publish", "0", "SECRET Bad", "42", "", meta("_menu_item_type", "custom")+meta("_menu_item_url", "javascript:alert(1)")) +
+		wxrItem("60", "wp_block", "publish", "0", "SECRET shared", "secret-shared", "<!-- wp:paragraph -->\n<p>SECRET shared text</p>\n<!-- /wp:paragraph -->\n<!-- wp:block {\"ref\":60} /-->", "") +
 		wxrItem("50", "tribe_events", "publish", "0", "SECRET Event", "secret-event", "SECRET event text", "") +
 		"<item><title>no number</title><wp:post_type>post</wp:post_type><wp:status>publish</wp:status></item>" +
 		`</channel></rss>`
@@ -257,7 +264,7 @@ func TestReportHasNoContent(t *testing.T) {
 			params[m.Name] = append(params[m.Name], p.Name)
 		}
 	}
-	if uses["wp:paragraph"] != 3 || uses["wp:columns"] != 1 || uses["wp:column"] != 2 || uses["[caption]"] != 1 || uses["[gallery]"] != 1 || uses["[orderform]"] != 1 ||
+	if uses["wp:paragraph"] != 3 || uses["wp:columns"] != 1 || uses["wp:column"] != 2 || uses["[caption]"] != 1 || uses["[gallery]"] != 2 || uses["[orderform]"] != 1 ||
 		uses["[sic]"] != 0 || uses["wp:acme/price-widget"] != 1 || state["wp:acme/price-widget"] != "missing" || state["wp:button"] != "mapped" {
 		t.Errorf("uses %v states %v", uses, state)
 	}
@@ -395,7 +402,7 @@ func TestBuildImportFile(t *testing.T) {
 	for _, s := range ofKind(lines, "skipped") {
 		skipped[s.Source.Kind]++
 	}
-	if skipped["attachment"] != 1 || skipped["menu entry"] != 1 || skipped["tribe_events"] != 1 || skipped["post"] != 1 {
+	if skipped["attachment"] != 1 || skipped["menu entry"] != 1 || skipped["tribe_events"] != 1 || skipped["post"] != 1 || skipped["wp_block"] != 1 {
 		t.Errorf("skipped: %v", skipped)
 	}
 }
@@ -427,7 +434,7 @@ func TestConvertContent(t *testing.T) {
 			"<p>SECRET first line<br>\nsecond line</p>", "<h2>SECRET heading</h2>",
 			`<a href="/.ewiki-import/ref/e-10">the page</a>`, `one bad and one <a href="/.ewiki-import/ref/e-11">by number</a>`,
 			`<figure><img alt="SECRET alt" height="200" src="/.ewiki-import/file/f-30" width="300"><figcaption>SECRET caption</figcaption></figure>`,
-			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
+			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure>` + "\n" + `<figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
 			"stay [sic] and [1].",
 			`<span data-macro="import-missing" data-params="` + q(`{"params":{"id":"7","title":"SECRET form"},"source":"shortcode orderform"}`) + `"></span>`,
 			q(`"address":"https://video.example.org/embed/1"`), q(`"source":"element iframe"`), `<a href="https://video.example.org/embed/1">`,
@@ -440,6 +447,8 @@ func TestConvertContent(t *testing.T) {
 			`<div data-macro="import-raw-html" data-params="`, `SECRET raw`, q(`"source":"block html"`),
 			q(`"source":"block embed"`), `<a href="https://video.example.org/watch?v=1">`,
 			q(`"source":"block query"`),
+			// a shared block is copied; one that contains itself ends, one that is not there is marked
+			"<p>SECRET shared text</p>", q(`"params":{"ref":61},"source":"block block"`),
 			`<div data-macro="recent" data-params="` + q(`{"_import":{"params":{"postsToShow":3},"source":"block latest-posts"},"scope":"all"}`) + `"></div>`,
 			q(`"params":{"priceSetting":"SECRET value"},"source":"block acme/price-widget"`), "<div>SECRET widget</div>",
 		}, []string{"<!--", "style=", "block post-title", "block post-template"}},
@@ -570,6 +579,126 @@ func TestMappingIsValid(t *testing.T) {
 	for _, name := range []string{"grid", "button"} {
 		if wiki.Macro(name) == nil {
 			t.Errorf("the conversion writes the block %q, which the wiki does not have", name)
+		}
+	}
+}
+
+// The anonymized copy has none of the content and gives the same report
+// and the same structure of the import file as the original.
+func TestAnonymizedCopy(t *testing.T) {
+	for _, files := range []bool{true, false} {
+		orig := writeExport(t, files)
+		e, err := Open(orig, DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := Analyze(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(t.TempDir(), "copy")
+		res, err := Anonymize(e, out, AnonymizeOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = e.Close()
+		if res.Items != 16 || files && res.Files != 4 || !contains(res.KeptNames, "block columns") || !contains(res.KeptNames, "shortcode orderform") ||
+			!contains(res.KeptNames, "setting _yoast_wpseo_title") || !contains(res.KeptNames, "type tribe_events") {
+			t.Errorf("result: %+v", res)
+		}
+		if st, _ := os.Stat(out); st.Mode().Perm() != 0o600 {
+			t.Errorf("mode %v, want 0600", st.Mode().Perm())
+		}
+		// nothing of the content, in no entry and in no name
+		raw := map[string]string{}
+		if zr, err := zip.OpenReader(out); err == nil {
+			for _, zf := range zr.File {
+				rc, _ := zf.Open()
+				data, _ := io.ReadAll(rc)
+				_ = rc.Close()
+				raw[zf.Name] = string(data)
+				if zf.Name != "export.xml" && len(data) != 0 {
+					t.Errorf("%s is not empty", zf.Name)
+				}
+			}
+			_ = zr.Close()
+		} else {
+			data, _ := os.ReadFile(out)
+			raw["export.xml"] = string(data)
+		}
+		for name, data := range raw {
+			if m := secret.FindString(name + "\n" + data); m != "" {
+				i := strings.Index(name+"\n"+data, m)
+				t.Errorf("%s: content survived: …%s…", name, (name + "\n" + data)[max(0, i-60):i+30])
+			}
+			for _, bad := range []string{"2024-03-01", "steal", "partner", "alert", "photo", "paper"} {
+				if strings.Contains(data, bad) || strings.Contains(name, bad) {
+					t.Errorf("%s: %q survived", name, bad)
+				}
+			}
+		}
+		for _, keep := range []string{"<wp:post_password>x</wp:post_password>", `<!-- wp:acme/price-widget {"priceSetting":"XXXXXX xxxxx"} -->`,
+			`[gallery ids="30,999"]`, "[xxx]", `[orderform id="7" title="XXXXXX xxxx"]`} {
+			if !strings.Contains(raw["export.xml"], keep) {
+				t.Errorf("structure that must stay is missing: %s", keep)
+			}
+		}
+		// the copy reads like the original
+		c, err := Open(out, DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Analyze(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range got.Bodies {
+			got.Bodies[i].Bytes = 0
+		}
+		for i := range want.Bodies {
+			want.Bodies[i].Bytes = 0
+		}
+		got.Export.EntityBytes, want.Export.EntityBytes = 0, 0
+		got.Attachments.FileBytes, want.Attachments.FileBytes = 0, 0
+		a, _ := json.Marshal(got)
+		b, _ := json.Marshal(want)
+		if string(a) != string(b) {
+			t.Errorf("the report of the copy differs from the one of the original:\n%s\n%s", a, b)
+		}
+		imp := filepath.Join(t.TempDir(), "copy.ewikiimport")
+		if _, err := Build(c, imp, true); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		m, lines, _ := readImport(t, imp)
+		elements := 7 // without files there is no element for the media library
+		if files {
+			elements = 8
+		}
+		if m.Counts["element"] != elements || m.Counts["comment"] != 2 || m.Counts["shortcut"] != 2 || m.Counts["redirect"] != 6 || files && m.Counts["file"] != 2 {
+			t.Errorf("import file of the copy: %v", m.Counts)
+		}
+		// links between posts and to files still match
+		for _, r := range ofKind(lines, "revision") {
+			if r.Element == "e-20" && (!strings.Contains(r.Body.Source, `href="/.ewiki-import/ref/e-10"`) || files && !strings.Contains(r.Body.Source, `src="/.ewiki-import/file/f-30"`)) {
+				t.Errorf("links of the copy do not match any more: %s", r.Body.Source)
+			}
+		}
+	}
+}
+
+// The final check finds a word of the content that a rule would let through.
+func TestAnonymizeFinalCheck(t *testing.T) {
+	a := &anonymizer{secret: map[string]struct{}{}, allowed: map[string]struct{}{}}
+	a.protect("A Confidential plan")
+	a.allow("title plan")
+	for content, leak := range map[string]bool{"<title>Title 123</title> xxxxxxxxxxxx": false, "<title>the CONFIDENTIAL one</title>": true, "<p>plan</p>": false} {
+		name := filepath.Join(t.TempDir(), "copy.xml")
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.check(name); errors.Is(err, ErrLeak) != leak {
+			t.Errorf("%q: %v", content, err)
 		}
 	}
 }

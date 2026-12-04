@@ -15,7 +15,7 @@ Sie kann drei Dinge:
 2. **Anonymisierte Kopie:** derselbe Export mit gleicher Struktur, aber ohne Inhalte, Personen und Dateien. Mit ihr lässt sich der Importer entwickeln, ohne dass das Original das Haus verlässt.
 3. **Import-Datei:** der Export umgewandelt in das Format, das das Wiki importiert, mit allen Inhalten und Dateien. Format und Vorgabe für das Wiki: [import-file.md](import-file.md). Das Wiki selbst kann die Datei noch nicht importieren.
 
-Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind die anonymisierte Kopie für WordPress und weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
+Der Bericht vergleicht die genutzten Makros und Elemente mit dem, was das Wiki abbildet (siehe unten). Der Bericht vergleicht auch die Arten von Rechten. Noch nicht gebaut sind weitere Systeme. Inhalte in der alten Wiki-Auszeichnung werden umgewandelt; die Import-Datei zählt sie, damit man solche Seiten mit der Quelle vergleicht.
 
 Geprüft ist das Programm an selbst gebauten Exporten und an 95 öffentlichen Beispiel-Exporten des quelloffenen Importers von XWiki (verschiedene Versionen, beide Formate). Jede anonymisierte Kopie ergab denselben Bericht wie ihr Original. Diese Beispiele liegen nicht im Repository.
 
@@ -127,7 +127,7 @@ Mit `-system wordpress` liest das Programm den Export einer WordPress-Site (Form
 ./ewiki-import-helper -system wordpress -in site.zip -report bericht.json -build site.ewikiimport -allow-gaps
 ```
 
-Für WordPress gibt es Bericht und Import-Datei; die anonymisierte Kopie ist noch nicht gebaut.
+Für WordPress gibt es Bericht, Import-Datei und anonymisierte Kopie (`-anonymize`). Die Kopie behält den Aufbau: Einträge mit Art und Zustand, den Baum der Seiten, Blöcke und Shortcodes mit den Namen ihrer Einstellungen, die Verweise zwischen Beiträgen und die Namen der Dateien (leer). Text wird Fülltext (jeder Buchstabe ein x), Namen und Adressen werden Pseudonyme, die für denselben Ausgangswert gleich sind. Ein Passwort wird zu `x`. Am Ende liest das Programm die Kopie noch einmal: Kein Wort eines ersetzten Werts darf darin stehen, außer es ist auch ein Name der Struktur. Die Namen von Blöcken, Shortcodes, Einstellungen und Arten bleiben lesbar; das Programm listet sie auf, damit Sie sie vor der Weitergabe ansehen.
 
 | Aus dem Export | In der Import-Datei |
 |---|---|
@@ -140,6 +140,7 @@ Für WordPress gibt es Bericht und Import-Datei; die anonymisierte Kopie ist noc
 | Eintrag eines Menüs | Link der Navigation (`shortcut`); Name des Menüs und Verschachtelung gehen verloren (gezählt) |
 | alte Adresse eines Beitrags | Weiterleitung (`redirect`; der Pfad steht in `source` als `path`) |
 | Beitragsbild, „oben halten“ | Eigenschaften `featured_image`, `sticky` |
+| Block, den mehrere Beiträge teilen | sein Inhalt wird in jeden Beitrag kopiert, der ihn nutzt (gezählt) |
 | andere Arten von Einträgen (von Plugins oder dem Theme) | übersprungen, mit Art und Kennung |
 
 Der Export enthält nur den aktuellen Inhalt, keine älteren Versionen.
@@ -210,4 +211,4 @@ Quellen:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): Formulare, Abfragen von Listen, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): wandelt die alte Wiki-Auszeichnung in das Speicherformat um.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um.
-- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei).
+- [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei), `anonymize.go` (anonymisierte Kopie).

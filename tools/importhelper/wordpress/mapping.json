@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.1",
+ "version": "2026-12-04.2",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -511,9 +511,9 @@
   },
   {
    "source": "wp:block",
-   "state": "missing",
+   "state": "partial",
    "as": "missing",
-   "note": "Part of a template of the site (lists of posts, parts of a post, comments, name and logo of the site). In the wiki the template and the blocks blog and recent do this; kept as a marked block."
+   "note": "A block several posts share (a synced pattern). Its content is copied into every post that uses it; a later change no longer reaches the others. Counterpart in the wiki: shared blocks."
   },
   {
    "source": "wp:pattern",
@@ -543,7 +543,7 @@
    "source": "[gallery]",
    "state": "partial",
    "as": "html",
-   "note": "The pictures named by number follow one after another; columns and links of the gallery are lost."
+   "note": "The pictures named by number follow one after another, without numbers the pictures that belong to the post; columns and links of the gallery are lost."
   },
   {
    "source": "[audio]",

@@ -58,6 +58,7 @@ type builder struct {
 	hasFile   map[string]bool   // attachment -> its file is in the export
 	questions map[string]bool
 	skipped   []importfile.Line
+	blocks    map[string]string // number of a shared block -> its content
 }
 
 func (b *builder) userRef(login string) string {
@@ -112,6 +113,27 @@ func (b *builder) file(src string) string {
 	}
 	return ""
 }
+
+// pictures are the endings of files a gallery shows.
+var pictures = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".avif": true, ".svg": true}
+
+func (b *builder) attached(post string) []string {
+	var out []string
+	for _, it := range b.s.items {
+		if it.typ == "attachment" && it.parent == post && post != "" && b.hasFile[it.id] && pictures[path.Ext(fileAddress(it.attachment))] {
+			out = append(out, importfile.RefPrefix+"file/f-"+it.id)
+		}
+	}
+	return out
+}
+
+func (b *builder) shared(id string) (string, bool) {
+	content, ok := b.blocks[id]
+	return content, ok
+}
+
+// maxSharedBytes limits the shared blocks kept in memory.
+const maxSharedBytes = 64 << 20
 
 func (b *builder) fileByID(id string) string {
 	if b.hasFile[id] {
@@ -199,11 +221,22 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, _, err := readSite(e, nil)
+	// the blocks several posts share are kept: a post that uses one gets
+	// its content
+	shared, sharedBytes := map[string]string{}, 0
+	s, _, err := readSite(e, func(it *item, x *Elem) error {
+		if it.typ == "wp_block" && it.status == "publish" {
+			if body := x.Get("content:encoded"); sharedBytes+len(body) <= maxSharedBytes {
+				shared[it.id] = body
+				sharedBytes += len(body)
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{e: e, s: s, users: map[string]string{}, byUID: map[string]string{}, isElement: map[string]bool{}, category: map[string]string{},
+	b := &builder{e: e, s: s, blocks: shared, users: map[string]string{}, byUID: map[string]string{}, isElement: map[string]bool{}, category: map[string]string{},
 		paths: map[string]string{}, files: map[string]string{}, hasFile: map[string]bool{}, questions: map[string]bool{}}
 	b.conv = newConverter(wiki, blocks, b)
 	for _, a := range s.authors {
@@ -445,6 +478,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		if at == "" {
 			at = it.date
 		}
+		b.conv.post = it.id
 		if err := add(importfile.Line{Kind: "revision", Element: "e-" + it.id, Number: 1, Title: it.title, Author: b.userRef(it.creator), At: at,
 			Body: &importfile.Body{Format: "html", Source: b.conv.convert(x.Get("content:encoded"))}}); err != nil {
 			return err
@@ -576,6 +610,8 @@ func (b *builder) write(w *importfile.Writer) error {
 		case b.isElement[it.id] || it.typ == "attachment" || it.typ == "nav_menu_item":
 		case it.typ == "page" || it.typ == "post":
 			b.skip(it.typ, it.id, "state "+identifier(it.status)+" is not carried over")
+		case it.typ == "wp_block":
+			b.skip(it.typ, it.id, "a block shared by several posts: its content is copied into every post that uses it")
 		default:
 			b.skip(it.typ, it.id, "items of this type have no counterpart yet")
 		}

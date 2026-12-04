@@ -15,9 +15,11 @@ var versionForm = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$`)
 // nobody resolves nothing: the report only counts.
 type nobody struct{}
 
-func (nobody) link(string) string     { return "" }
-func (nobody) file(string) string     { return "" }
-func (nobody) fileByID(string) string { return "" }
+func (nobody) link(string) string           { return "" }
+func (nobody) file(string) string           { return "" }
+func (nobody) fileByID(string) string       { return "" }
+func (nobody) attached(string) []string     { return nil }
+func (nobody) shared(string) (string, bool) { return "", false }
 
 // Analyze reads the export and describes its structure: kinds of items,
 // blocks and shortcodes with the names of their settings, files, and how
@@ -207,7 +209,7 @@ func Analyze(e *Export) (*report.Report, error) {
 			}
 		case "post":
 			st.BlogPosts++
-		case "attachment", "nav_menu_item":
+		case "attachment", "nav_menu_item", "wp_block":
 		default:
 			other[it.typ]++
 		}
@@ -235,6 +237,7 @@ func Analyze(e *Export) (*report.Report, error) {
 	find("info", "comments-unapproved", "comments that were not approved; not carried over", unapproved)
 	find("info", "pingbacks", "pingbacks and trackbacks; not carried over", pings)
 	find("info", "menu-entries", "entries of menus; carried over as links of the navigation, without the structure of the menus", types["nav_menu_item"])
+	find("info", "shared-blocks", "blocks shared by several posts; the content is copied into every post that uses one", types["wp_block"])
 	for _, c := range report.SortedCounts(other) {
 		find("warning", "item-type:"+c.Name, "items of a type without a counterpart yet (a plugin or the theme); listed as skipped in the import file", c.Count)
 	}

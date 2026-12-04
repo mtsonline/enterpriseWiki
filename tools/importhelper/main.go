@@ -5,10 +5,10 @@
 // This version reads exports of Confluence (XML and the tables of the Cloud
 // variant) and of WordPress (WXR). It writes a report about the structure
 // of the export (objects, macros or blocks with their parameters, files;
-// never content), with -build the import file for the wiki and, for
-// Confluence, with -anonymize a copy of the export with the same structure
-// and without content, people or files. The copy is meant for developing
-// the importer where the original must not leave the house.
+// never content), with -build the import file for the wiki and, with
+// -anonymize, a copy of the export with the same structure and without
+// content, people or files. The copy is meant for developing the importer
+// where the original must not leave the house.
 //
 // The program only reads the export, needs no network and no database.
 //
@@ -82,9 +82,6 @@ func run(args []string) error {
 	switch *system {
 	case "confluence":
 	case "wordpress":
-		if *anonymize != "" {
-			return fmt.Errorf("the anonymized copy is not available for WordPress yet")
-		}
 		wlim := wordpress.DefaultLimits()
 		wlim.MaxXMLBytes = *maxXML << 30
 		exp, err := wordpress.Open(*in, wlim)
@@ -96,14 +93,27 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := writeReport(rep, *reportFile, *lang); err != nil || *build == "" {
+		if err := writeReport(rep, *reportFile, *lang); err != nil {
 			return err
 		}
-		res, err := wordpress.Build(exp, *build, *allowGaps)
-		if err != nil {
-			return err
+		if *build != "" {
+			res, err := wordpress.Build(exp, *build, *allowGaps)
+			if err != nil {
+				return err
+			}
+			printBuild(res.Manifest, *build, res.Bytes, res.SHA256, *lang)
 		}
-		printBuild(res.Manifest, *build, res.Bytes, res.SHA256, *lang)
+		if *anonymize != "" {
+			res, err := wordpress.Anonymize(exp, *anonymize, wordpress.AnonymizeOptions{KeepDates: *keepDates})
+			if err != nil {
+				return err
+			}
+			text := copyTexts[*lang]
+			fmt.Printf("\n== %s ==\n  "+wpCopyTexts[*lang]+"\n  %s\n", text[0], *anonymize, res.Items, res.Files, text[3])
+			for _, n := range res.KeptNames {
+				fmt.Println("    " + n)
+			}
+		}
 		return nil
 	default:
 		return fmt.Errorf("system %q is not supported yet", *system)
@@ -214,6 +224,12 @@ var buildTexts = map[string][4]string{
 		"nicht vollständig übernommen (in der Datei markiert erhalten):",
 		"Die Import-Datei enthält alle Inhalte und persönlichen Daten. Schützen Sie sie wie den Export.",
 	},
+}
+
+// wpCopyTexts is the summary of the anonymized copy of a WordPress export.
+var wpCopyTexts = map[string]string{
+	"en": "%s: %d items, %d files of the media library (empty); checked after writing",
+	"de": "%s: %d Einträge, %d Dateien der Mediathek (leer); nach dem Schreiben geprüft",
 }
 
 // copyTexts are the texts about the anonymized copy by language: heading,
