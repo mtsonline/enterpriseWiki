@@ -39,7 +39,7 @@ func spKeyRoutes(host *coreplugin.Host, forget func()) {
 		if !exists {
 			return map[string]any{"current": nil, "next": nil, "previous": nil}, nil
 		}
-		ks, err := loadSPKeys(ctx, host.DB, host.Secrets)
+		ks, err := loadSPKeys(ctx, host.DB, host.OwnKeys())
 		if err != nil {
 			return nil, err
 		}
@@ -62,10 +62,10 @@ func spKeyRoutes(host *coreplugin.Host, forget func()) {
 			return nil, err
 		}
 		// the first pair is made if there is none yet, then its successor
-		if _, err := loadSPKeys(ctx, host.DB, host.Secrets); err != nil {
+		if _, err := loadSPKeys(ctx, host.DB, host.OwnKeys()); err != nil {
 			return nil, err
 		}
-		if err := prepareSPKey(ctx, host.DB, host.Secrets, time.Now()); err != nil {
+		if err := prepareSPKey(ctx, host.DB, host.OwnKeys(), time.Now()); err != nil {
 			return nil, err
 		}
 		forget()
@@ -79,14 +79,14 @@ func spKeyRoutes(host *coreplugin.Host, forget func()) {
 		if err := perm.Require(ctx, "core.settings.manage"); err != nil {
 			return nil, err
 		}
-		if err := switchSPKey(ctx, host.DB, host.Secrets); err != nil {
+		if err := switchSPKey(ctx, host.DB, host.OwnKeys()); err != nil {
 			return nil, err
 		}
 		forget()
 		return status(ctx)
 	})
 	host.RegisterWorker("sp-keys", 6*time.Hour, func(ctx context.Context) error {
-		if err := renewSPKeys(ctx, host.DB, host.Secrets, time.Now()); err != nil {
+		if err := renewSPKeys(ctx, host.DB, host.OwnKeys(), time.Now()); err != nil {
 			return err
 		}
 		forget()

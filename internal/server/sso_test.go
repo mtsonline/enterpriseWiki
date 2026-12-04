@@ -451,15 +451,17 @@ func TestSAMLSPKeySealed(t *testing.T) {
 	e := setupWith(t, func(c *config.Config) { c.Secrets.Mode = "pq" })
 	ctx := t.Context()
 	f := newFakeSAML(t, e, map[string]any{"attr_username": "uid"})
-	var stored string
-	if err := e.app.DB.QueryRow(ctx, `SELECT key_pem FROM plugin_shib_sp WHERE id=1`).Scan(&stored); err != nil {
+	// the key is a version of auth.shib/sp in the key store
+	var keyID int64
+	var stored []byte
+	if err := e.app.DB.QueryRow(ctx, `SELECT k.id, k.private FROM plugin_shib_sp s JOIN keys k ON k.id = s.key_id WHERE s.id=1`).Scan(&keyID, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(stored, "ews1:q:") || strings.Contains(stored, "PRIVATE KEY") {
+	if !strings.HasPrefix(string(stored), "ews1:q:") || strings.Contains(string(stored), "PRIVATE KEY") {
 		t.Fatalf("SP key not sealed: %.40q", stored)
 	}
 	// bound to its row: copied elsewhere it does not open
-	if _, err := e.app.Instance.Secrets.OpenString(stored, secrets.AAD("plugin_shib_sp", "2")); err == nil {
+	if _, err := e.app.Instance.Secrets.Open(stored, secrets.AAD("keys", fmt.Sprint(keyID+1))); err == nil {
 		t.Fatal("sealed SP key opens for another row")
 	}
 	c := e.client()
@@ -468,17 +470,18 @@ func TestSAMLSPKeySealed(t *testing.T) {
 	}
 
 	// a key stored in plain (mode plain before) still works and rewrap seals it
-	plain, err := e.app.Instance.Secrets.OpenString(stored, secrets.AAD("plugin_shib_sp", "1"))
+	plain, err := e.app.Instance.Secrets.Open(stored, secrets.AAD("keys", fmt.Sprint(keyID)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_shib_sp SET key_pem=$1`, plain); err != nil {
+	if _, err := e.app.DB.Exec(ctx, `UPDATE keys SET private=$2 WHERE id=$1`, keyID, plain); err != nil {
 		t.Fatal(err)
 	}
+	e.app.KeyStore.Forget()
 	admin := e.client()
 	admin.login("admin", adminPW)
 	admin.must("POST", "/api/v1/admin/secrets/rewrap", nil, nil, 200)
-	if err := e.app.DB.QueryRow(ctx, `SELECT key_pem FROM plugin_shib_sp WHERE id=1`).Scan(&stored); err != nil || !strings.HasPrefix(stored, "ews1:q:") {
+	if err := e.app.DB.QueryRow(ctx, `SELECT private FROM keys WHERE id=$1`, keyID).Scan(&stored); err != nil || !strings.HasPrefix(string(stored), "ews1:q:") {
 		t.Fatalf("rewrap left the SP key plain: %.40q %v", stored, err)
 	}
 }

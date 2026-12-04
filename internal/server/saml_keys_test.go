@@ -7,6 +7,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/crewjam/saml"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
@@ -96,23 +98,33 @@ func TestSAMLKeyRenewal(t *testing.T) {
 	if loc := f.login(t, e, e.client(), "/"); loc != "/" {
 		t.Fatalf("sign-in with the old certificate after the switch: %s", loc)
 	}
-	// all keys stay sealed, each bound to its place
-	var cur, prev string
-	if err := e.app.DB.QueryRow(ctx, `SELECT key_pem, prev_key_pem FROM plugin_shib_sp WHERE id=1`).Scan(&cur, &prev); err != nil {
+	// all keys are versions of auth.shib/sp in the key store, sealed and
+	// each bound to its row: the switch only changed the references
+	var curID, prevID int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT key_id, prev_key_id FROM plugin_shib_sp WHERE id=1`).Scan(&curID, &prevID); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []string{cur, prev} {
-		if !strings.HasPrefix(v, "ews1:q:") {
-			t.Fatalf("key not sealed: %.30q", v)
+	var prevSealed []byte
+	for _, id := range []int64{curID, prevID} {
+		var name string
+		var private []byte
+		if err := e.app.DB.QueryRow(ctx, `SELECT name, private FROM keys WHERE id=$1`, id).Scan(&name, &private); err != nil {
+			t.Fatal(err)
+		}
+		if name != "auth.shib/sp" || !strings.HasPrefix(string(private), "ews1:q:") {
+			t.Fatalf("key %d: %s %.30q", id, name, private)
+		}
+		if id == prevID {
+			prevSealed = private
 		}
 	}
-	if _, err := e.app.Instance.Secrets.OpenString(prev, secrets.AAD("plugin_shib_sp", "1")); err == nil {
+	if _, err := e.app.Instance.Secrets.Open(prevSealed, secrets.AAD("keys", fmt.Sprint(curID))); err == nil {
 		t.Fatal("the previous key opens at the place of the current one")
 	}
 
 	// the worker: a current pair that expires in 30 days gets a successor …
-	soon := sealedPair(t, e, time.Now().Add(30*24*time.Hour))
-	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_shib_sp SET key_pem=$1, cert_pem=$2`, soon[0], soon[1]); err != nil {
+	soon := storedPair(t, e, time.Now().Add(30*24*time.Hour))
+	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_shib_sp SET key_id=$1`, soon); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.app.Workers.RunOnce(ctx, "auth.shib.sp-keys"); err != nil {
@@ -155,9 +167,9 @@ func TestSAMLKeyRenewal(t *testing.T) {
 	}
 }
 
-// sealedPair makes an RSA key pair with a certificate that expires at
-// notAfter, the key sealed for the place of the current SP key.
-func sealedPair(t *testing.T, e *env, notAfter time.Time) [2]string {
+// storedPair makes an RSA key pair with a certificate that expires at
+// notAfter and stores it as a version of auth.shib/sp; it returns its id.
+func storedPair(t *testing.T, e *env, notAfter time.Time) int64 {
 	t.Helper()
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "old"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: notAfter}
@@ -165,10 +177,18 @@ func sealedPair(t *testing.T, e *env, notAfter time.Time) [2]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
-	sealed, err := e.app.Instance.Secrets.SealString(keyPEM, secrets.AAD("plugin_shib_sp", "1"))
+	cert, _ := x509.ParseCertificate(der)
+	var id int64
+	err = pgx.BeginFunc(t.Context(), e.app.DB, func(tx pgx.Tx) error {
+		k, err := e.app.KeyStore.AddX509(t.Context(), tx, "auth.shib", "auth.shib/sp", "test", key, cert,
+			string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})))
+		if err == nil {
+			id = k.ID
+		}
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return [2]string{sealed, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
+	return id
 }
