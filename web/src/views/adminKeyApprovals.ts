@@ -163,7 +163,7 @@ export async function approvalsSection(reload: () => Promise<void>): Promise<HTM
         h('td', null, t('keys.policy.hours', { n: p.wait_hours })),
         h('td', null, t('keys.policy.hours', { n: p.valid_hours })),
         h('td', null, requireLabel(p.require)),
-        h('td', null, manage ? button(t('keys.policy.change'), () => policyDialog(p, pol.approvers, reload), { variant: 'secondary', ariaLabel: t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }) }) : ''))))));
+        h('td', null, manage ? button(t('keys.policy.change'), () => policyDialog(p, pol.approvers, reload), { variant: 'secondary', ariaLabel: `${t('keys.policy.change')}: ${t(`keys.action.${p.action}`)}` }) : ''))))));
   return h('section', { id: 'requests', 'aria-labelledby': 'keys-approvals-h' },
     h('h2', { id: 'keys-approvals-h' }, t('keys.approvals')),
     h('p', { class: 'ew-help' }, t('keys.approvals_help')),

@@ -8627,7 +8627,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     const policy = async (approvals) => {
       await kp.goto(`${BASE}/app/admin/keys`);
       await settle(kp);
-      await kp.locator('tr[data-policy="core.keys.renew"]').getByRole('button', { name: /^(policy|richtlinie)/i }).click();
+      await kp.locator('tr[data-policy="core.keys.renew"]').getByRole('button', { name: /^(change|ändern)/i }).click();
       const pd = kp.locator('dialog[open]');
       await pd.getByLabel(/^(approvals of other people|freigaben anderer personen)/i).fill(String(approvals));
       return pd;
