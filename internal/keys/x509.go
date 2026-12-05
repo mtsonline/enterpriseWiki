@@ -69,7 +69,8 @@ func (s *Store) AddX509(ctx context.Context, tx pgx.Tx, owner, name, purpose str
 	if _, err := tx.Exec(ctx, `UPDATE keys SET private=$2 WHERE id=$1`, k.ID, sealed); err != nil {
 		return nil, err
 	}
-	return k, nil
+	return k, AppendLog(ctx, tx, EventCreate, k.Ref(), map[string]any{"algorithm": k.Algorithm, "purpose": purpose,
+		"subject": cert.Subject.String(), "not_after": cert.NotAfter})
 }
 
 func samePublic(a, b crypto.PublicKey) bool {
@@ -158,6 +159,9 @@ func (s *Store) Delete(ctx context.Context, tx pgx.Tx, owner string, id int64) e
 		return ErrNotOwner
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM keys WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if err := AppendLog(ctx, tx, EventDelete, k.Ref(), nil); err != nil {
 		return err
 	}
 	s.mu.Lock()

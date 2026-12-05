@@ -173,3 +173,85 @@ func TestKeyExpiryWarnings(t *testing.T) {
 		t.Fatalf("a retired version warns: %d", warnings("keeper"))
 	}
 }
+
+// TestKeyLog (K3a): events about keys land in a chained log that only
+// grows; checkpoints seal it; the check finds a changed or missing entry.
+func TestKeyLog(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	st := e.app.KeyStore
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := st.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("POST", "/api/v1/admin/keys/renew", map[string]any{"name": "core/seal"}, nil, 204)
+	if err := e.app.Workers.RunOnce(ctx, "keys.log.checkpoint"); err != nil {
+		t.Fatal(err)
+	}
+	var log []struct {
+		Seq   int64  `json:"seq"`
+		Event string `json:"event"`
+		Key   string `json:"key"`
+		Actor string `json:"actor"`
+	}
+	admin.must("GET", "/api/v1/admin/keys/log", nil, &log, 200)
+	if len(log) < 2 || log[0].Event != "renew" || log[0].Key != "core/seal@2" || log[0].Actor == "system" || log[len(log)-1].Event != "create" {
+		t.Fatalf("key log: %+v", log)
+	}
+	type check struct {
+		OK          bool   `json:"ok"`
+		Entries     int64  `json:"entries"`
+		Checkpoints int    `json:"checkpoints"`
+		Problem     string `json:"problem"`
+		At          int64  `json:"at"`
+	}
+	verify := func() check {
+		t.Helper()
+		var c check
+		admin.must("GET", "/api/v1/admin/keys/log/verify", nil, &c, 200)
+		return c
+	}
+	if c := verify(); !c.OK || c.Checkpoints != 1 || c.Entries != int64(len(log)) {
+		t.Fatalf("a sound log: %+v", c)
+	}
+	// it only grows
+	if _, err := e.app.DB.Exec(ctx, `UPDATE key_log SET actor='mallory' WHERE seq=1`); err == nil {
+		t.Fatal("an entry of the key log was changed")
+	}
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM key_log WHERE seq=1`); err == nil {
+		t.Fatal("an entry of the key log was deleted")
+	}
+	// someone with full access to the database goes around the rule: found
+	if _, err := e.app.DB.Exec(ctx, `ALTER TABLE key_log DISABLE TRIGGER key_log_append_only; ALTER TABLE key_log_checkpoints DISABLE TRIGGER key_log_checkpoints_append_only; UPDATE key_log SET actor='mallory' WHERE seq=1`); err != nil {
+		t.Fatal(err)
+	}
+	if c := verify(); c.OK || c.At != 1 {
+		t.Fatalf("a changed entry: %+v", c)
+	}
+	if _, err := e.app.DB.Exec(ctx, `UPDATE key_log SET actor=$1 WHERE seq=1`, log[len(log)-1].Actor); err != nil {
+		t.Fatal(err)
+	}
+	if c := verify(); !c.OK {
+		t.Fatalf("restored: %+v", c)
+	}
+	// a checkpoint whose seal does not fit
+	if _, err := e.app.DB.Exec(ctx, `UPDATE key_log_checkpoints SET sig_mldsa = sha256(sig_mldsa)`); err != nil {
+		t.Fatal(err)
+	}
+	if c := verify(); c.OK {
+		t.Fatalf("a checkpoint with a wrong seal: %+v", c)
+	}
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM key_log_checkpoints`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM key_log WHERE seq=1`); err != nil {
+		t.Fatal(err)
+	}
+	if c := verify(); c.OK || c.At != 1 {
+		t.Fatalf("a missing entry: %+v", c)
+	}
+}

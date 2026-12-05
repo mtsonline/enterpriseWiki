@@ -559,6 +559,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/admin/secrets/rewrap` |
 | `GET` | `/api/v1/admin/keys` |
 | `POST` | `/api/v1/admin/keys/renew` |
+| `GET` | `/api/v1/admin/keys/log` |
+| `GET` | `/api/v1/admin/keys/log/verify` |
 | `PUT` | `/api/v1/admin/limits` |
 | `GET` | `/api/v1/admin/content` |
 | `GET` | `/api/v1/admin/content/{type}` |

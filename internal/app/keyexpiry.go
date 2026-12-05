@@ -98,6 +98,9 @@ func (a *App) warnKey(ctx context.Context, it keys.Item, expires time.Time, thre
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
+		if err := keys.AppendLog(ctx, tx, keys.EventWarning, it.ID, map[string]any{"expires": expires, "days": threshold}); err != nil {
+			return err
+		}
 		// who manages keys: administrators and roles with core.keys.manage,
 		// directly or through a group
 		rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u

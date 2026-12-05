@@ -254,6 +254,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}})
 	// warnings before keys and certificates expire (K2b), a few times a day
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
+	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
+	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
 	a.Workers.Register(worker.Job{Name: "feeds", Interval: 10 * time.Minute, Run: func(ctx context.Context) error {
 		return a.Feeds.RefreshAll(ctx)
 	}})

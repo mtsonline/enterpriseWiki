@@ -8588,6 +8588,11 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await page.locator('dialog[open]').getByRole('button', { name: /^(renew|erneuern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /key renewed|schlüssel erneuert/i }).first().waitFor();
   await page.locator('tr[data-key^="core/seal@"]', { hasText: /only verifies since|prüft nur noch seit/i }).first().waitFor();
+  // the key log shows the renewal and its check finds the chain complete
+  await page.getByRole('row', { name: /core\/seal@/ }).filter({ hasText: /renewed|erneuert/i }).first().waitFor();
+  await page.getByRole('button', { name: /^(check the log|logbuch prüfen)$/i }).click();
+  await page.getByRole('status').filter({ hasText: /complete and unchanged|vollständig und unverändert/i }).waitFor();
+  await a11y('key log');
 });
 
 test('SAML key pairs: prepare a new one, switch to it, the previous one stays; light and dark', async () => {
