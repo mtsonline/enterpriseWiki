@@ -329,7 +329,10 @@ func TestSiteMayDifferFromInstanceFile(t *testing.T) {
 	if got := site.Get().UI.SiteName; got != "Main" {
 		t.Fatalf("default from config.yaml: %q", got)
 	}
-	if err := site.Update(func(c *Config) error { c.UI.SiteName, c.Server.BaseURL = "Team", "https://team.example.com"; return nil }); err != nil {
+	if err := site.Update(func(c *Config) error {
+		c.UI.SiteName, c.Server.BaseURL = "Team", "https://team.example.com"
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if c := site.Get(); c.UI.SiteName != "Team" || c.Server.BaseURL != "https://team.example.com" || a.Get().UI.SiteName != "Main" {
