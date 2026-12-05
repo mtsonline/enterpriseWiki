@@ -142,8 +142,11 @@ func (s *Store) reloadSite() error {
 	var m map[string]any
 	var locked []string
 	if attached {
-		// the layers: defaults, the document of the instance, the one of
-		// the site, the file of the instance, the file of the site
+		// the layers: defaults, the settings of the instance (its document
+		// and config.yaml: the site "main", the default of every site), the
+		// document of the site, the file of the site. A site may differ
+		// from config.yaml (its own address, name …); only its own file
+		// fixes its values, and what lives only in config.yaml stays there
 		if m, err = toMap(Defaults()); err != nil {
 			return err
 		}
@@ -153,17 +156,17 @@ func (s *Store) reloadSite() error {
 		if bdoc != nil {
 			merge(m, bdoc)
 		}
-		if doc != nil {
-			stripInstanceOnly(doc, "")
-			merge(m, doc)
-		}
 		bfile, _, err := readDocument(s.base.path)
 		if err != nil {
 			return err
 		}
 		merge(m, bfile)
+		if doc != nil {
+			stripInstanceOnly(doc, "")
+			merge(m, doc)
+		}
 		merge(m, deepCopy(ov).(map[string]any))
-		locked = lockedOf(bfile, ov)
+		locked = lockedOf(ov)
 	} else {
 		if m, err = toMap(baseRaw); err != nil {
 			return err

@@ -24,8 +24,8 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function keyList(title: string, keys: string[]): HTMLElement | null {
-  if (keys.length === 0) return null;
+function keyList(title: string, keys: string[] | null | undefined): HTMLElement | null {
+  if (!keys?.length) return null;
   return h('div', null, h('h3', null, title), h('ul', null, ...keys.map((k) => h('li', null, h('code', null, k)))));
 }
 

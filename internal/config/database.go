@@ -229,30 +229,19 @@ func (s *Store) fileLayer() (map[string]any, time.Time, error) {
 }
 
 // lockedPaths are the settings a file fixes for the store: those that live
-// only in config.yaml, the values in config.yaml and, for a site, those in
-// its own file.
+// only in config.yaml, and the values of its own file (config.yaml for the
+// instance, the file of the site for a site: for a site, config.yaml is the
+// default it may differ from).
 func (s *Store) lockedPaths() ([][]string, error) {
 	var out [][]string
 	for _, p := range FileOnly {
 		out = append(out, strings.Split(p, "."))
 	}
-	path := s.path
-	if s.base != nil {
-		path = s.base.path
-	}
-	file, _, err := readDocument(path)
+	file, _, err := s.fileLayer()
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, leafPaths(file)...)
-	if s.base != nil {
-		ov, _, err := s.readOverlay()
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, leafPaths(ov)...)
-	}
-	return out, nil
+	return append(out, leafPaths(file)...), nil
 }
 
 // saveDB writes the settings c of the store to its document: what differs
@@ -307,8 +296,9 @@ func (s *Store) saveDB(before, c *Config) error {
 }
 
 // belowDB is what the document of the store is compared with: the
-// defaults for the instance; for a site the instance (defaults and its
-// document) without the files, which lie above every document.
+// defaults for the instance; for a site the settings of the instance (the
+// defaults, its document and config.yaml), which lie below the document of
+// the site.
 func (s *Store) belowDB() (map[string]any, error) {
 	m, err := toMap(Defaults())
 	if err != nil {
@@ -321,12 +311,11 @@ func (s *Store) belowDB() (map[string]any, error) {
 		if d, ok := bdoc.(map[string]any); ok {
 			merge(m, d)
 		}
-		if s.base.backend != nil {
-			// the files lie above: a site differs from what it sees
-			if f, _, err := s.base.fileLayer(); err == nil {
-				merge(m, f)
-			}
+		f, _, err := s.base.fileLayer()
+		if err != nil {
+			return nil, err
 		}
+		merge(m, f)
 	}
 	return m, nil
 }

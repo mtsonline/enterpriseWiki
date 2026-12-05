@@ -243,6 +243,14 @@ func TestSettingsExportImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ans transferAnswer
+	// the lists of the answer are lists, also when empty (the interface reads them)
+	var raw map[string]any
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": "kind: settings\nversion: 1\nsettings: {}\n"}, &raw, 200)
+	for _, k := range []string{"changes", "locked", "skipped"} {
+		if _, ok := raw[k].([]any); !ok {
+			t.Errorf("%s is not a list: %v", k, raw[k])
+		}
+	}
 	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File}, &ans, 200)
 	if o, n, ok := ans.change("ui.site_name"); !ok || o != "Renamed" || n != "Exported Wiki" || ans.Applied {
 		t.Fatalf("preview %+v", ans)
@@ -256,6 +264,20 @@ func TestSettingsExportImport(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File, "apply": true}, &ans, 200)
 	if raw := e.app.Config.Raw(); !ans.Applied || raw.UI.SiteName != "Exported Wiki" || raw.Mail.SMTP.Password != "smtp-pass-1" {
 		t.Fatalf("after the import: %v %q, password kept %v", ans.Applied, raw.UI.SiteName, raw.Mail.SMTP.Password == "smtp-pass-1")
+	}
+
+	// a section without a change is not checked again: a viewer program
+	// switched off since does not stop the import of other settings
+	if err := e.app.Config.Update(func(c *config.Config) error { c.Media.Viewer = "office.onlyoffice"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", "/api/v1/admin/settings/export", nil, &ex, 200)
+	if err := e.app.Config.Update(func(c *config.Config) error { c.UI.SiteName = "Renamed again"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File, "apply": true}, &ans, 200)
+	if raw := e.app.Config.Raw(); raw.UI.SiteName != "Exported Wiki" || raw.Media.Viewer != "office.onlyoffice" {
+		t.Fatalf("import beside an old value: %q %q", raw.UI.SiteName, raw.Media.Viewer)
 	}
 
 	// the stored password never goes to another server: a file that moves

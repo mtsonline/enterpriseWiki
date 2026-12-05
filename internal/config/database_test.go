@@ -309,3 +309,46 @@ func TestFileSum(t *testing.T) {
 		t.Errorf("fingerprints %s %s", a, c)
 	}
 }
+
+// config.yaml fixes the values of the instance and is the default of the
+// other sites: a site may differ (its own address); its own file fixes its
+// values.
+func TestSiteMayDifferFromInstanceFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"ui": map[string]any{"site_name": "Main"}, "server": map[string]any{"base_url": "https://wiki.example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	a := node(t, path, &memBackend{})
+	site, err := OpenSite(a, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := site.AttachDB(context.Background(), &memBackend{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := site.Get().UI.SiteName; got != "Main" {
+		t.Fatalf("default from config.yaml: %q", got)
+	}
+	if err := site.Update(func(c *Config) error { c.UI.SiteName, c.Server.BaseURL = "Team", "https://team.example.com"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if c := site.Get(); c.UI.SiteName != "Team" || c.Server.BaseURL != "https://team.example.com" || a.Get().UI.SiteName != "Main" {
+		t.Fatalf("site %q %q, instance %q", c.UI.SiteName, c.Server.BaseURL, a.Get().UI.SiteName)
+	}
+	if err := a.Update(func(c *Config) error { c.UI.SiteName = "Other"; return nil }); err == nil {
+		t.Fatal("the instance changed a value of config.yaml")
+	}
+	// the file of the site fixes its own values
+	if err := WriteDocument(SiteFile(a, "team"), map[string]any{"ui": map[string]any{"site_name": "Team fixed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := site.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got := site.Get().UI.SiteName; got != "Team fixed" {
+		t.Fatalf("file of the site: %q", got)
+	}
+	if err := site.Update(func(c *Config) error { c.UI.SiteName = "Again"; return nil }); err == nil {
+		t.Fatal("a value fixed by the file of the site was changed")
+	}
+}

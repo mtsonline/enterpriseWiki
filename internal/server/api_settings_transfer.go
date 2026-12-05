@@ -2,6 +2,8 @@ package server
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -95,7 +97,8 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 		return nil, err
 	}
 	doc := f.Settings
-	ans := importAnswer{Skipped: config.Keep(doc, transferPlaces...), Locked: s.app.Config.DropLocked(doc)}
+	// lists, never null: the interface shows them as they are
+	ans := importAnswer{Changes: []config.Change{}, Skipped: nonNil(config.Keep(doc, transferPlaces...)), Locked: nonNil(s.app.Config.DropLocked(doc))}
 	// the settings after the import, as the settings page would send them:
 	// the current ones (secrets masked) with the values of the file
 	cur := s.app.Config.Raw()
@@ -119,7 +122,9 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 		}
 		return secretNew, nil
 	})
-	ans.Changes = config.Changes(before, shown)
+	if c := config.Changes(before, shown); c != nil {
+		ans.Changes = c
+	}
 	if !in.Apply || len(ans.Changes) == 0 {
 		return ans, nil
 	}
@@ -127,7 +132,7 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
-	if err := s.applySettings(r, transferUpdate(doc, next)); err != nil {
+	if err := s.applySettings(r, transferUpdate(doc, next, ans.Changes)); err != nil {
 		return nil, err
 	}
 	keys := make([]string, 0, len(ans.Changes))
@@ -140,10 +145,16 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 }
 
 // transferUpdate is the update of the settings page for the sections the
-// file holds, taken from the settings after the import.
-func transferUpdate(doc map[string]any, next *config.Config) SettingsUpdate {
+// import changes, taken from the settings after the import. A section
+// without a change is left out: its values are not checked again (a
+// program chosen as viewer that is switched off since does not stop the
+// import of other settings).
+func transferUpdate(doc map[string]any, next *config.Config, changes []config.Change) SettingsUpdate {
 	var u SettingsUpdate
-	has := func(k string) bool { _, ok := doc[k]; return ok }
+	changed := func(place string) bool {
+		return slices.ContainsFunc(changes, func(c config.Change) bool { return c.Key == place || strings.HasPrefix(c.Key, place+".") })
+	}
+	has := func(k string) bool { _, ok := doc[k]; return ok && changed(k) }
 	if has("ui") {
 		u.UI = &next.UI
 	}
@@ -174,7 +185,9 @@ func transferUpdate(doc map[string]any, next *config.Config) SettingsUpdate {
 	if ps, ok := doc["plugin_settings"].(map[string]any); ok {
 		u.PluginSettings = map[string]map[string]any{}
 		for id := range ps {
-			u.PluginSettings[id] = next.Settings[id]
+			if changed("plugin_settings." + id) {
+				u.PluginSettings[id] = next.Settings[id]
+			}
 		}
 	}
 	return u
