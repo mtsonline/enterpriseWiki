@@ -299,8 +299,7 @@ func TestOIDCLogin(t *testing.T) {
 		t.Fatalf("secret not masked: %v", st.Config.Settings["auth.oidc"]["client_secret"])
 	}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": st.Config.Settings}, nil, 200)
-	raw, _ := os.ReadFile(e.cfg)
-	if !strings.Contains(string(raw), "client_secret: s3cret") {
+	if e.app.Config.Raw().Settings["auth.oidc"]["client_secret"] != "s3cret" {
 		t.Fatal("masked secret overwrote the stored secret")
 	}
 	admin.must("GET", "/api/v1/x/auth.oidc/check", nil, nil, 200)
