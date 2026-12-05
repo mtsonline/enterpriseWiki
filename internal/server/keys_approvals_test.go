@@ -2,6 +2,9 @@ package server_test
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/server"
+	"github.com/mtsonline/enterprisewiki/internal/shamir"
 )
 
 // keyRequest is a request for a critical key action as the API returns it.
@@ -277,7 +281,8 @@ func TestKeyApprovals(t *testing.T) {
 		Approvers int `json:"approvers"`
 	}
 	people["viewer"].must("GET", "/api/v1/admin/keys/policies", nil, &policies, 200)
-	if len(policies.Policies) != 1 || policies.Policies[0].Approvals != 0 || policies.Policies[0].WaitHours != 24 || policies.Approvers != 2 {
+	renewPolicy := policies.Policies[len(policies.Policies)-1]
+	if len(policies.Policies) != 2 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
 		t.Fatalf("policies after the approved change: %+v", policies)
 	}
 
@@ -440,7 +445,7 @@ func TestKeyApproversByGroup(t *testing.T) {
 		Names map[string]map[string]string `json:"names"`
 	}
 	keeper.c.must("GET", "/api/v1/admin/keys/policies", nil, &pols, 200)
-	if len(pols.Policies[0].Approvers.Groups) != 2 || pols.Names["groups"][fmt.Sprint(dp.ID)] != "Data protection" {
+	if len(pols.Policies) != 2 || len(pols.Policies[1].Approvers.Groups) != 2 || pols.Names["groups"][fmt.Sprint(dp.ID)] != "Data protection" {
 		t.Fatalf("policies: %+v", pols)
 	}
 
@@ -477,4 +482,117 @@ func TestKeyApproversByGroup(t *testing.T) {
 	stronger := policy(2, twoGroups)
 	stronger["require"] = "qualified"
 	keeper.c.must("PUT", "/api/v1/admin/keys/policies", stronger, nil, 200)
+}
+
+// TestKeyEmergency (K3c): the emergency code is made in the browser and
+// split into shares; the wiki keeps only its hash, and making it is a
+// request like other key actions. Enough shares carry out a confirmed
+// request without its missing approvals; the code is then spent, and
+// every administrator is told. Wrong shares are logged and change nothing.
+func TestKeyEmergency(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	pw := "Passw0rd!Passw0rd"
+	people := map[string]*client{}
+	for n, perms := range map[string][]string{"keeper": {"core.keys.manage"}, "approver": {"core.keys.approve"}, "viewer": {"core.keys.view"}} {
+		var u, role struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Keys " + n, "permissions": perms}, &role, 201)
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		people[n] = e.client()
+		people[n].login(n, pw)
+	}
+	keeper := newKeyVoter(t, people["keeper"], origin)
+	// what the browser does: a code of 32 bytes, split, only the hash sent
+	code := make([]byte, 32)
+	if _, err := rand.Read(code); err != nil {
+		t.Fatal(err)
+	}
+	split, err := shamir.Split(code, 3, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(code)
+	hash := hex.EncodeToString(sum[:])
+	for _, bad := range []map[string]any{{"hash": hash, "shares": 11, "threshold": 2}, {"hash": hash, "shares": 3, "threshold": 1}, {"hash": "abc", "shares": 3, "threshold": 2}} {
+		if code := keeper.c.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.keys.emergency", "params": bad}, nil); code != 400 {
+			t.Fatalf("an emergency code %v: %d", bad, code)
+		}
+	}
+	made := keeper.request(t, "core.keys.emergency", map[string]any{"hash": hash, "shares": 3, "threshold": 2})
+	if _, after := keeper.vote(t, made.ID, "confirm"); after.State != "done" {
+		t.Fatalf("the emergency code was not made: %+v", after)
+	}
+	var st struct {
+		Active *struct {
+			Shares    int `json:"shares"`
+			Threshold int `json:"threshold"`
+		} `json:"active"`
+		MaxShares int `json:"max_shares"`
+	}
+	people["viewer"].must("GET", "/api/v1/admin/keys/emergency", nil, &st, 200)
+	if st.Active == nil || st.Active.Shares != 3 || st.Active.Threshold != 2 || st.MaxShares != 10 {
+		t.Fatalf("emergency code: %+v", st)
+	}
+	// four eyes for renewing; the approver is away
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", map[string]any{"action": "core.keys.renew", "approvals": 1, "wait_hours": 24, "valid_hours": 72, "require": "advanced"}, nil, 200)
+	r := keeper.request(t, "core.keys.renew", map[string]any{"name": "core/seal"})
+	path := fmt.Sprintf("/api/v1/admin/keys/requests/%d/emergency", r.ID)
+	texts := func(ss ...shamir.Share) []string {
+		var out []string
+		for _, s := range ss {
+			out = append(out, s.String())
+		}
+		return out
+	}
+	// not before the confirmation
+	if c := keeper.c.do("POST", path, map[string]any{"shares": texts(split[0], split[2])}, nil); c != 409 {
+		t.Fatalf("emergency code on an unconfirmed request: %d", c)
+	}
+	keeper.vote(t, r.ID, "confirm")
+	if c := people["viewer"].do("POST", path, map[string]any{"shares": texts(split[0], split[2])}, nil); c != 403 {
+		t.Fatalf("emergency code by who may only view: %d", c)
+	}
+	if c := keeper.c.do("POST", path, map[string]any{"shares": texts(split[0])}, nil); c != 400 {
+		t.Fatalf("one share: %d", c)
+	}
+	other, _ := shamir.Split(make([]byte, 32), 3, 2, nil)
+	if c := keeper.c.do("POST", path, map[string]any{"shares": texts(other[0], other[1])}, nil); c != 403 {
+		t.Fatalf("shares of another code: %d", c)
+	}
+	var failed int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM key_log WHERE event='emergency_failed'`).Scan(&failed); err != nil || failed != 1 {
+		t.Fatalf("the failed use was not logged: %d %v", failed, err)
+	}
+	var after keyRequest
+	keeper.c.must("POST", path, map[string]any{"shares": texts(split[2], split[0])}, &after, 200)
+	cur, err := e.app.KeyStore.Current(ctx, e.app.DB, "core/seal")
+	if err != nil || after.State != "done" || cur.Version != 2 {
+		t.Fatalf("with the emergency code: %+v, version %v %v", after, cur, err)
+	}
+	// spent; every administrator was told
+	people["viewer"].must("GET", "/api/v1/admin/keys/emergency", nil, &st, 200)
+	if st.Active != nil {
+		t.Fatalf("the emergency code is still in force: %+v", st)
+	}
+	var told int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.username='admin' AND n.kind='keys_request' AND n.title LIKE '%mergency%'`).Scan(&told); err != nil || told == 0 {
+		t.Fatalf("the administrator was not told: %d %v", told, err)
+	}
+	r2 := keeper.request(t, "core.keys.renew", map[string]any{"name": "core/seal"})
+	keeper.vote(t, r2.ID, "confirm")
+	if c := keeper.c.do("POST", fmt.Sprintf("/api/v1/admin/keys/requests/%d/emergency", r2.ID), map[string]any{"shares": texts(split[1], split[2])}, nil); c != 409 {
+		t.Fatalf("a spent emergency code used again: %d", c)
+	}
 }
