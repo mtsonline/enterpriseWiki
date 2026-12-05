@@ -1,5 +1,6 @@
-// Generic settings form for plugins: values live in config.yaml under
-// plugin_settings.<plugin-id> and are saved through PUT /api/v1/admin/settings.
+// Generic settings form for plugins: values live under
+// plugin_settings.<plugin-id> (stored in the database; config.yaml can fix
+// single values) and are saved through PUT /api/v1/admin/settings.
 import { api, uploadFile } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
@@ -58,10 +59,26 @@ function textToMap(s: string): Record<string, string> {
 type Settings = Record<string, unknown>;
 const instancesOf = (s: Settings): Settings[] => (Array.isArray(s.instances) ? s.instances.filter((x): x is Settings => !!x && typeof x === 'object') : []);
 
-/** The stored settings of a plugin (secrets masked). */
-export async function loadPluginSettings(pluginId: string): Promise<{ settings: Settings; path: string }> {
-  const res = await api.get<{ config: { plugin_settings?: Record<string, Settings> }; path: string }>('admin/settings');
-  return { settings: res.config.plugin_settings?.[pluginId] ?? {}, path: res.path };
+/** Whether the setting path is fixed by the file: it is a locked path or
+ * lies inside one (a locked section or list). */
+export function isLocked(locked: readonly string[] | undefined, path: string): boolean {
+  return (locked ?? []).some((p) => p === path || path.startsWith(`${p}.`));
+}
+
+/** A note listing the settings under the prefixes that config.yaml fixes
+ * (nothing when there are none): the server refuses changes to them. */
+export function lockedNote(locked: readonly string[] | undefined, path: string, ...prefixes: string[]): HTMLElement | null {
+  const keys = (locked ?? []).filter((k) => prefixes.length === 0 || prefixes.some((p) => k === p || k.startsWith(`${p}.`)));
+  if (keys.length === 0) return null;
+  return h('div', { class: 'ew-notice', role: 'note' }, h('p', null, t('settings.locked_note', { path })),
+    h('ul', null, ...keys.map((k) => h('li', null, h('code', null, k)))));
+}
+
+/** The stored settings of a plugin (secrets masked) and the settings that
+ * config.yaml fixes. */
+export async function loadPluginSettings(pluginId: string): Promise<{ settings: Settings; path: string; locked: string[] }> {
+  const res = await api.get<{ config: { plugin_settings?: Record<string, Settings> }; path: string; locked?: string[] }>('admin/settings');
+  return { settings: res.config.plugin_settings?.[pluginId] ?? {}, path: res.path, locked: res.locked ?? [] };
 }
 
 /** Saves the complete settings of a plugin. */
@@ -151,6 +168,16 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
         getters[f.key] = () => inp.value.trim();
         el = field(f.label, inp, { help: [f.help, f.type === 'secret' ? t('settings.secret_help') : ''].filter(Boolean).join(' ') });
       }
+    }
+    // a value config.yaml fixes is shown read-only (the server refuses changes)
+    const fixed = isLocked(loaded.locked, `plugin_settings.${pluginId}.${f.key}`) || (!!instance && isLocked(loaded.locked, `plugin_settings.${pluginId}.instances`));
+    if (fixed) {
+      const lid = `locked-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
+      for (const ctl of el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button')) {
+        ctl.disabled = true;
+        ctl.setAttribute('aria-describedby', [ctl.getAttribute('aria-describedby'), lid].filter(Boolean).join(' '));
+      }
+      el = h('div', null, el, h('p', { class: 'ew-help', id: lid }, t('settings.locked_field', { path: res.path })));
     }
     if (f.warning) {
       // a permanent, clearly styled warning, announced with the control

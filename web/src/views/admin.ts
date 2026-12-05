@@ -30,6 +30,8 @@ import type { Group, MediaViewers, Role } from '../core/types';
 import { groupName } from '../components/subjects';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
+import { lockedNote } from '../components/settings';
+import { settingsTransfer } from './adminSettingsTransfer';
 import { langName, setContext } from '../components/widgets';
 import { previewImageInput } from '../components/previewimage';
 import { mayOpenTemplates, templatesAdmin } from './adminTemplates';
@@ -518,7 +520,7 @@ function followBuild(reload: () => void): void {
   setTimeout(() => void tick(), 2000);
 }
 
-/** Makes a template the active one (ui.template in config.yaml). */
+/** Makes a template the active one (the setting ui.template). */
 async function useTemplate(id: string): Promise<void> {
   try {
     const s = await api.get<Settings>('admin/settings');
@@ -685,6 +687,17 @@ interface Settings {
     server: { listen: string; base_url: string };
   };
   path: string;
+  locked?: string[];
+  nodes?: { node: string; file_sum: string; seen_at: string }[];
+  nodes_differ?: boolean;
+}
+
+/** A warning when the nodes of the wiki have different fixed values
+ * (config.yaml): they would behave differently. */
+function nodesWarning(s: Settings): HTMLElement | null {
+  if (!s.nodes_differ || !s.nodes) return null;
+  return h('div', { class: 'ew-notice ew-notice--warning', role: 'note' }, h('p', null, t('settings.nodes_differ')),
+    h('ul', null, ...s.nodes.map((n) => h('li', null, `${n.node}: `, h('code', null, n.file_sum.slice(0, 12))))));
 }
 
 async function settings(panel: HTMLElement): Promise<void> {
@@ -842,9 +855,10 @@ async function settings(panel: HTMLElement): Promise<void> {
   });
   const db = await api.get<DatabaseStatus>('admin/database').catch(() => null);
   mount(panel, pageHeader(t('admin.settings')), h('p', null, t('settings.file_note', { path: s.path })),
+    nodesWarning(s), lockedNote(s.locked, s.path, 'ui', 'i18n', 'auth', 'retention', 'media', 'lists', 'people'),
     db ? databaseFacts(db) : null,
     h('dl', { class: 'ew-dl' }, h('dt', null, t('settings.mode')), h('dd', null, c.mode), h('dt', null, t('settings.listen')), h('dd', null, c.server.listen), h('dt', null, t('settings.base_url')), h('dd', null, c.server.base_url)),
-    form, h('div', { class: 'ew-panel' }, await loginPageAdmin()));
+    form, settingsTransfer(), h('div', { class: 'ew-panel' }, await loginPageAdmin()));
 }
 
 // ---------------------------------------------------------------- e-mail
@@ -887,7 +901,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
   const filter = query.get('status') ?? '';
   const q = query.get('q') ?? '';
   const [cfg, st, outbox, jobs] = await Promise.all([
-    api.get<{ config: { mail: MailConfig } }>('admin/settings'), api.get<MailStatus>('admin/mail'),
+    api.get<{ config: { mail: MailConfig }; path: string; locked?: string[] }>('admin/settings'), api.get<MailStatus>('admin/mail'),
     api.get<OutboxEntry[]>(`admin/mail/outbox${qs({ status: filter, q, limit: 100 })}`), api.get<string[]>('admin/jobs')]);
   const m = cfg.config.mail;
   const enabled = checkbox(t('mail.enabled'), m.enabled !== false, { help: t('mail.enabled_help') });
@@ -972,7 +986,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
     try { await api.post(`admin/jobs/${encodeURIComponent(name)}/run`); toast(t('mail.job_done', { name })); reload(); } catch (e) { toast(errorText(e), 'error'); }
   };
   const old = st.oldest_pending ? (Date.now() - new Date(st.oldest_pending).getTime()) / 3600000 : 0;
-  mount(panel, pageHeader(t('admin.mail')), h('p', null, t('mail.help')),
+  mount(panel, pageHeader(t('admin.mail')), h('p', null, t('mail.help')), lockedNote(cfg.locked, cfg.path, 'mail'),
     h('div', { class: ['ew-notice', st.problem ? 'ew-notice--warning' : 'ew-notice--success'], role: 'status' },
       !st.enabled ? t('mail.disabled') : st.transport ? t('mail.active', { transport: t(`mail.transport.${st.transport}`) }) : t('mail.inactive'),
       st.problem ? h('p', null, st.problem) : null,

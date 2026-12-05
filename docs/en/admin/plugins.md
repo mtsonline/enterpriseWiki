@@ -70,7 +70,7 @@ The plugins on this page are **core plugins**: they are compiled with the wiki, 
 
 The plugin list shows the level, the source and the commit in the *Origin* column. For this the wiki writes the file `.ewiki-origin.json` into the folder of every plugin it installs. A file of that name in the sources of a plugin is removed when installing.
 
-In `config.yaml`:
+The settings are stored in the database; as fixed values in `config.yaml`:
 
 ```yaml
 plugins:
@@ -92,7 +92,7 @@ Plugins from private repositories (for example Pro plugins or the organisation's
 - Saving needs a **sign-in within the last 15 minutes** or the command line on the server. Removing is always possible.
 - On the command line, without the token in the shell history: `printf '{"prefix":"https://github.com/acme","token":"%s"}' "$TOKEN" | ewiki plugin credentials set --json -`; `ewiki plugin credentials list`, `ewiki plugin credentials remove --prefix …`.
 
-In `config.yaml` (stored like other secrets; a reference to an environment variable is possible here only, not through the interface or the API):
+The access data are stored in the database, the token sealed by the vault like other secrets. As fixed values in `config.yaml` (a reference to an environment variable is possible here only, not through the interface or the API):
 
 ```yaml
 plugins:
@@ -104,7 +104,7 @@ plugins:
 
 ## Catalogue (1-click installation)
 
-Plugins listed in `config.yaml` appear under *Catalogue* with an install button:
+Plugins listed in the catalogue (`plugins.catalog`, in the database or as fixed values in `config.yaml`) appear under *Catalogue* with an install button:
 
 ```yaml
 plugins:
@@ -149,7 +149,7 @@ Private repositories: see [Access data for private sources](#access-data-for-pri
 
 ## Templates and positions
 
-All template plugins are "active", that is available. **Exactly one is used**: the one chosen under *Administration → Settings → Template* (`ui.template` in `config.yaml`). On the plugin page it is marked as *Template in use*; for the others *Use as template* switches directly.
+All template plugins are "active", that is available. **Exactly one is used**: the one chosen under *Administration → Settings → Template* (`ui.template`). On the plugin page it is marked as *Template in use*; for the others *Use as template* switches directly.
 
 Every template offers positions where menus (`core.menu`), blocks (`core.blocks`, elements of the type *Block*) and widgets of other plugins appear:
 
@@ -176,7 +176,7 @@ Templates of data (see below) offer the values of their design: every colour of 
 
 ### Setting up the website templates
 
-*Administration → Templates → Edit → Settings*, for each of the two website templates on its own (`theme.cms` and `theme.cms.modern`; stored in `template_settings` of `config.yaml`, API `PUT /api/v1/admin/templates/{id}/settings`, CLI `ewiki templates settings set`). The server checks every value against the list the template declares. Without a change each setting has the default the template brings; *Reset* returns to it.
+*Administration → Templates → Edit → Settings*, for each of the two website templates on its own (`theme.cms` and `theme.cms.modern`; stored in `template_settings` in the database, API `PUT /api/v1/admin/templates/{id}/settings`, CLI `ewiki templates settings set`). The server checks every value against the list the template declares. Without a change each setting has the default the template brings; *Reset* returns to it.
 
 | Setting | Meaning |
 |---|---|

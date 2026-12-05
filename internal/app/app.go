@@ -123,6 +123,8 @@ type Options struct {
 	Migrate bool
 	// Site selects the site (default "main").
 	Site string
+	// Settings: see InstanceOptions.Settings.
+	Settings map[string]any
 }
 
 // New loads the configuration, connects to the database and initializes all
@@ -132,7 +134,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 	if site == "" {
 		site = "main"
 	}
-	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}})
+	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}, Settings: o.Settings})
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +157,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	if site != "main" {
 		var err error
 		if cfg, err = config.OpenSite(in.Config, site); err != nil {
+			return nil, err
+		}
+		if err := cfg.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(site), box: in.Secrets}); err != nil {
 			return nil, err
 		}
 	}

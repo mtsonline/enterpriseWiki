@@ -205,7 +205,7 @@ func TestActionExamples(t *testing.T) {
 // default permissions, languages, license, …): their examples, and those
 // that build on them, do not run beside others.
 var globalActions = map[string]bool{
-	"core.settings.update": true, "core.limits.update": true, "core.permissions.defaults": true,
+	"core.settings.update": true, "core.settings.import": true, "core.limits.update": true, "core.permissions.defaults": true,
 	"core.mfa.settings.set": true, "core.audit.settings.update": true, "core.webhooks.options": true,
 	"core.languages.add": true, "core.languages.remove": true, "core.i18n.set": true, "core.i18n.import": true,
 	"core.license.install": true, "core.license.remove": true, "core.license.get": true,

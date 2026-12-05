@@ -1331,6 +1331,35 @@ test('sign-in page: provider buttons, direct link, automatic redirect, passkeys 
   errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of (4\d\d|502)/.test(e)));
 });
 
+test('settings: exported as a file, imported with a preview of the changes', async () => {
+  const prev = await call('GET', '/api/v1/admin/settings');
+  try {
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...prev.config.ui, site_name: `Exported ${run}` } });
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    const part = page.locator('section[aria-labelledby="settings-transfer"]');
+    await part.waitFor();
+    const [dl] = await Promise.all([page.waitForEvent('download'), part.getByRole('button', { name: /^(export settings|einstellungen exportieren)$/i }).click()]);
+    const text = readFileSync(await dl.path(), 'utf8');
+    assert.match(text, /^kind: settings$/m);
+    assert.ok(text.includes(`Exported ${run}`), 'the export holds the settings');
+    // another name now; the import shows the change first and applies it when confirmed
+    await call('PUT', '/api/v1/admin/settings', { ui: { ...prev.config.ui, site_name: `Renamed ${run}` } });
+    await part.getByLabel(/^(settings file|einstellungsdatei)$/i).setInputFiles({ name: 'settings.yaml', mimeType: 'application/yaml', buffer: Buffer.from(text) });
+    await part.getByRole('button', { name: /^(check the file|datei prüfen)$/i }).click();
+    const dlg = page.getByRole('dialog', { name: /^(import of the settings|import der einstellungen)$/i });
+    await dlg.getByRole('row', { name: /ui\.site_name/ }).waitFor();
+    assert.equal((await call('GET', '/api/v1/admin/settings')).config.ui.site_name, `Renamed ${run}`, 'the preview changes nothing');
+    await a11y('import of the settings: preview');
+    await dlg.getByRole('button', { name: /^(apply the changes|änderungen übernehmen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /settings changed|einstellungen geändert/i }).waitFor();
+    assert.equal((await call('GET', '/api/v1/admin/settings')).config.ui.site_name, `Exported ${run}`);
+    await page.waitForLoadState('load');
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { ui: prev.config.ui });
+  }
+});
+
 test('e-mail notifications in the profile: every kind with its name, also those of plugins', async () => {
   const prevMail = await call('GET', '/api/v1/admin/settings');
   await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMail.config.mail, enabled: true, transport: 'smtp', from: prevMail.config.mail.from || 'wiki@example.invalid',

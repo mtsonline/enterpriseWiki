@@ -59,6 +59,7 @@ func (e *env) setup(args []string) error {
 
 	e.println("Enterprise Wiki setup")
 	e.println("=====================")
+	var first map[string]any
 	if _, err := os.Stat(e.configPath); errors.Is(err, os.ErrNotExist) {
 		dbFromEnv := os.Getenv("EWIKI_DATABASE_URL") != ""
 		dbURL, err := ask("PostgreSQL URL (postgres://user:pass@host:5432/db)", "EWIKI_DATABASE_URL", "", false)
@@ -121,15 +122,22 @@ func (e *env) setup(args []string) error {
 			}
 			e.printf("wrote %s (mode 0600)\n", envPath)
 		}
-		if err := config.WriteFile(e.configPath, c); err != nil {
+		// config.yaml: the start and the references to the environment;
+		// all other first settings go to the database on the first start
+		file, settings, err := config.SplitDocuments(c)
+		if err != nil {
 			return err
 		}
+		if err := config.WriteDocument(e.configPath, file); err != nil {
+			return err
+		}
+		first = settings
 		e.printf("wrote %s\n", e.configPath)
 	} else {
 		e.printf("using existing %s\n", e.configPath)
 	}
 
-	return e.withApp(true, func(ctx context.Context, a *app.App) error {
+	return e.withAppSettings(true, first, func(ctx context.Context, a *app.App) error {
 		e.println("database migrations applied")
 		adminRole, err := a.Auth.EnsureRole(ctx, "Administrators", "Full access to everything", true)
 		if err != nil {

@@ -20,6 +20,30 @@ CREATE TABLE sites (
 );
 INSERT INTO sites(name, title) VALUES ('main', '');
 
+-- The settings that can be changed in the interface (internal/config,
+-- database.go): one document per scope ('instance' or 'site:<name>'),
+-- only what differs from the layers below; config.yaml lies on top. The
+-- version guards against two changes at the same time and lets the other
+-- nodes notice a change.
+CREATE TABLE config_documents (
+    scope      text PRIMARY KEY CHECK (scope = 'instance' OR scope ~ '^site:[a-z][a-z0-9_]{0,30}$'),
+    doc        jsonb NOT NULL DEFAULT '{}',
+    version    bigint NOT NULL CHECK (version > 0),
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- The nodes and the fingerprint of their fixed values (config.yaml and the
+-- file of a site, secrets left out): nodes with different files are shown
+-- as a warning. A node reports at its start, after a change of a file and
+-- every minute; entries older than a day are removed.
+CREATE TABLE config_nodes (
+    node     text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
+    scope    text NOT NULL CHECK (scope = 'instance' OR scope ~ '^site:[a-z][a-z0-9_]{0,30}$'),
+    file_sum text NOT NULL CHECK (length(file_sum) = 64),
+    seen_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (scope, node)
+);
+
 -- Instance administrators: manage sites, users, groups, roles and the license.
 CREATE TABLE instance_admins (
     user_id    bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

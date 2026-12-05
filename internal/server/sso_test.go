@@ -299,8 +299,7 @@ func TestOIDCLogin(t *testing.T) {
 		t.Fatalf("secret not masked: %v", st.Config.Settings["auth.oidc"]["client_secret"])
 	}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": st.Config.Settings}, nil, 200)
-	raw, _ := os.ReadFile(e.cfg)
-	if !strings.Contains(string(raw), "client_secret: s3cret") {
+	if e.app.Config.Raw().Settings["auth.oidc"]["client_secret"] != "s3cret" {
 		t.Fatal("masked secret overwrote the stored secret")
 	}
 	admin.must("GET", "/api/v1/x/auth.oidc/check", nil, nil, 200)
@@ -426,7 +425,7 @@ func TestShibHeaderMode(t *testing.T) {
 	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("untrusted header login accepted: %s", res.Header.Get("Location"))
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	c := e.client()

@@ -43,6 +43,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -479,6 +480,34 @@ func Columns() []Column {
 	return out
 }
 
+// Documents are secrets inside documents (JSON with secrets at several
+// places): their owner counts and rewraps them, as Rewrap does for columns.
+type Documents struct {
+	Name   string
+	Count  func(ctx context.Context, q DB) (Stats, error)
+	Rewrap func(ctx context.Context, q DB, b *Box) (int, error)
+}
+
+var documents = map[string]Documents{}
+
+// RegisterDocuments declares secrets inside documents.
+func RegisterDocuments(d Documents) {
+	colMu.Lock()
+	documents[d.Name] = d
+	colMu.Unlock()
+}
+
+func allDocuments() []Documents {
+	colMu.Lock()
+	defer colMu.Unlock()
+	out := make([]Documents, 0, len(documents))
+	for _, d := range documents {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // AAD returns the place of a value.
 func AAD(table, key string) string { return table + ":" + key }
 
@@ -491,6 +520,9 @@ type Stats struct {
 	AES   int `json:"aes"`
 	PQ    int `json:"pq"`
 }
+
+// Add counts one stored value by its kind (empty values are not counted).
+func (s *Stats) Add(v []byte) { s.add(v) }
 
 func (s *Stats) add(v []byte) {
 	switch {
@@ -515,6 +547,13 @@ func Count(ctx context.Context, q DB) (Stats, error) {
 	var st Stats
 	for _, c := range Columns() {
 		one, err := CountColumn(ctx, q, c)
+		if err != nil {
+			return st, err
+		}
+		st.Plain, st.AES, st.PQ = st.Plain+one.Plain, st.AES+one.AES, st.PQ+one.PQ
+	}
+	for _, d := range allDocuments() {
+		one, err := d.Count(ctx, q)
 		if err != nil {
 			return st, err
 		}
@@ -609,6 +648,13 @@ func Rewrap(ctx context.Context, q DB, b *Box) (int, error) {
 				return n, err
 			}
 			n++
+		}
+	}
+	for _, d := range allDocuments() {
+		m, err := d.Rewrap(ctx, q, b)
+		n += m
+		if err != nil {
+			return n, fmt.Errorf("%s: %w", d.Name, err)
 		}
 	}
 	return n, nil

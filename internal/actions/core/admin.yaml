@@ -76,6 +76,40 @@ actions:
       - name: search_meilisearch_wrong_key
         requires: [meilisearch]
         body_json: '{"plugin_settings": {"search.external": {"engine": "meilisearch", "url": "${system.meilisearch.url}", "api_key": "wrong", "index": "ewiki_ex_${unique}"}}}'
+  - id: core.settings.export
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/settings/export
+    success_status: 200
+    summary:
+      text:
+        en: "Export the settings of the settings page as a settings file (secrets as placeholders, without the values of config.yaml)"
+        de: "Einstellungen der Einstellungsseite als Einstellungsdatei exportieren (Geheimnisse als Platzhalter, ohne die Werte aus config.yaml)"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [config, export], builtin: true}
+    ui: {entry: /app/admin/settings}
+    examples:
+      - name: default
+        as: member
+        expect_json: '{"name": "ewiki-settings-main.yaml"}'
+  - id: core.settings.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/settings/import
+    success_status: 200
+    summary:
+      text:
+        en: "Import a settings file: shows what changes, and with apply changes it (values of config.yaml and other settings are left out)"
+        de: "Einstellungsdatei importieren: zeigt, was sich ändert, und ändert es mit apply (Werte aus config.yaml und andere Einstellungen bleiben außen vor)"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [config, import], builtin: true}
+    ui: {entry: /app/admin/settings}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"file": "kind: settings\nversion: 1\nsettings:\n  lists:\n    max_items: 1500\n"}'
+        expect_json: '{"applied": false}'
   - id: core.retention.preview
     category: CATEGORY_ACTION
     method: GET

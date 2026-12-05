@@ -288,7 +288,7 @@ For very many simultaneous users, start several instances behind a load balancer
 mode: cluster
 ```
 
-- All instances use the same database and **the same `config.yaml`** (shared volume, e.g. NFS or a ReadWriteMany volume). Changes from the interface are written atomically, and every instance reloads the file automatically (check every 3 seconds or at once with `SIGHUP`).
+- All instances use the same database. The settings of the interface live in it, and every instance picks up a change at once ([configuration.md](configuration.md)). Each instance has its own `config.yaml` with the same start and the same fixed values (for example from the same image or a shared volume); a changed file is reloaded automatically (check every 3 seconds or at once with `SIGHUP`). Nodes with different fixed values are shown as a warning under *Administration → Settings*.
 - Caches (permissions, sessions, translations) are invalidated on all instances through PostgreSQL `LISTEN/NOTIFY`. Redis or NATS are not needed.
 - Maintenance tasks (retention, cleaning up expired sessions) only run on the instance that holds the database lock.
 - Use PgBouncer (transaction mode) or adjust `database.max_conns` per instance.

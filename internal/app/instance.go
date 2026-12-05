@@ -52,6 +52,8 @@ type Instance struct {
 	// OnSite is called for every site opened after start (the server
 	// attaches its handler and starts the site's jobs).
 	OnSite func(*App)
+	// configWatch wakes the watchers of the settings (ListenConfig)
+	configWatch configWatch
 }
 
 // InstanceOptions configures OpenInstance.
@@ -61,6 +63,9 @@ type InstanceOptions struct {
 	Migrate    bool
 	// Sites limits the opened sites (nil: all enabled sites).
 	Sites []string
+	// Settings are the first settings of a new installation (the setup):
+	// put into the database when it has none yet, before anything starts.
+	Settings map[string]any
 }
 
 // SiteInfo describes a site.
@@ -109,6 +114,18 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		if err != nil {
 			shared.Close()
 			return nil, fmt.Errorf("migrate shared schema: %w", err)
+		}
+	}
+	// the settings that can be changed in the interface live in the
+	// database from now on; config.yaml stays on top
+	if err := cfg.AttachDB(ctx, configBackend{pool: shared, scope: instanceScope, box: box}); err != nil {
+		shared.Close()
+		return nil, fmt.Errorf("settings in the database: %w", err)
+	}
+	if len(o.Settings) > 0 && cfg.Fresh() {
+		if err := cfg.ApplyDocument(o.Settings); err != nil {
+			shared.Close()
+			return nil, fmt.Errorf("first settings: %w", err)
 		}
 	}
 	list, err := in.ListSites(ctx)
@@ -323,6 +340,9 @@ func (in *Instance) CreateSite(ctx context.Context, s SiteInput) (SiteInfo, erro
 	}
 	st, err := config.OpenSite(in.Config, s.Name)
 	if err == nil {
+		err = st.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(s.Name), box: in.Secrets})
+	}
+	if err == nil {
 		err = st.Update(func(c *config.Config) error {
 			scheme := "https"
 			if strings.HasPrefix(in.Config.Get().Server.BaseURL, "http://") {
@@ -479,6 +499,9 @@ func (in *Instance) DeleteSite(ctx context.Context, name string) error {
 		return err
 	}
 	if _, err := in.Shared.Exec(ctx, `DELETE FROM sites WHERE name=$1`, name); err != nil {
+		return err
+	}
+	if _, err := in.Shared.Exec(ctx, `DELETE FROM config_documents WHERE scope=$1`, siteScope(name)); err != nil {
 		return err
 	}
 	return config.RemoveSite(in.Config, name)

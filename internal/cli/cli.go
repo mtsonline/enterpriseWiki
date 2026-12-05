@@ -26,6 +26,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 	"github.com/mtsonline/enterprisewiki/internal/version"
@@ -154,7 +155,9 @@ Plugins
 
 Configuration (config.yaml is the single source of truth)
   config show | config path | config validate
-  config get KEY                e.g. ewiki config get ui.site_name
+  config get KEY                e.g. ewiki config get ui.site_name (the value in force)
+  config export [FILE]          the settings as a settings file (secrets as placeholders)
+  config import FILE [--apply]  shows what a settings file changes; --apply changes it
   config set KEY VALUE          e.g. ewiki config set retention.trash_days 60
 
 E-mail queue
@@ -261,8 +264,14 @@ func newLogger() *slog.Logger {
 }
 
 func (e *env) withApp(migrate bool, fn func(ctx context.Context, a *app.App) error) error {
+	return e.withAppSettings(migrate, nil, fn)
+}
+
+// withAppSettings is withApp with the first settings of a new installation
+// (see app.InstanceOptions.Settings).
+func (e *env) withAppSettings(migrate bool, settings map[string]any, fn func(ctx context.Context, a *app.App) error) error {
 	ctx := identity.WithSite(identity.With(context.Background(), identity.CLI()), e.siteName())
-	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName()})
+	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName(), Settings: settings})
 	if err != nil {
 		return err
 	}
@@ -316,6 +325,7 @@ func (e *env) serve(args []string) error {
 	a.PGVersion.LogStatus(ctx)
 	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
 	go pm.Watch(ctx, 10*time.Second)
+	go in.ListenConfig(ctx) // changes of the settings in the database, at once
 	go e.watchConfig(ctx, a)
 	go in.RunSync(ctx, 15*time.Second)
 	if err := srv.Run(ctx); err != nil {
@@ -340,22 +350,60 @@ func (e *env) serve(args []string) error {
 	return nil
 }
 
-// watchConfig reloads config.yaml on SIGHUP and when the file changes.
+// watchConfig reloads the settings on SIGHUP, when a file changes and when
+// another node changed them in the database.
 func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
+	// the file is looked at every 3 seconds (a local stat); the database
+	// announces its changes (app.ListenConfig), and is compared besides
+	// in the interval of the expert setting core.settings.check_seconds,
+	// in case a notification was lost
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
+	wake := a.ConfigWake()
+	lastErr := ""
+	// the fingerprint of the fixed values: at the start, after a reload
+	// and every minute (the nodes of a cluster are compared with it)
+	report := func() {
+		if err := a.ReportConfig(ctx); err != nil && ctx.Err() == nil {
+			e.log.Warn("reporting the fingerprint of the configuration failed", "err", err)
+		}
+	}
+	report()
+	ticks := 0
+	lastDB := time.Now()
 	for {
+		hupped, checkDB := false, false
 		select {
 		case <-ctx.Done():
 			return
 		case <-hup:
+			hupped = true
+		case <-wake:
+			checkDB = true
 		case <-t.C:
-			if !a.Config.Changed() {
-				continue
+			if ticks++; ticks%20 == 0 {
+				report()
 			}
+			checkDB = time.Since(lastDB) >= time.Duration(limits.Value(a.Config.Get(), limits.SettingsCheck))*time.Second
+		}
+		if checkDB {
+			lastDB = time.Now()
+		}
+		changed, file, err := a.Config.Poll(checkDB)
+		// a database that cannot be read is reported once, not every time
+		if msg := fmt.Sprint(err); err != nil && msg != lastErr {
+			e.log.Error("reading the settings from the database failed, keeping the loaded ones", "err", err)
+			lastErr = msg
+		} else if err == nil && checkDB {
+			lastErr = ""
+		}
+		// SIGHUP reloads the files in any case
+		file = file || hupped
+		if !changed && !hupped {
+			continue
 		}
 		before := a.Config.Get()
 		if err := a.Config.Reload(); err != nil {
@@ -363,9 +411,11 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 			continue
 		}
 		e.log.Info("configuration reloaded")
+		report()
 		// changes from outside the wiki (ewiki config set, editing the
-		// file) are recorded: the keys only, values can be secrets
-		if keys := config.ChangedKeys(before, a.Config.Get()); len(keys) > 0 {
+		// file) are recorded: the keys only, values can be secrets; a
+		// change in the database was recorded by the node that made it
+		if keys := config.ChangedKeys(before, a.Config.Get()); file && len(keys) > 0 {
 			if err := audit.Log(identity.WithSite(ctx, a.Site), a.DB, "settings.file_changed", "settings", 0, nil, map[string]any{"keys": keys}); err != nil {
 				e.log.Error("audit of the changed configuration failed", "err", err)
 			}
@@ -467,16 +517,51 @@ func (e *env) config(args []string) error {
 		if len(args) != 2 {
 			return errors.New("usage: ewiki config get KEY")
 		}
-		st, err := e.configStore()
-		if err != nil {
-			return err
+		// the value in force: config.yaml over the settings in the database
+		// (secrets masked); without the database the value of the file
+		var view struct {
+			Config config.Config `json:"config"`
+			Locked []string      `json:"locked"`
 		}
-		v, err := config.GetKey(st.Raw(), args[1])
+		err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings", nil, &view)
+		})
+		if err != nil {
+			e.eprintf("note: the database is not reachable (%v); showing the value of %s only\n", err, e.configPath)
+			st, err := e.configStore()
+			if err != nil {
+				return err
+			}
+			view.Config = *st.Raw()
+		}
+		v, err := config.GetKey(&view.Config, args[1])
 		if err != nil {
 			return err
 		}
 		e.println(v)
 		return nil
+	case "export":
+		// ewiki config export [FILE]: the settings file (kind: settings)
+		if len(args) > 2 {
+			return errors.New("usage: ewiki config export [FILE]")
+		}
+		var res struct{ File string }
+		if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings/export", nil, &res)
+		}); err != nil {
+			return err
+		}
+		if len(args) == 1 {
+			_, err := e.stdout.Write([]byte(res.File))
+			return err
+		}
+		if err := os.WriteFile(args[1], []byte(res.File), 0o600); err != nil {
+			return err
+		}
+		e.printf("settings written to %s\n", args[1])
+		return nil
+	case "import":
+		return e.configImport(args[1:])
 	case "set":
 		if len(args) != 3 {
 			return errors.New("usage: ewiki config set KEY VALUE")
@@ -489,7 +574,7 @@ func (e *env) config(args []string) error {
 			return fmt.Errorf("%s applies to the whole instance: set it without --site", args[1])
 		}
 		// the operator on the server: values may reference the environment
-		if err := st.UpdateTrusted(func(c *config.Config) error { return config.SetKey(c, args[1], args[2]) }); err != nil {
+		if err := st.SetFixed(args[1], args[2]); err != nil {
 			return err
 		}
 		e.printf("%s updated (running servers reload it automatically)\n", args[1])
@@ -506,6 +591,54 @@ func (e *env) config(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown config command %q", args[0])
+}
+
+// configImport: ewiki config import FILE [--apply]. Without --apply it
+// only shows what would change.
+func (e *env) configImport(args []string) error {
+	apply := slices.Contains(args, "--apply")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--apply" })
+	if len(args) != 1 {
+		return errors.New("usage: ewiki config import FILE [--apply]")
+	}
+	b, err := os.ReadFile(args[0]) // #nosec G304 -- the file the operator names
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Changes []config.Change `json:"changes"`
+		Locked  []string        `json:"locked"`
+		Skipped []string        `json:"skipped"`
+		Applied bool            `json:"applied"`
+	}
+	if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+		return cliAPI(ctx, a).do("POST", "/api/v1/admin/settings/import", map[string]any{"file": string(b), "apply": apply}, &res)
+	}); err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(e.stdout, 0, 4, 2, ' ', 0)
+	rowln(tw, "SETTING\tNOW\tFROM THE FILE")
+	for _, c := range res.Changes {
+		row(tw, "%s\t%v\t%v\n", c.Key, c.Old, c.New)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, k := range res.Locked {
+		e.printf("left out, set in config.yaml: %s\n", k)
+	}
+	for _, k := range res.Skipped {
+		e.printf("left out, not carried by a settings file: %s\n", k)
+	}
+	switch {
+	case len(res.Changes) == 0:
+		e.println("nothing to change")
+	case res.Applied:
+		e.printf("%d settings changed\n", len(res.Changes))
+	default:
+		e.println("nothing changed yet: run again with --apply")
+	}
+	return nil
 }
 
 // configStore returns the settings of the selected site (--site): the

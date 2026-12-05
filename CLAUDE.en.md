@@ -21,7 +21,7 @@ In every conflict this order applies: security, no data loss, stability, accessi
 - **Foreign product names:** names of competing products only appear in import functions for the respective system, their tests and coverage comparisons, nowhere else. Names of systems the wiki connects to (for example office servers, sign-in providers, directory services, chat services) are allowed.
 - **Namespaces:** everything a plugin registers (routes, permissions, settings, events, actions) carries its plugin ID; instances are called `plugin-id/instance-id`; `core.` is reserved for the core.
 - **Secrets:** default `plain`. Encryption is always selectable, never mandatory.
-- **Configuration:** without a cluster in `config.yaml`. Only in cluster mode are the settings that can be changed in the interface stored in the database. **Status:** decided on 13.11.2026, not built yet; comes with the cluster network (roadmap, “Cluster”). Until then the nodes share `config.yaml` on a shared volume.
+- **Configuration** (decision of the project owner of 05.12.2026, replaces the one of 13.11.2026): everything that can be changed in the interface lives in the database, on a single node as in a cluster. `config.yaml` always counts and holds the start (database, addresses, paths, vault), the switches an administrator account alone must not turn on (e.g. `plugins.macros`), and optional fixed values; these are locked in the interface (“set in config.yaml”). The interface, the API and plugins never write `config.yaml`. Export and import use a settings file of their own (`kind: settings`), with secrets only as placeholders.
 
 ## 2. Dependencies and licenses
 

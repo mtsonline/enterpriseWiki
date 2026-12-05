@@ -1,11 +1,16 @@
-# Konfiguration (`config.yaml`)
+# Konfiguration (`config.yaml` und Datenbank)
 
-`config.yaml` ist die **einzige maßgebliche Quelle** aller Einstellungen:
+Die Einstellungen liegen an zwei Orten:
 
-- Die Admin-Oberfläche (*Administration → Einstellungen*, *Sprachen*, *Plugins*) und `ewiki config set` ändern ausschließlich diese Datei. Geschrieben wird atomar (temporäre Datei, dann umbenennen).
-- Laufende Server laden die Datei automatisch neu, wenn sie sich ändert (auch bei manueller Bearbeitung), oder sofort per `systemctl reload enterprisewiki` (SIGHUP). Eine ungültige Datei wird abgelehnt, die vorherige Konfiguration bleibt dann aktiv. Die Fehlermeldung steht im Log.
-- Werte können Umgebungsvariablen referenzieren: `${NAME}` oder `${NAME:-standard}`. Die Referenz bleibt beim Zurückschreiben erhalten, so landen **Geheimnisse nie in der Datei**. Variablen aus `.env` im selben Verzeichnis werden automatisch geladen. Bereits gesetzte Umgebungsvariablen haben Vorrang. Neue Verweise schreibt nur der Betreiber: in der Datei selbst oder mit `ewiki config set`. Über Oberfläche, API und Plugins werden sie abgelehnt (400), damit niemand darüber Variablen des Servers wie das Datenbank-Passwort auslesen oder an fremde Server schicken kann; vorhandene Verweise bleiben beim Speichern erhalten.
+- **In der Datenbank** stehen alle Einstellungen, die sich in der Oberfläche ändern lassen (*Administration → Einstellungen*, *Sprachen*, *Plugins*, die Einstellungen der Plugins …). Sie gelten sofort auf jedem Knoten eines Clusters und sind Teil der Datenbank-Sicherung. Ein Speichern benachrichtigt mit seinem Commit jeden Serverprozess (PostgreSQL `NOTIFY`); die Tabelle bleibt die einzige Wahrheit: Nach einer Unterbrechung der Verbindung und außerdem im Abstand der Experteneinstellung `core.settings.check_seconds` (Vorgabe 30 Sekunden) vergleicht jeder Prozess die Versionen, so geht keine Änderung verloren. Geheimnisse darunter (Passwörter, Client-Geheimnisse) versiegelt der Tresor ([security.md](security.md#geheimnisse-in-der-datenbank)), gebunden an ihre Stelle.
+- **`config.yaml`** enthält den Start des Wikis – `mode`, `database`, `server.listen`, `server.trusted_proxies`, `server.client_ip_header`, `storage.path`, `secrets` – und die Schalter, die ein Administrator-Konto allein nicht einschalten darf: `plugins.macros`, `feeds.allow_private`, `webhooks.allow_private`. Daneben kann sie jede andere Einstellung als **Festwert** enthalten. Ein Festwert gilt immer: Die Oberfläche zeigt ihn als *in config.yaml festgelegt*, und der Server lehnt Änderungen ab. Steht er nicht mehr in der Datei, gilt wieder der Wert der Datenbank.
+
+Die Datei wird bei jedem Start gelesen und immer dann, wenn sie sich ändert (auch bei Bearbeitung von Hand), oder sofort per `systemctl reload enterprisewiki` (SIGHUP). Eine ungültige Datei wird abgelehnt, die vorherige Konfiguration bleibt dann aktiv; der Fehler steht im Log. `ewiki config set` schreibt in die Datei (ein Festwert); Oberfläche, API und Plugins schreiben sie nie. Geschrieben wird atomar (temporäre Datei, dann umbenennen).
+
+- Werte in der Datei können Umgebungsvariablen referenzieren: `${NAME}` oder `${NAME:-standard}`. Variablen aus `.env` im selben Verzeichnis werden automatisch geladen. Bereits gesetzte Umgebungsvariablen haben Vorrang. Verweise schreibt nur der Betreiber, in der Datei selbst oder mit `ewiki config set`. Über Oberfläche, API und Plugins werden sie abgelehnt (400), damit niemand darüber Variablen des Servers wie das Datenbank-Passwort auslesen oder an fremde Server schicken kann. Ein Verweis in der Datenbank gilt nie, wer auch immer ihn dort eingetragen hat.
 - Änderungen an `server`, `database` und `mode` erfordern einen Neustart.
+- `ewiki setup` schreibt eine neue `config.yaml` mit dem Start und allem, was auf die Umgebung verweist; die übrigen ersten Einstellungen kommen in die Datenbank.
+- Jeder Knoten meldet einen Prüfwert seiner Festwerte (`config.yaml`, bei einer Site deren eigene Datei; Geheimnisse zählen nur mit ihrem Schlüssel) beim Start, nach einer Änderung einer Datei und jede Minute. Haben die Knoten eines Clusters verschiedene Dateien, zeigt *Administration → Einstellungen* eine Warnung mit den Knoten und ihren Prüfwerten.
 
 Vollständiges Beispiel: [config.example.yaml](../../../config.example.yaml)
 
@@ -382,11 +387,26 @@ Die Einstellungen der Anmeldeverfahren (`auth.ldap`, `auth.oidc`, `auth.shib`) s
 
 ```bash
 ewiki config show                         # Datei anzeigen
-ewiki config get auth.session_ttl
-ewiki config set retention.trash_days 60
+ewiki config get auth.session_ttl         # der geltende Wert (Datei vor Datenbank; Geheimnisse maskiert)
+ewiki config set retention.trash_days 60  # schreibt einen Festwert in die Datei
 ewiki config set i18n.languages "[de, en, fr]"
 ewiki config validate
+ewiki config export settings.yaml         # Einstellungsdatei, siehe unten
+ewiki config import settings.yaml         # zeigt, was sich ändern würde
+ewiki config import settings.yaml --apply # ändert es
 ```
+
+Ist die Datenbank nicht erreichbar, zeigt `config get` den Wert der Datei und sagt das dazu.
+
+## Einstellungsdatei (Export und Import)
+
+Die Einstellungen der Einstellungsseite lassen sich als Datei sichern oder in ein anderes Wiki übernehmen: *Administration → Einstellungen → Einstellungen exportieren und importieren*, `ewiki config export` / `ewiki config import` oder `GET /api/v1/admin/settings/export` und `POST /api/v1/admin/settings/import`.
+
+- Die Einstellungsdatei ist eine eigene Datei (`kind: settings`), nie `config.yaml`. Sie wird nie von selbst gelesen; nur ein Import ändert die Einstellungen, einmal.
+- Sie enthält die Einstellungen, die von der Vorgabe abweichen, aus den Abschnitten `ui`, `i18n`, `auth`, `retention`, `media`, `lists`, `people`, `mail`, `plugin_settings` und `plugins.catalog`. Einstellungen mit eigenen Seiten und Prüfungen (Experteneinstellungen, Website-Templates, Anmeldeseite …) werden noch nicht übertragen.
+- Geheimnisse stehen darin nur als Platzhalter (`********`). Beim Import behält das Wiki sein eigenes Geheimnis – aber nur, solange das Ziel des Geheimnisses (Server, Port, Adresse …) gleich bleibt; sonst wird der Import abgelehnt, und das Geheimnis muss neu eingegeben werden. Ein echtes Geheimnis in der Datei wird übernommen und in der Vorschau nur als *(new secret)* gezeigt.
+- Werte, die `config.yaml` festlegt, werden weder exportiert noch importiert; der Import nennt sie, ebenso alles andere, was er auslässt.
+- Der Import zeigt zuerst jede Änderung (Einstellung, jetzt, aus der Datei) und ändert nichts. Erst *Änderungen übernehmen* (oder `--apply`) ändert die Einstellungen, mit denselben Prüfungen wie die Einstellungsseite, und schreibt `settings.import` mit den geänderten Schlüsseln ins Audit-Protokoll. Einstellungen, die in der Datei fehlen, bleiben, wie sie sind.
 
 Weitere Sites einer Instanz haben eigene Einstellungsdateien (`sites/<name>.yaml`), siehe [sites.md](sites.md).
 

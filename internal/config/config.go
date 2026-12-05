@@ -941,6 +941,12 @@ type Store struct {
 	// base and site are set for the settings of a further site (see OpenSite).
 	base *Store
 	site string
+	// the settings in the database (database.go): the backend, its
+	// document and version, and the settings the files fix
+	backend   Backend
+	dbDoc     map[string]any
+	dbVersion int64
+	locked    []string
 }
 
 // Open loads the config file. If it does not exist, defaults are used and
@@ -961,20 +967,25 @@ func (s *Store) Reload() error {
 	if s.base != nil {
 		return s.reloadSite()
 	}
-	raw := Defaults()
-	var mt time.Time
-	b, err := os.ReadFile(s.path) // #nosec G304 -- the configuration file
-	switch {
-	case err == nil:
-		if err := yaml.Unmarshal(b, raw); err != nil {
-			return fmt.Errorf("config %s: %w", s.path, err)
-		}
-		if st, err := os.Stat(s.path); err == nil {
-			mt = st.ModTime()
-		}
-	case errors.Is(err, os.ErrNotExist):
-	default:
+	// the layers: defaults, the document in the database, the file
+	file, mt, err := readDocument(s.path)
+	if err != nil {
 		return err
+	}
+	m, err := toMap(Defaults())
+	if err != nil {
+		return err
+	}
+	s.mu.RLock()
+	doc, attached := deepCopy(s.dbDoc).(map[string]any), s.backend != nil
+	s.mu.RUnlock()
+	if attached && doc != nil {
+		merge(m, doc)
+	}
+	merge(m, deepCopy(file).(map[string]any))
+	raw, err := fromMap(m)
+	if err != nil {
+		return fmt.Errorf("config %s: %w", s.path, err)
 	}
 	if err := Validate(raw); err != nil {
 		return fmt.Errorf("config %s: %w", s.path, err)
@@ -987,13 +998,47 @@ func (s *Store) Reload() error {
 	applyEnv(eff)
 	s.resolvePaths(eff)
 	s.mu.Lock()
-	s.raw, s.effective, s.modTime = raw, eff, mt
+	s.raw, s.effective, s.modTime, s.locked = raw, eff, mt, lockedOf(file)
 	ls := append([]func(*Config){}, s.listeners...)
 	s.mu.Unlock()
 	for _, l := range ls {
 		l(eff)
 	}
 	return nil
+}
+
+// readDocument reads a YAML file as a document ({} when it does not exist)
+// and its modification time.
+func readDocument(path string) (map[string]any, time.Time, error) {
+	doc := map[string]any{}
+	b, err := os.ReadFile(path) // #nosec G304 -- the configuration file
+	if errors.Is(err, os.ErrNotExist) {
+		return doc, time.Time{}, nil
+	}
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return nil, time.Time{}, fmt.Errorf("config %s: %w", path, err)
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+	var mt time.Time
+	if st, err := os.Stat(path); err == nil {
+		mt = st.ModTime()
+	}
+	return doc, mt, nil
+}
+
+// fromMap reads a document into a configuration over the defaults.
+func fromMap(m map[string]any) (*Config, error) {
+	b, err := yaml.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	raw := Defaults()
+	return raw, yaml.Unmarshal(b, raw)
 }
 
 // Get returns the effective configuration. Callers must not modify it.
@@ -1026,15 +1071,50 @@ func (s *Store) OnChange(f func(*Config)) {
 // would read the environment of the server (database password, key
 // passwords, …) and show it or send it elsewhere. References already in the
 // file stay. Only the operator writes new ones (UpdateTrusted).
+//
+// fn may run more than once: when another node saved the settings in
+// between, it runs again on the newest ones.
 func (s *Store) Update(fn func(c *Config) error) error { return s.update(fn, false) }
 
 // UpdateTrusted is Update for the operator of the server (the command line
 // on the server, "ewiki config set"): values may reference the environment.
 func (s *Store) UpdateTrusted(fn func(c *Config) error) error { return s.update(fn, true) }
 
-func (s *Store) update(fn func(c *Config) error, trusted bool) error {
+// SetFixed sets one setting (dotted key) in the file of the store, as
+// "ewiki config set" does: it becomes a fixed value, also when it equals
+// the value in force.
+func (s *Store) SetFixed(key, value string) error {
+	return s.update(func(c *Config) error { return SetKey(c, key, value) }, true, fixedValue{key, value})
+}
+
+// fixedValue is a setting written into the file as it was given.
+type fixedValue struct{ key, value string }
+
+// conflictRetries: how often an update starts again from the newest
+// settings when another node saved in between.
+const conflictRetries = 3
+
+func (s *Store) update(fn func(c *Config) error, trusted bool, fixed ...fixedValue) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	for try := 0; ; try++ {
+		err := s.updateOnce(fn, trusted, fixed)
+		if !errors.Is(err, ErrConflict) || try == conflictRetries {
+			return err
+		}
+		// another node (or a command on the server) saved in between: fn
+		// runs again on the newest settings, as for two changes in one
+		// process, so neither change is lost
+		if _, rerr := s.refreshDB(); rerr != nil {
+			return err
+		}
+		if rerr := s.Reload(); rerr != nil {
+			return err
+		}
+	}
+}
+
+func (s *Store) updateOnce(fn func(c *Config) error, trusted bool, fixed []fixedValue) error {
 	c := s.Raw()
 	before := s.Raw()
 	if err := fn(c); err != nil {
@@ -1058,20 +1138,105 @@ func (s *Store) update(fn func(c *Config) error, trusted bool) error {
 	if err := Validate(c); err != nil {
 		return err
 	}
-	if s.base != nil {
-		if err := s.writeSite(c); err != nil {
+	s.mu.RLock()
+	attached := s.backend != nil
+	s.mu.RUnlock()
+	// the operator writes the file (fixed values); the wiki writes the
+	// database once it is attached
+	if attached && !trusted {
+		// the settings live in the database; the files only fix values
+		if err := s.saveDB(before, c); err != nil {
 			return err
 		}
 		return s.Reload()
 	}
-	if err := WriteFile(s.path, c); err != nil {
+	if s.base != nil {
+		if err := s.writeSite(c, fixed); err != nil {
+			return err
+		}
+		return s.Reload()
+	}
+	if err := s.writeFileChanges(before, c, fixed); err != nil {
 		return err
 	}
 	return s.Reload()
 }
 
-// Changed reports whether the file on disk is newer than the loaded one.
+// writeFileChanges writes the changed settings into config.yaml and keeps
+// everything else of the file as it is: the file holds only what was set
+// there on purpose (each of it fixes its value).
+func (s *Store) writeFileChanges(before, c *Config, fixed []fixedValue) error {
+	doc, _, err := readDocument(s.path)
+	if err != nil {
+		return err
+	}
+	bm, err := toMap(before)
+	if err != nil {
+		return err
+	}
+	cm, err := toMap(c)
+	if err != nil {
+		return err
+	}
+	for _, p := range changedPaths(bm, cm) {
+		if v, ok := getPath(cm, p); ok {
+			setPath(doc, p, v)
+		} else {
+			deletePath(doc, p)
+		}
+	}
+	putFixed(doc, cm, fixed)
+	return WriteDocument(s.path, doc)
+}
+
+// putFixed copies the given settings (and what lies inside them) from cm
+// into the document of a file, changed or not. A value cm leaves out (an
+// empty or zero value) is written as it was given.
+func putFixed(doc, cm map[string]any, fixed []fixedValue) {
+	for _, f := range fixed {
+		found := false
+		for _, p := range leafPaths(cm) {
+			if covers(f.key, dotted(p)) {
+				v, _ := getPath(cm, p)
+				setPath(doc, p, v)
+				found = true
+			}
+		}
+		if !found {
+			var v any
+			if err := yaml.Unmarshal([]byte(f.value), &v); err != nil {
+				v = f.value
+			}
+			setPath(doc, strings.Split(f.key, "."), v)
+		}
+	}
+}
+
+// Changed reports whether the file on disk is newer than the loaded one,
+// or the settings in the database changed (then the new document is read
+// already; Reload applies it).
 func (s *Store) Changed() bool {
+	changed, _, _ := s.Poll(true)
+	return changed
+}
+
+// Poll is Changed, telling whether a file changed (database changes were
+// recorded by the node that made them) and why the database could not be
+// read (the loaded settings stay in force then). Without checkDB only the
+// files are looked at (the database announces its changes, see
+// app.ListenConfig).
+func (s *Store) Poll(checkDB bool) (changed, file bool, err error) {
+	db := false
+	if checkDB {
+		db, err = s.refreshDB()
+	}
+	// a site reloads with the instance settings (OnChange in OpenSite)
+	file = s.fileChanged()
+	return db || file, file, err
+}
+
+// fileChanged reports whether the file of the store changed on disk.
+func (s *Store) fileChanged() bool {
 	st, err := os.Stat(s.path)
 	if err != nil {
 		return s.base != nil && !s.modTime.IsZero()
@@ -1081,15 +1246,31 @@ func (s *Store) Changed() bool {
 	return !st.ModTime().Equal(s.modTime)
 }
 
-const header = `# Enterprise Wiki configuration - this file is the single source of truth.
-# Settings changed in the admin UI or via "ewiki config set" are written here.
+const header = `# Enterprise Wiki configuration: the start (database, listener, paths,
+# vault) and fixed values. Every setting written here counts and cannot be
+# changed in the administration ("set by the file"); all other settings live
+# in the database and are changed there. "ewiki config set" writes here.
 # Values can reference environment variables (e.g. from .env): ${NAME} or ${NAME:-default}.
 # Reference: docs/en/admin/configuration.md
 `
 
-// WriteFile writes c to path atomically.
+// WriteFile writes the settings of c that differ from the defaults to
+// path (see FileDocument for config.yaml of an installation).
 func WriteFile(path string, c *Config) error {
-	b, err := yaml.Marshal(c)
+	cm, err := toMap(c)
+	if err != nil {
+		return err
+	}
+	dm, err := toMap(Defaults())
+	if err != nil {
+		return err
+	}
+	return WriteDocument(path, diff(cm, dm))
+}
+
+// WriteDocument writes a document to path atomically.
+func WriteDocument(path string, doc map[string]any) error {
+	b, err := yaml.Marshal(doc)
 	if err != nil {
 		return err
 	}

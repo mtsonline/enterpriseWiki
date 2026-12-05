@@ -91,8 +91,14 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 	if mod != nil {
 		mod(c)
 	}
+	// config.yaml holds the start; the other settings of the test are the
+	// first settings in the database (like after "ewiki setup")
 	cfgPath := filepath.Join(dir, "config.yaml")
-	if err := config.WriteFile(cfgPath, c); err != nil {
+	fileDoc, settings, err := config.SplitDocuments(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
 		t.Fatal(err)
 	}
 	// the warnings and errors of the server are kept and shown when the test
@@ -109,7 +115,7 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 		logOut, level = io.MultiWriter(os.Stderr, kept), slog.LevelInfo
 	}
 	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
-	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true})
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,9 +601,13 @@ func TestAPI(t *testing.T) {
 	admin.must("GET", "/api/v1/admin/settings", nil, &settings, 200)
 	ui := map[string]any{"site_name": "Test Wiki", "template": "theme.wiki"}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": ui}, nil, 200)
+	// the settings are stored in the database; config.yaml keeps the start
 	raw, _ := os.ReadFile(e.cfg)
-	if !strings.Contains(string(raw), "site_name: Test Wiki") || !strings.Contains(string(raw), "${EWIKI_TEST_DATABASE_URL}") {
-		t.Fatalf("settings not written to config file (or env reference lost):\n%s", raw)
+	if strings.Contains(string(raw), "Test Wiki") || !strings.Contains(string(raw), "${EWIKI_TEST_DATABASE_URL}") {
+		t.Fatalf("config.yaml was written (or its env reference lost):\n%s", raw)
+	}
+	if got := e.app.Config.Raw().UI.SiteName; got != "Test Wiki" {
+		t.Fatalf("site name %q", got)
 	}
 	admin.must("POST", "/api/v1/admin/languages", map[string]string{"code": "it"}, nil, 204)
 	admin.must("DELETE", "/api/v1/admin/languages/it", nil, nil, 204)

@@ -253,7 +253,7 @@ func TestContentHostileParams(t *testing.T) {
 		_, _ = w.Write([]byte(b.String()))
 	}))
 	defer upstream.Close()
-	if err := e.app.Config.Update(func(c *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error {
 		c.Plugins.Macros.HTTPAllow = []string{upstream.URL + "/"}
 		c.Plugins.Macros.HTTPAllowPrivate = true
 		c.Media.EmbedAllow = []string{"https://example.com", "https://www.openstreetmap.org"}

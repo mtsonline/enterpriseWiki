@@ -2,7 +2,7 @@
 
 Office files of the media library (documents, spreadsheets, presentations) can be opened and edited directly in the
 browser in an office program. Each program is its own plugin; the settings are under
-*Administration → Collabora Online / OnlyOffice / Microsoft 365* (or in `config.yaml` under `plugin_settings`).
+*Administration → Collabora Online / OnlyOffice / Microsoft 365* (or as fixed values in `config.yaml` under `plugin_settings`).
 
 | Plugin | Interface | Read-only without download | Watermark of the viewer |
 |---|---|---|---|
