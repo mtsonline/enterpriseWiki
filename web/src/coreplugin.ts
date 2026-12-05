@@ -1037,7 +1037,27 @@ export function registerWidgetControl(c: { id: string; type: string; key: string
 export function registerElementExtension(x: ElementExtension): void {
   elementExtensions.push(x);
   elementExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), render: (_p, _k, ctx) => (ctx?.view ? x.render(ctx.view) : null) });
+  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view) : null) });
+}
+
+/** The sections of the page shown, per page view: the positions of a page
+ * are filled again after the navigation (blocks such as the editor title
+ * appear then), and a section must not load its data a second time for it.
+ * A new language or another person draws it anew. */
+const extensionSections = new WeakMap<object, Map<string, Promise<Node | null>>>();
+
+function extensionOnce(x: ElementExtension, view: import('./core/types').ElementView): Promise<Node | null> {
+  const m = extensionSections.get(view) ?? new Map<string, Promise<Node | null>>();
+  extensionSections.set(view, m);
+  const key = `${x.id}|${state.lang}|${state.user?.id ?? 0}`;
+  let p = m.get(key);
+  if (!p) {
+    p = Promise.resolve(x.render(view));
+    // a failed section may be tried again with the next filling
+    p.catch(() => m.delete(key));
+    m.set(key, p);
+  }
+  return p;
 }
 
 /** Renders all element extensions into container. */
