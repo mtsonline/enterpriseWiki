@@ -70,7 +70,7 @@ Die Plugins auf dieser Seite sind **Core-Plugins**: Sie werden mit dem Wiki komp
 
 Die Liste der Plugins zeigt in der Spalte *Herkunft* die Stufe, die Quelle und den Stand (Commit). Das Wiki legt dazu im Ordner jedes installierten Plugins die Datei `.ewiki-origin.json` an. Eine Datei dieses Namens in den Quellen eines Plugins wird beim Installieren entfernt.
 
-In `config.yaml`:
+Die Einstellungen liegen in der Datenbank; als Festwerte in `config.yaml`:
 
 ```yaml
 plugins:
@@ -92,7 +92,7 @@ Plugins aus privaten Repositorys (zum Beispiel Pro-Plugins oder eigene Plugins d
 - Speichern braucht eine **Anmeldung in den letzten 15 Minuten** oder die Kommandozeile auf dem Server. Entfernen geht jederzeit.
 - Per CLI, ohne das Token in der Shell-Historie: `printf '{"prefix":"https://github.com/acme","token":"%s"}' "$TOKEN" | ewiki plugin credentials set --json -`; `ewiki plugin credentials list`, `ewiki plugin credentials remove --prefix …`.
 
-In `config.yaml` (gespeichert wie andere Geheimnisse; ein Verweis auf eine Umgebungsvariable ist nur hier möglich, nicht über Oberfläche oder API):
+Die Zugangsdaten liegen in der Datenbank, das Token vom Tresor versiegelt wie andere Geheimnisse. Als Festwerte in `config.yaml` (ein Verweis auf eine Umgebungsvariable ist nur hier möglich, nicht über Oberfläche oder API):
 
 ```yaml
 plugins:
@@ -104,7 +104,7 @@ plugins:
 
 ## Katalog (1-Klick-Installation)
 
-Plugins, die in `config.yaml` gelistet sind, erscheinen unter *Katalog* mit einem Installations-Knopf:
+Plugins aus dem Katalog (`plugins.catalog`, in der Datenbank oder als Festwerte in `config.yaml`) erscheinen unter *Katalog* mit einem Installations-Knopf:
 
 ```yaml
 plugins:
@@ -149,7 +149,7 @@ Private Repositorys: siehe [Zugangsdaten für private Quellen](#zugangsdaten-fü
 
 ## Vorlagen (Templates) und Positionen
 
-Alle Vorlagen-Plugins sind „aktiv“, das heißt verfügbar. **Verwendet wird genau eine**: die unter *Administration → Einstellungen → Vorlage* gewählte (`ui.template` in `config.yaml`). Auf der Plugin-Seite ist sie als *Verwendete Vorlage* markiert; bei den anderen wechselt *Als Vorlage verwenden* direkt.
+Alle Vorlagen-Plugins sind „aktiv“, das heißt verfügbar. **Verwendet wird genau eine**: die unter *Administration → Einstellungen → Vorlage* gewählte (`ui.template`). Auf der Plugin-Seite ist sie als *Verwendete Vorlage* markiert; bei den anderen wechselt *Als Vorlage verwenden* direkt.
 
 Jede Vorlage bietet Positionen, an denen Menüs (`core.menu`), Bausteine (`core.blocks`, Elemente vom Typ *Baustein*) und Widgets anderer Plugins erscheinen:
 
@@ -176,7 +176,7 @@ Templates aus Daten (siehe unten) bieten die Werte ihres Designs an: jede Farbe 
 
 ### Website-Templates einrichten
 
-*Administration → Templates → Bearbeiten → Einstellungen*, für jedes der beiden Website-Templates einzeln (`theme.cms` und `theme.cms.modern`; gespeichert in `template_settings` der `config.yaml`, API `PUT /api/v1/admin/templates/{id}/settings`, CLI `ewiki templates settings set`). Der Server prüft jeden Wert gegen die Liste, die das Template anmeldet. Ohne Änderung hat jede Einstellung die Vorgabe, die das Template mitbringt; *Zurücksetzen* führt dorthin zurück.
+*Administration → Templates → Bearbeiten → Einstellungen*, für jedes der beiden Website-Templates einzeln (`theme.cms` und `theme.cms.modern`; gespeichert in `template_settings` in der Datenbank, API `PUT /api/v1/admin/templates/{id}/settings`, CLI `ewiki templates settings set`). Der Server prüft jeden Wert gegen die Liste, die das Template anmeldet. Ohne Änderung hat jede Einstellung die Vorgabe, die das Template mitbringt; *Zurücksetzen* führt dorthin zurück.
 
 | Einstellung | Bedeutung |
 |---|---|

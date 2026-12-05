@@ -1,6 +1,6 @@
 # Setting up sign-in: LDAP, OpenID Connect, Shibboleth/SAML, multi-factor
 
-All sign-in methods are plugins. They are configured under *Administration → LDAP / Active Directory*, *OpenID Connect* or *Shibboleth / SAML*, or directly in `config.yaml` under `plugin_settings`. A method only appears on the sign-in page once it is configured.
+All sign-in methods are plugins. They are configured under *Administration → LDAP / Active Directory*, *OpenID Connect* or *Shibboleth / SAML*, or with fixed values in `config.yaml` under `plugin_settings` ([configuration.md](configuration.md)). A method only appears on the sign-in page once it is configured.
 
 Basic rules for all methods:
 
@@ -284,7 +284,7 @@ In the directory enter `<server.base_url>/scim/v2` as **tenant URL** and the tok
 
 ## Sign-in page
 
-Under *Administration → Settings → Sign-in page* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). The settings apply at once and are stored in `config.yaml` under `login`.
+Under *Administration → Settings → Sign-in page* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). The settings apply at once and are stored in the database under `login` (fixed values in `config.yaml`).
 
 - **User name and password** are checked in the same form by all providers without their own sign-in page (local, LDAP). They need no button of their own.
 - **Providers with their own sign-in page** (OpenID Connect, SAML) get one button each. For each provider you can set: the order (lower number first, −1000 to 1000), the text of the button (at most 80 characters, empty: name of the provider) and whether the button is shown.

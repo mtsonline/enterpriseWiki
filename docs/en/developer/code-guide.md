@@ -53,7 +53,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`catlist`](../../../internal/catlist/) | shared parts of types that present a category (blog, FAQ) |
 | [`cli`](../../../internal/cli/) | the command line `ewiki`; every command goes through the API in process |
 | [`collab`](../../../internal/collab/) | relay of live editing between editors |
-| [`config`](../../../internal/config/) | `config.yaml` as the single source of settings, `.env`, atomic writes |
+| [`config`](../../../internal/config/) | settings: layers (defaults, database documents, `config.yaml` and site files as fixed values, `database.go`), `.env`, atomic writes, settings files for export and import (`transfer.go`) |
 | [`content`](../../../internal/content/) | categories, elements, versions, translations, trash, search, tags, blocks, placements, paths, spaces |
 | [`coreplugin`](../../../internal/coreplugin/) | the interface of compiled-in plugins (`Host`, `Register`) |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV values that spreadsheets never take as formulas |

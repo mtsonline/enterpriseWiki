@@ -6,7 +6,7 @@ Für jeden Bereich die Datei und was dort geschieht: [code-guide.md](code-guide.
 cmd/ewiki/            Einstiegspunkt (Server + CLI in einer Binärdatei)
 internal/
   app/                Verdrahtung: Konfiguration, DB, Dienste, Plugins
-  config/             config.yaml (config-first), .env, ${VAR}-Auflösung, atomisches Schreiben
+  config/             Einstellungen: Dokumente in der Datenbank, config.yaml als Start und Festwerte, .env, ${VAR}-Auflösung, Einstellungsdateien
   db/                 pgx-Pool, Migrations-Runner, migrations/ (Kern-Schema)
   identity/           Principal (Aufrufer) im Request-Kontext
   auth/               Anmeldeverfahren-Kette, Sessions, API-Keys, SSH-Signaturen, Benutzer/Gruppen/Rollen

@@ -6,7 +6,7 @@ For every area the file and what happens there: [code-guide.md](code-guide.md).
 cmd/ewiki/            entry point (server + CLI in one binary)
 internal/
   app/                wiring: configuration, DB, services, plugins
-  config/             config.yaml (config-first), .env, ${VAR} resolution, atomic writes
+  config/             settings: database documents with config.yaml as start and fixed values, .env, ${VAR} resolution, settings files
   db/                 pgx pool, migration runner, migrations/ (core schema)
   identity/           principal (caller) in the request context
   auth/               chain of sign-in methods, sessions, API keys, SSH signatures, users/groups/roles

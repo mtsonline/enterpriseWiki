@@ -186,7 +186,7 @@ Zu sichern sind:
 | Was | Wo |
 |---|---|
 | Datenbank | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
-| Konfiguration | `config.yaml` und `.env` (enthält Geheimnisse, verschlüsselt ablegen) |
+| Konfiguration | die Einstellungen der Oberfläche liegen in der Datenbank (in deren Sicherung, Geheimnisse vom Tresor versiegelt); `config.yaml` und `.env` enthalten den Start und die Festwerte (können Geheimnisse enthalten, verschlüsselt ablegen); die Schlüsseldatei des Tresors getrennt ([security.md](security.md#geheimnisse-in-der-datenbank)) |
 | hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt) |
 | eigene Plugins | `plugins/` im Quellbaum (bzw. das Git-Repository des Plugins) |
 
@@ -205,7 +205,7 @@ Die CLI ist dieselbe Binärdatei. Sie läuft mit Superadmin-Rechten; wer sie als
 **Alle Befehle gehen über die API** (im selben Prozess, durch den normalen Server-Handler): Es gelten dieselben Prüfungen, Grenzwerte und Audit-Einträge wie in der Oberfläche; im Audit-Protokoll stehen sie mit „cli“. Mit `--as BENUTZER` gelten genau dessen Rechte. Ausnahmen, vom Projektinhaber genehmigt, weil sie nicht mit dem Wiki, sondern mit Dateien arbeiten:
 
 - `serve`, `setup`, `migrate` (starten oder richten das Wiki ein);
-- `config show|path|validate|get|set` (bearbeitet `config.yaml` direkt und funktioniert auch, wenn die Datenbank nicht erreichbar ist). `config set` schreibt einen Eintrag ins Audit-Protokoll (`settings.config_set`, nur der Schlüssel), wenn die Datenbank erreichbar ist. Übernimmt ein laufendes Wiki eine von außen geänderte Datei, protokolliert es die geänderten Schlüssel (`settings.file_changed`), nie die Werte;
+- `config show|path|validate|get|set` (bearbeitet `config.yaml` direkt und funktioniert auch, wenn die Datenbank nicht erreichbar ist; `get` zeigt bei erreichbarer Datenbank den geltenden Wert über die API; `export` und `import` gehen über die API). `config set` schreibt einen Eintrag ins Audit-Protokoll (`settings.config_set`, nur der Schlüssel), wenn die Datenbank erreichbar ist. Übernimmt ein laufendes Wiki eine von außen geänderte Datei, protokolliert es die geänderten Schlüssel (`settings.file_changed`), nie die Werte;
 - `plugin generate|build` (Quellbaum und Bauen des Programms);
 - `signature verify DATEI --offline` (prüft eine exportierte Datei ohne Wiki).
 

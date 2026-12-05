@@ -2877,8 +2877,8 @@ var traps = []trap{
 	{
 		ID: "config.update-unlocked", About: "two changes of the configuration at the same time: the later one drops the earlier (a removed trusted source comes back)",
 		File: "internal/config/config.go",
-		Old:  "\ts.writeMu.Lock()\n\tdefer s.writeMu.Unlock()\n\tc := s.Raw()",
-		New:  "\tc := s.Raw()",
+		Old:  "\ts.writeMu.Lock()\n\tdefer s.writeMu.Unlock()\n\tfor try := 0; ; try++ {",
+		New:  "\tfor try := 0; ; try++ {",
 		Pkg:  "./internal/config/", Tests: "^TestConcurrentUpdatesKeepEveryChange$",
 	},
 	// ---------------------------------------------------------------- transfer management and choosing subjects (01.12.2026)
@@ -4123,5 +4123,47 @@ var traps = []trap{
 		Old:  "\t\tcase trusted && !c.trusted:",
 		New:  "\t\tcase trusted && !c.trusted && false:",
 		Pkg:  "./internal/server/", Tests: "^TestTrustLists$",
+	},
+	{
+		ID: "config.locked-change", About: "a value fixed by config.yaml is changed through the wiki",
+		File: "internal/config/database.go",
+		Old:  "\t\tif s.IsLocked(k) {\n\t\t\treturn errLocked(k)",
+		New:  "\t\tif false && s.IsLocked(k) {\n\t\t\treturn errLocked(k)",
+		Pkg:  "./internal/config/", Tests: "^TestDatabaseSettings$",
+	},
+	{
+		ID: "config.db-reaches-file", About: "a settings document of the database sets the database, the dangerous switches or reads the environment",
+		File: "internal/config/database.go",
+		Old:  "\t\tv, _ := getPath(doc, p)\n\t\tif isFileOnly(dotted(p)) || envRefIn(v) {",
+		New:  "\t\tv, _ := getPath(doc, p)\n\t\tif false && (isFileOnly(dotted(p)) || envRefIn(v)) {",
+		Pkg:  "./internal/config/", Tests: "^TestDatabaseDocumentCannotReachTheFile$",
+	},
+	{
+		ID: "config.secrets-plain", About: "secrets of the settings are stored in the database unsealed",
+		File: "internal/app/configdb.go",
+		Old:  "return b.box.SealString(v, b.aad(path))",
+		New:  "return v, nil",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsSecretsSealed$",
+	},
+	{
+		ID: "config.secrets-place", About: "a sealed secret of the settings opens at another place",
+		File: "internal/app/configdb.go",
+		Old:  "func (b configBackend) aad(path string) string { return configAAD(b.scope, path) }",
+		New:  "func (b configBackend) aad(path string) string { _ = path; return configAAD(b.scope, \"\") }",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsSecretsSealed$",
+	},
+	{
+		ID: "settings.import-preview-applies", About: "the preview of an import changes the settings",
+		File: "internal/server/api_settings_transfer.go",
+		Old:  "\tif !in.Apply || len(ans.Changes) == 0 {",
+		New:  "\tif len(ans.Changes) == 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsExportImport$",
+	},
+	{
+		ID: "settings.export-secrets", About: "the export of the settings holds secrets",
+		File: "internal/server/api_settings_transfer.go",
+		Old:  "\tmaskConfig(c)\n\tcur, err := config.ToDocument(c)",
+		New:  "\tcur, err := config.ToDocument(c)",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsExportImport$",
 	},
 }

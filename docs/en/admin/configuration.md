@@ -1,11 +1,15 @@
-# Configuration (`config.yaml`)
+# Configuration (`config.yaml` and the database)
 
-`config.yaml` is the **only authoritative source** of all settings:
+The settings live in two places:
 
-- The admin interface (*Administration → Settings*, *Languages*, *Plugins*) and `ewiki config set` change only this file. It is written atomically (temporary file, then rename).
-- Running servers reload the file automatically when it changes (also when edited by hand), or at once with `systemctl reload enterprisewiki` (SIGHUP). An invalid file is rejected, the previous configuration then stays active. The error message is in the log.
-- Values can refer to environment variables: `${NAME}` or `${NAME:-default}`. The reference is kept when writing back, so **secrets never end up in the file**. Variables from `.env` in the same directory are loaded automatically. Environment variables that are already set take precedence. New references are written by the operator only: in the file itself or with `ewiki config set`. Through the interface, the API and plugins they are refused (400), so nobody can read variables of the server such as the database password with them or send them to other servers; existing references are kept when saving.
+- **In the database** are all settings that can be changed in the interface (*Administration → Settings*, *Languages*, *Plugins*, the settings of the plugins …). They apply at once on every node of a cluster, and are part of the database backup. Secrets among them (passwords, client secrets) are sealed by the vault ([security.md](security.md#secrets-in-the-database)) and bound to their place.
+- **`config.yaml`** holds the start of the wiki – `mode`, `database`, `server.listen`, `server.trusted_proxies`, `server.client_ip_header`, `storage.path`, `secrets` – and the switches that an administrator account alone must not turn on: `plugins.macros`, `feeds.allow_private`, `webhooks.allow_private`. Besides these, it may hold any other setting as a **fixed value**. A fixed value always counts: the interface shows it as *set in config.yaml* and the server refuses to change it. Remove it from the file, and the value of the database counts again.
+
+The file is read at every start and whenever it changes (also when edited by hand), or at once with `systemctl reload enterprisewiki` (SIGHUP). An invalid file is rejected, the previous configuration then stays active; the error is in the log. `ewiki config set` writes into the file (a fixed value); the interface, the API and plugins never write it. It is written atomically (temporary file, then rename).
+
+- Values in the file can refer to environment variables: `${NAME}` or `${NAME:-default}`. Variables from `.env` in the same directory are loaded automatically. Environment variables that are already set take precedence. References are written by the operator only, in the file itself or with `ewiki config set`. Through the interface, the API and plugins they are refused (400), so nobody can read variables of the server such as the database password with them or send them to other servers. A reference in the database never counts, whoever wrote it there.
 - Changes to `server`, `database` and `mode` need a restart.
+- `ewiki setup` writes a new `config.yaml` with the start and everything that references the environment; the other first settings go to the database.
 
 Complete example: [config.example.yaml](../../../config.example.yaml)
 
@@ -382,11 +386,26 @@ The settings of the sign-in methods (`auth.ldap`, `auth.oidc`, `auth.shib`) are 
 
 ```bash
 ewiki config show                         # show the file
-ewiki config get auth.session_ttl
-ewiki config set retention.trash_days 60
+ewiki config get auth.session_ttl         # the value in force (file over database; secrets masked)
+ewiki config set retention.trash_days 60  # writes a fixed value into the file
 ewiki config set i18n.languages "[en, de, fr]"
 ewiki config validate
+ewiki config export settings.yaml         # settings file, see below
+ewiki config import settings.yaml         # shows what would change
+ewiki config import settings.yaml --apply # changes it
 ```
+
+Without a reachable database `config get` shows the value of the file and says so.
+
+## Settings file (export and import)
+
+The settings of the settings page can be saved as a file or taken to another wiki: *Administration → Settings → Export and import settings*, `ewiki config export` / `ewiki config import`, or `GET /api/v1/admin/settings/export` and `POST /api/v1/admin/settings/import`.
+
+- The settings file is a file of its own (`kind: settings`), never `config.yaml`. It is never read on its own; only an import changes the settings, once.
+- It holds the settings that differ from the defaults in the sections `ui`, `i18n`, `auth`, `retention`, `media`, `lists`, `people`, `mail`, `plugin_settings` and `plugins.catalog`. Settings with their own pages and checks (expert settings, website templates, sign-in page …) are not carried yet.
+- Secrets stand in it only as placeholders (`********`). On import the wiki keeps its own secret – but only while the destination of the secret (server, port, address …) stays the same; otherwise the import is refused and the secret has to be entered again. A real secret in the file is taken over and shown in the preview only as *(new secret)*.
+- Values fixed by `config.yaml` are neither exported nor imported; the import names them, as well as everything else it leaves out.
+- The import first shows every change (setting, now, from the file) and changes nothing. Only *Apply the changes* (or `--apply`) changes the settings, with the same checks as the settings page, and records `settings.import` with the changed keys in the audit log. Settings missing in the file stay as they are.
 
 Further sites of an instance have their own settings files (`sites/<name>.yaml`), see [sites.md](sites.md).
 

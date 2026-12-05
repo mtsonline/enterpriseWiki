@@ -177,12 +177,14 @@ func TestMapSecrets(t *testing.T) {
 	doc := map[string]any{
 		"mail":            map[string]any{"smtp": map[string]any{"password": "pw", "host": "smtp.example.com"}},
 		"plugin_settings": map[string]any{"auth.ldap": map[string]any{"instances": []any{map[string]any{"bind_password": "x", "url": "ldaps://example.com"}}, "client_secret": "${OIDC_SECRET}"}},
+		"plugins":         map[string]any{"credentials": []any{map[string]any{"prefix": "https://git.example.com/team", "token": "t0k"}}},
+		"auth":            map[string]any{"ssh_token_ttl": "1h"},
 	}
 	var seen []string
 	if err := MapSecrets(doc, func(path, v string) (string, error) { seen = append(seen, path); return "sealed", nil }); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"mail.smtp.password": true, "plugin_settings.auth.ldap.instances[0].bind_password": true}
+	want := map[string]bool{"mail.smtp.password": true, "plugin_settings.auth.ldap.instances[0].bind_password": true, "plugins.credentials[0].token": true}
 	if len(seen) != len(want) {
 		t.Fatalf("secrets %v", seen)
 	}

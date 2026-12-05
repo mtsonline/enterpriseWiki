@@ -440,11 +440,13 @@ func (s *Store) Fresh() bool {
 }
 
 // IsSecretKey reports whether a setting key holds a secret (a password, a
-// secret or a key): such values are masked in the API and sealed by the
-// vault in the database.
+// secret, a key or a token, such as the access data of plugin sources):
+// such values are masked in the API and sealed by the vault in the
+// database.
 func IsSecretKey(k string) bool {
 	lk := strings.ToLower(k)
-	return strings.Contains(lk, "password") || strings.Contains(lk, "secret") || strings.HasSuffix(lk, "_key")
+	return strings.Contains(lk, "password") || strings.Contains(lk, "secret") || strings.HasSuffix(lk, "_key") ||
+		lk == "token" || strings.HasSuffix(lk, "_token")
 }
 
 // MapSecrets replaces every secret value of a document (strings under a

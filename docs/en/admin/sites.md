@@ -56,7 +56,7 @@ The name (`[a-z][a-z0-9_]*`, at most 31 characters) determines the schema `site_
 
 ## Settings of a site
 
-The settings in `config.yaml` are those of the site `main` and at the same time the default for all other sites. What a site sets differently (in its administration or with `ewiki --site docs config set …`) is stored in `sites/<name>.yaml` next to `config.yaml`, and only the differences. Changes to `config.yaml` therefore affect all sites that have not set the value themselves.
+The settings of the site `main` are at the same time the default for all other sites. What a site sets differently in its administration is stored in the database, in a settings document of its own, and only the differences; changes of `main` therefore affect all sites that have not set the value themselves. Fixed values follow the same order: `config.yaml` fixes a value for all sites, `sites/<name>.yaml` next to it (written by hand or with `ewiki --site docs config set …`) for one site ([configuration.md](configuration.md)).
 
 Only for the whole instance: `mode`, `database`, `license`, `server.listen`, `limits`, `server.trusted_proxies`, `server.client_ip_header`, `server.max_body_mb`. These values are ignored in site files.
 

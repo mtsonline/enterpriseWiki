@@ -1,6 +1,6 @@
 # Anmeldung einrichten: LDAP, OpenID Connect, Shibboleth/SAML, Mehrfaktor
 
-Alle Anmeldeverfahren sind Plugins. Konfiguriert werden sie unter *Administration → LDAP / Active Directory*, *OpenID Connect* bzw. *Shibboleth / SAML* oder direkt in `config.yaml` unter `plugin_settings`. Ein Verfahren erscheint erst auf der Login-Seite, wenn es konfiguriert ist.
+Alle Anmeldeverfahren sind Plugins. Konfiguriert werden sie unter *Administration → LDAP / Active Directory*, *OpenID Connect* bzw. *Shibboleth / SAML* oder mit Festwerten in `config.yaml` unter `plugin_settings` ([configuration.md](configuration.md)). Ein Verfahren erscheint erst auf der Login-Seite, wenn es konfiguriert ist.
 
 Grundregeln für alle Verfahren:
 
@@ -284,7 +284,7 @@ Im Verzeichnis tragen Sie als **Tenant-URL** `<server.base_url>/scim/v2` und als
 
 ## Anmeldeseite
 
-Unter *Administration → Einstellungen → Anmeldeseite* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). Die Einstellungen gelten sofort und stehen in `config.yaml` unter `login`.
+Unter *Administration → Einstellungen → Anmeldeseite* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). Die Einstellungen gelten sofort und stehen in der Datenbank unter `login` (Festwerte in `config.yaml`).
 
 - **Benutzername und Passwort** prüfen alle Anbieter ohne eigene Anmeldeseite (lokal, LDAP) im selben Formular. Dafür gibt es keinen eigenen Knopf.
 - **Anbieter mit eigener Anmeldeseite** (OpenID Connect, SAML) bekommen je einen Knopf. Je Anbieter einstellbar: Reihenfolge (kleinere Zahl weiter oben, −1000 bis 1000), Text des Knopfs (höchstens 80 Zeichen, leer: Name des Anbieters) und ob der Knopf gezeigt wird.
