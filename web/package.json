@@ -21,7 +21,7 @@
     "axe-core": "4.14.1",
     "emojibase-data": "18.0.0",
     "esbuild": "0.28.2",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "typescript": "7.0.2"
   },
   "dependencies": {
