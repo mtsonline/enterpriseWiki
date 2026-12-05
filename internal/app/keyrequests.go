@@ -51,6 +51,7 @@ func (a *App) registerKeyActions() {
 		},
 	})
 	a.Keys.RegisterPolicyAction()
+	a.Keys.RegisterEmergencyAction(func() int { return int(limits.Value(a.Config.Get(), limits.KeysEmergencyMax)) })
 	// what a policy may ask is bounded by the expert settings
 	a.Keys.SetBounds(func() keys.Bounds {
 		c := a.Config.Get()
@@ -87,6 +88,25 @@ func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, 
 	}
 	if !slices.Contains(to, r.RequestedBy) {
 		to = append(to, r.RequestedBy)
+	}
+	// the use of the emergency code goes to every administrator as well
+	if event == "emergency" {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u WHERE NOT u.disabled AND (
+			EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id WHERE ur.user_id = u.id AND ro.is_admin)
+			OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles ro ON ro.id = gr.role_id
+				WHERE ug.user_id = u.id AND ro.is_admin))`)
+		if err != nil {
+			return err
+		}
+		admins, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		for _, id := range admins {
+			if !slices.Contains(to, id) {
+				to = append(to, id)
+			}
+		}
 	}
 	key := "keys.request." + event
 	if event == "vote" {
