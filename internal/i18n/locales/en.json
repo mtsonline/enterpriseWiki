@@ -1135,6 +1135,8 @@
  "perm.core.keys.view_help": "The inventory of keys, certificates and secrets with the quantum traffic light (facts only, never a secret).",
  "perm.core.keys.manage": "Manage keys and certificates",
  "perm.core.keys.manage_help": "Renew keys and get the warnings before keys and certificates end. A new version signs, the old one only verifies.",
+ "perm.core.keys.approve": "Approve key actions",
+ "perm.core.keys.approve_help": "Approve or veto requests of others for critical key actions, such as renewing the seal. Every vote is signed.",
  "admin.keys": "Keys and certificates",
  "keys.intro": "Every key, certificate and secret of the wiki with its purpose, method, place and protection. The quantum traffic light shows what quantum computers could break later. The page shows facts only, never a secret.",
  "keys.summary": "{red} red, {yellow} yellow, {green} green",

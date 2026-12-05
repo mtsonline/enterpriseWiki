@@ -29,6 +29,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Light is the quantum traffic light of an entry.
@@ -87,14 +89,19 @@ type Item struct {
 type Source func(ctx context.Context) ([]Item, error)
 
 // Renewer makes a new version of a key and retires the old one (a key of
-// its owner; the registry checks the owner).
-type Renewer func(ctx context.Context) error
+// its owner; the registry checks the owner) inside tx: the transaction of
+// the approved request that asked for it, so a renewal happens exactly once.
+type Renewer func(ctx context.Context, tx pgx.Tx) error
 
 // Registry holds the sources of one app.
 type Registry struct {
 	mu      sync.Mutex
 	sources map[string][]Source
 	renew   map[string]Renewer // by key name (owner/name)
+	// actions are the critical actions that run only through an approved
+	// request (approvals.go); onRequest tells about each step
+	actions   map[string]Action
+	onRequest RequestEvent
 	// Enabled reports whether a plugin is enabled; sources of disabled
 	// plugins rest (nil: all count).
 	Enabled func(owner string) bool
@@ -120,8 +127,9 @@ func (r *Registry) RegisterRenewal(owner, name string, fn Renewer) error {
 	return nil
 }
 
-// Renew renews the key name now (its renewer decides how).
-func (r *Registry) Renew(ctx context.Context, name string) error {
+// Renew renews the key name now in tx (its renewer decides how). Only an
+// approved request calls it (approvals.go).
+func (r *Registry) Renew(ctx context.Context, tx pgx.Tx, name string) error {
 	r.mu.Lock()
 	fn := r.renew[name]
 	r.mu.Unlock()
@@ -129,7 +137,16 @@ func (r *Registry) Renew(ctx context.Context, name string) error {
 	if fn == nil || (owner != "core" && r.Enabled != nil && !r.Enabled(owner)) {
 		return ErrNotRenewable
 	}
-	return fn(ctx)
+	return fn(ctx, tx)
+}
+
+// CanRenew reports whether the key name can be renewed now.
+func (r *Registry) CanRenew(name string) bool {
+	r.mu.Lock()
+	fn := r.renew[name]
+	r.mu.Unlock()
+	owner := OwnerOf(name)
+	return fn != nil && (owner == "core" || r.Enabled == nil || r.Enabled(owner))
 }
 
 // renewable reports whether an entry of the inventory is a current key

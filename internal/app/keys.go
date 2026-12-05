@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/audit"
-	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/license"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
@@ -22,14 +21,12 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 	// the seal of signatures is renewed by a new version (K2a): it seals
 	// from then on, the evidence sealed before keeps naming the old one,
 	// which only verifies
-	_ = a.Keys.RegisterRenewal("core", signature.SealKey, func(ctx context.Context) error {
-		return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
-			k, err := a.KeyStore.RotateHybrid(ctx, tx, "core", signature.SealKey)
-			if err != nil {
-				return err
-			}
-			return audit.Log(ctx, tx, "keys.renew", "key", k.ID, nil, map[string]any{"key": k.Ref()})
-		})
+	_ = a.Keys.RegisterRenewal("core", signature.SealKey, func(ctx context.Context, tx pgx.Tx) error {
+		k, err := a.KeyStore.RotateHybrid(ctx, tx, "core", signature.SealKey)
+		if err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "keys.renew", "key", k.ID, nil, map[string]any{"key": k.Ref()})
 	})
 	a.Keys.Register("core", func(ctx context.Context) ([]keys.Item, error) {
 		// the key store: the seal key of signatures and, step by step,
