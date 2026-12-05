@@ -93,7 +93,7 @@ func TestWorkflowShellStep(t *testing.T) {
 	if x := get(c); x.Status != "open" || !strings.Contains(x.LastError, "switched off") {
 		t.Fatalf("ran while shell commands are off: %+v", x)
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error {
 		c.Plugins.Macros.ShellEnabled, c.Plugins.Macros.ShellApprovers = true, []string{"admin@local"}
 		return nil
 	}); err != nil {

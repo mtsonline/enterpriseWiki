@@ -1080,15 +1080,25 @@ func (s *Store) Update(fn func(c *Config) error) error { return s.update(fn, fal
 // on the server, "ewiki config set"): values may reference the environment.
 func (s *Store) UpdateTrusted(fn func(c *Config) error) error { return s.update(fn, true) }
 
+// SetFixed sets one setting (dotted key) in the file of the store, as
+// "ewiki config set" does: it becomes a fixed value, also when it equals
+// the value in force.
+func (s *Store) SetFixed(key, value string) error {
+	return s.update(func(c *Config) error { return SetKey(c, key, value) }, true, fixedValue{key, value})
+}
+
+// fixedValue is a setting written into the file as it was given.
+type fixedValue struct{ key, value string }
+
 // conflictRetries: how often an update starts again from the newest
 // settings when another node saved in between.
 const conflictRetries = 3
 
-func (s *Store) update(fn func(c *Config) error, trusted bool) error {
+func (s *Store) update(fn func(c *Config) error, trusted bool, fixed ...fixedValue) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	for try := 0; ; try++ {
-		err := s.updateOnce(fn, trusted)
+		err := s.updateOnce(fn, trusted, fixed)
 		if !errors.Is(err, ErrConflict) || try == conflictRetries {
 			return err
 		}
@@ -1104,7 +1114,7 @@ func (s *Store) update(fn func(c *Config) error, trusted bool) error {
 	}
 }
 
-func (s *Store) updateOnce(fn func(c *Config) error, trusted bool) error {
+func (s *Store) updateOnce(fn func(c *Config) error, trusted bool, fixed []fixedValue) error {
 	c := s.Raw()
 	before := s.Raw()
 	if err := fn(c); err != nil {
@@ -1141,12 +1151,12 @@ func (s *Store) updateOnce(fn func(c *Config) error, trusted bool) error {
 		return s.Reload()
 	}
 	if s.base != nil {
-		if err := s.writeSite(c); err != nil {
+		if err := s.writeSite(c, fixed); err != nil {
 			return err
 		}
 		return s.Reload()
 	}
-	if err := s.writeFileChanges(before, c); err != nil {
+	if err := s.writeFileChanges(before, c, fixed); err != nil {
 		return err
 	}
 	return s.Reload()
@@ -1155,7 +1165,7 @@ func (s *Store) updateOnce(fn func(c *Config) error, trusted bool) error {
 // writeFileChanges writes the changed settings into config.yaml and keeps
 // everything else of the file as it is: the file holds only what was set
 // there on purpose (each of it fixes its value).
-func (s *Store) writeFileChanges(before, c *Config) error {
+func (s *Store) writeFileChanges(before, c *Config, fixed []fixedValue) error {
 	doc, _, err := readDocument(s.path)
 	if err != nil {
 		return err
@@ -1175,7 +1185,31 @@ func (s *Store) writeFileChanges(before, c *Config) error {
 			deletePath(doc, p)
 		}
 	}
+	putFixed(doc, cm, fixed)
 	return WriteDocument(s.path, doc)
+}
+
+// putFixed copies the given settings (and what lies inside them) from cm
+// into the document of a file, changed or not. A value cm leaves out (an
+// empty or zero value) is written as it was given.
+func putFixed(doc, cm map[string]any, fixed []fixedValue) {
+	for _, f := range fixed {
+		found := false
+		for _, p := range leafPaths(cm) {
+			if covers(f.key, dotted(p)) {
+				v, _ := getPath(cm, p)
+				setPath(doc, p, v)
+				found = true
+			}
+		}
+		if !found {
+			var v any
+			if err := yaml.Unmarshal([]byte(f.value), &v); err != nil {
+				v = f.value
+			}
+			setPath(doc, strings.Split(f.key, "."), v)
+		}
+	}
 }
 
 // Changed reports whether the file on disk is newer than the loaded one,

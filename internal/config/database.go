@@ -54,10 +54,9 @@ func errLocked(path string) error {
 	return apperr.BadRequest("the setting %s is set in config.yaml and cannot be changed here", path)
 }
 
-// covers reports whether the setting path is path or lies inside or above
-// it (a list or a whole section).
+// covers reports whether the setting key is path or lies inside it.
 func covers(path, key string) bool {
-	return key == path || strings.HasPrefix(key, path+".") || strings.HasPrefix(path, key+".")
+	return key == path || strings.HasPrefix(key, path+".")
 }
 
 func isFileOnly(key string) bool {
@@ -229,18 +228,55 @@ func (s *Store) fileLayer() (map[string]any, time.Time, error) {
 	return readDocument(s.path)
 }
 
+// lockedPaths are the settings a file fixes for the store: those that live
+// only in config.yaml, the values in config.yaml and, for a site, those in
+// its own file.
+func (s *Store) lockedPaths() ([][]string, error) {
+	var out [][]string
+	for _, p := range FileOnly {
+		out = append(out, strings.Split(p, "."))
+	}
+	path := s.path
+	if s.base != nil {
+		path = s.base.path
+	}
+	file, _, err := readDocument(path)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, leafPaths(file)...)
+	if s.base != nil {
+		ov, _, err := s.readOverlay()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, leafPaths(ov)...)
+	}
+	return out, nil
+}
+
 // saveDB writes the settings c of the store to its document: what differs
 // from the layers below, without what a file fixes. It refuses a change of
 // a setting fixed by a file.
 func (s *Store) saveDB(before, c *Config) error {
-	for _, k := range ChangedKeys(before, c) {
-		if s.IsLocked(k) {
-			return errLocked(k)
-		}
+	bm, err := toMap(before)
+	if err != nil {
+		return err
 	}
 	cm, err := toMap(c)
 	if err != nil {
 		return err
+	}
+	locked, err := s.lockedPaths()
+	if err != nil {
+		return err
+	}
+	for _, p := range locked {
+		vb, okb := getPath(bm, p)
+		vc, okc := getPath(cm, p)
+		if okb != okc || !reflect.DeepEqual(vb, vc) {
+			return errLocked(dotted(p))
+		}
 	}
 	below, err := s.belowDB()
 	if err != nil {

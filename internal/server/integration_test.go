@@ -601,9 +601,13 @@ func TestAPI(t *testing.T) {
 	admin.must("GET", "/api/v1/admin/settings", nil, &settings, 200)
 	ui := map[string]any{"site_name": "Test Wiki", "template": "theme.wiki"}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": ui}, nil, 200)
+	// the settings are stored in the database; config.yaml keeps the start
 	raw, _ := os.ReadFile(e.cfg)
-	if !strings.Contains(string(raw), "site_name: Test Wiki") || !strings.Contains(string(raw), "${EWIKI_TEST_DATABASE_URL}") {
-		t.Fatalf("settings not written to config file (or env reference lost):\n%s", raw)
+	if strings.Contains(string(raw), "Test Wiki") || !strings.Contains(string(raw), "${EWIKI_TEST_DATABASE_URL}") {
+		t.Fatalf("config.yaml was written (or its env reference lost):\n%s", raw)
+	}
+	if got := e.app.Config.Raw().UI.SiteName; got != "Test Wiki" {
+		t.Fatalf("site name %q", got)
 	}
 	admin.must("POST", "/api/v1/admin/languages", map[string]string{"code": "it"}, nil, 204)
 	admin.must("DELETE", "/api/v1/admin/languages/it", nil, nil, 204)

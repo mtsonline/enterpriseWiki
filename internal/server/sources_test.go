@@ -21,7 +21,7 @@ func TestFlexibleSources(t *testing.T) {
 	admin := e.client()
 	admin.login("admin", adminPW)
 	guest := e.client()
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Feeds.AllowPrivate = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Feeds.AllowPrivate = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

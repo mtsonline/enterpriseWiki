@@ -558,7 +558,7 @@ func (e *env) config(args []string) error {
 			return fmt.Errorf("%s applies to the whole instance: set it without --site", args[1])
 		}
 		// the operator on the server: values may reference the environment
-		if err := st.UpdateTrusted(func(c *config.Config) error { return config.SetKey(c, args[1], args[2]) }); err != nil {
+		if err := st.SetFixed(args[1], args[2]); err != nil {
 			return err
 		}
 		e.printf("%s updated (running servers reload it automatically)\n", args[1])

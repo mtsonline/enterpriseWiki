@@ -202,7 +202,7 @@ const siteHeader = `# Settings of one site - only the differences to the instanc
 # are ignored here. Reference: docs/en/admin/sites.md
 `
 
-func (s *Store) writeSite(c *Config) error {
+func (s *Store) writeSite(c *Config, fixed []fixedValue) error {
 	baseRaw := s.base.Raw()
 	cm, err := toMap(c)
 	if err != nil {
@@ -218,6 +218,7 @@ func (s *Store) writeSite(c *Config) error {
 		}
 	}
 	d := diff(cm, bm)
+	putFixed(d, cm, fixed)
 	stripInstanceOnly(d, "")
 	b, err := yaml.Marshal(d)
 	if err != nil {

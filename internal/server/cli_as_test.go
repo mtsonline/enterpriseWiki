@@ -55,7 +55,7 @@ func TestCLIAsNeverEscalates(t *testing.T) {
 	}
 	// Shell approval is a superuser privilege of the CLI, not of --as (not
 	// even --as an administrator who is not a listed approver).
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Plugins.Macros.ShellEnabled = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Plugins.Macros.ShellEnabled = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	code, out := runCLI(t, e.cfg, "api", "GET", "/api/v1/x/macro.shell/commands", "--as", "admin")

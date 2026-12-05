@@ -4127,8 +4127,8 @@ var traps = []trap{
 	{
 		ID: "config.locked-change", About: "a value fixed by config.yaml is changed through the wiki",
 		File: "internal/config/database.go",
-		Old:  "\t\tif s.IsLocked(k) {\n\t\t\treturn errLocked(k)",
-		New:  "\t\tif false && s.IsLocked(k) {\n\t\t\treturn errLocked(k)",
+		Old:  "\t\tif okb != okc || !reflect.DeepEqual(vb, vc) {\n\t\t\treturn errLocked(dotted(p))",
+		New:  "\t\tif false && (okb != okc || !reflect.DeepEqual(vb, vc)) {\n\t\t\treturn errLocked(dotted(p))",
 		Pkg:  "./internal/config/", Tests: "^TestDatabaseSettings$",
 	},
 	{

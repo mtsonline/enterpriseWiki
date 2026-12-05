@@ -36,7 +36,7 @@ func TestCarouselPrivateFeedsNeedBothStages(t *testing.T) {
 		"feed_items": 5, "feeds": []string{feed.URL + "/rss"}}, &c, 201)
 	setConfig := func(allow bool) {
 		t.Helper()
-		if err := e.app.Config.Update(func(x *config.Config) error { x.Feeds.AllowPrivate = allow; return nil }); err != nil {
+		if err := e.app.Config.UpdateTrusted(func(x *config.Config) error { x.Feeds.AllowPrivate = allow; return nil }); err != nil {
 			t.Fatal(err)
 		}
 	}

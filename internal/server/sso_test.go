@@ -425,7 +425,7 @@ func TestShibHeaderMode(t *testing.T) {
 	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("untrusted header login accepted: %s", res.Header.Get("Location"))
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	c := e.client()

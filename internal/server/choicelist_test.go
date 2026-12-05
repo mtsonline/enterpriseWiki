@@ -49,6 +49,15 @@ func TestChoiceCheckboxes(t *testing.T) {
 	if code, out := runCLI(t, e.cfg, "config", "get", "ui.choice_checkboxes"); code != 0 || strings.TrimSpace(out) != "0" {
 		t.Fatalf("config get: %d %q", code, out)
 	}
+	// the running server reloads the changed file (its watcher; here at once):
+	// the value of the file is fixed now
+	if err := e.app.Config.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	ui.ChoiceCheckboxes = 7
+	if got := admin.do("PUT", "/api/v1/admin/settings", map[string]any{"ui": ui}, nil); got != 400 {
+		t.Errorf("change of the value fixed by config set: status %d, want 400", got)
+	}
 	// 0 through the API: the site info shows the default
 	ui.ChoiceCheckboxes = 0
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": ui}, nil, 200)

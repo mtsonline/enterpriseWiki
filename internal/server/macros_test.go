@@ -137,7 +137,7 @@ func TestShellMacro(t *testing.T) {
 	if !strings.Contains(el.HTML, "Shell commands are switched off on this server.") {
 		t.Fatalf("shell ran while disabled: %s", el.HTML)
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Plugins.Macros.ShellEnabled = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Plugins.Macros.ShellEnabled = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	get := func() string {
@@ -165,7 +165,7 @@ func TestShellMacro(t *testing.T) {
 	if got := admin.do("POST", "/api/v1/x/macro.shell/commands/"+hash+"/approve", nil, nil); got != 403 {
 		t.Fatalf("approve without being superadmin: %d", got)
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Plugins.Macros.ShellApprovers = []string{"admin@local"}; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Plugins.Macros.ShellApprovers = []string{"admin@local"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	admin.must("POST", "/api/v1/x/macro.shell/commands/"+hash+"/approve", nil, nil, 204)
@@ -217,7 +217,7 @@ func TestHTTPMacro(t *testing.T) {
 	if h := page(`{"address":"` + upstream.URL + `/x"}`); !strings.Contains(h, "not on the allow list") {
 		t.Fatalf("not allowed URL fetched: %s", h)
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Plugins.Macros.HTTPAllow = []string{upstream.URL + "/"}; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Plugins.Macros.HTTPAllow = []string{upstream.URL + "/"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if h := page(`{"address":"` + upstream.URL + `/x"}`); !strings.Contains(h, "HTTP request: the address is internal; only plugins.macros.http_allow_private in config.yaml allows it") {
@@ -235,7 +235,7 @@ func TestHTTPMacro(t *testing.T) {
 	if h := german(`{"address":"` + upstream.URL + `/x"}`); !strings.Contains(h, "HTTP-Abruf: die Adresse ist intern; nur plugins.macros.http_allow_private in config.yaml erlaubt sie") {
 		t.Fatalf("German note for an internal address: %s", h)
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Plugins.Macros.HTTPAllowPrivate = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Plugins.Macros.HTTPAllowPrivate = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if h := page(`{"address":"` + upstream.URL + `/x","cache":"0"}`); !strings.Contains(h, "plain &lt;text&gt;") {
