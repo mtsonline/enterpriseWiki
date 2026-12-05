@@ -220,7 +220,7 @@ API: `GET /api/v1/admin/audit/search`, `/app/admin/audit/export`, `GET|PUT /admi
 - The **bell** next to the user menu shows notifications in the wiki (mentions, shared pages, changes to workflows). E-mails are sent as well, unless the user has switched them off in the profile (default: on).
 - **Sharing** (plugin `core.share`, permission *Share pages*) points people, groups or roles to a page. Sharing **does not change permissions**: whoever may not see the page is not notified; the dialog shows this beforehand.
 - **@Mentions** (plugin `core.mentions`, permission *Mention people*) in pages and comments notify the people named – also only if they may see the page.
-- **Assigned watches** (*Administration → Assigned watches*, permission *Assign watches*): users, groups or roles watch a category (optionally with sub-categories) or page. When assigning, you choose **mandatory** (cannot be unsubscribed) or **optional** (can be unsubscribed in the profile), plus the content of the e-mail, frequency and a note for the users.
+- **Assigned watches** (*Administration → Assigned watches*, permission *Assign watches*): users, groups or roles watch a category (optionally with sub-categories) or page. When assigning, you choose **mandatory** (cannot be unsubscribed) or **optional** (can be unsubscribed in the profile), plus the content of the e-mail, frequency and a note for the users. The choice of groups follows the target: groups of the site and the groups of categories that apply there (the server refuses others).
 
 ## Protection of the web interface
 
