@@ -10,6 +10,7 @@ The file is read at every start and whenever it changes (also when edited by han
 - Values in the file can refer to environment variables: `${NAME}` or `${NAME:-default}`. Variables from `.env` in the same directory are loaded automatically. Environment variables that are already set take precedence. References are written by the operator only, in the file itself or with `ewiki config set`. Through the interface, the API and plugins they are refused (400), so nobody can read variables of the server such as the database password with them or send them to other servers. A reference in the database never counts, whoever wrote it there.
 - Changes to `server`, `database` and `mode` need a restart.
 - `ewiki setup` writes a new `config.yaml` with the start and everything that references the environment; the other first settings go to the database.
+- Every node reports a fingerprint of its fixed values (`config.yaml`, for a site its own file; secrets count only by their key) at its start, after a change of a file and every minute. When the nodes of a cluster have different files, *Administration → Settings* shows a warning with the nodes and their fingerprints.
 
 Complete example: [config.example.yaml](../../../config.example.yaml)
 

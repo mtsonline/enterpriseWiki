@@ -278,3 +278,34 @@ func TestDatabaseDocumentCannotReachTheFile(t *testing.T) {
 		t.Fatalf("the other values are lost: %d", c.UI.ChoiceCheckboxes)
 	}
 }
+
+// The fingerprint of the fixed values tells files apart, but not their
+// secrets.
+func TestFileSum(t *testing.T) {
+	dir := t.TempDir()
+	sum := func(doc map[string]any) string {
+		t.Helper()
+		path := filepath.Join(dir, "config.yaml")
+		if err := WriteDocument(path, doc); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := s.FileSum()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	a := sum(map[string]any{"ui": map[string]any{"site_name": "A"}, "mail": map[string]any{"smtp": map[string]any{"password": "one"}}})
+	b := sum(map[string]any{"ui": map[string]any{"site_name": "A"}, "mail": map[string]any{"smtp": map[string]any{"password": "two"}}})
+	c := sum(map[string]any{"ui": map[string]any{"site_name": "B"}, "mail": map[string]any{"smtp": map[string]any{"password": "one"}}})
+	if a != b {
+		t.Error("the fingerprint depends on a secret")
+	}
+	if a == c || len(a) != 64 {
+		t.Errorf("fingerprints %s %s", a, c)
+	}
+}

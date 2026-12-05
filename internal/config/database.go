@@ -14,6 +14,8 @@ package config
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -317,6 +319,26 @@ func (s *Store) refreshDB() (bool, error) {
 	s.dbDoc, s.dbVersion = doc, v
 	s.mu.Unlock()
 	return true, nil
+}
+
+// FileSum is the fingerprint of the fixed values of the store (its file;
+// for a site its own file), the same on every node with the same file. A
+// secret counts only by its key, so the fingerprint tells nothing about it.
+func (s *Store) FileSum() (string, error) {
+	doc, _, err := s.fileLayer()
+	if err != nil {
+		return "", err
+	}
+	doc, _ = deepCopy(doc).(map[string]any)
+	if err := MapSecrets(doc, func(_, _ string) (string, error) { return "(secret)", nil }); err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(doc) // keys of maps in sorted order
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // dropUnsafe removes from a document of the database what never counts

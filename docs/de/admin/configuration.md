@@ -10,6 +10,7 @@ Die Datei wird bei jedem Start gelesen und immer dann, wenn sie sich ändert (au
 - Werte in der Datei können Umgebungsvariablen referenzieren: `${NAME}` oder `${NAME:-standard}`. Variablen aus `.env` im selben Verzeichnis werden automatisch geladen. Bereits gesetzte Umgebungsvariablen haben Vorrang. Verweise schreibt nur der Betreiber, in der Datei selbst oder mit `ewiki config set`. Über Oberfläche, API und Plugins werden sie abgelehnt (400), damit niemand darüber Variablen des Servers wie das Datenbank-Passwort auslesen oder an fremde Server schicken kann. Ein Verweis in der Datenbank gilt nie, wer auch immer ihn dort eingetragen hat.
 - Änderungen an `server`, `database` und `mode` erfordern einen Neustart.
 - `ewiki setup` schreibt eine neue `config.yaml` mit dem Start und allem, was auf die Umgebung verweist; die übrigen ersten Einstellungen kommen in die Datenbank.
+- Jeder Knoten meldet einen Prüfwert seiner Festwerte (`config.yaml`, bei einer Site deren eigene Datei; Geheimnisse zählen nur mit ihrem Schlüssel) beim Start, nach einer Änderung einer Datei und jede Minute. Haben die Knoten eines Clusters verschiedene Dateien, zeigt *Administration → Einstellungen* eine Warnung mit den Knoten und ihren Prüfwerten.
 
 Vollständiges Beispiel: [config.example.yaml](../../../config.example.yaml)
 

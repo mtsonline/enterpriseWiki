@@ -4166,4 +4166,18 @@ var traps = []trap{
 		New:  "\tcur, err := config.ToDocument(c)",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsExportImport$",
 	},
+	{
+		ID: "config.nodes-differ", About: "nodes with different config.yaml are not shown as a warning",
+		File: "internal/server/api_settings.go",
+		Old:  "\"nodes\": nodes, \"nodes_differ\": len(sums) > 1}",
+		New:  "\"nodes\": nodes, \"nodes_differ\": len(sums) > 2}",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsNodes$",
+	},
+	{
+		ID: "config.filesum-secret", About: "the fingerprint of the fixed values depends on secrets",
+		File: "internal/config/database.go",
+		Old:  "\tif err := MapSecrets(doc, func(_, _ string) (string, error) { return \"(secret)\", nil }); err != nil {",
+		New:  "\tif err := MapSecrets(doc, func(_, v string) (string, error) { return v, nil }); err != nil {",
+		Pkg:  "./internal/config/", Tests: "^TestFileSum$",
+	},
 }

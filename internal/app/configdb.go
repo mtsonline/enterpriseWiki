@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -176,4 +178,61 @@ func (b configBackend) Version(ctx context.Context) (int64, error) {
 		return 0, nil
 	}
 	return v, err
+}
+
+// ConfigNode is a node and the fingerprint of its fixed values.
+type ConfigNode struct {
+	Node    string    `json:"node"`
+	FileSum string    `json:"file_sum"`
+	SeenAt  time.Time `json:"seen_at"`
+}
+
+// configNodesShown: nodes that reported within this time count as running.
+const configNodesShown = 10 * time.Minute
+
+// configScope names the settings document of the site.
+func (a *App) configScope() string {
+	if a.Site == "main" {
+		return instanceScope
+	}
+	return siteScope(a.Site)
+}
+
+// nodeName names this node: its host and the address it listens on.
+func (a *App) nodeName() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		host = "unknown"
+	}
+	n := host + " " + a.Config.Get().Server.Listen
+	if len(n) > 200 {
+		n = n[:200]
+	}
+	return n
+}
+
+// ReportConfig records the fingerprint of the fixed values of this node
+// (see table config_nodes) and removes entries of nodes gone for a day.
+func (a *App) ReportConfig(ctx context.Context) error {
+	sum, err := a.Config.FileSum()
+	if err != nil {
+		return err
+	}
+	if _, err := a.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1,$2,$3)
+		ON CONFLICT (scope, node) DO UPDATE SET file_sum=EXCLUDED.file_sum, seen_at=now()`, a.nodeName(), a.configScope(), sum); err != nil {
+		return err
+	}
+	_, err = a.Instance.Shared.Exec(ctx, `DELETE FROM config_nodes WHERE seen_at < now() - interval '1 day'`)
+	return err
+}
+
+// ConfigNodes lists the nodes of the site that reported lately, with the
+// fingerprints of their fixed values (at most 1000).
+func (a *App) ConfigNodes(ctx context.Context) ([]ConfigNode, error) {
+	rows, err := a.Instance.Shared.Query(ctx, `SELECT node, file_sum, seen_at FROM config_nodes
+		WHERE scope=$1 AND seen_at > now() - make_interval(secs => $2) ORDER BY node LIMIT 1000`, a.configScope(), configNodesShown.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ConfigNode])
 }

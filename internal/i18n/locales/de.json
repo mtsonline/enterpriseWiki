@@ -475,6 +475,7 @@
  "settings.max_login_failures": "Fehlversuche bis zur Sperre",
  "settings.min_password_length": "Minimale Passwortlänge",
  "settings.mode": "Modus",
+ "settings.nodes_differ": "Die Knoten dieses Wikis haben verschiedene Festwerte (config.yaml oder Datei der Site). Sie verhalten sich dann verschieden. Gleichen Sie die Dateien an; der Prüfwert jedes Knotens:",
  "settings.plugin_settings": "Einstellungen",
  "settings.retention": "Aufbewahrung",
  "settings.retention_done": "Aufbewahrung angewendet: {revisions} Versionen, {media_versions} Medienversionen, {trash} Papierkorb-Einträge, {audit} Protokolleinträge entfernt.",

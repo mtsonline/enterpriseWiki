@@ -357,6 +357,15 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	lastErr := ""
+	// the fingerprint of the fixed values: at the start, after a reload
+	// and every minute (the nodes of a cluster are compared with it)
+	report := func() {
+		if err := a.ReportConfig(ctx); err != nil && ctx.Err() == nil {
+			e.log.Warn("reporting the fingerprint of the configuration failed", "err", err)
+		}
+	}
+	report()
+	ticks := 0
 	for {
 		file := true
 		select {
@@ -364,6 +373,9 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 			return
 		case <-hup:
 		case <-t.C:
+			if ticks++; ticks%20 == 0 {
+				report()
+			}
 			changed, f, err := a.Config.Poll()
 			// a database that cannot be read is reported once, not every tick
 			if msg := fmt.Sprint(err); err != nil && msg != lastErr {
@@ -383,6 +395,7 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 			continue
 		}
 		e.log.Info("configuration reloaded")
+		report()
 		// changes from outside the wiki (ewiki config set, editing the
 		// file) are recorded: the keys only, values can be secrets; a
 		// change in the database was recorded by the node that made it

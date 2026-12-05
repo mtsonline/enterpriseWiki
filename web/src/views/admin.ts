@@ -688,6 +688,16 @@ interface Settings {
   };
   path: string;
   locked?: string[];
+  nodes?: { node: string; file_sum: string; seen_at: string }[];
+  nodes_differ?: boolean;
+}
+
+/** A warning when the nodes of the wiki have different fixed values
+ * (config.yaml): they would behave differently. */
+function nodesWarning(s: Settings): HTMLElement | null {
+  if (!s.nodes_differ || !s.nodes) return null;
+  return h('div', { class: 'ew-notice ew-notice--warning', role: 'note' }, h('p', null, t('settings.nodes_differ')),
+    h('ul', null, ...s.nodes.map((n) => h('li', null, `${n.node}: `, h('code', null, n.file_sum.slice(0, 12))))));
 }
 
 async function settings(panel: HTMLElement): Promise<void> {
@@ -845,7 +855,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   });
   const db = await api.get<DatabaseStatus>('admin/database').catch(() => null);
   mount(panel, pageHeader(t('admin.settings')), h('p', null, t('settings.file_note', { path: s.path })),
-    lockedNote(s.locked, s.path, 'ui', 'i18n', 'auth', 'retention', 'media', 'lists', 'people'),
+    nodesWarning(s), lockedNote(s.locked, s.path, 'ui', 'i18n', 'auth', 'retention', 'media', 'lists', 'people'),
     db ? databaseFacts(db) : null,
     h('dl', { class: 'ew-dl' }, h('dt', null, t('settings.mode')), h('dd', null, c.mode), h('dt', null, t('settings.listen')), h('dd', null, c.server.listen), h('dt', null, t('settings.base_url')), h('dd', null, c.server.base_url)),
     form, settingsTransfer(), h('div', { class: 'ew-panel' }, await loginPageAdmin()));

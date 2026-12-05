@@ -306,3 +306,53 @@ func TestSettingsExportImport(t *testing.T) {
 		}
 	}
 }
+
+// TestSettingsNodes: every node reports the fingerprint of its fixed
+// values; different ones are shown, old entries are removed.
+func TestSettingsNodes(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	ctx := context.Background()
+	if err := e.app.ReportConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Nodes []struct {
+			Node    string `json:"node"`
+			FileSum string `json:"file_sum"`
+		} `json:"nodes"`
+		Differ bool `json:"nodes_differ"`
+	}
+	admin.must("GET", "/api/v1/admin/settings", nil, &s, 200)
+	if len(s.Nodes) != 1 || s.Differ {
+		t.Fatalf("one node: %+v", s)
+	}
+	own := s.Nodes[0].FileSum
+	if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ('other-host :8080', 'instance', $1),
+		('gone-host :8080', 'instance', $1)`, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() - interval '2 days' WHERE node = 'gone-host :8080'`); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", "/api/v1/admin/settings", nil, &s, 200)
+	if len(s.Nodes) != 2 || !s.Differ {
+		t.Fatalf("two nodes with different files: %+v", s)
+	}
+	// the same file on the other node: no warning; the gone node is removed
+	if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET file_sum=$1 WHERE node = 'other-host :8080'`, own); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.ReportConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", "/api/v1/admin/settings", nil, &s, 200)
+	var n int
+	if err := e.app.Instance.Shared.QueryRow(ctx, `SELECT count(*) FROM config_nodes WHERE node = 'gone-host :8080'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if s.Differ || n != 0 {
+		t.Fatalf("same files: differ %v, gone node kept %d", s.Differ, n)
+	}
+}

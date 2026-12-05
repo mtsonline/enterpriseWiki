@@ -475,6 +475,7 @@
  "settings.max_login_failures": "Failed logins before lockout",
  "settings.min_password_length": "Minimum password length",
  "settings.mode": "Mode",
+ "settings.nodes_differ": "The nodes of this wiki have different fixed values (config.yaml or the file of the site). They then behave differently. Make the files the same; the fingerprint of each node:",
  "settings.plugin_settings": "Settings",
  "settings.retention": "Retention",
  "settings.retention_done": "Retention applied: {revisions} versions, {media_versions} media versions, {trash} trash items, {audit} log entries removed.",

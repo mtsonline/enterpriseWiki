@@ -24,7 +24,7 @@ func (s *Server) routesSettings() {
 		}
 		c := s.app.Config.Raw()
 		maskConfig(c)
-		return s.settingsView(c), nil
+		return s.settingsView(r, c)
 	})
 	// action: core.settings.update
 	s.handle("PUT /api/v1/admin/settings", s.updateSettings)
@@ -66,7 +66,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 	}
 	c := s.app.Config.Raw()
 	maskConfig(c)
-	return s.settingsView(c), nil
+	return s.settingsView(r, c)
 }
 
 // applySettings checks and stores the sections of in (the settings page
@@ -195,12 +195,23 @@ func (s *Server) applySettings(r *http.Request, in SettingsUpdate) error {
 }
 
 // settingsView is the answer of the settings routes: the masked settings,
-// the path of the file and the settings the file fixes (locked: the
-// interface shows them read-only, the server refuses changes to them).
-func (s *Server) settingsView(c *config.Config) map[string]any {
+// the path of the file, the settings the file fixes (locked: the interface
+// shows them read-only, the server refuses changes to them), and the nodes
+// with the fingerprints of their fixed values (nodes_differ: not all nodes
+// have the same config.yaml).
+func (s *Server) settingsView(r *http.Request, c *config.Config) (map[string]any, error) {
 	locked := append(slices.Clone(config.FileOnly), s.app.Config.Locked()...)
 	slices.Sort(locked)
-	return map[string]any{"config": c, "path": s.app.Config.Path(), "locked": slices.Compact(locked)}
+	nodes, err := s.app.ConfigNodes(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	sums := map[string]bool{}
+	for _, n := range nodes {
+		sums[n.FileSum] = true
+	}
+	return map[string]any{"config": c, "path": s.app.Config.Path(), "locked": slices.Compact(locked),
+		"nodes": nodes, "nodes_differ": len(sums) > 1}, nil
 }
 
 // checkReadability checks the settings of the readability hint (the same
