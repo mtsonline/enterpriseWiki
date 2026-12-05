@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -282,8 +283,24 @@ func TestKeyApprovals(t *testing.T) {
 		Approvers int `json:"approvers"`
 	}
 	people["viewer"].must("GET", "/api/v1/admin/keys/policies", nil, &policies, 200)
-	renewPolicy := policies.Policies[len(policies.Policies)-1]
-	if len(policies.Policies) != 2 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
+	// the policies of the actions besides the trust lists (which have one
+	// policy per purpose): the emergency code and the renewal
+	var renewPolicy struct {
+		Action    string `json:"action"`
+		Approvals int    `json:"approvals"`
+		WaitHours int    `json:"wait_hours"`
+	}
+	others := 0
+	for _, p := range policies.Policies {
+		if strings.HasPrefix(p.Action, "core.keys.trust.") {
+			continue
+		}
+		others++
+		if p.Action == "core.keys.renew" {
+			renewPolicy = p
+		}
+	}
+	if others != 2 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
 		t.Fatalf("policies after the approved change: %+v", policies)
 	}
 
@@ -436,6 +453,7 @@ func TestKeyApproversByGroup(t *testing.T) {
 	keeper.c.must("PUT", "/api/v1/admin/keys/policies", policy(2, twoGroups), nil, 200)
 	var pols struct {
 		Policies []struct {
+			Action    string `json:"action"`
 			Approvers struct {
 				Groups []struct {
 					ID  int64 `json:"id"`
@@ -446,7 +464,13 @@ func TestKeyApproversByGroup(t *testing.T) {
 		Names map[string]map[string]string `json:"names"`
 	}
 	keeper.c.must("GET", "/api/v1/admin/keys/policies", nil, &pols, 200)
-	if len(pols.Policies) != 2 || len(pols.Policies[1].Approvers.Groups) != 2 || pols.Names["groups"][fmt.Sprint(dp.ID)] != "Data protection" {
+	groups := -1
+	for _, p := range pols.Policies {
+		if p.Action == "core.keys.renew" {
+			groups = len(p.Approvers.Groups)
+		}
+	}
+	if groups != 2 || pols.Names["groups"][fmt.Sprint(dp.ID)] != "Data protection" {
 		t.Fatalf("policies: %+v", pols)
 	}
 
@@ -693,7 +717,16 @@ func TestKeyApprovalChain(t *testing.T) {
 		Names map[string]map[string]string `json:"names"`
 	}
 	keeper.c.must("GET", "/api/v1/admin/keys/policies", nil, &pols, 200)
-	p := pols.Policies[len(pols.Policies)-1]
+	i := -1
+	for n, p := range pols.Policies {
+		if p.Action == "core.keys.renew" {
+			i = n
+		}
+	}
+	if i < 0 {
+		t.Fatalf("no policy of the renewal: %+v", pols)
+	}
+	p := pols.Policies[i]
 	if p.Action != "core.keys.renew" || p.Mode != "chain" || len(p.Chain) != 3 || p.Approvals != 3 || pols.Names["users"][fmt.Sprint(ids["second"])] != "second" {
 		t.Fatalf("policies: %+v", pols)
 	}
