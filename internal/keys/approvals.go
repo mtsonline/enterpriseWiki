@@ -93,15 +93,66 @@ type Policy struct {
 	Require string `json:"require"`
 	// Approvers narrows who may approve; empty: everybody with
 	// core.keys.approve.
-	Approvers Approvers  `json:"approvers"`
-	ChangedAt *time.Time `json:"changed_at,omitempty"`
-	ChangedBy *int64     `json:"changed_by,omitempty"`
+	Approvers Approvers `json:"approvers"`
+	// Mode is how approvals are counted: ModeKOfN (any Approvals of the
+	// Approvers, in any order) or ModeChain (every step of Chain in turn).
+	Mode string `json:"mode,omitempty"`
+	// Chain are the steps of ModeChain in their order; in each step one of
+	// its people, groups or roles approves. Approvals is its length.
+	Chain     []Approvers `json:"chain,omitempty"`
+	ChangedAt *time.Time  `json:"changed_at,omitempty"`
+	ChangedBy *int64      `json:"changed_by,omitempty"`
+}
+
+// Modes of a policy.
+const (
+	ModeKOfN  = "k_of_n" // any k of the approvers, in any order (also "")
+	ModeChain = "chain"  // a fixed order: one step after the other
+)
+
+// IsChain reports whether p approves in a fixed order.
+func (p Policy) IsChain() bool { return p.Mode == ModeChain }
+
+// Participants are everybody who may vote on a request under p (approve
+// their step or veto): the approvers, or all steps of the chain.
+func (p Policy) Participants() Approvers {
+	if !p.IsChain() {
+		return p.Approvers
+	}
+	var all Approvers
+	for _, st := range p.Chain {
+		all.Users = append(all.Users, st.Users...)
+		all.Roles = append(all.Roles, st.Roles...)
+		for _, g := range st.Groups {
+			all.Groups = append(all.Groups, GroupMin{ID: g.ID})
+		}
+	}
+	return all
+}
+
+// normalized gives a policy its canonical form: the mode spelled out, the
+// lists sorted, the approvals of a chain its length.
+func (p Policy) normalized() Policy {
+	if p.Mode == "" {
+		p.Mode = ModeKOfN
+	}
+	p.Approvers = p.Approvers.sorted()
+	if p.IsChain() {
+		steps := make([]Approvers, len(p.Chain))
+		for i, st := range p.Chain {
+			steps[i] = st.sorted()
+		}
+		p.Chain, p.Approvals, p.Approvers = steps, len(steps), Approvers{}
+	} else {
+		p.Chain = nil
+	}
+	return p
 }
 
 // DefaultPolicy is the template "single person": no approvals of others,
 // the signed confirmation of the person who asks is enough.
 func DefaultPolicy(action string) Policy {
-	return Policy{Action: action, Approvals: 0, WaitHours: 0, ValidHours: 72, Require: "advanced"}
+	return Policy{Action: action, Approvals: 0, WaitHours: 0, ValidHours: 72, Require: "advanced", Mode: ModeKOfN}
 }
 
 // requireRank orders signature requirements: qualified above a named
@@ -120,14 +171,64 @@ func requireRank(req string) int {
 // a shorter wait, a longer validity or a weaker signature. Such a change
 // needs the approvals of the old policy; a stronger one applies at once.
 func (p Policy) Weaker(old Policy) bool {
+	p, old = p.normalized(), old.normalized()
+	// another mode counts another way: never taken as stronger. A chain is
+	// stronger only when it keeps every step of the old one in its place
+	// and adds steps at the end.
+	if p.Mode != old.Mode {
+		return true
+	}
+	if p.IsChain() && !chainExtends(p.Chain, old.Chain) {
+		return true
+	}
 	return p.Approvals < old.Approvals || p.WaitHours < old.WaitHours || p.ValidHours > old.ValidHours ||
 		requireRank(p.Require) < requireRank(old.Require) ||
 		(requireRank(p.Require) == 2 && requireRank(old.Require) == 2 && p.Require != old.Require) ||
 		p.Approvers.broader(old.Approvers)
 }
 
+// chainExtends reports whether steps begins with old, step by step.
+func chainExtends(steps, old []Approvers) bool {
+	if len(steps) < len(old) {
+		return false
+	}
+	for i, st := range old {
+		if !sameApprovers(steps[i], st) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameApprovers(a, b Approvers) bool {
+	a, b = a.sorted(), b.sorted()
+	return slices.Equal(a.Users, b.Users) && slices.Equal(a.Roles, b.Roles) && slices.Equal(a.Groups, b.Groups)
+}
+
 // Validate checks the numbers within b and the form of the requirement.
 func (p Policy) Validate(b Bounds) error {
+	switch p.Mode {
+	case "", ModeKOfN:
+	case ModeChain:
+		if len(p.Chain) == 0 || len(p.Chain) > b.Approvals {
+			return apperr.BadRequest("a fixed order needs 1 to %d steps", b.Approvals)
+		}
+		for _, st := range p.Chain {
+			if st.Empty() {
+				return apperr.BadRequest("every step of the order names who approves")
+			}
+			for _, g := range st.Groups {
+				if g.Min != 0 {
+					return apperr.BadRequest("a step approves with one person: no minimum per group")
+				}
+			}
+			if err := st.validate(1, b.Entries); err != nil {
+				return err
+			}
+		}
+	default:
+		return apperr.BadRequest("unknown mode %q", p.Mode)
+	}
 	if p.Approvals < 0 || p.Approvals > b.Approvals {
 		return apperr.BadRequest("approvals must be between 0 and %d", b.Approvals)
 	}
@@ -323,14 +424,14 @@ func (r *Registry) event(ctx context.Context, tx pgx.Tx, req *Request, ev string
 	return fn(ctx, tx, req, ev)
 }
 
-const policyCols = `action, approvals, wait_hours, valid_hours, require, approvers, changed_at, changed_by`
+const policyCols = `action, approvals, wait_hours, valid_hours, require, approvers, mode, chain, changed_at, changed_by`
 
 // PolicyOf returns the policy of action (the default without a row).
 func PolicyOf(ctx context.Context, q db.Querier, action string) (Policy, error) {
 	var p Policy
 	var at time.Time
 	err := q.QueryRow(ctx, `SELECT `+policyCols+` FROM key_policies WHERE action=$1`, action).
-		Scan(&p.Action, &p.Approvals, &p.WaitHours, &p.ValidHours, &p.Require, &p.Approvers, &at, &p.ChangedBy)
+		Scan(&p.Action, &p.Approvals, &p.WaitHours, &p.ValidHours, &p.Require, &p.Approvers, &p.Mode, &p.Chain, &at, &p.ChangedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DefaultPolicy(action), nil
 	}
@@ -415,9 +516,10 @@ func Eligible(ctx context.Context, q db.Querier, a Approvers) (int, map[int64]in
 func ApproverNames(ctx context.Context, q db.Querier, ps []Policy) (map[string]map[int64]string, error) {
 	var users, groups, roles []int64
 	for _, p := range ps {
-		users = append(users, p.Approvers.Users...)
-		groups = append(groups, p.Approvers.groupIDs()...)
-		roles = append(roles, p.Approvers.Roles...)
+		all := p.Participants()
+		users = append(users, all.Users...)
+		groups = append(groups, all.groupIDs()...)
+		roles = append(roles, all.Roles...)
 	}
 	out := map[string]map[int64]string{"users": {}, "groups": {}, "roles": {}}
 	for kind, query := range map[string]string{
@@ -459,6 +561,31 @@ func EligibleIDs(ctx context.Context, q db.Querier, a Approvers) ([]int64, error
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
+// MayVote checks that uid may cast vote (approve or veto) on req: in a
+// fixed order only the people of the step whose turn it is approve; anyone
+// of any step may veto. Otherwise the approvers of the policy.
+func MayVote(ctx context.Context, q db.Querier, req *Request, vote string, uid int64) error {
+	who := req.Policy.Participants()
+	if req.Policy.IsChain() && vote == VoteApprove {
+		step := req.Approvals()
+		if step >= len(req.Policy.Chain) {
+			return apperr.Conflict("this request is approved already")
+		}
+		who = req.Policy.Chain[step]
+	}
+	ok, err := MayApprove(ctx, q, who, uid)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		if req.Policy.IsChain() && vote == VoteApprove {
+			return apperr.Forbidden("it is not your turn to approve this request")
+		}
+		return apperr.Forbidden("you are not among the approvers of this action")
+	}
+	return nil
+}
+
 // MayApprove reports whether the account uid may approve or veto under a.
 func MayApprove(ctx context.Context, q db.Querier, a Approvers, uid int64) (bool, error) {
 	var ok bool
@@ -487,6 +614,22 @@ func checkApprovers(ctx context.Context, q db.Querier, a Approvers) error {
 // be able to approve, and every group must have as many people who may
 // approve as its minimum (protection against locking everybody out).
 func Reachable(ctx context.Context, q db.Querier, p Policy) error {
+	if p.IsChain() {
+		// every step needs somebody who may approve
+		for i, st := range p.Chain {
+			if err := checkApprovers(ctx, q, st); err != nil {
+				return err
+			}
+			n, _, err := Eligible(ctx, q, st)
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return apperr.BadRequest("this policy cannot be met: nobody may approve step %d", i+1)
+			}
+		}
+		return nil
+	}
 	if err := checkApprovers(ctx, q, p.Approvers); err != nil {
 		return err
 	}
@@ -525,10 +668,12 @@ func (r *Registry) RegisterPolicyAction() {
 			if _, ok := r.action(in.Action); !ok || in.Action == ActionPolicy {
 				return nil, apperr.BadRequest("unknown action %q", in.Action)
 			}
-			p := Policy{Action: in.Action, Approvals: in.Policy.Approvals, WaitHours: in.Policy.WaitHours, ValidHours: in.Policy.ValidHours, Require: in.Policy.Require, Approvers: in.Policy.Approvers.sorted()}
+			p := Policy{Action: in.Action, Approvals: in.Policy.Approvals, WaitHours: in.Policy.WaitHours, ValidHours: in.Policy.ValidHours, Require: in.Policy.Require,
+				Approvers: in.Policy.Approvers, Mode: in.Policy.Mode, Chain: in.Policy.Chain}
 			if err := p.Validate(r.Bounds()); err != nil {
 				return nil, err
 			}
+			p = p.normalized()
 			if err := Reachable(ctx, q, p); err != nil {
 				return nil, err
 			}
@@ -546,14 +691,21 @@ func (r *Registry) RegisterPolicyAction() {
 
 // savePolicy writes p, changed by the account by, and logs it.
 func savePolicy(ctx context.Context, tx pgx.Tx, p Policy, by int64) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO key_policies(action, approvals, wait_hours, valid_hours, require, approvers, changed_at, changed_by)
-		VALUES ($1,$2,$3,$4,$5,$6,now(),NULLIF($7::bigint, 0))
+	p = p.normalized()
+	chain := p.Chain
+	if chain == nil {
+		chain = []Approvers{}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO key_policies(action, approvals, wait_hours, valid_hours, require, approvers, mode, chain, changed_at, changed_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now(),NULLIF($9::bigint, 0))
 		ON CONFLICT (action) DO UPDATE SET approvals=EXCLUDED.approvals, wait_hours=EXCLUDED.wait_hours,
-			valid_hours=EXCLUDED.valid_hours, require=EXCLUDED.require, approvers=EXCLUDED.approvers, changed_at=now(), changed_by=EXCLUDED.changed_by`,
-		p.Action, p.Approvals, p.WaitHours, p.ValidHours, p.Require, p.Approvers, by); err != nil {
+			valid_hours=EXCLUDED.valid_hours, require=EXCLUDED.require, approvers=EXCLUDED.approvers,
+			mode=EXCLUDED.mode, chain=EXCLUDED.chain, changed_at=now(), changed_by=EXCLUDED.changed_by`,
+		p.Action, p.Approvals, p.WaitHours, p.ValidHours, p.Require, p.Approvers, p.Mode, chain, by); err != nil {
 		return err
 	}
-	return AppendLog(ctx, tx, EventPolicy, p.Action, map[string]any{"approvals": p.Approvals, "wait_hours": p.WaitHours, "valid_hours": p.ValidHours, "require": p.Require, "approvers": p.Approvers})
+	return AppendLog(ctx, tx, EventPolicy, p.Action, map[string]any{"approvals": p.Approvals, "wait_hours": p.WaitHours, "valid_hours": p.ValidHours,
+		"require": p.Require, "approvers": p.Approvers, "mode": p.Mode, "chain": chain})
 }
 
 // Strengthen saves a policy that asks at least as much as the current one
@@ -565,7 +717,7 @@ func (r *Registry) Strengthen(ctx context.Context, tx pgx.Tx, p Policy) error {
 	if err := p.Validate(r.Bounds()); err != nil {
 		return err
 	}
-	p.Approvers = p.Approvers.sorted()
+	p = p.normalized()
 	old, err := PolicyOf(ctx, tx, p.Action)
 	if err != nil {
 		return err
@@ -614,7 +766,7 @@ func (q *Request) Record(vote string, voter int64) map[string]any {
 	return map[string]any{
 		"purpose": "core.keys.request", "request": q.ID, "action": q.Action, "params": q.Params,
 		"policy": map[string]any{"approvals": q.Policy.Approvals, "wait_hours": q.Policy.WaitHours, "valid_hours": q.Policy.ValidHours, "require": q.Policy.Require,
-			"approvers": q.Policy.Approvers},
+			"approvers": q.Policy.Approvers, "mode": q.Policy.Mode, "chain": q.Policy.Chain},
 		"requested_by": q.RequestedBy, "created_at": q.CreatedAt.UTC().Format(time.RFC3339Nano),
 		"vote": vote, "voter": voter,
 	}
@@ -634,6 +786,9 @@ func (q *Request) Approvals() int {
 // Approved reports whether the approvals meet the policy: enough in all,
 // and from every listed group at least its minimum.
 func (q *Request) Approved() bool {
+	if q.Policy.IsChain() {
+		return q.Approvals() >= len(q.Policy.Chain)
+	}
 	if q.Approvals() < q.Policy.Approvals {
 		return false
 	}
@@ -848,12 +1003,8 @@ func (r *Registry) AddVote(ctx context.Context, tx pgx.Tx, req *Request, vote st
 		if vote == VoteApprove && req.State != StateOpen {
 			return apperr.Conflict("this request is approved already")
 		}
-		ok, err := MayApprove(ctx, tx, req.Policy.Approvers, uid)
-		if err != nil {
+		if err := MayVote(ctx, tx, req, vote, uid); err != nil {
 			return err
-		}
-		if !ok {
-			return apperr.Forbidden("you are not among the approvers of this action")
 		}
 	default:
 		return apperr.BadRequest("unknown vote %q", vote)
