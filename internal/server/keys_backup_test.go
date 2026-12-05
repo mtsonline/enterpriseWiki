@@ -3,11 +3,13 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
@@ -145,6 +147,33 @@ func TestKeyBackup(t *testing.T) {
 	if code := keeper.c.do("POST", test, map[string]any{"file": string(file), "password": "other recovery password"}, nil); code != 409 {
 		t.Fatalf("backup of other keys: %d", code)
 	}
+	// the command line: made as the person who asked, tested, and the key
+	// file written again from the backup (never over the one in use)
+	r = keeper.request(t, "core.keys.backup", map[string]any{"form": "password"})
+	keeper.vote(t, r.ID, "confirm")
+	dir := t.TempDir()
+	bfile := filepath.Join(dir, "backup.json")
+	if code, out, errs := runCLIIn(t, e.cfg, "long enough recovery\n", "keys", "backup", "make", fmt.Sprint(r.ID), bfile, "--as", "keeper"); code != 0 || !strings.Contains(out, st.Fingerprint) {
+		t.Fatalf("keys backup make: %d %s %s", code, out, errs)
+	}
+	if code, out, errs := runCLIIn(t, e.cfg, "long enough recovery\n", "keys", "backup", "test", bfile); code != 0 || !strings.Contains(out, "nothing was changed") {
+		t.Fatalf("keys backup test: %d %s %s", code, out, errs)
+	}
+	keyFile := app.SecretsKeyFile(e.app.Config.Get(), filepath.Dir(e.cfg))
+	if code, _, _ := runCLIIn(t, e.cfg, "long enough recovery\n", "secrets", "restore-key", bfile); code == 0 {
+		t.Fatal("restore-key replaced the key file in use")
+	}
+	if err := os.Rename(keyFile, keyFile+".lost"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := runCLIIn(t, e.cfg, "long enough recovery\n", "secrets", "restore-key", bfile); code != 0 || !strings.Contains(out, st.Fingerprint) {
+		t.Fatalf("restore-key: %d %s %s", code, out, errs)
+	}
+	back, err := secrets.Load(secrets.ModePQ, keyFile, "", false)
+	if err != nil || back.Fingerprint() != st.Fingerprint {
+		t.Fatalf("restored key file: %v", err)
+	}
+
 	var failed int
 	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM key_log WHERE event='backup_test_failed'`).Scan(&failed); err != nil || failed != 1 {
 		t.Fatalf("failed test run in the log: %d %v", failed, err)
