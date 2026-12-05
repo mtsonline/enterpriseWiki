@@ -24,7 +24,7 @@ func (s *Server) routesSettings() {
 		}
 		c := s.app.Config.Raw()
 		maskConfig(c)
-		return map[string]any{"config": c, "path": s.app.Config.Path()}, nil
+		return s.settingsView(c), nil
 	})
 	// action: core.settings.update
 	s.handle("PUT /api/v1/admin/settings", s.updateSettings)
@@ -179,7 +179,16 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 	c := s.app.Config.Raw()
 	maskConfig(c)
 	_ = audit.Log(r.Context(), s.app.DB, "settings.update", "settings", 0, before, c)
-	return map[string]any{"config": c, "path": s.app.Config.Path()}, nil
+	return s.settingsView(c), nil
+}
+
+// settingsView is the answer of the settings routes: the masked settings,
+// the path of the file and the settings the file fixes (locked: the
+// interface shows them read-only, the server refuses changes to them).
+func (s *Server) settingsView(c *config.Config) map[string]any {
+	locked := append(slices.Clone(config.FileOnly), s.app.Config.Locked()...)
+	slices.Sort(locked)
+	return map[string]any{"config": c, "path": s.app.Config.Path(), "locked": slices.Compact(locked)}
 }
 
 // checkReadability checks the settings of the readability hint (the same

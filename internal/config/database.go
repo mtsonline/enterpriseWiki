@@ -16,6 +16,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -34,29 +36,17 @@ type Backend interface {
 }
 
 // ErrConflict: the settings were changed elsewhere in between.
-var ErrConflict error = conflictError{}
-
-type conflictError struct{}
-
-func (conflictError) Error() string {
-	return "the settings were changed at the same time; please try again"
-}
-func (conflictError) ClientError() bool { return true }
+var ErrConflict = apperr.Conflict("the settings were changed at the same time; please load them again")
 
 // FileOnly are the settings that live in config.yaml only: what the wiki
 // needs before it reaches the database, and the protection of secrets.
 var FileOnly = []string{"mode", "database", "secrets", "server.listen", "server.trusted_proxies", "server.client_ip_header", "storage.path"}
 
-// LockedError: a setting is fixed in config.yaml (or lives only there) and
+// errLocked: a setting is fixed in config.yaml (or lives only there) and
 // cannot be changed in the interface.
-type LockedError struct{ Path string }
-
-func (e *LockedError) Error() string {
-	return fmt.Sprintf("the setting %s is set in config.yaml and cannot be changed here", e.Path)
+func errLocked(path string) error {
+	return apperr.BadRequest("the setting %s is set in config.yaml and cannot be changed here", path)
 }
-
-// ClientError marks the error as one of the request.
-func (e *LockedError) ClientError() bool { return true }
 
 // covers reports whether the setting path is path or lies inside or above
 // it (a list or a whole section).
@@ -68,32 +58,61 @@ func isFileOnly(key string) bool {
 	return slices.ContainsFunc(FileOnly, func(p string) bool { return covers(p, key) })
 }
 
-// leaves lists the dotted paths of the values in m (maps are followed).
-func leaves(m map[string]any, prefix string, out *[]string) {
-	for k, v := range m {
-		key := k
-		if prefix != "" {
-			key = prefix + "." + k
+// A setting is addressed by the keys from the top of a document down to
+// it. The keys are kept apart, not joined by dots: the ids of plugins
+// contain dots (plugin_settings → auth.oidc → client_id).
+
+// dotted is the name of a setting as shown and as locked paths are kept.
+func dotted(path []string) string { return strings.Join(path, ".") }
+
+// leafPaths lists the paths of the values in m (maps are followed, a list
+// is one value).
+func leafPaths(m map[string]any) [][]string {
+	var out [][]string
+	var walk func(m map[string]any, prefix []string)
+	walk = func(m map[string]any, prefix []string) {
+		for k, v := range m {
+			p := append(slices.Clip(prefix), k)
+			if sub, ok := v.(map[string]any); ok && len(sub) > 0 {
+				walk(sub, p)
+				continue
+			}
+			out = append(out, p)
 		}
-		if sub, ok := v.(map[string]any); ok && len(sub) > 0 {
-			leaves(sub, key, out)
-			continue
-		}
-		*out = append(*out, key)
 	}
+	walk(m, nil)
+	return out
 }
 
-// deletePath removes the value at the dotted path (and empty parents).
-func deletePath(m map[string]any, path string) {
-	k, rest, more := strings.Cut(path, ".")
-	if !more {
-		delete(m, k)
+// changedPaths lists the paths whose values differ between two documents.
+func changedPaths(a, b map[string]any) [][]string {
+	var out [][]string
+	seen := map[string]bool{}
+	for _, p := range append(leafPaths(a), leafPaths(b)...) {
+		k := strings.Join(p, "\x00")
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		va, oka := getPath(a, p)
+		vb, okb := getPath(b, p)
+		if oka != okb || !reflect.DeepEqual(va, vb) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// deletePath removes the value at the path (and parents left empty).
+func deletePath(m map[string]any, path []string) {
+	if len(path) == 1 {
+		delete(m, path[0])
 		return
 	}
-	if sub, ok := m[k].(map[string]any); ok {
-		deletePath(sub, rest)
+	if sub, ok := m[path[0]].(map[string]any); ok {
+		deletePath(sub, path[1:])
 		if len(sub) == 0 {
-			delete(m, k)
+			delete(m, path[0])
 		}
 	}
 }
@@ -209,7 +228,7 @@ func (s *Store) fileLayer() (map[string]any, time.Time, error) {
 func (s *Store) saveDB(before, c *Config) error {
 	for _, k := range ChangedKeys(before, c) {
 		if s.IsLocked(k) {
-			return &LockedError{Path: k}
+			return errLocked(k)
 		}
 	}
 	cm, err := toMap(c)
@@ -224,11 +243,9 @@ func (s *Store) saveDB(before, c *Config) error {
 	if s.base != nil {
 		stripInstanceOnly(doc, "")
 	}
-	var drop []string
-	leaves(doc, "", &drop)
-	for _, k := range drop {
-		if s.IsLocked(k) {
-			deletePath(doc, k)
+	for _, p := range leafPaths(doc) {
+		if s.IsLocked(dotted(p)) {
+			deletePath(doc, p)
 		}
 	}
 	s.mu.RLock()
@@ -300,39 +317,39 @@ func (s *Store) refreshDB() (bool, error) {
 func lockedOf(layers ...map[string]any) []string {
 	var out []string
 	for _, l := range layers {
-		leaves(l, "", &out)
+		for _, p := range leafPaths(l) {
+			out = append(out, dotted(p))
+		}
 	}
 	sort.Strings(out)
 	return slices.Compact(out)
 }
 
-// getPath returns the value at the dotted path of a document.
-func getPath(m map[string]any, path string) (any, bool) {
-	k, rest, more := strings.Cut(path, ".")
-	v, ok := m[k]
-	if !ok || !more {
+// getPath returns the value at the path of a document.
+func getPath(m map[string]any, path []string) (any, bool) {
+	v, ok := m[path[0]]
+	if !ok || len(path) == 1 {
 		return v, ok
 	}
 	sub, isMap := v.(map[string]any)
 	if !isMap {
 		return nil, false
 	}
-	return getPath(sub, rest)
+	return getPath(sub, path[1:])
 }
 
-// setPath sets the value at the dotted path of a document.
-func setPath(m map[string]any, path string, v any) {
-	k, rest, more := strings.Cut(path, ".")
-	if !more {
-		m[k] = v
+// setPath sets the value at the path of a document.
+func setPath(m map[string]any, path []string, v any) {
+	if len(path) == 1 {
+		m[path[0]] = v
 		return
 	}
-	sub, ok := m[k].(map[string]any)
+	sub, ok := m[path[0]].(map[string]any)
 	if !ok {
 		sub = map[string]any{}
-		m[k] = sub
+		m[path[0]] = sub
 	}
-	setPath(sub, rest, v)
+	setPath(sub, path[1:], v)
 }
 
 // envRefIn reports whether a value holds a reference to the environment.
@@ -366,13 +383,11 @@ func SplitDocuments(c *Config) (file, settings map[string]any, err error) {
 	}
 	settings = diff(cm, dm)
 	file = map[string]any{}
-	var all []string
-	leaves(settings, "", &all)
-	for _, k := range all {
-		v, _ := getPath(settings, k)
-		if isFileOnly(k) || envRefIn(v) {
-			setPath(file, k, v)
-			deletePath(settings, k)
+	for _, p := range leafPaths(settings) {
+		v, _ := getPath(settings, p)
+		if isFileOnly(dotted(p)) || envRefIn(v) {
+			setPath(file, p, v)
+			deletePath(settings, p)
 		}
 	}
 	return file, settings, nil

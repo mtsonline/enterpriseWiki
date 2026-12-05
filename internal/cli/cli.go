@@ -346,22 +346,34 @@ func (e *env) serve(args []string) error {
 	return nil
 }
 
-// watchConfig reloads config.yaml on SIGHUP and when the file changes.
+// watchConfig reloads the settings on SIGHUP, when a file changes and when
+// another node changed them in the database.
 func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
+	lastErr := ""
 	for {
+		file := true
 		select {
 		case <-ctx.Done():
 			return
 		case <-hup:
 		case <-t.C:
-			if !a.Config.Changed() {
+			changed, f, err := a.Config.Poll()
+			// a database that cannot be read is reported once, not every tick
+			if msg := fmt.Sprint(err); err != nil && msg != lastErr {
+				e.log.Error("reading the settings from the database failed, keeping the loaded ones", "err", err)
+				lastErr = msg
+			} else if err == nil {
+				lastErr = ""
+			}
+			if !changed {
 				continue
 			}
+			file = f
 		}
 		before := a.Config.Get()
 		if err := a.Config.Reload(); err != nil {
@@ -370,8 +382,9 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 		}
 		e.log.Info("configuration reloaded")
 		// changes from outside the wiki (ewiki config set, editing the
-		// file) are recorded: the keys only, values can be secrets
-		if keys := config.ChangedKeys(before, a.Config.Get()); len(keys) > 0 {
+		// file) are recorded: the keys only, values can be secrets; a
+		// change in the database was recorded by the node that made it
+		if keys := config.ChangedKeys(before, a.Config.Get()); file && len(keys) > 0 {
 			if err := audit.Log(identity.WithSite(ctx, a.Site), a.DB, "settings.file_changed", "settings", 0, nil, map[string]any{"keys": keys}); err != nil {
 				e.log.Error("audit of the changed configuration failed", "err", err)
 			}

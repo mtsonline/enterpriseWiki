@@ -1135,27 +1135,44 @@ func (s *Store) writeFileChanges(before, c *Config) error {
 	if err != nil {
 		return err
 	}
+	bm, err := toMap(before)
+	if err != nil {
+		return err
+	}
 	cm, err := toMap(c)
 	if err != nil {
 		return err
 	}
-	for _, k := range ChangedKeys(before, c) {
-		if v, ok := getPath(cm, k); ok {
-			setPath(doc, k, v)
+	for _, p := range changedPaths(bm, cm) {
+		if v, ok := getPath(cm, p); ok {
+			setPath(doc, p, v)
 		} else {
-			deletePath(doc, k)
+			deletePath(doc, p)
 		}
 	}
 	return WriteDocument(s.path, doc)
 }
 
 // Changed reports whether the file on disk is newer than the loaded one,
-// or another node changed the settings in the database (then the new
-// document is read already; Reload applies it).
+// or the settings in the database changed (then the new document is read
+// already; Reload applies it).
 func (s *Store) Changed() bool {
-	if changed, err := s.refreshDB(); err == nil && changed {
-		return true
-	}
+	changed, _, _ := s.Poll()
+	return changed
+}
+
+// Poll is Changed, telling whether a file changed (database changes were
+// recorded by the node that made them) and why the database could not be
+// read (the loaded settings stay in force then).
+func (s *Store) Poll() (changed, file bool, err error) {
+	db, err := s.refreshDB()
+	// a site reloads with the instance settings (OnChange in OpenSite)
+	file = s.fileChanged()
+	return db || file, file, err
+}
+
+// fileChanged reports whether the file of the store changed on disk.
+func (s *Store) fileChanged() bool {
 	st, err := os.Stat(s.path)
 	if err != nil {
 		return s.base != nil && !s.modTime.IsZero()

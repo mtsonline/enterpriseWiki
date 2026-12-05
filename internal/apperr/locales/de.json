@@ -1058,6 +1058,8 @@
  "the security key could not be registered: %v": "Der Sicherheitsschlüssel ließ sich nicht registrieren: %v",
  "the server answered with the status %d": "der Server antwortete mit dem Status %d",
  "the server did not answer in time": "der Server hat nicht rechtzeitig geantwortet",
+ "the setting %s is set in config.yaml and cannot be changed here": "Die Einstellung %s ist in config.yaml festgelegt und lässt sich hier nicht ändern",
+ "the settings were changed at the same time; please load them again": "Die Einstellungen wurden gleichzeitig geändert; bitte laden Sie sie neu",
  "the setup has expired: please start again": "Die Einrichtung ist abgelaufen: bitte neu beginnen",
  "the shares do not belong together, or there are too few": "Die Teile gehören nicht zusammen, oder es sind zu wenige",
  "the shipped templates cannot be changed; copy one": "Die mitgelieferten Templates lassen sich nicht ändern; bitte eines kopieren",

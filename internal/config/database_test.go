@@ -1,0 +1,231 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+// memBackend is one settings document in memory, shared by the stores of
+// several "nodes" like the table config_documents.
+type memBackend struct {
+	mu      sync.Mutex
+	doc     map[string]any
+	version int64
+}
+
+func (m *memBackend) Load(context.Context) (map[string]any, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, _ := deepCopy(m.doc).(map[string]any)
+	if d == nil {
+		d = map[string]any{}
+	}
+	return d, m.version, nil
+}
+
+func (m *memBackend) Save(_ context.Context, doc map[string]any, version int64) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if version != m.version {
+		return 0, ErrConflict
+	}
+	m.doc, _ = deepCopy(doc).(map[string]any)
+	m.version++
+	return m.version, nil
+}
+
+func (m *memBackend) Version(context.Context) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.version, nil
+}
+
+// node opens the settings of one node: config.yaml at path, the document
+// in b.
+func node(t *testing.T, path string, b Backend) *Store {
+	t.Helper()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AttachDB(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestDatabaseSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"ui": map[string]any{"site_name": "Fixed"}}); err != nil {
+		t.Fatal(err)
+	}
+	b := &memBackend{}
+	a, other := node(t, path, b), node(t, path, b)
+
+	// a value of the file is fixed; other values are stored in the document
+	if err := a.Update(func(c *Config) error { c.UI.SiteName = "Changed"; return nil }); err == nil {
+		t.Fatal("a value fixed by the file was changed")
+	}
+	if err := a.Update(func(c *Config) error { c.Database.MaxConns = 99; return nil }); err == nil {
+		t.Fatal("a setting that lives only in the file was changed")
+	}
+	if err := a.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 12; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := getPath(b.doc, []string{"ui", "site_name"}); ok {
+		t.Error("the fixed value was copied into the document")
+	}
+	if v, _ := getPath(b.doc, []string{"ui", "choice_checkboxes"}); v != 12 {
+		t.Errorf("document %v", b.doc)
+	}
+	if !a.IsLocked("ui.site_name") || !a.IsLocked("database.url") || a.IsLocked("ui.choice_checkboxes") {
+		t.Errorf("locked %v", a.Locked())
+	}
+
+	// the other node notices the change in the database (not as a change
+	// of the file) and applies it on reload
+	changed, file, err := other.Poll()
+	if err != nil || !changed || file {
+		t.Fatalf("poll: changed %v file %v err %v", changed, file, err)
+	}
+	if err := other.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got := other.Get().UI.ChoiceCheckboxes; got != 12 {
+		t.Fatalf("other node: %d", got)
+	}
+	if changed, _, _ := other.Poll(); changed {
+		t.Error("changed again without a change")
+	}
+
+	// a node that saves from an old version is refused, nothing is lost
+	b.mu.Lock()
+	b.version++
+	b.mu.Unlock()
+	err = a.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 20; return nil })
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("save on an old version: %v", err)
+	}
+	if v, _ := getPath(b.doc, []string{"ui", "choice_checkboxes"}); v != 12 {
+		t.Errorf("the refused save changed the document: %v", v)
+	}
+}
+
+func TestSiteFollowsInstanceDocument(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	inst := &memBackend{}
+	a, other := node(t, path, inst), node(t, path, inst)
+	site, err := OpenSite(a, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := site.AttachDB(context.Background(), &memBackend{}); err != nil {
+		t.Fatal(err)
+	}
+	// another node changes the instance settings; this node reloads them,
+	// and the site with them
+	if err := other.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 7; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if changed, _, _ := a.Poll(); !changed {
+		t.Fatal("instance change not noticed")
+	}
+	if err := a.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got := site.Get().UI.ChoiceCheckboxes; got != 7 {
+		t.Fatalf("site: %d", got)
+	}
+	// a value of the site is kept in its own document, not the instance one
+	if err := site.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 9; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := getPath(inst.doc, []string{"ui", "choice_checkboxes"}); v != 7 {
+		t.Errorf("instance document: %v", v)
+	}
+	if got := a.Get().UI.ChoiceCheckboxes; got != 7 {
+		t.Errorf("instance after the site change: %d", got)
+	}
+}
+
+func TestMapSecrets(t *testing.T) {
+	doc := map[string]any{
+		"mail":            map[string]any{"smtp": map[string]any{"password": "pw", "host": "smtp.example.com"}},
+		"plugin_settings": map[string]any{"auth.ldap": map[string]any{"instances": []any{map[string]any{"bind_password": "x", "url": "ldaps://example.com"}}, "client_secret": "${OIDC_SECRET}"}},
+	}
+	var seen []string
+	if err := MapSecrets(doc, func(path, v string) (string, error) { seen = append(seen, path); return "sealed", nil }); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"mail.smtp.password": true, "plugin_settings.auth.ldap.instances[0].bind_password": true}
+	if len(seen) != len(want) {
+		t.Fatalf("secrets %v", seen)
+	}
+	for _, p := range seen {
+		if !want[p] {
+			t.Errorf("not a secret: %s", p)
+		}
+	}
+	if v, _ := getPath(doc, []string{"plugin_settings", "auth.ldap", "client_secret"}); v != "${OIDC_SECRET}" {
+		t.Error("a reference to the environment was sealed")
+	}
+}
+
+// Plugin ids contain dots (auth.oidc): their fixed values are found too.
+func TestDatabaseSettingsDottedPluginID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"plugin_settings": map[string]any{"auth.oidc": map[string]any{"client_id": "fixed"}}}); err != nil {
+		t.Fatal(err)
+	}
+	b := &memBackend{}
+	a := node(t, path, b)
+	if err := a.Update(func(c *Config) error { c.Settings["auth.oidc"]["client_id"] = "other"; return nil }); err == nil {
+		t.Fatal("a fixed plugin setting was changed")
+	}
+	if err := a.Update(func(c *Config) error { c.Settings["auth.oidc"]["issuer"] = "https://id.example.com"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := b.doc["plugin_settings"].(map[string]any)
+	o, _ := p["auth.oidc"].(map[string]any)
+	if o["issuer"] != "https://id.example.com" || o["client_id"] != nil {
+		t.Fatalf("document %v", b.doc)
+	}
+	if got := a.Get().Settings["auth.oidc"]["client_id"]; got != "fixed" {
+		t.Fatalf("effective %v", got)
+	}
+}
+
+// "ewiki config set" writes only the changed value into the file, also
+// under a plugin id with dots.
+func TestFileChangesDottedPluginID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"ui": map[string]any{"site_name": "Kept"}}); err != nil {
+		t.Fatal(err)
+	}
+	s := node(t, path, &memBackend{})
+	if err := s.UpdateTrusted(func(c *Config) error {
+		c.Settings = map[string]map[string]any{"auth.oidc": {"issuer": "https://id.example.com"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	doc, _, err := readDocument(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := getPath(doc, []string{"plugin_settings", "auth.oidc", "issuer"}); v != "https://id.example.com" {
+		t.Fatalf("file %v", doc)
+	}
+	if v, _ := getPath(doc, []string{"ui", "site_name"}); v != "Kept" || len(doc) != 2 {
+		t.Fatalf("file %v", doc)
+	}
+	if !s.IsLocked("plugin_settings.auth.oidc.issuer") {
+		t.Error("the value written to the file is not fixed")
+	}
+}

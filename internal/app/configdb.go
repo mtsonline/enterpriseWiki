@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,7 +23,105 @@ type configBackend struct {
 	box *secrets.Box
 }
 
-func (b configBackend) aad(path string) string { return "config_documents:" + b.scope + ":" + path }
+func (b configBackend) aad(path string) string { return configAAD(b.scope, path) }
+
+// configAAD binds a sealed value to its document and place, so that it
+// cannot be moved to another setting or another site.
+func configAAD(scope, path string) string { return "config_documents:" + scope + ":" + path }
+
+// The vault counts the secrets of the settings documents and stores them
+// in its current mode on a rewrap, like those of the registered columns.
+func init() {
+	secrets.RegisterDocuments(secrets.Documents{Name: "config_documents", Count: countConfigSecrets, Rewrap: rewrapConfigSecrets})
+}
+
+func countConfigSecrets(ctx context.Context, q secrets.DB) (secrets.Stats, error) {
+	var st secrets.Stats
+	rows, err := q.Query(ctx, `SELECT doc FROM config_documents`)
+	if err != nil {
+		return st, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return st, err
+		}
+		doc, err := config.DecodeDocument(raw)
+		if err != nil {
+			return st, err
+		}
+		_ = config.MapSecrets(doc, func(_, v string) (string, error) { st.Add([]byte(v)); return v, nil })
+	}
+	return st, rows.Err()
+}
+
+// rewrapConfigSecrets seals the secrets of every settings document in the
+// current mode. A changed document gets a new version, so that every node
+// reloads it and a save that read the old one is refused, not lost.
+func rewrapConfigSecrets(ctx context.Context, q secrets.DB, b *secrets.Box) (int, error) {
+	type item struct {
+		scope   string
+		raw     []byte
+		version int64
+	}
+	rows, err := q.Query(ctx, `SELECT scope, doc, version FROM config_documents ORDER BY scope`)
+	if err != nil {
+		return 0, err
+	}
+	var list []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.scope, &it.raw, &it.version); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, it := range list {
+		doc, err := config.DecodeDocument(it.raw)
+		if err != nil {
+			return n, err
+		}
+		changed := 0
+		err = config.MapSecrets(doc, func(path, v string) (string, error) {
+			aad := configAAD(it.scope, path)
+			plain, err := b.OpenString(v, aad)
+			if err != nil {
+				return "", fmt.Errorf("%s %s: %w", it.scope, path, err)
+			}
+			out, err := b.SealString(plain, aad)
+			if err == nil && out != v {
+				changed++
+			}
+			return out, err
+		})
+		if err != nil {
+			return n, err
+		}
+		if changed == 0 {
+			continue
+		}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			return n, err
+		}
+		tag, err := q.Exec(ctx, `UPDATE config_documents SET doc=$2, version=version+1, changed_at=now() WHERE scope=$1 AND version=$3`, it.scope, raw, it.version)
+		if err != nil {
+			return n, err
+		}
+		if tag.RowsAffected() == 0 {
+			return n, config.ErrConflict
+		}
+		n += changed
+	}
+	return n, nil
+}
 
 // instanceScope and siteScope name the documents.
 const instanceScope = "instance"
