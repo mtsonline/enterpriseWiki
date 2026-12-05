@@ -46,11 +46,15 @@ func (s *Server) routesKeyRequests() {
 		if err != nil {
 			return nil, err
 		}
-		n, err := keys.Approvers(r.Context(), s.app.DB)
+		n, _, err := keys.Eligible(r.Context(), s.app.DB, keys.Approvers{})
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"policies": ps, "approvers": n}, nil
+		names, err := keys.ApproverNames(r.Context(), s.app.DB, ps)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": ps, "approvers": n, "names": names}, nil
 	})
 	// PUT /api/v1/admin/keys/policies {"action", "approvals", "wait_hours",
 	// "valid_hours", "require"}: a stronger policy applies at once (200);
@@ -277,6 +281,13 @@ func (s *Server) keyVoteStart(r *http.Request) (*keys.Request, string, keyVoteIn
 		}
 		if err := perm.Require(r.Context(), keys.PermApprove); err != nil {
 			return nil, "", in, err
+		}
+		ok, err := keys.MayApprove(r.Context(), s.app.DB, req.Policy.Approvers, p.UserID)
+		if err != nil {
+			return nil, "", in, err
+		}
+		if !ok {
+			return nil, "", in, apperr.Forbidden("you are not among the approvers of this action")
 		}
 	default:
 		return nil, "", in, apperr.BadRequest("unknown vote %q", in.Vote)

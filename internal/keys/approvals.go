@@ -13,6 +13,7 @@ package keys
 // this file keeps policies, requests and votes and decides the state.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,7 +84,10 @@ type Policy struct {
 	ValidHours int `json:"valid_hours"`
 	// Require is what every vote is signed with: "advanced" (any advanced
 	// method), "qualified", or the id of a method (e.g. signature.passkey).
-	Require   string     `json:"require"`
+	Require string `json:"require"`
+	// Approvers narrows who may approve; empty: everybody with
+	// core.keys.approve.
+	Approvers Approvers  `json:"approvers"`
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
 	ChangedBy *int64     `json:"changed_by,omitempty"`
 }
@@ -112,7 +116,8 @@ func requireRank(req string) int {
 func (p Policy) Weaker(old Policy) bool {
 	return p.Approvals < old.Approvals || p.WaitHours < old.WaitHours || p.ValidHours > old.ValidHours ||
 		requireRank(p.Require) < requireRank(old.Require) ||
-		(requireRank(p.Require) == 2 && requireRank(old.Require) == 2 && p.Require != old.Require)
+		(requireRank(p.Require) == 2 && requireRank(old.Require) == 2 && p.Require != old.Require) ||
+		p.Approvers.broader(old.Approvers)
 }
 
 // Validate checks the numbers and the form of the requirement.
@@ -129,7 +134,109 @@ func (p Policy) Validate() error {
 	if p.Require == "" || len(p.Require) > 100 || strings.ContainsAny(p.Require, " /") {
 		return apperr.BadRequest("the signature requirement is not valid")
 	}
+	return p.Approvers.validate(p.Approvals)
+}
+
+// MaxApproverEntries bounds each list of a policy's approvers.
+const MaxApproverEntries = 50
+
+// Approvers narrows who may approve the requests of an action: listed
+// people, members of listed groups (each with a minimum of approvals from
+// it, e.g. "1 from IT and 1 from data protection") and holders of listed
+// roles. Everybody also needs core.keys.approve. Empty: all who have it.
+type Approvers struct {
+	Users  []int64    `json:"users,omitempty"`
+	Groups []GroupMin `json:"groups,omitempty"`
+	Roles  []int64    `json:"roles,omitempty"`
+}
+
+// GroupMin is a group of approvers and how many approvals must come from
+// its members (0: members may approve, no minimum).
+type GroupMin struct {
+	ID  int64 `json:"id"`
+	Min int   `json:"min"`
+}
+
+// sorted returns a in a fixed order (what is signed does not depend on the
+// order of the form).
+func (a Approvers) sorted() Approvers {
+	out := Approvers{Users: slices.Sorted(slices.Values(a.Users)), Roles: slices.Sorted(slices.Values(a.Roles)), Groups: slices.Clone(a.Groups)}
+	slices.SortFunc(out.Groups, func(x, y GroupMin) int { return cmp.Compare(x.ID, y.ID) })
+	return out
+}
+
+// Empty reports whether everybody with core.keys.approve may approve.
+func (a Approvers) Empty() bool { return len(a.Users) == 0 && len(a.Groups) == 0 && len(a.Roles) == 0 }
+
+func (a Approvers) groupIDs() []int64 {
+	out := make([]int64, len(a.Groups))
+	for i, g := range a.Groups {
+		out[i] = g.ID
+	}
+	return out
+}
+
+func (a Approvers) validate(approvals int) error {
+	if len(a.Users) > MaxApproverEntries || len(a.Groups) > MaxApproverEntries || len(a.Roles) > MaxApproverEntries {
+		return apperr.BadRequest("at most %d people, groups and roles each may approve", MaxApproverEntries)
+	}
+	sum := 0
+	for _, list := range [][]int64{a.Users, a.groupIDs(), a.Roles} {
+		seen := map[int64]bool{}
+		for _, id := range list {
+			if id <= 0 || seen[id] {
+				return apperr.BadRequest("the approvers are not valid")
+			}
+			seen[id] = true
+		}
+	}
+	for _, g := range a.Groups {
+		if g.Min < 0 || g.Min > MaxApprovals {
+			return apperr.BadRequest("the approvers are not valid")
+		}
+		sum += g.Min
+	}
+	if sum > approvals {
+		return apperr.BadRequest("the minimums of the groups (%d) are more than the approvals (%d)", sum, approvals)
+	}
 	return nil
+}
+
+// broader reports whether a lets more people approve, or asks less of a
+// group, than old: everybody instead of a list, a person, group or role
+// that was not listed, or a lower minimum of a group.
+func (a Approvers) broader(old Approvers) bool {
+	if old.Empty() {
+		return false
+	}
+	if a.Empty() {
+		return true
+	}
+	for _, id := range a.Users {
+		if !slices.Contains(old.Users, id) {
+			return true
+		}
+	}
+	for _, id := range a.Roles {
+		if !slices.Contains(old.Roles, id) {
+			return true
+		}
+	}
+	mins := map[int64]int{}
+	for _, g := range a.Groups {
+		mins[g.ID] = g.Min
+	}
+	for _, g := range a.Groups {
+		if !slices.ContainsFunc(old.Groups, func(o GroupMin) bool { return o.ID == g.ID }) {
+			return true
+		}
+	}
+	for _, o := range old.Groups {
+		if m, ok := mins[o.ID]; (!ok && o.Min > 0) || (ok && m < o.Min) {
+			return true
+		}
+	}
+	return false
 }
 
 // Action is a critical action that runs only through an approved request.
@@ -194,14 +301,14 @@ func (r *Registry) event(ctx context.Context, tx pgx.Tx, req *Request, ev string
 	return fn(ctx, tx, req, ev)
 }
 
-const policyCols = `action, approvals, wait_hours, valid_hours, require, changed_at, changed_by`
+const policyCols = `action, approvals, wait_hours, valid_hours, require, approvers, changed_at, changed_by`
 
 // PolicyOf returns the policy of action (the default without a row).
 func PolicyOf(ctx context.Context, q db.Querier, action string) (Policy, error) {
 	var p Policy
 	var at time.Time
 	err := q.QueryRow(ctx, `SELECT `+policyCols+` FROM key_policies WHERE action=$1`, action).
-		Scan(&p.Action, &p.Approvals, &p.WaitHours, &p.ValidHours, &p.Require, &at, &p.ChangedBy)
+		Scan(&p.Action, &p.Approvals, &p.WaitHours, &p.ValidHours, &p.Require, &p.Approvers, &at, &p.ChangedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DefaultPolicy(action), nil
 	}
@@ -225,33 +332,156 @@ func (r *Registry) Policies(ctx context.Context, q db.Querier) ([]Policy, error)
 	return out, nil
 }
 
-// Approvers counts the people who may approve (enabled accounts with
-// core.keys.approve or an administrator role, directly or through a
-// group).
-func Approvers(ctx context.Context, q db.Querier) (int, error) {
+// eligibleSQL selects the enabled accounts that hold core.keys.approve
+// (or an administrator role), directly or through a group, and – unless the
+// lists are empty ($5) – are listed, are in a listed group or hold a listed
+// role. Parameters: $1 the permission, $2 users, $3 groups, $4 roles, $5
+// whether the lists are empty.
+const eligibleSQL = `SELECT u.id FROM users u
+	WHERE NOT u.disabled AND (
+		EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+			WHERE ur.user_id = u.id AND (r.is_admin OR $1 = ANY(r.permissions)))
+		OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles r ON r.id = gr.role_id
+			WHERE ug.user_id = u.id AND (r.is_admin OR $1 = ANY(r.permissions))))
+	AND ($5 OR u.id = ANY($2)
+		OR EXISTS (SELECT 1 FROM user_groups ug WHERE ug.user_id = u.id AND ug.group_id = ANY($3))
+		OR EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role_id = ANY($4))
+		OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id
+			WHERE ug.user_id = u.id AND gr.role_id = ANY($4)))`
+
+func (a Approvers) args() []any {
+	users, roles := a.Users, a.Roles
+	if users == nil {
+		users = []int64{}
+	}
+	if roles == nil {
+		roles = []int64{}
+	}
+	return []any{PermApprove, users, a.groupIDs(), roles, a.Empty()}
+}
+
+// Eligible counts the people who may approve under a, in all and per
+// listed group.
+func Eligible(ctx context.Context, q db.Querier, a Approvers) (int, map[int64]int, error) {
 	var n int
-	err := q.QueryRow(ctx, `SELECT count(DISTINCT u.id) FROM users u
-		WHERE NOT u.disabled AND (
-			EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-				WHERE ur.user_id = u.id AND (r.is_admin OR $1 = ANY(r.permissions)))
-			OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles r ON r.id = gr.role_id
-				WHERE ug.user_id = u.id AND (r.is_admin OR $1 = ANY(r.permissions))))`, PermApprove).Scan(&n)
-	return n, err
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM (`+eligibleSQL+`) e`, a.args()...).Scan(&n); err != nil {
+		return 0, nil, err
+	}
+	per := map[int64]int{}
+	if len(a.Groups) == 0 {
+		return n, per, nil
+	}
+	rows, err := q.Query(ctx, `SELECT ug.group_id, count(*) FROM (`+eligibleSQL+`) e
+		JOIN user_groups ug ON ug.user_id = e.id AND ug.group_id = ANY($3) GROUP BY ug.group_id`, a.args()...)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g int64
+		var c int
+		if err := rows.Scan(&g, &c); err != nil {
+			return 0, nil, err
+		}
+		per[g] = c
+	}
+	return n, per, rows.Err()
+}
+
+// ApproverNames returns the names of the people, groups and roles the
+// policies list (for display), each by id.
+func ApproverNames(ctx context.Context, q db.Querier, ps []Policy) (map[string]map[int64]string, error) {
+	var users, groups, roles []int64
+	for _, p := range ps {
+		users = append(users, p.Approvers.Users...)
+		groups = append(groups, p.Approvers.groupIDs()...)
+		roles = append(roles, p.Approvers.Roles...)
+	}
+	out := map[string]map[int64]string{"users": {}, "groups": {}, "roles": {}}
+	for kind, query := range map[string]string{
+		"users":  `SELECT id, COALESCE(NULLIF(display_name, ''), username) FROM users WHERE id = ANY($1)`,
+		"groups": `SELECT id, name FROM groups WHERE id = ANY($1)`,
+		"roles":  `SELECT id, name FROM roles WHERE id = ANY($1)`,
+	} {
+		ids := map[string][]int64{"users": users, "groups": groups, "roles": roles}[kind]
+		if len(ids) == 0 {
+			continue
+		}
+		rows, err := q.Query(ctx, query, ids)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			var n string
+			if err := rows.Scan(&id, &n); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[kind][id] = n
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// EligibleIDs lists the accounts that may approve under a.
+func EligibleIDs(ctx context.Context, q db.Querier, a Approvers) ([]int64, error) {
+	rows, err := q.Query(ctx, eligibleSQL+` ORDER BY u.id`, a.args()...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// MayApprove reports whether the account uid may approve or veto under a.
+func MayApprove(ctx context.Context, q db.Querier, a Approvers, uid int64) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (`+eligibleSQL+` AND u.id = $6)`, append(a.args(), uid)...).Scan(&ok)
+	return ok, err
+}
+
+// checkApprovers makes sure that the listed people, groups and roles
+// exist; groups of categories do not approve key actions.
+func checkApprovers(ctx context.Context, q db.Querier, a Approvers) error {
+	var users, groups, roles int
+	if err := q.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM users WHERE id = ANY($1)),
+		(SELECT count(*) FROM groups WHERE id = ANY($2) AND category_id IS NULL),
+		(SELECT count(*) FROM roles WHERE id = ANY($3))`, a.args()[1], a.groupIDs(), a.args()[3]).Scan(&users, &groups, &roles); err != nil {
+		return err
+	}
+	if users != len(a.Users) || groups != len(a.Groups) || roles != len(a.Roles) {
+		return apperr.BadRequest("an approver does not exist (or is a group of a category)")
+	}
+	return nil
 }
 
 // Reachable reports whether p can be met with the people there are today:
 // the person who asks never approves, so one more than the approvals must
-// be able to approve (protection against locking everybody out).
+// be able to approve, and every group must have as many people who may
+// approve as its minimum (protection against locking everybody out).
 func Reachable(ctx context.Context, q db.Querier, p Policy) error {
+	if err := checkApprovers(ctx, q, p.Approvers); err != nil {
+		return err
+	}
 	if p.Approvals == 0 {
 		return nil
 	}
-	n, err := Approvers(ctx, q)
+	n, per, err := Eligible(ctx, q, p.Approvers)
 	if err != nil {
 		return err
 	}
 	if n < p.Approvals+1 {
 		return apperr.BadRequest("this policy cannot be met: it needs %d people who may approve, there are %d", p.Approvals+1, n)
+	}
+	for _, g := range p.Approvers.Groups {
+		if per[g.ID] < g.Min {
+			return apperr.BadRequest("this policy cannot be met: a group needs %d approvals, but only %d of its members may approve", g.Min, per[g.ID])
+		}
 	}
 	return nil
 }
@@ -273,7 +503,7 @@ func (r *Registry) RegisterPolicyAction() {
 			if _, ok := r.action(in.Action); !ok || in.Action == ActionPolicy {
 				return nil, apperr.BadRequest("unknown action %q", in.Action)
 			}
-			p := Policy{Action: in.Action, Approvals: in.Policy.Approvals, WaitHours: in.Policy.WaitHours, ValidHours: in.Policy.ValidHours, Require: in.Policy.Require}
+			p := Policy{Action: in.Action, Approvals: in.Policy.Approvals, WaitHours: in.Policy.WaitHours, ValidHours: in.Policy.ValidHours, Require: in.Policy.Require, Approvers: in.Policy.Approvers.sorted()}
 			if err := p.Validate(); err != nil {
 				return nil, err
 			}
@@ -294,14 +524,14 @@ func (r *Registry) RegisterPolicyAction() {
 
 // savePolicy writes p, changed by the account by, and logs it.
 func savePolicy(ctx context.Context, tx pgx.Tx, p Policy, by int64) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO key_policies(action, approvals, wait_hours, valid_hours, require, changed_at, changed_by)
-		VALUES ($1,$2,$3,$4,$5,now(),NULLIF($6::bigint, 0))
+	if _, err := tx.Exec(ctx, `INSERT INTO key_policies(action, approvals, wait_hours, valid_hours, require, approvers, changed_at, changed_by)
+		VALUES ($1,$2,$3,$4,$5,$6,now(),NULLIF($7::bigint, 0))
 		ON CONFLICT (action) DO UPDATE SET approvals=EXCLUDED.approvals, wait_hours=EXCLUDED.wait_hours,
-			valid_hours=EXCLUDED.valid_hours, require=EXCLUDED.require, changed_at=now(), changed_by=EXCLUDED.changed_by`,
-		p.Action, p.Approvals, p.WaitHours, p.ValidHours, p.Require, by); err != nil {
+			valid_hours=EXCLUDED.valid_hours, require=EXCLUDED.require, approvers=EXCLUDED.approvers, changed_at=now(), changed_by=EXCLUDED.changed_by`,
+		p.Action, p.Approvals, p.WaitHours, p.ValidHours, p.Require, p.Approvers, by); err != nil {
 		return err
 	}
-	return AppendLog(ctx, tx, EventPolicy, p.Action, map[string]any{"approvals": p.Approvals, "wait_hours": p.WaitHours, "valid_hours": p.ValidHours, "require": p.Require})
+	return AppendLog(ctx, tx, EventPolicy, p.Action, map[string]any{"approvals": p.Approvals, "wait_hours": p.WaitHours, "valid_hours": p.ValidHours, "require": p.Require, "approvers": p.Approvers})
 }
 
 // Strengthen saves a policy that asks at least as much as the current one
@@ -313,6 +543,7 @@ func (r *Registry) Strengthen(ctx context.Context, tx pgx.Tx, p Policy) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
+	p.Approvers = p.Approvers.sorted()
 	old, err := PolicyOf(ctx, tx, p.Action)
 	if err != nil {
 		return err
@@ -346,11 +577,13 @@ type Request struct {
 
 // Vote is one signed vote on a request.
 type Vote struct {
-	UserID      int64     `json:"user_id"`
-	Name        string    `json:"name"` // of the person (for display)
-	Vote        string    `json:"vote"`
-	SignatureID int64     `json:"signature_id"`
-	At          time.Time `json:"at"`
+	UserID      int64  `json:"user_id"`
+	Name        string `json:"name"` // of the person (for display)
+	Vote        string `json:"vote"`
+	SignatureID int64  `json:"signature_id"`
+	// Groups the voter was in at the vote (for the minimums per group).
+	Groups []int64   `json:"groups"`
+	At     time.Time `json:"at"`
 }
 
 // Record is what every vote on the request signs: the request as it was
@@ -358,7 +591,8 @@ type Vote struct {
 func (q *Request) Record(vote string, voter int64) map[string]any {
 	return map[string]any{
 		"purpose": "core.keys.request", "request": q.ID, "action": q.Action, "params": q.Params,
-		"policy":       map[string]any{"approvals": q.Policy.Approvals, "wait_hours": q.Policy.WaitHours, "valid_hours": q.Policy.ValidHours, "require": q.Policy.Require},
+		"policy": map[string]any{"approvals": q.Policy.Approvals, "wait_hours": q.Policy.WaitHours, "valid_hours": q.Policy.ValidHours, "require": q.Policy.Require,
+			"approvers": q.Policy.Approvers},
 		"requested_by": q.RequestedBy, "created_at": q.CreatedAt.UTC().Format(time.RFC3339Nano),
 		"vote": vote, "voter": voter,
 	}
@@ -373,6 +607,26 @@ func (q *Request) Approvals() int {
 		}
 	}
 	return n
+}
+
+// Approved reports whether the approvals meet the policy: enough in all,
+// and from every listed group at least its minimum.
+func (q *Request) Approved() bool {
+	if q.Approvals() < q.Policy.Approvals {
+		return false
+	}
+	for _, g := range q.Policy.Approvers.Groups {
+		n := 0
+		for _, v := range q.Votes {
+			if v.Vote == VoteApprove && slices.Contains(v.Groups, g.ID) {
+				n++
+			}
+		}
+		if n < g.Min {
+			return false
+		}
+	}
+	return true
 }
 
 // Confirmed reports whether the person who asks has confirmed.
@@ -408,7 +662,7 @@ func loadVotes(ctx context.Context, q db.Querier, reqs []*Request) error {
 		r.Votes = []Vote{}
 		by[r.ID] = r
 	}
-	rows, err := q.Query(ctx, `SELECT request_id, user_id, vote, signature_id, at FROM key_votes WHERE request_id = ANY($1) ORDER BY at, user_id`, ids)
+	rows, err := q.Query(ctx, `SELECT request_id, user_id, vote, signature_id, groups, at FROM key_votes WHERE request_id = ANY($1) ORDER BY at, user_id`, ids)
 	if err != nil {
 		return err
 	}
@@ -416,7 +670,7 @@ func loadVotes(ctx context.Context, q db.Querier, reqs []*Request) error {
 	for rows.Next() {
 		var id int64
 		var v Vote
-		if err := rows.Scan(&id, &v.UserID, &v.Vote, &v.SignatureID, &v.At); err != nil {
+		if err := rows.Scan(&id, &v.UserID, &v.Vote, &v.SignatureID, &v.Groups, &v.At); err != nil {
 			return err
 		}
 		by[id].Votes = append(by[id].Votes, v)
@@ -575,17 +829,29 @@ func (r *Registry) AddVote(ctx context.Context, tx pgx.Tx, req *Request, vote st
 		if vote == VoteApprove && req.State != StateOpen {
 			return apperr.Conflict("this request is approved already")
 		}
+		ok, err := MayApprove(ctx, tx, req.Policy.Approvers, uid)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperr.Forbidden("you are not among the approvers of this action")
+		}
 	default:
 		return apperr.BadRequest("unknown vote %q", vote)
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO key_votes(request_id, user_id, vote, signature_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, req.ID, uid, vote, signatureID)
+	// the groups of the voter now count for the minimums of the policy
+	var groups []int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(group_id ORDER BY group_id), '{}') FROM user_groups WHERE user_id=$1`, uid).Scan(&groups); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO key_votes(request_id, user_id, vote, signature_id, groups) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, req.ID, uid, vote, signatureID, groups)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return apperr.Conflict("you have voted on this request already")
 	}
-	req.Votes = append(req.Votes, Vote{UserID: uid, Vote: vote, SignatureID: signatureID, At: time.Now()})
+	req.Votes = append(req.Votes, Vote{UserID: uid, Vote: vote, SignatureID: signatureID, Groups: groups, At: time.Now()})
 	if err := AppendLog(ctx, tx, EventVote, req.Action, map[string]any{"request": req.ID, "vote": vote, "signature": signatureID}); err != nil {
 		return err
 	}
@@ -595,7 +861,7 @@ func (r *Registry) AddVote(ctx context.Context, tx pgx.Tx, req *Request, vote st
 	if vote == VoteVeto {
 		return r.finish(ctx, tx, req, StateVetoed, "")
 	}
-	if req.State != StateOpen || !req.Confirmed() || req.Approvals() < req.Policy.Approvals {
+	if req.State != StateOpen || !req.Confirmed() || !req.Approved() {
 		return nil
 	}
 	if req.Policy.WaitHours == 0 {

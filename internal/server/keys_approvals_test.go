@@ -343,3 +343,132 @@ func TestRoutePermByMethod(t *testing.T) {
 		}
 	}
 }
+
+// TestKeyApproversByGroup (K3b): a policy can name who approves – people,
+// groups with a minimum each ("1 from IT and 1 from data protection"),
+// roles. Others with core.keys.approve may not vote and are not told. A
+// request runs only when every group has its minimum; a policy whose
+// groups could not reach their minimum is refused; letting more people
+// approve is weaker and needs approval.
+func TestKeyApproversByGroup(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var it, dp struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "IT"}, &it, 201)
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Data protection"}, &dp, 201)
+	var approve, manage struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Approvers", "permissions": []string{"core.keys.approve"}}, &approve, 201)
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Keepers", "permissions": []string{"core.keys.manage"}}, &manage, 201)
+	pw := "Passw0rd!Passw0rd"
+	voters := map[string]*keyVoter{}
+	ids := map[string]int64{}
+	for n, grp := range map[string]int64{"keeper": 0, "it1": it.ID, "it2": it.ID, "dp1": dp.ID, "other": 0} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		role := approve.ID
+		if n == "keeper" {
+			role = manage.ID
+		}
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role}}, nil, 200)
+		if grp != 0 {
+			admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", grp, u.ID), nil, nil, 204)
+		}
+		c := e.client()
+		c.login(n, pw)
+		voters[n] = newKeyVoter(t, c, origin)
+		ids[n] = u.ID
+	}
+	keeper := voters["keeper"]
+	policy := func(approvals int, approvers map[string]any) map[string]any {
+		return map[string]any{"action": "core.keys.renew", "approvals": approvals, "wait_hours": 0, "valid_hours": 72, "require": "advanced", "approvers": approvers}
+	}
+	twoGroups := map[string]any{"groups": []map[string]any{{"id": it.ID, "min": 1}, {"id": dp.ID, "min": 1}}}
+	// not possible: the minimums are more than the approvals; data
+	// protection has only one person; a group of a category; nobody
+	for _, bad := range []map[string]any{
+		policy(1, twoGroups),
+		policy(2, map[string]any{"groups": []map[string]any{{"id": dp.ID, "min": 2}}}),
+		policy(2, map[string]any{"users": []int64{ids["it1"], 999999}}),
+	} {
+		if code := keeper.c.do("PUT", "/api/v1/admin/keys/policies", bad, nil); code != 400 {
+			t.Fatalf("an impossible policy %v: %d", bad, code)
+		}
+	}
+	var cat struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &cat, 201)
+	var local struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", cat.ID), map[string]any{"name": "Locals"}, &local, 201)
+	if code := keeper.c.do("PUT", "/api/v1/admin/keys/policies", policy(1, map[string]any{"groups": []map[string]any{{"id": local.ID, "min": 0}}}), nil); code != 400 {
+		t.Fatalf("a group of a category approves keys: %d", code)
+	}
+	// a list of approvers is narrower than everybody: at once
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", policy(2, twoGroups), nil, 200)
+	var pols struct {
+		Policies []struct {
+			Approvers struct {
+				Groups []struct {
+					ID  int64 `json:"id"`
+					Min int   `json:"min"`
+				} `json:"groups"`
+			} `json:"approvers"`
+		} `json:"policies"`
+		Names map[string]map[string]string `json:"names"`
+	}
+	keeper.c.must("GET", "/api/v1/admin/keys/policies", nil, &pols, 200)
+	if len(pols.Policies[0].Approvers.Groups) != 2 || pols.Names["groups"][fmt.Sprint(dp.ID)] != "Data protection" {
+		t.Fatalf("policies: %+v", pols)
+	}
+
+	r := keeper.request(t, "core.keys.renew", map[string]any{"name": "core/seal"})
+	keeper.vote(t, r.ID, "confirm")
+	// someone with the permission, but in neither group, may not vote
+	if code, _ := voters["other"].vote(t, r.ID, "approve"); code != 403 {
+		t.Fatalf("an approval from outside the groups: %d", code)
+	}
+	if code, after := voters["it1"].vote(t, r.ID, "approve"); code != 200 || after.State != "open" {
+		t.Fatalf("one of IT: %d %+v", code, after)
+	}
+	// two approvals, but none from data protection: it waits for it
+	if code, after := voters["it2"].vote(t, r.ID, "approve"); code != 200 || after.State != "open" {
+		t.Fatalf("two of IT, none of data protection: %d %+v", code, after)
+	}
+	if code, after := voters["dp1"].vote(t, r.ID, "approve"); code != 200 || after.State != "done" {
+		t.Fatalf("with data protection: %d %+v", code, after)
+	}
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id=$1 AND kind='keys_request'`, ids["other"]).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("someone outside the approvers was told: %d %v", n, err)
+	}
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id=$1 AND kind='keys_request'`, ids["dp1"]).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("an approver was not told: %d %v", n, err)
+	}
+	// letting a person approve who was not listed, or lowering a minimum,
+	// is weaker: a request
+	more := map[string]any{"groups": []map[string]any{{"id": it.ID, "min": 1}, {"id": dp.ID, "min": 1}}, "users": []int64{ids["other"]}}
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", policy(2, more), nil, 202)
+	lower := map[string]any{"groups": []map[string]any{{"id": it.ID, "min": 1}, {"id": dp.ID, "min": 0}}}
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", policy(2, lower), nil, 202)
+	// the same approvers with a qualified signature are stronger: at once
+	stronger := policy(2, twoGroups)
+	stronger["require"] = "qualified"
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", stronger, nil, 200)
+}
