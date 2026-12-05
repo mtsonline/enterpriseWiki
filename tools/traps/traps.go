@@ -4194,4 +4194,11 @@ var traps = []trap{
 		New:  "\t\t_ = scope",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsPushedToProcesses$",
 	},
+	{
+		ID: "settings.import-limits-unchecked", About: "an import of a settings file sets a limit beyond its range",
+		File: "internal/server/api_settings_transfer.go",
+		Old:  "\t\t\tif err := limits.Check(k, int64(n)); err != nil {",
+		New:  "\t\t\tif err := limits.Check(k, int64(n)); err != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsFileOtherParts$",
+	},
 }

@@ -10,17 +10,21 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
 )
 
-// The settings file (kind: settings) carries the settings of the settings
-// page from one wiki to another. It holds the sections the general
-// settings route changes, with its checks: other settings have routes
-// with checks of their own (limits, website templates …) and are not
-// carried yet. Values fixed by config.yaml are neither exported nor
-// imported; secrets leave the wiki only as placeholders.
+// The settings file (kind: settings) carries the settings of a wiki to
+// another. Each part is checked as its own page checks it: the settings
+// page (settings route), the sign-in page (login), the expert settings
+// (limits, only by administrators of the instance) and the settings of the
+// website templates (template_settings). Values fixed by config.yaml are
+// neither exported nor imported; secrets leave the wiki only as
+// placeholders.
 
 // transferPlaces are the settings a settings file carries.
-var transferPlaces = []string{"ui", "i18n", "auth", "retention", "media", "lists", "people", "mail", "plugin_settings", "plugins.catalog"}
+var transferPlaces = []string{"ui", "i18n", "auth", "retention", "media", "lists", "people", "mail", "plugin_settings", "plugins.catalog",
+	"login", "limits", "template_settings"}
 
 // secretNew shows a secret an import brings.
 const secretNew = "(new secret)"
@@ -99,6 +103,11 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 	doc := f.Settings
 	// lists, never null: the interface shows them as they are
 	ans := importAnswer{Changes: []config.Change{}, Skipped: nonNil(config.Keep(doc, transferPlaces...)), Locked: nonNil(s.app.Config.DropLocked(doc))}
+	// the expert settings apply to the whole instance: only its
+	// administrators change them
+	if !s.limitsEditable(r) {
+		ans.Skipped = append(ans.Skipped, config.Keep(doc, slices.DeleteFunc(slices.Clone(transferPlaces), func(p string) bool { return p == "limits" })...)...)
+	}
 	// the settings after the import, as the settings page would send them:
 	// the current ones (secrets masked) with the values of the file
 	cur := s.app.Config.Raw()
@@ -125,15 +134,26 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 	if c := config.Changes(before, shown); c != nil {
 		ans.Changes = c
 	}
-	if !in.Apply || len(ans.Changes) == 0 {
+	if len(ans.Changes) == 0 {
 		return ans, nil
 	}
 	next, err := config.FromDocument(after)
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
+	// the parts with pages of their own are checked first (also in the
+	// preview), so that an import that would be refused changes nothing
+	more, err := s.transferParts(r, doc, next, ans.Changes)
+	if err != nil || !in.Apply {
+		return ans, err
+	}
 	if err := s.applySettings(r, transferUpdate(doc, next, ans.Changes)); err != nil {
 		return nil, err
+	}
+	for _, apply := range more {
+		if err := apply(); err != nil {
+			return nil, err
+		}
 	}
 	keys := make([]string, 0, len(ans.Changes))
 	for _, c := range ans.Changes {
@@ -151,9 +171,7 @@ func (s *Server) importSettings(w http.ResponseWriter, r *http.Request) (any, er
 // import of other settings).
 func transferUpdate(doc map[string]any, next *config.Config, changes []config.Change) SettingsUpdate {
 	var u SettingsUpdate
-	changed := func(place string) bool {
-		return slices.ContainsFunc(changes, func(c config.Change) bool { return c.Key == place || strings.HasPrefix(c.Key, place+".") })
-	}
+	changed := func(place string) bool { return changedIn(changes, place) }
 	has := func(k string) bool { _, ok := doc[k]; return ok && changed(k) }
 	if has("ui") {
 		u.UI = &next.UI
@@ -191,4 +209,93 @@ func transferUpdate(doc map[string]any, next *config.Config, changes []config.Ch
 		}
 	}
 	return u
+}
+
+// changedIn reports whether a change lies at place or inside it.
+func changedIn(changes []config.Change, place string) bool {
+	return slices.ContainsFunc(changes, func(c config.Change) bool { return c.Key == place || strings.HasPrefix(c.Key, place+".") })
+}
+
+// transferParts checks the parts of an import that have pages of their own
+// (sign-in page, expert settings, settings of website templates) with the
+// checks of those pages, and returns how each is stored.
+func (s *Server) transferParts(r *http.Request, doc map[string]any, next *config.Config, changes []config.Change) ([]func() error, error) {
+	var apply []func() error
+	if _, ok := doc["login"]; ok && changedIn(changes, "login") {
+		login, before := next.Login, s.app.Config.Get().Login
+		if err := s.checkLogin(r.Context(), &login, before); err != nil {
+			return nil, err
+		}
+		apply = append(apply, func() error {
+			if err := s.app.Config.Update(func(c *config.Config) error { c.Login = login; return nil }); err != nil {
+				return err
+			}
+			_ = audit.Log(r.Context(), s.app.DB, "auth.login_page.update", "settings", 0, before, login)
+			return nil
+		})
+	}
+	if l, ok := doc["limits"].(map[string]any); ok && changedIn(changes, "limits") {
+		values := map[string]int64{}
+		for k, v := range l {
+			_, known := limits.Get(k)
+			n, isInt := v.(int)
+			if !known {
+				return nil, apperr.BadRequest("unknown limit %q", k)
+			}
+			if !isInt {
+				return nil, apperr.BadRequest("limit %s must be a whole number", k)
+			}
+			if err := limits.Check(k, int64(n)); err != nil {
+				return nil, apperr.BadRequest("%v", err)
+			}
+			values[k] = int64(n)
+		}
+		apply = append(apply, func() error {
+			before, after := map[string]int64{}, map[string]int64{}
+			err := s.app.Instance.Config.Update(func(c *config.Config) error {
+				for k, v := range values {
+					d, _ := limits.Get(k)
+					before[k] = limits.Value(c, k)
+					after[k] = v
+					if v == d.Default {
+						delete(c.Limits, k)
+						continue
+					}
+					if c.Limits == nil {
+						c.Limits = map[string]int64{}
+					}
+					c.Limits[k] = v
+				}
+				if len(c.Limits) == 0 {
+					c.Limits = nil
+				}
+				return nil
+			})
+			if err == nil {
+				_ = audit.Log(r.Context(), s.app.DB, "settings.limits", "settings", 0, before, after)
+			}
+			return err
+		})
+	}
+	if ts, ok := doc["template_settings"].(map[string]any); ok {
+		for id, raw := range ts {
+			values, _ := raw.(map[string]any)
+			if values == nil || !changedIn(changes, "template_settings."+id) {
+				continue
+			}
+			t, err := s.template(r.Context(), id)
+			if err != nil {
+				return nil, err
+			}
+			checked, err := tplsettings.Check(t.settings, values, s.uploadedImage(r))
+			if err != nil {
+				return nil, apperr.BadRequest("template %s: %v", id, err)
+			}
+			apply = append(apply, func() error {
+				_, err := s.storeTemplateSettings(r, id, t, func(m map[string]any) { applyChanges(m, values, checked) })
+				return err
+			})
+		}
+	}
+	return apply, nil
 }
