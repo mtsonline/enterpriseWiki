@@ -8669,6 +8669,34 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await waits(kp);
     await approve();
     await a11y('a request approved', ap);
+    // the emergency code (K3c): made and split in the browser, shown once
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.getByRole('button', { name: /^(make an emergency code|notfall-code anlegen)$/i }).click();
+    const md = kp.locator('dialog[open]');
+    await md.getByLabel(/^(number of shares|anzahl der teile)/i).fill('3');
+    await md.getByLabel(/^(shares needed|nötige teile)/i).fill('2');
+    await md.locator('button[type=submit]').click();
+    const sharesDialog = kp.locator('dialog[open]', { has: kp.locator('.ew-share-code') });
+    await sharesDialog.waitFor();
+    const shares = await sharesDialog.locator('.ew-share-code').allInnerTexts();
+    assert.equal(shares.length, 3);
+    assert.match(shares[0], /^EWK1-2-1-/);
+    await a11y('shares of the emergency code', kp);
+    await sharesDialog.getByRole('button', { name: /^(i have printed the shares|ich habe die teile gedruckt)$/i }).click();
+    await kp.getByRole('status').filter({ hasText: /2 (of|von) 3/ }).waitFor();
+    // four eyes still apply: the renewal waits; two shares carry it out
+    await renew();
+    await waits(kp);
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.locator('[data-request][data-state="open"]').first().getByRole('button', { name: /^(use the emergency code|notfall-code verwenden)/i }).click();
+    const ud = kp.locator('dialog[open]');
+    await ud.getByLabel(/^(shares|teile)/i).fill(`${shares[2].toLowerCase()}\n${shares[0]}`);
+    await a11y('use the emergency code', kp);
+    await ud.locator('button[type=submit]').click();
+    await done(kp);
+    await kp.getByRole('status').filter({ hasText: /no emergency code|keinen notfall-code/i }).waitFor();
     // back to a single person: weaker, so a request under the current policy
     const back = await policy(0);
     await back.locator('button[type=submit]').click();
