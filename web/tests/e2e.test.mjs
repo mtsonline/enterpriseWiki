@@ -8579,15 +8579,97 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await page.keyboard.press('Escape');
   await a11y('keys and certificates');
   await a11yVariants('keys and certificates', '/app/admin/keys');
-  // renewing the seal (sealed evidence of the signatures before): a new
-  // version signs, the old one is retired
+  // renewing the seal is a request, confirmed and approved with signatures
+  // (K3b): a keeper (core.keys.manage) and an approver (core.keys.approve),
+  // each with a passkey in a browser of their own
+  const pw = 'Keys-Passw0rd-1!x';
+  const settle = async (p) => {
+    await p.waitForLoadState('networkidle');
+    await p.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
+  };
+  const person = async (n, perms) => {
+    const u = await call('POST', '/api/v1/admin/users', { username: `${n}${run}`, password: pw, display_name: `${n} ${run}` });
+    const role = await call('POST', '/api/v1/admin/roles', { name: `Keys ${n} ${run}`, permissions: perms });
+    await call('PUT', `/api/v1/admin/users/${u.id}`, { roles: [role.id] });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`));
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    await p.goto(BASE + '/app/login');
+    await p.getByLabel(/user ?name|benutzername/i).fill(`${n}${run}`);
+    await p.getByLabel(/^(password|passwort)/i).fill(pw);
+    await p.keyboard.press('Enter');
+    await p.waitForURL((url) => !url.pathname.startsWith('/app/login'));
+    await p.goto(BASE + '/app/profile');
+    await p.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
+    const kd = p.locator('dialog[open]');
+    await kd.getByLabel(/^name/i).fill('Virtual');
+    await kd.locator('button[type=submit]').click();
+    await kd.waitFor({ state: 'detached' });
+    return { ctx, p };
+  };
+  const keeper = await person('keeper', ['core.keys.manage']);
+  const approver = await person('approver', ['core.keys.approve']);
+  try {
+    const kp = keeper.p;
+    const ap = approver.p;
+    const done = (p) => p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
+    const waits = (p) => p.locator('.ew-toast', { hasText: /waits for approvals|wartet auf freigaben/i }).first().waitFor();
+    const renew = async () => {
+      await kp.goto(`${BASE}/app/admin/keys`);
+      await settle(kp);
+      const seal = kp.locator('tr[data-key^="core/seal@"]').filter({ has: kp.getByRole('button', { name: /^(renew|.*erneuern)/i }) });
+      await seal.getByRole('button', { name: /^(renew|.*erneuern)/i }).click();
+      await kp.locator('dialog[open]').getByRole('button', { name: /^(renew|erneuern)$/i }).click();
+    };
+    const policy = async (approvals) => {
+      await kp.goto(`${BASE}/app/admin/keys`);
+      await settle(kp);
+      await kp.locator('tr[data-policy="core.keys.renew"]').getByRole('button', { name: /^(policy|richtlinie)/i }).click();
+      const pd = kp.locator('dialog[open]');
+      await pd.getByLabel(/^(approvals of other people|freigaben anderer personen)/i).fill(String(approvals));
+      return pd;
+    };
+    const approve = async () => {
+      await ap.goto(`${BASE}/app/admin/keys`);
+      await settle(ap);
+      await ap.locator('[data-request][data-state="open"]').first().getByRole('button', { name: /^(approve with signature|mit signatur freigeben)/i }).click();
+      await done(ap);
+    };
+    // single person (the default): the signed confirmation is enough; a new
+    // version signs, the old one is retired
+    await renew();
+    await done(kp);
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.locator('tr[data-key^="core/seal@"]', { hasText: /only verifies since|prüft nur noch seit/i }).first().waitFor();
+    await kp.locator('[data-request][data-state="done"]').first().waitFor();
+    await a11y('approvals of key actions', kp);
+    // four eyes: a stronger policy applies at once
+    const pd = await policy(1);
+    await a11y('policy of a key action', kp);
+    await pd.locator('button[type=submit]').click();
+    await kp.locator('.ew-toast', { hasText: /policy saved|richtlinie gespeichert/i }).first().waitFor();
+    // now a renewal waits for the approver, who approves it with a signature
+    await renew();
+    await waits(kp);
+    await approve();
+    await a11y('a request approved', ap);
+    // back to a single person: weaker, so a request under the current policy
+    const back = await policy(0);
+    await back.locator('button[type=submit]').click();
+    await waits(kp);
+    await approve();
+    const pols = await call('GET', '/api/v1/admin/keys/policies');
+    assert.equal(pols.policies.find((x) => x.action === 'core.keys.renew').approvals, 0);
+  } finally {
+    await keeper.ctx.close();
+    await approver.ctx.close();
+  }
   await page.goto(`${BASE}/app/admin/keys`);
   await idle();
-  const seal = page.locator('tr[data-key^="core/seal@"]').filter({ has: page.getByRole('button', { name: /^(renew|.*erneuern)/i }) });
-  await seal.getByRole('button', { name: /^(renew|.*erneuern)/i }).click();
-  await page.locator('dialog[open]').getByRole('button', { name: /^(renew|erneuern)$/i }).click();
-  await page.locator('.ew-toast', { hasText: /key renewed|schlüssel erneuert/i }).first().waitFor();
-  await page.locator('tr[data-key^="core/seal@"]', { hasText: /only verifies since|prüft nur noch seit/i }).first().waitFor();
   // the key log shows the renewal and its check finds the chain complete
   await page.getByRole('row', { name: /core\/seal@/ }).filter({ hasText: /renewed|erneuert/i }).first().waitFor();
   await page.getByRole('button', { name: /^(check the log|logbuch prüfen)$/i }).click();
