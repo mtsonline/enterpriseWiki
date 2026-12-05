@@ -18,7 +18,8 @@ import { toast } from './core/announce';
 import { h, mount } from './core/dom';
 import { MAIN } from './core/templateSchema';
 import { loadMessages, t } from './core/i18n';
-import { onBeforeRender, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
+import { keepTyped, typedIn } from './core/carryover';
+import { onBeforeRender, onBeforeShow, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
 import { hasPerm, isAdmin, rememberedLang, state, stored } from './core/state';
 import type { Principal, Site } from './core/types';
 import { categoryTree, ctx, currentSpace, setSpace, editToggle, helpToggle, languageSwitcher, searchBox, userMenu } from './components/widgets';
@@ -255,6 +256,15 @@ async function boot(): Promise<void> {
     if (focused instanceof HTMLElement && layout.main.contains(focused)) focused.focus({ preventScroll: true });
   };
   onBeforeRender(() => { ctx.template = ''; setSpace(null); });
+  // the settings of the template of the new page arrive before it is shown
+  // (at most a few seconds): otherwise the page would be drawn again when
+  // they come, while somebody may already type ('ewiki:relayout' below)
+  onBeforeShow(async () => {
+    const next = resolveTemplate(previewTemplate() || ctx.template || siteTemplate());
+    if (next && !hasTemplateSettings(next.id)) {
+      await Promise.race([loadTemplateSettings(next.id).catch(() => undefined), new Promise((res) => { setTimeout(res, 4000); })]);
+    }
+  });
   // the page being built asks for the template of its category: its
   // positions and the layout of an element page come from that one, before
   // the frame of it is put around the page (useTemplate)
@@ -282,10 +292,13 @@ async function boot(): Promise<void> {
   start(layout.main);
   void showPopups();
   // Texts of the template itself (skip link, landmarks) follow the language.
+  // What a person has typed already is carried over into the page drawn
+  // anew (core/carryover.ts): nothing typed is lost.
   window.addEventListener('ewiki:relayout', () => {
+    const typed = typedIn(layout.main);
     layout = build();
     setMain(layout.main);
-    void rerender();
+    void rerender().then(() => keepTyped(layout.main, typed));
   });
 }
 
