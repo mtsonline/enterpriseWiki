@@ -239,7 +239,7 @@ func TestKeyLog(t *testing.T) {
 		t.Fatalf("restored: %+v", c)
 	}
 	// a checkpoint whose seal does not fit
-	if _, err := e.app.DB.Exec(ctx, `UPDATE key_log_checkpoints SET hash = sha256(hash)`); err != nil {
+	if _, err := e.app.DB.Exec(ctx, `UPDATE key_log_checkpoints SET sig_mldsa = sha256(sig_mldsa)`); err != nil {
 		t.Fatal(err)
 	}
 	if c := verify(); c.OK {
