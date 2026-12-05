@@ -213,6 +213,40 @@ func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpos
 	if k, err := s.Current(ctx, tx, name); err == nil || !errors.Is(err, ErrNoKey) {
 		return k, err
 	}
+	return s.newHybrid(ctx, tx, name, purpose)
+}
+
+// RotateHybrid renews the HybridSig key name of owner: a new version signs
+// from now on, the versions before it are retired (they only verify; the
+// evidence they sealed keeps naming them). It runs in tx with the lock of
+// the name, so two renewals never run side by side.
+func (s *Store) RotateHybrid(ctx context.Context, tx pgx.Tx, owner, name string) (*Stored, error) {
+	if OwnerOf(name) != owner {
+		return nil, ErrNotOwner
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('keys:' || $1))`, name); err != nil {
+		return nil, err
+	}
+	cur, err := s.Current(ctx, tx, name)
+	if err != nil {
+		return nil, err // nothing to renew yet: the first version is made when it is used
+	}
+	if cur.Algorithm != HybridSig {
+		return nil, fmt.Errorf("keys: %s is no %s key", cur.Ref(), HybridSig)
+	}
+	k, err := s.newHybrid(ctx, tx, name, cur.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE keys SET retired_at = now() WHERE name = $1 AND id <> $2 AND retired_at IS NULL`, name, k.ID); err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+// newHybrid creates the next version of the HybridSig key name (the caller
+// holds the lock of the name).
+func (s *Store) newHybrid(ctx context.Context, tx pgx.Tx, name, purpose string) (*Stored, error) {
 	seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)
 	if _, err := rand.Read(seed); err != nil {
 		return nil, err
@@ -226,7 +260,7 @@ func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpos
 		return nil, err
 	}
 	// the row first: the seal is bound to its id
-	k, err = scanStored(tx.QueryRow(ctx, `INSERT INTO keys(name, version, algorithm, public, private, purpose) VALUES ($1,$2,$3,$4,'',$5) RETURNING `+storedCols,
+	k, err := scanStored(tx.QueryRow(ctx, `INSERT INTO keys(name, version, algorithm, public, private, purpose) VALUES ($1,$2,$3,$4,'',$5) RETURNING `+storedCols,
 		name, version, HybridSig, pub, purpose))
 	if err != nil {
 		return nil, err

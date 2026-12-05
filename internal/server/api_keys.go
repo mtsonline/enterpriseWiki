@@ -1,8 +1,11 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
 )
 
@@ -27,5 +30,26 @@ func (s *Server) routesKeys() {
 			}
 		}
 		return map[string]any{"items": items, "lights": lights}, nil
+	})
+	// POST /api/v1/admin/keys/renew {"name": "core/seal"}: a new version of
+	// the key signs from now on, the old one only verifies (core.keys.manage)
+	// action: core.keys.renew
+	s.handle("POST /api/v1/admin/keys/renew", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.Keys.Renew(r.Context(), in.Name); err != nil {
+			if errors.Is(err, keys.ErrNotRenewable) || errors.Is(err, keys.ErrNoKey) {
+				return nil, apperr.BadRequest("this key cannot be renewed here")
+			}
+			return nil, err
+		}
+		return h.NoContent{}, nil
 	})
 }

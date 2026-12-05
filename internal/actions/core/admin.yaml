@@ -388,6 +388,24 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.keys.renew
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/renew
+    success_status: 204
+    summary:
+      text:
+        en: Renew a key (a new version signs, the old one only verifies)
+        de: Einen Schlüssel erneuern (eine neue Version signiert, die alte prüft nur noch)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, renew]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: not_renewable
+        as: member
+        body_json: '{"name": "core/vault"}'
+        status: 400
   - id: core.secrets.rewrap
     category: CATEGORY_ACTION
     method: POST

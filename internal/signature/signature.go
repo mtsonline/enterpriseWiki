@@ -411,9 +411,10 @@ func (e *Evidence) sealed() ([]byte, error) {
 
 // ---------------------------------------------------------------- keys
 
-// sealKey is the name of the seal key in the key store (internal/keys):
+// SealKey is the name of the seal key in the key store (internal/keys):
 // Ed25519 together with ML-DSA-65, its secret part sealed by the vault.
-const sealKey = "core/seal"
+// SealKey is the key of the key store that seals the evidence.
+const SealKey = "core/seal"
 
 // PublicKey is a seal key of the wiki.
 type PublicKey struct {
@@ -442,7 +443,7 @@ func (s *Service) store() *keys.Store {
 // seal signs the evidence with the current seal key (made the first time).
 func (s *Service) seal(ctx context.Context, tx pgx.Tx, e *Evidence) error {
 	st := s.store()
-	k, err := st.EnsureHybrid(ctx, tx, "core", sealKey, "keys.purpose.seal")
+	k, err := st.EnsureHybrid(ctx, tx, "core", SealKey, "keys.purpose.seal")
 	if err != nil {
 		return err
 	}
@@ -469,7 +470,7 @@ func (s *Service) seal(ctx context.Context, tx pgx.Tx, e *Evidence) error {
 
 // Keys lists the public seal keys of the wiki (also retired ones).
 func (s *Service) Keys(ctx context.Context) ([]PublicKey, error) {
-	all, err := s.store().Versions(ctx, s.pool, sealKey)
+	all, err := s.store().Versions(ctx, s.pool, SealKey)
 	if err != nil {
 		return nil, err
 	}
