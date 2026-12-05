@@ -33,6 +33,18 @@ func Client(serverName, ca string, skipVerify bool) (*tls.Config, error) {
 	return c, nil
 }
 
+// ClientPool returns a TLS configuration for serverName that trusts the
+// certificates of pool (a trust list of the key management, which holds
+// the system certificates too). skipVerify as in Client.
+func ClientPool(serverName string, pool *x509.CertPool, skipVerify bool) *tls.Config {
+	c := &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12, RootCAs: pool}
+	if skipVerify {
+		slog.Warn("TLS certificate verification is switched off (skip_verify) - use a CA certificate instead", "server", serverName)
+		c.InsecureSkipVerify = true // #nosec G402 -- explicit admin opt-in, warned about in the UI and the log
+	}
+	return c
+}
+
 // Pool returns the system certificates plus those of ca (PEM or file path).
 func Pool(ca string) (*x509.CertPool, error) {
 	pem := []byte(ca)

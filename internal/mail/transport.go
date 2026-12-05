@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/smtp"
 	"net/textproto"
@@ -13,6 +15,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
@@ -89,7 +92,10 @@ func (s *simpleSession) Close() error { return nil }
 
 // ---------------------------------------------------------------- SMTP
 
-type smtpTransport struct{ c config.SMTP }
+type smtpTransport struct {
+	c     config.SMTP
+	trust func(ctx context.Context) (*x509.CertPool, error)
+}
 
 func (t smtpTransport) Name() string { return "smtp" }
 
@@ -156,7 +162,7 @@ func (t smtpTransport) Open(ctx context.Context) (Session, error) {
 	}
 	addr := net.JoinHostPort(t.c.Host, strconv.Itoa(port))
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	tlsCfg, err := tlsutil.Client(t.c.Host, t.c.CA, t.c.SkipVerify)
+	tlsCfg, err := mailTLS(ctx, t.trust, t.c.Host, t.c.CA, t.c.SkipVerify)
 	if err != nil {
 		return nil, err
 	}
@@ -327,3 +333,26 @@ func executable(path string) bool {
 	st, err := os.Stat(path)
 	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }
+
+// mailTLS is the TLS configuration for a mail server: the trust list
+// core.mail when it has entries, else the CA of the settings.
+func mailTLS(ctx context.Context, trust func(context.Context) (*x509.CertPool, error), host, ca string, skipVerify bool) (*tls.Config, error) {
+	if trust != nil {
+		pool, err := trust(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if pool != nil {
+			return tlsutil.ClientPool(host, pool, skipVerify), nil
+		}
+	}
+	if strings.TrimSpace(ca) != "" {
+		unapprovedCA.Do(func() {
+			slog.Warn("the CA of the mail settings is used without approval: add it to the trust list core.mail (Administration → Keys and certificates)")
+		})
+	}
+	return tlsutil.Client(host, ca, skipVerify)
+}
+
+// unapprovedCA warns once per process about a CA outside the trust list.
+var unapprovedCA sync.Once

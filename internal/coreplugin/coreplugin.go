@@ -17,6 +17,7 @@ package coreplugin
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
@@ -476,6 +477,22 @@ func (h *Host) RegisterKeys(src keys.Source) {
 	if h.Keys != nil {
 		h.Keys.Register(h.Manifest.ID, src)
 	}
+}
+
+// RegisterTrustPurpose gives the plugin a trust list (key management K2d):
+// the certificate authorities it trusts besides those of the system,
+// changed only through approved requests. label is a text key.
+func (h *Host) RegisterTrustPurpose(label string) {
+	if h.Keys != nil {
+		_ = h.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: h.Manifest.ID, Owner: h.Manifest.ID, Label: label})
+	}
+}
+
+// TrustPool returns the system certificates plus the trust list of the
+// plugin, or nil while the list is empty (then a CA of its settings may
+// count, shown as not approved in the inventory).
+func (h *Host) TrustPool(ctx context.Context) (*x509.CertPool, error) {
+	return keys.TrustPool(ctx, h.DB, h.Manifest.ID)
 }
 
 // CanInstance reports whether the caller has the instance permission action
