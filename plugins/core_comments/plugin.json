@@ -12,8 +12,10 @@
       "scope": "category",
       "label": "Read comments",
       "description": "See the comments below the pages one may view.",
+      "guests": true,
       "presets": [
-        "reader"
+        "reader",
+        "guest"
       ]
     },
     {

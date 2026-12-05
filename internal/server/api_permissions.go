@@ -26,7 +26,7 @@ func (s *Server) routesPermissions() {
 			return nil, err
 		}
 		presets := map[string]any{}
-		for _, name := range []string{perm.Reader, perm.Editor, perm.Manager} {
+		for _, name := range []string{perm.Reader, perm.Editor, perm.Manager, perm.Guest} {
 			bits, acts, _ := content.PresetPerms(name)
 			presets[name] = map[string]any{"permissions": bits, "actions": acts}
 		}

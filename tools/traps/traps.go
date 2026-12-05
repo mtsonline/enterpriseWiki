@@ -49,7 +49,7 @@ var traps = []trap{
 	{
 		ID: "acl.replace-guest-more", About: "saving the rules at once gives guests more than view when a rule is changed",
 		File: "internal/content/rulesreplace.go",
-		Old:  "\t\t\tif r.SubjectType == \"guest\" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {\n\t\t\t\treturn nil, apperr.BadRequest(\"guests can only be granted view permission\")\n\t\t\t}\n\t\t\tc.kind = \"update\"",
+		Old:  "\t\t\tif r.SubjectType == \"guest\" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {\n\t\t\t\treturn nil, apperr.BadRequest(\"guests can only be granted view and the permissions marked for guests\")\n\t\t\t}\n\t\t\tc.kind = \"update\"",
 		New:  "\t\t\tc.kind = \"update\"",
 		Pkg:  "./internal/server/", Tests: "^TestReplaceCategoryRules$",
 	},
@@ -3658,8 +3658,8 @@ var traps = []trap{
 	{
 		ID: "comments.reactions-read", About: "the reactions of a comment are shown without reading the comments",
 		File: "plugins/core_reactions/plugin.go",
-		Old:  "\t\tif me != nil && me.ID() != 0 && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
-		New:  "\t\tif false && me != nil && !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") &&",
+		Old:  "\t\tif !p.host.CanElement(ctx, el, t.category, \"core.comments.read\") && !p.host.CanElement(ctx, el, t.category, \"core.comments.moderate\") {",
+		New:  "\t\tif false {",
 		Pkg:  "./internal/server/", Tests: "^TestComments$",
 	},
 	{
@@ -3738,5 +3738,26 @@ var traps = []trap{
 		Old:  "\t\t\tif it.Type == \"category\" && perm.HasP(p, perm.DeleteTop) {",
 		New:  "\t\t\tif it.Type == \"category\" && false {",
 		Pkg:  "./internal/server/", Tests: "^TestTopLevelRights$",
+	},
+	{
+		ID: "guests.only-marked", About: "guests get permissions that are not marked for guests",
+		File: "internal/perm/perm.go",
+		Old:  "\t\tif d, ok := Lookup(a); !ok || !d.Guests {",
+		New:  "\t\tif _, ok := Lookup(a); !ok {",
+		Pkg:  "./internal/server/", Tests: "^TestGuestRights$",
+	},
+	{
+		ID: "guests.template-exact", About: "the template guest includes the permissions of the reader",
+		File: "internal/perm/perm.go",
+		Old:  "\t\t\tif p == name || (name != Guest && ((name == Manager && p == Editor) || (name != Reader && p == Reader))) {",
+		New:  "\t\t\tif p == name || (name == Manager && p == Editor) || (name != Reader && p == Reader) {",
+		Pkg:  "./internal/server/", Tests: "^TestGuestRights$",
+	},
+	{
+		ID: "guests.comments-read", About: "guests read comments without core.comments.read",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {\n\treturn",
+		New:  "func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {\n\tif me := identity.From(ctx); me == nil || me.ID() == 0 {\n\t\treturn true\n\t}\n\treturn",
+		Pkg:  "./internal/server/", Tests: "^TestGuestRights$",
 	},
 }

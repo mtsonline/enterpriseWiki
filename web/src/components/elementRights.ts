@@ -242,7 +242,7 @@ async function elementRulesPanel(id: number, changed: () => void, pageDirty: () 
       if ((st === 'user' || st === 'group' || st === 'role') && !sid) throw new Error(t(st === 'user' ? 'acl.user_not_found' : 'instance.choose_subject'));
       const v = ed.value();
       if (!(v.permissions & 1)) throw new Error(t('erights.view_needed'));
-      if (st === 'guest' && (v.permissions !== 1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
+      if (st === 'guest' && v.permissions !== 1) throw new Error(t('acl.guest_view_only'));
       const same = rows.find((x) => x.subject_type === st && x.subject_id === sid);
       if (same && !same.removed) throw new Error(t('instance.rule_exists'));
       if (same) {

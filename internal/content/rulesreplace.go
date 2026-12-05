@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // MaxCategoryRules limits the own rules of one category saved at once.
@@ -95,8 +96,8 @@ func (s *Service) ReplaceRules(ctx context.Context, categoryID int64, items []Ru
 			if err := s.checkGrant(ctx, categoryID, &in.RuleInput); err != nil {
 				return nil, err
 			}
-			if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-				return nil, apperr.BadRequest("guests can only be granted view permission")
+			if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+				return nil, apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 			}
 			c.kind = "update"
 			c.rule.Permissions, c.rule.Actions, c.rule.GrantedBy, c.rule.GrantorGone = in.Permissions, in.Actions, grantor(ctx), false
@@ -115,8 +116,8 @@ func (s *Service) ReplaceRules(ctx context.Context, categoryID int64, items []Ru
 				if err := s.checkGrant(ctx, categoryID, &in.RuleInput); err != nil {
 					return nil, err
 				}
-				if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-					return nil, apperr.BadRequest("guests can only be granted view permission")
+				if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+					return nil, apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 				}
 				c.kind = "add"
 				c.rule.Permissions, c.rule.Actions, c.rule.GrantedBy, c.rule.GrantorGone = in.Permissions, in.Actions, grantor(ctx), false

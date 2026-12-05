@@ -85,7 +85,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
       const v = ed.value();
       if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
       if (element && !(v.permissions & 1)) throw new Error(t('erights.view_needed'));
-      if (r.subject_type === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
+      if (r.subject_type === 'guest' && v.permissions & ~1) throw new Error(t('acl.guest_view_only'));
       touched = true;
       rules[i] = { ...r, permissions: v.permissions, actions: v.actions };
       draw();
@@ -115,7 +115,7 @@ export async function initialRulesEditor(topLevel: boolean, kind: 'category' | '
       const v = ed.value();
       if (!v.permissions && !v.actions.length) throw new Error(t('acl.choose_perm'));
       if (element && !(v.permissions & 1)) throw new Error(t('erights.view_needed'));
-      if (st === 'guest' && (v.permissions & ~1 || v.actions.length)) throw new Error(t('acl.guest_view_only'));
+      if (st === 'guest' && v.permissions & ~1) throw new Error(t('acl.guest_view_only'));
       touched = true;
       rules.push({ subject_type: st, subject_id: sid, name, permissions: v.permissions, actions: v.actions });
       draw();

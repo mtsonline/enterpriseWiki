@@ -267,10 +267,8 @@ func (p *Plugin) resolve(ctx context.Context, typ string, id int64) (*target, er
 		if err != nil {
 			return nil, apperr.NotFound("comment")
 		}
-		// the comments of the page must be readable (core.comments.read or
-		// moderate; guests, who only ever get View, read them with the page)
-		me := identity.From(ctx)
-		if me != nil && me.ID() != 0 && !p.host.CanElement(ctx, el, t.category, "core.comments.read") && !p.host.CanElement(ctx, el, t.category, "core.comments.moderate") {
+		// the comments of the page must be readable (core.comments.read or moderate)
+		if !p.host.CanElement(ctx, el, t.category, "core.comments.read") && !p.host.CanElement(ctx, el, t.category, "core.comments.moderate") {
 			return nil, apperr.NotFound("comment")
 		}
 		t.author, t.link = author, fmt.Sprintf("/e/%d#comment-%d", el, id)

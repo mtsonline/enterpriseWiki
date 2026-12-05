@@ -616,7 +616,7 @@ func (s *Service) initialRules(ctx context.Context, parent *int64, in []RuleInpu
 		if r.Preset != "" {
 			bits, pa, ok := PresetPerms(r.Preset)
 			if !ok {
-				return nil, apperr.BadRequest("preset must be reader, editor or manager")
+				return nil, apperr.BadRequest("preset must be reader, editor, manager or guest")
 			}
 			r.Permissions, r.Actions = bits, slices.DeleteFunc(pa, func(a string) bool { return !free && !slices.Contains(acts, a) })
 		}
@@ -674,7 +674,8 @@ func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
 		}
 	}
 	if guests {
-		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'guest',$2)`, id, acl.View); err != nil {
+		// guests: the template guest (view and what is marked for guests)
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions, actions) VALUES ($1,'guest',$2,$3)`, id, acl.View, perm.Preset(perm.Guest)); err != nil {
 			return err
 		}
 	}

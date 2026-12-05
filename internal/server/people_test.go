@@ -86,7 +86,7 @@ func TestPeople(t *testing.T) {
 	var cat idResp
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "People pages"}}, &cat, 201)
 	c = cat
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "preset": "guest"}, nil, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 15, "actions": commenting}, nil, 201)
 	var blocks elem
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Contacts",
@@ -283,7 +283,7 @@ func TestPeopleInLists(t *testing.T) {
 	}
 	guest := e.client()
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Lists"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "guest", "preset": "guest"}, nil, 201)
 	// (adding events to a calendar is a permission of its own: contribute)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 15, "actions": append([]string{"content.events.contribute"}, commenting...)}, nil, 201)
 
