@@ -20,6 +20,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
 	"io/fs"
 	"log/slog"
@@ -32,7 +33,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
@@ -482,9 +482,11 @@ func (h *Host) RegisterKeys(src keys.Source) {
 // RegisterTrustPurpose gives the plugin a trust list (key management K2d):
 // the certificate authorities it trusts besides those of the system,
 // changed only through approved requests. label is a text key.
-func (h *Host) RegisterTrustPurpose(label string) {
+// onChange (may be nil) runs in the transaction of every change of the
+// list, with the new pool.
+func (h *Host) RegisterTrustPurpose(label string, onChange func(ctx context.Context, tx pgx.Tx, pool *x509.CertPool) error) {
 	if h.Keys != nil {
-		_ = h.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: h.Manifest.ID, Owner: h.Manifest.ID, Label: label})
+		_ = h.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: h.Manifest.ID, Owner: h.Manifest.ID, Label: label, OnChange: onChange})
 	}
 }
 

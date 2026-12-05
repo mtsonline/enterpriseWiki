@@ -4117,4 +4117,11 @@ var traps = []trap{
 		New:  "\t\tif pool != nil && ca == \"\" {\n\t\t\treturn tlsutil.ClientPool(host, pool, skipVerify), nil\n\t\t}",
 		Pkg:  "./internal/mail/", Tests: "^TestMailTLSTrust$",
 	},
+	{
+		ID: "smime.trust-rate-again", About: "certificates keep their old rating after the trust list changes",
+		File: "plugins/signature_smime/certs.go",
+		Old:  "\t\tcase trusted && !c.trusted:",
+		New:  "\t\tcase trusted && !c.trusted && false:",
+		Pkg:  "./internal/server/", Tests: "^TestTrustLists$",
+	},
 }

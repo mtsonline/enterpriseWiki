@@ -44,6 +44,9 @@ type TrustPurpose struct {
 	ID    string `json:"id"`    // e.g. core.mail, auth.ldap, signature.smime
 	Owner string `json:"owner"` // core or the plugin
 	Label string `json:"label"` // text key
+	// OnChange runs in the transaction of a change of the list with the
+	// new pool (nil: the list is empty), e.g. to rate certificates again.
+	OnChange func(ctx context.Context, tx pgx.Tx, pool *x509.CertPool) error `json:"-"`
 }
 
 // Anchor is a trusted certificate authority of a list.
@@ -105,7 +108,17 @@ func (r *Registry) RegisterTrustPurpose(p TrustPurpose) error {
 	r.mu.Lock()
 	r.trust = append(r.trust, p)
 	r.mu.Unlock()
-	purpose := p.ID
+	purpose, onChange := p.ID, p.OnChange
+	changed := func(ctx context.Context, tx pgx.Tx) error {
+		if onChange == nil {
+			return nil
+		}
+		pool, err := TrustPool(ctx, tx, purpose)
+		if err != nil {
+			return err
+		}
+		return onChange(ctx, tx, pool)
+	}
 	r.RegisterAction(TrustAction(purpose), Action{
 		Check: func(ctx context.Context, q db.Querier, raw json.RawMessage) (json.RawMessage, error) {
 			var in trustParams
@@ -140,7 +153,10 @@ func (r *Registry) RegisterTrustPurpose(p TrustPurpose) error {
 				if _, err := tx.Exec(ctx, `DELETE FROM key_trust_anchors WHERE purpose=$1 AND fingerprint=$2`, purpose, in.Remove); err != nil {
 					return err
 				}
-				return AppendLog(ctx, tx, EventTrust, purpose, map[string]any{"request": req.ID, "removed": in.Remove})
+				if err := AppendLog(ctx, tx, EventTrust, purpose, map[string]any{"request": req.ID, "removed": in.Remove}); err != nil {
+					return err
+				}
+				return changed(ctx, tx)
 			}
 			c, err := parseAnchor(in.Add)
 			if err != nil {
@@ -151,7 +167,10 @@ func (r *Registry) RegisterTrustPurpose(p TrustPurpose) error {
 				purpose, fingerprint(c), c.Subject.String(), c.NotAfter, in.Add, req.RequestedBy, req.ID); err != nil {
 				return err
 			}
-			return AppendLog(ctx, tx, EventTrust, purpose, map[string]any{"request": req.ID, "added": fingerprint(c), "subject": c.Subject.String()})
+			if err := AppendLog(ctx, tx, EventTrust, purpose, map[string]any{"request": req.ID, "added": fingerprint(c), "subject": c.Subject.String()}); err != nil {
+				return err
+			}
+			return changed(ctx, tx)
 		},
 	})
 	return nil
