@@ -9375,13 +9375,15 @@ test('category administration: a permission for a person takes effect and ends, 
     const err = dlg.getByRole('alert').filter({ hasText: /\S/ });
     await err.waitFor();
     assert.ok(await err.evaluate((el) => el === document.activeElement), 'the message has the focus');
-    // guests: only "view" is offered (the server allows nothing else), with a note
+    // guests: "view" and the single permissions for guests, the template Guest (the server allows nothing else), with a note
     await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('guest');
     const editBox = dlg.getByRole('checkbox', { name: /^(edit|bearbeiten)$/i });
     assert.equal(await editBox.isVisible(), false, 'no edit for guests');
-    assert.equal(await dlg.getByLabel(/^(template|vorlage)/i).isVisible(), false, 'no presets for guests');
+    assert.equal(await dlg.getByLabel(/^(template|vorlage)/i).inputValue(), 'guest', 'the template Guest for guests');
     assert.ok(await dlg.getByRole('checkbox', { name: /^(view|ansehen)$/i }).isChecked());
-    await dlg.getByText(/guests can only get|gäste können nur/i).waitFor();
+    assert.ok(await dlg.getByRole('checkbox', { name: /^(read comments|kommentare lesen)$/i }).isChecked(), 'guests read comments by default');
+    assert.equal(await dlg.getByRole('checkbox', { name: /^(delete own comments|eigene kommentare löschen)$/i }).isVisible(), false, 'nothing about own things for guests');
+    await dlg.getByText(/guests get “view”|gäste bekommen „ansehen“/i).waitFor();
     await dlg.getByLabel(/^(applies to|gilt für)/i).selectOption('group');
     assert.equal(await editBox.isVisible(), true, 'all permissions again for a group');
     await editBox.check();
@@ -9390,7 +9392,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await dlg.getByRole('button', { name: /^(add permission|berechtigung hinzufügen)$/i }).click();
     await saveSettings();
     const guestRule = (await call('GET', `/api/v1/categories/${top}/acl`)).own.find((r) => r.subject_type === 'guest');
-    assert.deepEqual([guestRule.permissions, guestRule.actions ?? []], [1, []], 'guests: view only');
+    assert.deepEqual([guestRule.permissions, guestRule.actions ?? []], [1, ['core.comments.read']], 'guests: the template Guest');
     // removed in the table, kept again, removed and saved
     await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
     const guestRow = page.getByRole('row', { name: /^(guests|gäste)/i });
