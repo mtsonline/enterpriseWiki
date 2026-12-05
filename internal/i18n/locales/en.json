@@ -18,6 +18,8 @@
  "acl.limited_none": "Gives nothing: {grantor} does not have these permissions here (any more).",
  "acl.limited_short": "gives only {perms}",
  "acl.edit_grantor": "Whoever changes a rule gives it from then on. It then gives at most what you have.",
+ "limit.core.settings.check_seconds": "Comparing the settings",
+ "limit.core.settings.check_seconds.help": "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost.",
  "permissions.grant_replace": "The first own rule of a category replaces the rules from above.",
  "erights.no_rules": "No rules of its own.",
  "erights.rules_replace": "These rules replace the rights of the category.",

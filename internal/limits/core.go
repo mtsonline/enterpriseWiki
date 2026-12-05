@@ -46,6 +46,7 @@ const (
 	KeysApprovers      = "core.keys.approvers_max"
 	KeysRequestsListed = "core.keys.requests_listed"
 	KeysEmergencyMax   = "core.keys.emergency_shares_max"
+	SettingsCheck      = "core.settings.check_seconds"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -138,6 +139,8 @@ func init() {
 			Label: "Listed requests", Help: "How many requests for key actions the list shows at most, open ones first."},
 		Def{Key: KeysEmergencyMax, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,
 			Label: "Shares of the emergency code", Help: "Into how many printed shares an emergency code may be split at most. At least two shares always give it back."},
+		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,
+			Label: "Comparing the settings", Help: "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
 	)

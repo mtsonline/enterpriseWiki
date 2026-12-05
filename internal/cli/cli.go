@@ -26,6 +26,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 	"github.com/mtsonline/enterprisewiki/internal/version"
@@ -356,8 +357,9 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
 	// the file is looked at every 3 seconds (a local stat); the database
-	// announces its changes (app.ListenConfig), and is compared once a
-	// minute besides, in case a notification was lost
+	// announces its changes (app.ListenConfig), and is compared besides
+	// in the interval of the expert setting core.settings.check_seconds,
+	// in case a notification was lost
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	wake := a.ConfigWake()
@@ -371,6 +373,7 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	}
 	report()
 	ticks := 0
+	lastDB := time.Now()
 	for {
 		hupped, checkDB := false, false
 		select {
@@ -383,8 +386,11 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 		case <-t.C:
 			if ticks++; ticks%20 == 0 {
 				report()
-				checkDB = true
 			}
+			checkDB = time.Since(lastDB) >= time.Duration(limits.Value(a.Config.Get(), limits.SettingsCheck))*time.Second
+		}
+		if checkDB {
+			lastDB = time.Now()
 		}
 		changed, file, err := a.Config.Poll(checkDB)
 		// a database that cannot be read is reported once, not every time
