@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -191,4 +192,49 @@ func storedPair(t *testing.T, e *env, notAfter time.Time) int64 {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// TestSAMLKeysPreparedAtOnce: requests that prepare a successor and switch
+// to it at the same time all succeed. Each one deletes a pair (the replaced
+// successor, the previous pair), so reading the pairs must not see the row
+// of one moment and the store of the next (a fixed error: "SAML key pair:
+// keys: no such key").
+func TestSAMLKeysPreparedAtOnce(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Secrets.Mode = "pq" })
+	newFakeSAML(t, e, map[string]any{"attr_username": "uid"})
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("GET", "/api/v1/x/auth.shib/sp-keys", nil, nil, 200)
+	const n = 8
+	codes := make(chan int, n*6)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 3 {
+				codes <- admin.do("POST", "/api/v1/x/auth.shib/sp-keys/next", nil, nil)
+				// a switch deletes the previous pair; 409 when another
+				// request switched first
+				if c := admin.do("POST", "/api/v1/x/auth.shib/sp-keys/switch", nil, nil); c != 409 {
+					codes <- c + 1 // 200 counts as 201
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	for code := range codes {
+		if code != 201 {
+			t.Fatalf("prepare at the same time: status %d, want 201", code)
+		}
+	}
+	// afterwards the pairs are whole: a current one, and a successor once
+	// one is prepared
+	var st struct{ Current, Next *struct{ Fingerprint string } }
+	admin.must("POST", "/api/v1/x/auth.shib/sp-keys/next", nil, nil, 201)
+	admin.must("GET", "/api/v1/x/auth.shib/sp-keys", nil, &st, 200)
+	if st.Current == nil || st.Next == nil || st.Current.Fingerprint == st.Next.Fingerprint {
+		t.Fatalf("pairs after the requests: %+v", st)
+	}
 }
