@@ -163,6 +163,7 @@ func (s *Server) routes() {
 	s.routesTrashSearch()
 	s.routesI18n()
 	s.routesSettings()
+	s.routesSettingsTransfer()
 	s.routesPlugins()
 }
 

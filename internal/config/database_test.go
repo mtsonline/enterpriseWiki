@@ -101,17 +101,36 @@ func TestDatabaseSettings(t *testing.T) {
 		t.Error("changed again without a change")
 	}
 
-	// a node that saves from an old version is refused, nothing is lost
-	b.mu.Lock()
-	b.version++
-	b.mu.Unlock()
-	err = a.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 20; return nil })
-	if !errors.Is(err, ErrConflict) {
-		t.Fatalf("save on an old version: %v", err)
+	// a node whose settings are old (another node saved in between) runs
+	// its change again on the newest ones: both changes are kept
+	if err := other.Update(func(c *Config) error { c.Lists.MaxItems = 1500; return nil }); err != nil {
+		t.Fatal(err)
 	}
-	if v, _ := getPath(b.doc, []string{"ui", "choice_checkboxes"}); v != 12 {
-		t.Errorf("the refused save changed the document: %v", v)
+	if err := a.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 20; return nil }); err != nil {
+		t.Fatal(err)
 	}
+	if v, _ := getPath(b.doc, []string{"lists", "max_items"}); v != 1500 {
+		t.Errorf("the change of the other node was lost: %v", b.doc)
+	}
+	if got := a.Get(); got.UI.ChoiceCheckboxes != 20 || got.Lists.MaxItems != 1500 {
+		t.Errorf("after the retry: %d %d", got.UI.ChoiceCheckboxes, got.Lists.MaxItems)
+	}
+
+	// a database that keeps refusing gives up with the conflict
+	stuck := node(t, path, &conflicting{memBackend: &memBackend{}})
+	if err := stuck.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 3; return nil }); !errors.Is(err, ErrConflict) {
+		t.Fatalf("steady conflict: %v", err)
+	}
+}
+
+// conflicting refuses every save, as if other nodes always saved first.
+type conflicting struct{ *memBackend }
+
+func (c *conflicting) Save(context.Context, map[string]any, int64) (int64, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.version++
+	return 0, ErrConflict
 }
 
 func TestSiteFollowsInstanceDocument(t *testing.T) {
@@ -227,5 +246,33 @@ func TestFileChangesDottedPluginID(t *testing.T) {
 	}
 	if !s.IsLocked("plugin_settings.auth.oidc.issuer") {
 		t.Error("the value written to the file is not fixed")
+	}
+}
+
+// A document of the database never sets what lives only in config.yaml and
+// never reads the environment, whoever wrote it into the table.
+func TestDatabaseDocumentCannotReachTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"database": map[string]any{"url": "postgres://wiki@db.example.com/wiki"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EWIKI_TEST_HIDDEN", "the-database-password")
+	b := &memBackend{doc: map[string]any{
+		"database": map[string]any{"url": "postgres://attacker.example.com/x"},
+		"plugins":  map[string]any{"macros": map[string]any{"shell_enabled": true}},
+		"feeds":    map[string]any{"allow_private": true},
+		"secrets":  map[string]any{"mode": "plain"},
+		"ui":       map[string]any{"site_name": "${EWIKI_TEST_HIDDEN}", "choice_checkboxes": 11},
+	}, version: 1}
+	s := node(t, path, b)
+	c := s.Get()
+	if c.Database.URL != "postgres://wiki@db.example.com/wiki" || c.Plugins.Macros.ShellEnabled || c.Feeds.AllowPrivate {
+		t.Fatalf("the document set a value of the file: %+v %+v %+v", c.Database.URL, c.Plugins.Macros.ShellEnabled, c.Feeds.AllowPrivate)
+	}
+	if c.UI.SiteName == "the-database-password" {
+		t.Fatal("a reference in the database read the environment")
+	}
+	if c.UI.ChoiceCheckboxes != 11 {
+		t.Fatalf("the other values are lost: %d", c.UI.ChoiceCheckboxes)
 	}
 }

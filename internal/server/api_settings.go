@@ -61,6 +61,18 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 	if err := h.Decode(r, &in); err != nil {
 		return nil, err
 	}
+	if err := s.applySettings(r, in); err != nil {
+		return nil, err
+	}
+	c := s.app.Config.Raw()
+	maskConfig(c)
+	return s.settingsView(c), nil
+}
+
+// applySettings checks and stores the sections of in (the settings page
+// and the import of a settings file: the same checks for both); secrets
+// sent masked keep their stored values while their destination stays.
+func (s *Server) applySettings(r *http.Request, in SettingsUpdate) error {
 	before := s.app.Config.Raw()
 	err := s.app.Config.Update(func(c *config.Config) error {
 		if in.UI != nil {
@@ -171,15 +183,15 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 	if err != nil {
 		var ae *apperr.Error
 		if !asAppErr(err, &ae) {
-			return nil, apperr.BadRequest("%s", err.Error())
+			return apperr.BadRequest("%s", err.Error())
 		}
-		return nil, err
+		return err
 	}
 	maskConfig(before)
 	c := s.app.Config.Raw()
 	maskConfig(c)
 	_ = audit.Log(r.Context(), s.app.DB, "settings.update", "settings", 0, before, c)
-	return s.settingsView(c), nil
+	return nil
 }
 
 // settingsView is the answer of the settings routes: the masked settings,

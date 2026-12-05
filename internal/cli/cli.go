@@ -154,7 +154,9 @@ Plugins
 
 Configuration (config.yaml is the single source of truth)
   config show | config path | config validate
-  config get KEY                e.g. ewiki config get ui.site_name
+  config get KEY                e.g. ewiki config get ui.site_name (the value in force)
+  config export [FILE]          the settings as a settings file (secrets as placeholders)
+  config import FILE [--apply]  shows what a settings file changes; --apply changes it
   config set KEY VALUE          e.g. ewiki config set retention.trash_days 60
 
 E-mail queue
@@ -486,16 +488,51 @@ func (e *env) config(args []string) error {
 		if len(args) != 2 {
 			return errors.New("usage: ewiki config get KEY")
 		}
-		st, err := e.configStore()
-		if err != nil {
-			return err
+		// the value in force: config.yaml over the settings in the database
+		// (secrets masked); without the database the value of the file
+		var view struct {
+			Config config.Config `json:"config"`
+			Locked []string      `json:"locked"`
 		}
-		v, err := config.GetKey(st.Raw(), args[1])
+		err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings", nil, &view)
+		})
+		if err != nil {
+			e.eprintf("note: the database is not reachable (%v); showing the value of %s only\n", err, e.configPath)
+			st, err := e.configStore()
+			if err != nil {
+				return err
+			}
+			view.Config = *st.Raw()
+		}
+		v, err := config.GetKey(&view.Config, args[1])
 		if err != nil {
 			return err
 		}
 		e.println(v)
 		return nil
+	case "export":
+		// ewiki config export [FILE]: the settings file (kind: settings)
+		if len(args) > 2 {
+			return errors.New("usage: ewiki config export [FILE]")
+		}
+		var res struct{ File string }
+		if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings/export", nil, &res)
+		}); err != nil {
+			return err
+		}
+		if len(args) == 1 {
+			_, err := e.stdout.Write([]byte(res.File))
+			return err
+		}
+		if err := os.WriteFile(args[1], []byte(res.File), 0o600); err != nil {
+			return err
+		}
+		e.printf("settings written to %s\n", args[1])
+		return nil
+	case "import":
+		return e.configImport(args[1:])
 	case "set":
 		if len(args) != 3 {
 			return errors.New("usage: ewiki config set KEY VALUE")
@@ -525,6 +562,54 @@ func (e *env) config(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown config command %q", args[0])
+}
+
+// configImport: ewiki config import FILE [--apply]. Without --apply it
+// only shows what would change.
+func (e *env) configImport(args []string) error {
+	apply := slices.Contains(args, "--apply")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--apply" })
+	if len(args) != 1 {
+		return errors.New("usage: ewiki config import FILE [--apply]")
+	}
+	b, err := os.ReadFile(args[0]) // #nosec G304 -- the file the operator names
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Changes []config.Change `json:"changes"`
+		Locked  []string        `json:"locked"`
+		Skipped []string        `json:"skipped"`
+		Applied bool            `json:"applied"`
+	}
+	if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+		return cliAPI(ctx, a).do("POST", "/api/v1/admin/settings/import", map[string]any{"file": string(b), "apply": apply}, &res)
+	}); err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(e.stdout, 0, 4, 2, ' ', 0)
+	rowln(tw, "SETTING\tNOW\tFROM THE FILE")
+	for _, c := range res.Changes {
+		row(tw, "%s\t%v\t%v\n", c.Key, c.Old, c.New)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, k := range res.Locked {
+		e.printf("left out, set in config.yaml: %s\n", k)
+	}
+	for _, k := range res.Skipped {
+		e.printf("left out, not carried by a settings file: %s\n", k)
+	}
+	switch {
+	case len(res.Changes) == 0:
+		e.println("nothing to change")
+	case res.Applied:
+		e.printf("%d settings changed\n", len(res.Changes))
+	default:
+		e.println("nothing changed yet: run again with --apply")
+	}
+	return nil
 }
 
 // configStore returns the settings of the selected site (--site): the

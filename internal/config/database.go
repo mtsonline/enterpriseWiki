@@ -40,7 +40,11 @@ var ErrConflict = apperr.Conflict("the settings were changed at the same time; p
 
 // FileOnly are the settings that live in config.yaml only: what the wiki
 // needs before it reaches the database, and the protection of secrets.
-var FileOnly = []string{"mode", "database", "secrets", "server.listen", "server.trusted_proxies", "server.client_ip_header", "storage.path"}
+// The switches that open the wiki to dangers (shell and HTTP macros,
+// internal addresses for feeds and webhooks) are set only there as well:
+// an administrator account alone must not switch them on.
+var FileOnly = []string{"mode", "database", "secrets", "server.listen", "server.trusted_proxies", "server.client_ip_header", "storage.path",
+	"plugins.macros", "feeds.allow_private", "webhooks.allow_private"}
 
 // errLocked: a setting is fixed in config.yaml (or lives only there) and
 // cannot be changed in the interface.
@@ -186,6 +190,7 @@ func (s *Store) AttachDB(ctx context.Context, b Backend) error {
 	if err != nil {
 		return err
 	}
+	dropUnsafe(doc)
 	s.mu.Lock()
 	s.backend, s.dbDoc, s.dbVersion = b, doc, version
 	s.mu.Unlock()
@@ -307,10 +312,25 @@ func (s *Store) refreshDB() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	dropUnsafe(doc)
 	s.mu.Lock()
 	s.dbDoc, s.dbVersion = doc, v
 	s.mu.Unlock()
 	return true, nil
+}
+
+// dropUnsafe removes from a document of the database what never counts
+// there, whoever wrote it into the table: the settings that live only in
+// config.yaml, and references to the environment (they would read
+// variables of the server such as the database password; only the
+// operator writes them, into the file).
+func dropUnsafe(doc map[string]any) {
+	for _, p := range leafPaths(doc) {
+		v, _ := getPath(doc, p)
+		if isFileOnly(dotted(p)) || envRefIn(v) {
+			deletePath(doc, p)
+		}
+	}
 }
 
 // lockedOf lists the leaves of the file layers of a store, sorted.

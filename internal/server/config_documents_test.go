@@ -9,7 +9,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // settingsDocs returns the stored settings documents as text, by scope.
@@ -187,5 +189,120 @@ func TestSettingsSecretsSealed(t *testing.T) {
 	_ = e.app.Config.Reload()
 	if got := e.app.Config.Raw().Settings["auth.oidc"]["other_secret"]; got == "older-plain" {
 		t.Fatal("a sealed value opened at another place")
+	}
+}
+
+type transferAnswer struct {
+	Changes []struct {
+		Key string `json:"key"`
+		Old any    `json:"old"`
+		New any    `json:"new"`
+	} `json:"changes"`
+	Locked  []string `json:"locked"`
+	Skipped []string `json:"skipped"`
+	Applied bool     `json:"applied"`
+}
+
+func (a transferAnswer) change(key string) (old, new any, ok bool) {
+	for _, c := range a.Changes {
+		if c.Key == key {
+			return c.Old, c.New, true
+		}
+	}
+	return nil, nil, false
+}
+
+// TestSettingsExportImport: the settings page is carried by a settings file:
+// secrets only as placeholders, a preview before the change, the checks of
+// the settings page, values fixed by config.yaml and other sections left out.
+func TestSettingsExportImport(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	if err := e.app.Config.Update(func(c *config.Config) error {
+		c.UI.SiteName = "Exported Wiki"
+		c.Mail.SMTP = config.SMTP{Host: "smtp.example.com", Port: 587, Security: "starttls", Username: "wiki", Password: "smtp-pass-1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var ex struct{ File, Name string }
+	admin.must("GET", "/api/v1/admin/settings/export", nil, &ex, 200)
+	if !strings.Contains(ex.File, "kind: settings") || !strings.Contains(ex.File, "Exported Wiki") || !strings.Contains(ex.File, "smtp.example.com") {
+		t.Fatalf("export:\n%s", ex.File)
+	}
+	if strings.Contains(ex.File, "smtp-pass-1") || strings.Contains(ex.File, "database") {
+		t.Fatalf("the export holds a secret or the start:\n%s", ex.File)
+	}
+
+	// a preview changes nothing; the import restores the exported name and
+	// keeps the stored password (the file has only the placeholder)
+	if err := e.app.Config.Update(func(c *config.Config) error { c.UI.SiteName = "Renamed"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	var ans transferAnswer
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File}, &ans, 200)
+	if o, n, ok := ans.change("ui.site_name"); !ok || o != "Renamed" || n != "Exported Wiki" || ans.Applied {
+		t.Fatalf("preview %+v", ans)
+	}
+	if _, _, ok := ans.change("mail.smtp.password"); ok {
+		t.Error("a kept secret is shown as a change")
+	}
+	if e.app.Config.Raw().UI.SiteName != "Renamed" {
+		t.Fatal("the preview changed the settings")
+	}
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File, "apply": true}, &ans, 200)
+	if raw := e.app.Config.Raw(); !ans.Applied || raw.UI.SiteName != "Exported Wiki" || raw.Mail.SMTP.Password != "smtp-pass-1" {
+		t.Fatalf("after the import: %v %q, password kept %v", ans.Applied, raw.UI.SiteName, raw.Mail.SMTP.Password == "smtp-pass-1")
+	}
+
+	// the stored password never goes to another server: a file that moves
+	// the mail server with the placeholder is refused, nothing changes
+	moved := strings.Replace(ex.File, "smtp.example.com", "smtp.attacker.example.com", 1)
+	if got := admin.do("POST", "/api/v1/admin/settings/import", map[string]any{"file": moved, "apply": true}, nil); got != 400 {
+		t.Fatalf("moved mail server with the stored password: status %d", got)
+	}
+	if e.app.Config.Raw().Mail.SMTP.Host != "smtp.example.com" {
+		t.Fatal("the refused import changed the settings")
+	}
+	// a new secret is shown as new, never with its value
+	withPW := strings.Replace(ex.File, "'********'", "new-pass-2", 1)
+	withPW = strings.Replace(withPW, `"********"`, "new-pass-2", 1)
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": withPW}, &ans, 200)
+	if _, n, ok := ans.change("mail.smtp.password"); !ok || n == "new-pass-2" {
+		t.Fatalf("new secret in the preview: %+v", ans.Changes)
+	}
+
+	// left out: values config.yaml fixes, settings with routes of their own,
+	// the switches that only config.yaml may set
+	fixInFile(t, e, "ui", "site_name", "Fixed")
+	other := "kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Imported\n  limits:\n    core.search.results: 5\n  plugins:\n    macros:\n      shell: true\n  database:\n    url: postgres://example.com/x\n"
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": other, "apply": true}, &ans, 200)
+	if !slices.Contains(ans.Locked, "ui.site_name") || len(ans.Changes) != 0 || ans.Applied {
+		t.Fatalf("locked: %+v", ans)
+	}
+	for _, k := range []string{"limits.core.search.results", "plugins.macros.shell", "database.url"} {
+		if !slices.Contains(ans.Skipped, k) {
+			t.Errorf("%s not skipped: %v", k, ans.Skipped)
+		}
+	}
+	if raw := e.app.Config.Raw(); raw.UI.SiteName != "Fixed" || raw.Limits["core.search.results"] == 5 {
+		t.Fatal("a left-out value was imported")
+	}
+
+	// no settings file, and no administrator
+	if got := admin.do("POST", "/api/v1/admin/settings/import", map[string]any{"file": "ui:\n  site_name: x\n"}, nil); got != 400 {
+		t.Errorf("config.yaml as a settings file: status %d", got)
+	}
+	ctx := identity.With(context.Background(), identity.CLI())
+	if _, err := e.app.Auth.CreateLocalUserUnchecked(ctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+		t.Fatal(err)
+	}
+	user := e.client()
+	user.login("plain", "Plain-Passw0rd!")
+	for _, r := range [][2]string{{"GET", "/api/v1/admin/settings/export"}, {"POST", "/api/v1/admin/settings/import"}} {
+		if got := user.do(r[0], r[1], map[string]any{"file": ex.File, "apply": true}, nil); got != 403 {
+			t.Errorf("%s %s as a user: %d", r[0], r[1], got)
+		}
 	}
 }

@@ -31,6 +31,7 @@ import { groupName } from '../components/subjects';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
 import { lockedNote } from '../components/settings';
+import { settingsTransfer } from './adminSettingsTransfer';
 import { langName, setContext } from '../components/widgets';
 import { previewImageInput } from '../components/previewimage';
 import { mayOpenTemplates, templatesAdmin } from './adminTemplates';
@@ -847,7 +848,7 @@ async function settings(panel: HTMLElement): Promise<void> {
     lockedNote(s.locked, s.path, 'ui', 'i18n', 'auth', 'retention', 'media', 'lists', 'people'),
     db ? databaseFacts(db) : null,
     h('dl', { class: 'ew-dl' }, h('dt', null, t('settings.mode')), h('dd', null, c.mode), h('dt', null, t('settings.listen')), h('dd', null, c.server.listen), h('dt', null, t('settings.base_url')), h('dd', null, c.server.base_url)),
-    form, h('div', { class: 'ew-panel' }, await loginPageAdmin()));
+    form, settingsTransfer(), h('div', { class: 'ew-panel' }, await loginPageAdmin()));
 }
 
 // ---------------------------------------------------------------- e-mail

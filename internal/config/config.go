@@ -1071,15 +1071,40 @@ func (s *Store) OnChange(f func(*Config)) {
 // would read the environment of the server (database password, key
 // passwords, …) and show it or send it elsewhere. References already in the
 // file stay. Only the operator writes new ones (UpdateTrusted).
+//
+// fn may run more than once: when another node saved the settings in
+// between, it runs again on the newest ones.
 func (s *Store) Update(fn func(c *Config) error) error { return s.update(fn, false) }
 
 // UpdateTrusted is Update for the operator of the server (the command line
 // on the server, "ewiki config set"): values may reference the environment.
 func (s *Store) UpdateTrusted(fn func(c *Config) error) error { return s.update(fn, true) }
 
+// conflictRetries: how often an update starts again from the newest
+// settings when another node saved in between.
+const conflictRetries = 3
+
 func (s *Store) update(fn func(c *Config) error, trusted bool) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	for try := 0; ; try++ {
+		err := s.updateOnce(fn, trusted)
+		if !errors.Is(err, ErrConflict) || try == conflictRetries {
+			return err
+		}
+		// another node (or a command on the server) saved in between: fn
+		// runs again on the newest settings, as for two changes in one
+		// process, so neither change is lost
+		if _, rerr := s.refreshDB(); rerr != nil {
+			return err
+		}
+		if rerr := s.Reload(); rerr != nil {
+			return err
+		}
+	}
+}
+
+func (s *Store) updateOnce(fn func(c *Config) error, trusted bool) error {
 	c := s.Raw()
 	before := s.Raw()
 	if err := fn(c); err != nil {
