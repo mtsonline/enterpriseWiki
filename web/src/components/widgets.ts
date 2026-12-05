@@ -366,10 +366,12 @@ export function breadcrumbs(items: { title: string; href?: string }[]): HTMLElem
 export interface TreeNode { id: number; parent_id: number | null; depth: number; titles: Record<string, string>; permissions: string[] }
 
 /** A select listing categories where the user has perm (with "top level" for admins). */
-export async function categoryPicker(perm: string, selected: number, opts: { allowRoot?: boolean; exclude?: number } = {}): Promise<HTMLSelectElement> {
+export async function categoryPicker(perm: string, selected: number, opts: { allowRoot?: 'create' | 'arrange'; exclude?: number } = {}): Promise<HTMLSelectElement> {
   const nodes = await api.get<TreeNode[]>('categories/tree');
   const sel = h('select', { class: 'ew-input' });
-  if (opts.allowRoot && (hasPerm('core.categories.admin') || hasPerm('core.categories.create_top'))) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
+  // the top level: creating there needs core.categories.create_top, moving
+  // or copying there core.categories.arrange_top (both in the category administrator)
+  if (opts.allowRoot && hasPerm(opts.allowRoot === 'create' ? 'core.categories.create_top' : 'core.categories.arrange_top')) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
   let skipDepth = 0;
   for (const n of nodes) {
     if (skipDepth && n.depth > skipDepth) continue;

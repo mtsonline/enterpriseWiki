@@ -81,6 +81,10 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	for _, it := range items {
 		switch {
 		case it.ParentID == nil:
+			// top-level categories: who may delete (and so restore) them
+			if it.Type == "category" && perm.HasP(p, perm.DeleteTop) {
+				out = append(out, it)
+			}
 		case it.Type == "category":
 			if s.acl.CanPart(ctx, p, *it.ParentID, "core.categories.content") { // categories: arrange the parent
 				out = append(out, it)
@@ -106,7 +110,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 			return apperr.BadRequest("category is not in the trash")
 		}
 		if c.ParentID == nil {
-			if err := s.requireTopLevel(ctx); err != nil {
+			if err := s.requireTop(ctx, perm.DeleteTop); err != nil {
 				return err
 			}
 		} else {
@@ -512,7 +516,7 @@ func (s *Service) rollbackStructure(ctx context.Context, tx pgx.Tx, root *Catego
 	refused := apperr.Forbidden("the rollback would change categories or pages you may not manage here")
 	check := func(id int64, p acl.Perm, what string) error {
 		if id == 0 {
-			if err := s.requireTopLevel(ctx); err != nil {
+			if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 				return refused
 			}
 			return nil

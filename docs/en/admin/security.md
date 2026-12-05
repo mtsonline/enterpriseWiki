@@ -89,7 +89,7 @@ There are templates for granting them:
 - **Reader** – view.
 - **Category editor** – works *in* the category (create, edit, delete pages and the plugin permissions for editors), but does not change the category.
 - **Category manager** – additionally *Manage* and the plugin permissions for managers.
-- **Category administrator** is a global permission: only whoever has it moves categories to the top level and arranges it. Creating top-level categories alone is the global permission *Create top-level categories* (`core.categories.create_top`); whoever creates one manages it. They manage structure, settings and permissions of all categories, **but only see content with the permission View**.
+- **Category administrator** is a global permission. It includes the four single global permissions of the top level, which can also be given alone: *Create top-level categories* (`core.categories.create_top`; whoever creates one manages it), *Arrange the top level* (`core.categories.arrange_top`: order the top-level categories, move or copy categories there), *Edit all top-level categories* (`core.categories.settings_top`: the parts *Edit the category* and *Change the look* on every top-level category one may see) and *Delete top-level categories* (`core.categories.delete_top`: put them in the trash and restore them). These four act on the top-level categories only, never on the categories below them. The category administrator manages structure, settings and permissions of all categories, **but only see content with the permission View**.
 
 Who grants with a template gives the plugin permissions of the template that they have themselves; the others are left out (so a new plugin permission never stops someone from granting *Reader*).
 

@@ -81,6 +81,16 @@ func (s *Service) requireTopLevel(ctx context.Context) error {
 	return perm.Require(ctx, "core.categories.admin")
 }
 
+// requireTop checks one of the single permissions of the top level
+// (core.categories.arrange_top, .delete_top): that permission, or managing
+// the top level as a whole (requireTopLevel).
+func (s *Service) requireTop(ctx context.Context, key string) error {
+	if perm.Has(ctx, key) {
+		return nil
+	}
+	return s.requireTopLevel(ctx)
+}
+
 // EnsureSiteCategory creates the category Website if it does not exist (at
 // every start and after the site is reset), without rules: its rules are
 // administrative rights that apply everywhere, so only administrators give

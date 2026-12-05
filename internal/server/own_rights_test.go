@@ -290,3 +290,96 @@ func TestFilePermissions(t *testing.T) {
 	}
 	clients["remover"].must("DELETE", fmt.Sprintf("/api/v1/elements/%d", el.ID), nil, nil, 204)
 }
+
+// TestTopLevelRights: the top level in single global permissions – arrange,
+// edit the settings and delete top-level categories – acting on the
+// top-level categories only, never on the categories below them.
+func TestTopLevelRights(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	pw := "Passw0rd!Passw0rd"
+	clients := map[string]*client{}
+	for n, key := range map[string]string{"arranger": "core.categories.arrange_top", "editor": "core.categories.settings_top", "remover": "core.categories.delete_top", "nobody": ""} {
+		var u, role struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		if key != "" {
+			admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Top " + n, "permissions": []string{key}}, &role, 201)
+			admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		}
+		clients[n] = e.client()
+		clients[n].login(n, pw)
+	}
+	var a, b, sub cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Alpha"}}, &a, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Beta"}}, &b, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Inner"}, "parent_id": a.ID}, &sub, 201)
+	for _, c := range []int64{a.ID, b.ID} {
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c), map[string]any{"subject_type": "authenticated", "preset": "reader"}, nil, 201)
+	}
+	rename := func(cl *client, id int64, title string) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/categories/%d", id), map[string]any{"titles": map[string]string{"en": title}}, nil)
+	}
+	// arranging: order the top level and move a category there
+	for _, n := range []string{"nobody", "editor", "remover"} {
+		if code := clients[n].do("POST", "/api/v1/categories/0/reorder", map[string]any{"order": []int64{b.ID, a.ID}}, nil); code != 403 {
+			t.Fatalf("%s orders the top level: %d", n, code)
+		}
+	}
+	clients["arranger"].must("POST", "/api/v1/categories/0/reorder", map[string]any{"order": []int64{b.ID, a.ID}}, nil, 204)
+	// settings of every top-level category, not those below
+	for _, n := range []string{"nobody", "arranger", "remover"} {
+		if code := rename(clients[n], b.ID, "x"); code != 403 {
+			t.Fatalf("%s edits a top-level category: %d", n, code)
+		}
+	}
+	if code := rename(clients["editor"], b.ID, "Beta 2"); code != 200 {
+		t.Fatalf("editing a top-level category with settings_top: %d", code)
+	}
+	if code := rename(clients["editor"], sub.ID, "x"); code != 403 {
+		t.Fatalf("settings_top edits a category below the top level: %d", code)
+	}
+	// deleting top-level categories and restoring them, not those below
+	for _, n := range []string{"nobody", "arranger", "editor"} {
+		if code := clients[n].do("DELETE", fmt.Sprintf("/api/v1/categories/%d", b.ID), nil, nil); code != 403 {
+			t.Fatalf("%s deletes a top-level category: %d", n, code)
+		}
+	}
+	if code := clients["remover"].do("DELETE", fmt.Sprintf("/api/v1/categories/%d", sub.ID), nil, nil); code != 403 {
+		t.Fatalf("delete_top deletes a category below the top level: %d", code)
+	}
+	clients["remover"].must("DELETE", fmt.Sprintf("/api/v1/categories/%d", b.ID), nil, nil, 204)
+	var trash []struct {
+		ID int64 `json:"id"`
+	}
+	clients["remover"].must("GET", "/api/v1/trash", nil, &trash, 200)
+	if len(trash) != 1 || trash[0].ID != b.ID {
+		t.Fatalf("trash of the remover: %+v", trash)
+	}
+	clients["remover"].must("POST", fmt.Sprintf("/api/v1/trash/category/%d/restore", b.ID), nil, nil, 204)
+	// the category administrator has all of them
+	var me struct {
+		User struct {
+			Permissions []string `json:"permissions"`
+		} `json:"user"`
+	}
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Cat admins", "permissions": []string{"core.categories.admin"}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "catadmin", "password": pw, "display_name": "Cat", "email": "cat@example.com"}, &u, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+	ca := e.client()
+	ca.login("catadmin", pw)
+	ca.must("GET", "/api/v1/auth/me", nil, &me, 200)
+	for _, k := range []string{"core.categories.create_top", "core.categories.arrange_top", "core.categories.settings_top", "core.categories.delete_top"} {
+		if !slices.Contains(me.User.Permissions, k) {
+			t.Fatalf("category administrator without %s: %v", k, me.User.Permissions)
+		}
+	}
+}
