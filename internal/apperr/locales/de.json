@@ -1362,5 +1362,12 @@
  "this group belongs to a category and can only be used there": "Diese Gruppe gehört zu einer Kategorie und lässt sich nur dort nutzen",
  "this group belongs to a category and is not published for the whole site": "Diese Gruppe gehört zu einer Kategorie und ist nicht für die ganze Website freigegeben",
  "this group belongs to a category: manage it in the settings of the category": "Diese Gruppe gehört zu einer Kategorie: Verwalten Sie sie in den Einstellungen der Kategorie",
- "a step that changes memberships changes groups of the site: group %d belongs to a category": "Ein Schritt, der Mitgliedschaften ändert, ändert Gruppen der Website: Gruppe %d gehört zu einer Kategorie"
+ "a step that changes memberships changes groups of the site: group %d belongs to a category": "Ein Schritt, der Mitgliedschaften ändert, ändert Gruppen der Website: Gruppe %d gehört zu einer Kategorie",
+ "%s must be an id": "%s muss eine ID sein",
+ "changing the moderation needs the permission %q": "Die Freigabe von Kommentaren ändern braucht das Recht %q",
+ "give either category_id or element_id": "Geben Sie entweder category_id oder element_id an",
+ "moderation is required": "moderation fehlt",
+ "please give your name (2 to 80 characters, without < > @)": "Bitte geben Sie Ihren Namen an (2 bis 80 Zeichen, ohne < > @)",
+ "the comment does not wait for approval": "Der Kommentar wartet nicht auf eine Freigabe",
+ "too many comments from your network, please try again later": "Zu viele Kommentare aus Ihrem Netz, bitte versuchen Sie es später noch einmal"
 }

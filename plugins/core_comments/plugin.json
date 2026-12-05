@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "description": "Comments and replies below pages. Edits and deletions are recorded in the audit log; deleted comments remain as placeholders so threads stay intact.",
   "author": "Enterprise Wiki",
-  "kinds": ["general"],
+  "kinds": [
+    "general"
+  ],
   "frontend": true,
   "permissions": [
     {
@@ -22,10 +24,11 @@
       "key": "core.comments.write",
       "scope": "category",
       "label": "Comment",
-      "description": "Write comments and replies below the pages one may view.",
+      "description": "Write comments and replies below the pages one may view. Given to guests, their comments always wait for approval.",
       "presets": [
         "reader"
-      ]
+      ],
+      "guests": true
     },
     {
       "key": "core.comments.edit_own",
@@ -53,9 +56,30 @@
       "presets": [
         "reader"
       ]
+    },
+    {
+      "key": "core.comments.settings",
+      "scope": "global",
+      "label": "Moderation of all comments",
+      "description": "Switch on for the whole site that comments wait for approval before they are visible."
     }
   ],
   "element_parts": [
-    {"id": "core.comments", "position": "element-footer"}
+    {
+      "id": "core.comments",
+      "position": "element-footer"
+    }
+  ],
+  "limits": [
+    {
+      "key": "core.comments.guest_per_hour",
+      "group": "comments",
+      "unit": "count",
+      "default": 5,
+      "min": 0,
+      "max": 100,
+      "label": "Comments of guests per hour",
+      "help": "How many comments guests from one network (IPv4 /24, IPv6 /48) may write per hour. This applies where their rules allow commenting. 0: guests never comment."
+    }
   ]
 }

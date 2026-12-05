@@ -421,6 +421,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.rollback.structure_changes` | most moves and orders since the chosen point in time that one rollback of a category with its structure undoes; more are refused | 10,000 |
 | `core.watch.quiet_seconds` | how long an immediate watch notification waits after the last change of an object, so several saves become one e-mail | 120 seconds |
 | `core.reactions.per_person` | plugin *Reactions*: different emojis of one person per target | 10 |
+| `core.comments.guest_per_hour` | plugin *Comments*: comments of guests per network (IPv4 /24, IPv6 /48) and hour, where their rules allow commenting; they always wait for approval. 0: guests never comment | 5 |
 | `content.forms.submit_mb` | plugin *Forms*: largest submission with all files, guests included. Each form only accepts the files its fields allow (number × size); this limit caps all forms | 200 MB |
 | `workflow.process.trigger_per_hour` | plugin *Workflow*: starts of a trigger per hour (schedule, change, event, incoming webhook); further starts are left out and shown in the editor | 60 |
 | `workflow.process.assignees` | plugin *Workflow*: entries among the assignees of a step (people, groups, roles and the person who started the case together; 1–200) | 20 |
