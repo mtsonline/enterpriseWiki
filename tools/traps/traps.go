@@ -4155,8 +4155,8 @@ var traps = []trap{
 	{
 		ID: "settings.import-preview-applies", About: "the preview of an import changes the settings",
 		File: "internal/server/api_settings_transfer.go",
-		Old:  "\tif !in.Apply || len(ans.Changes) == 0 {",
-		New:  "\tif len(ans.Changes) == 0 {",
+		Old:  "\tif err != nil || !in.Apply {",
+		New:  "\tif err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsExportImport$",
 	},
 	{
