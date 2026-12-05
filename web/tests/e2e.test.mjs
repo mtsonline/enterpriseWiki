@@ -8652,6 +8652,15 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await a11y('policy of a key action', kp);
     await pd.locator('button[type=submit]').click();
     await kp.locator('.ew-toast', { hasText: /policy saved|richtlinie gespeichert/i }).first().waitFor();
+    // a request can be withdrawn while it waits
+    await renew();
+    await waits(kp);
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.locator('[data-request][data-state="open"]').first().getByRole('button', { name: /^(withdraw|zurückziehen)/i }).click();
+    await kp.locator('dialog[open]').getByRole('button', { name: /^(withdraw|zurückziehen)$/i }).click();
+    await kp.locator('.ew-toast', { hasText: /request withdrawn|antrag zurückgezogen/i }).first().waitFor();
+    await kp.locator('[data-request][data-state="cancelled"]').first().waitFor();
     // now a renewal waits for the approver, who approves it with a signature
     await renew();
     await waits(kp);
