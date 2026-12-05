@@ -3760,4 +3760,11 @@ var traps = []trap{
 		New:  "func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {\n\tif me := identity.From(ctx); me == nil || me.ID() == 0 {\n\t\treturn true\n\t}\n\treturn",
 		Pkg:  "./internal/server/", Tests: "^TestGuestRights$",
 	},
+	{
+		ID: "shib.keys-snapshot", About: "the SAML key pairs are read after their row, not in one snapshot with it",
+		File: "plugins/auth_shib/spkeys.go",
+		Old:  "pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {\n\t\tr, err := readSPRow",
+		New:  "pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {\n\t\tr, err := readSPRow",
+		Pkg:  "./internal/server/", Tests: "^TestSAMLKeysPreparedAtOnce$",
+	},
 }

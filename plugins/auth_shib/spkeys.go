@@ -139,7 +139,7 @@ func readSPRow(ctx context.Context, q db.Querier, lock bool) (*spRow, error) {
 
 // loadSPKeys reads the pairs, making the first one when there is none.
 func loadSPKeys(ctx context.Context, pool *pgxpool.Pool, ko *keys.Owned) (*spKeys, error) {
-	r, err := readSPRow(ctx, pool, false)
+	_, err := readSPRow(ctx, pool, false)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// two nodes at once: a lock, so only one makes the first pair
 		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -160,24 +160,36 @@ func loadSPKeys(ctx context.Context, pool *pgxpool.Pool, ko *keys.Owned) (*spKey
 		if err != nil {
 			return nil, err
 		}
-		r, err = readSPRow(ctx, pool, false)
 	}
 	if err != nil {
 		return nil, err
 	}
+	// The row and the pairs it names are read in one snapshot: a successor
+	// prepared again or a switch on another request deletes the pair it
+	// replaces, so reading the pairs after the row could miss one.
 	ks := &spKeys{loaded: time.Now()}
-	if ks.current, err = openSPPair(ctx, pool, ko, r.current, r.createdAt); err != nil {
+	err = pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		r, err := readSPRow(ctx, tx, false)
+		if err != nil {
+			return err
+		}
+		if ks.current, err = openSPPair(ctx, tx, ko, r.current, r.createdAt); err != nil {
+			return err
+		}
+		if r.next != nil && r.nextCreated != nil {
+			if ks.next, err = openSPPair(ctx, tx, ko, *r.next, *r.nextCreated); err != nil {
+				return err
+			}
+		}
+		if r.prev != nil {
+			if ks.prev, err = openSPPair(ctx, tx, ko, *r.prev, time.Time{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
-	}
-	if r.next != nil && r.nextCreated != nil {
-		if ks.next, err = openSPPair(ctx, pool, ko, *r.next, *r.nextCreated); err != nil {
-			return nil, err
-		}
-	}
-	if r.prev != nil {
-		if ks.prev, err = openSPPair(ctx, pool, ko, *r.prev, time.Time{}); err != nil {
-			return nil, err
-		}
 	}
 	return ks, nil
 }
