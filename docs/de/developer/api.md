@@ -649,6 +649,11 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/x/core.comments/elements/{id}/comments` |
 | `PUT` | `/api/v1/x/core.comments/comments/{id}` |
 | `DELETE` | `/api/v1/x/core.comments/comments/{id}` |
+| `POST` | `/api/v1/x/core.comments/comments/{id}/approve` |
+| `GET` | `/api/v1/x/core.comments/moderation` |
+| `PUT` | `/api/v1/x/core.comments/moderation` |
+| `GET` | `/api/v1/x/core.comments/settings` |
+| `PUT` | `/api/v1/x/core.comments/settings` |
 | `DELETE` | `/api/v1/x/core.favorites/{type}/{id}` |
 | `PUT` | `/api/v1/x/core.favorites/order` |
 | `GET` | `/api/v1/x/core.favorites/` |
