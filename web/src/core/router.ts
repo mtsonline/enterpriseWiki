@@ -39,6 +39,14 @@ export function onNavigate(fn: () => void): void { afterNavigate = fn; }
  * positions of the page are filled then, so nothing moves afterwards). */
 export function onBeforeMount(fn: (view: HTMLElement) => Promise<void>): void { beforeMount = fn; }
 
+let beforeShow: (() => Promise<void>) | null = null;
+/**
+ * onBeforeShow runs after a view is built and before it is shown: what the
+ * frame of the page needs for it (the settings of its template) arrives
+ * first, so the page is not drawn a second time while somebody types.
+ */
+export function onBeforeShow(fn: () => Promise<void>): void { beforeShow = fn; }
+
 /**
  * Navigates to url (same origin). A page with unsaved changes asks first
  * (guardLeave); force: the page saved or dropped its changes itself.
@@ -237,6 +245,7 @@ async function render(keepFocus = false): Promise<void> {
   mainEl.setAttribute('aria-busy', 'true');
   try {
     if (view) await view({ params, query, path, main: target });
+    if (seq === renderSeq && beforeShow) await beforeShow();
     if (seq === renderSeq && beforeMount) await buildHidden(mainEl, target, beforeMount);
   } finally {
     if (seq === renderSeq) mainEl.removeAttribute('aria-busy');
