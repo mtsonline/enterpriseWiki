@@ -102,6 +102,7 @@ type Registry struct {
 	// request (approvals.go); onRequest tells about each step
 	actions   map[string]Action
 	onRequest RequestEvent
+	bounds    func() Bounds
 	// Enabled reports whether a plugin is enabled; sources of disabled
 	// plugins rest (nil: all count).
 	Enabled func(owner string) bool

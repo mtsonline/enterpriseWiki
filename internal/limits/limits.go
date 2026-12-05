@@ -44,7 +44,7 @@ var (
 	defs   = map[string]Def{}
 	routes = map[string]string{} // route pattern -> key of its body limit
 	keyRe  = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)+$`)
-	units  = map[string]bool{"kb": true, "mb": true, "bytes": true, "count": true, "seconds": true, "per_second": true, "days": true}
+	units  = map[string]bool{"kb": true, "mb": true, "bytes": true, "count": true, "seconds": true, "per_second": true, "hours": true, "days": true}
 )
 
 // Register declares a limit of owner ("core" or a plugin id). Declaring the

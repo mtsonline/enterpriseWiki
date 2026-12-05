@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -10,6 +11,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 )
 
@@ -49,12 +51,23 @@ func (a *App) registerKeyActions() {
 		},
 	})
 	a.Keys.RegisterPolicyAction()
+	// what a policy may ask is bounded by the expert settings
+	a.Keys.SetBounds(func() keys.Bounds {
+		c := a.Config.Get()
+		return keys.Bounds{
+			Approvals:  int(limits.Value(c, limits.KeysApprovals)),
+			WaitHours:  int(limits.Value(c, limits.KeysWaitHours)),
+			ValidHours: int(limits.Value(c, limits.KeysValidHours)),
+			Entries:    int(limits.Value(c, limits.KeysApprovers)),
+			Listed:     int(limits.Value(c, limits.KeysRequestsListed)),
+		}
+	})
 	a.Keys.SetRequestEvents(a.notifyKeyRequest)
 }
 
 // notifyKeyRequest tells about a step of a request, in its transaction: a
-// new request and each vote go to everybody who may approve and to the
-// person who asked; the end goes to the same people. Nobody is told about
+// new request and each vote go to everybody who may approve it (under its
+// policy) and to the person who asked; the end goes to the same people. Nobody is told about
 // their own step (the notify service leaves out the actor).
 func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, event string) error {
 	// a request is only told about once it is confirmed: before that it
@@ -67,18 +80,13 @@ func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, 
 	if event == "vote" && r.Policy.Approvals == 0 && r.Votes[len(r.Votes)-1].Vote == keys.VoteConfirm {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u
-		WHERE NOT u.disabled AND (u.id = $2 OR
-			EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
-				WHERE ur.user_id = u.id AND (ro.is_admin OR $1 = ANY(ro.permissions)))
-			OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles ro ON ro.id = gr.role_id
-				WHERE ug.user_id = u.id AND (ro.is_admin OR $1 = ANY(ro.permissions))))`, keys.PermApprove, r.RequestedBy)
+	// who may approve under the policy of the request, and who asked
+	to, err := keys.EligibleIDs(ctx, tx, r.Policy.Approvers)
 	if err != nil {
 		return err
 	}
-	to, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil || len(to) == 0 {
-		return err
+	if !slices.Contains(to, r.RequestedBy) {
+		to = append(to, r.RequestedBy)
 	}
 	key := "keys.request." + event
 	if event == "vote" {

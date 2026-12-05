@@ -385,10 +385,13 @@ CREATE INDEX signatures_ref ON signatures(ref);
 -- the person who asks.
 CREATE TABLE key_policies (
     action      text PRIMARY KEY,
-    approvals   int NOT NULL DEFAULT 0 CHECK (approvals BETWEEN 0 AND 20),
-    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours BETWEEN 0 AND 720),
-    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours BETWEEN 1 AND 720),
+    approvals   int NOT NULL DEFAULT 0 CHECK (approvals >= 0),   -- bounds: limits core.keys.*
+    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours >= 0),
+    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours >= 1),
     require     text NOT NULL DEFAULT 'advanced',
+    -- who may approve: {"users": [ids], "groups": [{"id", "min"}], "roles":
+    -- [ids]}; empty: everybody with core.keys.approve
+    approvers   jsonb NOT NULL DEFAULT '{}',
     changed_at  timestamptz NOT NULL DEFAULT now(),
     changed_by  bigint
 );
@@ -415,6 +418,7 @@ CREATE TABLE key_votes (
     user_id      bigint NOT NULL,
     vote         text NOT NULL CHECK (vote IN ('confirm', 'approve', 'veto')),
     signature_id bigint NOT NULL REFERENCES signatures(id),
+    groups       bigint[] NOT NULL DEFAULT '{}',  -- groups of the voter at the vote (minimums per group)
     at           timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (request_id, user_id)
 );
