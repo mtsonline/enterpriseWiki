@@ -68,3 +68,44 @@ func TestApproversValidate(t *testing.T) {
 		}
 	}
 }
+
+// TestChainWeaker: a fixed order is stronger only when it keeps every step
+// in its place and adds steps at the end; another mode is never stronger.
+func TestChainWeaker(t *testing.T) {
+	a, b, c := Approvers{Users: []int64{1}}, Approvers{Groups: []GroupMin{{ID: 2}}}, Approvers{Roles: []int64{3}}
+	chain := func(steps ...Approvers) Policy {
+		return Policy{Mode: ModeChain, Chain: steps, WaitHours: 0, ValidHours: 72, Require: "advanced"}
+	}
+	old := chain(a, b)
+	for name, c := range map[string]struct {
+		p    Policy
+		weak bool
+	}{
+		"same":                 {chain(a, b), false},
+		"a step at the end":    {chain(a, b, c), false},
+		"a step less":          {chain(a), true},
+		"another order":        {chain(b, a), true},
+		"a step in between":    {chain(a, c, b), true},
+		"another step":         {chain(a, c), true},
+		"any of the approvers": {Policy{Mode: ModeKOfN, Approvals: 5, ValidHours: 72, Require: "advanced"}, true},
+	} {
+		if got := c.p.Weaker(old); got != c.weak {
+			t.Errorf("%s: weaker %v, want %v", name, got, c.weak)
+		}
+	}
+	if !chain(a).Weaker(Policy{Approvals: 1, ValidHours: 72, Require: "advanced"}) {
+		t.Error("a fixed order instead of any approvers counts as stronger")
+	}
+	if err := chain().Validate(DefaultBounds); err == nil {
+		t.Error("a fixed order without steps")
+	}
+	if err := chain(a, Approvers{}).Validate(DefaultBounds); err == nil {
+		t.Error("a step without approvers")
+	}
+	if err := chain(Approvers{Groups: []GroupMin{{ID: 2, Min: 1}}}).Validate(DefaultBounds); err == nil {
+		t.Error("a minimum in a step")
+	}
+	if n := chain(a, b, c).normalized(); n.Approvals != 3 || !n.Approvers.Empty() {
+		t.Errorf("normalized: %+v", n)
+	}
+}

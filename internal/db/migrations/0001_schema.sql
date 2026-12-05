@@ -392,6 +392,10 @@ CREATE TABLE key_policies (
     -- who may approve: {"users": [ids], "groups": [{"id", "min"}], "roles":
     -- [ids]}; empty: everybody with core.keys.approve
     approvers   jsonb NOT NULL DEFAULT '{}',
+    -- k_of_n: any approvals of the approvers; chain: the steps of chain
+    -- (each like approvers) one after the other
+    mode        text NOT NULL DEFAULT 'k_of_n' CHECK (mode IN ('k_of_n', 'chain')),
+    chain       jsonb NOT NULL DEFAULT '[]',
     changed_at  timestamptz NOT NULL DEFAULT now(),
     changed_by  bigint
 );
