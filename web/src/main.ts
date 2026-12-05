@@ -18,6 +18,7 @@ import { toast } from './core/announce';
 import { h, mount } from './core/dom';
 import { MAIN } from './core/templateSchema';
 import { loadMessages, t } from './core/i18n';
+import { putBack, typedIn } from './core/carryover';
 import { onBeforeRender, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
 import { hasPerm, isAdmin, rememberedLang, state, stored } from './core/state';
 import type { Principal, Site } from './core/types';
@@ -282,10 +283,13 @@ async function boot(): Promise<void> {
   start(layout.main);
   void showPopups();
   // Texts of the template itself (skip link, landmarks) follow the language.
+  // What a person has typed already is carried over into the page drawn
+  // anew (core/carryover.ts): nothing typed is lost.
   window.addEventListener('ewiki:relayout', () => {
+    const typed = typedIn(layout.main);
     layout = build();
     setMain(layout.main);
-    void rerender();
+    void rerender().then(() => putBack(layout.main, typed));
   });
 }
 

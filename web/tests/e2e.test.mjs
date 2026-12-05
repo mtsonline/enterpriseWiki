@@ -2753,6 +2753,11 @@ test('comments on a page', async () => {
   // may be drawn a second time, for example after a change of the template)
   await idle();
   await page.getByLabel(/your comment|ihr kommentar/i).fill(`Nice page ${run}`);
+  // the frame of the page is built again while the person types (as when
+  // the settings of another template arrive): what was typed stays
+  await page.evaluate(() => window.dispatchEvent(new Event('ewiki:relayout')));
+  await idle();
+  assert.equal(await page.getByLabel(/your comment|ihr kommentar/i).inputValue(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
   await page.locator('.ewcm-item').first().getByRole('button', { name: /^(reply|antworten)$/i }).click();
