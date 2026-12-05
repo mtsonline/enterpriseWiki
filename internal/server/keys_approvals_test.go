@@ -785,6 +785,18 @@ func TestTrustLists(t *testing.T) {
 	if len(fps) != 1 || len(anchors("core.mail")) != 0 {
 		t.Fatalf("lists after adding: %v", fps)
 	}
+	trustedCerts := func() int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_smime_certs WHERE trusted`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// the certificate uploaded before is rated again with the list
+	if trustedCerts() != 1 {
+		t.Fatalf("certificates trusted after the change of the list: %d", trustedCerts())
+	}
 	leaf2, leafKey2 := ca.issue(t, []string{"wiki@example.com"}, 400*24*time.Hour, false)
 	admin.must("POST", "/api/v1/x/signature.smime/certs", map[string]any{"scope": "org", "file": ca.p12(t, leaf2, leafKey2, "s"), "password": "s"}, &cert, 201)
 	if !cert.Trusted {
@@ -814,6 +826,9 @@ func TestTrustLists(t *testing.T) {
 	approver.vote(t, r.ID, "approve")
 	if len(anchors("signature.smime")) != 0 {
 		t.Fatal("not removed after the approval")
+	}
+	if trustedCerts() != 0 {
+		t.Fatalf("certificates still trusted after the authority was removed: %d", trustedCerts())
 	}
 	if c := keeper.c.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.keys.trust.signature.smime", "params": map[string]any{"remove": fps[0]}}, nil); c != 404 {
 		t.Fatalf("removing an authority that is not on the list: %d", c)

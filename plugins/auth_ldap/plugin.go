@@ -73,7 +73,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	coreplugin.RegisterAuthInstances(host, set)
 	// the trust list of the directory servers (K2d); a CA of the settings
 	// outside it shows as not approved in the key inventory
-	host.RegisterTrustPurpose("keys.trust.auth.ldap")
+	host.RegisterTrustPurpose("keys.trust.auth.ldap", nil)
 	host.RegisterKeys(func(ctx context.Context) ([]keys.Item, error) {
 		withCA := false
 		for _, pr := range set.All() {

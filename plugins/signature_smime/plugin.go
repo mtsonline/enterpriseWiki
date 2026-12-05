@@ -77,7 +77,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.Signatures.SetCMSSealer(q.seal)
 	q.routes()
 	// the trust list for the certificates of the organisation and of people
-	host.RegisterTrustPurpose("keys.trust.signature.smime")
+	host.RegisterTrustPurpose("keys.trust.signature.smime", q.rateTrust)
 	host.RegisterWorker("expiry", 6*time.Hour, q.checkExpiry)
 	host.RegisterWorker("revocation", time.Hour, q.checkRevocations)
 	host.RegisterKeys(q.inventory)
