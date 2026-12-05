@@ -91,8 +91,14 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 	if mod != nil {
 		mod(c)
 	}
+	// config.yaml holds the start; the other settings of the test are the
+	// first settings in the database (like after "ewiki setup")
 	cfgPath := filepath.Join(dir, "config.yaml")
-	if err := config.WriteFile(cfgPath, c); err != nil {
+	fileDoc, settings, err := config.SplitDocuments(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
 		t.Fatal(err)
 	}
 	// the warnings and errors of the server are kept and shown when the test
@@ -109,7 +115,7 @@ func setupWith(t *testing.T, mod func(*config.Config)) *env {
 		logOut, level = io.MultiWriter(os.Stderr, kept), slog.LevelInfo
 	}
 	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
-	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true})
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
 	if err != nil {
 		t.Fatal(err)
 	}

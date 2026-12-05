@@ -261,8 +261,14 @@ func newLogger() *slog.Logger {
 }
 
 func (e *env) withApp(migrate bool, fn func(ctx context.Context, a *app.App) error) error {
+	return e.withAppSettings(migrate, nil, fn)
+}
+
+// withAppSettings is withApp with the first settings of a new installation
+// (see app.InstanceOptions.Settings).
+func (e *env) withAppSettings(migrate bool, settings map[string]any, fn func(ctx context.Context, a *app.App) error) error {
 	ctx := identity.WithSite(identity.With(context.Background(), identity.CLI()), e.siteName())
-	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName()})
+	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName(), Settings: settings})
 	if err != nil {
 		return err
 	}
