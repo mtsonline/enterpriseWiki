@@ -355,3 +355,27 @@ func TestSiteMayDifferFromInstanceFile(t *testing.T) {
 		t.Fatal("a value fixed by the file of the site was changed")
 	}
 }
+
+// A change that sets many values at once (the reset of a site) keeps what
+// the file fixes.
+func TestCopyFixed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := WriteDocument(path, map[string]any{"ui": map[string]any{"site_name": "Fixed"}, "feeds": map[string]any{"allow_private": true}}); err != nil {
+		t.Fatal(err)
+	}
+	s := node(t, path, &memBackend{})
+	if err := s.Update(func(c *Config) error {
+		d := Defaults()
+		d.Database, d.Storage = c.Database, c.Storage
+		if err := s.CopyFixed(c, d); err != nil {
+			return err
+		}
+		*c = *d
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.Get(); c.UI.SiteName != "Fixed" || !c.Feeds.AllowPrivate {
+		t.Fatalf("after the reset: %q %v", c.UI.SiteName, c.Feeds.AllowPrivate)
+	}
+}

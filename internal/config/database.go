@@ -244,6 +244,37 @@ func (s *Store) lockedPaths() ([][]string, error) {
 	return append(out, leafPaths(file)...), nil
 }
 
+// CopyFixed puts into to the values the files fix (and those that live
+// only in config.yaml) as they are in from: a change that sets many values
+// at once (a reset of a site) leaves them as they are.
+func (s *Store) CopyFixed(from, to *Config) error {
+	fm, err := toMap(from)
+	if err != nil {
+		return err
+	}
+	tm, err := toMap(to)
+	if err != nil {
+		return err
+	}
+	locked, err := s.lockedPaths()
+	if err != nil {
+		return err
+	}
+	for _, p := range locked {
+		if v, ok := getPath(fm, p); ok {
+			setPath(tm, p, deepCopy(v))
+		} else {
+			deletePath(tm, p)
+		}
+	}
+	n, err := fromMap(tm)
+	if err != nil {
+		return err
+	}
+	*to = *n
+	return nil
+}
+
 // saveDB writes the settings c of the store to its document: what differs
 // from the layers below, without what a file fixes. It refuses a change of
 // a setting fixed by a file.

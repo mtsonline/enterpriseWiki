@@ -671,6 +671,10 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 		d.Mode, d.Database, d.License, d.Sites, d.Server, d.Storage = c.Mode, c.Database, c.License, c.Sites, c.Server, c.Storage
 		d.I18n, d.Mail = c.I18n, c.Mail
 		d.UI.SiteName = c.UI.SiteName
+		// what config.yaml fixes stays as it is
+		if err := s.app.Config.CopyFixed(c, d); err != nil {
+			return err
+		}
 		*c = *d
 		return nil
 	}); err != nil {
