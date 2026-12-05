@@ -9,6 +9,7 @@ import { toast } from '../core/announce';
 import { button, confirmDialog, errorText, pageHeader } from '../components/ui';
 import { approvalsSection, requestAction } from './adminKeyApprovals';
 import { emergencySection, useEmergencyDialog } from './adminKeyEmergency';
+import { trustSection } from './adminKeyTrust';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
@@ -88,5 +89,5 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', { class: 'ew-help' }, t('keys.light_help')),
     h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
     table, await approvalsSection(reload, { emergency: emergency.active ? (r) => useEmergencyDialog(r, reload) : undefined }),
-    await emergencySection(reload), logPart);
+    await emergencySection(reload), await trustSection(reload), logPart);
 }

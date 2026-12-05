@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"testing"
 	"time"
@@ -695,5 +696,126 @@ func TestKeyApprovalChain(t *testing.T) {
 	p := pols.Policies[len(pols.Policies)-1]
 	if p.Action != "core.keys.renew" || p.Mode != "chain" || len(p.Chain) != 3 || p.Approvals != 3 || pols.Names["users"][fmt.Sprint(ids["second"])] != "second" {
 		t.Fatalf("policies: %+v", pols)
+	}
+}
+
+// TestTrustLists (K2d): per purpose the authorities trusted besides those
+// of the system; added and removed only through requests, each list with a
+// policy of its own. Only certificates of an authority are taken. S/MIME
+// counts a certificate as trusted once its authority is on the list.
+func TestTrustLists(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	pw := "Passw0rd!Passw0rd"
+	voters := map[string]*keyVoter{}
+	for n, perms := range map[string][]string{"keeper": {"core.keys.manage"}, "approver": {"core.keys.approve"}} {
+		var u, role struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Keys " + n, "permissions": perms}, &role, 201)
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		c := e.client()
+		c.login(n, pw)
+		voters[n] = newKeyVoter(t, c, origin)
+	}
+	keeper, approver := voters["keeper"], voters["approver"]
+	type lists struct {
+		Lists []struct {
+			ID      string `json:"id"`
+			Action  string `json:"action"`
+			Anchors []struct {
+				Fingerprint string `json:"fingerprint"`
+				Subject     string `json:"subject"`
+			} `json:"anchors"`
+		} `json:"lists"`
+	}
+	anchors := func(purpose string) []string {
+		t.Helper()
+		var l lists
+		keeper.c.must("GET", "/api/v1/admin/keys/trust", nil, &l, 200)
+		for _, x := range l.Lists {
+			if x.ID == purpose {
+				out := []string{}
+				for _, a := range x.Anchors {
+					out = append(out, a.Fingerprint)
+				}
+				return out
+			}
+		}
+		t.Fatalf("no list %s: %+v", purpose, l)
+		return nil
+	}
+	if len(anchors("core.mail")) != 0 || len(anchors("auth.ldap")) != 0 || len(anchors("signature.smime")) != 0 {
+		t.Fatal("trust lists are not empty at the start")
+	}
+	ca := newTestCA(t)
+	caPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.cert.Raw}))
+	leaf, leafKey := ca.issue(t, []string{"wiki@example.com"}, 365*24*time.Hour, false)
+	// only certificates of an authority
+	leafPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw}))
+	if c := keeper.c.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.keys.trust.signature.smime", "params": map[string]any{"add": leafPEM}}, nil); c != 400 {
+		t.Fatalf("a certificate of no authority: %d", c)
+	}
+	// S/MIME before: the certificate of the organisation is not trusted
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"mail": map[string]any{"from": "wiki@example.com"}}, nil, 200)
+	var cert struct {
+		ID      int64 `json:"id"`
+		Trusted bool  `json:"trusted"`
+	}
+	admin.must("POST", "/api/v1/x/signature.smime/certs", map[string]any{"scope": "org", "file": ca.p12(t, leaf, leafKey, "s"), "password": "s"}, &cert, 201)
+	if cert.Trusted {
+		t.Fatal("trusted without the authority on the list")
+	}
+	// added through a request (single person: the confirmation)
+	r := keeper.request(t, "core.keys.trust.signature.smime", map[string]any{"add": caPEM})
+	if _, after := keeper.vote(t, r.ID, "confirm"); after.State != "done" {
+		t.Fatalf("adding the authority: %+v", after)
+	}
+	fps := anchors("signature.smime")
+	if len(fps) != 1 || len(anchors("core.mail")) != 0 {
+		t.Fatalf("lists after adding: %v", fps)
+	}
+	leaf2, leafKey2 := ca.issue(t, []string{"wiki@example.com"}, 400*24*time.Hour, false)
+	admin.must("POST", "/api/v1/x/signature.smime/certs", map[string]any{"scope": "org", "file": ca.p12(t, leaf2, leafKey2, "s"), "password": "s"}, &cert, 201)
+	if !cert.Trusted {
+		t.Fatal("not trusted with the authority on the list")
+	}
+	// the inventory lists it
+	var inv struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	keeper.c.must("GET", "/api/v1/admin/keys", nil, &inv, 200)
+	found := false
+	for _, it := range inv.Items {
+		found = found || it.ID == "core/trust:signature.smime:"+fps[0][:16]
+	}
+	if !found {
+		t.Fatalf("the authority is not in the inventory: %+v", inv.Items)
+	}
+	// each list has its own policy: removing now needs an approval
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", map[string]any{"action": "core.keys.trust.signature.smime", "approvals": 1, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}, nil, 200)
+	r = keeper.request(t, "core.keys.trust.signature.smime", map[string]any{"remove": fps[0]})
+	keeper.vote(t, r.ID, "confirm")
+	if len(anchors("signature.smime")) != 1 {
+		t.Fatal("removed without the approval")
+	}
+	approver.vote(t, r.ID, "approve")
+	if len(anchors("signature.smime")) != 0 {
+		t.Fatal("not removed after the approval")
+	}
+	if c := keeper.c.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.keys.trust.signature.smime", "params": map[string]any{"remove": fps[0]}}, nil); c != 404 {
+		t.Fatalf("removing an authority that is not on the list: %d", c)
 	}
 }

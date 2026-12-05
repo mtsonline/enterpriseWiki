@@ -206,6 +206,35 @@ func (s *Server) routesKeyRequests() {
 		}
 		return req, nil
 	})
+	// GET /api/v1/admin/keys/trust: the trust lists – per purpose the
+	// certificate authorities trusted besides those of the system; changed
+	// through requests (action core.keys.trust.<purpose>)
+	// action: core.keys.trust.list
+	s.handle("GET /api/v1/admin/keys/trust", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		as, err := keys.Anchors(r.Context(), s.app.DB, "")
+		if err != nil {
+			return nil, err
+		}
+		type list struct {
+			keys.TrustPurpose
+			Action  string        `json:"action"`
+			Anchors []keys.Anchor `json:"anchors"`
+		}
+		out := []list{}
+		for _, p := range s.app.Keys.TrustPurposes() {
+			l := list{TrustPurpose: p, Action: keys.TrustAction(p.ID), Anchors: []keys.Anchor{}}
+			for _, a := range as {
+				if a.Purpose == p.ID {
+					l.Anchors = append(l.Anchors, a)
+				}
+			}
+			out = append(out, l)
+		}
+		return map[string]any{"lists": out}, nil
+	})
 	// GET /api/v1/admin/keys/emergency: the emergency code in force (how it
 	// was split, when, by whom; never the code) and the most shares allowed
 	// action: core.keys.emergency.status

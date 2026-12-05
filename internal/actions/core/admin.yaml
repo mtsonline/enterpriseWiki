@@ -527,6 +527,21 @@ actions:
         path_params_json: '{"id": 999999}'
         body_json: '{"vote": "approve"}'
         status: 404
+  - id: core.keys.trust.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/trust
+    success_status: 200
+    summary:
+      text:
+        en: List the trust lists – per purpose the certificate authorities trusted besides those of the system
+        de: Die Vertrauenslisten auflisten – je Zweck die Zertifizierungsstellen, denen neben denen des Systems vertraut wird
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, trust]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
   - id: core.keys.emergency.status
     category: CATEGORY_ACTION
     method: GET
