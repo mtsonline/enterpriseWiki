@@ -2778,9 +2778,15 @@ test('choice of several: a long list gets a filter and keys, people appear after
 test('comments on a page', async () => {
   await page.goto(`${BASE}/app/search?q=quokka${run}`);
   await idle();
+  // the positions of a page are filled once: its blocks load their data once
+  let loads = 0;
+  const count = (r) => { if (/\/comments(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search) && r.method() === 'GET') loads++; };
+  page.on('request', count);
   await page.locator('.ew-result a').first().click();
   await idle();
   await page.waitForSelector('.ewcm');
+  page.off('request', count);
+  assert.equal(loads, 1, 'the comments of the page are loaded once');
   // the click navigates inside the app: the network may still have been idle
   // when idle() looked, so wait again until the page is drawn for good (it
   // may be drawn a second time, for example after a change of the template)
