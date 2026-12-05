@@ -300,6 +300,37 @@ CREATE TABLE keys (
     UNIQUE (name, version)
 );
 
+-- The key log (internal/keys/log.go, K3a): every event about keys, each
+-- entry with the hash of the one before; it only grows (rows cannot be
+-- changed or deleted; resetting the whole site starts it anew).
+CREATE TABLE key_log (
+    seq    bigint PRIMARY KEY CHECK (seq > 0),
+    at     timestamptz NOT NULL,
+    event  text NOT NULL,
+    key    text NOT NULL,
+    actor  text NOT NULL,
+    data   json NOT NULL,   -- json (not jsonb): kept as written, it is hashed
+    prev   bytea,
+    hash   bytea NOT NULL UNIQUE
+);
+-- checkpoints: the hash of an entry sealed with the seal key (hybrid)
+CREATE TABLE key_log_checkpoints (
+    seq         bigint PRIMARY KEY REFERENCES key_log(seq),
+    hash        bytea NOT NULL,
+    key_id      bigint NOT NULL REFERENCES keys(id),
+    sig_ed25519 bytea NOT NULL,
+    sig_mldsa   bytea NOT NULL,
+    at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION key_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'the key log only grows: % is not allowed', TG_OP;
+END $$;
+CREATE TRIGGER key_log_append_only BEFORE UPDATE OR DELETE ON key_log
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+CREATE TRIGGER key_log_checkpoints_append_only BEFORE UPDATE OR DELETE ON key_log_checkpoints
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+
 -- Warnings before an entry of the key inventory ends (internal/app,
 -- K2b): one row per entry, end date and threshold (days, 0: ended), claimed
 -- in the transaction that sends the notifications. A new end date (a

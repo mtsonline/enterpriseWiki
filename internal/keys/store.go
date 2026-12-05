@@ -213,7 +213,11 @@ func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpos
 	if k, err := s.Current(ctx, tx, name); err == nil || !errors.Is(err, ErrNoKey) {
 		return k, err
 	}
-	return s.newHybrid(ctx, tx, name, purpose)
+	k, err = s.newHybrid(ctx, tx, name, purpose)
+	if err != nil {
+		return nil, err
+	}
+	return k, AppendLog(ctx, tx, EventCreate, k.Ref(), map[string]any{"algorithm": k.Algorithm, "purpose": purpose})
 }
 
 // RotateHybrid renews the HybridSig key name of owner: a new version signs
@@ -241,7 +245,7 @@ func (s *Store) RotateHybrid(ctx context.Context, tx pgx.Tx, owner, name string)
 	if _, err := tx.Exec(ctx, `UPDATE keys SET retired_at = now() WHERE name = $1 AND id <> $2 AND retired_at IS NULL`, name, k.ID); err != nil {
 		return nil, err
 	}
-	return k, nil
+	return k, AppendLog(ctx, tx, EventRenew, k.Ref(), map[string]any{"retired": cur.Ref(), "algorithm": k.Algorithm})
 }
 
 // newHybrid creates the next version of the HybridSig key name (the caller

@@ -3875,8 +3875,8 @@ var traps = []trap{
 	{
 		ID: "keys.expiry-once", About: "a warning before a key ends is sent again on every run",
 		File: "internal/app/keyexpiry.go",
-		Old:  "\t\tif err != nil || tag.RowsAffected() == 0 {\n\t\t\treturn err\n\t\t}\n\t\t// who manages keys",
-		New:  "\t\tif err != nil || tag.RowsAffected() < 0 {\n\t\t\treturn err\n\t\t}\n\t\t// who manages keys",
+		Old:  "\t\tif err != nil || tag.RowsAffected() == 0 {\n\t\t\treturn err\n\t\t}\n\t\tif err := keys.AppendLog(ctx, tx, keys.EventWarning,",
+		New:  "\t\tif err != nil || tag.RowsAffected() < 0 {\n\t\t\treturn err\n\t\t}\n\t\tif err := keys.AppendLog(ctx, tx, keys.EventWarning,",
 		Pkg:  "./internal/server/", Tests: "^TestKeyExpiryWarnings$",
 	},
 	{
@@ -3934,5 +3934,33 @@ var traps = []trap{
 		Old:  "AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 AND c.revocation <> 'revoked' ORDER BY c.not_before DESC, c.id DESC LIMIT 1`",
 		New:  "AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 ORDER BY c.not_before DESC, c.id DESC LIMIT 1`",
 		Pkg:  "./internal/server/", Tests: "^TestSMIMERevocation$",
+	},
+	{
+		ID: "keylog.chain", About: "a changed entry of the key log goes unnoticed",
+		File: "internal/keys/log.go",
+		Old:  "\t\tcase string(entryHash(e.Prev, e.Seq, e.At, e.Event, e.Key, e.Actor, e.Data)) != string(e.Hash):",
+		New:  "\t\tcase false:",
+		Pkg:  "./internal/server/", Tests: "^TestKeyLog$",
+	},
+	{
+		ID: "keylog.gap", About: "a missing entry of the key log goes unnoticed",
+		File: "internal/keys/log.go",
+		Old:  "\t\tcase e.Seq != want:",
+		New:  "\t\tcase e.Seq != e.Seq:",
+		Pkg:  "./internal/server/", Tests: "^TestKeyLog$",
+	},
+	{
+		ID: "keylog.seal", About: "a checkpoint with a wrong seal counts",
+		File: "internal/keys/log.go",
+		Old:  "\t\tif !edOK || !mlOK {",
+		New:  "\t\tif !edOK && !mlOK && false {",
+		Pkg:  "./internal/server/", Tests: "^TestKeyLog$",
+	},
+	{
+		ID: "keylog.append-only", About: "entries of the key log can be changed",
+		File: "internal/db/migrations/0001_schema.sql",
+		Old:  "CREATE TRIGGER key_log_append_only BEFORE UPDATE OR DELETE ON key_log\n",
+		New:  "CREATE TRIGGER key_log_append_only BEFORE INSERT ON key_log_checkpoints\n",
+		Pkg:  "./internal/server/", Tests: "^TestKeyLog$",
 	},
 }

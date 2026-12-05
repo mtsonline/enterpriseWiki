@@ -388,6 +388,36 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.keys.log
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log
+    success_status: 200
+    summary:
+      text:
+        en: List the key log, newest first (before=SEQ, limit=N)
+        de: Das Schlüssel-Logbuch auflisten, neueste zuerst (before=NR, limit=N)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.log.verify
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log/verify
+    success_status: 200
+    summary:
+      text:
+        en: Check the key log (chain and sealed checkpoints)
+        de: Das Schlüssel-Logbuch prüfen (Kette und versiegelte Kontrollpunkte)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-verify]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
   - id: core.keys.renew
     category: CATEGORY_ACTION
     method: POST

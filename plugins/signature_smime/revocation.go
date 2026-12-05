@@ -96,6 +96,13 @@ func (p *Plugin) checkRevocationOf(ctx context.Context, id int64) error {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
+		var ref string
+		if err := tx.QueryRow(ctx, `SELECT k.name || '@' || k.version FROM plugin_smime_certs c JOIN keys k ON k.id = c.key_id WHERE c.id=$1`, id).Scan(&ref); err != nil {
+			return err
+		}
+		if err := keys.AppendLog(ctx, tx, keys.EventRevoked, ref, map[string]any{"source": r.Source, "revoked_at": r.RevokedAt}); err != nil {
+			return err
+		}
 		to := []int64{}
 		link := "/app/admin/smime"
 		if userID != nil {

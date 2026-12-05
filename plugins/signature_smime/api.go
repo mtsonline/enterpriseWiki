@@ -17,6 +17,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
@@ -292,6 +293,14 @@ func (p *Plugin) remove(ctx context.Context, id int64) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		// the key goes with its certificate (trigger): in the key log first
+		var ref string
+		if err := tx.QueryRow(ctx, `SELECT k.name || '@' || k.version FROM plugin_smime_certs c JOIN keys k ON k.id = c.key_id WHERE c.id=$1`, id).Scan(&ref); err != nil {
+			return err
+		}
+		if err := keys.AppendLog(ctx, tx, keys.EventDelete, ref, map[string]any{"certificate": c.Fingerprint}); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM plugin_smime_certs WHERE id=$1`, id); err != nil {
 			return err
 		}

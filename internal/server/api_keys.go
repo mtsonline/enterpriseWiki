@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -30,6 +31,24 @@ func (s *Server) routesKeys() {
 			}
 		}
 		return map[string]any{"items": items, "lights": lights}, nil
+	})
+	// GET /api/v1/admin/keys/log?before=SEQ&limit=N: the key log, newest first
+	// action: core.keys.log
+	s.handle("GET /api/v1/admin/keys/log", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		return keys.LogPage(r.Context(), s.app.DB, before, limit)
+	})
+	// GET /api/v1/admin/keys/log/verify: checks the chain and the sealed checkpoints
+	// action: core.keys.log.verify
+	s.handle("GET /api/v1/admin/keys/log/verify", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		return keys.VerifyLog(r.Context(), s.app.DB)
 	})
 	// POST /api/v1/admin/keys/renew {"name": "core/seal"}: a new version of
 	// the key signs from now on, the old one only verifies (core.keys.manage)
