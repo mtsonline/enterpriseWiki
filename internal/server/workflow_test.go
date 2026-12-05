@@ -740,7 +740,7 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	if x := run(c5.ID); x.Status != "open" || !strings.Contains(x.LastError, "internal") {
 		t.Fatalf("http step to an internal address without permission: %+v", x)
 	}
-	if err := e.app.Config.Update(func(cf *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(cf *config.Config) error {
 		cf.Plugins.Macros.HTTPAllowPrivate = true
 		return nil
 	}); err != nil {
