@@ -2748,6 +2748,10 @@ test('comments on a page', async () => {
   await page.locator('.ew-result a').first().click();
   await idle();
   await page.waitForSelector('.ewcm');
+  // the click navigates inside the app: the network may still have been idle
+  // when idle() looked, so wait again until the page is drawn for good (it
+  // may be drawn a second time, for example after a change of the template)
+  await idle();
   await page.getByLabel(/your comment|ihr kommentar/i).fill(`Nice page ${run}`);
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
