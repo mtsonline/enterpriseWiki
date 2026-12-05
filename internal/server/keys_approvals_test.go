@@ -402,7 +402,7 @@ func TestKeyApproversByGroup(t *testing.T) {
 	// protection has only one person; a group of a category; nobody
 	for _, bad := range []map[string]any{
 		policy(1, twoGroups),
-		policy(2, map[string]any{"groups": []map[string]any{{"id": dp.ID, "min": 2}}}),
+		policy(2, map[string]any{"groups": []map[string]any{{"id": it.ID, "min": 0}, {"id": dp.ID, "min": 2}}}),
 		policy(2, map[string]any{"users": []int64{ids["it1"], 999999}}),
 	} {
 		if code := keeper.c.do("PUT", "/api/v1/admin/keys/policies", bad, nil); code != 400 {

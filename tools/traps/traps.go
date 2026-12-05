@@ -4030,7 +4030,7 @@ var traps = []trap{
 		ID: "keys.approvers-listed", About: "people outside the listed approvers vote",
 		File: "internal/keys/approvals.go",
 		Old:  "\tAND ($5 OR u.id = ANY($2)",
-		New:  "\tAND (true OR u.id = ANY($2)",
+		New:  "\tAND ($5 OR true OR u.id = ANY($2)",
 		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
 	},
 	{
