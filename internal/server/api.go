@@ -18,10 +18,14 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 }
 
 // adminPerms maps administrative routes to the global permission they need
-// (longest prefix wins). Routes without an entry are for administrators only.
+// (longest prefix wins; an entry may start with a method). Routes without
+// an entry are for administrators only.
 var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/users", "core.users.manage"},
 	{"/api/v1/admin/keys", "core.keys.view"},
+	{"PUT /api/v1/admin/keys/policies", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests/", "core.keys.view"}, // votes: checked per vote
 	{"/api/v1/admin/groups", "core.groups.manage"},
 	{"/api/v1/admin/roles", "core.roles.manage"},
 	{"/api/v1/admin/permissions", "core.roles.manage"},
@@ -53,12 +57,21 @@ var adminPerms = []struct{ prefix, perm string }{
 
 // routePerm returns the permission of an administrative route pattern.
 func routePerm(pattern string) string {
-	_, path, _ := strings.Cut(pattern, " ")
-	best := ""
+	method, path, _ := strings.Cut(pattern, " ")
+	best := -1
 	key := ""
 	for _, e := range adminPerms {
-		if strings.HasPrefix(path, e.prefix) && len(e.prefix) > len(best) {
-			best, key = e.prefix, e.perm
+		// an entry may name a method ("PUT /api/…"): it wins over the
+		// same path without one
+		p, n := e.prefix, len(e.prefix)
+		if m, rest, ok := strings.Cut(p, " "); ok {
+			if m != method {
+				continue
+			}
+			p, n = rest, len(rest)+1
+		}
+		if strings.HasPrefix(path, p) && n > best {
+			best, key = n, e.perm
 		}
 	}
 	return key

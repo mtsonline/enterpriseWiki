@@ -418,24 +418,133 @@ actions:
     examples:
       - name: default
         as: member
-  - id: core.keys.renew
+  - id: core.keys.policies
     category: CATEGORY_ACTION
-    method: POST
-    path: /api/v1/admin/keys/renew
-    success_status: 204
+    method: GET
+    path: /api/v1/admin/keys/policies
+    success_status: 200
     summary:
       text:
-        en: Renew a key (a new version signs, the old one only verifies)
-        de: Einen Schlüssel erneuern (eine neue Version signiert, die alte prüft nur noch)
-    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
-    cli: {command: [keys, renew]}
+        en: List the policies of the critical key actions (approvals, waiting time, validity, signature) and how many people may approve
+        de: Die Richtlinien der kritischen Schlüssel-Aktionen auflisten (Freigaben, Wartezeit, Gültigkeit, Signatur) und wie viele Personen freigeben dürfen
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, policies]}
     ui: {entry: /app/admin/keys}
     examples:
+      - name: default
+        as: member
+  - id: core.keys.policy
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/policies
+    success_status: 200
+    summary:
+      text:
+        en: Change the policy of a critical key action; a stronger one applies at once, a weaker one becomes a request (202)
+        de: Die Richtlinie einer kritischen Schlüssel-Aktion ändern; eine strengere gilt sofort, eine schwächere wird ein Antrag (202)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, policy]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"action": "core.keys.renew", "approvals": 0, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}'
+      - name: too_many
+        as: member
+        body_json: '{"action": "core.keys.renew", "approvals": 21, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}'
+        status: 400
+  - id: core.keys.requests
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/requests
+    success_status: 200
+    summary:
+      text:
+        en: List the requests for critical key actions with their votes, open ones first
+        de: Die Anträge für kritische Schlüssel-Aktionen mit ihren Stimmen auflisten, offene zuerst
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, requests]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests
+    success_status: 201
+    summary:
+      text:
+        en: Ask for a critical key action, e.g. renewing a key; it runs after the signed confirmation and the approvals of its policy
+        de: Eine kritische Schlüssel-Aktion beantragen, z. B. einen Schlüssel erneuern; sie läuft nach der signierten Bestätigung und den Freigaben ihrer Richtlinie
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"action": "core.keys.renew", "params": {"name": "core/seal"}}'
       - name: not_renewable
         as: member
-        body_json: '{"name": "core/vault"}'
+        body_json: '{"action": "core.keys.renew", "params": {"name": "core/vault"}}'
         status: 400
+  - id: core.keys.request.sign
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/sign
+    success_status: 200
+    summary:
+      text:
+        en: Start the signature of a vote on a request (confirm, approve or veto)
+        de: Die Signatur einer Stimme zu einem Antrag beginnen (bestätigen, freigeben oder ablehnen)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, request-sign]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"vote": "approve", "method": "signature.passkey"}'
+        status: 404
+  - id: core.keys.request.vote
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/votes
+    success_status: 200
+    summary:
+      text:
+        en: Cast a signed vote on a request; the request runs when its policy is met
+        de: Eine signierte Stimme zu einem Antrag abgeben; der Antrag läuft, wenn seine Richtlinie erfüllt ist
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-vote]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"vote": "approve"}'
+        status: 404
+  - id: core.keys.request.cancel
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/cancel
+    success_status: 200
+    summary:
+      text:
+        en: Withdraw an open or waiting request (the person who asked, or who manages keys)
+        de: Einen offenen oder wartenden Antrag zurückziehen (wer ihn gestellt hat oder Schlüssel verwaltet)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-cancel]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        status: 404
   - id: core.secrets.rewrap
     category: CATEGORY_ACTION
     method: POST

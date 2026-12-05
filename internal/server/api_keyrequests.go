@@ -60,9 +60,6 @@ func (s *Server) routesKeyRequests() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		if err := perm.Require(r.Context(), "core.keys.manage"); err != nil {
-			return nil, err
-		}
 		var p keys.Policy
 		if err := h.Decode(r, &p); err != nil {
 			return nil, err
@@ -119,9 +116,6 @@ func (s *Server) routesKeyRequests() {
 	// action: core.keys.request
 	s.handle("POST /api/v1/admin/keys/requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
-			return nil, err
-		}
-		if err := perm.Require(r.Context(), "core.keys.manage"); err != nil {
 			return nil, err
 		}
 		var in struct {

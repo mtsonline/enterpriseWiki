@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/server"
 )
 
 // keyRequest is a request for a critical key action as the API returns it.
@@ -321,6 +323,23 @@ func TestKeyApprovals(t *testing.T) {
 		}
 		if !found {
 			t.Fatalf("the key log has no %q: %v", want, events)
+		}
+	}
+}
+
+// TestRoutePermByMethod: an entry of adminPerms with a method wins over
+// the same path without one, and only for that method.
+func TestRoutePermByMethod(t *testing.T) {
+	for pattern, want := range map[string]string{
+		"GET /api/v1/admin/keys/policies":              "core.keys.view",
+		"PUT /api/v1/admin/keys/policies":              "core.keys.manage",
+		"GET /api/v1/admin/keys/requests":              "core.keys.view",
+		"POST /api/v1/admin/keys/requests":             "core.keys.manage",
+		"POST /api/v1/admin/keys/requests/{id}/votes":  "core.keys.view",
+		"POST /api/v1/admin/keys/requests/{id}/cancel": "core.keys.view",
+	} {
+		if got := server.RoutePerm(pattern); got != want {
+			t.Errorf("%s: %q, want %q", pattern, got, want)
 		}
 	}
 }

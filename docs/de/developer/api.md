@@ -558,7 +558,13 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/secrets` |
 | `POST` | `/api/v1/admin/secrets/rewrap` |
 | `GET` | `/api/v1/admin/keys` |
-| `POST` | `/api/v1/admin/keys/renew` |
+| `GET` | `/api/v1/admin/keys/policies` |
+| `PUT` | `/api/v1/admin/keys/policies` |
+| `GET` | `/api/v1/admin/keys/requests` |
+| `POST` | `/api/v1/admin/keys/requests` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/sign` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/votes` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/cancel` |
 | `GET` | `/api/v1/admin/keys/log` |
 | `GET` | `/api/v1/admin/keys/log/verify` |
 | `PUT` | `/api/v1/admin/limits` |
