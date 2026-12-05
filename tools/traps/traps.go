@@ -3980,8 +3980,8 @@ var traps = []trap{
 	{
 		ID: "keys.approvals-count", About: "a request runs before it has the approvals of its policy",
 		File: "internal/keys/approvals.go",
-		Old:  "req.Approvals() < req.Policy.Approvals {",
-		New:  "req.Approvals() < 0 {",
+		Old:  "\tif q.Approvals() < q.Policy.Approvals {",
+		New:  "\tif q.Approvals() < 0 {",
 		Pkg:  "./internal/server/", Tests: "^TestKeyApprovals$",
 	},
 	{
