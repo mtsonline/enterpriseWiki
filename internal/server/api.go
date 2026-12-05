@@ -27,6 +27,8 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"POST /api/v1/admin/keys/requests", "core.keys.manage"},
 	{"POST /api/v1/admin/keys/requests/", "core.keys.view"}, // votes: checked per vote
 	{"POST /api/v1/admin/keys/requests/{id}/emergency", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests/{id}/backup", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/backup/test", "core.keys.manage"},
 	{"/api/v1/admin/groups", "core.groups.manage"},
 	{"/api/v1/admin/roles", "core.roles.manage"},
 	{"/api/v1/admin/permissions", "core.roles.manage"},

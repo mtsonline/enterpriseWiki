@@ -56,6 +56,8 @@ func (a *App) registerKeyActions() {
 	})
 	a.Keys.RegisterPolicyAction()
 	a.Keys.RegisterEmergencyAction(func() int { return int(limits.Value(a.Config.Get(), limits.KeysEmergencyMax)) })
+	// the key file belongs to the instance: it is backed up in the site main
+	a.Keys.RegisterBackupAction(func() bool { return a.Site == "main" }, func() int { return int(limits.Value(a.Config.Get(), limits.KeysBackupShares)) })
 	// what a policy may ask is bounded by the expert settings
 	a.Keys.SetBounds(func() keys.Bounds {
 		c := a.Config.Get()

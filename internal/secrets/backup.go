@@ -158,8 +158,9 @@ func OpenBackup(file []byte, password string) ([]byte, error) {
 	salt, e1 := base64.StdEncoding.DecodeString(f.Salt)
 	nonce, e2 := base64.StdEncoding.DecodeString(f.Nonce)
 	ct, e3 := base64.StdEncoding.DecodeString(f.Data)
-	// bounds against a file made to use much memory or time
-	if e1 != nil || e2 != nil || e3 != nil || f.Time == 0 || f.Time > 20 || f.Memory < 8*1024 || f.Memory > 4*1024*1024 || f.Lanes == 0 {
+	// bounds against a file made to use much memory or time (the test run
+	// opens uploaded files on the server)
+	if e1 != nil || e2 != nil || e3 != nil || f.Time == 0 || f.Time > 10 || f.Memory < 8*1024 || f.Memory > 256*1024 || f.Lanes == 0 || f.Lanes > 16 {
 		return nil, errors.New("the backup of the key file is damaged")
 	}
 	key := argon2.IDKey([]byte(password), salt, f.Time, f.Memory, f.Lanes, 32)
