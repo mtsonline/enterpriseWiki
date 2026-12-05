@@ -4155,8 +4155,8 @@ var traps = []trap{
 	{
 		ID: "settings.import-preview-applies", About: "the preview of an import changes the settings",
 		File: "internal/server/api_settings_transfer.go",
-		Old:  "\tif !in.Apply || len(ans.Changes) == 0 {",
-		New:  "\tif len(ans.Changes) == 0 {",
+		Old:  "\tif err != nil || !in.Apply {",
+		New:  "\tif err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsExportImport$",
 	},
 	{
@@ -4193,5 +4193,12 @@ var traps = []trap{
 		Old:  "\t\tin.configWatch.wake(scope)",
 		New:  "\t\t_ = scope",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsPushedToProcesses$",
+	},
+	{
+		ID: "settings.import-limits-unchecked", About: "an import of a settings file sets a limit beyond its range",
+		File: "internal/server/api_settings_transfer.go",
+		Old:  "\t\t\tif err := limits.Check(k, int64(n)); err != nil {",
+		New:  "\t\t\tif err := limits.Check(k, int64(n)); err != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsFileOtherParts$",
 	},
 }

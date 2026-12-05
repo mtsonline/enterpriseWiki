@@ -297,20 +297,20 @@ func TestSettingsExportImport(t *testing.T) {
 		t.Fatalf("new secret in the preview: %+v", ans.Changes)
 	}
 
-	// left out: values config.yaml fixes, settings with routes of their own,
-	// the switches that only config.yaml may set
+	// left out: values config.yaml fixes, settings a settings file does not
+	// carry, the switches that only config.yaml may set
 	fixInFile(t, e, "ui", "site_name", "Fixed")
-	other := "kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Imported\n  limits:\n    core.search.results: 5\n  plugins:\n    macros:\n      shell: true\n  database:\n    url: postgres://example.com/x\n"
+	other := "kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Imported\n  webhooks:\n    keep_days: 5\n  plugins:\n    macros:\n      shell: true\n  database:\n    url: postgres://example.com/x\n"
 	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": other, "apply": true}, &ans, 200)
 	if !slices.Contains(ans.Locked, "ui.site_name") || len(ans.Changes) != 0 || ans.Applied {
 		t.Fatalf("locked: %+v", ans)
 	}
-	for _, k := range []string{"limits.core.search.results", "plugins.macros.shell", "database.url"} {
+	for _, k := range []string{"webhooks.keep_days", "plugins.macros.shell", "database.url"} {
 		if !slices.Contains(ans.Skipped, k) {
 			t.Errorf("%s not skipped: %v", k, ans.Skipped)
 		}
 	}
-	if raw := e.app.Config.Raw(); raw.UI.SiteName != "Fixed" || raw.Limits["core.search.results"] == 5 {
+	if raw := e.app.Config.Raw(); raw.UI.SiteName != "Fixed" || raw.Webhooks.KeepDays == 5 {
 		t.Fatal("a left-out value was imported")
 	}
 
@@ -455,4 +455,52 @@ func TestSettingsPushedToProcesses(t *testing.T) {
 	notifyOther("While nobody listened", false)
 	await("reconnection")
 	applied("While nobody listened")
+}
+
+// TestSettingsFileOtherParts: the settings file carries the expert
+// settings, the sign-in page and the settings of the website templates,
+// each checked as its own page checks it; a refused part changes nothing.
+func TestSettingsFileOtherParts(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.feeds.keys_per_user": 7}}, nil, 200)
+	admin.must("PUT", "/api/v1/admin/auth/login", map[string]any{"passkey_autofill": false}, nil, 200)
+	admin.must("PUT", "/api/v1/admin/templates/theme.cms/settings", map[string]any{"values": map[string]any{"primary_color": "#123456"}}, nil, 200)
+	var ex struct{ File string }
+	admin.must("GET", "/api/v1/admin/settings/export", nil, &ex, 200)
+	for _, want := range []string{"core.feeds.keys_per_user: 7", "passkey_autofill: false", "'#123456'"} {
+		if !strings.Contains(ex.File, want) {
+			t.Fatalf("export without %q:\n%s", want, ex.File)
+		}
+	}
+	// back to the defaults; the import brings the values back
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.feeds.keys_per_user": nil}}, nil, 200)
+	admin.must("PUT", "/api/v1/admin/auth/login", map[string]any{"passkey_autofill": true}, nil, 200)
+	admin.must("DELETE", "/api/v1/admin/templates/theme.cms/settings", nil, nil, 204)
+	var ans transferAnswer
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File}, &ans, 200)
+	for _, k := range []string{"limits.core.feeds.keys_per_user", "login.passkey_autofill", "template_settings.theme.cms.primary_color"} {
+		if _, _, ok := ans.change(k); !ok {
+			t.Errorf("preview without %s: %+v", k, ans.Changes)
+		}
+	}
+	admin.must("POST", "/api/v1/admin/settings/import", map[string]any{"file": ex.File, "apply": true}, &ans, 200)
+	c := e.app.Config.Get()
+	if c.Limits["core.feeds.keys_per_user"] != 7 || c.Login.Autofill() || c.TemplateSettings["theme.cms"]["primary_color"] != "#123456" {
+		t.Fatalf("after the import: %v %v %v", c.Limits, c.Login, c.TemplateSettings)
+	}
+	// a part its page would refuse: the import is refused, nothing changes
+	for _, bad := range []string{
+		"kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Changed\n  limits:\n    core.feeds.keys_per_user: 100000\n",
+		"kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Changed\n  template_settings:\n    theme.cms:\n      primary_color: 'red;}body{display:none'\n",
+		"kind: settings\nversion: 1\nsettings:\n  ui:\n    site_name: Changed\n  limits:\n    not.a.limit: 3\n",
+	} {
+		if got := admin.do("POST", "/api/v1/admin/settings/import", map[string]any{"file": bad, "apply": true}, nil); got != 400 {
+			t.Errorf("refused part: status %d\n%s", got, bad)
+		}
+	}
+	if e.app.Config.Get().UI.SiteName == "Changed" {
+		t.Fatal("a refused import changed the settings")
+	}
 }
