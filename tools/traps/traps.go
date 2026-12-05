@@ -4148,8 +4148,8 @@ var traps = []trap{
 	{
 		ID: "config.secrets-place", About: "a sealed secret of the settings opens at another place",
 		File: "internal/app/configdb.go",
-		Old:  "func (b configBackend) aad(path string) string { return configAAD(b.scope, path) }",
-		New:  "func (b configBackend) aad(path string) string { _ = path; return configAAD(b.scope, \"\") }",
+		Old:  "func configAAD(scope, path string) string { return \"config_documents:\" + scope + \":\" + path }",
+		New:  "func configAAD(scope, path string) string { _ = path; return \"config_documents:\" + scope }",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsSecretsSealed$",
 	},
 	{
