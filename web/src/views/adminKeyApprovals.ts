@@ -170,7 +170,10 @@ function voteLine(v: KeyVote): HTMLElement {
     button(t('keys.request.show_signature'), () => void openSignature(v.signature_id), { variant: 'link' }));
 }
 
-function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<void>): HTMLElement {
+/** What a request offers beyond votes (the emergency code, K3c). */
+export interface RequestExtras { emergency?: (r: KeyRequest) => void }
+
+function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<void>, extras: RequestExtras): HTMLElement {
   const me = state.user?.id;
   const mine = r.requested_by === me;
   const voted = r.votes.some((v) => v.user_id === me);
@@ -188,6 +191,11 @@ function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<v
   if (open && !mine && !voted && canApprove) {
     if (r.state === 'open') actions.push(act(t('keys.request.approve'), 'approve', 'primary'));
     actions.push(act(t('keys.request.veto'), 'veto', 'danger'));
+  }
+  // a confirmed request may go ahead with the emergency code (when there is one)
+  if (open && extras.emergency && hasPerm('core.keys.manage') && r.votes.some((v) => v.vote === 'confirm')) {
+    const use = extras.emergency;
+    actions.push(button(t('keys.emergency.use'), () => use(r), { variant: 'secondary', ariaLabel: `${t('keys.emergency.use')}: ${what(r)}` }));
   }
   if (open && (mine || hasPerm('core.keys.manage'))) {
     actions.push(button(t('keys.request.cancel'), async () => {
@@ -213,7 +221,7 @@ function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<v
 }
 
 /** The part "Approvals": policies and requests. */
-export async function approvalsSection(reload: () => Promise<void>): Promise<HTMLElement> {
+export async function approvalsSection(reload: () => Promise<void>, extras: RequestExtras = {}): Promise<HTMLElement> {
   const [pol, req] = await Promise.all([
     api.get<{ policies: KeyPolicy[]; approvers: number; names: ApproverNames }>('admin/keys/policies'),
     api.get<{ requests: KeyRequest[]; can_approve: boolean; can_request: boolean }>('admin/keys/requests'),
@@ -242,6 +250,6 @@ export async function approvalsSection(reload: () => Promise<void>): Promise<HTM
     suggestion,
     policies,
     h('h3', null, t('keys.requests')),
-    req.requests.length ? h('ul', { class: 'ew-plain-list ew-keyrequests' }, ...req.requests.map((r) => requestItem(r, req.can_approve, reload)))
+    req.requests.length ? h('ul', { class: 'ew-plain-list ew-keyrequests' }, ...req.requests.map((r) => requestItem(r, req.can_approve, reload, extras)))
       : h('p', null, t('keys.requests_empty')));
 }

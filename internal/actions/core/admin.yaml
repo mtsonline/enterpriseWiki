@@ -527,6 +527,40 @@ actions:
         path_params_json: '{"id": 999999}'
         body_json: '{"vote": "approve"}'
         status: 404
+  - id: core.keys.emergency.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/emergency
+    success_status: 200
+    summary:
+      text:
+        en: Show the emergency code in force (how it was split, when, by whom; never the code)
+        de: Den gültigen Notfall-Code anzeigen (wie er geteilt ist, wann, von wem; nie den Code)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, emergency]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.request.emergency
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/emergency
+    success_status: 200
+    summary:
+      text:
+        en: Carry out a confirmed request with the shares of the emergency code, without its missing approvals and waiting time
+        de: Einen bestätigten Antrag mit den Teilen des Notfall-Codes ausführen, ohne die fehlenden Freigaben und die Wartezeit
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-emergency]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"shares": ["EWK1-2-1-AAAA-AAAA"]}'
+        status: 404
   - id: core.keys.request.cancel
     category: CATEGORY_ACTION
     method: POST

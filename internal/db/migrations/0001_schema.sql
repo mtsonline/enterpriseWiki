@@ -422,6 +422,23 @@ CREATE TABLE key_votes (
     at           timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (request_id, user_id)
 );
+-- The emergency code (internal/keys/emergency.go, K3c): only the SHA-256
+-- of the code, which the browser made and split into printed shares; one
+-- is in force, each is used once.
+CREATE TABLE key_emergency (
+    id         bigserial PRIMARY KEY,
+    hash       bytea NOT NULL CHECK (length(hash) = 32),
+    shares     int NOT NULL CHECK (shares >= 2),
+    threshold  int NOT NULL CHECK (threshold >= 2 AND threshold <= shares),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL,
+    request_id bigint REFERENCES key_requests(id),
+    state      text NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'used', 'replaced')),
+    ended_at   timestamptz,
+    used_by    bigint,
+    used_for   bigint REFERENCES key_requests(id)
+);
+CREATE UNIQUE INDEX key_emergency_active ON key_emergency((true)) WHERE state = 'active';
 
 -- How far this site has turned the account changes (identity_changes) into events.
 CREATE TABLE identity_cursor (

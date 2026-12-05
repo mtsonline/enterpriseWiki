@@ -1099,3 +1099,13 @@ body.ewc-dark .ew-on-light { display: none; }
 /* the settings of a category: one unit, Save and Cancel below every tab */
 .ew-settings-actions { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--ew-border); }
 .ew-rule-removed th, .ew-rule-removed td { color: var(--ew-text-muted); }
+
+/* the shares of the emergency code (views/adminKeyEmergency.ts): printed
+   alone, one share per page */
+.ew-share-code { font-family: var(--ew-mono); font-size: 1.05rem; word-break: break-all; }
+@media print {
+  body.ew-print-shares > *:not(dialog[open]) { display: none !important; }
+  body.ew-print-shares dialog[open] { position: static; inset: auto; border: 0; box-shadow: none; max-width: none; max-height: none; overflow: visible; }
+  body.ew-print-shares .ew-dialog-head button, body.ew-print-shares .ew-dialog-actions, body.ew-print-shares .ew-share-intro { display: none !important; }
+  body.ew-print-shares .ew-share-sheet { break-after: page; }
+}

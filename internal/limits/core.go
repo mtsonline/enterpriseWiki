@@ -45,6 +45,7 @@ const (
 	KeysValidHours     = "core.keys.valid_hours_max"
 	KeysApprovers      = "core.keys.approvers_max"
 	KeysRequestsListed = "core.keys.requests_listed"
+	KeysEmergencyMax   = "core.keys.emergency_shares_max"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -135,6 +136,8 @@ func init() {
 			Label: "Approvers of a policy", Help: "How many people, groups and roles each a policy may name as approvers."},
 		Def{Key: KeysRequestsListed, Group: "keys", Unit: "count", Default: 200, Min: 10, Max: 2000,
 			Label: "Listed requests", Help: "How many requests for key actions the list shows at most, open ones first."},
+		Def{Key: KeysEmergencyMax, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,
+			Label: "Shares of the emergency code", Help: "Into how many printed shares an emergency code may be split at most. At least two shares always give it back."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
 	)
