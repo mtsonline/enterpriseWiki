@@ -8,6 +8,7 @@ import { hasPerm, state } from '../core/state';
 import { toast } from '../core/announce';
 import { button, confirmDialog, errorText, pageHeader } from '../components/ui';
 import { approvalsSection, requestAction } from './adminKeyApprovals';
+import { emergencySection, useEmergencyDialog } from './adminKeyEmergency';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
@@ -49,6 +50,8 @@ function renewButton(it: KeyItem, panel: HTMLElement): HTMLElement | null {
 }
 
 export async function keysAdmin(panel: HTMLElement): Promise<void> {
+  const reload = () => keysAdmin(panel);
+  const emergency = await api.get<{ active: unknown }>('admin/keys/emergency');
   const res = await api.get<{ items: KeyItem[]; lights: Record<'green' | 'yellow' | 'red', number> }>('admin/keys');
   const head = ['light', 'purpose', 'algorithm', 'store', 'protected', 'dates', 'advice'];
   const table = res.items.length ? h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('admin.keys'), tabindex: '0' },
@@ -84,5 +87,6 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', null, t('keys.intro')),
     h('p', { class: 'ew-help' }, t('keys.light_help')),
     h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
-    table, await approvalsSection(() => keysAdmin(panel)), logPart);
+    table, await approvalsSection(reload, { emergency: emergency.active ? (r) => useEmergencyDialog(r, reload) : undefined }),
+    await emergencySection(reload), logPart);
 }

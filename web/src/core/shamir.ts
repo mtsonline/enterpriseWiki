@@ -42,7 +42,7 @@ function div(a: number, b: number): number {
 }
 
 /** Fills bytes with random values (the browser's crypto by default). */
-export type RandomFill = (bytes: Uint8Array) => void;
+export type RandomFill = (bytes: Uint8Array<ArrayBuffer>) => void;
 const cryptoFill: RandomFill = (b) => { crypto.getRandomValues(b); };
 
 /** Splits secret into n shares, any k of which give it back. */
