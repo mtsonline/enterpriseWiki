@@ -251,8 +251,8 @@ func TestKeyApprovals(t *testing.T) {
 	}
 
 	// weaker needs the approvals of the current policy (one approval,
-	// 24 hours): a request, not a change
-	weaker := pol(people["keeper"], 0, 0, 202)
+	// 24 hours): a request, not a change – fewer approvals alone are weaker
+	weaker := pol(people["keeper"], 0, 24, 202)
 	if weaker.Action != "core.keys.policy" || weaker.Policy.Approvals != 1 || weaker.Policy.WaitHours != 24 {
 		t.Fatalf("a weaker policy: %+v", weaker)
 	}
@@ -271,7 +271,7 @@ func TestKeyApprovals(t *testing.T) {
 		Approvers int `json:"approvers"`
 	}
 	people["viewer"].must("GET", "/api/v1/admin/keys/policies", nil, &policies, 200)
-	if len(policies.Policies) != 1 || policies.Policies[0].Approvals != 0 || policies.Policies[0].WaitHours != 0 || policies.Approvers != 2 {
+	if len(policies.Policies) != 1 || policies.Policies[0].Approvals != 0 || policies.Policies[0].WaitHours != 24 || policies.Approvers != 2 {
 		t.Fatalf("policies after the approved change: %+v", policies)
 	}
 
