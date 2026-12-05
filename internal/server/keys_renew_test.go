@@ -12,7 +12,8 @@ import (
 
 // TestKeyRenewal: renewing a key (K2a) makes a new version that signs from
 // then on; the old one is retired and still verifies what it signed. Only
-// with core.keys.manage, only keys whose renewal is registered.
+// with core.keys.manage, only keys whose renewal is registered, and only
+// through a confirmed request (K3b, TestKeyApprovals).
 func TestKeyRenewal(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
@@ -29,6 +30,7 @@ func TestKeyRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	origin := passkeyEnv(t, e)
 	admin := e.client()
 	admin.login("admin", adminPW)
 	pw := "Passw0rd!Passw0rd"
@@ -64,7 +66,7 @@ func TestKeyRenewal(t *testing.T) {
 		t.Fatalf("the seal is not offered for renewal: %+v", inv.Items)
 	}
 	renew := func(cl *client, name string) int {
-		return cl.do("POST", "/api/v1/admin/keys/renew", map[string]any{"name": name}, nil)
+		return cl.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.keys.renew", "params": map[string]any{"name": name}}, nil)
 	}
 	if code := renew(clients["viewer"], "core/seal"); code != 403 {
 		t.Fatalf("renewing with view only: %d", code)
@@ -72,9 +74,7 @@ func TestKeyRenewal(t *testing.T) {
 	if code := renew(clients["keeper"], "core/vault"); code != 400 {
 		t.Fatalf("renewing a key without a registered renewal: %d", code)
 	}
-	if code := renew(clients["keeper"], "core/seal"); code != 204 {
-		t.Fatalf("renewing the seal: %d", code)
-	}
+	newKeyVoter(t, clients["keeper"], origin).renewSeal(t)
 	cur, err := st.Current(ctx, e.app.DB, "core/seal")
 	if err != nil || cur.Version != 2 {
 		t.Fatalf("current version after the renewal: %+v %v", cur, err)
@@ -111,6 +111,7 @@ func TestKeyExpiryWarnings(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	origin := passkeyEnv(t, e)
 	admin := e.client()
 	admin.login("admin", adminPW)
 	ids := map[string]int64{}
@@ -162,9 +163,7 @@ func TestKeyExpiryWarnings(t *testing.T) {
 		t.Fatalf("warnings after the end: %d", warnings("keeper"))
 	}
 	// renewed: the old version is retired and warns no more
-	if code := admin.do("POST", "/api/v1/admin/keys/renew", map[string]any{"name": "core/seal"}, nil); code != 204 {
-		t.Fatalf("renew: %d", code)
-	}
+	newKeyVoter(t, admin, origin).renewSeal(t)
 	if _, err := e.app.DB.Exec(ctx, `DELETE FROM key_warnings`); err != nil {
 		t.Fatal(err)
 	}
@@ -186,9 +185,10 @@ func TestKeyLog(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	origin := passkeyEnv(t, e)
 	admin := e.client()
 	admin.login("admin", adminPW)
-	admin.must("POST", "/api/v1/admin/keys/renew", map[string]any{"name": "core/seal"}, nil, 204)
+	newKeyVoter(t, admin, origin).renewSeal(t)
 	if err := e.app.Workers.RunOnce(ctx, "keys.log.checkpoint"); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,10 @@ func TestKeyLog(t *testing.T) {
 		Actor string `json:"actor"`
 	}
 	admin.must("GET", "/api/v1/admin/keys/log", nil, &log, 200)
-	if len(log) < 2 || log[0].Event != "renew" || log[0].Key != "core/seal@2" || log[0].Actor == "system" || log[len(log)-1].Event != "create" {
+	// newest first: the end of the request, the renewal it carried out,
+	// the confirmation and the request itself; the seal was made first
+	if len(log) < 5 || log[0].Event != "request_done" || log[1].Event != "renew" || log[1].Key != "core/seal@2" || log[1].Actor == "system" ||
+		log[2].Event != "vote" || log[3].Event != "request" || log[len(log)-1].Event != "create" {
 		t.Fatalf("key log: %+v", log)
 	}
 	type check struct {

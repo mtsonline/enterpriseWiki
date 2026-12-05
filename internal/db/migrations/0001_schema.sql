@@ -378,6 +378,47 @@ CREATE TABLE signatures (
 );
 CREATE INDEX signatures_ref ON signatures(ref);
 
+-- Approvals of critical key actions (internal/keys/approvals.go, K3b).
+-- A policy per action says how many other people approve, how long the
+-- request waits for a veto, how long it is valid and how every vote is
+-- signed; without a row the action needs only the signed confirmation of
+-- the person who asks.
+CREATE TABLE key_policies (
+    action      text PRIMARY KEY,
+    approvals   int NOT NULL DEFAULT 0 CHECK (approvals BETWEEN 0 AND 20),
+    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours BETWEEN 0 AND 720),
+    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours BETWEEN 1 AND 720),
+    require     text NOT NULL DEFAULT 'advanced',
+    changed_at  timestamptz NOT NULL DEFAULT now(),
+    changed_by  bigint
+);
+-- A request: the action with its parameters and the policy that applies,
+-- both fixed when it is made (every vote signs exactly this).
+CREATE TABLE key_requests (
+    id           bigserial PRIMARY KEY,
+    action       text NOT NULL,
+    params       jsonb NOT NULL DEFAULT '{}',
+    policy       jsonb NOT NULL,
+    requested_by bigint NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    expires_at   timestamptz NOT NULL,
+    state        text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'waiting', 'done', 'vetoed', 'expired', 'cancelled', 'failed')),
+    ready_at     timestamptz,     -- waiting: runs from then on unless vetoed
+    finished_at  timestamptz,
+    error        text NOT NULL DEFAULT ''
+);
+CREATE INDEX key_requests_due ON key_requests(state, ready_at) WHERE state IN ('open', 'waiting');
+-- Votes: the confirmation of the person who asks, approvals and vetoes of
+-- others; each one signed (signatures.id), one per person and request.
+CREATE TABLE key_votes (
+    request_id   bigint NOT NULL REFERENCES key_requests(id) ON DELETE CASCADE,
+    user_id      bigint NOT NULL,
+    vote         text NOT NULL CHECK (vote IN ('confirm', 'approve', 'veto')),
+    signature_id bigint NOT NULL REFERENCES signatures(id),
+    at           timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (request_id, user_id)
+);
+
 -- How far this site has turned the account changes (identity_changes) into events.
 CREATE TABLE identity_cursor (
     id  int PRIMARY KEY DEFAULT 1 CHECK (id = 1),

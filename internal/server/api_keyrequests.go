@@ -1,0 +1,288 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/db"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/signature"
+)
+
+// keyRequestPurpose is the purpose of the signatures of votes on requests.
+const keyRequestPurpose = "core.keys.request"
+
+func keyRequestRef(id int64) string { return fmt.Sprintf("key_request:%d", id) }
+
+// routesKeyRequests: approvals of critical key actions (K3b,
+// internal/keys/approvals.go). A critical action – renewing a key,
+// weakening a policy – becomes a request; the person who asks confirms it
+// with a signature, others approve or veto it with theirs, and the wiki
+// carries it out when the policy of the action is met. Every vote signs
+// the request exactly as it was made.
+func (s *Server) routesKeyRequests() {
+	// votes are evidence about keys: who may see keys may see them
+	s.app.Signatures.RegisterViewer(keyRequestPurpose, func(ctx context.Context, _ string) bool {
+		return perm.Has(ctx, "core.keys.view")
+	})
+	// GET /api/v1/admin/keys/policies: the policy of every critical action
+	// and how many people may approve
+	// action: core.keys.policies
+	s.handle("GET /api/v1/admin/keys/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		ps, err := s.app.Keys.Policies(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		n, err := keys.Approvers(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": ps, "approvers": n}, nil
+	})
+	// PUT /api/v1/admin/keys/policies {"action", "approvals", "wait_hours",
+	// "valid_hours", "require"}: a stronger policy applies at once (200);
+	// a weaker one becomes a request under the current policy (202)
+	// action: core.keys.policy
+	s.handle("PUT /api/v1/admin/keys/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var p keys.Policy
+		if err := h.Decode(r, &p); err != nil {
+			return nil, err
+		}
+		if err := p.Validate(); err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		var out any
+		var weaker bool
+		err := db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error {
+			old, err := keys.PolicyOf(ctx, tx, p.Action)
+			if err != nil {
+				return err
+			}
+			if weaker = p.Weaker(old); !weaker {
+				if err := s.app.Keys.Strengthen(ctx, tx, p); err != nil {
+					return err
+				}
+				out, err = keys.PolicyOf(ctx, tx, p.Action)
+				return err
+			}
+			params, err := json.Marshal(map[string]any{"action": p.Action, "policy": p})
+			if err != nil {
+				return err
+			}
+			out, err = s.app.Keys.NewRequest(ctx, tx, keys.ActionPolicy, params)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if weaker {
+			return h.Accepted{V: out}, nil
+		}
+		return out, nil
+	})
+	// GET /api/v1/admin/keys/requests: the newest requests, open ones first,
+	// with their votes; can_approve says whether the caller may approve
+	// action: core.keys.requests
+	s.handle("GET /api/v1/admin/keys/requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		rs, err := keys.ListRequests(r.Context(), s.app.DB, keys.MaxListedRequests)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"requests": rs, "can_approve": perm.Has(r.Context(), keys.PermApprove), "can_request": perm.Has(r.Context(), "core.keys.manage")}, nil
+	})
+	// POST /api/v1/admin/keys/requests {"action": "core.keys.renew", "params":
+	// {"name": "core/seal"}}: asks for a critical action; it runs only after
+	// the confirmation of the caller and the approvals the policy needs
+	// action: core.keys.request
+	s.handle("POST /api/v1/admin/keys/requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			Action string          `json:"action"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if in.Action == keys.ActionPolicy {
+			return nil, apperr.BadRequest("change a policy with PUT /api/v1/admin/keys/policies")
+		}
+		var req *keys.Request
+		err := db.Tx(r.Context(), s.app.DB, func(tx pgx.Tx) error {
+			var err error
+			req, err = s.app.Keys.NewRequest(r.Context(), tx, in.Action, in.Params)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: req}, nil
+	})
+	// POST /api/v1/admin/keys/requests/{id}/sign {"vote": "confirm"|"approve"|
+	// "veto", "method", "lang"}: starts the signature of a vote; the answer
+	// of the browser goes to …/votes
+	// action: core.keys.request.sign
+	s.handle("POST /api/v1/admin/keys/requests/{id}/sign", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		req, vote, in, err := s.keyVoteStart(r)
+		if err != nil {
+			return nil, err
+		}
+		token, ch, err := s.app.Signatures.Begin(r.Context(), signature.Start{Purpose: keyRequestPurpose, Ref: keyRequestRef(req.ID),
+			Method: in.Method, Require: req.Policy.Require, Lang: in.Lang, Record: req.Record(vote, identity.From(r.Context()).UserID)})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"token": token, "challenge": ch, "require": req.Policy.Require}, nil
+	})
+	// POST /api/v1/admin/keys/requests/{id}/votes {"vote", "signature":
+	// {"token", "answer"}, "lang"}: stores the signed vote; the request may
+	// run at once (no approvals or waiting time left)
+	// action: core.keys.request.vote
+	s.handle("POST /api/v1/admin/keys/requests/{id}/votes", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		_, vote, in, err := s.keyVoteStart(r)
+		if err != nil {
+			return nil, err
+		}
+		if in.Signature == nil || in.Signature.Token == "" {
+			return nil, &apperr.Error{Status: signature.ErrStatus, Code: "signature_required", Msg: "every vote on a request needs a signature"}
+		}
+		ctx := r.Context()
+		uid := identity.From(ctx).UserID
+		id, _ := pathID(r)
+		var req *keys.Request
+		err = db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error {
+			var err error
+			if req, err = keys.GetRequest(ctx, tx, id, true); err != nil {
+				return err
+			}
+			_, digest, err := signature.Canonical(req.Record(vote, uid))
+			if err != nil {
+				return err
+			}
+			sig, _, err := s.app.Signatures.Complete(ctx, tx, in.Signature.Token, in.Lang, in.Signature.Answer, func(pd signature.Pending) error {
+				if pd.Purpose != keyRequestPurpose || pd.Ref != keyRequestRef(req.ID) {
+					return apperr.BadRequest("the signature belongs to another request")
+				}
+				if !bytes.Equal(pd.Digest, digest) {
+					return apperr.Conflict("the signature is for another vote – please sign again")
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			return s.app.Keys.AddVote(ctx, tx, req, vote, sig)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return req, nil
+	})
+	// POST /api/v1/admin/keys/requests/{id}/cancel: withdraws an open or
+	// waiting request (the person who asked, or who manages keys)
+	// action: core.keys.request.cancel
+	s.handle("POST /api/v1/admin/keys/requests/{id}/cancel", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		var req *keys.Request
+		err = db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error {
+			if req, err = keys.GetRequest(ctx, tx, id, true); err != nil {
+				return err
+			}
+			if req.RequestedBy != identity.From(ctx).UserID && !perm.Has(ctx, "core.keys.manage") {
+				return apperr.ErrForbidden
+			}
+			return s.app.Keys.Cancel(ctx, tx, req)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return req, nil
+	})
+}
+
+// keyVoteIn is the body of …/sign and …/votes.
+type keyVoteIn struct {
+	Vote      string `json:"vote"`
+	Method    string `json:"method"`
+	Lang      string `json:"lang"`
+	Signature *struct {
+		Token  string          `json:"token"`
+		Answer json.RawMessage `json:"answer"`
+	} `json:"signature"`
+}
+
+// keyVoteStart checks who may cast which vote on a request: the person who
+// asked confirms (and needs core.keys.manage), others approve or veto with
+// core.keys.approve. The request must still take votes.
+func (s *Server) keyVoteStart(r *http.Request) (*keys.Request, string, keyVoteIn, error) {
+	var in keyVoteIn
+	if err := requireAdmin(r); err != nil {
+		return nil, "", in, err
+	}
+	p := identity.From(r.Context())
+	if p.UserID == 0 {
+		return nil, "", in, apperr.Forbidden("only a person can vote on a request")
+	}
+	id, err := pathID(r)
+	if err != nil {
+		return nil, "", in, err
+	}
+	if err := h.Decode(r, &in); err != nil {
+		return nil, "", in, err
+	}
+	in.Vote = strings.TrimSpace(in.Vote)
+	req, err := keys.GetRequest(r.Context(), s.app.DB, id, false)
+	if err != nil {
+		return nil, "", in, err
+	}
+	switch in.Vote {
+	case keys.VoteConfirm:
+		if req.RequestedBy != p.UserID {
+			return nil, "", in, apperr.Forbidden("only the person who asked confirms a request")
+		}
+		if err := perm.Require(r.Context(), "core.keys.manage"); err != nil {
+			return nil, "", in, err
+		}
+	case keys.VoteApprove, keys.VoteVeto:
+		if req.RequestedBy == p.UserID {
+			return nil, "", in, apperr.Forbidden("the person who asked cannot approve or veto the own request")
+		}
+		if err := perm.Require(r.Context(), keys.PermApprove); err != nil {
+			return nil, "", in, err
+		}
+	default:
+		return nil, "", in, apperr.BadRequest("unknown vote %q", in.Vote)
+	}
+	if !req.Open() {
+		return nil, "", in, apperr.Conflict("this request is closed")
+	}
+	return req, in.Vote, in, nil
+}

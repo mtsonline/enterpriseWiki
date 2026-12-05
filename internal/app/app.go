@@ -256,6 +256,11 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
+	// approved requests of critical key actions run after their waiting
+	// time; open ones end when they are no longer valid (K3b)
+	a.Workers.Register(worker.Job{Name: "keys.requests", Interval: time.Minute, Run: func(ctx context.Context) error {
+		return a.Keys.RunDue(ctx, a.DB)
+	}})
 	a.Workers.Register(worker.Job{Name: "feeds", Interval: 10 * time.Minute, Run: func(ctx context.Context) error {
 		return a.Feeds.RefreshAll(ctx)
 	}})
@@ -440,6 +445,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Keys = keys.NewRegistry()
 	a.Keys.Enabled = a.Kernel.Enabled
 	a.registerCoreKeys(in.Secrets)
+	a.registerKeyActions()
 	base := coreplugin.Host{Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
 		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
