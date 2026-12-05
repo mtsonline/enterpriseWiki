@@ -214,7 +214,10 @@ plugin_settings:
     on_expired: unsigned    # oder hold: E-Mails eines Absenders ohne gültiges Zertifikat im Postausgang anhalten (Neuversuch alle 15 Minuten)
     personal: true          # persönliche Zertifikate erlauben
     seal_evidence: false    # Signatur-Nachweise zusätzlich mit dem Zertifikat der Organisation siegeln
+    revocation_private: false  # Sperrlisten und OCSP-Server dürfen an internen Adressen liegen (eine Stelle in Ihrem Netz)
 ```
+
+**Widerruf.** Ein Hintergrundjob (`signature.smime.revocation`, stündlich) fragt die Zertifizierungsstelle, ob ein Zertifikat widerrufen wurde: zuerst ihre Sperrliste (CRL), sonst ihren OCSP-Server, erneut, wenn die letzte Antwort abläuft, mindestens täglich. Es zählen nur Antworten, die die Ausstellerin signiert hat, und nur solange sie aktuell sind; alles andere ist *unbekannt* (nie *gültig*). Ein widerrufenes Zertifikat signiert nicht mehr (E-Mails und Siegel; mit `on_expired: hold` warten E-Mails seines Absenders), steht rot im Schlüssel-Inventar, und seine Besitzer erfahren es einmal. Scheitert eine spätere Prüfung, wird es dadurch nie wieder gültig. *Details → Jetzt prüfen* fragt sofort (API `POST /api/v1/x/signature.smime/certs/{id}/revocation`, CLI `ewiki smime revocation ID`). Die Adressen stammen aus den Zertifikaten, deshalb werden interne Adressen abgelehnt, solange `revocation_private` sie nicht erlaubt; Weiterleitungen sind begrenzt, und eine Liste darf höchstens `signature.smime.revocation_mb` groß sein (Experteneinstellung, Vorgabe 10 MB).
 
 Signiert wird nach RFC 8551 (`multipart/signed`, CMS mit SHA-256, Zertifikatskette ohne Wurzel). Zertifikate der Organisation müssen eine Adresse enthalten, die das Wiki als Absender verwendet (`from` oder `allowed_from`); persönliche Zertifikate eine bestätigte Adresse der Person. Akzeptiert werden RSA ab 2048 Bit und ECDSA P-256/P-384/P-521 mit Verwendungszweck „E-Mail-Schutz“.
 

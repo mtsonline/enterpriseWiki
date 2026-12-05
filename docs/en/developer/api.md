@@ -722,6 +722,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/x/signature.smime/certs/{id}` |
 | `PATCH` | `/api/v1/x/signature.smime/certs/{id}` |
 | `DELETE` | `/api/v1/x/signature.smime/certs/{id}` |
+| `POST` | `/api/v1/x/signature.smime/certs/{id}/revocation` |
 | `GET` | `/api/v1/x/signature.smime/me` |
 | `POST` | `/api/v1/x/office.collabora/test` |
 | `POST` | `/api/v1/x/office.m365/test` |

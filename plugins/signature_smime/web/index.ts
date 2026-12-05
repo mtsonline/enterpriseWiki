@@ -11,8 +11,9 @@ interface Cert {
   id: number; user_id: number | null; owner?: string; label: string; emails: string[]; subject: string; issuer: string;
   serial: string; fingerprint: string; not_before: string; not_after: string; trusted: boolean; sign_mail: boolean; seal: boolean;
   created_at: string; state: 'valid' | 'future' | 'expired'; days_left: number;
+  revocation: 'good' | 'revoked' | 'unknown'; revocation_source?: string; revocation_reason?: string; revoked_at?: string; revocation_checked?: string;
 }
-interface Settings { mail_signing: boolean; on_expired: 'unsigned' | 'hold'; personal: boolean; seal_evidence: boolean }
+interface Settings { mail_signing: boolean; on_expired: 'unsigned' | 'hold'; personal: boolean; seal_evidence: boolean; revocation_private: boolean }
 interface Me { personal: boolean; emails: string[]; certs: Cert[] }
 
 /** Reads a file as base64 (without the data: prefix). */
@@ -30,8 +31,16 @@ function fmtDate(iso: string): string {
   return isNaN(d.getTime()) ? '' : d.toLocaleDateString(uiLang(), { dateStyle: 'medium' });
 }
 
+/** Revocation as text: revoked on …, not revoked (checked on …), not checked yet or not possible. */
+function revocationText(c: Cert): string {
+  if (c.revocation === 'revoked') return t('signature.smime.revoked', { date: fmtDate(c.revoked_at ?? '') });
+  if (c.revocation === 'good') return t('signature.smime.not_revoked', { date: fmtDate(c.revocation_checked ?? '') });
+  return c.revocation_checked ? t('signature.smime.revocation_unknown', { reason: c.revocation_reason ?? '' }) : t('signature.smime.revocation_pending');
+}
+
 /** Validity as text: valid until …, expires in n days, expired, not yet valid. */
 function stateText(c: Cert): string {
+  if (c.revocation === 'revoked') return revocationText(c);
   if (c.state === 'expired') return t('signature.smime.state_expired', { date: fmtDate(c.not_after) });
   if (c.state === 'future') return t('signature.smime.state_future', { date: fmtDate(c.not_before) });
   if (c.days_left <= 60) return t('signature.smime.state_soon', { date: fmtDate(c.not_after), days: String(c.days_left) });
@@ -56,7 +65,7 @@ function certTable(list: Cert[], opts: { owner: boolean; seal: boolean; reload: 
       });
       use.push(seal.el);
     }
-    const warn = c.state !== 'valid' || c.days_left <= 60;
+    const warn = c.state !== 'valid' || c.days_left <= 60 || c.revocation === 'revoked';
     return h('tr', null,
       h('td', null, h('strong', null, name), c.label ? h('div', { class: 'ew-help' }, c.emails.join(', ')) : null,
         h('div', { class: 'ew-help' }, t('signature.smime.issuer', { issuer: c.issuer })),
@@ -88,6 +97,9 @@ async function detailsDialog(id: number): Promise<void> {
     ...row(t('signature.smime.d_from'), fmtDate(c.not_before)),
     ...row(t('signature.smime.col_valid'), stateText(c)),
     ...row(t('signature.smime.d_trusted'), c.trusted ? t('common.yes') : t('signature.smime.untrusted')),
+    ...row(t('signature.smime.d_revocation'), h('span', null, revocationText(c), ' ', button(t('signature.smime.check_revocation'), async () => {
+      try { c = await api.post<Cert>(`${BASE}/certs/${c.id}/revocation`, {}); toast(revocationText(c)); } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'link' }))),
     ...row(t('signature.smime.d_added'), fmtDate(c.created_at))));
 }
 
@@ -125,15 +137,16 @@ async function adminPage(panel: HTMLElement): Promise<void> {
     const pers = checkbox(t('signature.smime.set_personal'), st.personal, { help: t('signature.smime.set_personal_help') });
     const seal = checkbox(t('signature.smime.set_seal'), st.seal_evidence, { help: t('signature.smime.set_seal_help') });
     const expired = select([{ value: 'unsigned', label: t('signature.smime.on_expired_unsigned') }, { value: 'hold', label: t('signature.smime.on_expired_hold') }], st.on_expired);
+    const revPrivate = checkbox(t('signature.smime.set_revocation_private'), st.revocation_private, { help: t('signature.smime.set_revocation_private_help') });
     const form = h('form', { class: 'ew-form', novalidate: true },
       h('h2', null, t('signature.smime.settings')), signing.el,
       field(t('signature.smime.on_expired'), expired, { help: t('signature.smime.on_expired_help') }),
-      pers.el, seal.el,
+      pers.el, seal.el, revPrivate.el,
       h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       try {
-        await api.put(`${BASE}/settings`, { mail_signing: signing.input.checked, on_expired: expired.value, personal: pers.input.checked, seal_evidence: seal.input.checked });
+        await api.put(`${BASE}/settings`, { mail_signing: signing.input.checked, on_expired: expired.value, personal: pers.input.checked, seal_evidence: seal.input.checked, revocation_private: revPrivate.input.checked });
         toast(t('signature.smime.saved'));
       } catch (e) { toast(errorText(e), 'error'); }
     });

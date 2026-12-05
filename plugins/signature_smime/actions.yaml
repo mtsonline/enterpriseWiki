@@ -121,6 +121,23 @@ actions:
         given: ['signature.smime.cert.add#default']
         path_params_json: '{"id": "${given.signature.smime.cert.add#default.id}"}'
         status: 204
+  - id: signature.smime.cert.revocation
+    category: CATEGORY_ACTION
+    method: POST
+    path: certs/{id}/revocation
+    summary:
+      text:
+        en: Check now whether the authority revoked an S/MIME certificate
+        de: Jetzt prüfen, ob die Zertifizierungsstelle ein S/MIME-Zertifikat widerrufen hat
+    signed_in: true
+    success_status: 200
+    safety: {changes: true, idempotent: true}
+    cli: {command: [smime, revocation], builtin: true}
+    ui: {entry: /app/admin/smime}
+    examples:
+      - name: default
+        given: ['signature.smime.cert.add#default']
+        path_params_json: '{"id": "${given.signature.smime.cert.add#default.id}"}'
   - id: signature.smime.me
     category: CATEGORY_ACTION
     method: GET

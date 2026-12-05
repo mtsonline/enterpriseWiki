@@ -722,6 +722,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/signature.smime/certs/{id}` |
 | `PATCH` | `/api/v1/x/signature.smime/certs/{id}` |
 | `DELETE` | `/api/v1/x/signature.smime/certs/{id}` |
+| `POST` | `/api/v1/x/signature.smime/certs/{id}/revocation` |
 | `GET` | `/api/v1/x/signature.smime/me` |
 | `POST` | `/api/v1/x/office.collabora/test` |
 | `POST` | `/api/v1/x/office.m365/test` |

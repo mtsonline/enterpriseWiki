@@ -23,6 +23,15 @@ CREATE TABLE plugin_smime_certs (
     seal          boolean NOT NULL DEFAULT false, -- organisation only: also seal signature evidence
     warned_days   int,                        -- smallest warning threshold already sent (days)
     expired_noted boolean NOT NULL DEFAULT false,
+    -- revocation (K2c): checked with the revocation list of the issuer,
+    -- else its OCSP server; "unknown" until an answer could be checked
+    revocation        text NOT NULL DEFAULT 'unknown' CHECK (revocation IN ('good', 'revoked', 'unknown')),
+    revocation_source text NOT NULL DEFAULT '',
+    revocation_reason text NOT NULL DEFAULT '',
+    revoked_at        timestamptz,
+    revocation_checked timestamptz,
+    revocation_next   timestamptz,
+    revoked_noted     boolean NOT NULL DEFAULT false,
     created_by    bigint,
     created_at    timestamptz NOT NULL DEFAULT now(),
     CHECK (user_id IS NULL OR NOT seal)
@@ -30,6 +39,7 @@ CREATE TABLE plugin_smime_certs (
 CREATE UNIQUE INDEX plugin_smime_certs_unique ON plugin_smime_certs(fingerprint, COALESCE(user_id, 0));
 CREATE INDEX plugin_smime_certs_emails ON plugin_smime_certs USING gin(emails);
 CREATE INDEX plugin_smime_certs_user ON plugin_smime_certs(user_id);
+CREATE INDEX plugin_smime_certs_revocation ON plugin_smime_certs(revocation_next);
 CREATE UNIQUE INDEX plugin_smime_certs_key ON plugin_smime_certs(key_id);
 
 -- a certificate that goes (deleted by hand, or with its person) takes its

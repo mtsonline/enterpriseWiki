@@ -169,7 +169,7 @@ E-mail queue
 Signatures
   signature verify FILE [--offline]  check an exported signature (record, method, seal of this wiki)
   signature keys                public seal keys of the wiki (fingerprints)
-  smime list|add|set|remove|settings  S/MIME certificates and settings (plugin signature.smime, see ewiki smime)
+  smime list|add|set|remove|revocation|settings  S/MIME certificates, revocation check and settings (plugin signature.smime, see ewiki smime)
 
 Maintenance
   retention run                 apply retention rules now
