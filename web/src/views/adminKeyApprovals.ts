@@ -14,7 +14,7 @@ import { button, confirmDialog, errorText, field, formDialog, select, textInput 
 import { groupPicker, knownGroupsAndRoles, rolePicker, userPicker } from '../components/subjects';
 
 export interface Approvers { users?: number[]; groups?: { id: number; min: number }[]; roles?: number[] }
-export interface KeyPolicy { action: string; approvals: number; wait_hours: number; valid_hours: number; require: string; approvers: Approvers; changed_at?: string }
+export interface KeyPolicy { action: string; approvals: number; wait_hours: number; valid_hours: number; require: string; approvers: Approvers; mode?: 'k_of_n' | 'chain'; chain?: Approvers[]; changed_at?: string }
 /** Names of the people, groups and roles the policies list, by id. */
 type ApproverNames = Record<'users' | 'groups' | 'roles', Record<string, string>>;
 interface KeyVote { user_id: number; name: string; vote: 'confirm' | 'approve' | 'veto'; signature_id: number; at: string }
@@ -128,18 +128,39 @@ async function policyDialog(p: KeyPolicy, approvers: number, names: ApproverName
       case 'wait_veto': approvals.value = '0'; wait.value = '24'; break;
     }
   });
+  // the mode: any of the approvers (k of n) or a fixed order of steps
+  const mode = select([
+    { value: 'k_of_n', label: t('keys.policy.mode.k_of_n') },
+    { value: 'chain', label: t('keys.policy.mode.chain') },
+  ], p.mode ?? 'k_of_n', 'mode');
+  const steps = await chainEditor(p.chain ?? [], names);
+  const anyPart = h('div', null,
+    field(t('keys.policy.template'), template, { help: t('keys.policy.template_help') }),
+    field(t('keys.policy.approvals'), approvals, { help: t('keys.policy.approvals_help', { n: approvers }) }));
+  const anyApprovers = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('keys.policy.approvers')),
+    h('p', { class: 'ew-help' }, t('keys.policy.approvers_help')), users.el, groups.el, minBox, roles.el);
+  const showMode = () => {
+    const chain = mode.value === 'chain';
+    anyPart.hidden = chain;
+    anyApprovers.hidden = chain;
+    steps.el.hidden = !chain;
+  };
+  mode.addEventListener('change', showMode);
+  showMode();
   formDialog(t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }), h('div', null,
     h('p', { class: 'ew-help' }, t('keys.policy.edit_help')),
-    field(t('keys.policy.template'), template, { help: t('keys.policy.template_help') }),
-    field(t('keys.policy.approvals'), approvals, { help: t('keys.policy.approvals_help', { n: approvers }) }),
+    field(t('keys.policy.mode'), mode, { help: t('keys.policy.mode_help') }),
+    anyPart,
     field(t('keys.policy.wait'), wait, { help: t('keys.policy.wait_help') }),
     field(t('keys.policy.valid'), valid, { help: t('keys.policy.valid_help') }),
     field(t('keys.policy.require'), require, { help: t('keys.policy.require_help') }),
-    h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('keys.policy.approvers')),
-      h('p', { class: 'ew-help' }, t('keys.policy.approvers_help')), users.el, groups.el, minBox, roles.el)), t('common.save'), async () => {
+    anyApprovers, steps.el), t('common.save'), async () => {
+    const chain = mode.value === 'chain';
     const out = await api.put<KeyPolicy | KeyRequest>('admin/keys/policies', {
-      action: p.action, approvals: Number(approvals.value), wait_hours: Number(wait.value), valid_hours: Number(valid.value), require: require.value,
-      approvers: { users: users.value(), groups: (groups?.value() ?? []).map((id) => ({ id, min: mins.get(id) ?? 0 })), roles: roles.value() },
+      action: p.action, approvals: chain ? 0 : Number(approvals.value), wait_hours: Number(wait.value), valid_hours: Number(valid.value), require: require.value,
+      mode: mode.value,
+      approvers: chain ? {} : { users: users.value(), groups: (groups?.value() ?? []).map((id) => ({ id, min: mins.get(id) ?? 0 })), roles: roles.value() },
+      chain: chain ? steps.value() : [],
     });
     if ('state' in out) {
       // weaker: a request under the current policy, confirmed right away
@@ -152,7 +173,64 @@ async function policyDialog(p: KeyPolicy, approvers: number, names: ApproverName
   }, { wide: true });
 }
 
+/**
+ * chainEditor edits the steps of a fixed order: each step is a person, a
+ * group or a role (one of them approves the step); steps can be added,
+ * moved and removed.
+ */
+async function chainEditor(initial: Approvers[], names: ApproverNames): Promise<{ el: HTMLElement; value: () => Approvers[] }> {
+  type Kind = 'users' | 'groups' | 'roles';
+  interface Step { kind: Kind; id: number }
+  const steps: Step[] = initial.map((a) => {
+    if (a.users?.length) return { kind: 'users' as Kind, id: a.users[0] };
+    if (a.groups?.length) return { kind: 'groups' as Kind, id: a.groups[0].id };
+    return { kind: 'roles' as Kind, id: a.roles?.[0] ?? 0 };
+  });
+  const list = h('ol', { class: 'ew-chain-steps' });
+  const values: (() => number)[] = [];
+  const draw = async () => {
+    values.length = 0;
+    const items = await Promise.all(steps.map(async (st, i) => {
+      const kind = select([
+        { value: 'users', label: t('keys.policy.step.person') },
+        { value: 'groups', label: t('keys.policy.step.group') },
+        { value: 'roles', label: t('keys.policy.step.role') },
+      ], st.kind, `step-kind-${i}`);
+      const label = t('keys.policy.step.who', { n: i + 1 });
+      const picker = st.kind === 'users'
+        ? userPicker({ label, initial: st.id ? [{ id: st.id, name: names.users[String(st.id)] ?? `#${st.id}` }] : [], onChange: () => { st.id = picker.value()[0] ?? 0; } })
+        : await (st.kind === 'groups' ? groupPicker : rolePicker)({ label, initial: st.id ? [st.id] : [], onChange: () => { st.id = picker.value()[0] ?? 0; } });
+      values.push(() => picker.value()[0] ?? 0);
+      kind.addEventListener('change', () => { st.kind = kind.value as Kind; st.id = 0; void draw(); });
+      const move = (to: number) => { steps.splice(to, 0, ...steps.splice(i, 1)); void draw(); };
+      return h('li', { class: 'ew-chain-step' },
+        field(t('keys.policy.step.kind', { n: i + 1 }), kind), picker.el,
+        h('div', { class: 'ew-actions' },
+          i > 0 ? button(t('keys.policy.step.up'), () => move(i - 1), { variant: 'subtle', ariaLabel: t('keys.policy.step.up_label', { n: i + 1 }) }) : null,
+          i < steps.length - 1 ? button(t('keys.policy.step.down'), () => move(i + 1), { variant: 'subtle', ariaLabel: t('keys.policy.step.down_label', { n: i + 1 }) }) : null,
+          button(t('keys.policy.step.remove'), () => { steps.splice(i, 1); void draw(); }, { variant: 'subtle', ariaLabel: t('keys.policy.step.remove_label', { n: i + 1 }) })));
+    }));
+    list.replaceChildren(...items);
+  };
+  await draw();
+  const el = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('keys.policy.steps')),
+    h('p', { class: 'ew-help' }, t('keys.policy.steps_help')), list,
+    button(t('keys.policy.step.add'), () => { steps.push({ kind: 'users', id: 0 }); void draw(); }, { variant: 'secondary' }));
+  return {
+    el,
+    value: () => steps.map((st, i) => {
+      const id = values[i]?.() || st.id;
+      return st.kind === 'groups' ? { groups: [{ id, min: 0 }] } : { [st.kind]: [id] };
+    }),
+  };
+}
+
 /** Who approves, in words: everybody with the permission, or the list. */
+/** The steps of a fixed order, in words: "1. Anna → 2. IT". */
+function chainText(chain: Approvers[], names: ApproverNames): string {
+  return chain.map((st, i) => `${i + 1}. ${approversText(st, names)}`).join(' → ');
+}
+
 function approversText(a: Approvers | undefined, names: ApproverNames): string {
   const parts = [
     ...(a?.users ?? []).map((id) => names.users[String(id)] ?? `#${id}`),
@@ -215,7 +293,8 @@ function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<v
       r.state === 'open' ? ` · ${t('keys.request.expires', { date: fmtDate(r.expires_at, state.lang) })}` : '',
       r.error ? ` · ${r.error}` : ''),
     h('p', { class: 'ew-help' }, t('keys.request.by', { name: r.requested_by_name, date: fmtDate(r.created_at, state.lang) }), ' · ',
-      t('keys.request.progress', { approvals, needed: r.policy.approvals, wait: r.policy.wait_hours })),
+      r.policy.mode === 'chain' ? t('keys.request.progress_chain', { step: Math.min(approvals + 1, r.policy.approvals), steps: r.policy.approvals, wait: r.policy.wait_hours })
+        : t('keys.request.progress', { approvals, needed: r.policy.approvals, wait: r.policy.wait_hours })),
     r.votes.length ? h('ul', { class: 'ew-plain-list' }, ...r.votes.map(voteLine)) : null,
     actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null);
 }
@@ -232,8 +311,8 @@ export async function approvalsSection(reload: () => Promise<void>, extras: Requ
       h('thead', null, h('tr', null, ...['action', 'approvals', 'approvers', 'wait', 'valid', 'require', ''].map((c) => h('th', { scope: 'col' }, c ? t(`keys.policy.col.${c}`) : h('span', { class: 'sr-only' }, t('keys.policy.col.edit')))))),
       h('tbody', null, ...pol.policies.map((p) => h('tr', { 'data-policy': p.action },
         h('th', { scope: 'row' }, t(`keys.action.${p.action}`)),
-        h('td', null, p.approvals === 0 ? t('keys.policy.single') : String(p.approvals)),
-        h('td', null, approversText(p.approvers, pol.names)),
+        h('td', null, p.mode === 'chain' ? t('keys.policy.chain_steps', { n: p.approvals }) : p.approvals === 0 ? t('keys.policy.single') : String(p.approvals)),
+        h('td', null, p.mode === 'chain' ? chainText(p.chain ?? [], pol.names) : approversText(p.approvers, pol.names)),
         h('td', null, t('keys.policy.hours', { n: p.wait_hours })),
         h('td', null, t('keys.policy.hours', { n: p.valid_hours })),
         h('td', null, requireLabel(p.require)),

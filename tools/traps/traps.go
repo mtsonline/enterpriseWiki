@@ -4082,4 +4082,18 @@ var traps = []trap{
 		New:  "\t\t\tsecret[b] ^= si.Y[b]",
 		Pkg:  "./internal/shamir/", Tests: "^(TestVector|TestSplitCombine)$",
 	},
+	{
+		ID: "keys.chain-order", About: "a later step of a fixed order approves before its turn",
+		File: "internal/keys/approvals.go",
+		Old:  "\t\twho = req.Policy.Chain[step]",
+		New:  "\t\twho = req.Policy.Participants()",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApprovalChain$",
+	},
+	{
+		ID: "keys.chain-extends", About: "a fixed order in another order counts as stronger",
+		File: "internal/keys/approvals.go",
+		Old:  "\tif p.IsChain() && !chainExtends(p.Chain, old.Chain) {",
+		New:  "\tif p.IsChain() && len(p.Chain) < len(old.Chain) {",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApprovalChain$",
+	},
 }
