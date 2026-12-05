@@ -88,6 +88,22 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', null, t('keys.intro')),
     h('p', { class: 'ew-help' }, t('keys.light_help')),
     h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
-    table, await approvalsSection(reload, { emergency: emergency.active ? (r) => useEmergencyDialog(r, reload) : undefined }),
+    table, cbomButton(), await approvalsSection(reload, { emergency: emergency.active ? (r) => useEmergencyDialog(r, reload) : undefined }),
     await emergencySection(reload), await trustSection(reload), logPart);
+}
+
+/** Downloads the inventory as a CBOM (CycloneDX 1.7): for the tools of the
+ * organisation, facts only. */
+function cbomButton(): HTMLElement {
+  return h('div', { class: 'ew-actions' }, h('p', { class: 'ew-help' }, t('keys.cbom_help')), button(t('keys.cbom'), async () => {
+    try {
+      const bom = await api.get<unknown>('admin/keys/cbom');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(bom, null, 2)], { type: 'application/vnd.cyclonedx+json' }));
+      const a = h('a', { href: url, download: 'ewiki-cbom.cdx.json', hidden: true });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toast(errorText(e), 'error'); }
+  }));
 }

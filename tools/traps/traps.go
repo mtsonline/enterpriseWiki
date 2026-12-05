@@ -4201,4 +4201,18 @@ var traps = []trap{
 		New:  "\t\t\tif err := limits.Check(k, int64(n)); err != nil && false {",
 		Pkg:  "./internal/server/", Tests: "^TestSettingsFileOtherParts$",
 	},
+	{
+		ID: "keys.cbom-quantum-level", About: "the CBOM calls a post-quantum method broken by a quantum computer",
+		File: "internal/keys/cbom.go",
+		Old:  "lvl := map[string]int{\"44\": 2, \"65\": 3, \"87\": 5}",
+		New:  "lvl := map[string]int{}",
+		Pkg:  "./internal/keys/", Tests: "^TestCBOM$",
+	},
+	{
+		ID: "keys.cbom-schema", About: "the CBOM is no valid CycloneDX 1.7 document",
+		File: "internal/keys/cbom.go",
+		Old:  "AssetType: \"related-crypto-material\", MaterialProperties:",
+		New:  "AssetType: \"key-material\", MaterialProperties:",
+		Pkg:  "./internal/keys/", Tests: "^TestCBOM$",
+	},
 }

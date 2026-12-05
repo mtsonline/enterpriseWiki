@@ -422,6 +422,22 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.keys.cbom
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/cbom
+    success_status: 200
+    summary:
+      text:
+        en: Export the keys, certificates and methods of the wiki as a CBOM (CycloneDX 1.7, facts only, never a secret)
+        de: Schlüssel, Zertifikate und Verfahren des Wikis als CBOM exportieren (CycloneDX 1.7, nur Angaben, nie ein Geheimnis)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, cbom]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        expect_json: '{"bomFormat": "CycloneDX", "specVersion": "1.7"}'
   - id: core.keys.log
     category: CATEGORY_ACTION
     method: GET

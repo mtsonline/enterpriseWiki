@@ -18,6 +18,8 @@
  "acl.limited_none": "Gives nothing: {grantor} does not have these permissions here (any more).",
  "acl.limited_short": "gives only {perms}",
  "acl.edit_grantor": "Whoever changes a rule gives it from then on. It then gives at most what you have.",
+ "keys.cbom": "Download as CBOM",
+ "keys.cbom_help": "The list as a CBOM (CycloneDX 1.7) for the tools of your organisation: keys, certificates and methods with their quantum safety, never a secret.",
  "limit.core.settings.check_seconds": "Comparing the settings",
  "limit.core.settings.check_seconds.help": "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost.",
  "permissions.grant_replace": "The first own rule of a category replaces the rules from above.",
