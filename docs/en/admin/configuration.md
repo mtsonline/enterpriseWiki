@@ -214,7 +214,10 @@ plugin_settings:
     on_expired: unsigned    # or hold: hold e-mails of a sender without a valid certificate in the outbox (retried every 15 minutes)
     personal: true          # allow personal certificates
     seal_evidence: false    # also seal signature evidence with the certificate of the organisation
+    revocation_private: false  # revocation lists and OCSP servers may be at internal addresses (an authority of your network)
 ```
+
+**Revocation.** A background job (`signature.smime.revocation`, hourly) asks the authority whether a certificate was revoked: its revocation list (CRL) first, else its OCSP server, again when the last answer runs out, at least daily. Only answers the issuer signed count, only while they are current; anything else is *unknown* (never *good*). A revoked certificate signs no more (e-mails and the seal; with `on_expired: hold` e-mails of its sender wait), is red in the key inventory, and its owners hear about it once. A later failure to check never makes it valid again. *Details → Check now* asks at once (API `POST /api/v1/x/signature.smime/certs/{id}/revocation`, CLI `ewiki smime revocation ID`). The addresses come from the certificates, so internal addresses are refused unless `revocation_private` allows them; redirects are limited and a list may be at most `signature.smime.revocation_mb` (expert setting, default 10 MB).
 
 Signing follows RFC 8551 (`multipart/signed`, CMS with SHA-256, certificate chain without the root). Certificates of the organisation must contain an address the wiki uses as a sender (`from` or `allowed_from`); personal certificates a confirmed address of the person. Accepted are RSA from 2048 bits and ECDSA P-256/P-384/P-521 with the key usage "e-mail protection".
 

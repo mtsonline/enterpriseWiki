@@ -77,6 +77,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.Signatures.SetCMSSealer(q.seal)
 	q.routes()
 	host.RegisterWorker("expiry", 6*time.Hour, q.checkExpiry)
+	host.RegisterWorker("revocation", time.Hour, q.checkRevocations)
 	host.RegisterKeys(q.inventory)
 	return nil
 }
@@ -89,6 +90,10 @@ type Settings struct {
 	OnExpired    string `json:"on_expired"` // unsigned | hold
 	Personal     bool   `json:"personal"`
 	SealEvidence bool   `json:"seal_evidence"`
+	// RevocationPrivate: revocation lists and OCSP servers may be at
+	// internal addresses (an authority of the organisation); off by default,
+	// because the addresses come from uploaded certificates
+	RevocationPrivate bool `json:"revocation_private"`
 }
 
 func (p *Plugin) settings() Settings {
@@ -99,7 +104,8 @@ func (p *Plugin) settings() Settings {
 		}
 		return def
 	}
-	out := Settings{MailSigning: b("mail_signing", true), Personal: b("personal", true), SealEvidence: b("seal_evidence", false), OnExpired: "unsigned"}
+	out := Settings{MailSigning: b("mail_signing", true), Personal: b("personal", true), SealEvidence: b("seal_evidence", false), OnExpired: "unsigned",
+		RevocationPrivate: b("revocation_private", false)}
 	if v, _ := s["on_expired"].(string); v == "hold" {
 		out.OnExpired = "hold"
 	}
@@ -155,10 +161,10 @@ func (p *Plugin) SignDetached(ctx context.Context, from string, msgID int64, con
 			key    int64
 		)
 		sql := `SELECT c.id, c.user_id, c.chain, c.key_id FROM plugin_smime_certs c WHERE c.user_id IS NULL AND c.sign_mail
-			AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 ORDER BY c.not_before DESC, c.id DESC LIMIT 1`
+			AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 AND c.revocation <> 'revoked' ORDER BY c.not_before DESC, c.id DESC LIMIT 1`
 		if personal {
 			sql = `SELECT c.id, c.user_id, c.chain, c.key_id FROM plugin_smime_certs c JOIN users u ON u.id = c.user_id
-				WHERE c.sign_mail AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 AND NOT u.disabled
+				WHERE c.sign_mail AND $1 = ANY(c.emails) AND c.not_before <= $2 AND c.not_after > $2 AND c.revocation <> 'revoked' AND NOT u.disabled
 				AND EXISTS (SELECT 1 FROM user_emails e WHERE e.user_id = u.id AND e.email = $1 AND e.verified)
 				ORDER BY c.not_before DESC, c.id DESC LIMIT 1`
 		}
@@ -187,9 +193,10 @@ func (p *Plugin) SignDetached(ctx context.Context, from string, msgID int64, con
 	}
 	if c == nil {
 		// no valid certificate: held only when one for this sender has expired
+		// or was revoked
 		var expired bool
 		if err := p.host.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_smime_certs WHERE sign_mail AND $1 = ANY(emails)
-			AND not_after <= $2 AND ($3 OR user_id IS NULL))`, from, now, st.Personal).Scan(&expired); err != nil {
+			AND (not_after <= $2 OR revocation = 'revoked') AND ($3 OR user_id IS NULL))`, from, now, st.Personal).Scan(&expired); err != nil {
 			return nil, err
 		}
 		if expired && st.OnExpired == "hold" {
@@ -223,7 +230,7 @@ func (p *Plugin) seal(ctx context.Context, q db.Querier, msg []byte) ([]byte, er
 		key   int64
 	)
 	err := q.QueryRow(ctx, `SELECT id, chain, key_id FROM plugin_smime_certs WHERE user_id IS NULL AND seal
-		AND not_before <= $1 AND not_after > $1 ORDER BY not_before DESC, id DESC LIMIT 1`, p.now()).Scan(&id, &chain, &key)
+		AND not_before <= $1 AND not_after > $1 AND revocation <> 'revoked' ORDER BY not_before DESC, id DESC LIMIT 1`, p.now()).Scan(&id, &chain, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		p.host.Log.Warn("S/MIME seal of signature evidence is on, but no valid certificate is marked for it")
 		return nil, nil

@@ -220,7 +220,8 @@ ewiki signature verify FILE [--offline] | ewiki signature keys
 ewiki smime list [--all | --mine --as USER]
 ewiki smime add FILE [--label TEXT] [--password-file PATH | --password-stdin] [--seal] [--no-sign] [--mine --as USER]
 ewiki smime set ID [--label TEXT] [--sign | --no-sign] [--seal | --no-seal] | ewiki smime remove ID
-ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false]
+ewiki smime revocation ID
+ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false] [revocation_private=true|false]
 ewiki mail status|list|show|retry|delete|test|send|bounces ...
 ewiki jobs list | ewiki jobs run NAME
 ewiki cache status|clear

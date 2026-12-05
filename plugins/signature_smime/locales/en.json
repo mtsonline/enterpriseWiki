@@ -69,5 +69,19 @@
  "plugin.name.signature.smime": "S/MIME",
  "signature.smime.keys_org": "S/MIME certificate of the organisation",
  "signature.smime.keys_personal": "Personal S/MIME certificates",
- "signature.smime.keys_renew": "Renew the certificate (upload a new one)."
+ "signature.smime.keys_renew": "Renew the certificate (upload a new one).",
+ "signature.smime.revoked": "revoked by its authority on {date}: it signs no more",
+ "signature.smime.not_revoked": "not revoked (checked on {date})",
+ "signature.smime.revocation_unknown": "revocation could not be checked: {reason}",
+ "signature.smime.revocation_pending": "revocation not checked yet",
+ "signature.smime.d_revocation": "Revocation",
+ "signature.smime.check_revocation": "Check now",
+ "signature.smime.set_revocation_private": "Revocation lists may be at internal addresses",
+ "signature.smime.set_revocation_private_help": "Only for an authority of your organisation inside your network. The addresses come from uploaded certificates, so this is off by default.",
+ "signature.smime.revoked_title": "S/MIME certificate revoked",
+ "signature.smime.revoked_body": "The authority revoked the S/MIME certificate {label} on {date}. It signs no more; upload a new one.",
+ "signature.smime.keys_revoked": "Revoked by its authority: replace the certificate.",
+ "limit.signature.smime.revocation_mb": "Size of a revocation list",
+ "limit.signature.smime.revocation_mb.help": "Upper bound for a revocation list or an OCSP answer of an authority that issued a certificate.",
+ "limits.group.signatures": "Signatures"
 }

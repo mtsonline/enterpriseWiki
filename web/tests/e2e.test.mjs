@@ -2061,6 +2061,10 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
     const det = page.locator('dialog[open]');
     await det.getByText(cert.fingerprint).waitFor();
     await det.getByText(cert.serial).waitFor();
+    // revocation: the test certificate names no revocation list or OCSP server
+    await det.getByText(/revocation not checked yet|widerruf noch nicht geprüft/i).waitFor();
+    await det.getByRole('button', { name: /^(check now|jetzt prüfen)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /could not be checked|ließ sich nicht prüfen/i }).first().waitFor();
     await a11y('S/MIME certificate details');
     await det.getByRole('button', { name: /close|schließen/i }).first().click();
     await det.waitFor({ state: 'detached' });

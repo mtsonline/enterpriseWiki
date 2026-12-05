@@ -81,7 +81,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`pgversion`](../../../internal/pgversion/) | checks of the PostgreSQL version |
 | [`pluginmgr`](../../../internal/pluginmgr/) | installing, updating and removing plugins, rebuilding the program |
 | [`readability`](../../../internal/readability/) | long sentences and words (plain language) |
-| [`keys`](../../../internal/keys/) | inventory of keys, certificates and secrets with the quantum traffic light (`keys.go`); core entries in `internal/app/keys.go`, plugins through `Host.RegisterKeys`. Key store (`store.go`): table `keys`, sealed secret parts, signing only by the owner of the name; keys of certificates (`x509.go`: RSA/ECDSA with certificate, a crypto.Signer instead of the key, the view of one owner `Owned`); renewing: `Registry.RegisterRenewal`/`Renew` in `keys.go`, `Store.RotateHybrid` in [`store.go`](../../../internal/keys/store.go), the seal registered in [`internal/app/keys.go`](../../../internal/app/keys.go), route in [`api_keys.go`](../../../internal/server/api_keys.go); warnings before keys end: [`internal/app/keyexpiry.go`](../../../internal/app/keyexpiry.go) |
+| [`keys`](../../../internal/keys/) | inventory of keys, certificates and secrets with the quantum traffic light (`keys.go`); core entries in `internal/app/keys.go`, plugins through `Host.RegisterKeys`. Key store (`store.go`): table `keys`, sealed secret parts, signing only by the owner of the name; keys of certificates (`x509.go`: RSA/ECDSA with certificate, a crypto.Signer instead of the key, the view of one owner `Owned`); renewing: `Registry.RegisterRenewal`/`Renew` in `keys.go`, `Store.RotateHybrid` in [`store.go`](../../../internal/keys/store.go), the seal registered in [`internal/app/keys.go`](../../../internal/app/keys.go), route in [`api_keys.go`](../../../internal/server/api_keys.go); warnings before keys end: [`internal/app/keyexpiry.go`](../../../internal/app/keyexpiry.go); revocation checks (CRL, OCSP): [`revocation.go`](../../../internal/keys/revocation.go) |
 | [`secrets`](../../../internal/secrets/) | protection of secrets stored in the database |
 | [`server`](../../../internal/server/) | the REST API (`/api/v1`) and delivery of the frontend; routes by area, see below |
 | [`shellcmd`](../../../internal/shellcmd/) | shell commands of the macro and of workflow steps: approval by exact text, safe running |
@@ -210,7 +210,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`search_external`](../../../plugins/search_external/) | `search.external` | External search engine |
 | [`security_crowdsec`](../../../plugins/security_crowdsec/) | `security.crowdsec` | CrowdSec |
 | [`signature_passkey`](../../../plugins/signature_passkey/) | `signature.passkey` | Signature with passkey |
-| [`signature_smime`](../../../plugins/signature_smime/) | `signature.smime` | S/MIME |
+| [`signature_smime`](../../../plugins/signature_smime/) | `signature.smime` | S/MIME; revocation of the certificates in [`revocation.go`](../../../plugins/signature_smime/revocation.go) |
 | [`theme_cms`](../../../plugins/theme_cms/) | `theme.cms` | CMS / website template |
 | [`theme_cms_modern`](../../../plugins/theme_cms_modern/) | `theme.cms.modern` | Website template – modern |
 | [`theme_wiki`](../../../plugins/theme_wiki/) | `theme.wiki` | Wiki template |
