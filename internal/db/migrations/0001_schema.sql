@@ -385,9 +385,9 @@ CREATE INDEX signatures_ref ON signatures(ref);
 -- the person who asks.
 CREATE TABLE key_policies (
     action      text PRIMARY KEY,
-    approvals   int NOT NULL DEFAULT 0 CHECK (approvals BETWEEN 0 AND 20),
-    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours BETWEEN 0 AND 720),
-    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours BETWEEN 1 AND 720),
+    approvals   int NOT NULL DEFAULT 0 CHECK (approvals >= 0),   -- bounds: limits core.keys.*
+    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours >= 0),
+    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours >= 1),
     require     text NOT NULL DEFAULT 'advanced',
     -- who may approve: {"users": [ids], "groups": [{"id", "min"}], "roles":
     -- [ids]}; empty: everybody with core.keys.approve

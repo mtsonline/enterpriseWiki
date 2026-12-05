@@ -63,7 +63,7 @@ func TestApproversValidate(t *testing.T) {
 		"negative minimum":  {Approvers{Groups: []GroupMin{{ID: 1, Min: -1}}}, 1, false},
 		"duplicate group":   {Approvers{Groups: []GroupMin{{ID: 1}, {ID: 1}}}, 1, false},
 	} {
-		if err := c.a.validate(c.approvals); (err == nil) != c.ok {
+		if err := c.a.validate(c.approvals, 50); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

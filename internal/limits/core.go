@@ -40,6 +40,11 @@ const (
 	CategoryFull       = "core.categories.full"
 	IncludesPerPage    = "core.content.includes_per_page"
 	NotifyPopups       = "core.notify.popups"
+	KeysApprovals      = "core.keys.approvals_max"
+	KeysWaitHours      = "core.keys.wait_hours_max"
+	KeysValidHours     = "core.keys.valid_hours_max"
+	KeysApprovers      = "core.keys.approvers_max"
+	KeysRequestsListed = "core.keys.requests_listed"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -120,6 +125,16 @@ func init() {
 			Label: "Groups per category", Help: "How many groups of its own one category may have."},
 		Def{Key: FeedKeysPerUser, Group: "accounts", Unit: "count", Default: 50, Min: 1, Max: 1000,
 			Label: "Feed keys per person", Help: "Personal feed links a person may have at the same time (one per feed reader or calendar app). Beyond it, an old one must be deleted first."},
+		Def{Key: KeysApprovals, Group: "keys", Unit: "count", Default: 20, Min: 1, Max: 100,
+			Label: "Approvals of a key action", Help: "How many approvals of other people a policy of a critical key action may ask for at most."},
+		Def{Key: KeysWaitHours, Group: "keys", Unit: "hours", Default: 720, Min: 1, Max: 8760,
+			Label: "Waiting time of a key action", Help: "The longest waiting time with veto a policy may set."},
+		Def{Key: KeysValidHours, Group: "keys", Unit: "hours", Default: 720, Min: 1, Max: 8760,
+			Label: "Validity of a request", Help: "The longest time a request for a key action may stay open."},
+		Def{Key: KeysApprovers, Group: "keys", Unit: "count", Default: 50, Min: 1, Max: 500,
+			Label: "Approvers of a policy", Help: "How many people, groups and roles each a policy may name as approvers."},
+		Def{Key: KeysRequestsListed, Group: "keys", Unit: "count", Default: 200, Min: 10, Max: 2000,
+			Label: "Listed requests", Help: "How many requests for key actions the list shows at most, open ones first."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
 	)

@@ -65,12 +65,18 @@ const (
 	VoteVeto    = "veto"
 )
 
-// Limits of a policy (also checked by the table).
-const (
-	MaxApprovals  = 20
-	MaxWaitHours  = 720
-	MaxValidHours = 720
-)
+// Bounds limit what a policy may ask; they are limits of the expert
+// settings (core.keys.*), set by the app (Registry.SetBounds).
+type Bounds struct {
+	Approvals  int // most approvals of others
+	WaitHours  int // longest waiting time
+	ValidHours int // longest validity of a request
+	Entries    int // most people, groups and roles each among the approvers
+	Listed     int // most requests in a list
+}
+
+// DefaultBounds are the bounds without settings.
+var DefaultBounds = Bounds{Approvals: 20, WaitHours: 720, ValidHours: 720, Entries: 50, Listed: 200}
 
 // Policy says what a critical action needs.
 type Policy struct {
@@ -120,25 +126,22 @@ func (p Policy) Weaker(old Policy) bool {
 		p.Approvers.broader(old.Approvers)
 }
 
-// Validate checks the numbers and the form of the requirement.
-func (p Policy) Validate() error {
-	if p.Approvals < 0 || p.Approvals > MaxApprovals {
-		return apperr.BadRequest("approvals must be between 0 and %d", MaxApprovals)
+// Validate checks the numbers within b and the form of the requirement.
+func (p Policy) Validate(b Bounds) error {
+	if p.Approvals < 0 || p.Approvals > b.Approvals {
+		return apperr.BadRequest("approvals must be between 0 and %d", b.Approvals)
 	}
-	if p.WaitHours < 0 || p.WaitHours > MaxWaitHours {
-		return apperr.BadRequest("the waiting time must be between 0 and %d hours", MaxWaitHours)
+	if p.WaitHours < 0 || p.WaitHours > b.WaitHours {
+		return apperr.BadRequest("the waiting time must be between 0 and %d hours", b.WaitHours)
 	}
-	if p.ValidHours < 1 || p.ValidHours > MaxValidHours {
-		return apperr.BadRequest("the validity must be between 1 and %d hours", MaxValidHours)
+	if p.ValidHours < 1 || p.ValidHours > b.ValidHours {
+		return apperr.BadRequest("the validity must be between 1 and %d hours", b.ValidHours)
 	}
 	if p.Require == "" || len(p.Require) > 100 || strings.ContainsAny(p.Require, " /") {
 		return apperr.BadRequest("the signature requirement is not valid")
 	}
-	return p.Approvers.validate(p.Approvals)
+	return p.Approvers.validate(p.Approvals, b.Entries)
 }
-
-// MaxApproverEntries bounds each list of a policy's approvers.
-const MaxApproverEntries = 50
 
 // Approvers narrows who may approve the requests of an action: listed
 // people, members of listed groups (each with a minimum of approvals from
@@ -176,9 +179,9 @@ func (a Approvers) groupIDs() []int64 {
 	return out
 }
 
-func (a Approvers) validate(approvals int) error {
-	if len(a.Users) > MaxApproverEntries || len(a.Groups) > MaxApproverEntries || len(a.Roles) > MaxApproverEntries {
-		return apperr.BadRequest("at most %d people, groups and roles each may approve", MaxApproverEntries)
+func (a Approvers) validate(approvals, entries int) error {
+	if len(a.Users) > entries || len(a.Groups) > entries || len(a.Roles) > entries {
+		return apperr.BadRequest("at most %d people, groups and roles each may approve", entries)
 	}
 	sum := 0
 	for _, list := range [][]int64{a.Users, a.groupIDs(), a.Roles} {
@@ -191,7 +194,7 @@ func (a Approvers) validate(approvals int) error {
 		}
 	}
 	for _, g := range a.Groups {
-		if g.Min < 0 || g.Min > MaxApprovals {
+		if g.Min < 0 || g.Min > approvals {
 			return apperr.BadRequest("the approvers are not valid")
 		}
 		sum += g.Min
@@ -263,6 +266,25 @@ func (r *Registry) RegisterAction(id string, a Action) {
 		r.actions = map[string]Action{}
 	}
 	r.actions[id] = a
+}
+
+// SetBounds sets where the bounds of policies come from (the limits of the
+// expert settings).
+func (r *Registry) SetBounds(fn func() Bounds) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.bounds = fn
+}
+
+// Bounds returns the bounds of policies now.
+func (r *Registry) Bounds() Bounds {
+	r.mu.Lock()
+	fn := r.bounds
+	r.mu.Unlock()
+	if fn == nil {
+		return DefaultBounds
+	}
+	return fn()
 }
 
 // SetRequestEvents sets what happens at each step of a request.
@@ -504,7 +526,7 @@ func (r *Registry) RegisterPolicyAction() {
 				return nil, apperr.BadRequest("unknown action %q", in.Action)
 			}
 			p := Policy{Action: in.Action, Approvals: in.Policy.Approvals, WaitHours: in.Policy.WaitHours, ValidHours: in.Policy.ValidHours, Require: in.Policy.Require, Approvers: in.Policy.Approvers.sorted()}
-			if err := p.Validate(); err != nil {
+			if err := p.Validate(r.Bounds()); err != nil {
 				return nil, err
 			}
 			if err := Reachable(ctx, q, p); err != nil {
@@ -540,7 +562,7 @@ func (r *Registry) Strengthen(ctx context.Context, tx pgx.Tx, p Policy) error {
 	if _, ok := r.action(p.Action); !ok || p.Action == ActionPolicy {
 		return apperr.BadRequest("unknown action %q", p.Action)
 	}
-	if err := p.Validate(); err != nil {
+	if err := p.Validate(r.Bounds()); err != nil {
 		return err
 	}
 	p.Approvers = p.Approvers.sorted()
@@ -733,13 +755,10 @@ func GetRequest(ctx context.Context, q db.Querier, id int64, lock bool) (*Reques
 	return r, loadVotes(ctx, q, []*Request{r})
 }
 
-// MaxListedRequests bounds a list of requests.
-const MaxListedRequests = 200
-
 // ListRequests returns the newest requests (open ones first).
 func ListRequests(ctx context.Context, q db.Querier, limit int) ([]*Request, error) {
-	if limit <= 0 || limit > MaxListedRequests {
-		limit = MaxListedRequests
+	if limit <= 0 {
+		limit = DefaultBounds.Listed
 	}
 	rows, err := q.Query(ctx, `SELECT `+requestCols+` FROM key_requests
 		ORDER BY (state IN ('open','waiting')) DESC, id DESC LIMIT $1`, limit)

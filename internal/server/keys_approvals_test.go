@@ -191,6 +191,12 @@ func TestKeyApprovals(t *testing.T) {
 	if code := people["approver"].do("PUT", "/api/v1/admin/keys/policies", map[string]any{"action": "core.keys.renew", "approvals": 1, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}, nil); code != 403 {
 		t.Fatalf("a policy changed by who may only approve: %d", code)
 	}
+	// the bounds of a policy are limits of the expert settings
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.keys.wait_hours_max": 12}}, nil, 200)
+	if code := people["keeper"].do("PUT", "/api/v1/admin/keys/policies", map[string]any{"action": "core.keys.renew", "approvals": 0, "wait_hours": 24, "valid_hours": 72, "require": "advanced"}, nil); code != 400 {
+		t.Fatalf("a waiting time beyond the limit: %d", code)
+	}
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.keys.wait_hours_max": nil}}, nil, 200)
 	// stronger: at once
 	pol(people["keeper"], 1, 0, 200)
 

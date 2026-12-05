@@ -74,10 +74,8 @@ async function policyDialog(p: KeyPolicy, approvers: number, names: ApproverName
   approvals.max = String(Math.max(0, approvers - 1));
   const wait = textInput({ type: 'number', value: String(p.wait_hours), name: 'wait_hours' });
   wait.min = '0';
-  wait.max = '720';
   const valid = textInput({ type: 'number', value: String(p.valid_hours), name: 'valid_hours' });
   valid.min = '1';
-  valid.max = '720';
   const require = select([
     { value: 'advanced', label: t('keys.policy.require.advanced') },
     { value: 'signature.passkey', label: t('keys.policy.require.passkey') },

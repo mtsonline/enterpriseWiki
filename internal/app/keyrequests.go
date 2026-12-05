@@ -11,6 +11,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 )
 
@@ -50,6 +51,17 @@ func (a *App) registerKeyActions() {
 		},
 	})
 	a.Keys.RegisterPolicyAction()
+	// what a policy may ask is bounded by the expert settings
+	a.Keys.SetBounds(func() keys.Bounds {
+		c := a.Config.Get()
+		return keys.Bounds{
+			Approvals:  int(limits.Value(c, limits.KeysApprovals)),
+			WaitHours:  int(limits.Value(c, limits.KeysWaitHours)),
+			ValidHours: int(limits.Value(c, limits.KeysValidHours)),
+			Entries:    int(limits.Value(c, limits.KeysApprovers)),
+			Listed:     int(limits.Value(c, limits.KeysRequestsListed)),
+		}
+	})
 	a.Keys.SetRequestEvents(a.notifyKeyRequest)
 }
 

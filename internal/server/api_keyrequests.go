@@ -68,7 +68,7 @@ func (s *Server) routesKeyRequests() {
 		if err := h.Decode(r, &p); err != nil {
 			return nil, err
 		}
-		if err := p.Validate(); err != nil {
+		if err := p.Validate(s.app.Keys.Bounds()); err != nil {
 			return nil, err
 		}
 		ctx := r.Context()
@@ -108,7 +108,7 @@ func (s *Server) routesKeyRequests() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		rs, err := keys.ListRequests(r.Context(), s.app.DB, keys.MaxListedRequests)
+		rs, err := keys.ListRequests(r.Context(), s.app.DB, s.app.Keys.Bounds().Listed)
 		if err != nil {
 			return nil, err
 		}
