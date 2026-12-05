@@ -4180,4 +4180,18 @@ var traps = []trap{
 		New:  "\tif err := MapSecrets(doc, func(_, v string) (string, error) { return v, nil }); err != nil {",
 		Pkg:  "./internal/config/", Tests: "^TestFileSum$",
 	},
+	{
+		ID: "config.listen-no-catch-up", About: "after a break of its connection the listener does not compare the versions: a change made meanwhile is missed",
+		File: "internal/app/configwatch.go",
+		Old:  "\tin.configWatch.wake(configWakeAll)\n\tfor {",
+		New:  "\tfor {",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsPushedToProcesses$",
+	},
+	{
+		ID: "config.listen-ignored", About: "notifications of changed settings wake nobody",
+		File: "internal/app/configwatch.go",
+		Old:  "\t\tin.configWatch.wake(scope)",
+		New:  "\t\t_ = scope",
+		Pkg:  "./internal/server/", Tests: "^TestSettingsPushedToProcesses$",
+	},
 }

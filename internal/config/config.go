@@ -1216,15 +1216,20 @@ func putFixed(doc, cm map[string]any, fixed []fixedValue) {
 // or the settings in the database changed (then the new document is read
 // already; Reload applies it).
 func (s *Store) Changed() bool {
-	changed, _, _ := s.Poll()
+	changed, _, _ := s.Poll(true)
 	return changed
 }
 
 // Poll is Changed, telling whether a file changed (database changes were
 // recorded by the node that made them) and why the database could not be
-// read (the loaded settings stay in force then).
-func (s *Store) Poll() (changed, file bool, err error) {
-	db, err := s.refreshDB()
+// read (the loaded settings stay in force then). Without checkDB only the
+// files are looked at (the database announces its changes, see
+// app.ListenConfig).
+func (s *Store) Poll(checkDB bool) (changed, file bool, err error) {
+	db := false
+	if checkDB {
+		db, err = s.refreshDB()
+	}
 	// a site reloads with the instance settings (OnChange in OpenSite)
 	file = s.fileChanged()
 	return db || file, file, err

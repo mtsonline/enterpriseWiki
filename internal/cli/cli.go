@@ -324,6 +324,7 @@ func (e *env) serve(args []string) error {
 	a.PGVersion.LogStatus(ctx)
 	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
 	go pm.Watch(ctx, 10*time.Second)
+	go in.ListenConfig(ctx) // changes of the settings in the database, at once
 	go e.watchConfig(ctx, a)
 	go in.RunSync(ctx, 15*time.Second)
 	if err := srv.Run(ctx); err != nil {
@@ -354,8 +355,12 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
+	// the file is looked at every 3 seconds (a local stat); the database
+	// announces its changes (app.ListenConfig), and is compared once a
+	// minute besides, in case a notification was lost
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
+	wake := a.ConfigWake()
 	lastErr := ""
 	// the fingerprint of the fixed values: at the start, after a reload
 	// and every minute (the nodes of a cluster are compared with it)
@@ -367,27 +372,32 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	report()
 	ticks := 0
 	for {
-		file := true
+		hupped, checkDB := false, false
 		select {
 		case <-ctx.Done():
 			return
 		case <-hup:
+			hupped = true
+		case <-wake:
+			checkDB = true
 		case <-t.C:
 			if ticks++; ticks%20 == 0 {
 				report()
+				checkDB = true
 			}
-			changed, f, err := a.Config.Poll()
-			// a database that cannot be read is reported once, not every tick
-			if msg := fmt.Sprint(err); err != nil && msg != lastErr {
-				e.log.Error("reading the settings from the database failed, keeping the loaded ones", "err", err)
-				lastErr = msg
-			} else if err == nil {
-				lastErr = ""
-			}
-			if !changed {
-				continue
-			}
-			file = f
+		}
+		changed, file, err := a.Config.Poll(checkDB)
+		// a database that cannot be read is reported once, not every time
+		if msg := fmt.Sprint(err); err != nil && msg != lastErr {
+			e.log.Error("reading the settings from the database failed, keeping the loaded ones", "err", err)
+			lastErr = msg
+		} else if err == nil && checkDB {
+			lastErr = ""
+		}
+		// SIGHUP reloads the files in any case
+		file = file || hupped
+		if !changed && !hupped {
+			continue
 		}
 		before := a.Config.Get()
 		if err := a.Config.Reload(); err != nil {

@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 
 	"github.com/mtsonline/enterprisewiki/internal/auth"
@@ -355,4 +357,80 @@ func TestSettingsNodes(t *testing.T) {
 	if s.Differ || n != 0 {
 		t.Fatalf("same files: differ %v, gone node kept %d", s.Differ, n)
 	}
+}
+
+// TestSettingsPushedToProcesses: a save notifies the other processes with
+// its commit; the listener wakes the site at once, and after a break of its
+// connection it wakes every site to compare the versions, so a change made
+// meanwhile is not lost.
+func TestSettingsPushedToProcesses(t *testing.T) {
+	e := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// a save sends the scope and its new version
+	listener, err := pgx.Connect(ctx, os.ExpandEnv(e.app.Config.Get().Database.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close(context.Background()) }()
+	if _, err := listener.Exec(ctx, "LISTEN ewiki_config"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Config.Update(func(c *config.Config) error { c.UI.SiteName = "Pushed"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	wctx, wcancel := context.WithTimeout(ctx, 20*time.Second)
+	n, err := listener.WaitForNotification(wctx)
+	wcancel()
+	if err != nil || !strings.HasPrefix(n.Payload, "instance:") {
+		t.Fatalf("notification of the save: %v %v", n, err)
+	}
+
+	wake := e.app.ConfigWake()
+	go e.app.Instance.ListenConfig(ctx)
+	await := func(what string) {
+		t.Helper()
+		select {
+		case <-wake:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no wake: %s", what)
+		}
+	}
+	await("first connection")
+	// another process saves (the same statement as configBackend.Save)
+	notifyOther := func(name string, notify bool) {
+		t.Helper()
+		q := `UPDATE config_documents SET doc = jsonb_set(doc, '{ui,site_name}', to_jsonb($1::text)), version = version + 1 WHERE scope = 'instance'`
+		if notify {
+			q = `WITH s AS (` + q + ` RETURNING scope, version) SELECT pg_notify('ewiki_config', s.scope || ':' || s.version) FROM s`
+		}
+		if _, err := e.app.Instance.Shared.Exec(ctx, q, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applied := func(want string) {
+		t.Helper()
+		if changed, _, err := e.app.Config.Poll(true); err != nil || !changed {
+			t.Fatalf("poll after the wake: %v %v", changed, err)
+		}
+		if err := e.app.Config.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.app.Config.Get().UI.SiteName; got != want {
+			t.Fatalf("site name %q, want %q", got, want)
+		}
+	}
+	notifyOther("From another node", true)
+	await("notification")
+	applied("From another node")
+
+	// the listener loses its connection; a change without notification
+	// meanwhile is found after the reconnection
+	if _, err := e.app.Instance.Shared.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND query = 'LISTEN ewiki_config' AND pid <> pg_backend_pid() AND pid <> $1`, listener.PgConn().PID()); err != nil {
+		t.Fatal(err)
+	}
+	notifyOther("While nobody listened", false)
+	await("reconnection")
+	applied("While nobody listened")
 }

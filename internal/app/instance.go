@@ -52,6 +52,8 @@ type Instance struct {
 	// OnSite is called for every site opened after start (the server
 	// attaches its handler and starts the site's jobs).
 	OnSite func(*App)
+	// configWatch wakes the watchers of the settings (ListenConfig)
+	configWatch configWatch
 }
 
 // InstanceOptions configures OpenInstance.

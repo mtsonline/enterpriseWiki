@@ -288,7 +288,7 @@ Für sehr viele gleichzeitige Benutzer starten Sie mehrere Instanzen hinter eine
 mode: cluster
 ```
 
-- Alle Instanzen nutzen dieselbe Datenbank. Darin liegen die Einstellungen der Oberfläche, und jede Instanz übernimmt eine Änderung innerhalb von 3 Sekunden ([configuration.md](configuration.md)). Jede Instanz hat eine eigene `config.yaml` mit demselben Start und denselben Festwerten (zum Beispiel aus demselben Image oder von einem gemeinsamen Volume); eine geänderte Datei wird automatisch neu geladen (Prüfung alle 3 Sekunden oder sofort per `SIGHUP`). Knoten mit verschiedenen Festwerten zeigt *Administration → Einstellungen* als Warnung.
+- Alle Instanzen nutzen dieselbe Datenbank. Darin liegen die Einstellungen der Oberfläche, und jede Instanz übernimmt eine Änderung sofort ([configuration.md](configuration.md)). Jede Instanz hat eine eigene `config.yaml` mit demselben Start und denselben Festwerten (zum Beispiel aus demselben Image oder von einem gemeinsamen Volume); eine geänderte Datei wird automatisch neu geladen (Prüfung alle 3 Sekunden oder sofort per `SIGHUP`). Knoten mit verschiedenen Festwerten zeigt *Administration → Einstellungen* als Warnung.
 - Caches (Berechtigungen, Sessions, Übersetzungen) werden über PostgreSQL `LISTEN/NOTIFY` auf allen Instanzen invalidiert. Redis oder NATS sind nicht nötig.
 - Wartungsaufgaben (Aufbewahrung, Aufräumen abgelaufener Sessions) laufen nur auf der Instanz, die die Datenbank-Sperre hält.
 - Verwenden Sie PgBouncer (Transaktionsmodus) oder passen Sie `database.max_conns` je Instanz an.

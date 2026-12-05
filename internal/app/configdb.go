@@ -113,7 +113,9 @@ func rewrapConfigSecrets(ctx context.Context, q secrets.DB, b *secrets.Box) (int
 		if err != nil {
 			return n, err
 		}
-		tag, err := q.Exec(ctx, `UPDATE config_documents SET doc=$2, version=version+1, changed_at=now() WHERE scope=$1 AND version=$3`, it.scope, raw, it.version)
+		tag, err := q.Exec(ctx, `WITH s AS (UPDATE config_documents SET doc=$2, version=version+1, changed_at=now()
+			WHERE scope=$1 AND version=$3 RETURNING scope, version)
+			SELECT pg_notify('`+configChannel+`', s.scope || ':' || s.version) FROM s`, it.scope, raw, it.version)
 		if err != nil {
 			return n, err
 		}
@@ -157,13 +159,18 @@ func (b configBackend) Save(ctx context.Context, doc map[string]any, version int
 	if err != nil {
 		return 0, err
 	}
+	// the document and the notification of the other processes are one
+	// statement, so one transaction: the notification goes out with the
+	// commit and only then (see ListenConfig)
 	var nv int64
 	if version == 0 {
-		err = b.pool.QueryRow(ctx, `INSERT INTO config_documents(scope, doc, version) VALUES ($1,$2,1)
-			ON CONFLICT (scope) DO NOTHING RETURNING version`, b.scope, raw).Scan(&nv)
+		err = b.pool.QueryRow(ctx, `WITH s AS (INSERT INTO config_documents(scope, doc, version) VALUES ($1,$2,1)
+			ON CONFLICT (scope) DO NOTHING RETURNING scope, version)
+			SELECT version FROM s, pg_notify('`+configChannel+`', s.scope || ':' || s.version)`, b.scope, raw).Scan(&nv)
 	} else {
-		err = b.pool.QueryRow(ctx, `UPDATE config_documents SET doc=$2, version=version+1, changed_at=now()
-			WHERE scope=$1 AND version=$3 RETURNING version`, b.scope, raw, version).Scan(&nv)
+		err = b.pool.QueryRow(ctx, `WITH s AS (UPDATE config_documents SET doc=$2, version=version+1, changed_at=now()
+			WHERE scope=$1 AND version=$3 RETURNING scope, version)
+			SELECT version FROM s, pg_notify('`+configChannel+`', s.scope || ':' || s.version)`, b.scope, raw, version).Scan(&nv)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, config.ErrConflict

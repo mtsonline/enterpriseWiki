@@ -53,7 +53,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`catlist`](../../../internal/catlist/) | gemeinsame Teile von Typen, die eine Kategorie darstellen (Blog, FAQ) |
 | [`cli`](../../../internal/cli/) | die Kommandozeile `ewiki`; jeder Befehl geht im Prozess über die API |
 | [`collab`](../../../internal/collab/) | Weiterleitung des gemeinsamen Bearbeitens zwischen Editoren |
-| [`config`](../../../internal/config/) | Einstellungen: Schichten (Vorgaben, Dokumente in der Datenbank, `config.yaml` und Site-Dateien als Festwerte, `database.go`), `.env`, atomares Schreiben, Einstellungsdateien für Export und Import (`transfer.go`) |
+| [`config`](../../../internal/config/) | Einstellungen: Schichten (Vorgaben, Dokumente in der Datenbank, `config.yaml` und Site-Dateien als Festwerte, `database.go`), `.env`, atomares Schreiben, Einstellungsdateien für Export und Import (`transfer.go`); die Seite der Datenbank in `internal/app/configdb.go` (Dokumente, Versiegeln, Prüfwerte) und `internal/app/configwatch.go` (Benachrichtigung der Prozesse) |
 | [`content`](../../../internal/content/) | Kategorien, Elemente, Versionen, Übersetzungen, Papierkorb, Suche, Schlagwörter, Bausteine, Platzierungen, Pfade, Bereiche |
 | [`coreplugin`](../../../internal/coreplugin/) | die Schnittstelle mitkompilierter Plugins (`Host`, `Register`) |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV-Werte, die Tabellenprogramme nie als Formel lesen |

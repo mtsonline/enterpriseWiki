@@ -87,7 +87,7 @@ func TestDatabaseSettings(t *testing.T) {
 
 	// the other node notices the change in the database (not as a change
 	// of the file) and applies it on reload
-	changed, file, err := other.Poll()
+	changed, file, err := other.Poll(true)
 	if err != nil || !changed || file {
 		t.Fatalf("poll: changed %v file %v err %v", changed, file, err)
 	}
@@ -97,7 +97,7 @@ func TestDatabaseSettings(t *testing.T) {
 	if got := other.Get().UI.ChoiceCheckboxes; got != 12 {
 		t.Fatalf("other node: %d", got)
 	}
-	if changed, _, _ := other.Poll(); changed {
+	if changed, _, _ := other.Poll(true); changed {
 		t.Error("changed again without a change")
 	}
 
@@ -152,7 +152,7 @@ func TestSiteFollowsInstanceDocument(t *testing.T) {
 	if err := other.Update(func(c *Config) error { c.UI.ChoiceCheckboxes = 7; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if changed, _, _ := a.Poll(); !changed {
+	if changed, _, _ := a.Poll(true); !changed {
 		t.Fatal("instance change not noticed")
 	}
 	if err := a.Reload(); err != nil {
