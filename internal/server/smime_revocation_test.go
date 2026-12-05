@@ -198,7 +198,12 @@ func TestSMIMERevocation(t *testing.T) {
 		t.Fatalf("notices about the revocations: %d", n)
 	}
 	before := n
-	check(c1.ID)
+	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_smime_certs SET revocation_next = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(ctx, "signature.smime.revocation"); err != nil {
+		t.Fatal(err)
+	}
 	_ = e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind='signature.smime.expiry'`).Scan(&n)
 	if n != before {
 		t.Fatal("the revocation was announced again")
