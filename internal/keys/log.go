@@ -55,7 +55,7 @@ func entryHash(prev []byte, seq int64, at time.Time, event, key, actor string, d
 		h.Write(b)
 	}
 	var s [8]byte
-	binary.BigEndian.PutUint64(s[:], uint64(seq))
+	binary.BigEndian.PutUint64(s[:], uint64(seq)) // #nosec G115 -- seq counts from 1 (table check seq > 0)
 	field(prev)
 	field(s[:])
 	field([]byte(at.UTC().Format(time.RFC3339Nano)))
