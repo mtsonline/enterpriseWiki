@@ -438,6 +438,57 @@ actions:
       - name: default
         as: member
         expect_json: '{"bomFormat": "CycloneDX", "specVersion": "1.7"}'
+  - id: core.keys.backup.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/backup
+    success_status: 200
+    summary:
+      text:
+        en: Show the backup of the key file of the vault (fingerprint of the keys in use, newest backup and its test run; never the backup)
+        de: Sicherung der Schlüsseldatei des Tresors anzeigen (Fingerabdruck der verwendeten Schlüssel, letzte Sicherung und ihr Probelauf; nie die Sicherung)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, backup]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.backup.make
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/backup
+    success_status: 200
+    summary:
+      text:
+        en: Make the backup of the key file of an approved request, once, by the person who asked (file with recovery password, or printed shares)
+        de: Sicherung der Schlüsseldatei zu einem freigegebenen Antrag erstellen, einmal, durch die Person, die gefragt hat (Datei mit Wiederherstellungs-Passwort oder gedruckte Teile)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, backup, make], args: [id], builtin: true}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"password": "a recovery password of length"}'
+        status: 404
+  - id: core.keys.backup.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/backup/test
+    success_status: 200
+    summary:
+      text:
+        en: Test run of a backup of the key file - opened only in memory, checked against the keys in use; nothing is changed
+        de: Probelauf einer Sicherung der Schlüsseldatei - nur im Speicher geöffnet und mit den verwendeten Schlüsseln verglichen; nichts wird geändert
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, backup, test], builtin: true}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: no_backup
+        as: member
+        body_json: '{"shares": []}'
+        status: 400
   - id: core.keys.log
     category: CATEGORY_ACTION
     method: GET

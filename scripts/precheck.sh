@@ -126,6 +126,9 @@ startwiki() {
 	./bin/ewiki config set server.base_url "http://localhost:$port"
 	./bin/ewiki config set webhooks.allow_private true
 	./bin/ewiki config set feeds.allow_private true
+	# the vault in its strongest mode, so the browser tests use it for real
+	# (sealing, storing again, the key backup)
+	./bin/ewiki config set secrets.mode pq
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &
 	srv=$!
 	for _ in $(seq 1 60); do curl -fs "http://localhost:$port/readyz" >/dev/null && break; sleep 1; done

@@ -207,6 +207,15 @@ func NewKeyFile(path, password string) error {
 		return err
 	}
 	inner := keyFile{Version: 1, AES: b64(a), KEM: b64(dk.Bytes()), X25519: b64(x.Bytes())}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return writeKeyFile(path, inner, password)
+}
+
+// writeKeyFile writes inner as a new key file (mode 0600, never over an
+// existing file); with a password it is wrapped.
+func writeKeyFile(path string, inner keyFile, password string) error {
 	out := inner
 	if password != "" {
 		raw, err := json.Marshal(inner)
@@ -226,9 +235,6 @@ func NewKeyFile(path, password string) error {
 	}
 	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- path from the configuration

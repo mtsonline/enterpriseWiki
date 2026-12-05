@@ -172,6 +172,12 @@ E-mail queue
 Signatures
   signature verify FILE [--offline]  check an exported signature (record, method, seal of this wiki)
   signature keys                public seal keys of the wiki (fingerprints)
+  keys backup make ID [FILE]    make the backup of the key file of an approved request
+                                (--as the person who asked; FILE: form password, the
+                                password from EWIKI_BACKUP_PASSWORD or stdin)
+  keys backup test FILE|--shares  test run of a backup (password or shares from stdin)
+  secrets restore-key FILE|--shares  write the key file of the vault from a backup
+                                (on the server, never over an existing key file)
   smime list|add|set|remove|revocation|settings  S/MIME certificates, revocation check and settings (plugin signature.smime, see ewiki smime)
 
 Maintenance
@@ -772,6 +778,10 @@ func (e *env) dispatch(args []string) error {
 		err = e.licenseCmd(args[1:])
 	case "signature":
 		err = e.signatureCmd(args[1:])
+	case "keys":
+		err = e.keysCmd(args[1:])
+	case "secrets":
+		err = e.secretsCmd(args[1:])
 	case "smime":
 		err = e.smimeCmd(args[1:])
 	case "directory":

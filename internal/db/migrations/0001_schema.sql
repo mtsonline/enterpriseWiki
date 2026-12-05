@@ -429,6 +429,22 @@ CREATE TABLE key_votes (
 -- The emergency code (internal/keys/emergency.go, K3c): only the SHA-256
 -- of the code, which the browser made and split into printed shares; one
 -- is in force, each is used once.
+-- Backups of the key file of the vault (key management K4b): when, by
+-- whom, in which form and of which keys (fingerprint). Never the backup.
+-- One per approved request (core.keys.backup).
+CREATE TABLE key_backups (
+    id          bigserial PRIMARY KEY,
+    request_id  bigint NOT NULL UNIQUE REFERENCES key_requests(id),
+    form        text NOT NULL CHECK (form IN ('password', 'shares')),
+    shares      int,
+    threshold   int,
+    fingerprint text NOT NULL CHECK (length(fingerprint) = 32),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    created_by  bigint NOT NULL,
+    tested_at   timestamptz,
+    CHECK ((form = 'password' AND shares IS NULL AND threshold IS NULL)
+        OR (form = 'shares' AND threshold >= 2 AND threshold <= shares))
+);
 CREATE TABLE key_emergency (
     id         bigserial PRIMARY KEY,
     hash       bytea NOT NULL CHECK (length(hash) = 32),

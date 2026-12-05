@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -290,6 +292,101 @@ func (s *Server) routesKeyRequests() {
 			return nil, err
 		}
 		return req, nil
+	})
+	// GET /api/v1/admin/keys/backup: the backup of the key file of the vault –
+	// the fingerprint of the keys in use, the newest backup (never the
+	// backup) and whether it holds these keys
+	// action: core.keys.backup.status
+	s.handle("GET /api/v1/admin/keys/backup", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		last, err := keys.LastBackup(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		box := s.app.Instance.Secrets
+		fp := box.Fingerprint()
+		c := s.app.Config.Get()
+		ready, err := keys.ReadyBackups(r.Context(), s.app.DB, identity.From(r.Context()).UserID, time.Duration(limits.Value(c, limits.KeysValidHours))*time.Hour)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"mode": box.Mode(), "key": fp != "", "fingerprint": fp, "last": last, "ready": ready,
+			"current": last != nil && fp != "" && last.Fingerprint == fp, "here": s.app.Site == "main",
+			"password_min": limits.Value(c, limits.KeysBackupPassword), "max_shares": limits.Value(c, limits.KeysBackupShares)}, nil
+	})
+	// POST /api/v1/admin/keys/requests/{id}/backup {"password": "…"}: makes the
+	// backup of an approved request, once, by the person who asked: a file
+	// wrapped with the recovery password, or the shares (shown once)
+	// action: core.keys.backup.make
+	s.handle("POST /api/v1/admin/keys/requests/{id}/backup", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Password string `json:"password"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		c := s.app.Config.Get()
+		valid := time.Duration(limits.Value(c, limits.KeysValidHours)) * time.Hour
+		var made *keys.MadeBackup
+		err = db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error {
+			req, err := keys.GetRequest(ctx, tx, id, true)
+			if err != nil {
+				return err
+			}
+			made, err = keys.MakeBackup(ctx, tx, req, s.app.Instance.Secrets, in.Password, int(limits.Value(c, limits.KeysBackupPassword)), valid)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(ctx, s.app.DB, "keys.backup", "key", made.Backup.ID, nil, map[string]any{"form": made.Backup.Form, "fingerprint": made.Backup.Fingerprint})
+		return made, nil
+	})
+	// POST /api/v1/admin/keys/backup/test {"file": "…", "password": "…"} or
+	// {"shares": ["EWK1-…", …]}: the test run – opens the backup only in
+	// memory and checks that it holds the keys in use; nothing is changed
+	// action: core.keys.backup.test
+	s.handle("POST /api/v1/admin/keys/backup/test", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			File     string   `json:"file"`
+			Password string   `json:"password"`
+			Shares   []string `json:"shares"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if (in.File == "") == (len(in.Shares) == 0) || len(in.File) > 64*1024 || len(in.Shares) > shamir.MaxShares {
+			return nil, apperr.BadRequest("give the backup file with its password, or the shares")
+		}
+		material, err := keys.BackupMaterial(in.File, in.Password, in.Shares)
+		if err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		box := s.app.Instance.Secrets
+		err = db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error { return keys.TestBackup(ctx, tx, box, material) })
+		if errors.Is(err, keys.ErrOtherKeys) {
+			if lerr := db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error { return keys.LogBackupTestFailed(ctx, tx, material) }); lerr != nil {
+				return nil, lerr
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "fingerprint": box.Fingerprint()}, nil
 	})
 	// POST /api/v1/admin/keys/requests/{id}/cancel: withdraws an open or
 	// waiting request (the person who asked, or who manages keys)

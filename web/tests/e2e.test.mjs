@@ -8608,7 +8608,9 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   // the light in words (never colour alone), the vault and the license key listed
   const vault = page.locator('tr[data-key="core/vault"]');
   await vault.waitFor();
-  assert.match(await vault.innerText(), /for information|zur information/i);
+  // the browser tests run with the vault in the mode pq (scripts/precheck.sh, CI)
+  assert.match(await vault.innerText(), /ML-KEM-1024/);
+  assert.match(await vault.innerText(), /green|grün/i);
   const lic = page.locator('tr[data-key="core/license@1"]');
   assert.match(await lic.innerText(), /yellow|gelb/i);
   assert.match(await lic.innerText(), /Ed25519/);
@@ -8744,6 +8746,77 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await ud.locator('button[type=submit]').click();
     await done(kp);
     await kp.getByRole('status').filter({ hasText: /no emergency code|keinen notfall-code/i }).waitFor();
+    // the key backup (K4b): a request (single person by default), made once
+    // by the person who asked, then checked by a test run
+    const backupPart = kp.locator('section[aria-labelledby="keys-backup-h"]');
+    await backupPart.getByRole('note').filter({ hasText: /no backup|keine sicherung/i }).waitFor();
+    const askBackup = async (shares) => {
+      await backupPart.getByRole('button', { name: /^(ask for a backup|sicherung beantragen)$/i }).click();
+      const bd = kp.locator('dialog[open]');
+      if (shares) {
+        await bd.getByLabel(/^(form|form)$/i).selectOption('shares');
+        await bd.getByLabel(/^(number of shares|anzahl der teile)/i).fill('3');
+        await bd.getByLabel(/^(shares needed|nötige teile)/i).fill('2');
+      }
+      await a11y('ask for a key backup', kp);
+      await bd.locator('button[type=submit]').click();
+      await done(kp);
+      await backupPart.getByRole('button', { name: /^(make the backup|sicherung erstellen)$/i }).waitFor();
+    };
+    await askBackup(false);
+    await backupPart.getByRole('button', { name: /^(make the backup|sicherung erstellen)$/i }).click();
+    const bm = kp.locator('dialog[open]');
+    const recovery = 'correct horse battery staple e2e';
+    await bm.getByLabel(/^(recovery password|wiederherstellungs-passwort)/i).fill(recovery);
+    await bm.getByLabel(/^(repeat the password|passwort wiederholen)/i).fill('another password e2e');
+    await bm.locator('button[type=submit]').click();
+    await bm.getByText(/passwords differ|passwörter sind verschieden/i).waitFor();
+    await bm.getByLabel(/^(repeat the password|passwort wiederholen)/i).fill(recovery);
+    await a11y('make a key backup', kp);
+    const [backupFile] = await Promise.all([kp.waitForEvent('download'), bm.locator('button[type=submit]').click()]);
+    const backupPath = await backupFile.path();
+    const sealed = JSON.parse(readFileSync(backupPath, 'utf8'));
+    assert.equal(sealed.kind, 'ewiki-key-backup');
+    assert.equal(sealed.kdf, 'argon2id');
+    assert.ok(!JSON.stringify(sealed).includes(recovery), 'no password in the backup');
+    await backupPart.getByRole('status').filter({ hasText: /last backup|letzte sicherung/i }).waitFor();
+    assert.equal(await backupPart.getByRole('button', { name: /^(make the backup|sicherung erstellen)$/i }).count(), 0, 'made once');
+    // the test run with the file: a wrong password fails, the right one passes
+    const testRun = async (fill) => {
+      await backupPart.getByRole('button', { name: /^(test run|probelauf)$/i }).click();
+      const td = kp.locator('dialog[open]');
+      await fill(td);
+      await td.locator('button[type=submit]').click();
+      return td;
+    };
+    const wrong = await testRun(async (td) => {
+      await td.getByLabel(/^(backup file|sicherungsdatei)/i).setInputFiles(backupPath);
+      await td.getByLabel(/^(recovery password|wiederherstellungs-passwort)/i).fill('not the password at all');
+    });
+    await wrong.locator('.ew-form-error, [role=alert]').first().waitFor();
+    await wrong.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    await testRun(async (td) => {
+      await td.getByLabel(/^(backup file|sicherungsdatei)/i).setInputFiles(backupPath);
+      await td.getByLabel(/^(recovery password|wiederherstellungs-passwort)/i).fill(recovery);
+      await a11y('test run of a key backup', kp);
+    });
+    await kp.locator('.ew-toast', { hasText: /test run passed|probelauf bestanden/i }).first().waitFor();
+    await backupPart.getByRole('status').filter({ hasText: /test run passed|probelauf bestanden/i }).waitFor();
+    // the second form: shares (2 of 3), shown once; two of them pass the test run
+    await askBackup(true);
+    await backupPart.getByRole('button', { name: /^(make the backup|sicherung erstellen)$/i }).click();
+    await kp.locator('dialog[open] button[type=submit]').click();
+    const backupShares = kp.locator('dialog[open]', { has: kp.locator('.ew-share-code') });
+    await backupShares.waitFor();
+    const bshares = await backupShares.locator('.ew-share-code').allInnerTexts();
+    assert.equal(bshares.length, 3);
+    assert.match(bshares[0], /^EWK1-2-1-/);
+    await a11y('shares of the key backup', kp);
+    await backupShares.getByRole('button', { name: /^(i have printed the shares|ich habe die teile gedruckt)$/i }).click();
+    await testRun(async (td) => {
+      await td.getByLabel(/^(or the shares|oder die teile)/i).fill(`${bshares[1]}\n${bshares[2]}`);
+    });
+    await kp.locator('.ew-toast', { hasText: /test run passed|probelauf bestanden/i }).first().waitFor();
     // back to a single person: weaker, so a request under the current policy
     const back = await policy(0);
     await back.locator('button[type=submit]').click();

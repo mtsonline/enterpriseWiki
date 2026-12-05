@@ -10,6 +10,7 @@ import { button, confirmDialog, errorText, pageHeader } from '../components/ui';
 import { approvalsSection, requestAction } from './adminKeyApprovals';
 import { emergencySection, useEmergencyDialog } from './adminKeyEmergency';
 import { trustSection } from './adminKeyTrust';
+import { backupSection } from './adminKeyBackup';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
@@ -89,7 +90,7 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', { class: 'ew-help' }, t('keys.light_help')),
     h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
     table, cbomButton(), await approvalsSection(reload, { emergency: emergency.active ? (r) => useEmergencyDialog(r, reload) : undefined }),
-    await emergencySection(reload), await trustSection(reload), logPart);
+    await emergencySection(reload), await backupSection(reload), await trustSection(reload), logPart);
 }
 
 /** Downloads the inventory as a CBOM (CycloneDX 1.7): for the tools of the
