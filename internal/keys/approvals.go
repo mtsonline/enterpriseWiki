@@ -333,18 +333,21 @@ type Request struct {
 	Params      json.RawMessage `json:"params"`
 	Policy      Policy          `json:"policy"`
 	RequestedBy int64           `json:"requested_by"`
-	CreatedAt   time.Time       `json:"created_at"`
-	ExpiresAt   time.Time       `json:"expires_at"`
-	State       string          `json:"state"`
-	ReadyAt     *time.Time      `json:"ready_at,omitempty"`
-	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
-	Error       string          `json:"error,omitempty"`
-	Votes       []Vote          `json:"votes"`
+	// RequestedByName is the name of the person who asked (for display).
+	RequestedByName string     `json:"requested_by_name"`
+	CreatedAt       time.Time  `json:"created_at"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+	State           string     `json:"state"`
+	ReadyAt         *time.Time `json:"ready_at,omitempty"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	Votes           []Vote     `json:"votes"`
 }
 
 // Vote is one signed vote on a request.
 type Vote struct {
 	UserID      int64     `json:"user_id"`
+	Name        string    `json:"name"` // of the person (for display)
 	Vote        string    `json:"vote"`
 	SignatureID int64     `json:"signature_id"`
 	At          time.Time `json:"at"`
@@ -418,7 +421,46 @@ func loadVotes(ctx context.Context, q db.Querier, reqs []*Request) error {
 		}
 		by[id].Votes = append(by[id].Votes, v)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return fillNames(ctx, q, reqs)
+}
+
+// fillNames adds the names of the people who asked and voted, in one query.
+func fillNames(ctx context.Context, q db.Querier, reqs []*Request) error {
+	ids := []int64{}
+	for _, r := range reqs {
+		ids = append(ids, r.RequestedBy)
+		for _, v := range r.Votes {
+			ids = append(ids, v.UserID)
+		}
+	}
+	rows, err := q.Query(ctx, `SELECT id, COALESCE(NULLIF(display_name, ''), username) FROM users WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	names := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var n string
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return err
+		}
+		names[id] = n
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range reqs {
+		r.RequestedByName = names[r.RequestedBy]
+		for i := range r.Votes {
+			r.Votes[i].Name = names[r.Votes[i].UserID]
+		}
+	}
+	return nil
 }
 
 // GetRequest returns a request with its votes; lock holds it for tx.

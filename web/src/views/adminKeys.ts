@@ -7,6 +7,7 @@ import { t } from '../core/i18n';
 import { hasPerm, state } from '../core/state';
 import { toast } from '../core/announce';
 import { button, confirmDialog, errorText, pageHeader } from '../components/ui';
+import { approvalsSection, requestAction } from './adminKeyApprovals';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
@@ -32,18 +33,18 @@ function dates(it: KeyItem): HTMLElement {
   return h('ul', { class: 'ew-plain-list' }, ...lines.map((x) => h('li', null, x)));
 }
 
-/** renewButton renews a key (core.keys.manage): a new version signs from
- * now on, the old one only verifies. */
+/** renewButton asks to renew a key (core.keys.manage): a request that the
+ * caller confirms with a signature at once; it runs when its policy is met
+ * (K3b). A new version then signs, the old one only verifies. */
 function renewButton(it: KeyItem, panel: HTMLElement): HTMLElement | null {
   if (!it.renewable || !hasPerm('core.keys.manage')) return null;
   const name = it.id.split('@')[0];
   return h('div', null, button(t('keys.renew'), async () => {
     if (!(await confirmDialog(t('keys.renew_confirm', { key: name }), t('keys.renew')))) return;
     try {
-      await api.post('admin/keys/renew', { name });
-      toast(t('keys.renewed'));
-      await keysAdmin(panel);
+      await requestAction('core.keys.renew', { name });
     } catch (e) { toast(errorText(e), 'error'); }
+    await keysAdmin(panel);
   }, { variant: 'secondary', ariaLabel: t('keys.renew_label', { key: name }) }));
 }
 
@@ -83,5 +84,5 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', null, t('keys.intro')),
     h('p', { class: 'ew-help' }, t('keys.light_help')),
     h('p', { role: 'status' }, t('keys.summary', { red: res.lights.red, yellow: res.lights.yellow, green: res.lights.green })),
-    table, logPart);
+    table, await approvalsSection(() => keysAdmin(panel)), logPart);
 }

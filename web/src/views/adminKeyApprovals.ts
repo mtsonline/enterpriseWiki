@@ -1,0 +1,174 @@
+// Administration → Security → Keys and certificates, part "Approvals"
+// (K3b): the policies of the critical key actions and the requests with
+// their signed votes. A critical action – renewing a key, weakening a
+// policy – becomes a request; the person who asks confirms it with a
+// signature, others approve or veto it with theirs. The server checks every
+// permission and every signature; this view only offers what fits.
+import { api } from '../core/api';
+import { fmtDate, h } from '../core/dom';
+import { t } from '../core/i18n';
+import { hasPerm, state } from '../core/state';
+import { toast } from '../core/announce';
+import { signatureMethods, signChallenge, openSignature } from '../components/signature';
+import { button, confirmDialog, errorText, field, formDialog, select, textInput } from '../components/ui';
+
+export interface KeyPolicy { action: string; approvals: number; wait_hours: number; valid_hours: number; require: string; changed_at?: string }
+interface KeyVote { user_id: number; name: string; vote: 'confirm' | 'approve' | 'veto'; signature_id: number; at: string }
+export interface KeyRequest {
+  id: number; action: string; params: Record<string, unknown>; policy: KeyPolicy; requested_by: number; requested_by_name: string;
+  created_at: string; expires_at: string; state: string; ready_at?: string; finished_at?: string; error?: string; votes: KeyVote[];
+}
+
+/** What the request asks for, in words. */
+function what(r: KeyRequest): string {
+  if (r.action === 'core.keys.policy') {
+    const p = r.params as { action: string; policy: KeyPolicy };
+    return t('keys.request.what_policy', { action: t(`keys.action.${p.action}`), approvals: p.policy.approvals, wait: p.policy.wait_hours });
+  }
+  const name = typeof r.params.name === 'string' ? r.params.name : '';
+  return name ? `${t(`keys.action.${r.action}`)}: ${name}` : t(`keys.action.${r.action}`);
+}
+
+/**
+ * Signs a vote on a request with the first method of the caller that meets
+ * its policy, then sends it. Returns the request afterwards, or null when
+ * nothing was sent.
+ */
+export async function castVote(r: KeyRequest, vote: KeyVote['vote']): Promise<KeyRequest | null> {
+  const methods = (await signatureMethods(r.policy.require)).filter((m) => m.available);
+  if (!methods.length) {
+    toast(t('keys.request.no_method'), 'error');
+    return null;
+  }
+  const started = await api.post<{ token: string; challenge: Parameters<typeof signChallenge>[0] }>(`admin/keys/requests/${r.id}/sign`, { vote, method: methods[0].id, lang: state.lang });
+  const answer = await signChallenge(started.challenge);
+  return api.post<KeyRequest>(`admin/keys/requests/${r.id}/votes`, { vote, lang: state.lang, signature: { token: started.token, answer } });
+}
+
+/** A toast that says where a request stands after a vote. */
+export function announceRequest(r: KeyRequest): void {
+  toast(t(`keys.request.after.${r.state}`, { approvals: r.votes.filter((v) => v.vote === 'approve').length, needed: r.policy.approvals }));
+}
+
+/** Asks for a critical action and confirms it at once with a signature. */
+export async function requestAction(action: string, params: Record<string, unknown>): Promise<KeyRequest | null> {
+  const r = await api.post<KeyRequest>('admin/keys/requests', { action, params });
+  const after = await castVote(r, 'confirm');
+  if (after) announceRequest(after);
+  return after;
+}
+
+/** The signature a policy asks for, in words (a method without a text: its id). */
+function requireLabel(req: string): string {
+  const known: Record<string, string> = { advanced: 'advanced', qualified: 'qualified', 'signature.passkey': 'passkey' };
+  return known[req] ? t(`keys.policy.require.${known[req]}`) : req;
+}
+
+function policyDialog(p: KeyPolicy, approvers: number, reload: () => Promise<void>): void {
+  const approvals = textInput({ type: 'number', value: String(p.approvals), name: 'approvals' });
+  approvals.min = '0';
+  approvals.max = String(Math.max(0, approvers - 1));
+  const wait = textInput({ type: 'number', value: String(p.wait_hours), name: 'wait_hours' });
+  wait.min = '0';
+  wait.max = '720';
+  const valid = textInput({ type: 'number', value: String(p.valid_hours), name: 'valid_hours' });
+  valid.min = '1';
+  valid.max = '720';
+  const require = select([
+    { value: 'advanced', label: t('keys.policy.require.advanced') },
+    { value: 'signature.passkey', label: t('keys.policy.require.passkey') },
+    { value: 'qualified', label: t('keys.policy.require.qualified') },
+  ], p.require, 'require');
+  if (![...require.options].some((o) => o.value === p.require)) require.append(h('option', { value: p.require }, p.require));
+  formDialog(t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }), h('div', null,
+    h('p', { class: 'ew-help' }, t('keys.policy.edit_help')),
+    field(t('keys.policy.approvals'), approvals, { help: t('keys.policy.approvals_help', { n: approvers }) }),
+    field(t('keys.policy.wait'), wait, { help: t('keys.policy.wait_help') }),
+    field(t('keys.policy.valid'), valid, { help: t('keys.policy.valid_help') }),
+    field(t('keys.policy.require'), require, { help: t('keys.policy.require_help') })), t('common.save'), async () => {
+    const out = await api.put<KeyPolicy | KeyRequest>('admin/keys/policies', {
+      action: p.action, approvals: Number(approvals.value), wait_hours: Number(wait.value), valid_hours: Number(valid.value), require: require.value,
+    });
+    if ('state' in out) {
+      // weaker: a request under the current policy, confirmed right away
+      const after = await castVote(out, 'confirm');
+      if (after) announceRequest(after);
+    } else {
+      toast(t('keys.policy.saved'));
+    }
+    await reload();
+  });
+}
+
+function voteLine(v: KeyVote): HTMLElement {
+  return h('li', null, t(`keys.request.vote.${v.vote}`, { name: v.name }), ' · ', fmtDate(v.at, state.lang), ' · ',
+    button(t('keys.request.show_signature'), () => void openSignature(v.signature_id), { variant: 'link' }));
+}
+
+function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<void>): HTMLElement {
+  const me = state.user?.id;
+  const mine = r.requested_by === me;
+  const voted = r.votes.some((v) => v.user_id === me);
+  const open = r.state === 'open' || r.state === 'waiting';
+  const act = (label: string, vote: KeyVote['vote'], variant: 'primary' | 'secondary' | 'danger') => button(label, async () => {
+    if (vote === 'veto' && !(await confirmDialog(t('keys.request.veto_confirm'), label))) return;
+    try {
+      const after = await castVote(r, vote);
+      if (after) announceRequest(after);
+      await reload();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant, ariaLabel: `${label}: ${what(r)}` });
+  const actions: HTMLElement[] = [];
+  if (open && mine && !voted) actions.push(act(t('keys.request.confirm'), 'confirm', 'primary'));
+  if (open && !mine && !voted && canApprove) {
+    if (r.state === 'open') actions.push(act(t('keys.request.approve'), 'approve', 'primary'));
+    actions.push(act(t('keys.request.veto'), 'veto', 'danger'));
+  }
+  if (open && (mine || hasPerm('core.keys.manage'))) {
+    actions.push(button(t('keys.request.cancel'), async () => {
+      if (!(await confirmDialog(t('keys.request.cancel_confirm'), t('keys.request.cancel')))) return;
+      try {
+        await api.post(`admin/keys/requests/${r.id}/cancel`, {});
+        toast(t('keys.request.cancelled'));
+        await reload();
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'secondary', ariaLabel: `${t('keys.request.cancel')}: ${what(r)}` }));
+  }
+  const approvals = r.votes.filter((v) => v.vote === 'approve').length;
+  return h('li', { class: 'ew-card ew-keyrequest', 'data-request': String(r.id), 'data-state': r.state },
+    h('h3', null, what(r)),
+    h('p', null, h('strong', null, t(`keys.request.state.${r.state}`)),
+      r.state === 'waiting' && r.ready_at ? ` · ${t('keys.request.ready_at', { date: fmtDate(r.ready_at, state.lang) })}` : '',
+      r.state === 'open' ? ` · ${t('keys.request.expires', { date: fmtDate(r.expires_at, state.lang) })}` : '',
+      r.error ? ` · ${r.error}` : ''),
+    h('p', { class: 'ew-help' }, t('keys.request.by', { name: r.requested_by_name, date: fmtDate(r.created_at, state.lang) }), ' · ',
+      t('keys.request.progress', { approvals, needed: r.policy.approvals, wait: r.policy.wait_hours })),
+    r.votes.length ? h('ul', { class: 'ew-plain-list' }, ...r.votes.map(voteLine)) : null,
+    actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null);
+}
+
+/** The part "Approvals": policies and requests. */
+export async function approvalsSection(reload: () => Promise<void>): Promise<HTMLElement> {
+  const [pol, req] = await Promise.all([
+    api.get<{ policies: KeyPolicy[]; approvers: number }>('admin/keys/policies'),
+    api.get<{ requests: KeyRequest[]; can_approve: boolean; can_request: boolean }>('admin/keys/requests'),
+  ]);
+  const manage = hasPerm('core.keys.manage');
+  const policies = h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('keys.policies'), tabindex: '0' },
+    h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('keys.policies')),
+      h('thead', null, h('tr', null, ...['action', 'approvals', 'wait', 'valid', 'require', ''].map((c) => h('th', { scope: 'col' }, c ? t(`keys.policy.col.${c}`) : h('span', { class: 'sr-only' }, t('keys.policy.col.edit')))))),
+      h('tbody', null, ...pol.policies.map((p) => h('tr', { 'data-policy': p.action },
+        h('th', { scope: 'row' }, t(`keys.action.${p.action}`)),
+        h('td', null, p.approvals === 0 ? t('keys.policy.single') : String(p.approvals)),
+        h('td', null, t('keys.policy.hours', { n: p.wait_hours })),
+        h('td', null, t('keys.policy.hours', { n: p.valid_hours })),
+        h('td', null, requireLabel(p.require)),
+        h('td', null, manage ? button(t('keys.policy.change'), () => policyDialog(p, pol.approvers, reload), { variant: 'secondary', ariaLabel: t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }) }) : ''))))));
+  return h('section', { id: 'requests', 'aria-labelledby': 'keys-approvals-h' },
+    h('h2', { id: 'keys-approvals-h' }, t('keys.approvals')),
+    h('p', { class: 'ew-help' }, t('keys.approvals_help')),
+    policies,
+    h('h3', null, t('keys.requests')),
+    req.requests.length ? h('ul', { class: 'ew-plain-list ew-keyrequests' }, ...req.requests.map((r) => requestItem(r, req.can_approve, reload)))
+      : h('p', null, t('keys.requests_empty')));
+}

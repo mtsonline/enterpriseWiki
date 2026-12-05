@@ -62,6 +62,11 @@ func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, 
 	if event == "request" || (event == "vote" && !r.Confirmed()) {
 		return nil
 	}
+	// the confirmation of a request that needs no approval: only its end
+	// is news
+	if event == "vote" && r.Policy.Approvals == 0 && r.Votes[len(r.Votes)-1].Vote == keys.VoteConfirm {
+		return nil
+	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u
 		WHERE NOT u.disabled AND (u.id = $2 OR
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
