@@ -74,9 +74,9 @@ func TestInstanceRights(t *testing.T) {
 		t.Fatalf("reader: %+v", r)
 	}
 	set(ann, []map[string]any{}, 403)
-	// the administrator grants Ann "edit all posts" (includes contribute)
+	// the administrator grants Ann "change all posts" (includes changing her own)
 	set(admin, []map[string]any{{"subject_type": "user", "subject_id": users["ann"], "actions": []string{"content.blog.edit"}}}, 200)
-	if r := mine(ann); !slices.Equal(r.Mine, []string{"content.blog.contribute", "content.blog.edit"}) || r.Manage {
+	if r := mine(ann); !slices.Equal(r.Mine, []string{"content.blog.edit", "content.blog.edit_own"}) || r.Manage {
 		t.Fatalf("editor: %+v", r)
 	}
 	set(ann, []map[string]any{}, 403) // editing is not managing
@@ -90,12 +90,13 @@ func TestInstanceRights(t *testing.T) {
 		{"subject_type": "user", "subject_id": users["ann"], "actions": []string{"content.blog.edit"}},
 		{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
 	}, 200)
-	if r := mine(bob); !r.Manage || len(r.Mine) != 3 {
+	if r := mine(bob); !r.Manage || len(r.Mine) != 6 { // manage and the five it includes
+
 		t.Fatalf("manager: %+v", r)
 	}
 	set(bob, []map[string]any{{"subject_type": "authenticated", "actions": []string{"content.faq.edit"}}}, 400)
-	set(bob, []map[string]any{{"subject_type": "user", "subject_id": 999999, "actions": []string{"content.blog.contribute"}}}, 400)
-	set(bob, []map[string]any{{"subject_type": "guest", "actions": []string{"content.blog.contribute"}}}, 400)
+	set(bob, []map[string]any{{"subject_type": "user", "subject_id": 999999, "actions": []string{"content.blog.write"}}}, 400)
+	set(bob, []map[string]any{{"subject_type": "guest", "actions": []string{"content.blog.write"}}}, 400)
 	// bob shares no group with anybody: Ann, who has a rule already, stays
 	// when he saves the list; Cat, who has none, he cannot choose, with the
 	// same answer as for somebody who does not exist
@@ -104,7 +105,7 @@ func TestInstanceRights(t *testing.T) {
 	refusal := func(id int64) string {
 		t.Helper()
 		rules := []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
-			{"subject_type": "user", "subject_id": id, "actions": []string{"content.blog.contribute"}}}
+			{"subject_type": "user", "subject_id": id, "actions": []string{"content.blog.write"}}}
 		code, e := bob.rawJSON("PUT", rightsPath, map[string]any{"rules": rules})
 		if code != 400 {
 			t.Fatalf("a rule for user %d: %d, want 400", id, code)
@@ -122,22 +123,22 @@ func TestInstanceRights(t *testing.T) {
 	set(bob, []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
 		{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.edit"}}}, 400) // one rule per subject
 	set(bob, []map[string]any{{"subject_type": "user", "subject_id": users["bob"], "actions": []string{"content.blog.manage"}},
-		{"subject_type": "authenticated", "actions": []string{"content.blog.contribute"}}}, 200)
-	if r := mine(cl); !slices.Equal(r.Mine, []string{"content.blog.contribute"}) {
-		t.Fatalf("contribute for everybody signed in: %+v", r)
+		{"subject_type": "authenticated", "actions": []string{"content.blog.write"}}}, 200)
+	if r := mine(cl); !slices.Equal(r.Mine, []string{"content.blog.write"}) {
+		t.Fatalf("writing for everybody signed in: %+v", r)
 	}
-	if r := mine(ann); !slices.Equal(r.Mine, []string{"content.blog.contribute"}) {
+	if r := mine(ann); !slices.Equal(r.Mine, []string{"content.blog.write"}) {
 		t.Fatalf("Ann's rule was replaced: %+v", r)
 	}
 	// a permission granted on the category applies to the instances in it
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["cat"], "permissions": 1, "actions": []string{"content.blog.edit"}}, nil, 201)
-	if r := mine(cl); !slices.Equal(r.Mine, []string{"content.blog.contribute", "content.blog.edit"}) {
+	if r := mine(cl); !slices.Equal(r.Mine, []string{"content.blog.edit", "content.blog.edit_own", "content.blog.write"}) {
 		t.Fatalf("permission from the category: %+v", r)
 	}
 	// managing the category by a rule includes all instance permissions;
 	// the global category administration (structure only) does not
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["ann"], "permissions": 1 | 16}, nil, 201)
-	if r := mine(ann); !r.Manage || len(r.Mine) != 4 { // admin, manage, edit, contribute
+	if r := mine(ann); !r.Manage || len(r.Mine) != 7 { // admin, manage, write, edit_own, delete_own, edit, delete
 		t.Fatalf("category manager: %+v", r)
 	}
 	if r := mine(dan); r.Manage || len(r.Mine) != 1 {

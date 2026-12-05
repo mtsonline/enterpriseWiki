@@ -100,7 +100,9 @@ func (s *Service) canSeeDraftOf(ctx context.Context, d *Draft, elems map[int64]*
 	}
 	if d.Via != nil {
 		if inst, err := s.Instance(ctx, *d.Via); err == nil {
-			if d.createdBy != nil && *d.createdBy == p.ID() && s.acl.CanInstance(ctx, p, inst, instanceKey(inst.Type, "contribute")) {
+			// a new post through an instance: its writer (write), or who may
+			// change all of them (edit)
+			if d.createdBy != nil && *d.createdBy == p.ID() && s.acl.CanInstance(ctx, p, inst, instanceKey(inst.Type, "write")) {
 				return true
 			}
 			if s.acl.CanInstance(ctx, p, inst, instanceKey(inst.Type, "edit")) {

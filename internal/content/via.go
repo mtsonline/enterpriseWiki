@@ -32,7 +32,10 @@ type InstanceScoper interface {
 }
 
 // instanceKey returns the instance permission of typ whose key ends in
-// "."+name (manage, edit, contribute); "" if the type has none.
+// "."+name; "" if the type has none. The single permissions of an instance
+// with content (decision of the project owner, 04.12.2026): write (new
+// content), edit_own and delete_own (one's own), edit and delete (all),
+// manage (settings, sections, permissions) and admin.
 func instanceKey(typ, name string) string {
 	for _, k := range perm.InstanceKeys(typ) {
 		if strings.HasSuffix(k, "."+name) {
@@ -87,17 +90,17 @@ func (s *Service) requireVia(ctx context.Context, via, categoryID int64, typ str
 	if s.acl.Archived(ctx, categoryID) {
 		return acl.Instance{}, apperr.BadRequest("the category is archived (read-only)")
 	}
-	if key := instanceKey(inst.Type, "contribute"); key == "" || !s.acl.CanInstance(ctx, p, inst, key) {
-		return acl.Instance{}, apperr.Forbidden("writing here needs the permission %q of this %s", instanceKey(inst.Type, "contribute"), inst.Type)
+	if key := instanceKey(inst.Type, "write"); key == "" || !s.acl.CanInstance(ctx, p, inst, key) {
+		return acl.Instance{}, apperr.Forbidden("writing here needs the permission %q of this %s", instanceKey(inst.Type, "write"), inst.Type)
 	}
 	return inst, nil
 }
 
 // instancePerms adds what instance permissions allow on element e that was
-// created through an instance: with "edit" changing and deleting it, with
-// "contribute" only for the own elements. Only while the element is still
-// in the scope of the instance, never in archived categories and never
-// without seeing it.
+// created through an instance: changing it with "edit" (or "edit_own" for
+// one's own), deleting it with "delete" (or "delete_own" for one's own).
+// Only while the element is still in the scope of the instance, never in
+// archived categories and never without seeing it.
 func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) acl.Perm {
 	// rules of the element replace those of the category: the instance's
 	// permissions do not apply either
@@ -120,11 +123,16 @@ func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) a
 	if err != nil {
 		return acl.None
 	}
-	if slices.Contains(acts, instanceKey(inst.Type, "edit")) ||
-		(slices.Contains(acts, instanceKey(inst.Type, "contribute")) && e.CreatedByID != nil && *e.CreatedByID == p.UserID) {
-		return acl.Edit | acl.Delete
+	own := e.CreatedByID != nil && *e.CreatedByID == p.UserID
+	has := func(name string) bool { k := instanceKey(inst.Type, name); return k != "" && slices.Contains(acts, k) }
+	var out acl.Perm
+	if has("edit") || (own && has("edit_own")) {
+		out |= acl.Edit
 	}
-	return acl.None
+	if has("delete") || (own && has("delete_own")) {
+		out |= acl.Delete
+	}
+	return out
 }
 
 // elementPerms are the caller's permissions on element e: those of its
@@ -169,11 +177,11 @@ func (s *Service) requireElement(ctx context.Context, e *Element, want acl.Perm)
 
 // requireMove checks moving element e to categoryID: Delete on the source
 // and Create on the target, or – for an element created through an
-// instance – its instance permissions, as long as both categories belong
-// to the instance.
+// instance – changing it there (edit, or edit_own for one's own), as long
+// as both categories belong to the instance.
 func (s *Service) requireMove(ctx context.Context, e *Element, categoryID int64) error {
 	if e.OwnerInstance != nil {
-		if s.elementPerms(ctx, e)&acl.Delete != 0 {
+		if s.instancePerms(ctx, e, s.elementPerms(ctx, e))&acl.Edit != 0 {
 			if inst, err := s.Instance(ctx, *e.OwnerInstance); err == nil {
 				if scope, err := s.scopeOf(ctx, inst); err == nil && scope != nil && slices.Contains(scope.Categories, categoryID) {
 					if err := s.require(ctx, categoryID, acl.View); err != nil {

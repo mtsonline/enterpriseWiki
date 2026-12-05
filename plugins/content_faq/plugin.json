@@ -22,7 +22,10 @@
       "implies": [
         "content.faq.manage",
         "content.faq.edit",
-        "content.faq.contribute"
+        "content.faq.delete",
+        "content.faq.write",
+        "content.faq.edit_own",
+        "content.faq.delete_own"
       ]
     },
     {
@@ -32,28 +35,68 @@
       "label": "Manage the FAQ",
       "description": "Change the settings, sections and permissions of the FAQ; includes editing all its questions and answers.",
       "implies": [
-        "content.faq.edit"
+        "content.faq.edit",
+        "content.faq.delete",
+        "content.faq.write",
+        "content.faq.edit_own",
+        "content.faq.delete_own"
+      ]
+    },
+    {
+      "key": "content.faq.write",
+      "scope": "category",
+      "instance": "content.faq",
+      "label": "Write questions and answers",
+      "description": "Write new questions and answers in the FAQ.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "content.faq.edit_own",
+      "scope": "category",
+      "instance": "content.faq",
+      "label": "Change own questions and answers",
+      "description": "Change the questions and answers one wrote oneself.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "content.faq.delete_own",
+      "scope": "category",
+      "instance": "content.faq",
+      "label": "Delete own questions and answers",
+      "description": "Delete the questions and answers one wrote oneself.",
+      "presets": [
+        "editor"
       ]
     },
     {
       "key": "content.faq.edit",
       "scope": "category",
       "instance": "content.faq",
-      "label": "Edit all questions and answers",
-      "description": "Write, change, move within the FAQ and delete all questions and answers of the FAQ.",
+      "label": "Change all questions and answers",
+      "description": "Change all questions and answers of the FAQ and move them within it.",
       "presets": [
         "editor"
       ],
       "implies": [
-        "content.faq.contribute"
+        "content.faq.edit_own"
       ]
     },
     {
-      "key": "content.faq.contribute",
+      "key": "content.faq.delete",
       "scope": "category",
       "instance": "content.faq",
-      "label": "Contribute questions and answers",
-      "description": "Write new questions and answers and change or delete the own ones."
+      "label": "Delete all questions and answers",
+      "description": "Delete all questions and answers of the FAQ.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "content.faq.delete_own"
+      ]
     }
   ],
   "instance_labels": [

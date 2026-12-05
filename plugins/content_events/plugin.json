@@ -21,7 +21,10 @@
       "implies": [
         "content.events.manage",
         "content.events.edit",
-        "content.events.contribute",
+        "content.events.delete",
+        "content.events.write",
+        "content.events.edit_own",
+        "content.events.delete_own",
         "content.events.attendees"
       ]
     },
@@ -33,28 +36,68 @@
       "description": "Change the settings, sources and permissions of the calendar; includes editing all its events and seeing their participants.",
       "implies": [
         "content.events.edit",
+        "content.events.delete",
+        "content.events.write",
+        "content.events.edit_own",
+        "content.events.delete_own",
         "content.events.attendees"
+      ]
+    },
+    {
+      "key": "content.events.write",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Write events",
+      "description": "Create new events in the calendar.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "content.events.edit_own",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Change own events",
+      "description": "Change the events one created oneself.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "content.events.delete_own",
+      "scope": "category",
+      "instance": "content.events",
+      "label": "Delete own events",
+      "description": "Delete the events one created oneself.",
+      "presets": [
+        "editor"
       ]
     },
     {
       "key": "content.events.edit",
       "scope": "category",
       "instance": "content.events",
-      "label": "Edit all events",
-      "description": "Create, change and delete all events of the calendar.",
+      "label": "Change all events",
+      "description": "Change all events of the calendar and move them within it.",
       "presets": [
         "editor"
       ],
       "implies": [
-        "content.events.contribute"
+        "content.events.edit_own"
       ]
     },
     {
-      "key": "content.events.contribute",
+      "key": "content.events.delete",
       "scope": "category",
       "instance": "content.events",
-      "label": "Contribute events",
-      "description": "Create new events and change or delete the own ones."
+      "label": "Delete all events",
+      "description": "Delete all events of the calendar.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "content.events.delete_own"
+      ]
     },
     {
       "key": "content.events.attendees",

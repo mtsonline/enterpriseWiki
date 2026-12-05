@@ -442,3 +442,89 @@ func TestGuestRights(t *testing.T) {
 		t.Fatalf("guest reads comments of an internal page: %d", code)
 	}
 }
+
+// TestInstanceSingleRights: the permissions of a blog (and the same for
+// FAQ and calendar) given alone: writing new posts, changing or deleting
+// one's own, changing or deleting all of them – each without the others.
+func TestInstanceSingleRights(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var home, blog elem
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "News"}}, &home, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": home.ID, "type": "content.blog", "title": "Blog", "body": map[string]any{"category_id": home.ID, "recursive": true}}, &blog, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", home.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	pw := "Passw0rd!Passw0rd"
+	grants := map[string][]string{
+		"writer":  {"content.blog.write"},
+		"owner":   {"content.blog.write", "content.blog.edit_own", "content.blog.delete_own"},
+		"changer": {"content.blog.edit"},
+		"remover": {"content.blog.delete"},
+	}
+	var rules []map[string]any
+	clients := map[string]*client{}
+	for n, acts := range grants {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		rules = append(rules, map[string]any{"subject_type": "user", "subject_id": u.ID, "actions": acts})
+		clients[n] = e.client()
+		clients[n].login(n, pw)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": rules}, nil, 200)
+	post := func(cl *client) int64 {
+		t.Helper()
+		var x elem
+		cl.must("POST", "/api/v1/elements", map[string]any{"via": blog.ID, "category_id": home.ID, "type": "core.html", "title": "Post", "body": htmlBody("<p>p</p>")}, &x, 201)
+		return x.ID
+	}
+	save := func(cl *client, id int64) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/elements/%d", id), map[string]any{"title": "Changed", "body": htmlBody("<p>c</p>")}, nil)
+	}
+	del := func(cl *client, id int64) int {
+		return cl.do("DELETE", fmt.Sprintf("/api/v1/elements/%d", id), nil, nil)
+	}
+	// the blog offers "New post" to who may write, only to them
+	canCreate := func(cl *client) bool {
+		t.Helper()
+		var v struct {
+			Info struct {
+				CanCreate bool `json:"can_create"`
+			} `json:"info"`
+		}
+		cl.must("GET", fmt.Sprintf("/api/v1/x/content.blog/elements/%d/posts", blog.ID), nil, &v, 200)
+		return v.Info.CanCreate
+	}
+	if !canCreate(clients["writer"]) || canCreate(clients["changer"]) || canCreate(clients["remover"]) {
+		t.Fatal("the blog offers new posts to the wrong people")
+	}
+	// writing alone: a new post, but not changing or deleting it afterwards
+	w := post(clients["writer"])
+	if save(clients["writer"], w) != 403 || del(clients["writer"], w) != 403 {
+		t.Fatal("writing alone changes or deletes the own post")
+	}
+	for _, n := range []string{"changer", "remover"} {
+		if code := clients[n].do("POST", "/api/v1/elements", map[string]any{"via": blog.ID, "category_id": home.ID, "type": "core.html", "title": "x"}, nil); code != 403 {
+			t.Fatalf("%s writes a post without the permission: %d", n, code)
+		}
+	}
+	// the own ones: the owner's post, never the writer's
+	o := post(clients["owner"])
+	if save(clients["owner"], w) != 403 || del(clients["owner"], w) != 403 {
+		t.Fatal("changing or deleting one's own reaches the posts of others")
+	}
+	if code := save(clients["owner"], o); code != 200 {
+		t.Fatalf("changing the own post: %d", code)
+	}
+	// all of them: changing without deleting, deleting without changing
+	if save(clients["changer"], w) != 200 || del(clients["changer"], w) != 403 {
+		t.Fatal("changing all posts: wrong")
+	}
+	if save(clients["remover"], o) != 403 || del(clients["remover"], w) != 204 {
+		t.Fatal("deleting all posts: wrong")
+	}
+	if code := del(clients["owner"], o); code != 204 {
+		t.Fatalf("deleting the own post: %d", code)
+	}
+}

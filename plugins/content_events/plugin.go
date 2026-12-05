@@ -218,6 +218,7 @@ type Event struct {
 	// computed for the caller
 	DescriptionHTML string `json:"description_html"`
 	CanEdit         bool   `json:"can_edit"`
+	CanDelete       bool   `json:"can_delete"`
 	CanManage       bool   `json:"can_manage"` // sees participants
 	// External: from a subscribed calendar (read-only); Source is its address
 	External bool   `json:"external,omitempty"`
@@ -518,8 +519,11 @@ type calendar struct {
 	Perms    acl.Perm
 	// the permissions of the calendar (instance permissions: given on the
 	// calendar itself, or on its category for all calendars there)
-	Contribute bool // create events, change and delete the own ones
-	Edit       bool // change and delete all events
+	Write     bool // create events
+	EditOwn   bool // change the own events
+	DeleteOwn bool // delete the own events
+	Edit      bool // change all events
+	Delete    bool // delete all events
 	// Attendees: the caller may see and export the participants of all events
 	Attendees bool
 }
@@ -544,15 +548,16 @@ func (p *Plugin) loadCalendar(ctx context.Context, id int64, lang string) (*cale
 	var titles map[string]string
 	// acl: checked above (ElementBody)
 	_ = p.host.DB.QueryRow(ctx, `SELECT titles FROM elements WHERE id=$1`, id).Scan(&titles)
-	// one look at the instance permissions (edit implies contribute, manage
-	// implies edit and attendees: expanded by the check)
+	// one look at the instance permissions (edit implies edit_own, manage
+	// implies all of them and attendees: expanded by the check)
 	acts, err := p.host.ACL.InstanceActions(ctx, identity.From(ctx), acl.Instance{ID: id, Type: TypeID, CategoryID: cat})
 	if err != nil {
 		return nil, err
 	}
 	return &calendar{ID: id, Category: cat, Title: pickText(titles, lang), Config: cfg, Perms: perms,
-		Contribute: slices.Contains(acts, "content.events.contribute"), Edit: slices.Contains(acts, "content.events.edit"),
-		Attendees: slices.Contains(acts, "content.events.attendees")}, nil
+		Write: slices.Contains(acts, "content.events.write"), EditOwn: slices.Contains(acts, "content.events.edit_own"),
+		DeleteOwn: slices.Contains(acts, "content.events.delete_own"), Edit: slices.Contains(acts, "content.events.edit"),
+		Delete: slices.Contains(acts, "content.events.delete"), Attendees: slices.Contains(acts, "content.events.attendees")}, nil
 }
 
 func pickText(m map[string]string, lang string) string {
@@ -567,9 +572,9 @@ func pickText(m map[string]string, lang string) string {
 	return ""
 }
 
-// canCreate: new events need the permission to contribute to the calendar
+// canCreate: new events need the permission to write in the calendar
 // (the permission to create pages in its category is not enough).
-func (c *calendar) canCreate() bool { return c.Contribute && c.Perms&acl.View != 0 }
+func (c *calendar) canCreate() bool { return c.Write && c.Perms&acl.View != 0 }
 
 // authors sets the ids of the organisers the caller may open (one query).
 func (p *Plugin) authors(ctx context.Context, list []*Event) error {
@@ -594,10 +599,13 @@ func (p *Plugin) authors(ctx context.Context, list []*Event) error {
 // decorate fills computed fields of an event for the caller.
 func (c *calendar) decorate(ctx context.Context, e *Event) {
 	uid := identity.From(ctx).ID()
-	own := uid != 0 && e.CreatedBy != nil && *e.CreatedBy == uid && c.canCreate()
-	e.CanEdit = (c.Edit && c.Perms&acl.View != 0) || own
-	// participants: own events, or the permission content.events.attendees
-	e.CanManage = own || c.Attendees
+	view := c.Perms&acl.View != 0
+	mine := view && uid != 0 && e.CreatedBy != nil && *e.CreatedBy == uid
+	e.CanEdit = view && (c.Edit || (mine && c.EditOwn))
+	e.CanDelete = view && (c.Delete || (mine && c.DeleteOwn))
+	// participants: the organiser of an event (while they may still write or
+	// change it), or the permission content.events.attendees
+	e.CanManage = (mine && (c.Write || c.EditOwn)) || c.Attendees
 	if strings.TrimSpace(e.Description) != "" {
 		e.DescriptionHTML = core_html.ToHTML(&core_html.Body{Format: "markdown", Source: e.Description})
 	}
