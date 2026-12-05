@@ -9,7 +9,8 @@ import { navigate } from '../core/router';
 import { state } from '../core/state';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, pageHeader, select, textArea } from '../components/ui';
-import { userPicker } from '../components/subjects';
+import { groupName, groupsAt, userPicker } from '../components/subjects';
+import type { Group } from '../core/types';
 import { categorySelect, elementSelect } from '../components/pickers';
 
 export interface Assignment {
@@ -55,6 +56,13 @@ async function assignmentDialog(a: Assignment | null, groups: Named[], roles: Na
   // subject
   const sType = select(['group', 'role', 'user'].map((x) => ({ value: x, label: t(`acl.${x}`) })), a?.subject_type ?? 'group');
   const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })), a?.subject_type === 'group' ? String(a.subject_id) : undefined);
+  // the groups that apply at the target: those of the site and the groups of
+  // categories whose scope covers it (the server checks the same)
+  const showGroups = (list: Group[]) => {
+    const keep = groupSel.value;
+    groupSel.replaceChildren(...list.map((g) => h('option', { value: String(g.id) }, groupName(g))));
+    if (list.some((g) => String(g.id) === keep)) groupSel.value = keep;
+  };
   const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })), a?.subject_type === 'role' ? String(a.subject_id) : undefined);
   const user = userPicker({ label: t('acl.user'), help: t('acl.user_help'), initial: a?.subject_type === 'user' ? [{ id: a.subject_id, name: a.subject_name }] : [] });
   const subjectWrap = h('div');
@@ -74,6 +82,20 @@ async function assignmentDialog(a: Assignment | null, groups: Named[], roles: Na
     : [h('div', { class: 'ew-field' }, h('span', { class: 'ew-label' }, t('watch.type.element')), el.el)]));
   tType.addEventListener('change', showTarget);
   showTarget();
+  let asked = 0;
+  const refreshGroups = async () => {
+    const n = ++asked;
+    let catId = 0;
+    try {
+      if (tType.value === 'category') catId = cat.value() || 0;
+      else if (el.value()) catId = (await api.get<{ category_id: number }>(`elements/${el.value()}`)).category_id;
+      const list = await groupsAt(catId, tType.value === 'category' && recursive.input.checked);
+      if (n === asked) showGroups(list);
+    } catch { /* the target is not visible: the site groups stay */ }
+  };
+  targetWrap.addEventListener('change', () => void refreshGroups());
+  tType.addEventListener('change', () => void refreshGroups());
+  void refreshGroups();
   // options
   const mode = select([{ value: 'link', label: t('watch.mode_link') }, { value: 'content', label: t('watch.mode_content') }], a?.mode ?? 'link');
   const freq = select(['instant', 'daily', 'weekly'].map((x) => ({ value: x, label: t(`watch.freq_${x}`) })), a?.frequency || 'instant');

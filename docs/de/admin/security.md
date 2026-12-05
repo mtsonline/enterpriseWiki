@@ -221,7 +221,7 @@ API: `GET /api/v1/admin/audit/search`, `/app/admin/audit/export`, `GET|PUT /admi
 - Die **Glocke** neben dem Benutzermenü zeigt Benachrichtigungen im Wiki (Erwähnungen, geteilte Seiten, Änderungen an Workflows). Zusätzlich gehen E-Mails, soweit der Benutzer sie im Profil nicht abgeschaltet hat (Standard: an).
 - **Teilen** (Plugin `core.share`, Recht *Seiten teilen*) weist Personen, Gruppen oder Rollen auf eine Seite hin. Teilen **ändert keine Rechte**: Wer die Seite nicht sehen darf, wird nicht benachrichtigt; der Dialog zeigt das vorher an.
 - **@Erwähnungen** (Plugin `core.mentions`, Recht *Personen erwähnen*) in Seiten und Kommentaren benachrichtigen die genannten Personen – ebenfalls nur, wenn sie die Seite sehen dürfen.
-- **Zugewiesene Beobachtungen** (*Administration → Zugewiesene Beobachtungen*, Recht *Beobachtungen zuweisen*): Benutzer, Gruppen oder Rollen beobachten eine Kategorie (optional mit Unterkategorien) oder Seite. Beim Zuweisen wählen Sie **verpflichtend** (nicht abbestellbar) oder **optional** (im Profil abbestellbar), dazu Inhalt der E-Mail, Häufigkeit und einen Hinweis für die Benutzer.
+- **Zugewiesene Beobachtungen** (*Administration → Zugewiesene Beobachtungen*, Recht *Beobachtungen zuweisen*): Benutzer, Gruppen oder Rollen beobachten eine Kategorie (optional mit Unterkategorien) oder Seite. Beim Zuweisen wählen Sie **verpflichtend** (nicht abbestellbar) oder **optional** (im Profil abbestellbar), dazu Inhalt der E-Mail, Häufigkeit und einen Hinweis für die Benutzer. Die Auswahl der Gruppen richtet sich nach dem Ziel: Gruppen der Website und die Gruppen von Kategorien, die dort gelten (andere lehnt der Server ab).
 
 ## Schutz der Weboberfläche
 
