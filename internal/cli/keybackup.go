@@ -25,7 +25,7 @@ import (
 
 // backupPasswordEnv may hold the recovery password (else the first line of
 // the standard input): never on the command line, where others could see it.
-const backupPasswordEnv = "EWIKI_BACKUP_PASSWORD"
+const backupPasswordEnv = "EWIKI_BACKUP_PASSWORD" // #nosec G101 -- the name of a variable, not a password
 
 // stdinLines reads the non-empty lines of the standard input.
 func (e *env) stdinLines() []string {

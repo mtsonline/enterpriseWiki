@@ -284,7 +284,7 @@ func TestKeyApprovals(t *testing.T) {
 	}
 	people["viewer"].must("GET", "/api/v1/admin/keys/policies", nil, &policies, 200)
 	// the policies of the actions besides the trust lists (which have one
-	// policy per purpose): the emergency code and the renewal
+	// policy per purpose): the key backup, the emergency code and the renewal
 	var renewPolicy struct {
 		Action    string `json:"action"`
 		Approvals int    `json:"approvals"`
@@ -300,7 +300,7 @@ func TestKeyApprovals(t *testing.T) {
 			renewPolicy = p
 		}
 	}
-	if others != 2 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
+	if others != 3 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
 		t.Fatalf("policies after the approved change: %+v", policies)
 	}
 
