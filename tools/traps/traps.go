@@ -3872,4 +3872,25 @@ var traps = []trap{
 		New:  "\treturn it.Kind == \"key\" && it.Retired == nil && name != \"\"",
 		Pkg:  "./internal/server/", Tests: "^TestKeyRenewal$",
 	},
+	{
+		ID: "keys.expiry-once", About: "a warning before a key ends is sent again on every run",
+		File: "internal/app/keyexpiry.go",
+		Old:  "\t\tif err != nil || tag.RowsAffected() == 0 {\n\t\t\treturn err\n\t\t}\n\t\t// who manages keys",
+		New:  "\t\tif err != nil || tag.RowsAffected() < 0 {\n\t\t\treturn err\n\t\t}\n\t\t// who manages keys",
+		Pkg:  "./internal/server/", Tests: "^TestKeyExpiryWarnings$",
+	},
+	{
+		ID: "keys.expiry-managers", About: "warnings before keys end go to people who may only view keys",
+		File: "internal/app/keyexpiry.go",
+		Old:  "\t\t\t\t\tWHERE ur.user_id = u.id AND (r.is_admin OR 'core.keys.manage' = ANY(r.permissions)))",
+		New:  "\t\t\t\t\tWHERE ur.user_id = u.id AND (r.is_admin OR 'core.keys.view' = ANY(r.permissions) OR 'core.keys.manage' = ANY(r.permissions)))",
+		Pkg:  "./internal/server/", Tests: "^TestKeyExpiryWarnings$",
+	},
+	{
+		ID: "keys.expiry-retired", About: "retired versions of keys warn before they end",
+		File: "internal/app/keyexpiry.go",
+		Old:  "\t\treturn it.Expires != nil && it.Retired == nil && !ownWarnings[it.Owner]",
+		New:  "\t\treturn it.Expires != nil && !ownWarnings[it.Owner]",
+		Pkg:  "./internal/server/", Tests: "^TestKeyExpiryWarnings$",
+	},
 }

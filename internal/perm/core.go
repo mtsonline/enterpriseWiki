@@ -54,7 +54,7 @@ func init() {
 		Def{Key: "core.keys.view", Scope: Global, Label: "View keys and certificates",
 			Description: "The inventory of keys, certificates and secrets with the quantum traffic light (facts only, never a secret)."},
 		Def{Key: "core.keys.manage", Scope: Global, Label: "Manage keys and certificates",
-			Description: "Renew keys: a new version signs, the old one only verifies.",
+			Description: "Renew keys (a new version signs, the old one only verifies) and get the warnings before keys and certificates end.",
 			Implies:     []string{"core.keys.view"}},
 		Def{Key: "core.audit.manage", Scope: Global, Label: "Configure the audit log", Description: "What is logged, retention and forwarding to other systems.",
 			Implies: []string{"core.audit.view"}},
