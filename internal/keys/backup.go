@@ -104,6 +104,42 @@ func LastBackup(ctx context.Context, q db.Querier) (*Backup, error) {
 	return &b, err
 }
 
+// ReadyBackup is an approved request for a backup the person may make now.
+type ReadyBackup struct {
+	RequestID int64     `json:"request_id"`
+	Form      string    `json:"form"`
+	Shares    int       `json:"shares,omitempty"`
+	Threshold int       `json:"threshold,omitempty"`
+	Until     time.Time `json:"until"`
+}
+
+// ReadyBackups lists the approved requests of uid for a backup that is not
+// made yet and still valid (at most 20).
+func ReadyBackups(ctx context.Context, q db.Querier, uid int64, valid time.Duration) ([]ReadyBackup, error) {
+	rows, err := q.Query(ctx, `SELECT r.id, r.params, r.finished_at FROM key_requests r
+		WHERE r.action=$1 AND r.state='done' AND r.requested_by=$2 AND r.finished_at > now() - make_interval(secs => $3)
+		AND NOT EXISTS (SELECT 1 FROM key_backups b WHERE b.request_id=r.id) ORDER BY r.finished_at DESC LIMIT 20`, ActionBackup, uid, valid.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ReadyBackup{}
+	for rows.Next() {
+		var id int64
+		var raw []byte
+		var finished time.Time
+		if err := rows.Scan(&id, &raw, &finished); err != nil {
+			return nil, err
+		}
+		var in backupParams
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, err
+		}
+		out = append(out, ReadyBackup{RequestID: id, Form: in.Form, Shares: in.Shares, Threshold: in.Threshold, Until: finished.Add(valid)})
+	}
+	return out, rows.Err()
+}
+
 // MadeBackup is a backup made now: the file (form password) or the shares,
 // shown once.
 type MadeBackup struct {

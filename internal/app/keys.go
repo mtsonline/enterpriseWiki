@@ -35,7 +35,20 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, vaultKey(box))
+		vault := vaultKey(box)
+		// without a backup of these keys, the secrets are lost with the
+		// key file (backups are made in the site main, as the key file
+		// belongs to the instance)
+		if box.HasKey() && a.Site == "main" {
+			last, err := keys.LastBackup(ctx, a.DB)
+			if err != nil {
+				return nil, err
+			}
+			if last == nil || last.Fingerprint != box.Fingerprint() {
+				vault.Advice = "keys.advice.vault_backup"
+			}
+		}
+		items = append(items, vault)
 		cols, err := secretColumns(ctx, a, box)
 		if err != nil {
 			return nil, err

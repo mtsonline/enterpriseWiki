@@ -19,14 +19,15 @@ function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Shows the shares once, each on its own sheet when printed. */
-function showShares(texts: string[], threshold: number): void {
+/** Shows the shares once, each on its own sheet when printed. kind names
+ * the texts (keys.emergency.* or keys.backup.*). */
+export function showShares(texts: string[], threshold: number, kind: 'emergency' | 'backup' = 'emergency'): void {
   const sheets = texts.map((text, i) => h('section', { class: 'ew-share-sheet' },
-    h('h3', null, t('keys.emergency.share_of', { n: i + 1, total: texts.length })),
-    h('p', null, t('keys.emergency.share_note', { k: threshold })),
+    h('h3', null, t(`keys.${kind}.share_of`, { n: i + 1, total: texts.length })),
+    h('p', null, t(`keys.${kind}.share_note`, { k: threshold })),
     h('p', { class: 'ew-share-code' }, text)));
-  const d = openDialog(t('keys.emergency.shares_title'), h('div', null,
-    h('p', { class: 'ew-notice ew-share-intro', role: 'note' }, t('keys.emergency.shares_help', { k: threshold, n: texts.length })), ...sheets), [
+  const d = openDialog(t(`keys.${kind}.shares_title`), h('div', null,
+    h('p', { class: 'ew-notice ew-share-intro', role: 'note' }, t(`keys.${kind}.shares_help`, { k: threshold, n: texts.length })), ...sheets), [
     button(t('keys.emergency.print'), () => {
       document.body.classList.add('ew-print-shares');
       window.addEventListener('afterprint', () => document.body.classList.remove('ew-print-shares'), { once: true });

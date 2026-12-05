@@ -308,7 +308,11 @@ func (s *Server) routesKeyRequests() {
 		box := s.app.Instance.Secrets
 		fp := box.Fingerprint()
 		c := s.app.Config.Get()
-		return map[string]any{"mode": box.Mode(), "key": fp != "", "fingerprint": fp, "last": last,
+		ready, err := keys.ReadyBackups(r.Context(), s.app.DB, identity.From(r.Context()).UserID, time.Duration(limits.Value(c, limits.KeysValidHours))*time.Hour)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"mode": box.Mode(), "key": fp != "", "fingerprint": fp, "last": last, "ready": ready,
 			"current": last != nil && fp != "" && last.Fingerprint == fp, "here": s.app.Site == "main",
 			"password_min": limits.Value(c, limits.KeysBackupPassword), "max_shares": limits.Value(c, limits.KeysBackupShares)}, nil
 	})
