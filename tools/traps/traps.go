@@ -4019,4 +4019,32 @@ var traps = []trap{
 		New:  "\t\t\t\treturn nil",
 		Pkg:  "./internal/server/", Tests: "^TestKeyApprovals$",
 	},
+	{
+		ID: "keys.approvers-group-min", About: "a request runs without the minimum of approvals from a group",
+		File: "internal/keys/approvals.go",
+		Old:  "\t\tif n < g.Min {\n\t\t\treturn false\n\t\t}",
+		New:  "\t\tif n < 0 {\n\t\t\treturn false\n\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
+	},
+	{
+		ID: "keys.approvers-listed", About: "people outside the listed approvers vote",
+		File: "internal/keys/approvals.go",
+		Old:  "\tAND ($5 OR u.id = ANY($2)",
+		New:  "\tAND (true OR u.id = ANY($2)",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
+	},
+	{
+		ID: "keys.approvers-broader", About: "letting more people approve counts as a stronger policy",
+		File: "internal/keys/approvals.go",
+		Old:  "\t\tp.Approvers.broader(old.Approvers)",
+		New:  "\t\tfalse",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
+	},
+	{
+		ID: "keys.approvers-group-reach", About: "a group minimum that its members cannot reach is saved",
+		File: "internal/keys/approvals.go",
+		Old:  "\t\tif per[g.ID] < g.Min {",
+		New:  "\t\tif per[g.ID] < 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
+	},
 }

@@ -11,8 +11,12 @@ import { hasPerm, state } from '../core/state';
 import { toast } from '../core/announce';
 import { signatureMethods, signChallenge, openSignature } from '../components/signature';
 import { button, confirmDialog, errorText, field, formDialog, select, textInput } from '../components/ui';
+import { groupPicker, knownGroupsAndRoles, rolePicker, userPicker } from '../components/subjects';
 
-export interface KeyPolicy { action: string; approvals: number; wait_hours: number; valid_hours: number; require: string; changed_at?: string }
+export interface Approvers { users?: number[]; groups?: { id: number; min: number }[]; roles?: number[] }
+export interface KeyPolicy { action: string; approvals: number; wait_hours: number; valid_hours: number; require: string; approvers: Approvers; changed_at?: string }
+/** Names of the people, groups and roles the policies list, by id. */
+type ApproverNames = Record<'users' | 'groups' | 'roles', Record<string, string>>;
 interface KeyVote { user_id: number; name: string; vote: 'confirm' | 'approve' | 'veto'; signature_id: number; at: string }
 export interface KeyRequest {
   id: number; action: string; params: Record<string, unknown>; policy: KeyPolicy; requested_by: number; requested_by_name: string;
@@ -64,7 +68,7 @@ function requireLabel(req: string): string {
   return known[req] ? t(`keys.policy.require.${known[req]}`) : req;
 }
 
-function policyDialog(p: KeyPolicy, approvers: number, reload: () => Promise<void>): void {
+async function policyDialog(p: KeyPolicy, approvers: number, names: ApproverNames, reload: () => Promise<void>): Promise<void> {
   const approvals = textInput({ type: 'number', value: String(p.approvals), name: 'approvals' });
   approvals.min = '0';
   approvals.max = String(Math.max(0, approvers - 1));
@@ -80,14 +84,40 @@ function policyDialog(p: KeyPolicy, approvers: number, reload: () => Promise<voi
     { value: 'qualified', label: t('keys.policy.require.qualified') },
   ], p.require, 'require');
   if (![...require.options].some((o) => o.value === p.require)) require.append(h('option', { value: p.require }, p.require));
+  // who approves: people, groups (each with a minimum) and roles; nothing
+  // chosen means everybody with the permission to approve
+  const ap = p.approvers ?? {};
+  const mins = new Map<number, number>((ap.groups ?? []).map((g) => [g.id, g.min]));
+  const { groups: allGroups } = await knownGroupsAndRoles();
+  const minBox = h('div', { class: 'ew-keys-mins' });
+  const users = userPicker({ label: t('keys.policy.users'), multiple: true, initial: (ap.users ?? []).map((id) => ({ id, name: names.users[String(id)] ?? `#${id}` })) });
+  let groups: { el: HTMLElement; value: () => number[] } | null = null;
+  const drawMins = () => {
+    const chosen = groups?.value() ?? [];
+    minBox.replaceChildren(...chosen.map((id) => {
+      const name = allGroups.find((g) => g.id === id)?.name ?? names.groups[String(id)] ?? `#${id}`;
+      const input = textInput({ type: 'number', value: String(mins.get(id) ?? 0), name: `min-${id}` });
+      input.min = '0';
+      input.max = '20';
+      input.dataset.group = String(id);
+      input.addEventListener('input', () => mins.set(id, Number(input.value)));
+      return field(t('keys.policy.group_min', { group: name }), input);
+    }));
+  };
+  groups = await groupPicker({ label: t('keys.policy.groups'), multiple: true, initial: (ap.groups ?? []).map((g) => g.id), onChange: drawMins });
+  drawMins();
+  const roles = await rolePicker({ label: t('keys.policy.roles'), multiple: true, initial: ap.roles ?? [] });
   formDialog(t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }), h('div', null,
     h('p', { class: 'ew-help' }, t('keys.policy.edit_help')),
     field(t('keys.policy.approvals'), approvals, { help: t('keys.policy.approvals_help', { n: approvers }) }),
     field(t('keys.policy.wait'), wait, { help: t('keys.policy.wait_help') }),
     field(t('keys.policy.valid'), valid, { help: t('keys.policy.valid_help') }),
-    field(t('keys.policy.require'), require, { help: t('keys.policy.require_help') })), t('common.save'), async () => {
+    field(t('keys.policy.require'), require, { help: t('keys.policy.require_help') }),
+    h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('keys.policy.approvers')),
+      h('p', { class: 'ew-help' }, t('keys.policy.approvers_help')), users.el, groups.el, minBox, roles.el)), t('common.save'), async () => {
     const out = await api.put<KeyPolicy | KeyRequest>('admin/keys/policies', {
       action: p.action, approvals: Number(approvals.value), wait_hours: Number(wait.value), valid_hours: Number(valid.value), require: require.value,
+      approvers: { users: users.value(), groups: (groups?.value() ?? []).map((id) => ({ id, min: mins.get(id) ?? 0 })), roles: roles.value() },
     });
     if ('state' in out) {
       // weaker: a request under the current policy, confirmed right away
@@ -97,7 +127,20 @@ function policyDialog(p: KeyPolicy, approvers: number, reload: () => Promise<voi
       toast(t('keys.policy.saved'));
     }
     await reload();
-  });
+  }, { wide: true });
+}
+
+/** Who approves, in words: everybody with the permission, or the list. */
+function approversText(a: Approvers | undefined, names: ApproverNames): string {
+  const parts = [
+    ...(a?.users ?? []).map((id) => names.users[String(id)] ?? `#${id}`),
+    ...(a?.groups ?? []).map((g) => {
+      const n = names.groups[String(g.id)] ?? `#${g.id}`;
+      return g.min ? t('keys.policy.group_with_min', { group: n, min: g.min }) : n;
+    }),
+    ...(a?.roles ?? []).map((id) => t('keys.policy.role_named', { role: names.roles[String(id)] ?? `#${id}` })),
+  ];
+  return parts.length ? parts.join(', ') : t('keys.policy.everybody');
 }
 
 function voteLine(v: KeyVote): HTMLElement {
@@ -150,20 +193,21 @@ function requestItem(r: KeyRequest, canApprove: boolean, reload: () => Promise<v
 /** The part "Approvals": policies and requests. */
 export async function approvalsSection(reload: () => Promise<void>): Promise<HTMLElement> {
   const [pol, req] = await Promise.all([
-    api.get<{ policies: KeyPolicy[]; approvers: number }>('admin/keys/policies'),
+    api.get<{ policies: KeyPolicy[]; approvers: number; names: ApproverNames }>('admin/keys/policies'),
     api.get<{ requests: KeyRequest[]; can_approve: boolean; can_request: boolean }>('admin/keys/requests'),
   ]);
   const manage = hasPerm('core.keys.manage');
   const policies = h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('keys.policies'), tabindex: '0' },
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('keys.policies')),
-      h('thead', null, h('tr', null, ...['action', 'approvals', 'wait', 'valid', 'require', ''].map((c) => h('th', { scope: 'col' }, c ? t(`keys.policy.col.${c}`) : h('span', { class: 'sr-only' }, t('keys.policy.col.edit')))))),
+      h('thead', null, h('tr', null, ...['action', 'approvals', 'approvers', 'wait', 'valid', 'require', ''].map((c) => h('th', { scope: 'col' }, c ? t(`keys.policy.col.${c}`) : h('span', { class: 'sr-only' }, t('keys.policy.col.edit')))))),
       h('tbody', null, ...pol.policies.map((p) => h('tr', { 'data-policy': p.action },
         h('th', { scope: 'row' }, t(`keys.action.${p.action}`)),
         h('td', null, p.approvals === 0 ? t('keys.policy.single') : String(p.approvals)),
+        h('td', null, approversText(p.approvers, pol.names)),
         h('td', null, t('keys.policy.hours', { n: p.wait_hours })),
         h('td', null, t('keys.policy.hours', { n: p.valid_hours })),
         h('td', null, requireLabel(p.require)),
-        h('td', null, manage ? button(t('keys.policy.change'), () => policyDialog(p, pol.approvers, reload), { variant: 'secondary', ariaLabel: `${t('keys.policy.change')}: ${t(`keys.action.${p.action}`)}` }) : ''))))));
+        h('td', null, manage ? button(t('keys.policy.change'), () => void policyDialog(p, pol.approvers, pol.names, reload), { variant: 'secondary', ariaLabel: `${t('keys.policy.change')}: ${t(`keys.action.${p.action}`)}` }) : ''))))));
   return h('section', { id: 'requests', 'aria-labelledby': 'keys-approvals-h' },
     h('h2', { id: 'keys-approvals-h' }, t('keys.approvals')),
     h('p', { class: 'ew-help' }, t('keys.approvals_help')),

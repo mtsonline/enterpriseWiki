@@ -8646,9 +8646,12 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await settle(kp);
     await kp.locator('tr[data-key^="core/seal@"]', { hasText: /only verifies since|prüft nur noch seit/i }).first().waitFor();
     await kp.locator('[data-request][data-state="done"]').first().waitFor();
+    assert.match(await kp.locator('tr[data-policy="core.keys.renew"]').innerText(), /everybody who may approve|alle, die schlüssel-aktionen freigeben/i);
     await a11y('approvals of key actions', kp);
     // four eyes: a stronger policy applies at once
     const pd = await policy(1);
+    // who approves: nobody chosen means everybody with the permission
+    await pd.getByRole('group', { name: /^(who approves|wer freigibt)$/i }).waitFor();
     await a11y('policy of a key action', kp);
     await pd.locator('button[type=submit]').click();
     await kp.locator('.ew-toast', { hasText: /policy saved|richtlinie gespeichert/i }).first().waitFor();
