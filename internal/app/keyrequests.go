@@ -82,7 +82,7 @@ func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, 
 		return nil
 	}
 	// who may approve under the policy of the request, and who asked
-	to, err := keys.EligibleIDs(ctx, tx, r.Policy.Approvers)
+	to, err := keys.EligibleIDs(ctx, tx, r.Policy.Participants())
 	if err != nil {
 		return err
 	}

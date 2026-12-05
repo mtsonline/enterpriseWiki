@@ -341,12 +341,8 @@ func (s *Server) keyVoteStart(r *http.Request) (*keys.Request, string, keyVoteIn
 		if err := perm.Require(r.Context(), keys.PermApprove); err != nil {
 			return nil, "", in, err
 		}
-		ok, err := keys.MayApprove(r.Context(), s.app.DB, req.Policy.Approvers, p.UserID)
-		if err != nil {
+		if err := keys.MayVote(r.Context(), s.app.DB, req, in.Vote, p.UserID); err != nil {
 			return nil, "", in, err
-		}
-		if !ok {
-			return nil, "", in, apperr.Forbidden("you are not among the approvers of this action")
 		}
 	default:
 		return nil, "", in, apperr.BadRequest("unknown vote %q", in.Vote)

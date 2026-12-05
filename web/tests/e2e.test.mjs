@@ -8704,6 +8704,16 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await approve();
     const pols = await call('GET', '/api/v1/admin/keys/policies');
     assert.equal(pols.policies.find((x) => x.action === 'core.keys.renew').approvals, 0);
+    // a fixed order: the steps one after the other, editable by keyboard
+    const cd = await policy(0);
+    await cd.getByLabel(/^(how approvals count|wie freigaben zählen)/i).selectOption('chain');
+    await cd.getByRole('button', { name: /^(add a step|schritt hinzufügen)$/i }).click();
+    await cd.getByRole('button', { name: /^(add a step|schritt hinzufügen)$/i }).click();
+    await cd.getByLabel(/^(step 2|schritt 2)$/i).selectOption('roles');
+    await cd.getByRole('button', { name: /^(move step 2 up|schritt 2 nach oben)$/i }).waitFor();
+    assert.equal(await cd.getByLabel(/^(approvals of other people|freigaben anderer personen)/i).isVisible(), false, 'k of n fields hidden for a fixed order');
+    await a11y('policy with a fixed order', kp);
+    await cd.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
   } finally {
     await keeper.ctx.close();
     await approver.ctx.close();

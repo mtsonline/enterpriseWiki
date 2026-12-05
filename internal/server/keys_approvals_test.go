@@ -596,3 +596,104 @@ func TestKeyEmergency(t *testing.T) {
 		t.Fatalf("a spent emergency code used again: %d", c)
 	}
 }
+
+// TestKeyApprovalChain (K2d basis): a policy with a fixed order – one step
+// after the other; only the step whose turn it is approves, anyone of the
+// order may veto. Changing the mode, the order or a step is weaker;
+// adding steps at the end is stronger.
+func TestKeyApprovalChain(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	pw := "Passw0rd!Passw0rd"
+	voters := map[string]*keyVoter{}
+	ids := map[string]int64{}
+	for n, perms := range map[string][]string{"keeper": {"core.keys.manage"}, "first": {"core.keys.approve"}, "second": {"core.keys.approve"}} {
+		var u, role struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": pw, "display_name": n, "email": n + "@example.com"}, &u, 201)
+		admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Keys " + n, "permissions": perms}, &role, 201)
+		admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+		c := e.client()
+		c.login(n, pw)
+		voters[n] = newKeyVoter(t, c, origin)
+		ids[n] = u.ID
+	}
+	keeper, first, second := voters["keeper"], voters["first"], voters["second"]
+	chain := func(steps ...int64) map[string]any {
+		var cs []map[string]any
+		for _, id := range steps {
+			cs = append(cs, map[string]any{"users": []int64{id}})
+		}
+		return map[string]any{"action": "core.keys.renew", "mode": "chain", "chain": cs, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}
+	}
+	// a step nobody can approve is refused
+	var nobody struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Empty", "permissions": []string{"core.keys.approve"}}, &nobody, 201)
+	bad := chain(ids["first"])
+	bad["chain"] = []map[string]any{{"roles": []int64{nobody.ID}}}
+	if c := keeper.c.do("PUT", "/api/v1/admin/keys/policies", bad, nil); c != 400 {
+		t.Fatalf("a step nobody can approve: %d", c)
+	}
+	// another mode is weaker: a request under the single-person policy
+	var change keyRequest
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", chain(ids["first"], ids["second"]), &change, 202)
+	if _, after := keeper.vote(t, change.ID, "confirm"); after.State != "done" {
+		t.Fatalf("the change to a fixed order: %+v", after)
+	}
+	version := func() int {
+		cur, err := e.app.KeyStore.Current(ctx, e.app.DB, "core/seal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cur.Version
+	}
+	r := keeper.request(t, "core.keys.renew", map[string]any{"name": "core/seal"})
+	keeper.vote(t, r.ID, "confirm")
+	if c, _ := second.vote(t, r.ID, "approve"); c != 403 {
+		t.Fatalf("the second step before the first: %d", c)
+	}
+	if c, after := first.vote(t, r.ID, "approve"); c != 200 || after.State != "open" || version() != 1 {
+		t.Fatalf("the first step: %d %+v", c, after)
+	}
+	if c, after := second.vote(t, r.ID, "approve"); c != 200 || after.State != "done" || version() != 2 {
+		t.Fatalf("the second step: %d %+v", c, after)
+	}
+	// anyone of the order may veto, also before their turn
+	r = keeper.request(t, "core.keys.renew", map[string]any{"name": "core/seal"})
+	keeper.vote(t, r.ID, "confirm")
+	if c, after := second.vote(t, r.ID, "veto"); c != 200 || after.State != "vetoed" {
+		t.Fatalf("a veto before one's turn: %d %+v", c, after)
+	}
+	// a step more at the end is stronger; a step less or another order is weaker
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", chain(ids["first"], ids["second"], 1), nil, 200)
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", chain(ids["first"], ids["second"]), nil, 202)
+	keeper.c.must("PUT", "/api/v1/admin/keys/policies", chain(ids["second"], ids["first"], 1), nil, 202)
+	var pols struct {
+		Policies []struct {
+			Action string `json:"action"`
+			Mode   string `json:"mode"`
+			Chain  []struct {
+				Users []int64 `json:"users"`
+			} `json:"chain"`
+			Approvals int `json:"approvals"`
+		} `json:"policies"`
+		Names map[string]map[string]string `json:"names"`
+	}
+	keeper.c.must("GET", "/api/v1/admin/keys/policies", nil, &pols, 200)
+	p := pols.Policies[len(pols.Policies)-1]
+	if p.Action != "core.keys.renew" || p.Mode != "chain" || len(p.Chain) != 3 || p.Approvals != 3 || pols.Names["users"][fmt.Sprint(ids["second"])] != "second" {
+		t.Fatalf("policies: %+v", pols)
+	}
+}
