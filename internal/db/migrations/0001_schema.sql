@@ -443,6 +443,21 @@ CREATE TABLE key_emergency (
     used_for   bigint REFERENCES key_requests(id)
 );
 CREATE UNIQUE INDEX key_emergency_active ON key_emergency((true)) WHERE state = 'active';
+-- Trust lists (internal/keys/trust.go, K2d): per purpose the certificate
+-- authorities trusted in addition to those of the system; added and
+-- removed only through approved requests.
+CREATE TABLE key_trust_anchors (
+    id          bigserial PRIMARY KEY,
+    purpose     text NOT NULL,
+    fingerprint text NOT NULL,            -- hex SHA-256 of the certificate
+    subject     text NOT NULL,
+    not_after   timestamptz NOT NULL,
+    pem         text NOT NULL,
+    added_at    timestamptz NOT NULL DEFAULT now(),
+    added_by    bigint,
+    request_id  bigint REFERENCES key_requests(id),
+    UNIQUE (purpose, fingerprint)
+);
 
 -- How far this site has turned the account changes (identity_changes) into events.
 CREATE TABLE identity_cursor (

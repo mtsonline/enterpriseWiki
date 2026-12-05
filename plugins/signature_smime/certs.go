@@ -60,7 +60,7 @@ func emailsOf(c *x509.Certificate) []string {
 // parseUpload reads a PKCS#12 file (with password) or PEM (certificates and
 // an unencrypted private key) and checks that the certificate may sign
 // e-mail now.
-func parseUpload(data []byte, password string, now time.Time) (*parsed, error) {
+func parseUpload(data []byte, password string, now time.Time, roots *x509.CertPool) (*parsed, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the file is empty")
 	}
@@ -103,7 +103,12 @@ func parseUpload(data []byte, password string, now time.Time) (*parsed, error) {
 	}
 	// only the issuers of this certificate (a PKCS#12 file may hold others)
 	parents := orderChain(cert, chain)
-	pool, _ := x509.SystemCertPool()
+	// roots: the trust list of the plugin with the system certificates,
+	// or nil for the system certificates alone
+	pool := roots
+	if pool == nil {
+		pool, _ = x509.SystemCertPool()
+	}
 	if pool == nil {
 		pool = x509.NewCertPool()
 	}

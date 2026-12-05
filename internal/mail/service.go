@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,6 +33,9 @@ type Service struct {
 	T func(ctx context.Context, lang, key string, params map[string]string) string
 	// Kick asks the worker to send now (set by the application).
 	Kick func()
+	// Trust returns the trust list of the purpose core.mail (nil: the list
+	// is empty, the CA of the settings counts); set by the application.
+	Trust func(ctx context.Context) (*x509.CertPool, error)
 
 	signerMu sync.RWMutex
 	signer   Signer
@@ -59,7 +63,7 @@ func (s *Service) Transport() Transport {
 	switch c.Transport {
 	case "smtp":
 		if c.SMTP.Host != "" {
-			return smtpTransport{c.SMTP}
+			return smtpTransport{c.SMTP, s.Trust}
 		}
 	case "sendmail":
 		return sendmailTransport{sm}
@@ -69,7 +73,7 @@ func (s *Service) Transport() Transport {
 		return nil
 	default: // auto
 		if c.SMTP.Host != "" {
-			return smtpTransport{c.SMTP}
+			return smtpTransport{c.SMTP, s.Trust}
 		}
 		if executable(sm) {
 			return sendmailTransport{sm}

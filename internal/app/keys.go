@@ -55,7 +55,21 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 		if err != nil {
 			return nil, err
 		}
-		return append(items, ssh...), nil
+		items = append(items, ssh...)
+		// the trust lists (K2d) and a CA of the mail settings outside them
+		trusted, err := a.Keys.TrustItems(ctx, a.DB)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, trusted...)
+		if m := a.Config.Get().Mail; m.SMTP.CA != "" || m.Bounce.CA != "" {
+			pool, err := keys.TrustPool(ctx, a.DB, TrustMail)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, keys.ConfigCAItem("core/mail-ca", "keys.purpose.mail_ca", pool != nil))
+		}
+		return items, nil
 	})
 }
 
