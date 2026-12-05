@@ -107,8 +107,32 @@ async function policyDialog(p: KeyPolicy, approvers: number, names: ApproverName
   groups = await groupPicker({ label: t('keys.policy.groups'), multiple: true, initial: (ap.groups ?? []).map((g) => g.id), onChange: drawMins });
   drawMins();
   const roles = await rolePicker({ label: t('keys.policy.roles'), multiple: true, initial: ap.roles ?? [] });
+  // templates fill the fields; everything stays changeable afterwards
+  const template = select([
+    { value: '', label: t('keys.policy.template.choose') },
+    { value: 'single', label: t('keys.policy.template.single') },
+    { value: 'four_eyes', label: t('keys.policy.template.four_eyes') },
+    { value: 'departments', label: t('keys.policy.template.departments') },
+    { value: 'wait_veto', label: t('keys.policy.template.wait_veto') },
+  ], '', 'template');
+  template.addEventListener('change', () => {
+    const chosen = groups?.value() ?? [];
+    switch (template.value) {
+      case 'single': approvals.value = '0'; wait.value = '0'; break;
+      case 'four_eyes': approvals.value = '1'; wait.value = '0'; break;
+      case 'departments':
+        // one approval from every chosen group
+        for (const id of chosen) mins.set(id, 1);
+        approvals.value = String(Math.max(chosen.length, 1));
+        wait.value = '0';
+        drawMins();
+        break;
+      case 'wait_veto': approvals.value = '0'; wait.value = '24'; break;
+    }
+  });
   formDialog(t('keys.policy.edit', { action: t(`keys.action.${p.action}`) }), h('div', null,
     h('p', { class: 'ew-help' }, t('keys.policy.edit_help')),
+    field(t('keys.policy.template'), template, { help: t('keys.policy.template_help') }),
     field(t('keys.policy.approvals'), approvals, { help: t('keys.policy.approvals_help', { n: approvers }) }),
     field(t('keys.policy.wait'), wait, { help: t('keys.policy.wait_help') }),
     field(t('keys.policy.valid'), valid, { help: t('keys.policy.valid_help') }),
@@ -208,9 +232,16 @@ export async function approvalsSection(reload: () => Promise<void>): Promise<HTM
         h('td', null, t('keys.policy.hours', { n: p.valid_hours })),
         h('td', null, requireLabel(p.require)),
         h('td', null, manage ? button(t('keys.policy.change'), () => void policyDialog(p, pol.approvers, pol.names, reload), { variant: 'secondary', ariaLabel: `${t('keys.policy.change')}: ${t(`keys.action.${p.action}`)}` }) : ''))))));
+  // a suggestion, never a change: with two or more people who may approve,
+  // four eyes protect better than a single person
+  const single = pol.policies.filter((p) => p.approvals === 0 && p.wait_hours === 0);
+  const suggestion = manage && pol.approvers >= 2 && single.length
+    ? h('p', { class: 'ew-notice', role: 'note' }, t('keys.policy.suggest_four_eyes', { n: pol.approvers }))
+    : null;
   return h('section', { id: 'requests', 'aria-labelledby': 'keys-approvals-h' },
     h('h2', { id: 'keys-approvals-h' }, t('keys.approvals')),
     h('p', { class: 'ew-help' }, t('keys.approvals_help')),
+    suggestion,
     policies,
     h('h3', null, t('keys.requests')),
     req.requests.length ? h('ul', { class: 'ew-plain-list ew-keyrequests' }, ...req.requests.map((r) => requestItem(r, req.can_approve, reload)))
