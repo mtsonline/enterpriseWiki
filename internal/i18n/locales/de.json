@@ -18,6 +18,8 @@
  "acl.limited_none": "Wirkt nicht: {grantor} hat hier diese Rechte nicht (mehr).",
  "acl.limited_short": "wirkt nur als {perms}",
  "acl.edit_grantor": "Wer eine Regel ändert, vergibt sie danach. Sie wirkt dann höchstens mit Ihren Rechten.",
+ "keys.cbom": "Als CBOM herunterladen",
+ "keys.cbom_help": "Die Liste als CBOM (CycloneDX 1.7) für Werkzeuge Ihrer Organisation: Schlüssel, Zertifikate und Verfahren mit ihrer Quantensicherheit, nie ein Geheimnis.",
  "limit.core.settings.check_seconds": "Abgleich der Einstellungen",
  "limit.core.settings.check_seconds.help": "Wie oft jeder Serverprozess seine Einstellungen mit der Datenbank vergleicht. Jedes Speichern meldet sich sofort; der Vergleich findet eine Änderung, deren Meldung verloren ging.",
  "permissions.grant_replace": "Die erste eigene Regel einer Kategorie ersetzt die Regeln von oben.",

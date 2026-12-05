@@ -8613,6 +8613,13 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   assert.match(await lic.innerText(), /yellow|gelb/i);
   assert.match(await lic.innerText(), /Ed25519/);
   await page.getByRole('status').filter({ hasText: /\d+ (red|rot)/i }).waitFor();
+  // the inventory as a CBOM (CycloneDX 1.7) for the tools of an organisation
+  const [cbom] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^(download as cbom|als cbom herunterladen)$/i }).click()]);
+  const bom = JSON.parse(readFileSync(await cbom.path(), 'utf8'));
+  assert.equal(bom.bomFormat, 'CycloneDX');
+  assert.equal(bom.specVersion, '1.7');
+  assert.ok(bom.components.some((c) => c.name === 'core/vault'), 'the vault in the CBOM');
+  assert.ok(bom.components.some((c) => c.bomRef === undefined && c['bom-ref'] === 'crypto/algorithm/ML-DSA-65'), 'the methods in the CBOM');
   // reachable from the menu of the administration
   await page.getByRole('button', { name: /^(security and privacy|sicherheit und datenschutz)/i }).click();
   await page.getByRole('link', { name: /^(keys and certificates|schlüssel und zertifikate)$/i }).waitFor();
