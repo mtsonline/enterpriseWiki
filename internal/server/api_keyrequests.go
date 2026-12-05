@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,7 +16,9 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/shamir"
 	"github.com/mtsonline/enterprisewiki/internal/signature"
 )
 
@@ -198,6 +201,62 @@ func (s *Server) routesKeyRequests() {
 			}
 			return s.app.Keys.AddVote(ctx, tx, req, vote, sig)
 		})
+		if err != nil {
+			return nil, err
+		}
+		return req, nil
+	})
+	// GET /api/v1/admin/keys/emergency: the emergency code in force (how it
+	// was split, when, by whom; never the code) and the most shares allowed
+	// action: core.keys.emergency.status
+	s.handle("GET /api/v1/admin/keys/emergency", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		e, err := keys.ActiveEmergency(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"active": e, "max_shares": limits.Value(s.app.Config.Get(), limits.KeysEmergencyMax)}, nil
+	})
+	// POST /api/v1/admin/keys/requests/{id}/emergency {"shares": ["EWK1-…", …]}:
+	// carries out a confirmed request without its missing approvals and
+	// waiting time when the shares give the emergency code; the code is
+	// spent, every administrator is told; wrong shares are logged
+	// action: core.keys.request.emergency
+	s.handle("POST /api/v1/admin/keys/requests/{id}/emergency", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		if identity.From(r.Context()).UserID == 0 {
+			return nil, apperr.Forbidden("only a person can use the emergency code")
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Shares []string `json:"shares"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if len(in.Shares) == 0 || len(in.Shares) > shamir.MaxShares {
+			return nil, apperr.BadRequest("enter the shares of the emergency code")
+		}
+		ctx := r.Context()
+		var req *keys.Request
+		err = db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error {
+			if req, err = keys.GetRequest(ctx, tx, id, true); err != nil {
+				return err
+			}
+			return s.app.Keys.UseEmergency(ctx, tx, req, in.Shares)
+		})
+		if errors.Is(err, keys.ErrWrongEmergency) {
+			if lerr := db.Tx(ctx, s.app.DB, func(tx pgx.Tx) error { return keys.LogEmergencyFailed(ctx, tx, req) }); lerr != nil {
+				return nil, lerr
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
