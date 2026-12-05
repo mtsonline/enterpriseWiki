@@ -8714,6 +8714,25 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     assert.equal(await cd.getByLabel(/^(approvals of other people|freigaben anderer personen)/i).isVisible(), false, 'k of n fields hidden for a fixed order');
     await a11y('policy with a fixed order', kp);
     await cd.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+    // a trust list (K2d): an authority added and removed through requests
+    const caPem = readFileSync(smimeFiles('trust@example.com').ca, 'utf8');
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    const mailList = kp.locator('[data-trust="core.mail"]');
+    await mailList.getByRole('button', { name: /^(add an authority|zertifizierungsstelle hinzufügen)/i }).click();
+    await kp.locator('dialog[open]').getByLabel(/^(certificate of the authority|zertifikat der zertifizierungsstelle)/i).fill(caPem);
+    await kp.locator('dialog[open] button[type=submit]').click();
+    await done(kp);
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.locator('[data-trust="core.mail"]').getByRole('row', { name: /E2E S-MIME CA/ }).waitFor();
+    await a11y('trust lists', kp);
+    await kp.locator('[data-trust="core.mail"]').getByRole('button', { name: /^(remove|.*entfernen)/i }).click();
+    await kp.locator('dialog[open]').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
+    await done(kp);
+    await kp.goto(`${BASE}/app/admin/keys`);
+    await settle(kp);
+    await kp.locator('[data-trust="core.mail"]').getByText(/^(no authorities on this list|keine zertifizierungsstellen auf dieser liste)/i).waitFor();
   } finally {
     await keeper.ctx.close();
     await approver.ctx.close();
