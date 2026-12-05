@@ -520,7 +520,7 @@ function followBuild(reload: () => void): void {
   setTimeout(() => void tick(), 2000);
 }
 
-/** Makes a template the active one (ui.template in config.yaml). */
+/** Makes a template the active one (the setting ui.template). */
 async function useTemplate(id: string): Promise<void> {
   try {
     const s = await api.get<Settings>('admin/settings');
