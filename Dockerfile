@@ -2,7 +2,7 @@
 # and "full" (docker build --target full).
 # The build stages run on the build machine (BUILDPLATFORM) and cross-compile
 # for the target (multi-arch images: linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci --no-audit --no-fund
@@ -37,7 +37,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # administration or copied into /data/plugins are built into /data/bin (see
 # internal/pluginmgr/image.go). Built for the target platform (native
 # esbuild, Go toolchain of the target).
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS node
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS node
 # the frontend modules of the full image, for its platform (esbuild brings a
 # native binary): plugins are built with build.mjs, so the image gets them
 # without npm and without the type checker – both bring components of their
