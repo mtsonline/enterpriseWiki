@@ -73,3 +73,27 @@ export function putBack(root: ParentNode, typed: Typed): void {
     f.dispatchEvent(new Event('change', { bubbles: true }));
   }
 }
+
+/**
+ * keepTyped puts the saved input back into root now and again whenever a
+ * part of the page is drawn anew a moment later (a part that loads its data
+ * itself, such as the comments, may replace its fields after the page is
+ * shown). It stops once the person types or clicks there, or after ms.
+ */
+export function keepTyped(root: HTMLElement, typed: Typed, ms = 5000): void {
+  if (!typed.size) return;
+  putBack(root, typed);
+  const observer = new MutationObserver(() => putBack(root, typed));
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    root.removeEventListener('keydown', byPerson, true);
+    root.removeEventListener('pointerdown', byPerson, true);
+  };
+  // from the first own action of the person on, what is on the page counts
+  const byPerson = (ev: Event) => { if (ev.isTrusted) stop(); };
+  const timer = setTimeout(stop, ms);
+  root.addEventListener('keydown', byPerson, true);
+  root.addEventListener('pointerdown', byPerson, true);
+  observer.observe(root, { childList: true, subtree: true });
+}

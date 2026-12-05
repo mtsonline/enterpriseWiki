@@ -18,7 +18,7 @@ import { toast } from './core/announce';
 import { h, mount } from './core/dom';
 import { MAIN } from './core/templateSchema';
 import { loadMessages, t } from './core/i18n';
-import { putBack, typedIn } from './core/carryover';
+import { keepTyped, typedIn } from './core/carryover';
 import { onBeforeRender, onBeforeShow, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
 import { hasPerm, isAdmin, rememberedLang, state, stored } from './core/state';
 import type { Principal, Site } from './core/types';
@@ -298,7 +298,7 @@ async function boot(): Promise<void> {
     const typed = typedIn(layout.main);
     layout = build();
     setMain(layout.main);
-    void rerender().then(() => putBack(layout.main, typed));
+    void rerender().then(() => keepTyped(layout.main, typed));
   });
 }
 
