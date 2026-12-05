@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -18,6 +19,9 @@ import (
 // ActionRenew is the critical action that renews a key (K2a); it runs only
 // through an approved request (K3b, internal/keys/approvals.go).
 const ActionRenew = "core.keys.renew"
+
+// TrustMail is the purpose of the trust list of the mail servers.
+const TrustMail = "core.mail"
 
 // keyRequestKind is the kind of the notifications about requests.
 const keyRequestKind = "keys_request"
@@ -64,6 +68,9 @@ func (a *App) registerKeyActions() {
 		}
 	})
 	a.Keys.SetRequestEvents(a.notifyKeyRequest)
+	// the trust list of the mail servers (SMTP relay, bounce mailbox)
+	_ = a.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: TrustMail, Owner: "core", Label: "keys.trust.core.mail"})
+	a.Mail.Trust = func(ctx context.Context) (*x509.CertPool, error) { return keys.TrustPool(ctx, a.DB, TrustMail) }
 }
 
 // notifyKeyRequest tells about a step of a request, in its transaction: a

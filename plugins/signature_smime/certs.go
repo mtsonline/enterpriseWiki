@@ -2,6 +2,7 @@ package signature_smime
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -13,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"slices"
 	"strings"
 	"time"
@@ -60,7 +62,7 @@ func emailsOf(c *x509.Certificate) []string {
 // parseUpload reads a PKCS#12 file (with password) or PEM (certificates and
 // an unencrypted private key) and checks that the certificate may sign
 // e-mail now.
-func parseUpload(data []byte, password string, now time.Time) (*parsed, error) {
+func parseUpload(data []byte, password string, now time.Time, roots *x509.CertPool) (*parsed, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the file is empty")
 	}
@@ -103,7 +105,12 @@ func parseUpload(data []byte, password string, now time.Time) (*parsed, error) {
 	}
 	// only the issuers of this certificate (a PKCS#12 file may hold others)
 	parents := orderChain(cert, chain)
-	pool, _ := x509.SystemCertPool()
+	// roots: the trust list of the plugin with the system certificates,
+	// or nil for the system certificates alone
+	pool := roots
+	if pool == nil {
+		pool, _ = x509.SystemCertPool()
+	}
 	if pool == nil {
 		pool = x509.NewCertPool()
 	}
@@ -294,4 +301,82 @@ func parseChainPEM(s string) (*x509.Certificate, []*x509.Certificate, error) {
 		return nil, nil, errors.New("no certificate")
 	}
 	return certs[0], certs[1:], nil
+}
+
+// rateTrust rates every certificate again after a change of the trust
+// list (in its transaction): "trusted" when its chain leads to the system
+// roots or to an authority of the list (pool; nil: the system roots).
+func (p *Plugin) rateTrust(ctx context.Context, tx pgx.Tx, pool *x509.CertPool) error {
+	if pool == nil {
+		pool, _ = x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT id, chain, trusted FROM plugin_smime_certs`)
+	if err != nil {
+		return err
+	}
+	type cert struct {
+		id      int64
+		chain   string
+		trusted bool
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cert, error) {
+		var c cert
+		err := r.Scan(&c.id, &c.chain, &c.trusted)
+		return c, err
+	})
+	if err != nil {
+		return err
+	}
+	now := p.now()
+	var nowTrusted, nowNot []int64
+	for _, c := range all {
+		certs := pemCertificates([]byte(c.chain))
+		if len(certs) == 0 {
+			continue
+		}
+		inter := x509.NewCertPool()
+		for _, x := range certs[1:] {
+			inter.AddCert(x)
+		}
+		_, verr := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, CurrentTime: now,
+			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection}})
+		switch trusted := verr == nil; {
+		case trusted && !c.trusted:
+			nowTrusted = append(nowTrusted, c.id)
+		case !trusted && c.trusted:
+			nowNot = append(nowNot, c.id)
+		}
+	}
+	if len(nowTrusted) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE plugin_smime_certs SET trusted = true WHERE id = ANY($1)`, nowTrusted); err != nil {
+			return err
+		}
+	}
+	if len(nowNot) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE plugin_smime_certs SET trusted = false WHERE id = ANY($1)`, nowNot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pemCertificates reads the certificates of a PEM text, in order.
+func pemCertificates(data []byte) []*x509.Certificate {
+	var out []*x509.Certificate
+	for {
+		var b *pem.Block
+		b, data = pem.Decode(data)
+		if b == nil {
+			return out
+		}
+		if b.Type != "CERTIFICATE" {
+			continue
+		}
+		if c, err := x509.ParseCertificate(b.Bytes); err == nil {
+			out = append(out, c)
+		}
+	}
 }

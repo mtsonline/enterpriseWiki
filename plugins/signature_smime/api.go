@@ -165,7 +165,13 @@ func (p *Plugin) upload(ctx context.Context, in Upload) (*Cert, error) {
 	if err != nil {
 		return nil, apperr.BadRequest("file: not base64")
 	}
-	c, err := parseUpload(data, in.Password, p.now())
+	// "trusted": the certificate chains up to the system or to the trust
+	// list of the plugin (K2d)
+	roots, err := p.host.TrustPool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parseUpload(data, in.Password, p.now(), roots)
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}

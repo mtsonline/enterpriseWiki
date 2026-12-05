@@ -4096,4 +4096,32 @@ var traps = []trap{
 		New:  "\tif p.IsChain() && len(p.Chain) < len(old.Chain) {",
 		Pkg:  "./internal/server/", Tests: "^TestKeyApprovalChain$",
 	},
+	{
+		ID: "keys.trust-ca-only", About: "certificates of no authority are put on a trust list",
+		File: "internal/keys/trust.go",
+		Old:  "\tif !c.IsCA || !c.BasicConstraintsValid {",
+		New:  "\tif c == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestTrustLists$",
+	},
+	{
+		ID: "keys.trust-smime-roots", About: "S/MIME ignores the trust list",
+		File: "plugins/signature_smime/certs.go",
+		Old:  "\tpool := roots\n",
+		New:  "\tpool := (*x509.CertPool)(nil)\n",
+		Pkg:  "./internal/server/", Tests: "^TestTrustLists$",
+	},
+	{
+		ID: "mail.trust-list-wins", About: "the CA of the settings counts although the trust list has entries",
+		File: "internal/mail/transport.go",
+		Old:  "\t\tif pool != nil {\n\t\t\treturn tlsutil.ClientPool(host, pool, skipVerify), nil\n\t\t}",
+		New:  "\t\tif pool != nil && ca == \"\" {\n\t\t\treturn tlsutil.ClientPool(host, pool, skipVerify), nil\n\t\t}",
+		Pkg:  "./internal/mail/", Tests: "^TestMailTLSTrust$",
+	},
+	{
+		ID: "smime.trust-rate-again", About: "certificates keep their old rating after the trust list changes",
+		File: "plugins/signature_smime/certs.go",
+		Old:  "\t\tcase trusted && !c.trusted:",
+		New:  "\t\tcase trusted && !c.trusted && false:",
+		Pkg:  "./internal/server/", Tests: "^TestTrustLists$",
+	},
 }

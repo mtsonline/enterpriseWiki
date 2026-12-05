@@ -50,6 +50,7 @@ const (
 	StoreProgram  = "program"  // built into the program (public keys)
 	StoreNone     = "none"     // nothing secret (public keys, counts)
 	StoreUnsealed = "unsealed" // vault in the mode plain: no key at all
+	StoreConfig   = "config"   // a setting (config.yaml or of a plugin), not approved
 )
 
 // Item is one entry of the inventory.
@@ -103,6 +104,7 @@ type Registry struct {
 	actions   map[string]Action
 	onRequest RequestEvent
 	bounds    func() Bounds
+	trust     []TrustPurpose // purposes with a trust list (trust.go)
 	// Enabled reports whether a plugin is enabled; sources of disabled
 	// plugins rest (nil: all count).
 	Enabled func(owner string) bool

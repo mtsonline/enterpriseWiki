@@ -20,6 +20,8 @@ package auth_ldap
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -30,6 +32,7 @@ import (
 	neturl "net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -39,6 +42,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/tlsutil"
 )
@@ -64,9 +68,28 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // "ldap-<id>") and the admin test endpoint.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	set := auth.NewInstanceSet("ldap", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, log: host.Log}
+		return &Provider{id: id, settings: s, log: host.Log, trust: host.TrustPool}
 	})
 	coreplugin.RegisterAuthInstances(host, set)
+	// the trust list of the directory servers (K2d); a CA of the settings
+	// outside it shows as not approved in the key inventory
+	host.RegisterTrustPurpose("keys.trust.auth.ldap", nil)
+	host.RegisterKeys(func(ctx context.Context) ([]keys.Item, error) {
+		withCA := false
+		for _, pr := range set.All() {
+			if auth.Setting(pr.settings(), "url", "") != "" && auth.Setting(pr.settings(), "ca_cert", "") != "" {
+				withCA = true
+			}
+		}
+		if !withCA {
+			return nil, nil
+		}
+		pool, err := host.TrustPool(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return []keys.Item{keys.ConfigCAItem("auth.ldap/ca", "keys.purpose.ldap_ca", pool != nil)}, nil
+	})
 	registerSync(host, set)
 	// Admin: test a login with the current settings without creating a session.
 	// action: auth.ldap.test
@@ -105,6 +128,10 @@ type Provider struct {
 	id       string // "ldap" or "ldap-<instance>"
 	settings func() map[string]any
 	log      *slog.Logger
+	// trust is the trust list of the plugin (key management K2d); while it
+	// is empty, the setting ca_cert counts
+	trust  func(ctx context.Context) (*x509.CertPool, error)
+	warnCA sync.Once
 }
 
 // Settings implements auth.SettingsProvider.
@@ -119,7 +146,7 @@ func (p *Provider) ID() string { return p.id }
 // Name implements auth.PasswordProvider.
 func (p *Provider) Name() string { return auth.Setting(p.settings(), "name", "LDAP") }
 
-func (p *Provider) dial(s map[string]any) (*ldap.Conn, error) {
+func (p *Provider) dial(ctx context.Context, s map[string]any) (*ldap.Conn, error) {
 	url := auth.Setting(s, "url", "")
 	if url == "" {
 		return nil, errors.New("LDAP is not configured (url missing)")
@@ -133,7 +160,7 @@ func (p *Provider) dial(s map[string]any) (*ldap.Conn, error) {
 		host = u.Hostname()
 	}
 	insecure := auth.BoolSetting(s, "insecure_skip_verify", false)
-	tlsConf, err := tlsutil.Client(host, auth.Setting(s, "ca_cert", ""), insecure)
+	tlsConf, err := p.tlsConfig(ctx, host, auth.Setting(s, "ca_cert", ""), insecure)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +199,7 @@ func (p *Provider) Authenticate(ctx context.Context, username, password string) 
 	if auth.Setting(s, "url", "") == "" {
 		return nil, auth.ErrUnknownUser
 	}
-	conn, err := p.dial(s)
+	conn, err := p.dial(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -294,4 +321,24 @@ func sanitizeUsername(u string) string {
 		}
 		return '_'
 	}, u)
+}
+
+// tlsConfig trusts the trust list of the plugin when it has entries, else
+// the CA of the setting ca_cert (not approved: warned once per provider).
+func (p *Provider) tlsConfig(ctx context.Context, host, ca string, insecure bool) (*tls.Config, error) {
+	if p.trust != nil {
+		pool, err := p.trust(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if pool != nil {
+			return tlsutil.ClientPool(host, pool, insecure), nil
+		}
+	}
+	if strings.TrimSpace(ca) != "" && p.log != nil {
+		p.warnCA.Do(func() {
+			p.log.Warn("the CA of the LDAP settings is used without approval: add it to the trust list auth.ldap (Administration → Keys and certificates)", "provider", p.id)
+		})
+	}
+	return tlsutil.Client(host, ca, insecure)
 }

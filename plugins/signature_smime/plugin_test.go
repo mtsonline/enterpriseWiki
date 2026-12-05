@@ -68,25 +68,25 @@ func TestParseUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := parseUpload(p12, "pw", now)
+	got, err := parseUpload(p12, "pw", now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got.emails) != 1 || got.emails[0] != "ann@example.com" || len(got.parents) != 1 || got.trusted {
 		t.Fatalf("parsed: %+v", got)
 	}
-	if _, err := parseUpload(p12, "wrong", now); err == nil || !strings.Contains(err.Error(), "password") {
+	if _, err := parseUpload(p12, "wrong", now, nil); err == nil || !strings.Contains(err.Error(), "password") {
 		t.Fatalf("wrong password: %v", err)
 	}
 	// PEM with an unencrypted key, in any order
 	kd, _ := x509.MarshalPKCS8PrivateKey(k)
 	pemFile := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: a.cert.Raw}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd})...)
 	pemFile = append(pemFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
-	if got, err := parseUpload(pemFile, "", now); err != nil || !got.cert.Equal(c) || len(got.parents) != 1 {
+	if got, err := parseUpload(pemFile, "", now, nil); err != nil || !got.cert.Equal(c) || len(got.parents) != 1 {
 		t.Fatalf("PEM: %v", err)
 	}
 	enc := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte{1}})
-	if _, err := parseUpload(append(enc, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...), "", now); err == nil {
+	if _, err := parseUpload(append(enc, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...), "", now, nil); err == nil {
 		t.Fatal("encrypted PEM key accepted")
 	}
 	reject := func(name string, key crypto.Signer, mod func(*x509.Certificate)) {
@@ -96,7 +96,7 @@ func TestParseUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := parseUpload(b, "pw", now); err == nil {
+		if _, err := parseUpload(b, "pw", now, nil); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
@@ -114,11 +114,11 @@ func TestParseUpload(t *testing.T) {
 	other := ecKey(t)
 	b, err := pkcs12.Modern.Encode(other, c, nil, "pw")
 	if err == nil {
-		if _, err := parseUpload(b, "pw", now); err == nil {
+		if _, err := parseUpload(b, "pw", now, nil); err == nil {
 			t.Fatal("foreign key accepted")
 		}
 	}
-	if _, err := parseUpload(make([]byte, MaxUpload+1), "", now); err == nil {
+	if _, err := parseUpload(make([]byte, MaxUpload+1), "", now, nil); err == nil {
 		t.Fatal("large file accepted")
 	}
 }

@@ -2,7 +2,9 @@ package mail
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -10,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/mtsonline/enterprisewiki/internal/tlsutil"
 )
 
 // imapClient is a minimal IMAP4rev1 client for reading the bounce mailbox
@@ -22,7 +22,7 @@ type imapClient struct {
 	tag  int
 }
 
-func dialIMAP(host string, port int, security, ca string, skipVerify bool, timeout time.Duration) (*imapClient, error) {
+func dialIMAP(ctx context.Context, trust func(context.Context) (*x509.CertPool, error), host string, port int, security, ca string, skipVerify bool, timeout time.Duration) (*imapClient, error) {
 	if security == "" {
 		security = "tls"
 	}
@@ -34,7 +34,7 @@ func dialIMAP(host string, port int, security, ca string, skipVerify bool, timeo
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	d := &net.Dialer{Timeout: timeout}
-	tlsCfg, err := tlsutil.Client(host, ca, skipVerify)
+	tlsCfg, err := mailTLS(ctx, trust, host, ca, skipVerify)
 	if err != nil {
 		return nil, err
 	}

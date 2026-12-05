@@ -567,6 +567,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/admin/keys/requests/{id}/cancel` |
 | `POST` | `/api/v1/admin/keys/requests/{id}/emergency` |
 | `GET` | `/api/v1/admin/keys/emergency` |
+| `GET` | `/api/v1/admin/keys/trust` |
 | `GET` | `/api/v1/admin/keys/log` |
 | `GET` | `/api/v1/admin/keys/log/verify` |
 | `PUT` | `/api/v1/admin/limits` |
