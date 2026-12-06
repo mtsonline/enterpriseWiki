@@ -4149,7 +4149,7 @@ var traps = []trap{
 		ID: "keys.sources-agree", About: "sources that disagree about a block are not noticed",
 		File: "internal/keys/bitcoin_explorer.go",
 		Old:  "\t\tif h.Hash != out.Hash || !bytes.Equal(h.MerkleRoot, out.MerkleRoot) {",
-		New:  "\t\tif false {",
+		New:  "\t\tif false && (h.Hash != out.Hash || !bytes.Equal(h.MerkleRoot, out.MerkleRoot)) {",
 		Pkg:  "./internal/keys/", Tests: "^TestExplorer$",
 	},
 	{
