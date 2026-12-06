@@ -558,8 +558,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Set the OpenTimestamps calendars and the Bitcoin node that checks their proofs (no calendars - off)
-        de: Die OpenTimestamps-Kalender und den Bitcoin-Knoten festlegen, der ihre Nachweise prüft (keine Kalender - aus)
+        en: Set the OpenTimestamps calendars and what checks their proofs - block explorers and/or an own Bitcoin node (no calendars - off)
+        de: Die OpenTimestamps-Kalender festlegen und womit ihre Nachweise geprüft werden - Block-Explorer und/oder eigener Bitcoin-Knoten (keine Kalender - aus)
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, ots]}
     ui: {entry: /app/admin/keys}
