@@ -265,7 +265,10 @@ secrets:
   mode: pq                     # plain (default) | aes | pq
   key_file: secrets.key        # relative to config.yaml or absolute
   password_env: EWIKI_SECRETS_PASSWORD   # optional: password of the key file
-  key_store: openbao           # where new keys of the key store are made: db-sealed (default) | openbao
+  key_store: openbao           # where new keys of the key store are made: db-sealed (default) | openbao | pkcs11
+  pkcs11:                      # an HSM through the helper ewiki-pkcs11 (see Security, keys in an HSM)
+    socket: /run/ewiki-pkcs11/helper.sock
+    helper_uid: 10002          # the user of the helper; the wiki talks only to it
   openbao:                     # the Transit engine of OpenBao or Vault (see Security, key store)
     address: https://openbao.example.com:8200   # https; http only to the machine itself
     mount: transit             # default transit

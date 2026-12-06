@@ -107,6 +107,7 @@ RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && install -d -o 10002 -g 10002 -m 0755 /run/ewiki-pkcs11
 # the program belongs to root: the helper's own user cannot replace it
 COPY --from=pkcs11-build --chown=0:0 --chmod=0755 /out/ewiki-pkcs11 /usr/local/bin/ewiki-pkcs11
+COPY --chown=0:0 --chmod=0644 cmd/ewiki-pkcs11/include/NOTICE /usr/share/doc/ewiki-pkcs11/NOTICE
 USER ewiki-pkcs11
 ENTRYPOINT ["/usr/local/bin/ewiki-pkcs11"]
 

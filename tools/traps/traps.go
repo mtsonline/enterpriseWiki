@@ -4090,6 +4090,27 @@ var traps = []trap{
 		Pkg:  "./internal/config/", Tests: "^TestValidateKeyStore$",
 	},
 	{
+		ID: "keys.pkcs11-peer", About: "the wiki talks to a socket served by another user than the helper",
+		File: "internal/keys/pkcs11.go",
+		Old:  "\tif peer != uid {",
+		New:  "\tif false {",
+		Pkg:  "./internal/keys/", Tests: "^TestPKCS11DriverRefuses$",
+	},
+	{
+		ID: "keys.pkcs11-socket-dir", About: "the socket of the helper is taken from a directory others can write to",
+		File: "internal/keys/p11proto/peer_linux.go",
+		Old:  "|| dir.Mode().Perm()&0o022 != 0 {",
+		New:  "|| false {",
+		Pkg:  "./internal/keys/p11proto/", Tests: "^TestCheckSocket$",
+	},
+	{
+		ID: "pkcs11.helper-peer", About: "the helper answers another user than the wiki",
+		File: "cmd/ewiki-pkcs11/main.go",
+		Old:  "\tif err != nil || peer != wikiUID {",
+		New:  "\tif err != nil {",
+		Pkg:  "./cmd/ewiki-pkcs11/", Tests: "^TestServeRefusesOthers$",
+	},
+	{
 		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
 		File: "internal/keys/store.go",
 		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",
