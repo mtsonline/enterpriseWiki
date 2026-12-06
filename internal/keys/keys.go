@@ -52,6 +52,7 @@ const (
 	StoreUnsealed = "unsealed" // vault in the mode plain: no key at all
 	StoreConfig   = "config"   // a setting (config.yaml or of a plugin), not approved
 	StoreOpenBao  = "openbao"  // the Transit engine of OpenBao or Vault
+	StorePKCS11   = "pkcs11"   // an HSM through the helper ewiki-pkcs11
 )
 
 // Item is one entry of the inventory.

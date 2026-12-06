@@ -31,8 +31,9 @@ const DriverSealed = "db-sealed"
 type Driver interface {
 	// Name is the value of the column keys.store for its keys.
 	Name() string
-	// Algorithm is the hybrid algorithm of the keys it makes (hybrid.go).
-	Algorithm() string
+	// Algorithm is the hybrid algorithm of the keys it makes (hybrid.go);
+	// it may ask the store what it can.
+	Algorithm(ctx context.Context) (string, error)
 	// Kept is where the inventory says the secret part is (Store…).
 	Kept() string
 	// Create makes the secret part of the new key k, whose row exists in
@@ -68,9 +69,9 @@ func newSealedDriver(box func() *secrets.Box) *sealedDriver {
 	return &sealedDriver{box: box, cache: map[int64]*hybrid{}}
 }
 
-func (d *sealedDriver) Name() string      { return DriverSealed }
-func (d *sealedDriver) Algorithm() string { return HybridSig }
-func (d *sealedDriver) Kept() string      { return StoreDatabase }
+func (d *sealedDriver) Name() string                              { return DriverSealed }
+func (d *sealedDriver) Algorithm(context.Context) (string, error) { return HybridSig, nil }
+func (d *sealedDriver) Kept() string                              { return StoreDatabase }
 
 func (d *sealedDriver) Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byte, error) {
 	seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)

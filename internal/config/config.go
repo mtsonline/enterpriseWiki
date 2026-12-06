@@ -245,6 +245,16 @@ type Secrets struct {
 	// before stay where they are.
 	KeyStore string  `yaml:"key_store,omitempty" json:"key_store"`
 	OpenBao  OpenBao `yaml:"openbao,omitempty" json:"openbao"`
+	PKCS11   PKCS11  `yaml:"pkcs11,omitempty" json:"pkcs11"`
+}
+
+// PKCS11 is the connection to the helper program ewiki-pkcs11, which keeps
+// keys in an HSM. It runs as a user of its own; the wiki talks to its
+// socket only if the socket belongs to that user and its directory to
+// root, and only if the kernel reports that user at the other end.
+type PKCS11 struct {
+	Socket    string `yaml:"socket,omitempty" json:"socket"`
+	HelperUID int    `yaml:"helper_uid,omitempty" json:"helper_uid"`
 }
 
 // OpenBao is the connection to the Transit engine of OpenBao (or Vault)
@@ -1602,12 +1612,22 @@ var transitPathRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(/[A-Za-z
 
 // validateKeyStore checks the choice of the key store and its connection.
 func validateKeyStore(s Secrets) error {
+	if p := s.PKCS11; p.Socket != "" || p.HelperUID != 0 {
+		if !filepath.IsAbs(p.Socket) || p.HelperUID <= 0 || p.HelperUID > 1<<31-1 {
+			return fmt.Errorf("secrets.pkcs11 needs an absolute socket path and the user id of the helper (not root)")
+		}
+	}
 	switch s.KeyStore {
 	case "", "db-sealed":
 		return nil
+	case "pkcs11":
+		if s.PKCS11.Socket == "" {
+			return fmt.Errorf("secrets.key_store pkcs11 needs secrets.pkcs11")
+		}
+		return nil
 	case "openbao":
 	default:
-		return fmt.Errorf("secrets.key_store must be db-sealed or openbao, got %q", s.KeyStore)
+		return fmt.Errorf("secrets.key_store must be db-sealed, openbao or pkcs11, got %q", s.KeyStore)
 	}
 	o := s.OpenBao
 	u, err := url.Parse(o.Address)

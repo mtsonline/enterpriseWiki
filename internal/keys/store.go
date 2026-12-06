@@ -248,13 +248,17 @@ func (s *Store) newHybrid(ctx context.Context, tx pgx.Tx, name, purpose string) 
 	if d == nil {
 		return nil, fmt.Errorf("keys: the key store %q for new keys is not set up", s.make())
 	}
+	alg, err := d.Algorithm(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var version int
 	if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) + 1 FROM keys WHERE name=$1`, name).Scan(&version); err != nil {
 		return nil, err
 	}
 	// the row first: a sealed secret part is bound to its id
 	k, err := scanStored(tx.QueryRow(ctx, `INSERT INTO keys(name, version, algorithm, store, public, private, purpose) VALUES ($1,$2,$3,$4,'','',$5) RETURNING `+storedCols,
-		name, version, d.Algorithm(), d.Name(), purpose))
+		name, version, alg, d.Name(), purpose))
 	if err != nil {
 		return nil, err
 	}
