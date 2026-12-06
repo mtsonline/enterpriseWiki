@@ -63,7 +63,7 @@ func hybridParts(alg string, msg []byte, context string) (HybridParts, error) {
 	case HybridSigV2:
 		m := make([]byte, 0, len(hybridV2Label)+1+len(context)+len(msg))
 		m = append(m, hybridV2Label...)
-		m = append(m, byte(len(context)))
+		m = append(m, byte(len(context))) // #nosec G115 -- at most 255, checked above
 		m = append(m, context...)
 		m = append(m, msg...)
 		return HybridParts{Ed25519: m, MLDSA: m}, nil

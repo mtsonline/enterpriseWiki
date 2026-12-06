@@ -330,7 +330,12 @@ func (d *OpenBaoDriver) send(ctx context.Context, method, path, token string, bo
 	}
 	ctx, cancel := context.WithTimeout(ctx, openBaoTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, base.JoinPath("v1", path).String(), rd)
+	// path: the mount and names checked in config.yaml and names the wiki
+	// made; never "..", so a request stays below /v1
+	if strings.Contains(path, "..") {
+		return 0, fmt.Errorf("openbao: bad path %q", path)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base.JoinPath("v1", path).String(), rd) // #nosec G125 -- path checked above
 	if err != nil {
 		return 0, err
 	}
