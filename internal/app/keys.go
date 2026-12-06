@@ -106,8 +106,12 @@ func vaultKey(box *secrets.Box) keys.Item {
 	default:
 		return keys.Item{ID: "core/vault", Kind: "key", Purpose: "keys.purpose.vault", Algorithm: "plain", Store: keys.StoreUnsealed, Advice: "keys.advice.vault_plain"}
 	}
-	// the key file itself is wrapped with a password (Argon2id) or not
-	it.Protected = box.Wrapped()
+	// the key file itself is wrapped with a password (Argon2id) and/or
+	// bound to the TPM of the server, or neither
+	it.Protected = box.Wrapped() || box.TPMBound()
+	if box.TPMBound() {
+		it.Store = keys.StoreTPM
+	}
 	if !it.Protected {
 		it.Advice = "keys.advice.vault_password"
 	}

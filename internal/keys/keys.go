@@ -53,6 +53,7 @@ const (
 	StoreConfig   = "config"   // a setting (config.yaml or of a plugin), not approved
 	StoreOpenBao  = "openbao"  // the Transit engine of OpenBao or Vault
 	StorePKCS11   = "pkcs11"   // an HSM through the helper ewiki-pkcs11
+	StoreTPM      = "tpm"      // the key file of the vault, bound to the TPM of the server
 )
 
 // Item is one entry of the inventory.

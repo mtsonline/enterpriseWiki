@@ -177,6 +177,7 @@ Signatures
                                 password from EWIKI_BACKUP_PASSWORD or stdin)
   keys backup test FILE|--shares  test run of a backup (password or shares from stdin)
   secrets restore-key FILE|--shares  write the key file of the vault from a backup
+  secrets tpm-wrap|tpm-unwrap        bind the key file of the vault to the TPM (secrets.tpm) or undo it
                                 (on the server, never over an existing key file)
   smime list|add|set|remove|revocation|settings  S/MIME certificates, revocation check and settings (plugin signature.smime, see ewiki smime)
 

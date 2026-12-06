@@ -240,6 +240,10 @@ type Secrets struct {
 	// KeyFile: default secrets.key next to config.yaml.
 	KeyFile     string `yaml:"key_file,omitempty" json:"key_file"`
 	PasswordEnv string `yaml:"password_env,omitempty" json:"password_env"`
+	// TPM is the TPM 2.0 the key file is bound to (internal/secrets/tpm.go):
+	// a device such as /dev/tpmrm0, or "unix:" and the socket of a TPM
+	// emulator. Binding is done with "ewiki secrets tpm-wrap".
+	TPM string `yaml:"tpm,omitempty" json:"tpm"`
 	// KeyStore is where the key store makes new keys (internal/keys,
 	// driver.go): db-sealed (default: sealed by the vault in the database)
 	// or openbao (the Transit engine of OpenBao or Vault). Keys made
@@ -1587,6 +1591,9 @@ func Validate(c *Config) error {
 	}
 	if err := validateKeyStore(c.Secrets); err != nil {
 		return err
+	}
+	if t := c.Secrets.TPM; t != "" && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "unix:/") {
+		return errors.New("secrets.tpm: an absolute device path (such as /dev/tpmrm0) or unix: and the absolute path of a socket")
 	}
 	if err := ValidateKeyLogOTS(c.KeyLog.OTS); err != nil {
 		return err
