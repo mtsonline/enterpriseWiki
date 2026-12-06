@@ -59,6 +59,10 @@ AGPL. Es gibt damit **keinen Lizenzwiderspruch**. Zu erfüllen sind:
 
 Nur zum **Bauen und Testen** (nicht im ausgelieferten Programm): TypeScript (Apache-2.0), esbuild (MIT), Playwright
 (Apache-2.0), axe-core (MPL-2.0), gldap (MIT, nur Tests). Diese Lizenzen stellen keine Anforderungen an das Produkt.
+Testsysteme laufen in eigenen Containern und werden ebenfalls nicht ausgeliefert, zum Beispiel Bitcoin Core (MIT) und
+der OpenTimestamps-Kalender-Server `otsd` (LGPL-3.0) für die Tests des Schlüssel-Logbuchs. Der Leser für
+OpenTimestamps-Nachweise (`internal/keys/ots`) ist eine eigene Umsetzung des Formats; aus der Referenzumsetzung wurde
+kein Code übernommen.
 
 **Docker-Image**: Es enthält zusätzlich Programme aus Alpine Linux (u. a. BusyBox, musl) und `poppler-utils`
 (`pdftotext`, GPL). Diese laufen als **eigenständige Programme** neben Enterprise Wiki (nicht hineinkompiliert), das ist

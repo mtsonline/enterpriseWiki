@@ -183,12 +183,12 @@
     },
     {
       "customType": "regex",
-      "description": "versions of test systems in scripts (annotated with '# renovate: datasource=… depName=…')",
+      "description": "versions of test systems in scripts (annotated with '# renovate: datasource=… depName=…'; a Docker image may carry its digest after @)",
       "managerFilePatterns": [
-        "/^tests/(auth|search|crowdsec)/start\\.sh$/"
+        "/^tests/(auth|search|crowdsec|keystores)/[a-z0-9-]+\\.sh$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n[A-Z_]+=(?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n[A-Z_]+=(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\\n"
       ]
     },
     {

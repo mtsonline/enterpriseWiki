@@ -73,6 +73,7 @@ func (a *App) registerKeyActions() {
 	// the trust list of the mail servers (SMTP relay, bounce mailbox)
 	_ = a.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: TrustMail, Owner: "core", Label: "keys.trust.core.mail"})
 	_ = a.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: keys.TrustTSA, Owner: "core", Label: "keys.trust.core.keys.tsa"})
+	_ = a.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: keys.TrustOTS, Owner: "core", Label: "keys.trust.core.keys.ots"})
 	a.Mail.Trust = func(ctx context.Context) (*x509.CertPool, error) { return keys.TrustPool(ctx, a.DB, TrustMail) }
 }
 

@@ -579,6 +579,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/admin/keys/log/verify` |
 | `GET` | `/api/v1/admin/keys/log/anchor` |
 | `PUT` | `/api/v1/admin/keys/log/anchor` |
+| `PUT` | `/api/v1/admin/keys/log/anchor/ots` |
 | `POST` | `/api/v1/admin/keys/log/anchor/run` |
 | `PUT` | `/api/v1/admin/limits` |
 | `GET` | `/api/v1/admin/content` |

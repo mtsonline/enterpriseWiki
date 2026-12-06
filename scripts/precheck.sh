@@ -207,6 +207,13 @@ if want go; then
 		else
 			echo "The time-stamping authority did not start: TestRealTSA is skipped (see $WORK/tsa.log)"
 		fi
+		# Bitcoin Core (regtest) and the OpenTimestamps calendar (TestRealOTS)
+		if EWIKI_OTS_WORK="$WORK/ots" tests/keystores/ots.sh > "$WORK/ots.env" 2> "$WORK/ots.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/ots.env"
+		else
+			echo "The OpenTimestamps calendar did not start: TestRealOTS is skipped (see $WORK/ots.log)"
+		fi
 		# SoftHSM with ML-DSA and the helper ewiki-pkcs11 (TestRealPKCS11)
 		if EWIKI_PKCS11_WORK="$WORK/pkcs11" tests/keystores/pkcs11.sh > "$WORK/pkcs11.env" 2> "$WORK/pkcs11.log"; then
 			# shellcheck disable=SC1091
@@ -229,7 +236,7 @@ want docker && run docker dockertests
 if [ ${#long[@]} -gt 0 ]; then
 	say "waiting for: ${long[*]} (logs in $WORK)"
 	wait || true
-	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop && tests/keystores/tsa.sh stop
+	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop && tests/keystores/tsa.sh stop && tests/keystores/ots.sh stop
 	bad=()
 	for n in "${long[@]}"; do
 		[ "$(cat "$WORK/$n.status" 2>/dev/null || echo 1)" = 0 ] || bad+=("$n")

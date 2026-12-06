@@ -390,6 +390,12 @@ jobs:
         run: |
           tests/keystores/tsa.sh > /tmp/tsa.env
           sed 's/^export //' /tmp/tsa.env >> "$GITHUB_ENV"
+      # the key log in the Bitcoin block chain (TestRealOTS): a node in
+      # regtest mode and the OpenTimestamps calendar server otsd
+      - name: start Bitcoin Core (regtest) and the OpenTimestamps calendar
+        run: |
+          tests/keystores/ots.sh > /tmp/ots.env
+          sed 's/^export //' /tmp/ots.env >> "$GITHUB_ENV"
       # the key store in OpenBao (TestRealOpenBao): TLS, Transit, AppRole
       - name: start OpenBao
         run: |
@@ -435,6 +441,7 @@ jobs:
           tail -n 40 /tmp/ewiki-auth/slapd.log || true
           tail -n 40 /tmp/ewiki-auth/samba.log || true
           tail -n 40 /tmp/ewiki-auth/shib/shibd.log /tmp/ewiki-auth/shib/apache-error.log || true
+          docker logs --tail 40 ewiki-test-otsd || true
       - name: stop the systems
         if: always()
         run: |
@@ -442,6 +449,7 @@ jobs:
           tests/keystores/start.sh stop
           tests/keystores/pkcs11.sh stop
           tests/keystores/tsa.sh stop
+          tests/keystores/ots.sh stop
 
   search:
     name: External search against real engines (OpenSearch, Elasticsearch, Meilisearch)

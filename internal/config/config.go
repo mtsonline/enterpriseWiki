@@ -356,6 +356,102 @@ func (l Lists) ListMax() int {
 // checkpoint (empty: none). Set by who manages keys (Keys and certificates).
 type KeyLog struct {
 	TSA string `yaml:"tsa_url,omitempty" json:"tsa_url"`
+	// OTS anchors the checkpoints in the Bitcoin block chain through
+	// OpenTimestamps calendars (internal/keys/anchor_ots.go).
+	OTS KeyLogOTS `yaml:"ots,omitempty" json:"ots"`
+}
+
+// KeyLogOTS: the calendars that take the digests (empty: off) and the
+// Bitcoin node whose block headers the finished proofs are checked
+// against. Only the node makes a proof count; without it nothing is
+// submitted.
+type KeyLogOTS struct {
+	Calendars []string `yaml:"calendars,omitempty" json:"calendars"`
+	// BitcoinRPC is the JSON-RPC address of an own Bitcoin Core node
+	// (https, or http on the same computer).
+	BitcoinRPC      string `yaml:"bitcoin_rpc,omitempty" json:"bitcoin_rpc"`
+	BitcoinUser     string `yaml:"bitcoin_rpc_user,omitempty" json:"bitcoin_rpc_user"`
+	BitcoinPassword string `yaml:"bitcoin_rpc_password,omitempty" json:"bitcoin_rpc_password"`
+	// BitcoinChain is the chain the node must report (default main; test
+	// systems use regtest).
+	BitcoinChain string `yaml:"bitcoin_chain,omitempty" json:"bitcoin_chain"`
+}
+
+// Enabled reports whether checkpoints are submitted to the calendars.
+func (o KeyLogOTS) Enabled() bool { return len(o.Calendars) > 0 && o.BitcoinRPC != "" }
+
+// Chain is the chain the node must report.
+func (o KeyLogOTS) Chain() string {
+	if o.BitcoinChain == "" {
+		return "main"
+	}
+	return o.BitcoinChain
+}
+
+// Limits of the OpenTimestamps settings.
+const (
+	MaxOTSCalendars = 8
+	maxOTSAddress   = 300
+)
+
+// Errors of ValidateKeyLogOTS (the API shows each in the user's language).
+var (
+	ErrOTSAddress   = errors.New("not an http(s) address without access data, query or closing slash")
+	ErrOTSCalendars = errors.New("at most 8 calendars, each once")
+	ErrOTSNodeHTTPS = errors.New("the Bitcoin node needs https unless it runs on the same computer")
+	ErrOTSNeedsNode = errors.New("the calendars need a Bitcoin node to check the proofs")
+	ErrOTSAccess    = errors.New("the access data of the node is too long")
+	ErrOTSChain     = errors.New("unknown chain")
+)
+
+// ValidateKeyLogOTS checks the OpenTimestamps settings: http(s) addresses
+// without access data, query or fragment; the node over https or on the
+// same computer (its password is sent with every request); calendars
+// only together with a node.
+func ValidateKeyLogOTS(o KeyLogOTS) error {
+	if len(o.Calendars) > MaxOTSCalendars {
+		return fmt.Errorf("key_log.ots.calendars: %w", ErrOTSCalendars)
+	}
+	seen := map[string]bool{}
+	for _, c := range o.Calendars {
+		if err := checkOTSAddress(c); err != nil {
+			return fmt.Errorf("key_log.ots.calendars: %w", err)
+		}
+		if seen[c] {
+			return fmt.Errorf("key_log.ots.calendars: %w", ErrOTSCalendars)
+		}
+		seen[c] = true
+	}
+	if o.BitcoinRPC != "" {
+		if err := checkOTSAddress(o.BitcoinRPC); err != nil {
+			return fmt.Errorf("key_log.ots.bitcoin_rpc: %w", err)
+		}
+		u, _ := url.Parse(o.BitcoinRPC)
+		if u.Scheme != "https" && !IsLoopbackHost(u.Hostname()) {
+			return fmt.Errorf("key_log.ots.bitcoin_rpc: %w", ErrOTSNodeHTTPS)
+		}
+	}
+	if len(o.Calendars) > 0 && o.BitcoinRPC == "" {
+		return fmt.Errorf("key_log.ots: %w", ErrOTSNeedsNode)
+	}
+	if len(o.BitcoinUser) > 200 || len(o.BitcoinPassword) > 500 {
+		return fmt.Errorf("key_log.ots: %w", ErrOTSAccess)
+	}
+	switch o.BitcoinChain {
+	case "", "main", "test", "testnet4", "signet", "regtest":
+	default:
+		return fmt.Errorf("key_log.ots.bitcoin_chain %q: %w", o.BitcoinChain, ErrOTSChain)
+	}
+	return nil
+}
+
+func checkOTSAddress(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" || len(s) > maxOTSAddress || strings.HasSuffix(s, "/") {
+		return fmt.Errorf("%q: %w", s, ErrOTSAddress)
+	}
+	return nil
 }
 
 // Feeds configures reading external RSS/Atom feeds (news, lists, carousel).
@@ -1370,6 +1466,9 @@ func Validate(c *Config) error {
 		return fmt.Errorf("secrets.password_env must be the name of an environment variable")
 	}
 	if err := validateKeyStore(c.Secrets); err != nil {
+		return err
+	}
+	if err := ValidateKeyLogOTS(c.KeyLog.OTS); err != nil {
 		return err
 	}
 	if c.Sites.Accounts != "" && c.Sites.Accounts != "shared" && c.Sites.Accounts != "separate" {

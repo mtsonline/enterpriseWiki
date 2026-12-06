@@ -526,8 +526,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: The time-stamping authority of the key log and how many checkpoints carry a time stamp
-        de: Der Zeitstempeldienst des Schlüssel-Logbuchs und wie viele Kontrollpunkte einen Zeitstempel tragen
+        en: The time-stamping authority and the OpenTimestamps settings of the key log, and how many checkpoints are anchored
+        de: Der Zeitstempeldienst und die OpenTimestamps-Einstellungen des Schlüssel-Logbuchs und wie viele Kontrollpunkte verankert sind
     permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, show]}
     ui: {entry: /app/admin/keys}
@@ -551,6 +551,23 @@ actions:
         as: member
         body_json: '{"tsa_url": "ftp://tsa.example.com/"}'
         status: 400
+  - id: core.keys.log.anchor.ots.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor/ots
+    success_status: 200
+    summary:
+      text:
+        en: Set the OpenTimestamps calendars and the Bitcoin node that checks their proofs (no calendars - off)
+        de: Die OpenTimestamps-Kalender und den Bitcoin-Knoten festlegen, der ihre Nachweise prüft (keine Kalender - aus)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, ots]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: no_node
+        as: member
+        body_json: '{"calendars": ["https://calendar.example.com"]}'
+        status: 400
   - id: core.keys.log.anchor.run
     category: CATEGORY_ACTION
     method: POST
@@ -558,8 +575,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Seal the newest entries of the key log in a checkpoint and ask the time-stamping authority now for the missing time stamps
-        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und den Zeitstempeldienst jetzt um die fehlenden Zeitstempel bitten
+        en: Seal the newest entries of the key log in a checkpoint and anchor the checkpoints now (time stamps, OpenTimestamps)
+        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und die Kontrollpunkte jetzt verankern (Zeitstempel, OpenTimestamps)
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, run]}
     ui: {entry: /app/admin/keys}

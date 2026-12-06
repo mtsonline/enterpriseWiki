@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/keys/ots"
 )
 
 // Anchoring the key log outside the wiki (concept 4.7, decision K5): every
 // sealed checkpoint gets a time stamp after RFC 3161 from the authority set
-// by who manages keys (tsa.go). Asking runs outside any transaction (a slow
+// by who manages keys (tsa.go) and, if set, a proof in the Bitcoin block
+// chain through OpenTimestamps (anchor_ots.go). Asking runs outside any transaction (a slow
 // authority never holds a lock); a stamp is stored once per checkpoint and
 // never changed. A failed attempt is noted and tried again at the next run.
 
@@ -39,8 +41,8 @@ func GetAnchorStatus(ctx context.Context, q db.Querier, url string) (AnchorStatu
 		(SELECT count(*) FROM key_log_anchors WHERE kind='rfc3161'),
 		(SELECT count(*) FROM key_log_checkpoints c WHERE NOT EXISTS (SELECT 1 FROM key_log_anchors a WHERE a.seq=c.seq AND a.kind='rfc3161')),
 		(SELECT max(gen_time) FROM key_log_anchors WHERE kind='rfc3161'),
-		(SELECT last_try FROM key_log_anchor_state WHERE id=1),
-		COALESCE((SELECT last_error FROM key_log_anchor_state WHERE id=1), '')`).
+		(SELECT last_try FROM key_log_anchor_state WHERE kind='rfc3161'),
+		COALESCE((SELECT last_error FROM key_log_anchor_state WHERE kind='rfc3161'), '')`).
 		Scan(&st.Anchored, &st.Pending, &st.Last, &st.LastTry, &st.LastError)
 	if url == "" {
 		st.Pending = 0
@@ -79,7 +81,7 @@ func AnchorCheckpoints(ctx context.Context, pool db.Querier, client *http.Client
 	n := 0
 	var failed error
 	for _, c := range todo {
-		ts, err := RequestTimeStamp(ctx, client, url, checkpointDigest(c.seq, c.hash), trust)
+		ts, err := RequestTimeStamp(ctx, client, url, CheckpointDigest(c.seq, c.hash), trust)
 		if err != nil {
 			failed = fmt.Errorf("checkpoint %d: %w", c.seq, err)
 			break
@@ -92,48 +94,80 @@ func AnchorCheckpoints(ctx context.Context, pool db.Querier, client *http.Client
 	}
 	msg := ""
 	if failed != nil {
-		msg = failed.Error()
-		if len(msg) > 500 {
-			msg = msg[:500]
-		}
+		msg = clip(failed.Error())
 	}
 	if len(todo) > 0 {
-		if _, err := pool.Exec(ctx, `INSERT INTO key_log_anchor_state(id, last_try, last_error) VALUES (1, now(), $1)
-			ON CONFLICT (id) DO UPDATE SET last_try=now(), last_error=$1`, msg); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO key_log_anchor_state(kind, last_try, last_error) VALUES ('rfc3161', now(), $1)
+			ON CONFLICT (kind) DO UPDATE SET last_try=now(), last_error=$1`, msg); err != nil {
 			return n, err
 		}
 	}
 	return n, failed
 }
 
-// AnchorCheck is the result of checking the stored time stamps.
+// AnchorCheck is the result of checking the stored anchors.
 type AnchorCheck struct {
 	Checked int    `json:"checked"`
 	Problem string `json:"problem,omitempty"`
 	At      int64  `json:"at,omitempty"` // checkpoint of the problem
+	// Unchecked: OpenTimestamps proofs that could not be checked because
+	// no Bitcoin node is set.
+	Unchecked int `json:"unchecked,omitempty"`
 }
 
-// VerifyAnchors checks every stored time stamp against its checkpoint and
-// pool (the time-stamping authorities trusted now).
-func VerifyAnchors(ctx context.Context, q db.Querier, trust *x509.CertPool) (AnchorCheck, error) {
+// VerifyAnchors checks every stored anchor against its checkpoint: time
+// stamps after RFC 3161 with trust (the time-stamping authorities trusted
+// now), OpenTimestamps proofs against the block headers of node (nil: not
+// checked, counted as unchecked).
+func VerifyAnchors(ctx context.Context, q db.Querier, trust *x509.CertPool, node *BitcoinNode) (AnchorCheck, error) {
 	var out AnchorCheck
-	rows, err := q.Query(ctx, `SELECT a.seq, c.hash, a.token FROM key_log_anchors a
-		JOIN key_log_checkpoints c ON c.seq = a.seq WHERE a.kind='rfc3161' ORDER BY a.seq`)
+	rows, err := q.Query(ctx, `SELECT a.seq, a.kind, c.hash, a.token FROM key_log_anchors a
+		JOIN key_log_checkpoints c ON c.seq = a.seq ORDER BY a.seq, a.kind`)
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
+	type anchor struct {
+		seq         int64
+		kind        string
+		hash, token []byte
+	}
+	var all []anchor
 	for rows.Next() {
-		var seq int64
-		var hash, token []byte
-		if err := rows.Scan(&seq, &hash, &token); err != nil {
+		var a anchor
+		if err := rows.Scan(&a.seq, &a.kind, &a.hash, &a.token); err != nil {
+			rows.Close()
 			return out, err
 		}
-		if _, err := VerifyTimeStamp(token, checkpointDigest(seq, hash), nil, trust); err != nil {
-			out.Problem, out.At = err.Error(), seq
+		all = append(all, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	src := &headerSource{node: node}
+	for _, a := range all {
+		digest := CheckpointDigest(a.seq, a.hash)
+		var err error
+		switch a.kind {
+		case "rfc3161":
+			_, err = VerifyTimeStamp(a.token, digest, nil, trust)
+		case "ots":
+			if node == nil {
+				out.Unchecked++
+				continue
+			}
+			var t *ots.Timestamp
+			if t, err = ots.Parse(a.token, digest); err == nil {
+				_, err = checkOTS(ctx, src, t)
+			}
+		default:
+			err = fmt.Errorf("unknown anchor %q", a.kind)
+		}
+		if err != nil {
+			out.Problem, out.At = a.kind+": "+err.Error(), a.seq
 			return out, nil
 		}
 		out.Checked++
 	}
-	return out, rows.Err()
+	return out, nil
 }

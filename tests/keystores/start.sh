@@ -20,7 +20,8 @@
 set -Eeuo pipefail
 
 # renovate: datasource=docker depName=openbao/openbao
-OPENBAO_IMAGE=openbao/openbao:2.7.3
+OPENBAO_VERSION=2.7.3
+OPENBAO_IMAGE=openbao/openbao:$OPENBAO_VERSION
 
 work="${EWIKI_OPENBAO_WORK:-/tmp/ewiki-openbao}"
 port="${EWIKI_OPENBAO_PORT:-18200}"
