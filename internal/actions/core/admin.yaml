@@ -558,8 +558,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Ask the time-stamping authority now for the missing time stamps of the checkpoints
-        de: Den Zeitstempeldienst jetzt um die fehlenden Zeitstempel der Kontrollpunkte bitten
+        en: Seal the newest entries of the key log in a checkpoint and ask the time-stamping authority now for the missing time stamps
+        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und den Zeitstempeldienst jetzt um die fehlenden Zeitstempel bitten
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, run]}
     ui: {entry: /app/admin/keys}

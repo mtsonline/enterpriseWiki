@@ -36,6 +36,20 @@ func (a *App) checkpointKeyLog(ctx context.Context) error {
 	})
 }
 
+// CheckpointKeyLogNow seals the newest entry of the key log now if it is
+// newer than the last checkpoint (before stamping on request, so the stamp
+// covers the log as it is).
+func (a *App) CheckpointKeyLogNow(ctx context.Context) error {
+	var since int64
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM key_log WHERE seq > COALESCE((SELECT max(seq) FROM key_log_checkpoints), 0)`).Scan(&since); err != nil || since == 0 {
+		return err
+	}
+	return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
+		_, err := a.KeyStore.Checkpoint(ctx, tx, signature.SealKey)
+		return err
+	})
+}
+
 // AnchorKeyLog asks the time-stamping authority set for the key log
 // (key_log.tsa_url) for a time stamp of every checkpoint without one
 // (internal/keys/anchor.go). The authority's certificate must chain up to

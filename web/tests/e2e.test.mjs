@@ -8873,7 +8873,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('http://127.0.0.1:9/');
   await anchor.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /time-stamping authority is saved|zeitstempeldienst ist gespeichert/i }).first().waitFor();
-  await anchor.getByRole('status').filter({ hasText: /pending|ausstehend/i }).waitFor();
+  await anchor.getByRole('status').filter({ hasText: /checkpoints with a time stamp|kontrollpunkte mit zeitstempel/i }).waitFor();
   await a11y('time stamps of the key log');
   await anchor.getByRole('button', { name: /^(stamp now|jetzt stempeln)$/i }).click();
   await page.locator('.ew-toast', { hasText: /last attempt failed|letzte versuch ist gescheitert/i }).first().waitFor();

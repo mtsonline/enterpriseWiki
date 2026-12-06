@@ -122,8 +122,8 @@ func (s *Server) routesKeys() {
 		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor", "settings", 0, nil, map[string]string{"before": before, "after": in.URL})
 		return keys.GetAnchorStatus(r.Context(), s.app.DB, in.URL)
 	})
-	// POST /api/v1/admin/keys/log/anchor/run: asks for the missing time stamps
-	// now (otherwise hourly)
+	// POST /api/v1/admin/keys/log/anchor/run: seals the newest entries in a
+	// checkpoint and asks for the missing time stamps now (otherwise hourly)
 	// action: core.keys.log.anchor.run
 	s.handle("POST /api/v1/admin/keys/log/anchor/run", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
@@ -132,6 +132,9 @@ func (s *Server) routesKeys() {
 		tsa := s.app.Config.Get().KeyLog.TSA
 		if tsa == "" {
 			return nil, apperr.BadRequest("no time-stamping authority is set")
+		}
+		if err := s.app.CheckpointKeyLogNow(r.Context()); err != nil {
+			return nil, err
 		}
 		runErr := s.app.AnchorKeyLog(r.Context())
 		st, err := keys.GetAnchorStatus(r.Context(), s.app.DB, tsa)
