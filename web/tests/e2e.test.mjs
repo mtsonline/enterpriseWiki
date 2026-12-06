@@ -8866,11 +8866,11 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await page.getByRole('status').filter({ hasText: /time stamps checked|zeitstempel geprüft/i }).waitFor();
   await a11y('key log');
   // time stamps of the checkpoints (anchor outside the wiki): set an
-  // authority, see the pending checkpoints, try to stamp now (the address
-  // is not reachable here: the error is shown), then switch it off again
+  // authority, see the pending checkpoints, try to stamp now (nothing
+  // listens at that port: the error is shown at once), then switch it off
   const anchor = page.locator('section[aria-labelledby="keys-anchor-h"]');
   await anchor.getByRole('status').filter({ hasText: /no time-stamping authority|kein zeitstempeldienst/i }).waitFor();
-  await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('https://tsa.invalid/');
+  await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('http://127.0.0.1:9/');
   await anchor.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /time-stamping authority is saved|zeitstempeldienst ist gespeichert/i }).first().waitFor();
   await anchor.getByRole('status').filter({ hasText: /pending|ausstehend/i }).waitFor();
