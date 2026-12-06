@@ -50,6 +50,7 @@ type Config struct {
 	Cache     Cache                     `yaml:"cache" json:"cache"`
 	Webhooks  Webhooks                  `yaml:"webhooks" json:"webhooks"`
 	Feeds     Feeds                     `yaml:"feeds" json:"feeds"`
+	KeyLog    KeyLog                    `yaml:"key_log,omitempty" json:"key_log"`
 	Lists     Lists                     `yaml:"lists" json:"lists"`
 	Audit     Audit                     `yaml:"audit" json:"audit"`
 	License   License                   `yaml:"license" json:"license"`
@@ -348,6 +349,13 @@ func (l Lists) ListMax() int {
 		return 10000
 	}
 	return l.MaxItems
+}
+
+// KeyLog configures anchoring the key log outside the wiki (key management,
+// concept 4.7): the time-stamping authority after RFC 3161 that stamps every
+// checkpoint (empty: none). Set by who manages keys (Keys and certificates).
+type KeyLog struct {
+	TSA string `yaml:"tsa_url,omitempty" json:"tsa_url"`
 }
 
 // Feeds configures reading external RSS/Atom feeds (news, lists, carousel).

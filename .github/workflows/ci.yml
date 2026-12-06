@@ -385,6 +385,11 @@ jobs:
         run: |
           tests/keystores/pkcs11.sh > /tmp/pkcs11.env
           sed 's/^export //' /tmp/pkcs11.env >> "$GITHUB_ENV"
+      # the time-stamping authority for the key log (TestRealTSA): OpenSSL
+      - name: start the time-stamping authority
+        run: |
+          tests/keystores/tsa.sh > /tmp/tsa.env
+          sed 's/^export //' /tmp/tsa.env >> "$GITHUB_ENV"
       # the key store in OpenBao (TestRealOpenBao): TLS, Transit, AppRole
       - name: start OpenBao
         run: |
@@ -436,6 +441,7 @@ jobs:
           tests/auth/start.sh stop
           tests/keystores/start.sh stop
           tests/keystores/pkcs11.sh stop
+          tests/keystores/tsa.sh stop
 
   search:
     name: External search against real engines (OpenSearch, Elasticsearch, Meilisearch)

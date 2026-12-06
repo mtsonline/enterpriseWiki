@@ -200,6 +200,13 @@ if want go; then
 		else
 			echo "OpenBao did not start: TestRealOpenBao is skipped (see $WORK/openbao.log)"
 		fi
+		# a time-stamping authority after RFC 3161 (TestRealTSA)
+		if EWIKI_TSA_WORK="$WORK/tsa" tests/keystores/tsa.sh > "$WORK/tsa.env" 2> "$WORK/tsa.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/tsa.env"
+		else
+			echo "The time-stamping authority did not start: TestRealTSA is skipped (see $WORK/tsa.log)"
+		fi
 		# SoftHSM with ML-DSA and the helper ewiki-pkcs11 (TestRealPKCS11)
 		if EWIKI_PKCS11_WORK="$WORK/pkcs11" tests/keystores/pkcs11.sh > "$WORK/pkcs11.env" 2> "$WORK/pkcs11.log"; then
 			# shellcheck disable=SC1091
@@ -222,7 +229,7 @@ want docker && run docker dockertests
 if [ ${#long[@]} -gt 0 ]; then
 	say "waiting for: ${long[*]} (logs in $WORK)"
 	wait || true
-	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop
+	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop && tests/keystores/tsa.sh stop
 	bad=()
 	for n in "${long[@]}"; do
 		[ "$(cat "$WORK/$n.status" 2>/dev/null || echo 1)" = 0 ] || bad+=("$n")

@@ -8863,7 +8863,24 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await page.getByRole('row', { name: /core\/seal@/ }).filter({ hasText: /renewed|erneuert/i }).first().waitFor();
   await page.getByRole('button', { name: /^(check the log|logbuch prüfen)$/i }).click();
   await page.getByRole('status').filter({ hasText: /complete and unchanged|vollständig und unverändert/i }).waitFor();
+  await page.getByRole('status').filter({ hasText: /time stamps checked|zeitstempel geprüft/i }).waitFor();
   await a11y('key log');
+  // time stamps of the checkpoints (anchor outside the wiki): set an
+  // authority, see the pending checkpoints, try to stamp now (nothing
+  // listens at that port: the error is shown at once), then switch it off
+  const anchor = page.locator('section[aria-labelledby="keys-anchor-h"]');
+  await anchor.getByRole('status').filter({ hasText: /no time-stamping authority|kein zeitstempeldienst/i }).waitFor();
+  await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('http://127.0.0.1:9/');
+  await anchor.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /time-stamping authority is saved|zeitstempeldienst ist gespeichert/i }).first().waitFor();
+  await anchor.getByRole('status').filter({ hasText: /checkpoints with a time stamp|kontrollpunkte mit zeitstempel/i }).waitFor();
+  await a11y('time stamps of the key log');
+  await anchor.getByRole('button', { name: /^(stamp now|jetzt stempeln)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /last attempt failed|letzte versuch ist gescheitert/i }).first().waitFor();
+  await anchor.getByRole('note').filter({ hasText: /last attempt failed|letzte versuch ist gescheitert/i }).waitFor();
+  await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('');
+  await anchor.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await anchor.getByRole('status').filter({ hasText: /no time-stamping authority|kein zeitstempeldienst/i }).waitFor();
 });
 
 test('SAML key pairs: prepare a new one, switch to it, the previous one stays; light and dark', async () => {
