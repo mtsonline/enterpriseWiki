@@ -27,7 +27,7 @@ func TestServeRefusesOthers(t *testing.T) {
 	go func() {
 		c, err := l.AcceptUnix()
 		if err == nil {
-			serve(c, nil, other) // never reaches the token
+			serve(c, &token{}, other) // an info answer would need no module
 		}
 	}()
 	c, err := net.Dial("unix", sock)
