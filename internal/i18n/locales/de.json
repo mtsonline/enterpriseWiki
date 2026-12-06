@@ -1363,6 +1363,7 @@
  "keys.action.core.keys.trust.auth.ldap": "Vertrauensliste der Verzeichnisdienste ändern",
  "keys.action.core.keys.trust.signature.smime": "Vertrauensliste von S/MIME ändern",
  "keys.purpose.mail_ca": "CA der Mail-Einstellungen",
+ "keys.purpose.openbao_ca": "CA des Schlüsselspeichers OpenBao (config.yaml)",
  "keys.purpose.ldap_ca": "CA der LDAP-Einstellungen",
  "keys.advice.unapproved_ca": "Nicht freigegeben: Nehmen Sie diese Zertifizierungsstelle in die Vertrauensliste auf und entfernen Sie sie aus den Einstellungen.",
  "keys.advice.ignored_ca": "Die Vertrauensliste gilt, diese Einstellung wird nicht beachtet. Entfernen Sie sie aus den Einstellungen.",

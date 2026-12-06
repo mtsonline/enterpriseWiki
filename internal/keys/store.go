@@ -265,11 +265,8 @@ func (s *Store) newHybrid(ctx context.Context, tx pgx.Tx, name, purpose string) 
 	if _, _, err := SplitHybrid(pub); err != nil {
 		return nil, fmt.Errorf("keys: the store %s gave %w", d.Name(), err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE keys SET public=$2 WHERE id=$1`, k.ID, pub); err != nil {
-		return nil, err
-	}
-	k.Public = pub
-	return k, nil
+	// the row as the driver left it (its reference to the key included)
+	return scanStored(tx.QueryRow(ctx, `UPDATE keys SET public=$2 WHERE id=$1 RETURNING `+storedCols, k.ID, pub))
 }
 
 // SignHybrid signs msg with the key k (a hybrid key owner owns) for the

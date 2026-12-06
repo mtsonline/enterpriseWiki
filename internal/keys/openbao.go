@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/tlsutil"
@@ -59,7 +60,7 @@ type openBaoHandle struct {
 	MLDSA   string `json:"ml_dsa_65"`
 }
 
-type openBaoDriver struct {
+type OpenBaoDriver struct {
 	cfg   func() config.OpenBao
 	trust func(ctx context.Context) (*x509.CertPool, error)
 
@@ -69,17 +70,30 @@ type openBaoDriver struct {
 }
 
 // NewOpenBaoDriver returns the driver of OpenBao. cfg gives the connection
-// (secrets.openbao in config.yaml), trust the pool of the trust list.
-func NewOpenBaoDriver(cfg func() config.OpenBao, trust func(ctx context.Context) (*x509.CertPool, error)) Driver {
-	return &openBaoDriver{cfg: cfg, trust: trust}
+// (secrets.openbao in config.yaml), trust the certificates the server is
+// checked against (nil: those of the system).
+func NewOpenBaoDriver(cfg func() config.OpenBao, trust func(ctx context.Context) (*x509.CertPool, error)) *OpenBaoDriver {
+	return &OpenBaoDriver{cfg: cfg, trust: trust}
 }
 
-func (d *openBaoDriver) Name() string      { return DriverOpenBao }
-func (d *openBaoDriver) Algorithm() string { return HybridSigV2 }
-func (d *openBaoDriver) Kept() string      { return StoreOpenBao }
-func (d *openBaoDriver) Drop(int64)        {}
+// CheckTrust reports whether the server is reached and its certificate is
+// valid under pool (nil: the certificates of the system); used before a
+// change of the trust list takes effect, so a change never cuts the wiki
+// off from the keys it signs with.
+func (d *OpenBaoDriver) CheckTrust(ctx context.Context, pool *x509.CertPool) error {
+	_, err := d.send(ctx, http.MethodGet, "sys/health", "", nil, nil, func(context.Context) (*x509.CertPool, error) { return pool, nil })
+	if err != nil {
+		return apperr.Conflict("OpenBao would not be trusted with this list, so the change is refused: %s", err.Error())
+	}
+	return nil
+}
 
-func (d *openBaoDriver) Forget() {
+func (d *OpenBaoDriver) Name() string      { return DriverOpenBao }
+func (d *OpenBaoDriver) Algorithm() string { return HybridSigV2 }
+func (d *OpenBaoDriver) Kept() string      { return StoreOpenBao }
+func (d *OpenBaoDriver) Drop(int64)        {}
+
+func (d *OpenBaoDriver) Forget() {
 	d.mu.Lock()
 	d.token, d.expires = "", time.Time{}
 	d.mu.Unlock()
@@ -88,7 +102,7 @@ func (d *openBaoDriver) Forget() {
 // Create makes the two Transit keys of k. Their names carry a random part,
 // so two wikis on one server never share a key; if the transaction of k
 // is rolled back, the keys stay unused in Transit (nothing is lost).
-func (d *openBaoDriver) Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byte, error) {
+func (d *OpenBaoDriver) Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byte, error) {
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
 		return nil, err
@@ -120,7 +134,7 @@ func (d *openBaoDriver) Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byt
 // makeKey creates the Transit key name of type typ and returns its public
 // key, which must have size bytes. A name that exists already is refused:
 // Transit would hand out the existing key.
-func (d *openBaoDriver) makeKey(ctx context.Context, name, typ string, size int) ([]byte, error) {
+func (d *OpenBaoDriver) makeKey(ctx context.Context, name, typ string, size int) ([]byte, error) {
 	if _, err := d.readKey(ctx, name, typ); err == nil {
 		return nil, fmt.Errorf("openbao: the key %s exists already", name)
 	} else if !errors.Is(err, errOpenBaoNotFound) {
@@ -143,7 +157,7 @@ var errOpenBaoNotFound = errors.New("openbao: not found")
 
 // readKey returns the public key of version 1 of the Transit key name,
 // after checking its type and that it cannot be exported.
-func (d *openBaoDriver) readKey(ctx context.Context, name, typ string) ([]byte, error) {
+func (d *OpenBaoDriver) readKey(ctx context.Context, name, typ string) ([]byte, error) {
 	var out struct {
 		Data struct {
 			Type          string `json:"type"`
@@ -163,7 +177,7 @@ func (d *openBaoDriver) readKey(ctx context.Context, name, typ string) ([]byte, 
 	return base64.StdEncoding.DecodeString(out.Data.Keys["1"].PublicKey)
 }
 
-func (d *openBaoDriver) Signer(ctx context.Context, _ db.Querier, k *Stored) (HybridSigner, error) {
+func (d *OpenBaoDriver) Signer(ctx context.Context, _ db.Querier, k *Stored) (HybridSigner, error) {
 	var h openBaoHandle
 	if err := json.Unmarshal([]byte(k.Handle), &h); err != nil || h.Ed25519 == "" || h.MLDSA == "" {
 		return nil, fmt.Errorf("keys: %s has no names in OpenBao", k.Ref())
@@ -172,7 +186,7 @@ func (d *openBaoDriver) Signer(ctx context.Context, _ db.Querier, k *Stored) (Hy
 }
 
 type openBaoSigner struct {
-	d      *openBaoDriver
+	d      *OpenBaoDriver
 	ctx    context.Context
 	h      openBaoHandle
 	alg    string
@@ -199,7 +213,7 @@ func (s *openBaoSigner) SignParts(p HybridParts) (HybridSignature, error) {
 }
 
 // sign signs msg with version 1 of the Transit key name.
-func (d *openBaoDriver) sign(ctx context.Context, name string, msg []byte) ([]byte, error) {
+func (d *OpenBaoDriver) sign(ctx context.Context, name string, msg []byte) ([]byte, error) {
 	var out struct {
 		Data struct {
 			Signature string `json:"signature"`
@@ -218,7 +232,7 @@ func (d *openBaoDriver) sign(ctx context.Context, name string, msg []byte) ([]by
 // call sends a request to the Transit engine (path below its mount) and
 // decodes the answer into out (nil: none expected). A refused token is
 // replaced once (token file read again, AppRole signed in again).
-func (d *openBaoDriver) call(ctx context.Context, method, path string, body, out any) error {
+func (d *OpenBaoDriver) call(ctx context.Context, method, path string, body, out any) error {
 	c := d.cfg()
 	mount := c.Mount
 	if mount == "" {
@@ -240,7 +254,7 @@ func (d *openBaoDriver) call(ctx context.Context, method, path string, body, out
 
 // currentToken returns the token, signing in when there is none or it
 // ends within a minute.
-func (d *openBaoDriver) currentToken(ctx context.Context) (string, error) {
+func (d *OpenBaoDriver) currentToken(ctx context.Context) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.token != "" && (d.expires.IsZero() || time.Until(d.expires) > time.Minute) {
@@ -288,7 +302,12 @@ func (d *openBaoDriver) currentToken(ctx context.Context) (string, error) {
 
 // do sends one request to /v1/path and returns the status. Answers other
 // than 2xx become errors with the messages of the server.
-func (d *openBaoDriver) do(ctx context.Context, method, path, token string, body, out any) (int, error) {
+func (d *OpenBaoDriver) do(ctx context.Context, method, path, token string, body, out any) (int, error) {
+	return d.send(ctx, method, path, token, body, out, d.trust)
+}
+
+// send is do with the certificates to check the server against.
+func (d *OpenBaoDriver) send(ctx context.Context, method, path, token string, body, out any, trust func(context.Context) (*x509.CertPool, error)) (int, error) {
 	c := d.cfg()
 	base, err := url.Parse(c.Address)
 	if err != nil || base.Host == "" {
@@ -297,7 +316,7 @@ func (d *openBaoDriver) do(ctx context.Context, method, path, token string, body
 	if base.Scheme != "https" && !(base.Scheme == "http" && config.IsLoopbackHost(base.Hostname())) {
 		return 0, errors.New("openbao: the address must use https (http only to the machine itself)")
 	}
-	client, err := d.client(ctx, base)
+	client, err := openBaoClient(ctx, base, trust)
 	if err != nil {
 		return 0, err
 	}
@@ -356,13 +375,13 @@ func (d *openBaoDriver) do(ctx context.Context, method, path, token string, body
 	return resp.StatusCode, nil
 }
 
-// client returns an HTTP client for the server: certificates checked
-// against the trust list, no redirects.
-func (d *openBaoDriver) client(ctx context.Context, base *url.URL) (*http.Client, error) {
+// openBaoClient returns an HTTP client for the server: certificates
+// checked against trust, no redirects.
+func openBaoClient(ctx context.Context, base *url.URL, trust func(context.Context) (*x509.CertPool, error)) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil // the key store is reached directly, never through a proxy
 	if base.Scheme == "https" {
-		pool, err := d.trust(ctx)
+		pool, err := trust(ctx)
 		if err != nil {
 			return nil, err
 		}

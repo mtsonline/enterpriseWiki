@@ -265,6 +265,10 @@ type OpenBao struct {
 	RoleID      string `yaml:"role_id,omitempty" json:"role_id"`
 	SecretIDEnv string `yaml:"secret_id_env,omitempty" json:"secret_id_env"`
 	AuthMount   string `yaml:"auth_mount,omitempty" json:"auth_mount"` // default approle
+	// CA is a PEM certificate (or the path of one) of the authority of the
+	// server, trusted while the trust list "key store OpenBao" is empty
+	// (shown as not approved; to start a wiki whose seal lives in OpenBao).
+	CA string `yaml:"ca_cert,omitempty" json:"ca_cert"`
 }
 
 // License holds the license key of the organisation (Administration →
@@ -1623,6 +1627,9 @@ func validateKeyStore(s Secrets) error {
 	}
 	if e := o.SecretIDEnv; e != "" && !envNameRe.MatchString(e) {
 		return fmt.Errorf("secrets.openbao.secret_id_env must be the name of an environment variable")
+	}
+	if err := tlsutil.Validate(o.CA); err != nil && !strings.Contains(o.CA, "${") {
+		return fmt.Errorf("secrets.openbao.ca_cert: %w", err)
 	}
 	if (o.TokenFile == "") == (o.RoleID == "") {
 		return fmt.Errorf("secrets.openbao needs either token_file or role_id (AppRole)")

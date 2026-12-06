@@ -1403,6 +1403,7 @@
  "keys.action.core.keys.trust.auth.ldap": "Change the trust list of the directory servers",
  "keys.action.core.keys.trust.signature.smime": "Change the trust list of S/MIME",
  "keys.purpose.mail_ca": "CA of the mail settings",
+ "keys.purpose.openbao_ca": "CA of the key store OpenBao (config.yaml)",
  "keys.purpose.ldap_ca": "CA of the LDAP settings",
  "keys.advice.unapproved_ca": "Not approved: add this authority to the trust list and remove it from the settings.",
  "keys.advice.ignored_ca": "The trust list counts, this setting is ignored. Remove it from the settings.",

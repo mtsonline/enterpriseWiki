@@ -87,6 +87,7 @@
  "2 to 10 words, separated by |": "2 bis 10 Wörter, getrennt durch |",
  "LDAP is not configured": "LDAP ist nicht eingerichtet",
  "LogoutRequest names no session": "LogoutRequest nennt keine Sitzung",
+ "OpenBao would not be trusted with this list, so the change is refused: %s": "Mit dieser Liste wäre OpenBao nicht mehr vertrauenswürdig; die Änderung wird abgelehnt: %s",
  "OpenID Connect is not configured (issuer and client_id are required)": "OpenID Connect ist nicht eingerichtet (issuer und client_id sind Pflicht)",
  "PDF pages cannot be rendered on this server (poppler-utils missing)": "PDF-Seiten lassen sich auf diesem Server nicht darstellen (poppler-utils fehlt)",
  "SAML is not configured (idp_metadata_url or idp_metadata required)": "SAML ist nicht eingerichtet (idp_metadata_url oder idp_metadata ist Pflicht)",

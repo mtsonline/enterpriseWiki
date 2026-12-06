@@ -82,6 +82,13 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 			}
 			items = append(items, keys.ConfigCAItem("core/mail-ca", "keys.purpose.mail_ca", pool != nil))
 		}
+		if a.Config.Get().Secrets.OpenBao.CA != "" {
+			pool, err := keys.TrustPool(ctx, a.DB, keys.TrustOpenBao)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, keys.ConfigCAItem("core/openbao-ca", "keys.purpose.openbao_ca", pool != nil))
+		}
 		return items, nil
 	})
 }

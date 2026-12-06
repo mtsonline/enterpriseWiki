@@ -4062,6 +4062,27 @@ var traps = []trap{
 		Pkg:  "./internal/keys/", Tests: "^TestHybridVersions$",
 	},
 	{
+		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
+		File: "internal/keys/openbao.go",
+		Old:  "\tif !verifyParts(s.public, p, sig) {",
+		New:  "\tif false {",
+		Pkg:  "./internal/keys/", Tests: "^TestOpenBaoDriverRefuses$",
+	},
+	{
+		ID: "keys.openbao-redirect", About: "the token of OpenBao follows a redirect",
+		File: "internal/keys/openbao.go",
+		Old:  "CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },",
+		New:  "CheckRedirect: func(*http.Request, []*http.Request) error { return nil },",
+		Pkg:  "./internal/keys/", Tests: "^TestOpenBaoDriverRefuses$",
+	},
+	{
+		ID: "keys.openbao-exportable", About: "a Transit key that can be exported is taken",
+		File: "internal/keys/openbao.go",
+		Old:  "if out.Data.Type != typ || out.Data.Exportable || out.Data.LatestVersion != 1 {",
+		New:  "if out.Data.Type != typ || out.Data.LatestVersion != 1 {",
+		Pkg:  "./internal/keys/", Tests: "^TestOpenBaoDriverRefuses$",
+	},
+	{
 		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
 		File: "internal/keys/store.go",
 		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",
