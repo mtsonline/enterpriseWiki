@@ -324,10 +324,12 @@ CREATE TABLE key_log_checkpoints (
     at          timestamptz NOT NULL DEFAULT now()
 );
 -- anchors outside the wiki (concept 4.7, decision K5): a time stamp after
--- RFC 3161 of a checkpoint (internal/keys/tsa.go); only ever added
+-- RFC 3161 of a checkpoint (internal/keys/tsa.go), a proof in the Bitcoin
+-- block chain (anchor_ots.go), a copy in storage with object lock
+-- (anchor_s3.go); only ever added
 CREATE TABLE key_log_anchors (
     seq        bigint NOT NULL REFERENCES key_log_checkpoints(seq),
-    kind       text NOT NULL CHECK (kind IN ('rfc3161', 'ots')),
+    kind       text NOT NULL CHECK (kind IN ('rfc3161', 'ots', 's3lock')),
     token      bytea NOT NULL CHECK (length(token) BETWEEN 1 AND 65536),
     gen_time   timestamptz NOT NULL,
     authority  text NOT NULL,
@@ -337,7 +339,7 @@ CREATE TABLE key_log_anchors (
 );
 -- the last attempt to anchor (one row per kind), shown with the key log
 CREATE TABLE key_log_anchor_state (
-    kind       text PRIMARY KEY CHECK (kind IN ('rfc3161', 'ots')),
+    kind       text PRIMARY KEY CHECK (kind IN ('rfc3161', 'ots', 's3lock')),
     last_try   timestamptz NOT NULL,
     last_error text NOT NULL DEFAULT ''
 );

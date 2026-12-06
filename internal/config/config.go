@@ -359,6 +359,101 @@ type KeyLog struct {
 	// OTS anchors the checkpoints in the Bitcoin block chain through
 	// OpenTimestamps calendars (internal/keys/anchor_ots.go).
 	OTS KeyLogOTS `yaml:"ots,omitempty" json:"ots"`
+	// S3Lock lays every checkpoint down in S3-compatible storage with
+	// object lock (internal/keys/anchor_s3.go).
+	S3Lock KeyLogS3Lock `yaml:"s3_lock,omitempty" json:"s3_lock"`
+}
+
+// KeyLogS3Lock: the bucket (with object lock switched on) that takes a
+// copy of every checkpoint, locked in COMPLIANCE mode for RetainDays.
+type KeyLogS3Lock struct {
+	Endpoint        string `yaml:"endpoint,omitempty" json:"endpoint"` // https, or http on the same computer
+	Region          string `yaml:"region,omitempty" json:"region"`
+	Bucket          string `yaml:"bucket,omitempty" json:"bucket"`
+	Prefix          string `yaml:"prefix,omitempty" json:"prefix"`
+	AccessKeyID     string `yaml:"access_key_id,omitempty" json:"access_key_id"`
+	SecretAccessKey string `yaml:"secret_access_key,omitempty" json:"secret_access_key"`
+	RetainDays      int    `yaml:"retain_days,omitempty" json:"retain_days"`
+}
+
+// Enabled reports whether checkpoints are laid down in the bucket.
+func (s KeyLogS3Lock) Enabled() bool { return s.Endpoint != "" && s.Bucket != "" }
+
+// Days is the retention in days (default 3650, ten years).
+func (s KeyLogS3Lock) Days() int {
+	if s.RetainDays == 0 {
+		return 3650
+	}
+	return s.RetainDays
+}
+
+// RegionOrDefault is the region used for signatures (default us-east-1).
+func (s KeyLogS3Lock) RegionOrDefault() string {
+	if s.Region == "" {
+		return "us-east-1"
+	}
+	return s.Region
+}
+
+// Errors of ValidateKeyLogS3Lock (the API shows each in the user's language).
+var (
+	ErrS3Endpoint = errors.New("the endpoint needs https unless it runs on the same computer, without access data, query or path")
+	ErrS3Bucket   = errors.New("invalid bucket name")
+	ErrS3Prefix   = errors.New("invalid prefix")
+	ErrS3Access   = errors.New("the access key and the secret are needed together and must not be too long")
+	ErrS3Days     = errors.New("the retention must be between 1 and 36500 days")
+	ErrS3Region   = errors.New("invalid region")
+)
+
+// ValidateKeyLogS3Lock checks the settings of the object lock storage.
+func ValidateKeyLogS3Lock(s KeyLogS3Lock) error {
+	if s.Endpoint == "" && s.Bucket == "" {
+		return nil
+	}
+	u, err := url.Parse(s.Endpoint)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" ||
+		u.Fragment != "" || (u.Path != "" && u.Path != "/") || len(s.Endpoint) > maxOTSAddress ||
+		(u.Scheme == "http" && !IsLoopbackHost(u.Hostname())) {
+		return fmt.Errorf("key_log.s3_lock.endpoint: %w", ErrS3Endpoint)
+	}
+	if !validBucket(s.Bucket) {
+		return fmt.Errorf("key_log.s3_lock.bucket: %w", ErrS3Bucket)
+	}
+	if len(s.Prefix) > 200 || strings.HasPrefix(s.Prefix, "/") || strings.Contains(s.Prefix, "..") || strings.Contains(s.Prefix, "//") {
+		return fmt.Errorf("key_log.s3_lock.prefix: %w", ErrS3Prefix)
+	}
+	for _, c := range s.Prefix {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("-_./", c)) {
+			return fmt.Errorf("key_log.s3_lock.prefix: %w", ErrS3Prefix)
+		}
+	}
+	if (s.AccessKeyID == "") != (s.SecretAccessKey == "") || len(s.AccessKeyID) > 200 || len(s.SecretAccessKey) > 500 {
+		return fmt.Errorf("key_log.s3_lock: %w", ErrS3Access)
+	}
+	if s.RetainDays < 0 || s.RetainDays > 36500 {
+		return fmt.Errorf("key_log.s3_lock.retain_days: %w", ErrS3Days)
+	}
+	if len(s.Region) > 50 || strings.ContainsFunc(s.Region, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-')
+	}) {
+		return fmt.Errorf("key_log.s3_lock.region: %w", ErrS3Region)
+	}
+	return nil
+}
+
+// validBucket: 3–63 characters, lower-case letters, digits, dots and
+// hyphens, starting and ending with a letter or digit.
+func validBucket(b string) bool {
+	if len(b) < 3 || len(b) > 63 || strings.Contains(b, "..") {
+		return false
+	}
+	for i, c := range b {
+		ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+		if !ok && (i == 0 || i == len(b)-1 || (c != '-' && c != '.')) {
+			return false
+		}
+	}
+	return true
 }
 
 // KeyLogOTS: the calendars that take the digests (empty: off) and the
@@ -1469,6 +1564,9 @@ func Validate(c *Config) error {
 		return err
 	}
 	if err := ValidateKeyLogOTS(c.KeyLog.OTS); err != nil {
+		return err
+	}
+	if err := ValidateKeyLogS3Lock(c.KeyLog.S3Lock); err != nil {
 		return err
 	}
 	if c.Sites.Accounts != "" && c.Sites.Accounts != "shared" && c.Sites.Accounts != "separate" {
