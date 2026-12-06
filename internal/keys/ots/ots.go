@@ -158,10 +158,12 @@ func (r *reader) varbytes(lo, hi int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n < uint64(lo) || n > uint64(hi) {
+	// lo and hi are small non-negative constants of this package, and n is
+	// checked against them before it becomes an int.
+	if n < uint64(lo) || n > uint64(hi) { // #nosec G115 -- lo, hi are non-negative limits of this package
 		return nil, fmt.Errorf("%w: length %d out of range", ErrFormat, n)
 	}
-	return r.bytes(int(n))
+	return r.bytes(int(n)) // #nosec G115 -- n ≤ hi ≤ maxPayload, checked above
 }
 
 func (r *reader) attestation() (Attestation, error) {

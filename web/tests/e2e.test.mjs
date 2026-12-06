@@ -8887,8 +8887,10 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   const ots = page.locator('section[aria-labelledby="keys-ots-h"]');
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();
   await ots.getByLabel(/^(calendars|kalender)/i).fill('http://127.0.0.1:9');
+  const logged = errors.length; // the refused save is an expected 400
   await ots.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /need a bitcoin node|brauchen einen bitcoin-knoten/i }).first().waitFor();
+  errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
   await ots.getByLabel(/^(address of your bitcoin node|adresse ihres bitcoin-knotens)/i).fill('http://127.0.0.1:9');
   await ots.getByLabel(/^(user of the node|benutzer des knotens)/i).fill('ewiki');
   await ots.getByLabel(/^(password of the node|passwort des knotens)/i).fill('example-only');
