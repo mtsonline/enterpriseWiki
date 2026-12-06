@@ -4083,6 +4083,13 @@ var traps = []trap{
 		Pkg:  "./internal/keys/", Tests: "^TestOpenBaoDriverRefuses$",
 	},
 	{
+		ID: "config.openbao-https", About: "the key store OpenBao is reached by http over the network",
+		File: "internal/config/config.go",
+		Old:  "\tif u.Scheme != \"https\" && !(u.Scheme == \"http\" && IsLoopbackHost(u.Hostname())) {",
+		New:  "\tif u.Scheme != \"https\" && u.Scheme != \"http\" {",
+		Pkg:  "./internal/config/", Tests: "^TestValidateKeyStore$",
+	},
+	{
 		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
 		File: "internal/keys/store.go",
 		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",
