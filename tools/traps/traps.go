@@ -4170,7 +4170,7 @@ var traps = []trap{
 		ID: "sdkhost.peer", About: "the host's socket accepts any process of the same user",
 		File: "internal/sdkhost/peer.go",
 		Old:  "err != nil || want == 0 || int32(got) != want {",
-		New:  "err != nil || want == 0 || false {",
+		New:  "err != nil || want == 0 || (false && int32(got) != want) {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHelloPlugin$",
 	},
 	{
