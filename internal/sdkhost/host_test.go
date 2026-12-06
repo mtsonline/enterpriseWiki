@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -129,8 +131,8 @@ func TestHelloPlugin(t *testing.T) {
 	_, err = pluginv1.NewHostClient(conn).Hello(ctx, &pluginv1.HelloRequest{StartSecret: "x"})
 	cancel()
 	_ = conn.Close()
-	if err == nil {
-		t.Fatal("another process reached the host's socket")
+	if status.Code(err) != codes.Unavailable { // closed by the host before any call reached it
+		t.Fatalf("another process reached the host's socket: %v", err)
 	}
 	// the plugin's socket refuses calls without the session
 	pc, err := grpc.NewClient("unix://"+filepath.Join(dir, "plugin.sock"), grpc.WithTransportCredentials(insecure.NewCredentials()))
