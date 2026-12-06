@@ -32,17 +32,17 @@ func PeerUID(c *net.UnixConn) (uint32, error) {
 }
 
 // CheckSocket checks the socket of the helper before the wiki uses it: its
-// directory belongs to root and only root can change it, so nobody else
-// can put another socket there; the socket belongs to the user of the
-// helper.
+// directory belongs to root or to the user of the helper and nobody else
+// can write to it, so no other user can put a socket there; the socket
+// belongs to the user of the helper.
 func CheckSocket(path string, helperUID uint32) error {
 	dir, err := os.Lstat(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
 	ds, ok := dir.Sys().(*syscall.Stat_t)
-	if !ok || !dir.IsDir() || ds.Uid != 0 || dir.Mode().Perm()&0o022 != 0 {
-		return fmt.Errorf("p11proto: the directory of %s must belong to root and be writable only by root", path)
+	if !ok || !dir.IsDir() || (ds.Uid != 0 && ds.Uid != helperUID) || dir.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("p11proto: the directory of %s must belong to root or the helper and be writable by nobody else", path)
 	}
 	fi, err := os.Lstat(path)
 	if err != nil {

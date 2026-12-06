@@ -27,8 +27,8 @@ import (
 //
 // Nobody can swap the helper to fake or control the store:
 //   - Before every connection the socket is checked: its directory belongs
-//     to root and only root can change it; the socket belongs to the user
-//     of the helper (secrets.pkcs11.helper_uid).
+//     to root or the helper and nobody else can write to it; the socket
+//     belongs to the user of the helper (secrets.pkcs11.helper_uid).
 //   - After connecting, the kernel tells the user at the other end (peer
 //     credentials); anything but the helper's user is refused before a
 //     word is sent.
