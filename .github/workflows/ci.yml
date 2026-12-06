@@ -382,7 +382,9 @@ jobs:
       # the key store in an HSM (TestRealPKCS11): SoftHSM with ML-DSA and the
       # helper ewiki-pkcs11 as a user of its own
       - name: start SoftHSM and the helper
-        run: tests/keystores/pkcs11.sh | sed 's/^export //' >> "$GITHUB_ENV"
+        run: |
+          tests/keystores/pkcs11.sh > /tmp/pkcs11.env
+          sed 's/^export //' /tmp/pkcs11.env >> "$GITHUB_ENV"
       # the key store in OpenBao (TestRealOpenBao): TLS, Transit, AppRole
       - name: start OpenBao
         run: |

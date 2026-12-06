@@ -43,8 +43,8 @@ rm -rf "$work"
 mkdir -p "$work/bin" "$work/run"
 CGO_ENABLED=1 go build -o "$work/bin/ewiki-pkcs11" ./cmd/ewiki-pkcs11
 # the socket directory belongs to the helper and nobody else can write to it
-chown 30100:30100 "$work/run" 2>/dev/null || sudo chown 30100:30100 "$work/run"
 chmod 0755 "$work/run"
+chown 30100:30100 "$work/run" 2>/dev/null || sudo chown 30100:30100 "$work/run"
 
 pin=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
 wiki_uid=$(id -u)

@@ -9,3 +9,4 @@ COPY src /src
 RUN cmake -S /src -B /build -DENABLE_MLDSA=ON -DENABLE_EDDSA=ON -DENABLE_P11_KIT=OFF -DBUILD_TESTS=OFF \
     && cmake --build /build -j"$(nproc)" && cmake --install /build && rm -rf /build /src
 RUN groupadd -g 30100 ewiki-pkcs11 && useradd -u 30100 -g 30100 -M -s /usr/sbin/nologin ewiki-pkcs11
+USER ewiki-pkcs11
