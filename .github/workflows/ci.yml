@@ -243,10 +243,20 @@ jobs:
             -e 's#^FROM (--platform=\S+ )?(node|golang):[^ -]+-(\S+)#FROM \1\2:\3#' \
             Dockerfile && grep ^FROM Dockerfile
       - run: docker build --target lite -t enterprisewiki:ci .
+      # the helper image of the key store driver "pkcs11": it starts, runs as
+      # its own user, and its program belongs to root
+      - name: helper image ewiki-pkcs11
+        run: |
+          docker build --target pkcs11 -t enterprisewiki-pkcs11:ci .
+          docker run --rm enterprisewiki-pkcs11:ci -h 2>&1 | grep -q -- '-module'
+          test "$(docker run --rm --entrypoint id enterprisewiki-pkcs11:ci -u)" = 10002
+          test "$(docker run --rm --entrypoint stat enterprisewiki-pkcs11:ci -c '%u %a' /usr/local/bin/ewiki-pkcs11)" = "0 755"
       - name: image scan (known vulnerabilities HIGH/CRITICAL with a fix, secrets)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
-            --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln,secret enterprisewiki:ci
+          for image in enterprisewiki:ci enterprisewiki-pkcs11:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+              --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln,secret "$image"
+          done
       - name: Dockerfile and compose misconfigurations (HIGH/CRITICAL)
         run: |
           docker run --rm -v "$PWD:/src:ro" aquasec/trivy:latest config --exit-code 1 --severity HIGH,CRITICAL /src
@@ -369,6 +379,10 @@ jobs:
           sed -n 's/^export EWIKI_TEST_[A-Z_]*PASSWORD=\(.*\)$/::add-mask::\1/p' /tmp/auth.env
           sed 's/^export //' /tmp/auth.env >> "$GITHUB_ENV"
           rm /tmp/auth.env
+      # the key store in an HSM (TestRealPKCS11): SoftHSM with ML-DSA and the
+      # helper ewiki-pkcs11 as a user of its own
+      - name: start SoftHSM and the helper
+        run: tests/keystores/pkcs11.sh | sed 's/^export //' >> "$GITHUB_ENV"
       # the key store in OpenBao (TestRealOpenBao): TLS, Transit, AppRole
       - name: start OpenBao
         run: |
@@ -419,6 +433,7 @@ jobs:
         run: |
           tests/auth/start.sh stop
           tests/keystores/start.sh stop
+          tests/keystores/pkcs11.sh stop
 
   search:
     name: External search against real engines (OpenSearch, Elasticsearch, Meilisearch)

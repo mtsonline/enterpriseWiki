@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [lite, full]
+        variant: [lite, full, pkcs11]
     if: >-
       github.event_name == 'push' || inputs.refresh ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
@@ -68,10 +68,11 @@ jobs:
           images: ${{ steps.image.outputs.name }}
           flavor: |
             latest=false
-            suffix=${{ matrix.variant == 'full' && '-full' || '' }},onlatest=false
+            suffix=${{ matrix.variant == 'full' && '-full' || matrix.variant == 'pkcs11' && '-pkcs11' || '' }},onlatest=false
           tags: |
             type=raw,value=latest,suffix=,enable=${{ (github.event_name == 'workflow_run' || inputs.refresh) && matrix.variant == 'lite' }}
             type=raw,value=full,suffix=,enable=${{ (github.event_name == 'workflow_run' || inputs.refresh) && matrix.variant == 'full' }}
+            type=raw,value=pkcs11,suffix=,enable=${{ (github.event_name == 'workflow_run' || inputs.refresh) && matrix.variant == 'pkcs11' }}
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
