@@ -17,6 +17,8 @@ ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
 # retried: the module proxy occasionally drops connections
 RUN for i in 1 2 3; do go mod download && exit 0; sleep 10; done; exit 1
 COPY . .
@@ -63,6 +65,8 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /opt/ewiki/src
 COPY --from=node /src/web/node_modules web/node_modules
 COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
 # modules of the core, served as a local module proxy: builds work offline
 # unless a plugin needs further modules
 ENV GOMODCACHE=/opt/ewiki/gomod GOTOOLCHAIN=local
@@ -95,6 +99,8 @@ FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11
 WORKDIR /src
 # the helper uses only the standard library: nothing is downloaded
 COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
 COPY cmd/ewiki-pkcs11 ./cmd/ewiki-pkcs11
 COPY internal/keys/p11proto ./internal/keys/p11proto
 RUN GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/ewiki-pkcs11 ./cmd/ewiki-pkcs11

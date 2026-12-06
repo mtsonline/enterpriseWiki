@@ -1,0 +1,15 @@
+# The smallest SDK plugin: it answers the handshake, starts, stops and
+# reports that it lives. It is the example of the SDK and the plugin the
+# tests of the host start as a real process.
+manifest_version: "1"
+id: example.hello
+version: 1.0.0
+name:
+  text: {en: Hello (example plugin), de: Hallo (Beispiel-Plugin)}
+description:
+  text:
+    en: The smallest SDK plugin. It starts and reports that it lives.
+    de: Das kleinste SDK-Plugin. Es startet und meldet, dass es lebt.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
