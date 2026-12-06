@@ -265,6 +265,7 @@ secrets:
   mode: pq                     # plain (Vorgabe) | aes | pq
   key_file: secrets.key        # relativ zu config.yaml oder absolut
   password_env: EWIKI_SECRETS_PASSWORD   # optional: Passwort der Schlüsseldatei
+  tpm: /dev/tpmrm0             # optional: Schlüsseldatei an das TPM binden (ewiki secrets tpm-wrap)
   key_store: openbao           # wo neue Schlüssel des Schlüsselspeichers entstehen: db-sealed (Vorgabe) | openbao | pkcs11
   pkcs11:                      # ein HSM über das Hilfsprogramm ewiki-pkcs11 (siehe Sicherheit, Schlüssel in einem HSM)
     socket: /run/ewiki-pkcs11/helper.sock

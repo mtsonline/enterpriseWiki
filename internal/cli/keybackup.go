@@ -5,7 +5,10 @@ package cli
 // --as); restoring the key file works on the server without the wiki
 // (secrets restore-key; approved by the project owner on 05.12.2026 as an
 // exception to the way through the API: without the key file the wiki
-// cannot start).
+// cannot start). Binding the key file to the TPM and undoing it work on
+// the file as well (secrets tpm-wrap, tpm-unwrap; approved by the project
+// owner on 06.12.2026); whether a backup of the keys exists is asked
+// through the API.
 
 import (
 	"bufio"
@@ -157,6 +160,9 @@ func (e *env) callJSON(method, path string, in any, as string, out any) error {
 // without the wiki; it never replaces a key file. With the password of
 // secrets.password_env set, the new key file is wrapped with it.
 func (e *env) secretsCmd(args []string) error {
+	if len(args) == 1 && (args[0] == "tpm-wrap" || args[0] == "tpm-unwrap") {
+		return e.secretsTPM(args[0] == "tpm-wrap")
+	}
 	if len(args) == 0 || args[0] != "restore-key" {
 		return errUnknownCommand
 	}
@@ -199,5 +205,61 @@ func (e *env) secretsCmd(args []string) error {
 		return err
 	}
 	e.printf("key file written to %s (fingerprint %s); start the wiki\n", path, secrets.FingerprintOf(material))
+	return nil
+}
+
+// secretsTPM: secrets tpm-wrap binds the key file of the vault to the TPM
+// named in secrets.tpm, secrets tpm-unwrap undoes it (before moving to
+// other hardware). Binding needs a backup of exactly these keys: when the
+// server breaks, the TPM and with it the key file are gone.
+func (e *env) secretsTPM(wrap bool) error {
+	root := filepath.Dir(e.configPath)
+	_ = config.LoadDotEnv(filepath.Join(root, ".env"))
+	st, err := config.Open(e.configPath)
+	if err != nil {
+		return err
+	}
+	c := st.Get()
+	if c.Secrets.TPM == "" {
+		return errors.New("set secrets.tpm in config.yaml (for example /dev/tpmrm0) first")
+	}
+	path := app.SecretsKeyFile(c, root)
+	envName := c.Secrets.PasswordEnv
+	if envName == "" {
+		envName = "EWIKI_SECRETS_PASSWORD"
+	}
+	pw := os.Getenv(envName)
+	if !wrap {
+		fp, err := secrets.TPMUnwrapKeyFile(path, c.Secrets.TPM, pw)
+		if err != nil {
+			return err
+		}
+		e.printf("the key file %s is no longer bound to the TPM (fingerprint %s)\n", path, fp)
+		return nil
+	}
+	var status struct {
+		Fingerprint string `json:"fingerprint"`
+		Current     bool   `json:"current"`
+	}
+	if err := e.callJSON("GET", "/api/v1/admin/keys/backup", nil, "", &status); err != nil {
+		return err
+	}
+	if !status.Current {
+		return errors.New("there is no backup of the keys in use: make one under Keys and certificates (ewiki keys backup make) first")
+	}
+	// the file must hold the keys the backup is of
+	box, err := secrets.LoadTPM(secrets.ModePlain, path, pw, c.Secrets.TPM, false)
+	if err != nil {
+		return err
+	}
+	if box.Fingerprint() != status.Fingerprint {
+		return fmt.Errorf("the key file %s holds other keys (%s) than the running wiki (%s)", path, box.Fingerprint(), status.Fingerprint)
+	}
+	fp, err := secrets.TPMWrapKeyFile(path, c.Secrets.TPM, pw)
+	if err != nil {
+		return err
+	}
+	e.printf("the key file %s is bound to the TPM %s (fingerprint %s); copies of the old file elsewhere stay readable – delete them\n",
+		path, c.Secrets.TPM, fp)
 	return nil
 }

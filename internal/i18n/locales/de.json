@@ -1176,6 +1176,7 @@
  "keys.store.database": "Datenbank",
  "keys.store.openbao": "OpenBao (Transit)",
  "keys.store.pkcs11": "HSM (PKCS#11)",
+ "keys.store.tpm": "Schlüsseldatei, an das TPM gebunden",
  "keys.store.key-file": "Schlüsseldatei",
  "keys.store.program": "Im Programm",
  "keys.store.none": "Nichts Geheimes",

@@ -1216,6 +1216,7 @@
  "keys.store.database": "Database",
  "keys.store.openbao": "OpenBao (Transit)",
  "keys.store.pkcs11": "HSM (PKCS#11)",
+ "keys.store.tpm": "Key file, bound to the TPM",
  "keys.store.key-file": "Key file",
  "keys.store.program": "In the program",
  "keys.store.none": "Nothing secret",

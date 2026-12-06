@@ -148,6 +148,10 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		in.Close()
 		return nil, err
 	}
+	if err := in.checkTPMBackup(ctx); err != nil {
+		in.Close()
+		return nil, err
+	}
 	return in, nil
 }
 
@@ -598,11 +602,33 @@ func openSecrets(c *config.Config, root string, log *slog.Logger) (*secrets.Box,
 			log.Warn("creating the key file of the secrets; keep a copy of it apart from the database backups", "file", path, "password", pw != "")
 		}
 	}
-	box, err := secrets.Load(c.Secrets.Mode, path, pw, true)
+	box, err := secrets.LoadTPM(c.Secrets.Mode, path, pw, c.Secrets.TPM, true)
 	if err != nil {
 		return nil, fmt.Errorf("secrets: %w", err)
 	}
 	return box, nil
+}
+
+// checkTPMBackup refuses to run with a key file bound to a TPM unless a
+// backup of exactly these keys exists (in any open site): when the server
+// breaks, the TPM is gone and with it the key file (decision of the
+// project owner, 06.12.2026).
+func (in *Instance) checkTPMBackup(ctx context.Context) error {
+	if !in.Secrets.TPMBound() {
+		return nil
+	}
+	fp := in.Secrets.Fingerprint()
+	for _, a := range in.sites {
+		var ok bool
+		if err := a.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM key_backups WHERE fingerprint=$1)`, fp).Scan(&ok); err != nil {
+			return err
+		}
+		if ok {
+			return nil
+		}
+	}
+	return fmt.Errorf("secrets: the key file is bound to the TPM, but there is no backup of its keys (fingerprint %s): "+
+		"unbind it (ewiki secrets tpm-unwrap), make a backup under Keys and certificates, then bind it again", fp)
 }
 
 // SecretsKeyFile returns the key file of the secrets (default: secrets.key

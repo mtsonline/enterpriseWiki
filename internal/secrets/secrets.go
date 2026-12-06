@@ -74,8 +74,9 @@ type Box struct {
 	aes  []byte // 32 bytes
 	kem  *mlkem.DecapsulationKey1024
 	x    *ecdh.PrivateKey
-	// wrapped: the key file is wrapped with a password
+	// wrapped: the key file is wrapped with a password; tpm: bound to a TPM
 	wrapped bool
+	tpm     bool
 }
 
 // keyFile is the content of the key file.
@@ -92,8 +93,12 @@ type keyFile struct {
 	Lanes  uint8  `json:"p,omitempty"`
 	Nonce  string `json:"nonce,omitempty"`
 	Data   string `json:"data,omitempty"` // the inner key file, encrypted
-	// wrapped: read from a file wrapped with a password (not stored)
+	// bound to a TPM (tpm.go): the key of Nonce/Data, sealed in the TPM
+	TPM *tpmBlob `json:"tpm,omitempty"`
+	// wrapped: read from a file wrapped with a password; tpm: from a file
+	// bound to a TPM (not stored)
 	wrapped bool
+	tpm     bool
 }
 
 // Plain returns a box of the mode plain (no key; encrypted values cannot be opened).
@@ -110,6 +115,9 @@ func (b *Box) Mode() string {
 // Wrapped reports whether the loaded key file is wrapped with a password.
 func (b *Box) Wrapped() bool { return b != nil && b.wrapped }
 
+// TPMBound reports whether the loaded key file is bound to a TPM.
+func (b *Box) TPMBound() bool { return b != nil && b.tpm }
+
 // HasKey reports whether a key file is loaded.
 func (b *Box) HasKey() bool { return b != nil && len(b.aes) == 32 && b.kem != nil && b.x != nil }
 
@@ -117,13 +125,19 @@ func (b *Box) HasKey() bool { return b != nil && len(b.aes) == 32 && b.kem != ni
 // wrapped key file. create makes a new key file when there is none (at the
 // installation or when switching from plain).
 func Load(mode, path, password string, create bool) (*Box, error) {
+	return LoadTPM(mode, path, password, "", create)
+}
+
+// LoadTPM is Load with the TPM at tpmPath ("" = none) for a key file bound
+// to it.
+func LoadTPM(mode, path, password, tpmPath string, create bool) (*Box, error) {
 	switch mode {
 	case "", ModePlain:
 		b := &Box{mode: ModePlain}
 		// a key file that exists is still loaded: encrypted values stay readable
 		if path != "" {
 			if _, err := os.Stat(path); err == nil {
-				k, err := readKey(path, password)
+				k, err := readKey(path, password, tpmPath)
 				if err != nil {
 					return nil, err
 				}
@@ -148,7 +162,7 @@ func Load(mode, path, password string, create bool) (*Box, error) {
 			return nil, err
 		}
 	}
-	k, err := readKey(path, password)
+	k, err := readKey(path, password, tpmPath)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +194,7 @@ func (b *Box) setKeys(k *keyFile) error {
 		return err
 	}
 	b.x, err = ecdh.X25519().NewPrivateKey(xs)
-	b.wrapped = k.wrapped
+	b.wrapped, b.tpm = k.wrapped, k.tpm
 	return err
 }
 
@@ -252,7 +266,9 @@ func writeKeyFile(path string, inner keyFile, password string) error {
 	return f.Close()
 }
 
-func readKey(path, password string) (*keyFile, error) {
+// readKey reads the key file at path, opening a TPM layer (with the TPM
+// at tpmPath) and a password layer (with password) as needed.
+func readKey(path, password, tpmPath string) (*keyFile, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -268,8 +284,29 @@ func readKey(path, password string) (*keyFile, error) {
 	if err := json.Unmarshal(raw, &k); err != nil || k.Version != 1 {
 		return nil, fmt.Errorf("the key file %s is damaged", path)
 	}
+	bound := false
+	if k.TPM != nil {
+		if raw, err = tpmOpen(tpmPath, &k); err != nil {
+			return nil, err
+		}
+		k = keyFile{}
+		if err := json.Unmarshal(raw, &k); err != nil || k.Version != 1 || k.TPM != nil {
+			return nil, fmt.Errorf("the key file %s is damaged", path)
+		}
+		bound = true
+	}
+	out, err := openPassword(path, password, &k)
+	if err != nil {
+		return nil, err
+	}
+	out.tpm = bound
+	return out, nil
+}
+
+// openPassword opens the password layer of a key file, if it has one.
+func openPassword(path, password string, k *keyFile) (*keyFile, error) {
 	if k.KDF == "" {
-		return &k, nil
+		return k, nil
 	}
 	if k.KDF != "argon2id" {
 		return nil, fmt.Errorf("unknown key derivation %q", k.KDF)
