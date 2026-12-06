@@ -456,10 +456,10 @@ func validBucket(b string) bool {
 	return true
 }
 
-// KeyLogOTS: the calendars that take the digests (empty: off) and the
-// Bitcoin node whose block headers the finished proofs are checked
-// against. Only the node makes a proof count; without it nothing is
-// submitted.
+// KeyLogOTS: the calendars that take the digests (empty: off) and what
+// the finished proofs are checked against: block explorers whose headers
+// the wiki checks itself, and/or an own Bitcoin node. Without either
+// nothing is submitted.
 type KeyLogOTS struct {
 	Calendars []string `yaml:"calendars,omitempty" json:"calendars"`
 	// BitcoinRPC is the JSON-RPC address of an own Bitcoin Core node
@@ -467,13 +467,20 @@ type KeyLogOTS struct {
 	BitcoinRPC      string `yaml:"bitcoin_rpc,omitempty" json:"bitcoin_rpc"`
 	BitcoinUser     string `yaml:"bitcoin_rpc_user,omitempty" json:"bitcoin_rpc_user"`
 	BitcoinPassword string `yaml:"bitcoin_rpc_password,omitempty" json:"bitcoin_rpc_password"`
-	// BitcoinChain is the chain the node must report (default main; test
-	// systems use regtest).
+	// BitcoinChain is the chain the node and the explorers must serve
+	// (default main; test systems use regtest).
 	BitcoinChain string `yaml:"bitcoin_chain,omitempty" json:"bitcoin_chain"`
+	// Explorers are block explorers with the Esplora interface whose block
+	// headers the wiki checks itself (proof of work, agreement); the way
+	// without an own node.
+	Explorers []string `yaml:"explorers,omitempty" json:"explorers"`
 }
 
-// Enabled reports whether checkpoints are submitted to the calendars.
-func (o KeyLogOTS) Enabled() bool { return len(o.Calendars) > 0 && o.BitcoinRPC != "" }
+// Enabled reports whether checkpoints are submitted to the calendars:
+// calendars and something to check their proofs with.
+func (o KeyLogOTS) Enabled() bool {
+	return len(o.Calendars) > 0 && (o.BitcoinRPC != "" || len(o.Explorers) > 0)
+}
 
 // Chain is the chain the node must report.
 func (o KeyLogOTS) Chain() string {
@@ -492,17 +499,18 @@ const (
 // Errors of ValidateKeyLogOTS (the API shows each in the user's language).
 var (
 	ErrOTSAddress   = errors.New("not an http(s) address without access data, query or closing slash")
-	ErrOTSCalendars = errors.New("at most 8 calendars, each once")
-	ErrOTSNodeHTTPS = errors.New("the Bitcoin node needs https unless it runs on the same computer")
-	ErrOTSNeedsNode = errors.New("the calendars need a Bitcoin node to check the proofs")
+	ErrOTSCalendars = errors.New("at most 8 calendars and 8 explorers, each once")
+	ErrOTSNodeHTTPS = errors.New("the Bitcoin node and the explorers need https unless they run on the same computer")
+	ErrOTSNeedsNode = errors.New("the calendars need a Bitcoin node or an explorer to check the proofs")
 	ErrOTSAccess    = errors.New("the access data of the node is too long")
 	ErrOTSChain     = errors.New("unknown chain")
 )
 
 // ValidateKeyLogOTS checks the OpenTimestamps settings: http(s) addresses
-// without access data, query or fragment; the node over https or on the
-// same computer (its password is sent with every request); calendars
-// only together with a node.
+// without access data, query or fragment; the node and the explorers over
+// https or on the same computer (the node's password is sent with every
+// request, and an explorer's answers must not be changed on the way);
+// calendars only together with a node or an explorer.
 func ValidateKeyLogOTS(o KeyLogOTS) error {
 	if len(o.Calendars) > MaxOTSCalendars {
 		return fmt.Errorf("key_log.ots.calendars: %w", ErrOTSCalendars)
@@ -526,7 +534,24 @@ func ValidateKeyLogOTS(o KeyLogOTS) error {
 			return fmt.Errorf("key_log.ots.bitcoin_rpc: %w", ErrOTSNodeHTTPS)
 		}
 	}
-	if len(o.Calendars) > 0 && o.BitcoinRPC == "" {
+	if len(o.Explorers) > MaxOTSCalendars {
+		return fmt.Errorf("key_log.ots.explorers: %w", ErrOTSCalendars)
+	}
+	seenExp := map[string]bool{}
+	for _, x := range o.Explorers {
+		if err := checkOTSAddress(x); err != nil {
+			return fmt.Errorf("key_log.ots.explorers: %w", err)
+		}
+		u, _ := url.Parse(x)
+		if u.Scheme != "https" && !IsLoopbackHost(u.Hostname()) {
+			return fmt.Errorf("key_log.ots.explorers: %w", ErrOTSNodeHTTPS)
+		}
+		if seenExp[x] {
+			return fmt.Errorf("key_log.ots.explorers: %w", ErrOTSCalendars)
+		}
+		seenExp[x] = true
+	}
+	if len(o.Calendars) > 0 && o.BitcoinRPC == "" && len(o.Explorers) == 0 {
 		return fmt.Errorf("key_log.ots: %w", ErrOTSNeedsNode)
 	}
 	if len(o.BitcoinUser) > 200 || len(o.BitcoinPassword) > 500 {

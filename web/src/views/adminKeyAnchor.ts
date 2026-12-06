@@ -13,7 +13,7 @@ import { toast } from '../core/announce';
 import { button, errorText, field, select, textArea, textInput } from '../components/ui';
 
 interface OTSStatus {
-  calendars: string[]; bitcoin_rpc: string; bitcoin_rpc_user: string; bitcoin_rpc_password_set: boolean; bitcoin_chain: string;
+  calendars: string[]; explorers: string[]; bitcoin_rpc: string; bitcoin_rpc_user: string; bitcoin_rpc_password_set: boolean; bitcoin_chain: string;
   confirmed: number; waiting: number; open: number; last_block?: string; last_try?: string; last_error?: string;
 }
 interface S3Status {
@@ -24,8 +24,11 @@ interface AnchorStatus { tsa_url: string; anchored: number; pending: number; las
 
 /** The password field shows this when a password is set (the server keeps it). */
 const secretMask = '********';
-/** The public calendars of OpenTimestamps, offered as an example. */
+/** The public calendars of OpenTimestamps, offered as a suggestion. */
 const publicCalendars = ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com'];
+/** Public block explorers with the Esplora interface, offered as a suggestion. */
+const publicExplorers = ['https://blockstream.info/api', 'https://mempool.space/api'];
+const lines = (v: string): string[] => v.split('\n').map((c) => c.trim()).filter(Boolean);
 
 /** The part "Time stamps" of the key log. */
 export async function anchorSection(reload: () => Promise<void>): Promise<HTMLElement> {
@@ -110,7 +113,8 @@ function s3Section(o: S3Status, manage: boolean, reload: () => Promise<void>): H
     status, problem, form);
 }
 
-/** The part "OpenTimestamps": calendars, Bitcoin node, state of the proofs. */
+/** The part "OpenTimestamps": calendars, what checks the proofs (explorers
+ *  as the usual way, an own Bitcoin node as the other), state of the proofs. */
 function otsSection(o: OTSStatus, manage: boolean, reload: () => Promise<void>): HTMLElement {
   const on = o.calendars.length > 0;
   const status = h('p', { role: 'status' }, on
@@ -119,12 +123,21 @@ function otsSection(o: OTSStatus, manage: boolean, reload: () => Promise<void>):
   const problem = on && o.last_error ? h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('keys.anchor.error', { error: o.last_error })) : null;
   const calendars = textArea({ name: 'calendars', value: o.calendars.join('\n'), rows: 3 });
   calendars.placeholder = publicCalendars.join('\n');
+  const explorers = textArea({ name: 'explorers', value: o.explorers.join('\n'), rows: 2 });
+  explorers.placeholder = publicExplorers.join('\n');
   const rpc = textInput({ type: 'url', name: 'bitcoin_rpc', value: o.bitcoin_rpc, placeholder: 'http://127.0.0.1:8332' });
   const user = textInput({ name: 'bitcoin_rpc_user', value: o.bitcoin_rpc_user, autocomplete: 'off' });
   const password = textInput({ type: 'password', name: 'bitcoin_rpc_password', value: o.bitcoin_rpc_password_set ? secretMask : '', autocomplete: 'new-password' });
   const chain = select(['main', 'test', 'testnet4', 'signet', 'regtest'].map((c) => ({ value: c, label: t(`keys.ots.chain.${c}`) })), o.bitcoin_chain, 'bitcoin_chain');
   const form = manage ? h('form', { class: 'ew-form', novalidate: true },
     field(t('keys.ots.calendars'), calendars, { help: t('keys.ots.calendars_help') }),
+    h('div', { class: 'ew-actions' },
+      button(t('keys.ots.suggest'), () => {
+        calendars.value = publicCalendars.join('\n');
+        explorers.value = publicExplorers.join('\n');
+      }, { variant: 'secondary' })),
+    h('h4', null, t('keys.ots.check_title')),
+    field(t('keys.ots.explorers'), explorers, { help: t('keys.ots.explorers_help') }),
     field(t('keys.ots.rpc'), rpc, { help: t('keys.ots.rpc_help') }),
     field(t('keys.ots.user'), user),
     field(t('keys.ots.password'), password, { help: t('keys.ots.password_help') }),
@@ -133,7 +146,7 @@ function otsSection(o: OTSStatus, manage: boolean, reload: () => Promise<void>):
       button(t('keys.anchor.save'), async () => {
         try {
           await api.put('admin/keys/log/anchor/ots', {
-            calendars: calendars.value.split('\n').map((c) => c.trim()).filter(Boolean),
+            calendars: lines(calendars.value), explorers: lines(explorers.value),
             bitcoin_rpc: rpc.value.trim(), bitcoin_rpc_user: user.value.trim(), bitcoin_rpc_password: password.value, bitcoin_chain: chain.value,
           });
           toast(t('keys.ots.saved'));

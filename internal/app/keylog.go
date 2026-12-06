@@ -73,11 +73,11 @@ func (a *App) AnchorKeyLog(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	if o := a.Config.Get().KeyLog.OTS; o.Enabled() {
-		node, err := a.BitcoinNode(ctx)
+		src, err := a.BitcoinSource(ctx)
 		if err == nil {
 			var pool *x509.CertPool
 			if pool, err = a.otsPool(ctx); err == nil {
-				_, err = keys.AnchorOTS(ctx, a.DB, httpsClient(pool), o.Calendars, node)
+				_, err = keys.AnchorOTS(ctx, a.DB, httpsClient(pool), o.Calendars, o.Chain(), src)
 			}
 		}
 		errs = append(errs, err)
@@ -111,19 +111,35 @@ func (a *App) S3Lock(ctx context.Context) (*s3client.Client, error) {
 		AccessKey: st.AccessKeyID, SecretKey: st.SecretAccessKey, HTTP: httpsClient(pool)}, nil
 }
 
-// BitcoinNode is the node OpenTimestamps proofs are checked against (nil
-// when none is set).
-func (a *App) BitcoinNode(ctx context.Context) (*keys.BitcoinNode, error) {
+// BitcoinSource is what OpenTimestamps proofs are checked against: the
+// explorers set and the own Bitcoin node, together (all that answer must
+// agree). It is nil when neither is set (an untyped nil, so that callers
+// can test it).
+func (a *App) BitcoinSource(ctx context.Context) (keys.HeaderSource, error) {
 	o := a.Config.Get().KeyLog.OTS
-	if o.BitcoinRPC == "" {
+	if o.BitcoinRPC == "" && len(o.Explorers) == 0 {
 		return nil, nil
 	}
 	pool, err := a.otsPool(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &keys.BitcoinNode{URL: o.BitcoinRPC, User: o.BitcoinUser, Password: o.BitcoinPassword,
-		Chain: o.Chain(), Client: httpsClient(pool)}, nil
+	var all keys.Sources
+	for _, x := range o.Explorers {
+		all = append(all, &keys.Explorer{URL: x, Chain: o.Chain(), Client: httpsClient(pool)})
+	}
+	if o.BitcoinRPC != "" {
+		node := &keys.BitcoinNode{URL: o.BitcoinRPC, User: o.BitcoinUser, Password: o.BitcoinPassword,
+			Chain: o.Chain(), Client: httpsClient(pool)}
+		if len(all) == 0 {
+			return node, nil
+		}
+		all = append(all, node)
+	}
+	if len(all) == 1 {
+		return all[0], nil
+	}
+	return all, nil
 }
 
 // TSAPool is what a time-stamping authority must chain up to: the system

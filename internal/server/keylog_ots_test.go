@@ -111,13 +111,15 @@ func TestRealOTS(t *testing.T) {
 	settings := map[string]any{"calendars": []string{calURL}, "bitcoin_rpc": node.url, "bitcoin_rpc_user": node.user,
 		"bitcoin_rpc_password": "wrong", "bitcoin_chain": "regtest"}
 
-	// refused: calendars without a node, a node over http elsewhere, an
-	// address with access data, an unknown chain
+	// refused: calendars without a node or explorer, a node over http
+	// elsewhere, an address with access data, an unknown chain, an explorer
+	// over http elsewhere
 	for _, bad := range []map[string]any{
 		{"calendars": []string{calURL}},
 		{"calendars": []string{calURL}, "bitcoin_rpc": "http://node.example.com:8332"},
 		{"calendars": []string{"https://user:pw@calendar.example.com"}, "bitcoin_rpc": node.url},
 		{"calendars": []string{calURL}, "bitcoin_rpc": node.url, "bitcoin_chain": "dogecoin"},
+		{"calendars": []string{calURL}, "explorers": []string{"http://explorer.example.com/api"}},
 	} {
 		admin.must("PUT", "/api/v1/admin/keys/log/anchor/ots", bad, nil, 400)
 	}
@@ -222,9 +224,13 @@ func TestRealOTS(t *testing.T) {
 		JOIN key_log_checkpoints c ON c.seq=a.seq WHERE a.kind='ots' ORDER BY a.seq LIMIT 1`).Scan(&seq, &hash, &proof, &at, &authority); err != nil {
 		t.Fatal(err)
 	}
-	bn, err := e.app.BitcoinNode(ctx)
+	src, err := e.app.BitcoinSource(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	bn, ok := src.(*keys.BitcoinNode)
+	if !ok {
+		t.Fatalf("source: %T", src)
 	}
 	digest := keys.CheckpointDigest(seq, hash)
 	block, err := keys.CheckOTSProof(ctx, bn, digest, proof)

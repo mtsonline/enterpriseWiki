@@ -8886,15 +8886,19 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   // does not answer (nothing listens at that port); then switched off
   const ots = page.locator('section[aria-labelledby="keys-ots-h"]');
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();
+  // the public suggestions fill calendars and explorers (not saved yet)
+  await ots.getByRole('button', { name: /^(use the public suggestions|öffentliche vorschläge einsetzen)$/i }).click();
+  assert.match(await ots.getByLabel(/^(block explorers|block-explorer)/i).inputValue(), /blockstream\.info\/api\nhttps:\/\/mempool\.space\/api/);
+  await ots.getByLabel(/^(block explorers|block-explorer)/i).fill('');
   await ots.getByLabel(/^(calendars|kalender)/i).fill('http://127.0.0.1:9');
   const logged = errors.length; // the refused save is an expected 400
   await ots.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /need a bitcoin node|brauchen einen bitcoin-knoten/i }).first().waitFor();
   errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
-  await ots.getByLabel(/^(address of your bitcoin node|adresse ihres bitcoin-knotens)/i).fill('http://127.0.0.1:9');
+  await ots.getByLabel(/^(own bitcoin node|eigener bitcoin-knoten)/i).fill('http://127.0.0.1:9');
   await ots.getByLabel(/^(user of the node|benutzer des knotens)/i).fill('ewiki');
   await ots.getByLabel(/^(password of the node|passwort des knotens)/i).fill('example-only');
-  await ots.getByLabel(/^(chain of the node|kette des knotens)/i).selectOption('regtest');
+  await ots.getByLabel(/^(chain|kette)$/i).selectOption('regtest');
   await ots.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toast', { hasText: /opentimestamps settings are saved|opentimestamps-einstellungen sind gespeichert/i }).first().waitFor();
   await ots.getByRole('status').filter({ hasText: /not submitted yet|noch nicht eingereicht/i }).waitFor();
@@ -8903,7 +8907,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await ots.getByRole('button', { name: /^(anchor now|jetzt verankern)$/i }).click();
   await ots.getByRole('note').filter({ hasText: /bitcoin node/i }).waitFor();
   await ots.getByLabel(/^(calendars|kalender)/i).fill('');
-  await ots.getByLabel(/^(address of your bitcoin node|adresse ihres bitcoin-knotens)/i).fill('');
+  await ots.getByLabel(/^(own bitcoin node|eigener bitcoin-knoten)/i).fill('');
   await ots.getByLabel(/^(password of the node|passwort des knotens)/i).fill('');
   await ots.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();

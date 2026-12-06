@@ -75,7 +75,7 @@ func (s *Server) routesKeys() {
 		if err != nil {
 			return nil, err
 		}
-		node, err := s.app.BitcoinNode(r.Context())
+		node, err := s.app.BitcoinSource(r.Context())
 		if err != nil {
 			return nil, err
 		}
@@ -172,10 +172,11 @@ func (s *Server) routesKeys() {
 		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor.s3", "settings", 0, nil, map[string]any{"before": shown(before), "after": shown(in)})
 		return s.anchorView(r)
 	})
-	// PUT /api/v1/admin/keys/log/anchor/ots {calendars, bitcoin_rpc,
-	// bitcoin_rpc_user, bitcoin_rpc_password, bitcoin_chain}: sets the
-	// OpenTimestamps calendars and the Bitcoin node the proofs are checked
-	// against (no calendars: off); the password "********" keeps the one set
+	// PUT /api/v1/admin/keys/log/anchor/ots {calendars, explorers,
+	// bitcoin_rpc, bitcoin_rpc_user, bitcoin_rpc_password, bitcoin_chain}:
+	// sets the OpenTimestamps calendars and what the proofs are checked
+	// against, block explorers and/or an own Bitcoin node (no calendars:
+	// off); the password "********" keeps the one set
 	// action: core.keys.log.anchor.ots.set
 	s.handle("PUT /api/v1/admin/keys/log/anchor/ots", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
@@ -188,13 +189,8 @@ func (s *Server) routesKeys() {
 		in.BitcoinRPC = strings.TrimSpace(in.BitcoinRPC)
 		in.BitcoinUser = strings.TrimSpace(in.BitcoinUser)
 		in.BitcoinChain = strings.TrimSpace(in.BitcoinChain)
-		cals := in.Calendars[:0:0]
-		for _, c := range in.Calendars {
-			if c = strings.TrimSpace(c); c != "" {
-				cals = append(cals, c)
-			}
-		}
-		in.Calendars = cals
+		in.Calendars = trimmedList(in.Calendars)
+		in.Explorers = trimmedList(in.Explorers)
 		before := s.app.Config.Get().KeyLog.OTS
 		if in.BitcoinPassword == secretMask {
 			in.BitcoinPassword = before.BitcoinPassword
@@ -209,7 +205,7 @@ func (s *Server) routesKeys() {
 			return nil, err
 		}
 		shown := func(o config.KeyLogOTS) map[string]any {
-			return map[string]any{"calendars": o.Calendars, "bitcoin_rpc": o.BitcoinRPC, "bitcoin_rpc_user": o.BitcoinUser,
+			return map[string]any{"calendars": o.Calendars, "explorers": o.Explorers, "bitcoin_rpc": o.BitcoinRPC, "bitcoin_rpc_user": o.BitcoinUser,
 				"bitcoin_rpc_password_set": o.BitcoinPassword != "", "bitcoin_chain": o.Chain()}
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor.ots", "settings", 0, nil, map[string]any{"before": shown(before), "after": shown(in)})
@@ -264,6 +260,7 @@ type s3View struct {
 
 type otsView struct {
 	Calendars   []string `json:"calendars"`
+	Explorers   []string `json:"explorers"`
 	BitcoinRPC  string   `json:"bitcoin_rpc"`
 	BitcoinUser string   `json:"bitcoin_rpc_user"`
 	PasswordSet bool     `json:"bitcoin_rpc_password_set"`
@@ -290,7 +287,11 @@ func (s *Server) anchorView(r *http.Request) (anchorView, error) {
 		return anchorView{}, err
 	}
 	sl := kl.S3Lock
-	return anchorView{AnchorStatus: st, OTS: otsView{Calendars: cals, BitcoinRPC: kl.OTS.BitcoinRPC, BitcoinUser: kl.OTS.BitcoinUser,
+	exps := kl.OTS.Explorers
+	if exps == nil {
+		exps = []string{}
+	}
+	return anchorView{AnchorStatus: st, OTS: otsView{Calendars: cals, Explorers: exps, BitcoinRPC: kl.OTS.BitcoinRPC, BitcoinUser: kl.OTS.BitcoinUser,
 		PasswordSet: kl.OTS.BitcoinPassword != "", Chain: kl.OTS.Chain(), OTSStatus: o},
 		S3: s3View{Endpoint: sl.Endpoint, Region: sl.Region, Bucket: sl.Bucket, Prefix: sl.Prefix, AccessKeyID: sl.AccessKeyID,
 			SecretSet: sl.SecretAccessKey != "", RetainDays: sl.Days(), S3Status: s3}}, nil
@@ -303,13 +304,13 @@ func otsSettingsError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, config.ErrOTSAddress):
-		return apperr.BadRequest("calendars and the Bitcoin node need http(s) addresses without access data, query or closing slash")
+		return apperr.BadRequest("calendars, explorers and the Bitcoin node need http(s) addresses without access data, query or closing slash")
 	case errors.Is(err, config.ErrOTSCalendars):
-		return apperr.BadRequest("at most 8 calendars, each once")
+		return apperr.BadRequest("at most 8 calendars and 8 explorers, each once")
 	case errors.Is(err, config.ErrOTSNodeHTTPS):
-		return apperr.BadRequest("the Bitcoin node needs https unless it runs on the same computer")
+		return apperr.BadRequest("the Bitcoin node and the explorers need https unless they run on the same computer")
 	case errors.Is(err, config.ErrOTSNeedsNode):
-		return apperr.BadRequest("the calendars need a Bitcoin node to check the proofs")
+		return apperr.BadRequest("the calendars need a Bitcoin node or an explorer to check the proofs")
 	case errors.Is(err, config.ErrOTSAccess):
 		return apperr.BadRequest("the access data of the Bitcoin node is too long")
 	case errors.Is(err, config.ErrOTSChain):
@@ -338,4 +339,15 @@ func s3SettingsError(err error) error {
 		return apperr.BadRequest("invalid region")
 	}
 	return err
+}
+
+// trimmedList drops blank entries and the spaces around the others.
+func trimmedList(in []string) []string {
+	out := []string{}
+	for _, v := range in {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
