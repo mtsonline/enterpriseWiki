@@ -86,8 +86,12 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // Setup registers the provider and the metadata endpoint.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	replay := host.Auth.ReplayCache("saml")
+	// the metadata of the identity providers is fetched with the system
+	// certificates plus the trust list "Shibboleth / SAML" (key management)
+	host.RegisterTrustPurpose("keys.trust.auth.shib", nil)
+	client := &http.Client{Transport: host.TrustTransport(), Timeout: 20 * time.Second}
 	set := auth.NewInstanceSet("shib", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, keyStore: host.OwnKeys(), replay: replay, log: host.Log}
+		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, keyStore: host.OwnKeys(), replay: replay, log: host.Log, http: client}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	host.RegisterKeys(spInventory(host))
@@ -132,6 +136,7 @@ type Provider struct {
 	keyStore *keys.Owned
 	replay   saml.AssertionReplayCache
 	log      *slog.Logger
+	http     *http.Client // fetches IdP metadata (trust list)
 
 	mu      sync.Mutex
 	idpMeta *saml.EntityDescriptor
@@ -452,7 +457,7 @@ func (p *Provider) idpMetadata(ctx context.Context, s map[string]any) (*saml.Ent
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		req, _ := http.NewRequestWithContext(cctx, http.MethodGet, u, nil)
-		res, err := http.DefaultClient.Do(req)
+		res, err := p.http.Do(req) // #nosec G704 -- the metadata address an administrator set
 		if err != nil {
 			return nil, fmt.Errorf("fetch IdP metadata: %w", err)
 		}

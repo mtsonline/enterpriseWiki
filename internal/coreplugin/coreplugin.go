@@ -17,6 +17,7 @@ package coreplugin
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -495,6 +496,57 @@ func (h *Host) RegisterTrustPurpose(label string, onChange func(ctx context.Cont
 // count, shown as not approved in the inventory).
 func (h *Host) TrustPool(ctx context.Context) (*x509.CertPool, error) {
 	return keys.TrustPool(ctx, h.DB, h.Manifest.ID)
+}
+
+// TrustTransport returns an HTTP transport that checks servers against the
+// system certificates plus the plugin's trust list (TrustPool). The list
+// is read again at most every trustTTL, so a change through an approved
+// request reaches the connections within that time; a new list starts new
+// connections (idle ones of the old list are closed).
+func (h *Host) TrustTransport() http.RoundTripper {
+	return &trustTransport{pool: h.TrustPool}
+}
+
+const trustTTL = 30 * time.Second
+
+type trustTransport struct {
+	pool func(ctx context.Context) (*x509.CertPool, error)
+
+	mu   sync.Mutex
+	tr   *http.Transport
+	last *x509.CertPool
+	at   time.Time
+}
+
+func (t *trustTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	tr, err := t.transport(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return tr.RoundTrip(r)
+}
+
+func (t *trustTransport) transport(ctx context.Context) (*http.Transport, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.tr != nil && time.Since(t.at) < trustTTL {
+		return t.tr, nil
+	}
+	pool, err := t.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.at = time.Now()
+	if t.tr != nil && pool.Equal(t.last) {
+		return t.tr, nil
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool} // nil: the system certificates
+	if t.tr != nil {
+		t.tr.CloseIdleConnections()
+	}
+	t.tr, t.last = tr, pool
+	return tr, nil
 }
 
 // CanInstance reports whether the caller has the instance permission action

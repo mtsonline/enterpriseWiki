@@ -91,7 +91,11 @@ func (p *Plugin) wopiSettings() wopi.Settings {
 // the connection test.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
-	p.http = &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// the Document Server is checked against the system certificates plus
+	// the trust list "OnlyOffice" (key management)
+	host.RegisterTrustPurpose("keys.trust.office.onlyoffice", nil)
+	p.http = &http.Client{Timeout: 60 * time.Second, Transport: host.TrustTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	p.wop = &wopi.Opener{PluginID: host.Manifest.ID, Name: "OnlyOffice", Restrict: true, Settings: p.wopiSettings}
 	host.Media.RegisterOpener(&opener{p})
 	if p.settings().Mode == "wopi" {

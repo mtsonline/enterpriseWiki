@@ -60,8 +60,13 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // "oidc-<id>") and an admin check endpoint (?instance=<provider id>).
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	replay := host.Auth.ReplayCache("oidc")
+	// the identity providers are checked against the system certificates
+	// plus the trust list "OpenID Connect" (key management, changed only
+	// through approved requests)
+	host.RegisterTrustPurpose("keys.trust.auth.oidc", nil)
+	client := &http.Client{Transport: host.TrustTransport(), Timeout: 20 * time.Second}
 	set := auth.NewInstanceSet("oidc", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, replay: replay}
+		return &Provider{id: id, settings: s, replay: replay, client: client}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	// action: auth.oidc.check
@@ -89,6 +94,7 @@ type Provider struct {
 	id       string // "oidc" or "oidc-<instance>"
 	settings func() map[string]any
 	replay   *auth.ReplayCache
+	client   *http.Client // for every call to the provider (trust list)
 	mu       sync.Mutex
 	cached   *oidc.Provider
 	issuer   string
@@ -110,6 +116,15 @@ func (p *Provider) Settings() map[string]any { return p.settings() }
 // Name implements auth.RedirectProvider.
 func (p *Provider) Name() string { return auth.Setting(p.settings(), "name", "Single sign-on") }
 
+// with makes every call of the OpenID and OAuth libraries under ctx use
+// the client of the provider (checked against the trust list).
+func (p *Provider) with(ctx context.Context) context.Context {
+	if p.client == nil {
+		return ctx
+	}
+	return oidc.ClientContext(ctx, p.client)
+}
+
 // provider returns the (cached, 1h) discovery document and the OAuth2 config.
 func (p *Provider) provider(ctx context.Context, s map[string]any) (*oidc.Provider, *oauth2.Config, error) {
 	issuer := auth.Setting(s, "issuer", "")
@@ -121,7 +136,7 @@ func (p *Provider) provider(ctx context.Context, s map[string]any) (*oidc.Provid
 	if p.cached == nil || p.issuer != issuer || time.Since(p.at) > time.Hour {
 		dctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		prov, err := oidc.NewProvider(dctx, issuer)
+		prov, err := oidc.NewProvider(p.with(dctx), issuer)
 		if err != nil {
 			return nil, nil, fmt.Errorf("discovery %s: %w", issuer, err)
 		}
@@ -158,7 +173,7 @@ func (p *Provider) Callback(ctx context.Context, r *http.Request, req *auth.SSOR
 		return nil, err
 	}
 	cfg.RedirectURL = req.CallbackURL
-	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	tctx, cancel := context.WithTimeout(p.with(ctx), 20*time.Second)
 	defer cancel()
 	tok, err := cfg.Exchange(tctx, r.FormValue("code"), oauth2.VerifierOption(req.Verifier))
 	if err != nil {
@@ -262,7 +277,7 @@ func (p *Provider) HandleLogout(ctx context.Context, r *http.Request, _ string) 
 	if err != nil {
 		return nil, nil, err
 	}
-	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	tctx, cancel := context.WithTimeout(p.with(ctx), 20*time.Second)
 	defer cancel()
 	tok, err := prov.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(tctx, raw)
 	if err != nil {

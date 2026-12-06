@@ -4111,6 +4111,13 @@ var traps = []trap{
 		Pkg:  "./cmd/ewiki-pkcs11/", Tests: "^TestServeRefusesOthers$",
 	},
 	{
+		ID: "coreplugin.trust-transport", About: "the trust list of a plugin is not used for its connections",
+		File: "internal/coreplugin/coreplugin.go",
+		Old:  "RootCAs: pool} // nil: the system certificates",
+		New:  "RootCAs: nil} // nil: the system certificates",
+		Pkg:  "./internal/server/", Tests: "^TestTrustListOIDC$",
+	},
+	{
 		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
 		File: "internal/keys/store.go",
 		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",

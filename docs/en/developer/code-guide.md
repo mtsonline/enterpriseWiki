@@ -55,7 +55,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`collab`](../../../internal/collab/) | relay of live editing between editors |
 | [`config`](../../../internal/config/) | settings: layers (defaults, database documents, `config.yaml` and site files as fixed values, `database.go`), `.env`, atomic writes, settings files for export and import (`transfer.go`); the database side in `internal/app/configdb.go` (documents, sealing, fingerprints) and `internal/app/configwatch.go` (notifications to the processes) |
 | [`content`](../../../internal/content/) | categories, elements, versions, translations, trash, search, tags, blocks, placements, paths, spaces |
-| [`coreplugin`](../../../internal/coreplugin/) | the interface of compiled-in plugins (`Host`, `Register`) |
+| [`coreplugin`](../../../internal/coreplugin/) | the interface of compiled-in plugins (`Host`, `Register`); `Host.TrustTransport` for connections checked against the plugin's trust list |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV values that spreadsheets never take as formulas |
 | [`db`](../../../internal/db/) | connection pool, migrations, check against outdated development databases |
 | [`events`](../../../internal/events/) | events for clearing caches (in process or PostgreSQL NOTIFY) |
