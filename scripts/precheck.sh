@@ -190,6 +190,16 @@ if want go || want e2e || want a11y; then
 fi
 
 if want go; then
+	# a real OpenBao for the key store (TestRealOpenBao), as in the CI;
+	# without Docker that test is skipped
+	if docker info >/dev/null 2>&1; then
+		if EWIKI_OPENBAO_WORK="$WORK/openbao" tests/keystores/start.sh > "$WORK/openbao.env" 2> "$WORK/openbao.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/openbao.env"
+		else
+			echo "OpenBao did not start: TestRealOpenBao is skipped (see $WORK/openbao.log)"
+		fi
+	fi
 	say "Go tests (race detector), 4 parts, $JOBS at a time"
 	# the browser tests are the longest part: start them first
 	want e2e && run e2e e2e
@@ -204,6 +214,7 @@ want docker && run docker dockertests
 if [ ${#long[@]} -gt 0 ]; then
 	say "waiting for: ${long[*]} (logs in $WORK)"
 	wait || true
+	want go && tests/keystores/start.sh stop
 	bad=()
 	for n in "${long[@]}"; do
 		[ "$(cat "$WORK/$n.status" 2>/dev/null || echo 1)" = 0 ] || bad+=("$n")

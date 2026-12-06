@@ -265,6 +265,16 @@ secrets:
   mode: pq                     # plain (Vorgabe) | aes | pq
   key_file: secrets.key        # relativ zu config.yaml oder absolut
   password_env: EWIKI_SECRETS_PASSWORD   # optional: Passwort der Schlüsseldatei
+  key_store: openbao           # wo neue Schlüssel des Schlüsselspeichers entstehen: db-sealed (Vorgabe) | openbao
+  openbao:                     # die Transit-Engine von OpenBao oder Vault (siehe Sicherheit, Schlüsselspeicher)
+    address: https://openbao.example.com:8200   # https; http nur zum eigenen Rechner
+    mount: transit             # Vorgabe transit
+    key_prefix: ewiki          # Namen der Schlüssel beginnen damit (ein Zufallsteil folgt)
+    role_id: 1b2c…             # AppRole; die Secret-ID aus secret_id_env
+    secret_id_env: EWIKI_OPENBAO_SECRET_ID
+    # token_file: /run/openbao/token   # statt AppRole: eine Datei mit einem Token (wird neu gelesen, wenn er abgelehnt wird)
+    # namespace: wiki          # optional
+    # ca_cert: /etc/ewiki/openbao-ca.pem   # gilt, solange die Vertrauensliste leer ist (zum Start)
 ```
 
 ### `license`

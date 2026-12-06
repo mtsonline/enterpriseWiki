@@ -369,6 +369,13 @@ jobs:
           sed -n 's/^export EWIKI_TEST_[A-Z_]*PASSWORD=\(.*\)$/::add-mask::\1/p' /tmp/auth.env
           sed 's/^export //' /tmp/auth.env >> "$GITHUB_ENV"
           rm /tmp/auth.env
+      # the key store in OpenBao (TestRealOpenBao): TLS, Transit, AppRole
+      - name: start OpenBao
+        run: |
+          tests/keystores/start.sh > /tmp/openbao.env
+          sed -n 's/^export EWIKI_TEST_OPENBAO_SECRET_ID=\(.*\)$/::add-mask::\1/p' /tmp/openbao.env
+          sed 's/^export //' /tmp/openbao.env >> "$GITHUB_ENV"
+          rm /tmp/openbao.env
       # the Go tests reset their database: an own one, so that nothing they
       # leave behind reaches the wiki of the browser test below
       - name: database of the Go tests
@@ -409,7 +416,9 @@ jobs:
           tail -n 40 /tmp/ewiki-auth/shib/shibd.log /tmp/ewiki-auth/shib/apache-error.log || true
       - name: stop the systems
         if: always()
-        run: tests/auth/start.sh stop
+        run: |
+          tests/auth/start.sh stop
+          tests/keystores/start.sh stop
 
   search:
     name: External search against real engines (OpenSearch, Elasticsearch, Meilisearch)
