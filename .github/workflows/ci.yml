@@ -73,7 +73,7 @@ jobs:
       - name: plugin contract (sdk) compiles; examples and action register match its messages
         if: ${{ matrix.shard == 0 }}
         working-directory: sdk
-        run: go vet ./... && go run ./tools/protocheck
+        run: go vet ./... && go run ./tools/protocheck && go run ./tools/protogen -check
       - name: licenses of all linked modules are allowed (LICENSING.md)
         if: ${{ matrix.shard == 0 }}
         run: go run ./tools/notices -check
