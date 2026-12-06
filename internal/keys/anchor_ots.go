@@ -163,7 +163,7 @@ func (n *BitcoinNode) Header(ctx context.Context, height uint64) (BlockHeader, e
 
 // headerSource gives block headers; a run keeps the ones it has seen.
 type headerSource struct {
-	node  *BitcoinNode
+	node  HeaderSource
 	cache map[uint64]BlockHeader
 }
 
@@ -183,13 +183,13 @@ func (s *headerSource) header(ctx context.Context, height uint64) (BlockHeader, 
 }
 
 // CheckOTSProof checks a stored OpenTimestamps proof of digest against
-// the block headers of node and returns the block that anchors it.
-func CheckOTSProof(ctx context.Context, node *BitcoinNode, digest, proof []byte) (BlockHeader, error) {
+// the block headers of src and returns the block that anchors it.
+func CheckOTSProof(ctx context.Context, src HeaderSource, digest, proof []byte) (BlockHeader, error) {
 	t, err := ots.Parse(proof, digest)
 	if err != nil {
 		return BlockHeader{}, err
 	}
-	return checkOTS(ctx, &headerSource{node: node}, t)
+	return checkOTS(ctx, &headerSource{node: src}, t)
 }
 
 // checkOTS checks every Bitcoin attestation of a proof against the node
@@ -292,7 +292,7 @@ func GetOTSStatus(ctx context.Context, q db.Querier, enabled bool) (OTSStatus, e
 // AnchorOTS submits the digests of new checkpoints to the calendars,
 // asks for the rest of the pending proofs and stores every proof the node
 // confirms. It returns how many checkpoints were anchored in this run.
-func AnchorOTS(ctx context.Context, pool db.Querier, client *http.Client, calendars []string, node *BitcoinNode) (int, error) {
+func AnchorOTS(ctx context.Context, pool db.Querier, client *http.Client, calendars []string, chain string, node HeaderSource) (int, error) {
 	if len(calendars) == 0 || node == nil {
 		return 0, nil
 	}
@@ -392,7 +392,7 @@ submit:
 					INSERT INTO key_log_anchors(seq, kind, token, gen_time, authority, url)
 					VALUES ($1,'ots',$2,$3,$4,$5) ON CONFLICT DO NOTHING)
 				DELETE FROM key_log_ots_pending WHERE seq=$1`,
-				p.seq, proof, block.Time, otsAuthority(node.Chain, block), p.calendar); err != nil {
+				p.seq, proof, block.Time, otsAuthority(chain, block), p.calendar); err != nil {
 				return 0, err
 			}
 			anchored[p.seq] = true

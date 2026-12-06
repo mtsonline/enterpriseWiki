@@ -118,12 +118,12 @@ type AnchorCheck struct {
 }
 
 // AnchorCheckers is what the anchors are checked with: the authorities
-// trusted now for time stamps, the Bitcoin node for OpenTimestamps proofs
-// and the storage with object lock (nil: those anchors are not checked
+// trusted now for time stamps, the Bitcoin node or explorers for
+// OpenTimestamps proofs and the storage with object lock (nil: those anchors are not checked
 // and counted as unchecked).
 type AnchorCheckers struct {
 	TSA  *x509.CertPool
-	Node *BitcoinNode
+	Node HeaderSource
 	S3   *s3client.Client
 }
 
