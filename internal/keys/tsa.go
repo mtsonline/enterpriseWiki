@@ -199,8 +199,9 @@ func isTSTInfo(token []byte) bool {
 	return ci.Content.Encap.Type.Equal(oidTSTInfo)
 }
 
-// checkpointDigest is what a time stamp of a checkpoint covers.
-func checkpointDigest(seq int64, hash []byte) []byte {
+// CheckpointDigest is what leaves the wiki to anchor a checkpoint: the
+// SHA-256 digest a time stamp or an OpenTimestamps proof covers.
+func CheckpointDigest(seq int64, hash []byte) []byte {
 	sum := crypto.SHA256.New()
 	sum.Write(checkpointMessage(seq, hash))
 	return sum.Sum(nil)

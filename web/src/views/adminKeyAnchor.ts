@@ -1,15 +1,26 @@
-// Administration → Security → Keys and certificates, part "Time stamps":
-// the time-stamping authority after RFC 3161 that stamps every checkpoint
-// of the key log (anchor outside the wiki, concept 4.7). Only the digest of
-// a checkpoint is sent; the stamps are checked with the key log.
+// Administration → Security → Keys and certificates, parts "Time stamps"
+// and "OpenTimestamps": the time-stamping authority after RFC 3161 that
+// stamps every checkpoint of the key log, and the OpenTimestamps calendars
+// with the Bitcoin node that checks their proofs (anchors outside the wiki,
+// concept 4.7). Only the digest of a checkpoint is sent; the anchors are
+// checked with the key log.
 import { api } from '../core/api';
 import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
 import { hasPerm, state } from '../core/state';
 import { toast } from '../core/announce';
-import { button, errorText, field, textInput } from '../components/ui';
+import { button, errorText, field, select, textArea, textInput } from '../components/ui';
 
-interface AnchorStatus { tsa_url: string; anchored: number; pending: number; last_anchor?: string; last_try?: string; last_error?: string }
+interface OTSStatus {
+  calendars: string[]; bitcoin_rpc: string; bitcoin_rpc_user: string; bitcoin_rpc_password_set: boolean; bitcoin_chain: string;
+  confirmed: number; waiting: number; open: number; last_block?: string; last_try?: string; last_error?: string;
+}
+interface AnchorStatus { tsa_url: string; anchored: number; pending: number; last_anchor?: string; last_try?: string; last_error?: string; ots: OTSStatus }
+
+/** The password field shows this when a password is set (the server keeps it). */
+const secretMask = '********';
+/** The public calendars of OpenTimestamps, offered as an example. */
+const publicCalendars = ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com'];
 
 /** The part "Time stamps" of the key log. */
 export async function anchorSection(reload: () => Promise<void>): Promise<HTMLElement> {
@@ -38,8 +49,54 @@ export async function anchorSection(reload: () => Promise<void>): Promise<HTMLEl
         } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' }) : null)) : null;
   form?.addEventListener('submit', (ev) => ev.preventDefault());
-  return h('section', { 'aria-labelledby': 'keys-anchor-h' },
-    h('h3', { id: 'keys-anchor-h' }, t('keys.anchor.title')),
-    h('p', { class: 'ew-help' }, t('keys.anchor.help')),
+  return h('div', null,
+    h('section', { 'aria-labelledby': 'keys-anchor-h' },
+      h('h3', { id: 'keys-anchor-h' }, t('keys.anchor.title')),
+      h('p', { class: 'ew-help' }, t('keys.anchor.help')),
+      status, problem, form),
+    otsSection(st.ots, manage, reload));
+}
+
+/** The part "OpenTimestamps": calendars, Bitcoin node, state of the proofs. */
+function otsSection(o: OTSStatus, manage: boolean, reload: () => Promise<void>): HTMLElement {
+  const on = o.calendars.length > 0;
+  const status = h('p', { role: 'status' }, on
+    ? t('keys.ots.status', { confirmed: o.confirmed, waiting: o.waiting, open: o.open }) + (o.last_block ? ` ${t('keys.ots.last', { date: fmtDate(o.last_block, state.lang) })}` : '')
+    : t('keys.ots.off'));
+  const problem = on && o.last_error ? h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('keys.anchor.error', { error: o.last_error })) : null;
+  const calendars = textArea({ name: 'calendars', value: o.calendars.join('\n'), rows: 3 });
+  calendars.placeholder = publicCalendars.join('\n');
+  const rpc = textInput({ type: 'url', name: 'bitcoin_rpc', value: o.bitcoin_rpc, placeholder: 'http://127.0.0.1:8332' });
+  const user = textInput({ name: 'bitcoin_rpc_user', value: o.bitcoin_rpc_user, autocomplete: 'off' });
+  const password = textInput({ type: 'password', name: 'bitcoin_rpc_password', value: o.bitcoin_rpc_password_set ? secretMask : '', autocomplete: 'new-password' });
+  const chain = select(['main', 'test', 'testnet4', 'signet', 'regtest'].map((c) => ({ value: c, label: t(`keys.ots.chain.${c}`) })), o.bitcoin_chain, 'bitcoin_chain');
+  const form = manage ? h('form', { class: 'ew-form', novalidate: true },
+    field(t('keys.ots.calendars'), calendars, { help: t('keys.ots.calendars_help') }),
+    field(t('keys.ots.rpc'), rpc, { help: t('keys.ots.rpc_help') }),
+    field(t('keys.ots.user'), user),
+    field(t('keys.ots.password'), password, { help: t('keys.ots.password_help') }),
+    field(t('keys.ots.chain'), chain),
+    h('div', { class: 'ew-actions' },
+      button(t('keys.anchor.save'), async () => {
+        try {
+          await api.put('admin/keys/log/anchor/ots', {
+            calendars: calendars.value.split('\n').map((c) => c.trim()).filter(Boolean),
+            bitcoin_rpc: rpc.value.trim(), bitcoin_rpc_user: user.value.trim(), bitcoin_rpc_password: password.value, bitcoin_chain: chain.value,
+          });
+          toast(t('keys.ots.saved'));
+          await reload();
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'primary', type: 'submit' }),
+      on ? button(t('keys.ots.run'), async () => {
+        try {
+          const r = await api.post<AnchorStatus>('admin/keys/log/anchor/run', {});
+          toast(r.ots.last_error ? t('keys.anchor.error', { error: r.ots.last_error }) : t('keys.ots.done', { confirmed: r.ots.confirmed, waiting: r.ots.waiting }), r.ots.last_error ? 'error' : undefined);
+          await reload();
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'secondary' }) : null)) : null;
+  form?.addEventListener('submit', (ev) => ev.preventDefault());
+  return h('section', { 'aria-labelledby': 'keys-ots-h' },
+    h('h3', { id: 'keys-ots-h' }, t('keys.ots.title')),
+    h('p', { class: 'ew-help' }, t('keys.ots.help')),
     status, problem, form);
 }

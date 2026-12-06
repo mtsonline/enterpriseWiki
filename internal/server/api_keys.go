@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -74,7 +75,11 @@ func (s *Server) routesKeys() {
 		if err != nil {
 			return nil, err
 		}
-		anchors, err := keys.VerifyAnchors(r.Context(), s.app.DB, pool)
+		node, err := s.app.BitcoinNode(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		anchors, err := keys.VerifyAnchors(r.Context(), s.app.DB, pool, node)
 		if err != nil {
 			return nil, err
 		}
@@ -83,14 +88,15 @@ func (s *Server) routesKeys() {
 			Anchors keys.AnchorCheck `json:"anchors"`
 		}{check, anchors}, nil
 	})
-	// GET /api/v1/admin/keys/log/anchor: the time-stamping authority of the
-	// key log and how many checkpoints carry a time stamp
+	// GET /api/v1/admin/keys/log/anchor: the time-stamping authority and
+	// the OpenTimestamps settings of the key log, and how many checkpoints
+	// are anchored
 	// action: core.keys.log.anchor.status
 	s.handle("GET /api/v1/admin/keys/log/anchor", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		return keys.GetAnchorStatus(r.Context(), s.app.DB, s.app.Config.Get().KeyLog.TSA)
+		return s.anchorView(r)
 	})
 	// PUT /api/v1/admin/keys/log/anchor {tsa_url}: sets the authority (empty:
 	// none); only the digest of each checkpoint is sent to it
@@ -120,7 +126,50 @@ func (s *Server) routesKeys() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor", "settings", 0, nil, map[string]string{"before": before, "after": in.URL})
-		return keys.GetAnchorStatus(r.Context(), s.app.DB, in.URL)
+		return s.anchorView(r)
+	})
+	// PUT /api/v1/admin/keys/log/anchor/ots {calendars, bitcoin_rpc,
+	// bitcoin_rpc_user, bitcoin_rpc_password, bitcoin_chain}: sets the
+	// OpenTimestamps calendars and the Bitcoin node the proofs are checked
+	// against (no calendars: off); the password "********" keeps the one set
+	// action: core.keys.log.anchor.ots.set
+	s.handle("PUT /api/v1/admin/keys/log/anchor/ots", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in config.KeyLogOTS
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		in.BitcoinRPC = strings.TrimSpace(in.BitcoinRPC)
+		in.BitcoinUser = strings.TrimSpace(in.BitcoinUser)
+		in.BitcoinChain = strings.TrimSpace(in.BitcoinChain)
+		cals := in.Calendars[:0:0]
+		for _, c := range in.Calendars {
+			if c = strings.TrimSpace(c); c != "" {
+				cals = append(cals, c)
+			}
+		}
+		in.Calendars = cals
+		before := s.app.Config.Get().KeyLog.OTS
+		if in.BitcoinPassword == secretMask {
+			in.BitcoinPassword = before.BitcoinPassword
+		}
+		if err := otsSettingsError(config.ValidateKeyLogOTS(in)); err != nil {
+			return nil, err
+		}
+		if err := s.app.Config.Update(func(c *config.Config) error {
+			c.KeyLog.OTS = in
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		shown := func(o config.KeyLogOTS) map[string]any {
+			return map[string]any{"calendars": o.Calendars, "bitcoin_rpc": o.BitcoinRPC, "bitcoin_rpc_user": o.BitcoinUser,
+				"bitcoin_rpc_password_set": o.BitcoinPassword != "", "bitcoin_chain": o.Chain()}
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor.ots", "settings", 0, nil, map[string]any{"before": shown(before), "after": shown(in)})
+		return s.anchorView(r)
 	})
 	// POST /api/v1/admin/keys/log/anchor/run: seals the newest entries in a
 	// checkpoint and asks for the missing time stamps now (otherwise hourly)
@@ -129,22 +178,79 @@ func (s *Server) routesKeys() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		tsa := s.app.Config.Get().KeyLog.TSA
-		if tsa == "" {
-			return nil, apperr.BadRequest("no time-stamping authority is set")
+		kl := s.app.Config.Get().KeyLog
+		if kl.TSA == "" && !kl.OTS.Enabled() {
+			return nil, apperr.BadRequest("no time-stamping authority and no OpenTimestamps calendar is set")
 		}
 		if err := s.app.CheckpointKeyLogNow(r.Context()); err != nil {
 			return nil, err
 		}
 		runErr := s.app.AnchorKeyLog(r.Context())
-		st, err := keys.GetAnchorStatus(r.Context(), s.app.DB, tsa)
+		v, err := s.anchorView(r)
 		if err != nil {
 			return nil, err
 		}
-		if runErr != nil && st.LastError == "" {
-			st.LastError = runErr.Error()
+		if runErr != nil && v.LastError == "" && v.OTS.LastError == "" {
+			v.LastError = runErr.Error()
 		}
-		return st, nil
+		return v, nil
 	})
 	s.routesKeyRequests()
+}
+
+// anchorView is the state of the anchors of the key log: the time-stamping
+// authority with its counts, and the OpenTimestamps settings (the password
+// of the node only as set or not) with theirs.
+type anchorView struct {
+	keys.AnchorStatus
+	OTS otsView `json:"ots"`
+}
+
+type otsView struct {
+	Calendars   []string `json:"calendars"`
+	BitcoinRPC  string   `json:"bitcoin_rpc"`
+	BitcoinUser string   `json:"bitcoin_rpc_user"`
+	PasswordSet bool     `json:"bitcoin_rpc_password_set"`
+	Chain       string   `json:"bitcoin_chain"`
+	keys.OTSStatus
+}
+
+func (s *Server) anchorView(r *http.Request) (anchorView, error) {
+	kl := s.app.Config.Get().KeyLog
+	st, err := keys.GetAnchorStatus(r.Context(), s.app.DB, kl.TSA)
+	if err != nil {
+		return anchorView{}, err
+	}
+	o, err := keys.GetOTSStatus(r.Context(), s.app.DB, kl.OTS.Enabled())
+	if err != nil {
+		return anchorView{}, err
+	}
+	cals := kl.OTS.Calendars
+	if cals == nil {
+		cals = []string{}
+	}
+	return anchorView{AnchorStatus: st, OTS: otsView{Calendars: cals, BitcoinRPC: kl.OTS.BitcoinRPC, BitcoinUser: kl.OTS.BitcoinUser,
+		PasswordSet: kl.OTS.BitcoinPassword != "", Chain: kl.OTS.Chain(), OTSStatus: o}}, nil
+}
+
+// otsSettingsError gives the error of the OpenTimestamps settings as a
+// message in the user's language.
+func otsSettingsError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, config.ErrOTSAddress):
+		return apperr.BadRequest("calendars and the Bitcoin node need http(s) addresses without access data, query or closing slash")
+	case errors.Is(err, config.ErrOTSCalendars):
+		return apperr.BadRequest("at most 8 calendars, each once")
+	case errors.Is(err, config.ErrOTSNodeHTTPS):
+		return apperr.BadRequest("the Bitcoin node needs https unless it runs on the same computer")
+	case errors.Is(err, config.ErrOTSNeedsNode):
+		return apperr.BadRequest("the calendars need a Bitcoin node to check the proofs")
+	case errors.Is(err, config.ErrOTSAccess):
+		return apperr.BadRequest("the access data of the Bitcoin node is too long")
+	case errors.Is(err, config.ErrOTSChain):
+		return apperr.BadRequest("unknown Bitcoin chain")
+	}
+	return err
 }

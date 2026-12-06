@@ -327,7 +327,7 @@ CREATE TABLE key_log_checkpoints (
 -- RFC 3161 of a checkpoint (internal/keys/tsa.go); only ever added
 CREATE TABLE key_log_anchors (
     seq        bigint NOT NULL REFERENCES key_log_checkpoints(seq),
-    kind       text NOT NULL CHECK (kind IN ('rfc3161')),
+    kind       text NOT NULL CHECK (kind IN ('rfc3161', 'ots')),
     token      bytea NOT NULL CHECK (length(token) BETWEEN 1 AND 65536),
     gen_time   timestamptz NOT NULL,
     authority  text NOT NULL,
@@ -335,11 +335,24 @@ CREATE TABLE key_log_anchors (
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (seq, kind)
 );
--- the last attempt to anchor (one row), shown with the key log
+-- the last attempt to anchor (one row per kind), shown with the key log
 CREATE TABLE key_log_anchor_state (
-    id         int PRIMARY KEY CHECK (id = 1),
+    kind       text PRIMARY KEY CHECK (kind IN ('rfc3161', 'ots')),
     last_try   timestamptz NOT NULL,
     last_error text NOT NULL DEFAULT ''
+);
+-- OpenTimestamps proofs still waiting for the Bitcoin block chain, one per
+-- checkpoint and calendar (internal/keys/anchor_ots.go). A finished and
+-- checked proof moves to key_log_anchors (kind 'ots'); then the rows of
+-- the checkpoint are removed.
+CREATE TABLE key_log_ots_pending (
+    seq          bigint NOT NULL REFERENCES key_log_checkpoints(seq),
+    calendar     text NOT NULL,
+    proof        bytea NOT NULL CHECK (length(proof) BETWEEN 1 AND 32768),
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    last_try     timestamptz,
+    last_error   text NOT NULL DEFAULT '',
+    PRIMARY KEY (seq, calendar)
 );
 CREATE FUNCTION key_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

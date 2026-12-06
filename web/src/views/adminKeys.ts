@@ -76,10 +76,11 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', { class: 'ew-help' }, t('keys.log_help')),
     h('div', { class: 'ew-actions' }, button(t('keys.log_verify'), async () => {
       try {
-        const c = await api.get<{ ok: boolean; entries: number; checkpoints: number; problem?: string; at?: number; anchors: { checked: number; problem?: string; at?: number } }>('admin/keys/log/verify');
+        const c = await api.get<{ ok: boolean; entries: number; checkpoints: number; problem?: string; at?: number; anchors: { checked: number; problem?: string; at?: number; unchecked?: number } }>('admin/keys/log/verify');
         result.textContent = (c.ok ? t('keys.log_ok', { entries: c.entries, checkpoints: c.checkpoints })
           : t('keys.log_broken', { at: c.at ?? 0, problem: c.problem ?? '' })) + ' ' + (c.anchors.problem
-          ? t('keys.anchor.broken', { at: c.anchors.at ?? 0, problem: c.anchors.problem }) : t('keys.anchor.checked', { checked: c.anchors.checked }));
+          ? t('keys.anchor.broken', { at: c.anchors.at ?? 0, problem: c.anchors.problem }) : t('keys.anchor.checked', { checked: c.anchors.checked }))
+          + (c.anchors.unchecked ? ' ' + t('keys.ots.unchecked', { unchecked: c.anchors.unchecked }) : '');
       } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'secondary' })), result,
     log.length ? h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('keys.log'), tabindex: '0' },

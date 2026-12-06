@@ -1,6 +1,12 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
- "no time-stamping authority is set": "Es ist kein Zeitstempeldienst festgelegt",
+ "calendars and the Bitcoin node need http(s) addresses without access data, query or closing slash": "Kalender und Bitcoin-Knoten brauchen http(s)-Adressen ohne Zugangsdaten, Abfrage oder abschließenden Schrägstrich",
+ "at most 8 calendars, each once": "Höchstens 8 Kalender, jeder nur einmal",
+ "the Bitcoin node needs https unless it runs on the same computer": "Der Bitcoin-Knoten braucht https, außer er läuft auf demselben Computer",
+ "the calendars need a Bitcoin node to check the proofs": "Die Kalender brauchen einen Bitcoin-Knoten, um die Nachweise zu prüfen",
+ "the access data of the Bitcoin node is too long": "Die Zugangsdaten des Bitcoin-Knotens sind zu lang",
+ "unknown Bitcoin chain": "Unbekannte Bitcoin-Kette",
+ "no time-stamping authority and no OpenTimestamps calendar is set": "Es ist weder ein Zeitstempeldienst noch ein OpenTimestamps-Kalender festgelegt",
  "the address of the time-stamping authority must be an http(s) address": "Die Adresse des Zeitstempeldienstes muss eine http(s)-Adresse sein",
  "\"original not stored\" can only be chosen when uploading": "„Original nicht speichern“ lässt sich nur beim Hochladen wählen",
  "%q cannot be changed per instance": "%q lässt sich nicht je Instanz ändern",
