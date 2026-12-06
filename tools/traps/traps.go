@@ -4048,6 +4048,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
 	},
 	{
+		ID: "keys.hybrid-v2-context", About: "v2 leaves the use out of what both parts sign",
+		File: "internal/keys/hybrid.go",
+		Old:  "\t\tm = append(m, context...)\n",
+		New:  "\t\tm = append(m, \"\"...)\n",
+		Pkg:  "./internal/keys/", Tests: "^TestHybridVersions$",
+	},
+	{
+		ID: "keys.hybrid-verify-version", About: "a signature is checked as v1 whatever the algorithm of its key",
+		File: "internal/keys/hybrid.go",
+		Old:  "\tparts, err := hybridParts(alg, msg, context)\n\tif err != nil {\n\t\treturn false, false",
+		New:  "\tparts, err := hybridParts(HybridSig, msg, context)\n\tif err != nil {\n\t\treturn false, false",
+		Pkg:  "./internal/keys/", Tests: "^TestHybridVersions$",
+	},
+	{
 		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
 		File: "internal/keys/store.go",
 		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",

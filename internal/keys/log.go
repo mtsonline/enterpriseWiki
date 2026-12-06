@@ -176,15 +176,16 @@ func VerifyLog(ctx context.Context, q db.Querier) (LogCheck, error) {
 		hash, pub     []byte
 		ed, ml        []byte
 		sealedVersion string
+		algorithm     string
 	}
-	rows, err := q.Query(ctx, `SELECT c.seq, c.hash, k.public, c.sig_ed25519, c.sig_mldsa, k.name || '@' || k.version
+	rows, err := q.Query(ctx, `SELECT c.seq, c.hash, k.public, c.sig_ed25519, c.sig_mldsa, k.name || '@' || k.version, k.algorithm
 		FROM key_log_checkpoints c JOIN keys k ON k.id = c.key_id ORDER BY c.seq`)
 	if err != nil {
 		return out, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cp, error) {
 		var x cp
-		return x, r.Scan(&x.seq, &x.hash, &x.pub, &x.ed, &x.ml, &x.sealedVersion)
+		return x, r.Scan(&x.seq, &x.hash, &x.pub, &x.ed, &x.ml, &x.sealedVersion, &x.algorithm)
 	})
 	if err != nil {
 		return out, err
@@ -194,7 +195,7 @@ func VerifyLog(ctx context.Context, q db.Querier) (LogCheck, error) {
 		return out, nil
 	}
 	for _, c := range list {
-		edOK, mlOK := VerifyHybrid(c.pub, checkpointMessage(c.seq, c.hash), HybridSignature{Ed25519: c.ed, MLDSA: c.ml}, sealContextLog)
+		edOK, mlOK := VerifyHybrid(c.algorithm, c.pub, checkpointMessage(c.seq, c.hash), HybridSignature{Ed25519: c.ed, MLDSA: c.ml}, sealContextLog)
 		if !edOK || !mlOK {
 			return fail(c.seq, "the seal of a checkpoint is not valid ("+c.sealedVersion+")")
 		}

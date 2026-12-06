@@ -13,8 +13,6 @@ package signature
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -418,7 +416,10 @@ const SealKey = "core/seal"
 
 // PublicKey is a seal key of the wiki.
 type PublicKey struct {
-	ID          int64     `json:"id"`
+	ID int64 `json:"id"`
+	// Algorithm is the hybrid algorithm of the key (keys.HybridSig or
+	// keys.HybridSigV2); empty in exports before it was named: v1.
+	Algorithm   string    `json:"algorithm,omitempty"`
 	Ed25519     []byte    `json:"ed25519"`
 	MLDSA       []byte    `json:"ml_dsa_65"`
 	CreatedAt   time.Time `json:"created_at"`
@@ -480,7 +481,7 @@ func (s *Service) Keys(ctx context.Context) ([]PublicKey, error) {
 		if err != nil {
 			return nil, fmt.Errorf("seal key %s: %w", k.Ref(), err)
 		}
-		out = append(out, PublicKey{ID: k.ID, Ed25519: ed, MLDSA: ml, CreatedAt: k.Created, Fingerprint: fingerprint(ed, ml)})
+		out = append(out, PublicKey{ID: k.ID, Algorithm: k.Algorithm, Ed25519: ed, MLDSA: ml, CreatedAt: k.Created, Fingerprint: fingerprint(ed, ml)})
 	}
 	return out, nil
 }
@@ -561,10 +562,14 @@ func Verify(x *Export, known []PublicKey) []Check {
 		out = append(out, Check{Name: "method", OK: false, Detail: "no check for " + x.Method})
 	}
 	msg, err := x.Evidence.sealed()
-	edOK := err == nil && len(x.Key.Ed25519) == ed25519.PublicKeySize && ed25519.Verify(x.Key.Ed25519, msg, x.Seal.Ed25519)
-	mlOK := false
-	if pk, perr := mldsa.NewPublicKey(mldsa.MLDSA65(), x.Key.MLDSA); perr == nil && err == nil {
-		mlOK = mldsa.Verify(pk, msg, x.Seal.MLDSA, &mldsa.Options{Context: sealContext}) == nil
+	alg := x.Key.Algorithm
+	if alg == "" {
+		alg = keys.HybridSig
+	}
+	edOK, mlOK := false, false
+	if err == nil {
+		public := append(append([]byte{}, x.Key.Ed25519...), x.Key.MLDSA...)
+		edOK, mlOK = keys.VerifyHybrid(alg, public, msg, keys.HybridSignature{Ed25519: x.Seal.Ed25519, MLDSA: x.Seal.MLDSA}, sealContext)
 	}
 	out = append(out, Check{Name: "seal.ed25519", OK: edOK}, Check{Name: "seal.ml_dsa_65", OK: mlOK})
 	if len(x.Seal.CMS) > 0 {
