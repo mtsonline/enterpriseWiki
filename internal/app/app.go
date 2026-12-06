@@ -261,6 +261,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
+	a.Workers.Register(worker.Job{Name: "keys.log.anchor", Interval: time.Hour, Run: a.AnchorKeyLog})
 	// approved requests of critical key actions run after their waiting
 	// time; open ones end when they are no longer valid (K3b)
 	a.Workers.Register(worker.Job{Name: "keys.requests", Interval: time.Minute, Run: func(ctx context.Context) error {

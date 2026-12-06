@@ -519,6 +519,54 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.keys.log.anchor.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log/anchor
+    success_status: 200
+    summary:
+      text:
+        en: The time-stamping authority of the key log and how many checkpoints carry a time stamp
+        de: Der Zeitstempeldienst des Schlüssel-Logbuchs und wie viele Kontrollpunkte einen Zeitstempel tragen
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, show]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.log.anchor.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor
+    success_status: 200
+    summary:
+      text:
+        en: Set the time-stamping authority after RFC 3161 that stamps every checkpoint of the key log (empty - none)
+        de: Den Zeitstempeldienst nach RFC 3161 festlegen, der jeden Kontrollpunkt des Schlüssel-Logbuchs stempelt (leer - keiner)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, set]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: not_http
+        as: member
+        body_json: '{"tsa_url": "ftp://tsa.example.com/"}'
+        status: 400
+  - id: core.keys.log.anchor.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/log/anchor/run
+    success_status: 200
+    summary:
+      text:
+        en: Ask the time-stamping authority now for the missing time stamps of the checkpoints
+        de: Den Zeitstempeldienst jetzt um die fehlenden Zeitstempel der Kontrollpunkte bitten
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, run]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: none_set
+        as: member
+        status: 400
   - id: core.keys.policies
     category: CATEGORY_ACTION
     method: GET

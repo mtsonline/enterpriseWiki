@@ -11,6 +11,7 @@ import { approvalsSection, requestAction } from './adminKeyApprovals';
 import { emergencySection, useEmergencyDialog } from './adminKeyEmergency';
 import { trustSection } from './adminKeyTrust';
 import { backupSection } from './adminKeyBackup';
+import { anchorSection } from './adminKeyAnchor';
 
 type Light = 'green' | 'yellow' | 'red' | '';
 
@@ -75,16 +76,18 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
     h('p', { class: 'ew-help' }, t('keys.log_help')),
     h('div', { class: 'ew-actions' }, button(t('keys.log_verify'), async () => {
       try {
-        const c = await api.get<{ ok: boolean; entries: number; checkpoints: number; problem?: string; at?: number }>('admin/keys/log/verify');
-        result.textContent = c.ok ? t('keys.log_ok', { entries: c.entries, checkpoints: c.checkpoints })
-          : t('keys.log_broken', { at: c.at ?? 0, problem: c.problem ?? '' });
+        const c = await api.get<{ ok: boolean; entries: number; checkpoints: number; problem?: string; at?: number; anchors: { checked: number; problem?: string; at?: number } }>('admin/keys/log/verify');
+        result.textContent = (c.ok ? t('keys.log_ok', { entries: c.entries, checkpoints: c.checkpoints })
+          : t('keys.log_broken', { at: c.at ?? 0, problem: c.problem ?? '' })) + ' ' + (c.anchors.problem
+          ? t('keys.anchor.broken', { at: c.anchors.at ?? 0, problem: c.anchors.problem }) : t('keys.anchor.checked', { checked: c.anchors.checked }));
       } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'secondary' })), result,
     log.length ? h('div', { class: 'ew-table-wrap', role: 'region', 'aria-label': t('keys.log'), tabindex: '0' },
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('keys.log')),
         h('thead', null, h('tr', null, ...['seq', 'at', 'event', 'key', 'actor'].map((c) => h('th', { scope: 'col' }, t(`keys.log_col.${c}`))))),
         h('tbody', null, ...log.map((x) => h('tr', null, h('td', null, String(x.seq)), h('td', null, fmtDate(x.at, state.lang)),
-          h('td', null, t(`keys.log_event.${x.event}`)), h('th', { scope: 'row' }, h('code', null, x.key)), h('td', null, x.actor)))))) : h('p', null, t('keys.log_empty')));
+          h('td', null, t(`keys.log_event.${x.event}`)), h('th', { scope: 'row' }, h('code', null, x.key)), h('td', null, x.actor)))))) : h('p', null, t('keys.log_empty')),
+    await anchorSection(reload));
   mount(panel, pageHeader(t('admin.keys')),
     h('p', null, t('keys.intro')),
     h('p', { class: 'ew-help' }, t('keys.light_help')),

@@ -323,6 +323,24 @@ CREATE TABLE key_log_checkpoints (
     sig_mldsa   bytea NOT NULL,
     at          timestamptz NOT NULL DEFAULT now()
 );
+-- anchors outside the wiki (concept 4.7, decision K5): a time stamp after
+-- RFC 3161 of a checkpoint (internal/keys/tsa.go); only ever added
+CREATE TABLE key_log_anchors (
+    seq        bigint NOT NULL REFERENCES key_log_checkpoints(seq),
+    kind       text NOT NULL CHECK (kind IN ('rfc3161')),
+    token      bytea NOT NULL CHECK (length(token) BETWEEN 1 AND 65536),
+    gen_time   timestamptz NOT NULL,
+    authority  text NOT NULL,
+    url        text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (seq, kind)
+);
+-- the last attempt to anchor (one row), shown with the key log
+CREATE TABLE key_log_anchor_state (
+    id         int PRIMARY KEY CHECK (id = 1),
+    last_try   timestamptz NOT NULL,
+    last_error text NOT NULL DEFAULT ''
+);
 CREATE FUNCTION key_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'the key log only grows: % is not allowed', TG_OP;
@@ -330,6 +348,8 @@ END $$;
 CREATE TRIGGER key_log_append_only BEFORE UPDATE OR DELETE ON key_log
     FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
 CREATE TRIGGER key_log_checkpoints_append_only BEFORE UPDATE OR DELETE ON key_log_checkpoints
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+CREATE TRIGGER key_log_anchors_append_only BEFORE UPDATE OR DELETE ON key_log_anchors
     FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
 
 -- Warnings before an entry of the key inventory ends (internal/app,
