@@ -27,16 +27,18 @@ import (
 // DriverSealed is the name of the driver that seals in the database.
 const DriverSealed = "db-sealed"
 
-// A Driver keeps the secret parts of HybridSig keys.
+// A Driver keeps the secret parts of hybrid signing keys.
 type Driver interface {
 	// Name is the value of the column keys.store for its keys.
 	Name() string
+	// Algorithm is the hybrid algorithm of the keys it makes (hybrid.go).
+	Algorithm() string
 	// Kept is where the inventory says the secret part is (Store…).
 	Kept() string
 	// Create makes the secret part of the new key k, whose row exists in
 	// tx without a public key, and stores in that row what the driver needs
 	// (a sealed secret part or a reference). It returns the public key
-	// (HybridSig: Ed25519 followed by ML-DSA-65).
+	// (Ed25519 followed by ML-DSA-65).
 	Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byte, error)
 	// Signer returns what signs with key k (its row is read through q).
 	Signer(ctx context.Context, q db.Querier, k *Stored) (HybridSigner, error)
@@ -46,10 +48,10 @@ type Driver interface {
 	Drop(id int64)
 }
 
-// A HybridSigner signs with one HybridSig key; context separates the uses
-// of one key in the ML-DSA part.
+// A HybridSigner signs with one hybrid key: each part its message (the
+// store builds them after the algorithm of the key, hybrid.go).
 type HybridSigner interface {
-	SignHybrid(msg []byte, context string) (HybridSignature, error)
+	SignParts(p HybridParts) (HybridSignature, error)
 }
 
 // sealedDriver keeps the secret part (the two seeds) sealed by the vault
@@ -66,8 +68,9 @@ func newSealedDriver(box func() *secrets.Box) *sealedDriver {
 	return &sealedDriver{box: box, cache: map[int64]*hybrid{}}
 }
 
-func (d *sealedDriver) Name() string { return DriverSealed }
-func (d *sealedDriver) Kept() string { return StoreDatabase }
+func (d *sealedDriver) Name() string      { return DriverSealed }
+func (d *sealedDriver) Algorithm() string { return HybridSig }
+func (d *sealedDriver) Kept() string      { return StoreDatabase }
 
 func (d *sealedDriver) Create(ctx context.Context, tx pgx.Tx, k *Stored) ([]byte, error) {
 	seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)
@@ -129,11 +132,11 @@ func (d *sealedDriver) Drop(id int64) {
 	d.mu.Unlock()
 }
 
-// SignHybrid makes the signature of both parts.
-func (h *hybrid) SignHybrid(msg []byte, context string) (HybridSignature, error) {
-	ml, err := h.ml.Sign(rand.Reader, msg, &mldsa.Options{Context: context})
+// SignParts makes the signature of both parts.
+func (h *hybrid) SignParts(p HybridParts) (HybridSignature, error) {
+	ml, err := h.ml.Sign(rand.Reader, p.MLDSA, &mldsa.Options{Context: p.MLContext})
 	if err != nil {
 		return HybridSignature{}, err
 	}
-	return HybridSignature{Ed25519: ed25519.Sign(h.ed, msg), MLDSA: ml}, nil
+	return HybridSignature{Ed25519: ed25519.Sign(h.ed, p.Ed25519), MLDSA: ml}, nil
 }

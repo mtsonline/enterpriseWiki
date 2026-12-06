@@ -13,7 +13,9 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"net"
 	"net/mail"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -237,6 +239,36 @@ type Secrets struct {
 	// KeyFile: default secrets.key next to config.yaml.
 	KeyFile     string `yaml:"key_file,omitempty" json:"key_file"`
 	PasswordEnv string `yaml:"password_env,omitempty" json:"password_env"`
+	// KeyStore is where the key store makes new keys (internal/keys,
+	// driver.go): db-sealed (default: sealed by the vault in the database)
+	// or openbao (the Transit engine of OpenBao or Vault). Keys made
+	// before stay where they are.
+	KeyStore string  `yaml:"key_store,omitempty" json:"key_store"`
+	OpenBao  OpenBao `yaml:"openbao,omitempty" json:"openbao"`
+}
+
+// OpenBao is the connection to the Transit engine of OpenBao (or Vault)
+// for the key store. It signs in with a token file (for example the sink
+// of an agent, read again when a token expires) or with AppRole (the
+// secret id from the environment variable SecretIDEnv). The server
+// certificate is checked against the trust list "key store OpenBao"
+// (Administration → Keys and certificates); http:// only to the machine
+// itself.
+type OpenBao struct {
+	Address   string `yaml:"address,omitempty" json:"address"`
+	Mount     string `yaml:"mount,omitempty" json:"mount"`         // default transit
+	Namespace string `yaml:"namespace,omitempty" json:"namespace"` // optional
+	// KeyPrefix starts the names of the keys in Transit (default ewiki);
+	// a random part follows, so two wikis never share a key.
+	KeyPrefix   string `yaml:"key_prefix,omitempty" json:"key_prefix"`
+	TokenFile   string `yaml:"token_file,omitempty" json:"token_file"`
+	RoleID      string `yaml:"role_id,omitempty" json:"role_id"`
+	SecretIDEnv string `yaml:"secret_id_env,omitempty" json:"secret_id_env"`
+	AuthMount   string `yaml:"auth_mount,omitempty" json:"auth_mount"` // default approle
+	// CA is a PEM certificate (or the path of one) of the authority of the
+	// server, trusted while the trust list "key store OpenBao" is empty
+	// (shown as not approved; to start a wiki whose seal lives in OpenBao).
+	CA string `yaml:"ca_cert,omitempty" json:"ca_cert"`
 }
 
 // License holds the license key of the organisation (Administration →
@@ -1319,6 +1351,9 @@ func Validate(c *Config) error {
 	if e := c.Secrets.PasswordEnv; e != "" && !envNameRe.MatchString(e) {
 		return fmt.Errorf("secrets.password_env must be the name of an environment variable")
 	}
+	if err := validateKeyStore(c.Secrets); err != nil {
+		return err
+	}
 	if c.Sites.Accounts != "" && c.Sites.Accounts != "shared" && c.Sites.Accounts != "separate" {
 		return fmt.Errorf("sites.accounts must be 'shared' or 'separate', got %q", c.Sites.Accounts)
 	}
@@ -1560,4 +1595,53 @@ func ValidateConsent(c Consent) error {
 		return err
 	}
 	return validTexts("consent.privacy.text", c.Privacy.Text, ConsentTextMax)
+}
+
+var transitNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+var transitPathRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){0,3}$`)
+
+// validateKeyStore checks the choice of the key store and its connection.
+func validateKeyStore(s Secrets) error {
+	switch s.KeyStore {
+	case "", "db-sealed":
+		return nil
+	case "openbao":
+	default:
+		return fmt.Errorf("secrets.key_store must be db-sealed or openbao, got %q", s.KeyStore)
+	}
+	o := s.OpenBao
+	u, err := url.Parse(o.Address)
+	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("secrets.openbao.address must be the address of the server, like https://openbao.example.com:8200")
+	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && IsLoopbackHost(u.Hostname())) {
+		return fmt.Errorf("secrets.openbao.address must use https (http only to the machine itself)")
+	}
+	for name, v := range map[string]string{"mount": o.Mount, "auth_mount": o.AuthMount, "namespace": o.Namespace} {
+		if v != "" && !transitPathRe.MatchString(v) {
+			return fmt.Errorf("secrets.openbao.%s is not a valid path", name)
+		}
+	}
+	if o.KeyPrefix != "" && !transitNameRe.MatchString(o.KeyPrefix) {
+		return fmt.Errorf("secrets.openbao.key_prefix may hold letters, digits, - and _ (at most 64)")
+	}
+	if e := o.SecretIDEnv; e != "" && !envNameRe.MatchString(e) {
+		return fmt.Errorf("secrets.openbao.secret_id_env must be the name of an environment variable")
+	}
+	if err := tlsutil.Validate(o.CA); err != nil && !strings.Contains(o.CA, "${") {
+		return fmt.Errorf("secrets.openbao.ca_cert: %w", err)
+	}
+	if (o.TokenFile == "") == (o.RoleID == "") {
+		return fmt.Errorf("secrets.openbao needs either token_file or role_id (AppRole)")
+	}
+	return nil
+}
+
+// IsLoopbackHost reports whether host is the machine itself.
+func IsLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

@@ -58,13 +58,13 @@ func TestKeyStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ed, ml := keys.VerifyHybrid(k.Public, []byte("message"), sig, "test"); !ed || !ml {
+	if ed, ml := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("message"), sig, "test"); !ed || !ml {
 		t.Fatalf("signature does not verify: %v %v", ed, ml)
 	}
-	if _, ml := keys.VerifyHybrid(k.Public, []byte("message"), sig, "other"); ml {
+	if _, ml := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("message"), sig, "other"); ml {
 		t.Fatal("the ML-DSA part verifies in another context")
 	}
-	if ed, _ := keys.VerifyHybrid(k.Public, []byte("changed"), sig, "test"); ed {
+	if ed, _ := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("changed"), sig, "test"); ed {
 		t.Fatal("a changed message verifies")
 	}
 	// with a vault: the secret part is sealed and bound to its row; copied

@@ -292,6 +292,7 @@ CREATE TABLE keys (
     store       text NOT NULL DEFAULT 'db-sealed' CHECK (store ~ '^[a-z0-9-]+$'), -- the driver that keeps the secret part (internal/keys/driver.go)
     public      bytea NOT NULL,
     private     bytea NOT NULL,
+    handle      text,           -- where an external store keeps the key (driver.go); never secret
     certificate text,
     purpose     text NOT NULL DEFAULT '',
     created_at  timestamptz NOT NULL DEFAULT now(),

@@ -87,7 +87,7 @@ func TestKeyRenewal(t *testing.T) {
 	if _, err := st.SignHybrid(ctx, e.app.DB, "core", &vs[0], []byte("x"), "test"); err == nil {
 		t.Fatal("a retired version still signs")
 	}
-	if ed, ml := keys.VerifyHybrid(vs[0].Public, []byte("evidence"), sig, "test"); !ed || !ml {
+	if ed, ml := keys.VerifyHybrid(vs[0].Algorithm, vs[0].Public, []byte("evidence"), sig, "test"); !ed || !ml {
 		t.Fatal("the retired version no longer verifies what it signed")
 	}
 	if _, err := st.SignHybrid(ctx, e.app.DB, "core", cur, []byte("new"), "test"); err != nil {
