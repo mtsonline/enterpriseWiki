@@ -265,7 +265,10 @@ secrets:
   mode: pq                     # plain (Vorgabe) | aes | pq
   key_file: secrets.key        # relativ zu config.yaml oder absolut
   password_env: EWIKI_SECRETS_PASSWORD   # optional: Passwort der Schlüsseldatei
-  key_store: openbao           # wo neue Schlüssel des Schlüsselspeichers entstehen: db-sealed (Vorgabe) | openbao
+  key_store: openbao           # wo neue Schlüssel des Schlüsselspeichers entstehen: db-sealed (Vorgabe) | openbao | pkcs11
+  pkcs11:                      # ein HSM über das Hilfsprogramm ewiki-pkcs11 (siehe Sicherheit, Schlüssel in einem HSM)
+    socket: /run/ewiki-pkcs11/helper.sock
+    helper_uid: 10002          # der Benutzer des Hilfsprogramms; das Wiki spricht nur mit ihm
   openbao:                     # die Transit-Engine von OpenBao oder Vault (siehe Sicherheit, Schlüsselspeicher)
     address: https://openbao.example.com:8200   # https; http nur zum eigenen Rechner
     mount: transit             # Vorgabe transit

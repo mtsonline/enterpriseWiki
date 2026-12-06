@@ -12,7 +12,7 @@ import (
 )
 
 // setUpKeyStores sets up the external key stores named in config.yaml
-// (secrets.openbao) and the choice of the store for new keys
+// (secrets.pkcs11, secrets.openbao) and the choice of the store for new keys
 // (secrets.key_store).
 //
 // The server of OpenBao is checked against its own trust list, changed
@@ -24,6 +24,9 @@ import (
 // changed back.
 func (a *App) setUpKeyStores(cfg *config.Store) {
 	a.KeyStore.MakeIn(func() string { return cfg.Get().Secrets.KeyStore })
+	if cfg.Get().Secrets.PKCS11.Socket != "" {
+		a.KeyStore.AddDriver(keys.NewPKCS11Driver(func() config.PKCS11 { return cfg.Get().Secrets.PKCS11 }))
+	}
 	if cfg.Get().Secrets.OpenBao.Address == "" {
 		return
 	}

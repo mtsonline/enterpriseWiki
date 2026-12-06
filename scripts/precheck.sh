@@ -177,6 +177,7 @@ security() {
 dockertests() {
 	docker info >/dev/null 2>&1 || { echo "Docker is not running"; return 1; }
 	docker build --target lite -t enterprisewiki:ci .
+	docker build --target pkcs11 -t enterprisewiki-pkcs11:ci .
 	scripts/test-docker-plugins.sh
 	scripts/test-docker-proxy.sh enterprisewiki:ci
 	if [ "$(id -u)" = 0 ]; then scripts/test-docker-setup-root.sh enterprisewiki:ci; else sudo scripts/test-docker-setup-root.sh enterprisewiki:ci; fi
@@ -199,6 +200,13 @@ if want go; then
 		else
 			echo "OpenBao did not start: TestRealOpenBao is skipped (see $WORK/openbao.log)"
 		fi
+		# SoftHSM with ML-DSA and the helper ewiki-pkcs11 (TestRealPKCS11)
+		if EWIKI_PKCS11_WORK="$WORK/pkcs11" tests/keystores/pkcs11.sh > "$WORK/pkcs11.env" 2> "$WORK/pkcs11.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/pkcs11.env"
+		else
+			echo "SoftHSM did not start: TestRealPKCS11 is skipped (see $WORK/pkcs11.log)"
+		fi
 	fi
 	say "Go tests (race detector), 4 parts, $JOBS at a time"
 	# the browser tests are the longest part: start them first
@@ -214,7 +222,7 @@ want docker && run docker dockertests
 if [ ${#long[@]} -gt 0 ]; then
 	say "waiting for: ${long[*]} (logs in $WORK)"
 	wait || true
-	want go && tests/keystores/start.sh stop
+	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop
 	bad=()
 	for n in "${long[@]}"; do
 		[ "$(cat "$WORK/$n.status" 2>/dev/null || echo 1)" = 0 ] || bad+=("$n")

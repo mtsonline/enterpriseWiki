@@ -88,10 +88,12 @@ func (d *OpenBaoDriver) CheckTrust(ctx context.Context, pool *x509.CertPool) err
 	return nil
 }
 
-func (d *OpenBaoDriver) Name() string      { return DriverOpenBao }
-func (d *OpenBaoDriver) Algorithm() string { return HybridSigV2 }
-func (d *OpenBaoDriver) Kept() string      { return StoreOpenBao }
-func (d *OpenBaoDriver) Drop(int64)        {}
+func (d *OpenBaoDriver) Name() string { return DriverOpenBao }
+func (d *OpenBaoDriver) Algorithm(context.Context) (string, error) {
+	return HybridSigV2, nil
+}
+func (d *OpenBaoDriver) Kept() string { return StoreOpenBao }
+func (d *OpenBaoDriver) Drop(int64)   {}
 
 func (d *OpenBaoDriver) Forget() {
 	d.mu.Lock()

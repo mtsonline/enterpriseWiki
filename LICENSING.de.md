@@ -55,6 +55,7 @@ AGPL. Es gibt damit **keinen Lizenzwiderspruch**. Zu erfüllen sind:
 - **Schriften** (Inter, Poppins, Source Sans 3; OFL 1.1): dürfen mit Software gebündelt, aber nicht einzeln verkauft werden; der
   Lizenztext ist in `licenses.txt` enthalten.
 - **Namen und Stichwörter der Emoji** (Unicode CLDR über emojibase-data; Unicode License v3): Der Hinweis und der Lizenztext stehen in `licenses.txt`.
+- **Hilfsprogramm `ewiki-pkcs11`** (eigenes Image, nicht Teil von `ewiki`): gebaut mit dem PKCS#11-Header von p11-kit, dessen Hinweis unbegrenzt erlaubt, ihn zu kopieren und weiterzugeben, solange der Hinweis erhalten bleibt (Freigabe des Projektinhabers vom 06.12.2026). Der Hinweis steht in `cmd/ewiki-pkcs11/include/NOTICE` und im Image unter `/usr/share/doc/ewiki-pkcs11/NOTICE`.
 
 Nur zum **Bauen und Testen** (nicht im ausgelieferten Programm): TypeScript (Apache-2.0), esbuild (MIT), Playwright
 (Apache-2.0), axe-core (MPL-2.0), gldap (MIT, nur Tests). Diese Lizenzen stellen keine Anforderungen an das Produkt.

@@ -55,6 +55,7 @@ AGPL. There is therefore **no license conflict**. To be fulfilled:
 - **Fonts** (Inter, Poppins, Source Sans 3; OFL 1.1): may be bundled with software, but not sold on their own; the
   license text is contained in `licenses.txt`.
 - **Names and keywords of the emoji** (Unicode CLDR via emojibase-data; Unicode License v3): the notice and the license text are in `licenses.txt`.
+- **Helper program `ewiki-pkcs11`** (own image, not part of `ewiki`): built with the PKCS#11 header of p11-kit, whose notice grants unlimited permission to copy and distribute it as long as the notice is preserved (approved by the project owner, 06.12.2026). The notice is in `cmd/ewiki-pkcs11/include/NOTICE` and in the image under `/usr/share/doc/ewiki-pkcs11/NOTICE`.
 
 Only for **building and testing** (not in the delivered program): TypeScript (Apache-2.0), esbuild (MIT), Playwright
 (Apache-2.0), axe-core (MPL-2.0), gldap (MIT, only tests). These licenses place no requirements on the product.

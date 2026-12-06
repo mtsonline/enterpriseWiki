@@ -1175,6 +1175,7 @@
  "keys.light_help": "Grün: sicher, nach heutigem Wissen auch gegen Quantencomputer. Gelb: heute sicher; eine Signatur könnte später gefälscht werden. Rot: mitgeschnittene Daten könnten später entschlüsselt werden, oder schon heute schwach.",
  "keys.store.database": "Datenbank",
  "keys.store.openbao": "OpenBao (Transit)",
+ "keys.store.pkcs11": "HSM (PKCS#11)",
  "keys.store.key-file": "Schlüsseldatei",
  "keys.store.program": "Im Programm",
  "keys.store.none": "Nichts Geheimes",

@@ -1215,6 +1215,7 @@
  "keys.light_help": "Green: safe, also against quantum computers as far as known today. Yellow: safe today; a signature could be forged later. Red: recorded data could be decrypted later, or weak already.",
  "keys.store.database": "Database",
  "keys.store.openbao": "OpenBao (Transit)",
+ "keys.store.pkcs11": "HSM (PKCS#11)",
  "keys.store.key-file": "Key file",
  "keys.store.program": "In the program",
  "keys.store.none": "Nothing secret",
