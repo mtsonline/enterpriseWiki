@@ -55,7 +55,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`collab`](../../../internal/collab/) | Weiterleitung des gemeinsamen Bearbeitens zwischen Editoren |
 | [`config`](../../../internal/config/) | Einstellungen: Schichten (Vorgaben, Dokumente in der Datenbank, `config.yaml` und Site-Dateien als Festwerte, `database.go`), `.env`, atomares Schreiben, Einstellungsdateien für Export und Import (`transfer.go`); die Seite der Datenbank in `internal/app/configdb.go` (Dokumente, Versiegeln, Prüfwerte) und `internal/app/configwatch.go` (Benachrichtigung der Prozesse) |
 | [`content`](../../../internal/content/) | Kategorien, Elemente, Versionen, Übersetzungen, Papierkorb, Suche, Schlagwörter, Bausteine, Platzierungen, Pfade, Bereiche |
-| [`coreplugin`](../../../internal/coreplugin/) | die Schnittstelle mitkompilierter Plugins (`Host`, `Register`) |
+| [`coreplugin`](../../../internal/coreplugin/) | die Schnittstelle mitkompilierter Plugins (`Host`, `Register`); `Host.TrustTransport` für Verbindungen, die gegen die Vertrauensliste des Plugins geprüft werden |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV-Werte, die Tabellenprogramme nie als Formel lesen |
 | [`db`](../../../internal/db/) | Verbindungspool, Migrationen, Prüfung gegen veraltete Entwicklungsdatenbanken |
 | [`events`](../../../internal/events/) | Ereignisse zum Leeren von Caches (im Prozess oder PostgreSQL NOTIFY) |

@@ -44,8 +44,9 @@ const MaxText = 100000
 
 // Plugin is the external search plugin.
 type Plugin struct {
-	host *coreplugin.Host
-	mu   sync.Mutex // one sync at a time in this process
+	host  *coreplugin.Host
+	trust http.RoundTripper // checks the engine (trust list)
+	mu    sync.Mutex        // one sync at a time in this process
 }
 
 func init() { coreplugin.Register(&Plugin{}) }
@@ -110,7 +111,7 @@ func (b backend) Ready(ctx context.Context) bool {
 func (b backend) Search(ctx context.Context, q content.SearchQuery) ([]content.BackendHit, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	hits, err := NewEngine(b.p.settings()).Search(ctx, q.Q, q.Tags, q.Viewers, q.Limit, q.Offset)
+	hits, err := NewEngine(b.p.settings(), b.p.trust).Search(ctx, q.Q, q.Tags, q.Viewers, q.Limit, q.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +223,7 @@ func (p *Plugin) Sync(ctx context.Context) error {
 }
 
 func (p *Plugin) sync(ctx context.Context, s Settings) error {
-	e := NewEngine(s)
+	e := NewEngine(s, p.trust)
 	st, err := p.state(ctx)
 	if err != nil {
 		return err
@@ -288,6 +289,10 @@ func (p *Plugin) sync(ctx context.Context, s Settings) error {
 // Setup registers the backend, the worker and the admin API.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
+	// the search engine is checked against the system certificates plus the
+	// trust list "External search" (key management)
+	host.RegisterTrustPurpose("keys.trust.search.external", nil)
+	p.trust = host.TrustTransport()
 	host.RegisterSearchBackend(backend{p})
 	host.RegisterWorker("sync", 10*time.Second, p.Sync)
 
@@ -316,7 +321,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if s.Configured() {
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			if n, err := NewEngine(s).Count(cctx); err == nil {
+			if n, err := NewEngine(s, p.trust).Count(cctx); err == nil {
 				out["engine_documents"] = n
 			} else {
 				out["engine_error"] = err.Error()
@@ -336,7 +341,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		if err := NewEngine(s).Health(ctx); err != nil {
+		if err := NewEngine(s, p.trust).Health(ctx); err != nil {
 			return nil, apperr.BadRequest("connection failed: %s", err.Error())
 		}
 		return map[string]string{"status": "ok"}, nil
