@@ -2,9 +2,20 @@
 
 > English version: [README.md](README.md)
 
-**Stand: im Aufbau.** Dieses Modul enthält noch keine Schnittstelle. Der Vertrag liegt als **Entwurf zur Durchsicht** vor:
+**Stand: im Aufbau (Vorschau).** Der Vertrag liegt als **Entwurf zur Durchsicht** vor:
 [`proto/ewiki/plugin/v1`](proto/ewiki/plugin/v1) (Dienste `Host` und `Plugin`, das Manifest und das Aktionsregister),
 mit Beispielen in [`proto/examples`](proto/examples). Vor SDK 1.0 ist daran nichts stabil.
+
+Was es bisher gibt (Phase P3a):
+
+- den Go-Code des Vertrags, erzeugt mit `go run ./tools/protogen` (ohne protoc; `-check` sagt, ob er aktuell ist);
+- [`plugin`](plugin): `plugin.Serve` betreibt ein in Go geschriebenes Plugin. Der Wirt startet das Programm des Plugins
+  und schreibt ihm eine JSON-Zeile auf die Standardeingabe: das einmalige Startgeheimnis und zwei Unix-Sockets (den des
+  Wirts und den des Plugins). Das Plugin weist das Geheimnis in `Host.Hello` nach und bekommt eine Sitzung, die jeder
+  Aufruf in beide Richtungen mitträgt. Schließt der Wirt die Standardeingabe, beendet sich das Plugin;
+- [`examples/hello`](examples/hello): das kleinste Plugin.
+
+Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
 
 Das SDK wird die stabile Schnittstelle für Plugins, die als eigener, abgeschotteter Prozess neben Enterprise Wiki
 laufen: ein versionierter Vertrag (`ewiki.plugin.v1`, Protobuf über gRPC auf einem Unix-Socket), signierte Pakete,

@@ -2,9 +2,21 @@
 
 > Deutsche Fassung: [README.de.md](README.de.md)
 
-**Status: under construction.** This module does not contain an API yet. The contract is a **draft for review**:
+**Status: under construction (preview).** The contract is a **draft for review**:
 [`proto/ewiki/plugin/v1`](proto/ewiki/plugin/v1) (services `Host` and `Plugin`, the manifest and the action register),
 with examples in [`proto/examples`](proto/examples). Nothing in it is stable before SDK 1.0.
+
+What exists so far (phase P3a):
+
+- the Go code of the contract, generated with `go run ./tools/protogen` (no protoc needed; `-check` tells whether it is
+  current);
+- [`plugin`](plugin): `plugin.Serve` runs a plugin written in Go. The host starts the plugin's program and writes one
+  line of JSON to its standard input: the one-time start secret and two Unix sockets (the host's and the plugin's).
+  The plugin proves the secret in `Host.Hello` and gets a session that every call in both directions carries. When the
+  host closes the standard input, the plugin ends;
+- [`examples/hello`](examples/hello): the smallest plugin.
+
+Installing SDK plugins in the wiki comes in later phases.
 
 The SDK will be the stable interface for plugins that run as their own, isolated process next to Enterprise Wiki:
 a versioned contract (`ewiki.plugin.v1`, Protobuf over gRPC on a Unix socket), signed packages, permissions that an
