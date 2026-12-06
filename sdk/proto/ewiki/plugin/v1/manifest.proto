@@ -155,6 +155,8 @@ message Manifest {
   repeated AIPurposeDef ai_purposes = 65;
   repeated NamedDef signature_methods = 66;
   bool federation_provider = 67;
+  // Signing keys of the plugin's own (capability keys@1).
+  repeated KeyDef keys = 73;
 
   // ---------------------------------------------------------- interface
 
@@ -192,7 +194,6 @@ message NamedDef {
 //   files.read, files.write            the plugin's own file area
 //   mail.send, notify.send             e-mail and notifications
 //   audit.write                        own audit events
-//   keys.sign:<ref>, keys.decrypt:<ref>  use a key of the key store
 //   net:<host>[:<port>]                outgoing connections via the host
 //   connection:<name>                  use a declared connection
 //   ai.use                             the wiki's AI services
@@ -333,6 +334,21 @@ message PersonalDataDef {
   LocalizedText retention = 3;
   // Leaves the wiki (to a connected service)? Where to.
   repeated string recipients = 4;
+}
+
+// KeyDef: a signing key of the plugin's own, key:<plugin-id>/<name>. The
+// host makes it on first use in the store chosen for new keys, renews it
+// after its policy (older versions keep verifying), lists it in the
+// inventory and counts its use in the key log. Hybrid, like every new key
+// of the wiki.
+message KeyDef {
+  // [a-z0-9-]{1,40}.
+  string name = 1;
+  LocalizedText label = 2;
+  // What the key signs, for the inventory.
+  LocalizedText purpose = 3;
+  // Renew after this many days (0: the wiki's default).
+  int32 renew_days = 4;
 }
 
 // ConnectionDef: a connection to another service. The host runs the
