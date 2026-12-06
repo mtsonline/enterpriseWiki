@@ -166,8 +166,10 @@ func (s *Store) Delete(ctx context.Context, tx pgx.Tx, owner string, id int64) e
 	}
 	s.mu.Lock()
 	delete(s.certKeys, id)
-	delete(s.cache, id)
 	s.mu.Unlock()
+	if d := s.drivers[k.Driver]; d != nil {
+		d.Drop(id)
+	}
 	return nil
 }
 

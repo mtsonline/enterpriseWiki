@@ -4048,6 +4048,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestKeyApproversByGroup$",
 	},
 	{
+		ID: "keys.driver-unknown", About: "a key of a store that is not set up is signed with as if sealed in the database",
+		File: "internal/keys/store.go",
+		Old:  "\tif d := s.drivers[k.Driver]; d != nil {\n\t\treturn d, nil",
+		New:  "\tif d := s.drivers[DriverSealed]; d != nil {\n\t\treturn d, nil",
+		Pkg:  "./internal/server/", Tests: "^TestKeyStore$",
+	},
+	{
 		ID: "keys.backup-requester", About: "somebody else than the person who asked makes the key backup",
 		File: "internal/keys/backup.go",
 		Old:  "\tif req.RequestedBy != uid {\n\t\treturn nil, apperr.Forbidden(\"only the person who asked makes the backup\")",

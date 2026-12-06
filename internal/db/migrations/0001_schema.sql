@@ -289,7 +289,7 @@ CREATE TABLE keys (
     name        text NOT NULL CHECK (name ~ '^[a-z0-9._-]+/[a-z0-9._-]+$'),
     version     int NOT NULL CHECK (version > 0),
     algorithm   text NOT NULL,
-    store       text NOT NULL DEFAULT 'db-sealed',
+    store       text NOT NULL DEFAULT 'db-sealed' CHECK (store ~ '^[a-z0-9-]+$'), -- the driver that keeps the secret part (internal/keys/driver.go)
     public      bytea NOT NULL,
     private     bytea NOT NULL,
     certificate text,
