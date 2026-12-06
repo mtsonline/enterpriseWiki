@@ -125,6 +125,21 @@ func TestExplorer(t *testing.T) {
 	if _, err := explorerFor(t, bad, "regtest").Header(ctx, 1); err == nil {
 		t.Fatal("a changed header counted")
 	}
+	// a header whose hash does not meet its difficulty (difficulty 1: a
+	// random hash meets it with a chance of about 2^-32)
+	weak := chain(t, 7, root)
+	hb := weak.headers[weak.hashes[0]]
+	delete(weak.headers, weak.hashes[0])
+	binary.LittleEndian.PutUint32(hb[72:76], 0x1d00ffff)
+	first := sha256.Sum256(hb)
+	second := sha256.Sum256(first[:])
+	id := slices.Clone(second[:])
+	slices.Reverse(id)
+	weak.hashes[0] = hex.EncodeToString(id)
+	weak.headers[weak.hashes[0]] = hb
+	if _, err := explorerFor(t, weak, "regtest").Header(ctx, 1); err == nil || !strings.Contains(err.Error(), "proof of work") {
+		t.Fatalf("a header without proof of work: %v", err)
+	}
 	// a following block that does not link to the one before
 	other := chain(t, 7, root)
 	unlinked := chain(t, 7, root)
