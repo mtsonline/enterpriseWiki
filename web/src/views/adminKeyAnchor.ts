@@ -1,8 +1,9 @@
 // Administration → Security → Keys and certificates, parts "Time stamps"
 // and "OpenTimestamps": the time-stamping authority after RFC 3161 that
 // stamps every checkpoint of the key log, and the OpenTimestamps calendars
-// with the Bitcoin node that checks their proofs (anchors outside the wiki,
-// concept 4.7). Only the digest of a checkpoint is sent; the anchors are
+// with the Bitcoin node that checks their proofs, and the storage with
+// object lock that keeps a locked copy (anchors outside the wiki, concept
+// 4.7). Only the digest of a checkpoint is sent; the anchors are
 // checked with the key log.
 import { api } from '../core/api';
 import { fmtDate, h } from '../core/dom';
@@ -15,7 +16,11 @@ interface OTSStatus {
   calendars: string[]; bitcoin_rpc: string; bitcoin_rpc_user: string; bitcoin_rpc_password_set: boolean; bitcoin_chain: string;
   confirmed: number; waiting: number; open: number; last_block?: string; last_try?: string; last_error?: string;
 }
-interface AnchorStatus { tsa_url: string; anchored: number; pending: number; last_anchor?: string; last_try?: string; last_error?: string; ots: OTSStatus }
+interface S3Status {
+  endpoint: string; region: string; bucket: string; prefix: string; access_key_id: string; secret_set: boolean; retain_days: number;
+  stored: number; open: number; last?: string; last_try?: string; last_error?: string;
+}
+interface AnchorStatus { tsa_url: string; anchored: number; pending: number; last_anchor?: string; last_try?: string; last_error?: string; ots: OTSStatus; s3: S3Status }
 
 /** The password field shows this when a password is set (the server keeps it). */
 const secretMask = '********';
@@ -54,7 +59,55 @@ export async function anchorSection(reload: () => Promise<void>): Promise<HTMLEl
       h('h3', { id: 'keys-anchor-h' }, t('keys.anchor.title')),
       h('p', { class: 'ew-help' }, t('keys.anchor.help')),
       status, problem, form),
-    otsSection(st.ots, manage, reload));
+    otsSection(st.ots, manage, reload),
+    s3Section(st.s3, manage, reload));
+}
+
+/** The part "Storage with object lock": bucket, access, retention, state. */
+function s3Section(o: S3Status, manage: boolean, reload: () => Promise<void>): HTMLElement {
+  const on = o.endpoint !== '';
+  const status = h('p', { role: 'status' }, on ? t('keys.s3.status', { stored: o.stored, open: o.open }) : t('keys.s3.off'));
+  const problem = on && o.last_error ? h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('keys.anchor.error', { error: o.last_error })) : null;
+  const endpoint = textInput({ type: 'url', name: 'endpoint', value: o.endpoint, placeholder: 'https://s3.example.com' });
+  const region = textInput({ name: 'region', value: o.region, placeholder: 'us-east-1' });
+  const bucket = textInput({ name: 'bucket', value: o.bucket });
+  const prefix = textInput({ name: 'prefix', value: o.prefix, placeholder: 'key-log/' });
+  const access = textInput({ name: 'access_key_id', value: o.access_key_id, autocomplete: 'off' });
+  const secret = textInput({ type: 'password', name: 'secret_access_key', value: o.secret_set ? secretMask : '', autocomplete: 'new-password' });
+  const days = textInput({ type: 'number', name: 'retain_days', value: String(o.retain_days) });
+  days.min = '1';
+  days.max = '36500';
+  const form = manage ? h('form', { class: 'ew-form', novalidate: true },
+    field(t('keys.s3.endpoint'), endpoint, { help: t('keys.s3.endpoint_help') }),
+    field(t('keys.s3.region'), region),
+    field(t('keys.s3.bucket'), bucket),
+    field(t('keys.s3.prefix'), prefix),
+    field(t('keys.s3.access'), access),
+    field(t('keys.s3.secret'), secret, { help: t('keys.ots.password_help') }),
+    field(t('keys.s3.days'), days, { help: t('keys.s3.days_help') }),
+    h('div', { class: 'ew-actions' },
+      button(t('keys.anchor.save'), async () => {
+        try {
+          await api.put('admin/keys/log/anchor/s3', {
+            endpoint: endpoint.value.trim(), region: region.value.trim(), bucket: bucket.value.trim(), prefix: prefix.value.trim(),
+            access_key_id: access.value.trim(), secret_access_key: secret.value, retain_days: Number(days.value) || 0,
+          });
+          toast(t('keys.s3.saved'));
+          await reload();
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'primary', type: 'submit' }),
+      on ? button(t('keys.ots.run'), async () => {
+        try {
+          const r = await api.post<AnchorStatus>('admin/keys/log/anchor/run', {});
+          toast(r.s3.last_error ? t('keys.anchor.error', { error: r.s3.last_error }) : t('keys.s3.done', { stored: r.s3.stored }), r.s3.last_error ? 'error' : undefined);
+          await reload();
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'secondary' }) : null)) : null;
+  form?.addEventListener('submit', (ev) => ev.preventDefault());
+  return h('section', { 'aria-labelledby': 'keys-s3-h' },
+    h('h3', { id: 'keys-s3-h' }, t('keys.s3.title')),
+    h('p', { class: 'ew-help' }, t('keys.s3.help')),
+    status, problem, form);
 }
 
 /** The part "OpenTimestamps": calendars, Bitcoin node, state of the proofs. */

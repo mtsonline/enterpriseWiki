@@ -79,7 +79,11 @@ func (s *Server) routesKeys() {
 		if err != nil {
 			return nil, err
 		}
-		anchors, err := keys.VerifyAnchors(r.Context(), s.app.DB, pool, node)
+		store, err := s.app.S3Lock(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		anchors, err := keys.VerifyAnchors(r.Context(), s.app.DB, keys.AnchorCheckers{TSA: pool, Node: node, S3: store})
 		if err != nil {
 			return nil, err
 		}
@@ -126,6 +130,46 @@ func (s *Server) routesKeys() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor", "settings", 0, nil, map[string]string{"before": before, "after": in.URL})
+		return s.anchorView(r)
+	})
+	// PUT /api/v1/admin/keys/log/anchor/s3 {endpoint, region, bucket, prefix,
+	// access_key_id, secret_access_key, retain_days}: sets the storage with
+	// object lock that takes a locked copy of every checkpoint (no endpoint:
+	// off); the secret "********" keeps the one set
+	// action: core.keys.log.anchor.s3.set
+	s.handle("PUT /api/v1/admin/keys/log/anchor/s3", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		var in config.KeyLogS3Lock
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		for _, f := range []*string{&in.Endpoint, &in.Region, &in.Bucket, &in.Prefix, &in.AccessKeyID} {
+			*f = strings.TrimSpace(*f)
+		}
+		in.Endpoint = strings.TrimSuffix(in.Endpoint, "/")
+		before := s.app.Config.Get().KeyLog.S3Lock
+		if in.SecretAccessKey == secretMask {
+			in.SecretAccessKey = before.SecretAccessKey
+		}
+		if in.Endpoint == "" {
+			in = config.KeyLogS3Lock{} // off: nothing kept
+		}
+		if err := s3SettingsError(config.ValidateKeyLogS3Lock(in)); err != nil {
+			return nil, err
+		}
+		if err := s.app.Config.Update(func(c *config.Config) error {
+			c.KeyLog.S3Lock = in
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		shown := func(o config.KeyLogS3Lock) map[string]any {
+			return map[string]any{"endpoint": o.Endpoint, "region": o.Region, "bucket": o.Bucket, "prefix": o.Prefix,
+				"access_key_id": o.AccessKeyID, "secret_set": o.SecretAccessKey != "", "retain_days": o.Days()}
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "keys.log.anchor.s3", "settings", 0, nil, map[string]any{"before": shown(before), "after": shown(in)})
 		return s.anchorView(r)
 	})
 	// PUT /api/v1/admin/keys/log/anchor/ots {calendars, bitcoin_rpc,
@@ -179,8 +223,8 @@ func (s *Server) routesKeys() {
 			return nil, err
 		}
 		kl := s.app.Config.Get().KeyLog
-		if kl.TSA == "" && !kl.OTS.Enabled() {
-			return nil, apperr.BadRequest("no time-stamping authority and no OpenTimestamps calendar is set")
+		if kl.TSA == "" && !kl.OTS.Enabled() && !kl.S3Lock.Enabled() {
+			return nil, apperr.BadRequest("no time-stamping authority, no OpenTimestamps calendar and no storage with object lock is set")
 		}
 		if err := s.app.CheckpointKeyLogNow(r.Context()); err != nil {
 			return nil, err
@@ -190,7 +234,7 @@ func (s *Server) routesKeys() {
 		if err != nil {
 			return nil, err
 		}
-		if runErr != nil && v.LastError == "" && v.OTS.LastError == "" {
+		if runErr != nil && v.LastError == "" && v.OTS.LastError == "" && v.S3.LastError == "" {
 			v.LastError = runErr.Error()
 		}
 		return v, nil
@@ -204,6 +248,18 @@ func (s *Server) routesKeys() {
 type anchorView struct {
 	keys.AnchorStatus
 	OTS otsView `json:"ots"`
+	S3  s3View  `json:"s3"`
+}
+
+type s3View struct {
+	Endpoint    string `json:"endpoint"`
+	Region      string `json:"region"`
+	Bucket      string `json:"bucket"`
+	Prefix      string `json:"prefix"`
+	AccessKeyID string `json:"access_key_id"`
+	SecretSet   bool   `json:"secret_set"`
+	RetainDays  int    `json:"retain_days"`
+	keys.S3Status
 }
 
 type otsView struct {
@@ -229,8 +285,15 @@ func (s *Server) anchorView(r *http.Request) (anchorView, error) {
 	if cals == nil {
 		cals = []string{}
 	}
+	s3, err := keys.GetS3Status(r.Context(), s.app.DB, kl.S3Lock.Enabled())
+	if err != nil {
+		return anchorView{}, err
+	}
+	sl := kl.S3Lock
 	return anchorView{AnchorStatus: st, OTS: otsView{Calendars: cals, BitcoinRPC: kl.OTS.BitcoinRPC, BitcoinUser: kl.OTS.BitcoinUser,
-		PasswordSet: kl.OTS.BitcoinPassword != "", Chain: kl.OTS.Chain(), OTSStatus: o}}, nil
+		PasswordSet: kl.OTS.BitcoinPassword != "", Chain: kl.OTS.Chain(), OTSStatus: o},
+		S3: s3View{Endpoint: sl.Endpoint, Region: sl.Region, Bucket: sl.Bucket, Prefix: sl.Prefix, AccessKeyID: sl.AccessKeyID,
+			SecretSet: sl.SecretAccessKey != "", RetainDays: sl.Days(), S3Status: s3}}, nil
 }
 
 // otsSettingsError gives the error of the OpenTimestamps settings as a
@@ -251,6 +314,28 @@ func otsSettingsError(err error) error {
 		return apperr.BadRequest("the access data of the Bitcoin node is too long")
 	case errors.Is(err, config.ErrOTSChain):
 		return apperr.BadRequest("unknown Bitcoin chain")
+	}
+	return err
+}
+
+// s3SettingsError gives the error of the storage settings as a message in
+// the user's language.
+func s3SettingsError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, config.ErrS3Endpoint):
+		return apperr.BadRequest("the storage needs an https address (http only on the same computer) without access data, query or path")
+	case errors.Is(err, config.ErrS3Bucket):
+		return apperr.BadRequest("invalid bucket name")
+	case errors.Is(err, config.ErrS3Prefix):
+		return apperr.BadRequest("the prefix may hold letters, digits, - _ . and / only, not at the start")
+	case errors.Is(err, config.ErrS3Access):
+		return apperr.BadRequest("the access key and the secret are needed together and must not be too long")
+	case errors.Is(err, config.ErrS3Days):
+		return apperr.BadRequest("the retention must be between 1 and 36500 days")
+	case errors.Is(err, config.ErrS3Region):
+		return apperr.BadRequest("invalid region")
 	}
 	return err
 }

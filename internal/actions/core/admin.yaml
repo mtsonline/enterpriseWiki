@@ -526,8 +526,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: The time-stamping authority and the OpenTimestamps settings of the key log, and how many checkpoints are anchored
-        de: Der Zeitstempeldienst und die OpenTimestamps-Einstellungen des Schlüssel-Logbuchs und wie viele Kontrollpunkte verankert sind
+        en: The anchors of the key log (time-stamping authority, OpenTimestamps, storage with object lock) and how many checkpoints are anchored
+        de: Die Verankerungen des Schlüssel-Logbuchs (Zeitstempeldienst, OpenTimestamps, Speicher mit Objektsperre) und wie viele Kontrollpunkte verankert sind
     permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, show]}
     ui: {entry: /app/admin/keys}
@@ -568,6 +568,23 @@ actions:
         as: member
         body_json: '{"calendars": ["https://calendar.example.com"]}'
         status: 400
+  - id: core.keys.log.anchor.s3.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor/s3
+    success_status: 200
+    summary:
+      text:
+        en: Set the S3 storage with object lock that keeps a locked copy of every checkpoint (no endpoint - off)
+        de: Den S3-Speicher mit Objektsperre festlegen, der eine gesperrte Kopie jedes Kontrollpunkts aufbewahrt (keine Adresse - aus)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, s3]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: plain_http_elsewhere
+        as: member
+        body_json: '{"endpoint": "http://s3.example.com", "bucket": "key-log"}'
+        status: 400
   - id: core.keys.log.anchor.run
     category: CATEGORY_ACTION
     method: POST
@@ -575,8 +592,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: Seal the newest entries of the key log in a checkpoint and anchor the checkpoints now (time stamps, OpenTimestamps)
-        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und die Kontrollpunkte jetzt verankern (Zeitstempel, OpenTimestamps)
+        en: Seal the newest entries of the key log in a checkpoint and anchor the checkpoints now (time stamps, OpenTimestamps, object lock)
+        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und die Kontrollpunkte jetzt verankern (Zeitstempel, OpenTimestamps, Objektsperre)
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
     cli: {command: [keys, log-anchor, run]}
     ui: {entry: /app/admin/keys}

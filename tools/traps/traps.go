@@ -4097,6 +4097,27 @@ var traps = []trap{
 		Pkg:  "./internal/keys/ots/", Tests: "^TestHostile$",
 	},
 	{
+		ID: "keys.s3-mode", About: "a copy counts although the storage does not keep it in COMPLIANCE mode",
+		File: "internal/keys/anchor_s3.go",
+		Old:  "\tif r.Mode != \"COMPLIANCE\" || r.Until.Before(until) {",
+		New:  "\tif r.Until.Before(until) {",
+		Pkg:  "./internal/keys/", Tests: "^TestCheckS3Lock$",
+	},
+	{
+		ID: "keys.s3-until", About: "a copy counts although its lock ends earlier than asked for",
+		File: "internal/keys/anchor_s3.go",
+		Old:  "\tif r.Mode != \"COMPLIANCE\" || r.Until.Before(until) {",
+		New:  "\tif r.Mode != \"COMPLIANCE\" {",
+		Pkg:  "./internal/keys/", Tests: "^TestCheckS3Lock$",
+	},
+	{
+		ID: "keys.s3-digest", About: "a changed copy in the storage is not noticed",
+		File: "internal/keys/anchor_s3.go",
+		Old:  "\tif sum := sha256.Sum256(body); !bytes.Equal(sum[:], t.SHA256) {",
+		New:  "\tif sum := sha256.Sum256(body); false && !bytes.Equal(sum[:], t.SHA256) {",
+		Pkg:  "./internal/keys/", Tests: "^TestCheckS3Lock$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",

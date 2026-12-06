@@ -6,12 +6,14 @@ import (
 	"crypto/x509"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/s3client"
 	"github.com/mtsonline/enterprisewiki/internal/signature"
 )
 
@@ -53,9 +55,11 @@ func (a *App) CheckpointKeyLogNow(ctx context.Context) error {
 
 // AnchorKeyLog anchors the checkpoints of the key log outside the wiki:
 // a time stamp from the time-stamping authority set for the key log
-// (key_log.tsa_url; internal/keys/anchor.go) and, when calendars and a
+// (key_log.tsa_url; internal/keys/anchor.go), when calendars and a
 // Bitcoin node are set (key_log.ots), a proof in the Bitcoin block chain
-// (internal/keys/anchor_ots.go). An authority's certificate must chain up
+// (internal/keys/anchor_ots.go), and when a bucket is set
+// (key_log.s3_lock), a copy locked in that storage
+// (internal/keys/anchor_s3.go). An authority's certificate must chain up
 // to the system certificates or the trust list of time-stamping
 // authorities; the same is asked of its https certificate. Calendars and
 // node use the trust list of OpenTimestamps.
@@ -78,7 +82,33 @@ func (a *App) AnchorKeyLog(ctx context.Context) error {
 		}
 		errs = append(errs, err)
 	}
+	if st := a.Config.Get().KeyLog.S3Lock; st.Enabled() {
+		c, err := a.S3Lock(ctx)
+		if err == nil {
+			_, err = keys.AnchorS3(ctx, a.DB, c, st.Prefix, st.Days())
+		}
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
+}
+
+// S3Lock is the client of the storage with object lock for the key log
+// (nil when none is set). Its https certificate must chain up to the
+// system certificates or the trust list of that storage.
+func (a *App) S3Lock(ctx context.Context) (*s3client.Client, error) {
+	st := a.Config.Get().KeyLog.S3Lock
+	if !st.Enabled() {
+		return nil, nil
+	}
+	pool, err := keys.TrustPool(ctx, a.DB, keys.TrustS3)
+	if err == nil && pool == nil {
+		pool, err = x509.SystemCertPool()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s3client.Client{Endpoint: strings.TrimSuffix(st.Endpoint, "/"), Region: st.RegionOrDefault(), Bucket: st.Bucket,
+		AccessKey: st.AccessKeyID, SecretKey: st.SecretAccessKey, HTTP: httpsClient(pool)}, nil
 }
 
 // BitcoinNode is the node OpenTimestamps proofs are checked against (nil

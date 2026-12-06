@@ -60,7 +60,7 @@ AGPL. There is therefore **no license conflict**. To be fulfilled:
 Only for **building and testing** (not in the delivered program): TypeScript (Apache-2.0), esbuild (MIT), Playwright
 (Apache-2.0), axe-core (MPL-2.0), gldap (MIT, only tests). These licenses place no requirements on the product.
 Test systems run in containers of their own and are not shipped either, for example Bitcoin Core (MIT) and the
-OpenTimestamps calendar server `otsd` (LGPL-3.0) for the tests of the key log. The reader of OpenTimestamps proofs
+OpenTimestamps calendar server `otsd` (LGPL-3.0) and the S3 gateway versitygw (Apache-2.0) for the tests of the key log. The reader of OpenTimestamps proofs
 (`internal/keys/ots`) is an own implementation of the format; no code of the reference implementation was taken over.
 
 **Docker image**: it additionally contains programs from Alpine Linux (among others BusyBox, musl) and `poppler-utils`

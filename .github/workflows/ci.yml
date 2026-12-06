@@ -390,6 +390,12 @@ jobs:
         run: |
           tests/keystores/tsa.sh > /tmp/tsa.env
           sed 's/^export //' /tmp/tsa.env >> "$GITHUB_ENV"
+      # the key log in storage with object lock (TestRealObjectLock,
+      # TestRealS3Lock): versitygw with versioning
+      - name: start the S3 storage with object lock
+        run: |
+          tests/keystores/s3lock.sh > /tmp/s3lock.env
+          sed 's/^export //' /tmp/s3lock.env >> "$GITHUB_ENV"
       # the key log in the Bitcoin block chain (TestRealOTS): a node in
       # regtest mode and the OpenTimestamps calendar server otsd
       - name: start Bitcoin Core (regtest) and the OpenTimestamps calendar
@@ -408,7 +414,7 @@ jobs:
       - name: database of the Go tests
         run: PGPASSWORD=wiki psql -h localhost -U wiki -d wiki -c 'CREATE DATABASE wiki_gotest'
       - name: Go tests against the real systems (race detector)
-        run: go test -race -count=1 -timeout 30m -run 'TestReal' -v ./internal/server/
+        run: go test -race -count=1 -timeout 30m -run 'TestReal' -v ./internal/server/ ./internal/s3client/
         env:
           EWIKI_TEST_DATABASE_URL: postgres://wiki:wiki@localhost:5432/wiki_gotest?sslmode=disable
       - name: examples of the action register that need LDAP or Keycloak
@@ -442,6 +448,7 @@ jobs:
           tail -n 40 /tmp/ewiki-auth/samba.log || true
           tail -n 40 /tmp/ewiki-auth/shib/shibd.log /tmp/ewiki-auth/shib/apache-error.log || true
           docker logs --tail 40 ewiki-test-otsd || true
+          docker logs --tail 40 ewiki-test-s3lock || true
       - name: stop the systems
         if: always()
         run: |
@@ -450,6 +457,7 @@ jobs:
           tests/keystores/pkcs11.sh stop
           tests/keystores/tsa.sh stop
           tests/keystores/ots.sh stop
+          tests/keystores/s3lock.sh stop
 
   search:
     name: External search against real engines (OpenSearch, Elasticsearch, Meilisearch)

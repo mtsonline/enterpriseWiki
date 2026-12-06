@@ -8907,6 +8907,30 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await ots.getByLabel(/^(password of the node|passwort des knotens)/i).fill('');
   await ots.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();
+  // storage with object lock: http elsewhere is refused; with a storage
+  // set, anchoring now shows that it does not answer; then switched off
+  const s3 = page.locator('section[aria-labelledby="keys-s3-h"]');
+  await s3.getByRole('status').filter({ hasText: /no storage with object lock|kein speicher mit objektsperre/i }).waitFor();
+  await s3.getByLabel(/^(address of the storage|adresse des speichers)/i).fill('http://s3.example.com');
+  await s3.getByLabel(/^bucket$/i).fill('key-log');
+  const before400 = errors.length; // the refused save is an expected 400
+  await s3.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /needs an https address|braucht eine https-adresse/i }).first().waitFor();
+  errors.splice(before400, errors.length - before400, ...errors.slice(before400).filter((e) => !/status of 400/.test(e)));
+  await s3.getByLabel(/^(address of the storage|adresse des speichers)/i).fill('http://127.0.0.1:9');
+  await s3.getByLabel(/^(access key|zugangsschlüssel)$/i).fill('example-access');
+  await s3.getByLabel(/^(secret access key|geheimer zugangsschlüssel)/i).fill('example-only');
+  await s3.getByLabel(/^(retention in days|aufbewahrung in tagen)/i).fill('1');
+  await s3.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /storage settings are saved|einstellungen des speichers sind gespeichert/i }).first().waitFor();
+  await s3.getByRole('status').filter({ hasText: /not yet|noch nicht/i }).waitFor();
+  assert.equal(await s3.getByLabel(/^(secret access key|geheimer zugangsschlüssel)/i).inputValue(), '********');
+  await a11y('storage with object lock of the key log');
+  await s3.getByRole('button', { name: /^(anchor now|jetzt verankern)$/i }).click();
+  await s3.getByRole('note').filter({ hasText: /s3/i }).waitFor();
+  await s3.getByLabel(/^(address of the storage|adresse des speichers)/i).fill('');
+  await s3.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await s3.getByRole('status').filter({ hasText: /no storage with object lock|kein speicher mit objektsperre/i }).waitFor();
 });
 
 test('SAML key pairs: prepare a new one, switch to it, the previous one stays; light and dark', async () => {

@@ -580,6 +580,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/keys/log/anchor` |
 | `PUT` | `/api/v1/admin/keys/log/anchor` |
 | `PUT` | `/api/v1/admin/keys/log/anchor/ots` |
+| `PUT` | `/api/v1/admin/keys/log/anchor/s3` |
 | `POST` | `/api/v1/admin/keys/log/anchor/run` |
 | `PUT` | `/api/v1/admin/limits` |
 | `GET` | `/api/v1/admin/content` |

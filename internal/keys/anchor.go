@@ -9,12 +9,14 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/keys/ots"
+	"github.com/mtsonline/enterprisewiki/internal/s3client"
 )
 
 // Anchoring the key log outside the wiki (concept 4.7, decision K5): every
 // sealed checkpoint gets a time stamp after RFC 3161 from the authority set
 // by who manages keys (tsa.go) and, if set, a proof in the Bitcoin block
-// chain through OpenTimestamps (anchor_ots.go). Asking runs outside any transaction (a slow
+// chain through OpenTimestamps (anchor_ots.go) and a copy in storage with
+// object lock (anchor_s3.go). Asking runs outside any transaction (a slow
 // authority never holds a lock); a stamp is stored once per checkpoint and
 // never changed. A failed attempt is noted and tried again at the next run.
 
@@ -110,16 +112,23 @@ type AnchorCheck struct {
 	Checked int    `json:"checked"`
 	Problem string `json:"problem,omitempty"`
 	At      int64  `json:"at,omitempty"` // checkpoint of the problem
-	// Unchecked: OpenTimestamps proofs that could not be checked because
-	// no Bitcoin node is set.
+	// Unchecked: anchors that could not be checked because nothing to
+	// check them with is set (no Bitcoin node, no storage).
 	Unchecked int `json:"unchecked,omitempty"`
 }
 
-// VerifyAnchors checks every stored anchor against its checkpoint: time
-// stamps after RFC 3161 with trust (the time-stamping authorities trusted
-// now), OpenTimestamps proofs against the block headers of node (nil: not
-// checked, counted as unchecked).
-func VerifyAnchors(ctx context.Context, q db.Querier, trust *x509.CertPool, node *BitcoinNode) (AnchorCheck, error) {
+// AnchorCheckers is what the anchors are checked with: the authorities
+// trusted now for time stamps, the Bitcoin node for OpenTimestamps proofs
+// and the storage with object lock (nil: those anchors are not checked
+// and counted as unchecked).
+type AnchorCheckers struct {
+	TSA  *x509.CertPool
+	Node *BitcoinNode
+	S3   *s3client.Client
+}
+
+// VerifyAnchors checks every stored anchor against its checkpoint.
+func VerifyAnchors(ctx context.Context, q db.Querier, with AnchorCheckers) (AnchorCheck, error) {
 	var out AnchorCheck
 	rows, err := q.Query(ctx, `SELECT a.seq, a.kind, c.hash, a.token FROM key_log_anchors a
 		JOIN key_log_checkpoints c ON c.seq = a.seq ORDER BY a.seq, a.kind`)
@@ -144,15 +153,21 @@ func VerifyAnchors(ctx context.Context, q db.Querier, trust *x509.CertPool, node
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	src := &headerSource{node: node}
+	src := &headerSource{node: with.Node}
 	for _, a := range all {
 		digest := CheckpointDigest(a.seq, a.hash)
 		var err error
 		switch a.kind {
 		case "rfc3161":
-			_, err = VerifyTimeStamp(a.token, digest, nil, trust)
+			_, err = VerifyTimeStamp(a.token, digest, nil, with.TSA)
+		case "s3lock":
+			if with.S3 == nil {
+				out.Unchecked++
+				continue
+			}
+			err = checkS3Anchor(ctx, q, with.S3, a.seq, a.hash, a.token)
 		case "ots":
-			if node == nil {
+			if with.Node == nil {
 				out.Unchecked++
 				continue
 			}
