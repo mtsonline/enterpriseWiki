@@ -38,6 +38,7 @@ type Stored struct {
 	Version     int        `json:"version"`
 	Algorithm   string     `json:"algorithm"`
 	Driver      string     `json:"store"`
+	Handle      string     `json:"-"` // where an external store keeps it
 	Public      []byte     `json:"public"`
 	Certificate string     `json:"certificate,omitempty"`
 	Purpose     string     `json:"purpose"`
@@ -78,7 +79,7 @@ type Store struct {
 	Box func() *secrets.Box
 
 	drivers map[string]Driver // by name (column keys.store)
-	make    string            // the driver of new hybrid keys
+	make    func() string     // the name of the driver of new hybrid keys
 
 	mu       sync.RWMutex
 	certKeys map[int64]crypto.Signer // opened keys of certificates (x509.go), by id
@@ -90,8 +91,23 @@ func NewStore(box func() *secrets.Box) *Store {
 	s := &Store{Box: box, certKeys: map[int64]crypto.Signer{}}
 	sealed := newSealedDriver(s.box)
 	s.drivers = map[string]Driver{sealed.Name(): sealed}
-	s.make = sealed.Name()
+	s.make = sealed.Name
 	return s
+}
+
+// AddDriver sets up another driver: its keys sign, and it can be chosen
+// for new keys. Called while the program starts.
+func (s *Store) AddDriver(d Driver) { s.drivers[d.Name()] = d }
+
+// MakeIn chooses the driver of new keys by its name, read for every new
+// key (secrets.key_store in config.yaml; empty: sealed in the database).
+func (s *Store) MakeIn(name func() string) {
+	s.make = func() string {
+		if n := name(); n != "" {
+			return n
+		}
+		return DriverSealed
+	}
 }
 
 // driver returns the driver of key k, or an error for one this program
@@ -120,11 +136,11 @@ func (s *Store) box() *secrets.Box {
 
 func aad(id int64) string { return secrets.AAD("keys", strconv.FormatInt(id, 10)) }
 
-const storedCols = `id, name, version, algorithm, store, public, coalesce(certificate, ''), purpose, created_at, not_after, retired_at`
+const storedCols = `id, name, version, algorithm, store, coalesce(handle, ''), public, coalesce(certificate, ''), purpose, created_at, not_after, retired_at`
 
 func scanStored(r pgx.Row) (*Stored, error) {
 	var k Stored
-	if err := r.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired); err != nil {
+	if err := r.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Handle, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired); err != nil {
 		return nil, err
 	}
 	return &k, nil
@@ -228,7 +244,10 @@ func (s *Store) RotateHybrid(ctx context.Context, tx pgx.Tx, owner, name string)
 // newHybrid creates the next version of the hybrid key name with the
 // driver for new keys (the caller holds the lock of the name).
 func (s *Store) newHybrid(ctx context.Context, tx pgx.Tx, name, purpose string) (*Stored, error) {
-	d := s.drivers[s.make]
+	d := s.drivers[s.make()]
+	if d == nil {
+		return nil, fmt.Errorf("keys: the key store %q for new keys is not set up", s.make())
+	}
 	var version int
 	if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) + 1 FROM keys WHERE name=$1`, name).Scan(&version); err != nil {
 		return nil, err
@@ -306,7 +325,7 @@ func (s *Store) Inventory(ctx context.Context, q db.Querier) ([]Item, error) {
 	for rows.Next() {
 		var k Stored
 		var private []byte
-		if err := rows.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired, &private); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Handle, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired, &private); err != nil {
 			return nil, err
 		}
 		alg := algorithmName[k.Algorithm]

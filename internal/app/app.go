@@ -448,6 +448,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}
 	a.Signatures.Enabled = a.Kernel.Enabled
 	a.Keys = keys.NewRegistry()
+	a.setUpKeyStores(cfg)
 	a.Keys.Enabled = a.Kernel.Enabled
 	a.registerCoreKeys(in.Secrets)
 	a.registerKeyActions()

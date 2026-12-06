@@ -113,9 +113,23 @@ func VerifyHybrid(alg string, public, msg []byte, sig HybridSignature, context s
 	if err != nil {
 		return false, false
 	}
-	edOK = ed25519.Verify(ed, parts.Ed25519, sig.Ed25519)
+	return verifyPartsSplit(ed, ml, parts, sig)
+}
+
+// verifyParts reports whether both parts of sig are valid for p.
+func verifyParts(public []byte, p HybridParts, sig HybridSignature) bool {
+	ed, ml, err := SplitHybrid(public)
+	if err != nil {
+		return false
+	}
+	edOK, mlOK := verifyPartsSplit(ed, ml, p, sig)
+	return edOK && mlOK
+}
+
+func verifyPartsSplit(ed, ml []byte, p HybridParts, sig HybridSignature) (edOK, mlOK bool) {
+	edOK = ed25519.Verify(ed, p.Ed25519, sig.Ed25519)
 	if pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), ml); err == nil {
-		mlOK = mldsa.Verify(pk, parts.MLDSA, sig.MLDSA, &mldsa.Options{Context: parts.MLContext}) == nil
+		mlOK = mldsa.Verify(pk, p.MLDSA, sig.MLDSA, &mldsa.Options{Context: p.MLContext}) == nil
 	}
 	return edOK, mlOK
 }
