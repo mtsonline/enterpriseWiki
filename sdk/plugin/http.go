@@ -15,7 +15,7 @@ import (
 )
 
 // CallTokenHeader is the metadata key of the call token.
-const CallTokenHeader = "ewiki-call-token"
+const CallTokenHeader = "ewiki-call-token" // #nosec G101 -- the name of a metadata key, not a credential
 
 // MaxBody is the largest request body ServeHTTP takes (the host limits it
 // per action before).

@@ -35,11 +35,12 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// CallTokenHeader is the metadata key of the call token.
-const CallTokenHeader = "ewiki-call-token"
+// CallTokenHeader is the metadata key of the call token (as the SDK names it).
+const CallTokenHeader = plugin.CallTokenHeader
 
 const chunkSize = 64 << 10
 
