@@ -470,6 +470,29 @@ test('window title: every page and every tab names itself (WCAG 2.4.2)', async (
   await call('DELETE', `/api/v1/categories/${cat.id}`);
 });
 
+test('SDK plugins of the development mode: the example plugin runs confined and is marked as such', async () => {
+  // the wiki of the browser tests runs the SDK's example plugin from
+  // plugins.sdk_dev (tests/plugins/sdk-dev.sh)
+  // it may still be starting: ask until it runs (at most 15 s)
+  let hello;
+  for (let i = 0; i < 75; i++) {
+    const res = await call('GET', '/api/v1/admin/plugins/sdk');
+    hello = res.plugins.find((p) => p.id === 'example.hello');
+    assert.ok(hello && hello.dev && !hello.error, `example plugin configured: ${JSON.stringify(res)}`);
+    if (hello.status?.state === 'running') break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(hello.status?.state, 'running', JSON.stringify(hello));
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: /^(sdk plugins \(development mode\)|sdk-plugins \(entwicklungsmodus\))$/i }) });
+  await panel.getByText(/without a signature check|ohne signaturprüfung/i).waitFor();
+  const row = panel.locator('tr', { hasText: 'example.hello' });
+  await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
+  await row.getByText(/landlock/i).waitFor();
+  await a11y('SDK plugins of the development mode');
+});
+
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
   await page.goto(BASE + '/app/admin/plugins');

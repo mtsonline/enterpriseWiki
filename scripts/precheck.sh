@@ -129,6 +129,8 @@ startwiki() {
 	# the vault in its strongest mode, so the browser tests use it for real
 	# (sealing, storing again, the key backup)
 	./bin/ewiki config set secrets.mode pq
+	# the SDK's example plugin in the development mode (browser test)
+	[ "$1" = wiki ] && tests/plugins/sdk-dev.sh "$dir/sdk"
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &
 	srv=$!
 	for _ in $(seq 1 60); do curl -fs "http://localhost:$port/readyz" >/dev/null && break; sleep 1; done
