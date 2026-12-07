@@ -226,6 +226,38 @@ func Tx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error
 	return tx.Commit(ctx)
 }
 
+// txTries is how often TxRetry runs a transaction PostgreSQL broke off.
+const txTries = 5
+
+// TxRetry is Tx for work that may run into another transaction the other
+// way round (such as a TRUNCATE of many tables while jobs write): when
+// PostgreSQL breaks the transaction off to resolve a deadlock or a
+// serialization conflict, nothing of it was kept and the other side went
+// on, so it runs again, a few times, after short waits. fn must be safe to
+// run again.
+func TxRetry(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	wait := 50 * time.Millisecond
+	for try := 1; ; try++ {
+		err := Tx(ctx, pool, fn)
+		if err == nil || !IsConflict(err) || try == txTries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// IsConflict reports whether PostgreSQL broke a transaction off because of
+// a deadlock (40P01) or a serialization conflict (40001).
+func IsConflict(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "40P01" || pe.Code == "40001")
+}
+
 // IsUniqueViolation reports whether err is a unique constraint violation.
 func IsUniqueViolation(err error) bool {
 	var pe *pgconn.PgError
