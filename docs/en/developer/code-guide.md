@@ -57,7 +57,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`content`](../../../internal/content/) | categories, elements, versions, translations, trash, search, tags, blocks, placements, paths, spaces |
 | [`coreplugin`](../../../internal/coreplugin/) | the interface of compiled-in plugins (`Host`, `Register`); `Host.TrustTransport` for connections checked against the plugin's trust list |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV values that spreadsheets never take as formulas |
-| [`db`](../../../internal/db/) | connection pool, migrations, check against outdated development databases |
+| [`db`](../../../internal/db/) | connection pool, transactions (`TxRetry` runs again after a deadlock), migrations, check against outdated development databases |
 | [`events`](../../../internal/events/) | events for clearing caches (in process or PostgreSQL NOTIFY) |
 | [`feed`](../../../internal/feed/) | writing Atom and RSS feeds |
 | [`feedfetch`](../../../internal/feedfetch/) | reading external feeds with protection against internal addresses |

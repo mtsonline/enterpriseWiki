@@ -57,7 +57,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`content`](../../../internal/content/) | Kategorien, Elemente, Versionen, Übersetzungen, Papierkorb, Suche, Schlagwörter, Bausteine, Platzierungen, Pfade, Bereiche |
 | [`coreplugin`](../../../internal/coreplugin/) | die Schnittstelle mitkompilierter Plugins (`Host`, `Register`); `Host.TrustTransport` für Verbindungen, die gegen die Vertrauensliste des Plugins geprüft werden |
 | [`csvsafe`](../../../internal/csvsafe/) | CSV-Werte, die Tabellenprogramme nie als Formel lesen |
-| [`db`](../../../internal/db/) | Verbindungspool, Migrationen, Prüfung gegen veraltete Entwicklungsdatenbanken |
+| [`db`](../../../internal/db/) | Verbindungspool, Transaktionen (`TxRetry` wiederholt nach Deadlock), Migrationen, Prüfung gegen veraltete Entwicklungsdatenbanken |
 | [`events`](../../../internal/events/) | Ereignisse zum Leeren von Caches (im Prozess oder PostgreSQL NOTIFY) |
 | [`feed`](../../../internal/feed/) | Atom- und RSS-Feeds schreiben |
 | [`feedfetch`](../../../internal/feedfetch/) | externe Feeds lesen, mit Schutz vor internen Adressen |
