@@ -77,7 +77,7 @@ if want fast; then
 	[ -z "$out" ] || fail "symbolic links in the repository (they point into one machine): $out"
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
-	(cd sdk && go vet ./... && go run ./tools/protocheck) || fail "plugin contract (sdk/tools/protocheck)"
+	(cd sdk && go vet ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk/tools/protocheck, protogen)"
 	go run ./tools/notices -check || fail "licences (tools/notices)"
 	go run ./tools/docscheck || fail "documentation (tools/docscheck)"
 	go run ./tools/traps -fit || fail "a trap no longer fits the code (tools/traps -fit)"

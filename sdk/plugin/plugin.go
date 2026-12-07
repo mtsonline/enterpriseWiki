@@ -1,0 +1,201 @@
+// Package plugin runs an SDK plugin of Enterprise Wiki written in Go: it
+// reads the start message of the host, answers the handshake and serves
+// the plugin's side of the contract ewiki.plugin.v1.
+//
+//	func main() {
+//		err := plugin.Serve(plugin.Info{ID: "example.hello", Version: "1.0.0", Manifest: manifest},
+//			func(h *plugin.Host) pluginv1.PluginServer { return &hello{host: h} })
+//		if err != nil {
+//			log.Fatal(err)
+//		}
+//	}
+//
+// The start: the host starts the plugin's program and writes one line of
+// JSON to its standard input (StartMessage): the one-time start secret and
+// the two Unix sockets – the host's, where the plugin calls the host, and
+// the plugin's, where the host calls the plugin. The secret is never in
+// the environment or on the command line. The plugin listens on its
+// socket (only for its own user), proves the secret in Host.Hello and gets
+// a session; every call in both directions then carries the session in the
+// metadata "ewiki-session". The standard input stays open: when the host
+// closes it (or dies), the plugin ends.
+package plugin
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"syscall"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// SDKVersion is the version of this SDK, reported in the handshake.
+const SDKVersion = "1.0.0-preview.1"
+
+// Protocol and Transport are what this SDK speaks.
+const (
+	Protocol  = "v1"
+	Transport = "grpc-unix/1"
+)
+
+// SessionHeader is the metadata key of the session token.
+const SessionHeader = "ewiki-session"
+
+// MaxMessage is the largest message this SDK sends or takes.
+const MaxMessage = 4 << 20
+
+// StartMessage is the line the host writes to the plugin's standard input.
+type StartMessage struct {
+	Version      int    `json:"version"`
+	StartSecret  string `json:"start_secret"`
+	HostSocket   string `json:"host_socket"`
+	PluginSocket string `json:"plugin_socket"`
+}
+
+// Info describes the plugin to the host.
+type Info struct {
+	ID      string
+	Version string
+	// Manifest is the manifest the plugin was built with (its SHA-256 must
+	// match the installed package).
+	Manifest []byte
+}
+
+// Host is the connection to the host: the generated client of the Host
+// service, with the session added to every call.
+type Host struct {
+	pluginv1.HostClient
+	// Granted and Capabilities are the answer of the handshake.
+	Granted      []string
+	Capabilities []string
+}
+
+// Serve runs the plugin until the host closes the standard input; newImpl
+// makes the plugin's service once the handshake succeeded.
+func Serve(info Info, newImpl func(*Host) pluginv1.PluginServer) error {
+	return serve(context.Background(), os.Stdin, info, newImpl)
+}
+
+func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) pluginv1.PluginServer) error {
+	in := bufio.NewReaderSize(stdin, 4096)
+	line, err := in.ReadSlice('\n')
+	if err != nil {
+		return fmt.Errorf("plugin: no start message on the standard input: %w", err)
+	}
+	var start StartMessage
+	if err := json.Unmarshal(line, &start); err != nil || start.Version != 1 || start.StartSecret == "" ||
+		!strings.HasPrefix(start.HostSocket, "/") || !strings.HasPrefix(start.PluginSocket, "/") {
+		return errors.New("plugin: invalid start message")
+	}
+
+	// our socket, for our user only (the umask applies while it is made)
+	old := syscall.Umask(0o177)
+	lis, err := net.Listen("unix", start.PluginSocket)
+	syscall.Umask(old)
+	if err != nil {
+		return fmt.Errorf("plugin: listen: %w", err)
+	}
+	defer lis.Close()
+
+	// the session comes with the handshake; the host's calls must carry it
+	var session string
+	conn, err := grpc.NewClient("unix://"+start.HostSocket,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), // a Unix socket only the plugin's user and the host reach
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(MaxMessage), grpc.MaxCallSendMsgSize(MaxMessage)),
+		grpc.WithUnaryInterceptor(func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+			if session != "" {
+				ctx = metadata.AppendToOutgoingContext(ctx, SessionHeader, session)
+			}
+			return invoker(ctx, method, req, reply, cc, opts...)
+		}),
+		grpc.WithStreamInterceptor(func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+			ctx = metadata.AppendToOutgoingContext(ctx, SessionHeader, session)
+			return streamer(ctx, desc, cc, method, opts...)
+		}))
+	if err != nil {
+		return fmt.Errorf("plugin: host: %w", err)
+	}
+	defer conn.Close()
+	client := pluginv1.NewHostClient(conn)
+	sum := sha256.Sum256(info.Manifest)
+	hctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	hello, err := client.Hello(hctx, &pluginv1.HelloRequest{
+		Protocols: []string{Protocol}, Transport: Transport, StartSecret: start.StartSecret,
+		PluginId: info.ID, PluginVersion: info.Version, ManifestSha256: sum[:], SdkVersion: SDKVersion,
+	})
+	cancel()
+	if err != nil {
+		return fmt.Errorf("plugin: handshake refused: %w", err)
+	}
+	if hello.GetProtocol() != Protocol || hello.GetSession() == "" {
+		return errors.New("plugin: the host answered the handshake with another protocol")
+	}
+	session = hello.GetSession()
+
+	srv := grpc.NewServer(
+		grpc.MaxRecvMsgSize(MaxMessage), grpc.MaxSendMsgSize(MaxMessage),
+		grpc.UnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+			if err := checkSession(ctx, session); err != nil {
+				return nil, err
+			}
+			return h(ctx, req)
+		}),
+		grpc.StreamInterceptor(func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+			if err := checkSession(ss.Context(), session); err != nil {
+				return err
+			}
+			return h(srv, ss)
+		}))
+	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities()}))
+
+	// the end: the host closes the standard input (or dies)
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, in)
+		close(done)
+	}()
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(lis) }()
+	select {
+	case <-done:
+		stopped := make(chan struct{})
+		go func() { srv.GracefulStop(); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(10 * time.Second):
+			srv.Stop()
+		}
+		return nil
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+		srv.Stop()
+		return ctx.Err()
+	}
+}
+
+// checkSession refuses calls without the session of the handshake.
+func checkSession(ctx context.Context, session string) error {
+	md, _ := metadata.FromIncomingContext(ctx)
+	got := md.Get(SessionHeader)
+	if len(got) != 1 || subtle.ConstantTimeCompare([]byte(got[0]), []byte(session)) != 1 {
+		return status.Error(codes.Unauthenticated, "no valid session")
+	}
+	return nil
+}
