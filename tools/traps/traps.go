@@ -4328,6 +4328,27 @@ var traps = []trap{
 		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
 	},
 	{
+		ID: "sdkplugins.permission", About: "a request reaches an SDK plugin without the permission of its action",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "\t\tif !perm.HasP(p, key) {",
+		New:  "\t\tif key == \"\" && !perm.HasP(p, key) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
+		ID: "sdkplugins.schema", About: "a request reaches an SDK plugin without the check against the action's schemas",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "\tif err := mt.Check(r.URL.Query(), body); err != nil {",
+		New:  "\tif err := mt.Check(r.URL.Query(), body); err != nil && body == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
+		ID: "sdkplugins.path", About: "a request reaches an SDK plugin's action at a path it did not declare",
+		File: "internal/sdkplugins/route.go",
+		Old:  "\t\tif s != segs[i] {",
+		New:  "\t\tif s == \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",

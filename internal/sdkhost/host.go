@@ -193,13 +193,16 @@ func (p *Plugin) runOnce() error {
 	if err := os.Chmod(p.spec.Dir, 0o700); err != nil { // #nosec G302 -- a directory, only for the plugin
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
-	hostSock, plugSock := filepath.Join(p.spec.Dir, "host.sock"), filepath.Join(p.spec.Dir, "plugin.sock")
-	netSock := filepath.Join(p.spec.Dir, "net.sock")
-	for _, s := range []string{hostSock, plugSock, netSock} {
-		if err := os.Remove(s); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: old socket: %v", errRefused, err)
-		}
+	// the sockets of this run lie in a directory of their own: another
+	// process of the wiki (a second node on shared storage, a command of
+	// the CLI) may run the same plugin with the same data at the same time
+	runDir, err := os.MkdirTemp(p.spec.Dir, "run-")
+	if err != nil {
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
+	defer os.RemoveAll(runDir)
+	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
+	netSock := filepath.Join(runDir, "net.sock")
 	secretRaw := make([]byte, 32)
 	if _, err := rand.Read(secretRaw); err != nil {
 		return err

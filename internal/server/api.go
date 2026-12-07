@@ -171,6 +171,7 @@ func (s *Server) routes() {
 	s.routesSettings()
 	s.routesSettingsTransfer()
 	s.routesPlugins()
+	s.routesSDKPlugins()
 }
 
 func asAppErr(err error, target **apperr.Error) bool { return errors.As(err, target) }

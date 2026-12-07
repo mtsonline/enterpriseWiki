@@ -1,0 +1,101 @@
+//go:build linux
+
+package server_test
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+)
+
+// TestSDKPluginCalls: requests to the SDK example plugin of the
+// development mode pass only through the host's checks. The person comes
+// along; the plugin's own permission, the schema of the body and the
+// limits of an API key are checked by the host, so a refused request
+// never reaches the plugin.
+func TestSDKPluginCalls(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+	})
+	e.app.Instance.StartSDKPlugins("")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := e.app.Instance.SDK.WaitRunning(ctx, "example.hello"); err != nil {
+		t.Fatal(err)
+	}
+	cctx := identity.With(context.Background(), identity.CLI())
+	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.client()
+	admin.login("admin", adminPW)
+	plain := e.client()
+	plain.login("plain", "Plain-Passw0rd!")
+	guest := e.client()
+
+	// signed in: the plugin greets the person the host told it about
+	var hello map[string]string
+	plain.must("GET", "/api/v1/x/example.hello/greeting", nil, &hello, 200)
+	if hello["hello"] != "plain" {
+		t.Fatalf("greeting: %v", hello)
+	}
+	guest.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 401)
+	// unknown actions and plugins: the host answers, not the plugin
+	admin.must("GET", "/api/v1/x/example.hello/nothing", nil, nil, 404)
+	admin.must("POST", "/api/v1/x/example.hello/greeting", nil, nil, 404)
+	admin.must("GET", "/api/v1/x/example.other/greeting", nil, nil, 404)
+	admin.must("GET", "/api/v1/x/example.hello/greeting?x=1", nil, nil, 400)
+
+	// the plugin's own permission: administrators have it, others not
+	var echo map[string]string
+	admin.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, &echo, 200)
+	if echo["text"] != "hi" || echo["by"] != "admin" {
+		t.Fatalf("echo: %v", echo)
+	}
+	plain.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 403)
+	// the body is checked against the schema of the manifest
+	admin.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": ""}, nil, 400)
+	admin.must("POST", "/api/v1/x/example.hello/echo", map[string]any{"text": "hi", "more": 1}, nil, 400)
+	admin.must("POST", "/api/v1/x/example.hello/echo", nil, nil, 400)
+
+	// an API key of the administrator without allow_admin: exactly its
+	// limits hold, also for the plugin's permission
+	var key struct {
+		Token string `json:"token"`
+	}
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "k", "permissions": 15, "expires_at": time.Now().Add(time.Hour)}, &key, 201)
+	kc := e.client()
+	kc.token, kc.csrf = key.Token, false
+	kc.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 403)
+
+	// the list shows it running, confined
+	var list struct {
+		Plugins []struct {
+			ID     string `json:"id"`
+			Status struct {
+				State   string `json:"state"`
+				Sandbox string `json:"sandbox"`
+			} `json:"status"`
+		} `json:"plugins"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk", nil, &list, 200)
+	if len(list.Plugins) != 1 || list.Plugins[0].Status.State != "running" || list.Plugins[0].Status.Sandbox == "off" {
+		t.Fatalf("list: %+v", list)
+	}
+}

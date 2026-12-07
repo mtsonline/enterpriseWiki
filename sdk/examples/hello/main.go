@@ -1,6 +1,7 @@
 // Command hello is the smallest SDK plugin of Enterprise Wiki: it answers
-// the handshake, starts, stops, reports that it lives (Ping) and has one
-// action, GET greeting, served by an ordinary http.Handler. It is the
+// the handshake, starts, stops, reports that it lives (Ping) and has two
+// actions served by an ordinary http.Handler: GET greeting (for everyone
+// signed in) and POST echo (with its own permission and a checked body). It is the
 // example of the SDK and the plugin the tests of the host run as a real
 // process.
 package main
@@ -63,6 +64,19 @@ func (h *hello) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"hello": name})
+	})
+	// POST echo: the host has checked the permission example.hello.use and
+	// the body against the schema in plugin.yaml before the request arrives
+	mux.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": in.Text, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()})
 	})
 	return mux
 }

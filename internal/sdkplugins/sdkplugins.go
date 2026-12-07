@@ -10,18 +10,22 @@
 package sdkplugins
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -52,6 +56,7 @@ type entry struct {
 	info        Info
 	manifest    *pluginv1.Manifest
 	manifestRaw []byte
+	actions     []*action
 	plugin      runner
 }
 
@@ -59,6 +64,7 @@ type entry struct {
 type runner interface {
 	Status() sdkhost.Status
 	Stop()
+	ForwardHTTP(w http.ResponseWriter, r *http.Request, c sdkhost.Call) error
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -90,6 +96,9 @@ type Options struct {
 	Backend sdkhost.Backend
 	// HostVersion is told to the plugins.
 	HostVersion string
+	// Only starts just this plugin (a command of the CLI that calls one
+	// of its actions); empty: all.
+	Only string
 }
 
 // Load reads and checks the configured plugins without starting them, so
@@ -131,6 +140,12 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
+	if e.actions, err = compileActions(mf); err != nil {
+		return err
+	}
+	if err := registerPermissions(mf); err != nil {
+		return err
+	}
 	if st, err := os.Stat(e.conf.Program); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("program %s: not an executable file", e.conf.Program)
 	}
@@ -148,7 +163,7 @@ func (m *Manager) Start(o Options) {
 	}
 	m.started = true
 	for _, e := range m.entries {
-		if e.info.Error != "" {
+		if e.info.Error != "" || (o.Only != "" && e.info.ID != o.Only) {
 			continue
 		}
 		if err := m.startOne(e, o); err != nil {
@@ -176,6 +191,70 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	e.plugin = p
 	m.log.Warn("SDK plugin started in the development mode, without a signature check", "plugin", e.info.ID, "program", c.Program)
 	return nil
+}
+
+// WaitRunning waits until the plugin runs (or ctx ends). It fails at once
+// for a plugin that is unknown, not started, or switched off.
+func (m *Manager) WaitRunning(ctx context.Context, id string) error {
+	for {
+		var st *sdkhost.Status
+		known := false
+		for _, p := range m.List() {
+			if p.ID == id {
+				known, st = true, p.Status
+				if p.Error != "" {
+					return errors.New(p.Error)
+				}
+			}
+		}
+		switch {
+		case !known:
+			return fmt.Errorf("no SDK plugin %s is configured", id)
+		case st == nil:
+			return fmt.Errorf("the SDK plugin %s was not started", id)
+		case st.State == sdkhost.StateRunning:
+			return nil
+		case st.State == sdkhost.StateDisabled:
+			return fmt.Errorf("the SDK plugin %s is switched off: %s", id, st.Reason)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the SDK plugin %s did not start in time", id)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// Forward hands a matched, checked request to its plugin.
+func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c sdkhost.Call) error {
+	m.mu.Lock()
+	p := mt.entry.plugin
+	m.mu.Unlock()
+	if p == nil {
+		return errors.New("the plugin is not running")
+	}
+	return p.ForwardHTTP(w, r, c)
+}
+
+// registerPermissions makes the plugin's own permissions known to the
+// wiki, so that they can be checked and granted like those of core
+// plugins. Only global permissions for now (see compileActions).
+func registerPermissions(mf *pluginv1.Manifest) error {
+	var defs []perm.Def
+	for _, d := range mf.GetPermissions() {
+		if d.GetScope() != pluginv1.Permission_SCOPE_UNSPECIFIED && d.GetScope() != pluginv1.Permission_SCOPE_GLOBAL {
+			return fmt.Errorf("permission %s: permissions on a category are not supported for SDK plugins yet", d.GetKey())
+		}
+		label := d.GetLabel().GetText()["en"]
+		if label == "" {
+			label = d.GetKey()
+		}
+		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: perm.Global, Label: label, Presets: d.GetPresets()})
+	}
+	if len(defs) == 0 {
+		return nil
+	}
+	return perm.Register(mf.GetId(), defs...)
 }
 
 // checkNet: every confirmed target is one the manifest asks for (net:…).

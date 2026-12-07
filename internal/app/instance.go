@@ -177,8 +177,9 @@ func (in *Instance) Close() {
 
 // StartSDKPlugins starts the SDK plugins of the development mode
 // (plugins.sdk_dev), each in its own directory below the storage path,
-// confined by the wiki's own program as the launcher.
-func (in *Instance) StartSDKPlugins() {
+// confined by the wiki's own program as the launcher; with only, just
+// that plugin (a command of the CLI that calls one of its actions).
+func (in *Instance) StartSDKPlugins(only string) {
 	c := in.Config.Get()
 	if len(c.Plugins.SDKDev) == 0 {
 		return
@@ -189,7 +190,7 @@ func (in *Instance) StartSDKPlugins() {
 		return
 	}
 	in.SDK.Start(sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"),
-		Launcher: launcher, HostVersion: version.Version})
+		Launcher: launcher, HostVersion: version.Version, Only: only, Backend: sdkBackend{}})
 }
 
 // Site returns an open site (nil if unknown or not open).

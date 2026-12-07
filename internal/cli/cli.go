@@ -153,6 +153,8 @@ Plugins
   plugin sdk list               SDK plugins of the development mode (plugins.sdk_dev) and
                                 errors in their configuration; whether they run: the
                                 server's interface or API
+  plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
+                                call an action of an SDK plugin (checked like any request)
   plugin generate               regenerate plugins/all/zz_generated.go
   plugin build                  rebuild the binary (scripts/build.sh)
 
@@ -333,7 +335,7 @@ func (e *env) serve(args []string) error {
 		}
 	}
 	a.PGVersion.LogStatus(ctx)
-	in.StartSDKPlugins() // stopped by in.Close
+	in.StartSDKPlugins("") // stopped by in.Close
 	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
 	go pm.Watch(ctx, 10*time.Second)
 	go in.ListenConfig(ctx) // changes of the settings in the database, at once

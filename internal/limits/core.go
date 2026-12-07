@@ -49,6 +49,8 @@ const (
 	KeysBackupShares   = "core.keys.backup_shares_max"
 	KeysBackupPassword = "core.keys.backup_password_min"
 	SettingsCheck      = "core.settings.check_seconds"
+	SDKCallBody        = "core.plugins.sdk_body_kb"
+	SDKCallAnswer      = "core.plugins.sdk_answer_kb"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -141,6 +143,10 @@ func init() {
 			Label: "Listed requests", Help: "How many requests for key actions the list shows at most, open ones first."},
 		Def{Key: KeysEmergencyMax, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,
 			Label: "Shares of the emergency code", Help: "Into how many printed shares an emergency code may be split at most. At least two shares always give it back."},
+		Def{Key: SDKCallBody, Group: "requests", Unit: "kb", Default: 1024, Min: 1, Max: 65536,
+			Label: "Requests to SDK plugins", Help: "How large the body of a request to an SDK plugin may be. The wiki checks it before the plugin sees it."},
+		Def{Key: SDKCallAnswer, Group: "requests", Unit: "kb", Default: 10240, Min: 1, Max: 1048576,
+			Label: "Answers of SDK plugins", Help: "How large the answer of an SDK plugin may be. A larger answer is broken off."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,
 			Label: "Comparing the settings", Help: "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost."},
 		Def{Key: KeysBackupShares, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,

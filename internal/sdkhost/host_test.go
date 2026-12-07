@@ -125,9 +125,16 @@ func TestHelloPlugin(t *testing.T) {
 	if err != nil || res.GetState() != pluginv1.PingResponse_STATE_OK {
 		t.Fatalf("ping: %v %v", res, err)
 	}
-	// the sockets are for the plugin's user only
-	for _, s := range []string{"host.sock", "plugin.sock"} {
-		fi, err := os.Stat(filepath.Join(dir, s))
+	// the sockets of the run are for the plugin's user only
+	runs, _ := filepath.Glob(filepath.Join(dir, "run-*"))
+	if len(runs) != 1 {
+		t.Fatalf("directories of runs: %v", runs)
+	}
+	if fi, _ := os.Stat(runs[0]); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("directory of the run: %v", fi.Mode())
+	}
+	for _, s := range []string{"host.sock", "plugin.sock", "net.sock"} {
+		fi, err := os.Stat(filepath.Join(runs[0], s))
 		if err != nil || fi.Mode().Perm() != 0o600 {
 			t.Fatalf("%s: %v %v", s, err, fi.Mode())
 		}
@@ -137,7 +144,7 @@ func TestHelloPlugin(t *testing.T) {
 	}
 	// another process (this test) cannot use the host's socket: the kernel
 	// says it is not the plugin
-	conn, err := grpc.NewClient("unix://"+filepath.Join(dir, "host.sock"), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient("unix://"+filepath.Join(runs[0], "host.sock"), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +156,7 @@ func TestHelloPlugin(t *testing.T) {
 		t.Fatalf("another process reached the host's socket: %v", err)
 	}
 	// the plugin's socket refuses calls without the session
-	pc, err := grpc.NewClient("unix://"+filepath.Join(dir, "plugin.sock"), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	pc, err := grpc.NewClient("unix://"+filepath.Join(runs[0], "plugin.sock"), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
 	}

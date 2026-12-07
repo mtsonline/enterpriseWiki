@@ -1,0 +1,186 @@
+package sdkplugins
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// The host answers a request to /api/v1/x/<plugin-id>/… only for an
+// action the plugin declared in its manifest, and checks it against the
+// action's schemas before the plugin sees it (concept 5.3): invalid input
+// gets 400 from the host and never reaches the plugin.
+
+// ErrNoAction: the plugin declares no action for the method and path.
+var ErrNoAction = errors.New("the plugin has no such action")
+
+// action is a declared action, ready to match and check requests.
+type action struct {
+	def               *pluginv1.Action
+	segs              []string // literal segments, or "{name}" for a parameter
+	path, query, body *jsonschema.Schema
+}
+
+// compileActions prepares the actions of a manifest. Actions checked on a
+// category or element are not supported yet: the host could not check
+// their permission, so such a manifest is refused rather than run
+// without the check.
+func compileActions(mf *pluginv1.Manifest) ([]*action, error) {
+	var out []*action
+	for _, a := range mf.GetActions() {
+		if s := a.GetPermission().GetScope(); s != pluginv1.Permission_SCOPE_UNSPECIFIED && s != pluginv1.Permission_SCOPE_GLOBAL {
+			return nil, fmt.Errorf("action %s: permissions on a category or element are not supported for SDK plugins yet", a.GetId())
+		}
+		c := &action{def: a, segs: strings.Split(a.GetPath(), "/")}
+		var err error
+		if c.path, err = compileSchema(a.GetPathParams().GetJson()); err != nil {
+			return nil, fmt.Errorf("action %s: path_params: %w", a.GetId(), err)
+		}
+		if c.query, err = compileSchema(a.GetQuery().GetJson()); err != nil {
+			return nil, fmt.Errorf("action %s: query: %w", a.GetId(), err)
+		}
+		if c.body, err = compileSchema(a.GetBody().GetJson()); err != nil {
+			return nil, fmt.Errorf("action %s: body: %w", a.GetId(), err)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// compileSchema compiles a JSON schema; nil for none. References to other
+// documents are refused (the schema must stand alone, nothing is loaded).
+func compileSchema(text string) (*jsonschema.Schema, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(text))
+	if err != nil {
+		return nil, err
+	}
+	c := jsonschema.NewCompiler()
+	c.UseLoader(refuseLoader{})
+	if err := c.AddResource("plugin:schema.json", doc); err != nil {
+		return nil, err
+	}
+	return c.Compile("plugin:schema.json")
+}
+
+// refuseLoader loads nothing: a schema cannot make the host fetch a URL
+// or read a file.
+type refuseLoader struct{}
+
+func (refuseLoader) Load(u string) (any, error) {
+	return nil, fmt.Errorf("schema references are not loaded: %s", u)
+}
+
+// match returns the path parameters if the action has this path.
+func (a *action) match(segs []string) (map[string]string, bool) {
+	if len(segs) != len(a.segs) {
+		return nil, false
+	}
+	params := map[string]string{}
+	for i, s := range a.segs {
+		if name, ok := strings.CutPrefix(s, "{"); ok {
+			if segs[i] == "" {
+				return nil, false
+			}
+			params[strings.TrimSuffix(name, "}")] = segs[i]
+			continue
+		}
+		if s != segs[i] {
+			return nil, false
+		}
+	}
+	return params, true
+}
+
+// Match is a request matched to a declared action.
+type Match struct {
+	Action     *pluginv1.Action
+	PathParams map[string]string
+	act        *action
+	entry      *entry
+}
+
+// Find matches method and path (below /api/v1/x/<plugin-id>/, already
+// unescaped by the server) to an action of a running plugin.
+func (m *Manager) Find(pluginID, method, path string) (*Match, error) {
+	if m == nil {
+		return nil, ErrNoAction
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var e *entry
+	for _, x := range m.entries {
+		if x.info.ID == pluginID && x.info.Error == "" && x.plugin != nil {
+			e = x
+		}
+	}
+	if e == nil {
+		return nil, ErrNoAction
+	}
+	segs := strings.Split(path, "/")
+	for _, a := range e.actions {
+		if a.def.GetMethod() != method {
+			continue
+		}
+		if params, ok := a.match(segs); ok {
+			return &Match{Action: a.def, PathParams: params, act: a, entry: e}, nil
+		}
+	}
+	return nil, ErrNoAction
+}
+
+// Check checks the path parameters, the query and the body against the
+// action's schemas. Path and query values are strings; a query parameter
+// given more than once is refused. A body is only accepted where the
+// action declares one.
+func (mt *Match) Check(query url.Values, body []byte) error {
+	params := map[string]any{}
+	for k, v := range mt.PathParams {
+		params[k] = v
+	}
+	if mt.act.path != nil {
+		if err := mt.act.path.Validate(params); err != nil {
+			return fmt.Errorf("path: %w", err)
+		}
+	}
+	q := map[string]any{}
+	for k, v := range query {
+		if len(v) != 1 {
+			return fmt.Errorf("query: %s more than once", k)
+		}
+		q[k] = v[0]
+	}
+	switch {
+	case mt.act.query != nil:
+		if err := mt.act.query.Validate(q); err != nil {
+			return fmt.Errorf("query: %w", err)
+		}
+	case len(q) > 0:
+		return errors.New("query: the action takes no query parameters")
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		if mt.act.body != nil {
+			return errors.New("body: missing")
+		}
+		return nil
+	}
+	if mt.act.body == nil {
+		return errors.New("body: the action takes none")
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("body: not JSON: %w", err)
+	}
+	if err := mt.act.body.Validate(doc); err != nil {
+		return fmt.Errorf("body: %w", err)
+	}
+	return nil
+}
