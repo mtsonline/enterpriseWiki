@@ -4272,6 +4272,13 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandboxRequired$",
 	},
 	{
+		ID: "db.tx-retry", About: "a transaction broken off by a deadlock is not run again (the site reset failed)",
+		File: "internal/db/db.go",
+		Old:  "\t\tif err == nil || !IsConflict(err) || try == txTries {",
+		New:  "\t\tif err == nil || try > 0 {",
+		Pkg:  "./internal/db/", Tests: "^TestTxRetry$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",
