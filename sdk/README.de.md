@@ -13,7 +13,9 @@ Was es bisher gibt (Phase P3a):
   und schreibt ihm eine JSON-Zeile auf die Standardeingabe: das einmalige Startgeheimnis und zwei Unix-Sockets (den des
   Wirts und den des Plugins). Das Plugin weist das Geheimnis in `Host.Hello` nach und bekommt eine Sitzung, die jeder
   Aufruf in beide Richtungen mitträgt. Schließt der Wirt die Standardeingabe, beendet sich das Plugin;
-- [`examples/hello`](examples/hello): das kleinste Plugin.
+- `plugin.ServeHTTP` beantwortet die Aktionen des Plugins mit einem gewöhnlichen `http.Handler`; `plugin.Call` liefert
+  Person und Aufruf-Token der Anfrage, und mit `plugin.ForCall` handeln Aufrufe an den Wirt für diese Person;
+- [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
 
