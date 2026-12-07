@@ -14,7 +14,9 @@ What exists so far (phase P3a):
   line of JSON to its standard input: the one-time start secret and two Unix sockets (the host's and the plugin's).
   The plugin proves the secret in `Host.Hello` and gets a session that every call in both directions carries. When the
   host closes the standard input, the plugin ends;
-- [`examples/hello`](examples/hello): the smallest plugin.
+- `plugin.ServeHTTP` answers the plugin's actions with an ordinary `http.Handler`; `plugin.Call` gives the person and
+  the call token of the request, and `plugin.ForCall` makes calls to the host act for that person;
+- [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.
 
