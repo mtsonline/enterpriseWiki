@@ -4225,8 +4225,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.token-fallback", About: "an invalid call token falls back to the plugin account",
 		File: "internal/sdkhost/backend.go",
-		Old:  "\t\treturn nil, \"\", status.Error(codes.Unauthenticated, err.Error())",
-		New:  "\t\treturn nil, \"\", nil",
+		Old:  "\t\treturn nil, status.Error(codes.Unauthenticated, err.Error())",
+		New:  "\t\treturn nil, nil",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
 	},
 	{

@@ -56,11 +56,19 @@ type Backend interface {
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
-	// Person is the person of the call token; nil means the plugin
-	// account.
-	Person *pluginv1.Principal
-	Site   string
+	// Caller is whom the call acts for (its call token); nil means the
+	// plugin account.
+	Caller *Caller
 	Checks []*pluginv1.CheckPermissionRequest
+}
+
+// Caller is whom a call of the plugin to the host acts for: the person
+// and site of a request, and the wiki's own record of the identity
+// (Call.Identity), handed back unchanged.
+type Caller struct {
+	Principal *pluginv1.Principal
+	Site      string
+	Identity  any
 }
 
 // Spec is what the host needs to run a plugin.

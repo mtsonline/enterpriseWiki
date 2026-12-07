@@ -27,8 +27,11 @@ type fakeBackend struct {
 
 func (f *fakeBackend) CheckPermissions(_ context.Context, q PermissionQuery) ([]bool, error) {
 	who := "plugin"
-	if q.Person != nil {
-		who = q.Person.GetPerson().GetUsername()
+	if q.Caller != nil {
+		who = q.Caller.Principal.GetPerson().GetUsername()
+		if q.Caller.Identity != "identity of ada" {
+			return nil, errors.New("the identity of the request did not come back")
+		}
 	}
 	f.mu.Lock()
 	f.asked = append(f.asked, q.PluginID+"/"+who)
@@ -84,7 +87,7 @@ func TestHostBasics(t *testing.T) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		if err := p.ForwardHTTP(rec, httptest.NewRequest("GET", "/api/v1/x/test.bad/host?"+query, nil),
-			Call{Principal: person("ada"), Path: "host", MaxBody: 1, MaxResponse: 1 << 20}); err != nil {
+			Call{Principal: person("ada"), Identity: "identity of ada", Path: "host", MaxBody: 1, MaxResponse: 1 << 20}); err != nil {
 			t.Fatal(err)
 		}
 		var out struct {

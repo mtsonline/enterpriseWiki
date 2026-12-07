@@ -63,6 +63,11 @@ type Call struct {
 	PathParamsJSON string
 	MaxBody        int64 // bytes of the request body
 	MaxResponse    int64 // bytes of the answer body
+	// Identity is the wiki's own record of whom the request acts for. The
+	// host keeps it with the call token and hands it back to the Backend
+	// unchanged, so that a check for the person uses exactly the identity
+	// of the request (an API key's limits, --as), not a new sign-in.
+	Identity any
 }
 
 // ErrBadAnswer marks an answer of the plugin that breaks the contract.
@@ -70,9 +75,8 @@ var ErrBadAnswer = errors.New("the plugin's answer breaks the contract")
 
 // caller is what a call token stands for.
 type caller struct {
-	principal *pluginv1.Principal
-	site      string
-	expires   time.Time
+	Caller
+	expires time.Time
 }
 
 // newCallToken registers a call token for c; the returned function
@@ -87,7 +91,7 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 	if p.tokens == nil {
 		p.tokens = map[string]caller{}
 	}
-	p.tokens[tok] = caller{principal: c.Principal, site: c.Site, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
+	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
 	p.mu.Unlock()
 	return tok, func() {
 		p.mu.Lock()
@@ -97,25 +101,26 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 }
 
 // CallerOf returns whom a call of the plugin to the host acts for: the
-// person of a valid call token in the metadata, or (ok false) the plugin's
+// person of a valid call token in the metadata, or nil for the plugin's
 // own account. A token that is unknown or expired is an error, never the
 // plugin account.
-func (p *Plugin) CallerOf(ctx context.Context) (principal *pluginv1.Principal, site string, ok bool, err error) {
+func (p *Plugin) CallerOf(ctx context.Context) (*Caller, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	got := md.Get(CallTokenHeader)
 	if len(got) == 0 {
-		return nil, "", false, nil
+		return nil, nil
 	}
 	if len(got) != 1 {
-		return nil, "", false, errors.New("more than one call token")
+		return nil, errors.New("more than one call token")
 	}
 	p.mu.Lock()
 	c, found := p.tokens[got[0]]
 	p.mu.Unlock()
 	if !found || time.Now().After(c.expires) {
-		return nil, "", false, errors.New("unknown or expired call token")
+		return nil, errors.New("unknown or expired call token")
 	}
-	return c.principal, c.site, true, nil
+	out := c.Caller
+	return &out, nil
 }
 
 // ForwardHTTP hands the checked request r to the plugin and writes its
