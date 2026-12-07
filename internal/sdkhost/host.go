@@ -237,8 +237,11 @@ func (p *Plugin) runOnce() error {
 
 	// the process, in its sandbox
 	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrSpawnRefused):
 		return fmt.Errorf("%w: %v", errRefused, err)
+	case err != nil:
+		return err // out of reach for a moment: try again
 	}
 	peer := proc.Peer()
 	lis.peer.Store(&peer)

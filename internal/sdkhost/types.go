@@ -192,6 +192,12 @@ func AnswerStarted(err error) bool {
 	return errors.As(err, &w)
 }
 
+// ErrSpawnRefused marks a start a spawner will never make (a program it
+// may not run, a limit out of range): the host switches the plugin off. A
+// spawner that is only out of reach for a moment returns another error,
+// and the host tries again with its waits.
+var ErrSpawnRefused = errors.New("start refused")
+
 // A Spawner starts the process of a plugin. The host keeps everything
 // that concerns rights and data (its sockets, the start secret, the
 // proxy, restarts); a spawner only starts the process in its sandbox,

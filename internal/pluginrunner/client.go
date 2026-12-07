@@ -21,6 +21,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 )
 
+// runnerWait is how long the wiki waits for a runner that is not there
+// yet (both services start at the same time).
+var runnerWait = 2 * time.Minute
+
 // Client is the wiki's side: an sdkhost.Spawner that starts plugins
 // through the runner. The runner must be another user than the wiki (its
 // socket's other end is checked); that user is the peer the host then
@@ -67,7 +71,12 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, out
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode >= 300 {
-		return res.StatusCode, fmt.Errorf("runner: %s: %s", res.Status, bytes.TrimSpace(raw))
+		err := fmt.Errorf("runner: %s: %s", res.Status, bytes.TrimSpace(raw))
+		if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {
+			// the runner will never do this: not worth trying again
+			err = fmt.Errorf("%w: %v", sdkhost.ErrSpawnRefused, err)
+		}
+		return res.StatusCode, err
 	}
 	if out != nil && res.StatusCode == http.StatusOK {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -87,9 +96,20 @@ func (c *Client) Status(ctx context.Context) (StatusResponse, error) {
 // Sandbox is the runner's: Landlock of its kernel (gVisor may differ from
 // the wiki's), or off when both the wiki and the runner say so.
 func (c *Client) Sandbox(s sdkhost.Sandbox) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// the runner may start after the wiki: wait for it a while
+	ctx, cancel := context.WithTimeout(context.Background(), runnerWait)
 	defer cancel()
-	st, err := c.Status(ctx)
+	var st StatusResponse
+	var err error
+	for {
+		if st, err = c.Status(ctx); err == nil || errors.Is(err, sdkhost.ErrSpawnRefused) || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
 	switch {
 	case err != nil:
 		return "", err

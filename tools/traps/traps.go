@@ -4524,6 +4524,13 @@ var traps = []trap{
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
 	},
 	{
+		ID: "pluginrunner.refusal-final", About: "a start the runner refuses is tried again and again",
+		File: "internal/pluginrunner/client.go",
+		Old:  "\t\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
+		New:  "\t\tif res.StatusCode == http.StatusBadRequest {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefusalIsFinal$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",

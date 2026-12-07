@@ -248,3 +248,87 @@ func TestRunnerUser(t *testing.T) {
 		t.Fatalf("another user: %d %v", code, err)
 	}
 }
+
+// TestRunnerLate: the wiki may start before the runner; it waits for it,
+// and the plugin starts once the runner is there.
+func TestRunnerLate(t *testing.T) {
+	if sdkhost.LandlockABI() < 1 {
+		t.Skip("the kernel offers no Landlock")
+	}
+	base := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Socket: filepath.Join(base, "runner.sock"), Secret: []byte(strings.Repeat("s", 32)),
+		Programs: filepath.Join(base, "programs"), Data: filepath.Join(base, "data"), WikiUID: os.Getuid(), Launcher: self}
+	for _, d := range []string{cfg.Programs, cfg.Data} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	program, sum := hello(t, cfg.Programs)
+	c, err := NewClient(cfg.Socket, cfg.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		time.Sleep(1500 * time.Millisecond) // the runner comes later
+		done <- srv.Serve(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	p, err := sdkhost.Start(sdkhost.Spec{ID: "example.hello", Version: "1.0.0", Binary: program, ManifestSHA256: sum,
+		Dir: filepath.Join(cfg.Data, "example.hello"), Spawner: c, Group: true,
+		Sandbox: sdkhost.Sandbox{Launcher: cfg.Launcher}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("the wiki did not wait for the runner: %v", err)
+	}
+	defer p.Stop()
+	deadline := time.Now().Add(20 * time.Second)
+	for p.Status().State != sdkhost.StateRunning {
+		if time.Now().After(deadline) {
+			t.Fatalf("not running: %+v", p.Status())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestRunnerRefusalIsFinal: a start the runner refuses switches the
+// plugin off at once instead of trying again.
+func TestRunnerRefusalIsFinal(t *testing.T) {
+	if sdkhost.LandlockABI() < 1 {
+		t.Skip("the kernel offers no Landlock")
+	}
+	c, cfg := runner(t)
+	outside := filepath.Join(t.TempDir(), "hello")
+	program, sum := hello(t, cfg.Programs)
+	if err := os.Rename(program, outside); err != nil {
+		t.Fatal(err)
+	}
+	p, err := sdkhost.Start(sdkhost.Spec{ID: "example.hello", Version: "1.0.0", Binary: outside, ManifestSHA256: sum,
+		Dir: filepath.Join(cfg.Data, "example.hello"), Spawner: c, Group: true,
+		Sandbox: sdkhost.Sandbox{Launcher: cfg.Launcher}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Stop()
+	deadline := time.Now().Add(10 * time.Second)
+	for p.Status().State != sdkhost.StateDisabled {
+		if time.Now().After(deadline) {
+			t.Fatalf("not switched off: %+v", p.Status())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if st := p.Status(); st.Crashes != 0 || !strings.Contains(st.Reason, "refused") {
+		t.Fatalf("status %+v", st)
+	}
+}

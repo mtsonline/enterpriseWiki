@@ -51,13 +51,13 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrSpawnRefused, err)
 	}
 	lines := newTail(20)
 	cmd.Stdout = lines
 	cmd.Stderr = lines
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start: %w", err)
+		return nil, fmt.Errorf("%w: start: %v", ErrSpawnRefused, err)
 	}
 	p := &localProcess{stdin: stdin, lines: lines, pid: cmd.Process.Pid, exited: make(chan error, 1), ended: make(chan struct{})}
 	go func() {
@@ -71,7 +71,7 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 		for _, rl := range resourceLimits(lim.OpenFiles, lim.MemoryBytes, lim.FileBytes) {
 			if err := unix.Prlimit(p.pid, rl.resource, &rl.limit, nil); err != nil {
 				p.Kill()
-				return nil, fmt.Errorf("resource limit: %w", err)
+				return nil, fmt.Errorf("%w: resource limit: %v", ErrSpawnRefused, err)
 			}
 		}
 	}
