@@ -92,6 +92,32 @@ func TestSDKPluginCalls(t *testing.T) {
 	kc.token, kc.csrf = key.Token, false
 	kc.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 403)
 
+	// a critical action (safety.recent_sign_in): a fresh browser sign-in,
+	// never an API key, even one with allow_admin that has the permission
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "k2", "permissions": 15, "allow_admin": true, "expires_at": time.Now().Add(time.Hour)}, &key, 201)
+	ka := e.client()
+	ka.token, ka.csrf = key.Token, false
+	ka.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 200)
+	ka.must("POST", "/api/v1/x/example.hello/forget", nil, nil, 403)
+	admin.must("POST", "/api/v1/x/example.hello/forget", nil, nil, 204)
+
+	// every call that may change something is audited: declared
+	// (safety.changes) or by its method; reading calls are not
+	audited := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action='plugin.call' AND after->>'plugin'='example.hello'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := audited()
+	admin.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 200) // POST, nothing declared
+	admin.must("PUT", "/api/v1/x/example.hello/note", map[string]string{"text": "a"}, nil, 200)   // declared
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 200)
+	if got := audited() - before; got != 2 {
+		t.Fatalf("audited calls: %d, want 2", got)
+	}
+
 	// settings: checked against the schema of the manifest and by the
 	// plugin before they are saved, secrets masked, the plugin reads them
 	// and is told about the change

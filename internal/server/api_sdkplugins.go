@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -85,6 +86,13 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return apperr.ErrForbidden // the manifest check refuses this; never let it through
 	}
+	if a.GetSafety().GetRecentSignIn() {
+		// a critical action: a fresh browser sign-in or the command line on
+		// the server; API keys and older sessions are refused
+		if err := auth.RequireFreshSession(r.Context()); err != nil {
+			return err
+		}
+	}
 	c := s.app.Config.Get()
 	maxBody := limits.Bytes(c, limits.SDKCallBody)
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
@@ -104,7 +112,9 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		ActionID: a.GetId(), Path: r.PathValue("path"), PathParamsJSON: string(params),
 		MaxBody: maxBody, MaxResponse: limits.Bytes(c, limits.SDKCallAnswer), Identity: p,
 	}
-	if a.GetSafety().GetChanges() {
+	// every change is audited: one the action declares, and every call by
+	// a method other than GET or HEAD, declared or not
+	if a.GetSafety().GetChanges() || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		if err := audit.Log(r.Context(), s.app.DB, "plugin.call", "plugin", 0, nil,
 			map[string]string{"plugin": pluginID, "action": a.GetId()}); err != nil {
 			return err

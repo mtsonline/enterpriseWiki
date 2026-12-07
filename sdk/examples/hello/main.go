@@ -1,8 +1,9 @@
 // Command hello is the smallest SDK plugin of Enterprise Wiki: it answers
 // the handshake, starts, stops, reports that it lives (Ping) and serves its
 // actions with an ordinary http.Handler: GET greeting (for everyone signed
-// in), POST echo (with its own permission and a checked body) and a note
-// to show the other methods (PUT, PATCH, DELETE). It is the
+// in), POST echo (with its own permission and a checked body), a note to
+// show the other methods (PUT, PATCH, DELETE), summaries checked on a
+// category or an element, and POST forget as a critical action. It is the
 // example of the SDK and the plugin the tests of the host run as a real
 // process.
 package main
@@ -177,6 +178,16 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"note": text})
 	}
+	// POST forget: critical (safety.recent_sign_in); the host lets it
+	// through only for a fresh browser sign-in or the command line on the
+	// server, never for an API key
+	mux.HandleFunc("POST /forget", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		h.note = ""
+		h.mu.Unlock()
+		h.changes.Store(0)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("PUT /note", note)
 	mux.HandleFunc("PATCH /note", note)
 	mux.HandleFunc("DELETE /note", note)

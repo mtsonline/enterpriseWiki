@@ -68,6 +68,9 @@ func TestRefused(t *testing.T) {
 		"unknown grant":             {"- key: net:api.example.com", "- key: root"},
 		"grant without reason":      {"    reason: {text: {en: Reads the board service.}}\n", ""},
 		"invalid schema":            {"expect_json: '{\"id\": ${given.board}}'", "expect_json: '{\"id\": '"},
+		"instance permission":       {"permission: {key: acme.board.edit}", "permission: {key: acme.board.edit, instance: true}"},
+		"builtin command":           {"    examples:\n", "    cli: {command: [board], builtin: true}\n    examples:\n"},
+		"changing GET":              {"    examples:\n", "    safety: {changes: true}\n    examples:\n"},
 	} {
 		raw := strings.Replace(base, change[0], change[1], 1)
 		if raw == base {
