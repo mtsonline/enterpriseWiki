@@ -21,8 +21,15 @@
 //     wiki, such as passwords of the database) and its own process group.
 //   - Limits: open files (rlimit), size of messages, calls at the same
 //     time and time per call.
+//   - Landlock confines the process (sandbox.go): files only in its own
+//     directory and what it needs to run, no TCP, no signals to the wiki.
+//     Without Landlock a plugin starts only if the operator allows it.
 //
 // The host runs on Linux only (it relies on SO_PEERCRED and process
 // groups). Installing, granting and managing SDK plugins come in later
 // phases (P4, P5); this package is what they build on.
 package sdkhost
+
+// SandboxArg is the first argument with which the wiki's program is
+// started as the launcher of a plugin's sandbox (see SandboxMain).
+const SandboxArg = "__ewiki-sdk-sandbox"

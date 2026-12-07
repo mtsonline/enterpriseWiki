@@ -25,7 +25,7 @@ func person(name string) *pluginv1.Principal {
 // with the host's security headers.
 func TestForwardHTTP(t *testing.T) {
 	bin, sum := helloPlugin(t)
-	p, err := Start(Spec{ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestForwardHTTPRules(t *testing.T) {
 	bin, sum := badPlugin(t, "http")
 	lim := fast()
 	lim.CallTimeout = 500 * time.Millisecond
-	p, err := Start(Spec{ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: lim}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: lim}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -73,7 +73,7 @@ func (f *fakeBackend) Translate(_ context.Context, _, lang string, keys []*plugi
 func TestHostBasics(t *testing.T) {
 	bin, sum := badPlugin(t, "http")
 	back := &fakeBackend{}
-	p, err := Start(Spec{ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"),
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"),
 		Limits: fast(), Backend: back}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestHostBasics(t *testing.T) {
 // "unimplemented", never a made-up value.
 func TestHostBasicsWithoutBackend(t *testing.T) {
 	bin, sum := badPlugin(t, "http")
-	p, err := Start(Spec{ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
