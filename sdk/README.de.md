@@ -34,7 +34,9 @@ Was es bisher gibt (Phase P3a):
   `POST echo` mit eigenem Recht und einem Inhalt, den der Wirt nach dem Schema in `plugin.yaml` prüft; eine Notiz zeigt
   die anderen Methoden (`PUT`, `PATCH`, `DELETE note`). `GET categories/{category}/summary` und
   `GET elements/{element}/summary` brauchen sein Recht auf dieser Kategorie oder diesem Element (`category_param` im
-  Manifest); der Wirt prüft es, und das Plugin fragt den Wirt nach einem weiteren Recht dort. Seine Einstellungen zeigen `Host.GetSettings`,
+  Manifest); der Wirt prüft es, und das Plugin fragt den Wirt nach einem weiteren Recht dort. `POST forget` ist eine
+  kritische Aktion (`safety.recent_sign_in`): Der Wirt lässt sie nur nach einer frischen Anmeldung durch, nie mit einem
+  API-Schlüssel. Seine Einstellungen zeigen `Host.GetSettings`,
   `ValidateSettings` und `SettingsChanged`: Der Wirt prüft das Schema, das Plugin seine eigene Regel.
 
 Um ein Plugin in einem Wiki zu betreiben, bevor es Pakete gibt, nutzen Sie den Entwicklungsmodus: Tragen Sie das

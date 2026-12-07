@@ -34,7 +34,9 @@ What exists so far (phase P3a):
   `POST echo` with its own permission and a body the host checks against the schema in `plugin.yaml`; a note shows the
   other methods (`PUT`, `PATCH`, `DELETE note`). `GET categories/{category}/summary` and
   `GET elements/{element}/summary` need its permission on that category or element (`category_param` in the
-  manifest); the host checks it, and the plugin asks the host about another permission there. Its settings show `Host.GetSettings`, `ValidateSettings` and
+  manifest); the host checks it, and the plugin asks the host about another permission there. `POST forget` is a
+  critical action (`safety.recent_sign_in`): the host lets it through only after a fresh sign-in, never with an API
+  key. Its settings show `Host.GetSettings`, `ValidateSettings` and
   `SettingsChanged`: the host checks the schema, the plugin its own rule.
 
 To run a plugin in a wiki before packages exist, use the development mode: enter the program and its `plugin.yaml` in
