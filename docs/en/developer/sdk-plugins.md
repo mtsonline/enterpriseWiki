@@ -1,0 +1,132 @@
+# Developing SDK plugins
+
+An **SDK plugin** runs as a process of its own, confined by the wiki, and talks to the wiki only through the stable contract `ewiki.plugin.v1` (gRPC over Unix sockets). It uses only the SDK in `sdk/` (its own Go module under Apache-2.0), never the wiki's internal packages. Core plugins, which are compiled into the wiki, are described in [plugins.md](plugins.md).
+
+**State:** SDK plugins run in the **development mode** of a wiki: the administrator enters the program and its manifest in `config.yaml`. Packages, signatures and installation from the interface come later. The host offers the basic calls (permissions, settings, license, status, translations) and forwards requests to the plugin's actions. Access to content, files, people and the other extension points of the contract is not available yet. The roadmap lists the next steps.
+
+## What you need
+
+- Go (the version of `sdk/go.mod`) and a checkout of the repository. The SDK is not published as a module yet: build your plugin inside the `sdk` module (as `sdk/examples/hello` does) or point a `replace` directive in your `go.mod` to `sdk/` of the checkout.
+- A Linux server with Landlock in the kernel. The wiki starts no plugin without it, unless the operator sets `plugins.sandbox: off` (see the administrator's guide on plugins). The full sandbox needs Linux 6.12 or newer (see below).
+- A wiki you may configure (`config.yaml`), for example one started with `./scripts/build.sh` and `./bin/ewiki serve`.
+
+## The example plugin
+
+[`sdk/examples/hello`](../../../sdk/examples/hello) is the smallest complete plugin and the one the wiki's tests start as a real process. Start from a copy of it. It has two files:
+
+```
+main.go       the program: handshake, life cycle, actions
+plugin.yaml   the manifest, also embedded in the program (go:embed)
+```
+
+The program calls `plugin.Serve` with its id, version and manifest. The host checks that the manifest the program was built with is the one it loaded.
+
+```go
+//go:embed plugin.yaml
+var manifest []byte
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: "acme.board", Version: "1.0.0", Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &board{host: h} })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+```
+
+`board` embeds `pluginv1.UnimplementedPluginServer` and answers what it needs: `Start`, `Stop` and `Ping` for the life cycle, `HandleHTTP` for its actions, and `ValidateSettings` and `SettingsChanged` if it has settings.
+
+## The manifest
+
+`plugin.yaml` describes everything the host checks before the plugin sees a request. The host refuses a manifest with unknown fields, names outside the plugin's namespace, or paths that leave the plugin's part of the API. `manifest.Load` in the SDK runs the same checks, so a unit test of your plugin can load its own manifest.
+
+- **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
+- **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
+- **`grants`:** what the plugin asks the administrator for, each with a `reason`. Today these are network targets: `net:api.example.com` (port 443) or `net:api.example.com:8443`.
+- **`settings`:** a JSON schema of the plugin's settings. The administration builds its form from it.
+- **`actions`:** the plugin's API, see below.
+
+## Actions
+
+Every action is reached at `/api/v1/x/<plugin-id>/<path>` and has an id, a method, a path and exactly one rule for the caller:
+
+```yaml
+actions:
+  - id: acme.board.cards.move
+    category: CATEGORY_ACTION
+    method: POST
+    path: boards/{board}/cards/{card}/move
+    summary: {text: {en: Move a card, de: Eine Karte verschieben}}
+    permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: board}
+    path_params:
+      json: '{"type": "object", "properties": {"board": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "card": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string"}}}'
+    safety: {changes: true}
+    success_status: 200
+```
+
+- **Who may call:** `permission` (a key of the core or of the plugin), `signed_in: true` or `public: true`. The host checks it for exactly the identity of the request, so the limits of an API key and of `--as` hold.
+- **Permissions on a category:** with `scope: SCOPE_CATEGORY`, `category_param` names the path or query parameter that holds the category id, or `element:<name>` for an element id. The host answers 404 for what the person cannot see and 403 if only the permission is missing. A field of the body cannot name the category yet.
+- **Input:** `path_params`, `query` and `body` are JSON schemas. Path and query values are strings. Invalid input gets 400 from the host and never reaches the plugin. A schema cannot load other documents.
+- **Safety:** `safety.changes` marks an action that changes something; GET and HEAD actions may not change anything, because they have no CSRF protection. The host writes every changing call to the audit log, and every call by another method than GET or HEAD in any case. `safety.recent_sign_in` makes an action critical: it runs only after a sign-in in the last 15 minutes or from the command line on the server, never with an API key.
+- **Not yet supported** (the host refuses the manifest instead of skipping the check): inbound endpoints for other systems (`inbound`, `CATEGORY_PROTOCOL`) and size limits of their own (`safety.body_limit`; the expert settings `core.plugins.sdk_body_kb` and `core.plugins.sdk_answer_kb` apply).
+
+## Answering requests
+
+`plugin.ServeHTTP` turns the forwarded request into an ordinary `http.Handler` call. The path has the plugin's part of the API removed:
+
+```go
+func (b *board) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(s, b.mux())
+}
+
+func (b *board) mux() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /boards/{board}/cards/{card}/move", b.move)
+	return mux
+}
+```
+
+- `plugin.Call(r.Context())` gives the person of the request (id, user name, display name; never the e-mail address) and the call token.
+- The request carries no cookies, no `Authorization` header and not the caller's address. The answer may set only a fixed list of headers.
+
+## Calling the host
+
+`plugin.Host` is the client of the host. With `plugin.ForCall(r.Context())` a call acts for the person of the request; without it, for the plugin's own account, which has no permissions yet.
+
+```go
+res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+	Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "category", Id: board}})
+```
+
+- **Permissions:** `CheckPermission(s)` for keys of the core and of the plugin, globally or on a category or element of the request's site.
+- **Settings:** `GetSettings` gives the plugin's own settings, secrets included, and its limits. The host has checked them against the schema; `ValidateSettings` adds the plugin's own rules, and `SettingsChanged` reports a change on every node.
+- **License, status, translations:** `GetLicense`, `Status` and `Translate`.
+- **Other servers:** `Host.HTTPClient(timeout)` goes through the host's proxy and reaches only the confirmed `net:` targets. A plugin cannot open TCP connections of its own.
+
+## The sandbox
+
+The plugin may read and write only its own directory (its working directory, `HOME` and `TMPDIR`: `sdk-plugins/<plugin-id>` below `storage.path`). It may read and run programs in the system's program directories, read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect or listen by TCP (Landlock ABI 4, Linux 6.7 or newer) and cannot send signals or reach abstract Unix sockets outside its sandbox (ABI 6, Linux 6.12 or newer). On an older kernel these two locks are missing; the administration shows the sandbox as `landlock-<ABI>`. Build the program static (`CGO_ENABLED=0`) to need nothing else.
+
+## Running it in a wiki
+
+Build the program and enter it with its manifest in `config.yaml` (absolute paths):
+
+```bash
+(cd sdk && CGO_ENABLED=0 go build -o /opt/ewiki-dev/board ./examples/board)
+cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
+./bin/ewiki config set plugins.sdk_dev "[{program: /opt/ewiki-dev/board, manifest: /opt/ewiki-dev/plugin.yaml, net: [api.example.com]}]"
+```
+
+`sdk/examples/board` stands for your copy of the example. `tests/plugins/sdk-dev.sh DIR` does the same for the example plugin. Start the wiki afterwards; it starts the plugin and restarts it after a crash.
+
+- **Administration → Plugins** lists the plugin with its state, its sandbox and the reason when it does not run. A form calls any of its actions with the checks of the host, and its settings have a form of their own.
+- `ewiki plugin sdk list` shows the same on the command line. `ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]` calls an action through the API.
+- The development mode checks no signature: use it only for plugins you build or have reviewed.
+
+## Testing
+
+- Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`.
+- In the repository, the wiki's tests start `sdk/examples/hello` as a real process: `internal/sdkhost` (handshake, sandbox, proxy), `internal/sdkplugins` (development mode) and `TestSDKPluginCalls` in `internal/server` (the whole way through the API). The browser test calls its actions from the administration.

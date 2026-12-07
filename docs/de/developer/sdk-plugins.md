@@ -1,0 +1,132 @@
+# SDK-Plugins entwickeln
+
+Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und spricht mit dem Wiki nur über den stabilen Vertrag `ewiki.plugin.v1` (gRPC über Unix-Sockets). Es nutzt nur das SDK in `sdk/` (eigenes Go-Modul unter Apache-2.0), nie die internen Pakete des Wikis. Core-Plugins, die ins Wiki kompiliert werden, beschreibt [plugins.md](plugins.md).
+
+**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis: Die Administration trägt Programm und Manifest in `config.yaml` ein. Pakete, Signaturen und die Installation über die Oberfläche folgen später. Der Wirt bietet die Grundaufrufe (Rechte, Einstellungen, Lizenz, Status, Übersetzungen) und leitet Anfragen an die Aktionen des Plugins weiter. Zugriff auf Inhalte, Dateien, Personen und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
+
+## Was Sie brauchen
+
+- Go (die Version aus `sdk/go.mod`) und einen Checkout des Repositorys. Das SDK ist noch nicht als Modul veröffentlicht: Bauen Sie Ihr Plugin im Modul `sdk` (wie `sdk/examples/hello`) oder lassen Sie eine `replace`-Anweisung in Ihrer `go.mod` auf `sdk/` des Checkouts zeigen.
+- Einen Linux-Server mit Landlock im Kernel. Ohne Landlock startet das Wiki kein Plugin, außer der Betreiber setzt `plugins.sandbox: off` (siehe die Admin-Doku zu Plugins). Die volle Abschottung braucht Linux 6.12 oder neuer (siehe unten).
+- Ein Wiki, dessen `config.yaml` Sie ändern dürfen, zum Beispiel eines, das mit `./scripts/build.sh` und `./bin/ewiki serve` läuft.
+
+## Das Beispiel-Plugin
+
+[`sdk/examples/hello`](../../../sdk/examples/hello) ist das kleinste vollständige Plugin; die Tests des Wikis starten es als echten Prozess. Beginnen Sie mit einer Kopie. Es hat zwei Dateien:
+
+```
+main.go       das Programm: Handschlag, Lebenszyklus, Aktionen
+plugin.yaml   das Manifest, auch ins Programm eingebettet (go:embed)
+```
+
+Das Programm ruft `plugin.Serve` mit ID, Version und Manifest auf. Der Wirt prüft, dass das Programm mit genau dem Manifest gebaut ist, das er geladen hat.
+
+```go
+//go:embed plugin.yaml
+var manifest []byte
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: "acme.board", Version: "1.0.0", Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &board{host: h} })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+```
+
+`board` bettet `pluginv1.UnimplementedPluginServer` ein und beantwortet, was es braucht: `Start`, `Stop` und `Ping` für den Lebenszyklus, `HandleHTTP` für seine Aktionen, dazu `ValidateSettings` und `SettingsChanged`, wenn es Einstellungen hat.
+
+## Das Manifest
+
+`plugin.yaml` beschreibt alles, was der Wirt prüft, bevor das Plugin eine Anfrage sieht. Der Wirt lehnt ein Manifest mit unbekannten Feldern, Namen außerhalb des Namensraums des Plugins oder Pfaden ab, die den API-Teil des Plugins verlassen. `manifest.Load` im SDK prüft genauso; ein Unit-Test Ihres Plugins kann also sein eigenes Manifest laden.
+
+- **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
+- **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
+- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`. Heute sind das Ziele im Netz: `net:api.example.com` (Port 443) oder `net:api.example.com:8443`.
+- **`settings`:** ein JSON-Schema der Einstellungen. Die Administration baut daraus ihr Formular.
+- **`actions`:** die API des Plugins, siehe unten.
+
+## Aktionen
+
+Jede Aktion ist unter `/api/v1/x/<plugin-id>/<pfad>` erreichbar und hat eine ID, eine Methode, einen Pfad und genau eine Regel für den Aufrufer:
+
+```yaml
+actions:
+  - id: acme.board.cards.move
+    category: CATEGORY_ACTION
+    method: POST
+    path: boards/{board}/cards/{card}/move
+    summary: {text: {en: Move a card, de: Eine Karte verschieben}}
+    permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: board}
+    path_params:
+      json: '{"type": "object", "properties": {"board": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "card": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string"}}}'
+    safety: {changes: true}
+    success_status: 200
+```
+
+- **Wer aufrufen darf:** `permission` (ein Recht des Kerns oder des Plugins), `signed_in: true` oder `public: true`. Der Wirt prüft es für genau die Identität der Anfrage; die Grenzen eines API-Schlüssels und von `--as` gelten also.
+- **Rechte auf einer Kategorie:** Mit `scope: SCOPE_CATEGORY` nennt `category_param` den Pfad- oder Query-Parameter mit der ID der Kategorie, oder `element:<name>` für die ID eines Elements. Was die Person nicht sehen darf, beantwortet der Wirt mit 404; fehlt nur das Recht, mit 403. Ein Feld im Inhalt kann die Kategorie noch nicht nennen.
+- **Eingaben:** `path_params`, `query` und `body` sind JSON-Schemas. Pfad- und Query-Werte sind Zeichenketten. Ungültige Eingaben beantwortet der Wirt mit 400; sie erreichen das Plugin nie. Ein Schema kann keine anderen Dokumente laden.
+- **Sicherheit:** `safety.changes` kennzeichnet eine Aktion, die etwas ändert; Aktionen mit GET oder HEAD dürfen nichts ändern, weil diese Methoden keinen CSRF-Schutz haben. Der Wirt schreibt jeden ändernden Aufruf ins Audit-Protokoll, jeden Aufruf mit einer anderen Methode als GET oder HEAD in jedem Fall. `safety.recent_sign_in` macht eine Aktion kritisch: Sie läuft nur nach einer Anmeldung in den letzten 15 Minuten oder über die Kommandozeile auf dem Server, nie mit einem API-Schlüssel.
+- **Noch nicht unterstützt** (der Wirt lehnt das Manifest ab, statt die Prüfung auszulassen): eingehende Endpunkte für andere Systeme (`inbound`, `CATEGORY_PROTOCOL`) und eigene Größengrenzen (`safety.body_limit`; es gelten die Experteneinstellungen `core.plugins.sdk_body_kb` und `core.plugins.sdk_answer_kb`).
+
+## Anfragen beantworten
+
+`plugin.ServeHTTP` macht aus der weitergeleiteten Anfrage einen gewöhnlichen Aufruf eines `http.Handler`. Der API-Teil des Plugins ist aus dem Pfad entfernt:
+
+```go
+func (b *board) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(s, b.mux())
+}
+
+func (b *board) mux() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /boards/{board}/cards/{card}/move", b.move)
+	return mux
+}
+```
+
+- `plugin.Call(r.Context())` liefert die Person der Anfrage (ID, Benutzername, Anzeigename; nie die E-Mail-Adresse) und das Aufruf-Token.
+- Die Anfrage enthält keine Cookies, keine Kopfzeile `Authorization` und nicht die Adresse des Aufrufers. Die Antwort darf nur Kopfzeilen aus einer festen Liste setzen.
+
+## Den Wirt aufrufen
+
+`plugin.Host` ist der Client des Wirts. Mit `plugin.ForCall(r.Context())` handelt ein Aufruf für die Person der Anfrage; ohne `ForCall` handelt er für das eigene Konto des Plugins, das noch keine Rechte hat.
+
+```go
+res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+	Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "category", Id: board}})
+```
+
+- **Rechte:** `CheckPermission(s)` für Rechte des Kerns und des Plugins, global oder auf einer Kategorie oder einem Element der Site der Anfrage.
+- **Einstellungen:** `GetSettings` liefert die eigenen Einstellungen des Plugins, mit Geheimnissen, und seine Grenzen. Der Wirt hat sie nach dem Schema geprüft; `ValidateSettings` ergänzt die eigenen Regeln des Plugins, und `SettingsChanged` meldet eine Änderung auf jedem Knoten.
+- **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate`.
+- **Andere Server:** `Host.HTTPClient(timeout)` geht über den Proxy des Wirts und erreicht nur die bestätigten Ziele aus `net:`. Eigene TCP-Verbindungen kann ein Plugin nicht öffnen.
+
+## Die Abschottung
+
+Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`: `sdk-plugins/<plugin-id>` unter `storage.path`). Es darf Programme in den Programmverzeichnissen des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die Zufallsgeräte nutzen. Es kann per TCP weder Verbindungen aufbauen noch annehmen (Landlock-ABI 4, ab Linux 6.7) und außerhalb seiner Abschottung weder Signale senden noch abstrakte Unix-Sockets erreichen (ABI 6, ab Linux 6.12). Auf einem älteren Kernel fehlen diese beiden Sperren; die Administration zeigt die Abschottung als `landlock-<ABI>`. Bauen Sie das Programm statisch (`CGO_ENABLED=0`), dann braucht es nichts weiter.
+
+## Im Wiki betreiben
+
+Bauen Sie das Programm und tragen Sie es mit seinem Manifest in `config.yaml` ein (absolute Pfade):
+
+```bash
+(cd sdk && CGO_ENABLED=0 go build -o /opt/ewiki-dev/board ./examples/board)
+cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
+./bin/ewiki config set plugins.sdk_dev "[{program: /opt/ewiki-dev/board, manifest: /opt/ewiki-dev/plugin.yaml, net: [api.example.com]}]"
+```
+
+`sdk/examples/board` steht hier für Ihre Kopie des Beispiels. `tests/plugins/sdk-dev.sh VERZEICHNIS` macht dasselbe für das Beispiel-Plugin. Starten Sie danach das Wiki; es startet das Plugin und nach einem Absturz neu.
+
+- **Administration → Plugins** zeigt das Plugin mit Zustand, Abschottung und dem Grund, wenn es nicht läuft. Ein Formular ruft jede seiner Aktionen mit den Prüfungen des Wirts auf, und seine Einstellungen haben ein eigenes Formular.
+- `ewiki plugin sdk list` zeigt dasselbe auf der Kommandozeile. `ewiki plugin sdk call PLUGIN METHODE PFAD [--json INHALT] [--as BENUTZER]` ruft eine Aktion über die API auf.
+- Der Entwicklungsmodus prüft keine Signatur: Nutzen Sie ihn nur für Plugins, die Sie selbst bauen oder geprüft haben.
+
+## Testen
+
+- Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen.
+- Im Repository starten die Tests des Wikis `sdk/examples/hello` als echten Prozess: `internal/sdkhost` (Handschlag, Abschottung, Proxy), `internal/sdkplugins` (Entwicklungsmodus) und `TestSDKPluginCalls` in `internal/server` (der ganze Weg über die API). Der Browser-Test ruft seine Aktionen aus der Administration auf.

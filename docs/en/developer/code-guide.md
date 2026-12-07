@@ -1,6 +1,6 @@
 # Developer guide: where is what
 
-This guide says for every area of the wiki in which folder and file it is and what happens there. It is meant for new developers and for everybody who looks for the cause of a bug. Whoever adds, moves or renames code updates this guide in the same pull request; `go run ./tools/docscheck` checks that every linked file exists and that every package and every plugin is listed. How the parts work together is described in [architecture.md](architecture.md), plugins in [plugins.md](plugins.md), the API in [api.md](api.md) and the security tests in [security-testing.md](security-testing.md).
+This guide says for every area of the wiki in which folder and file it is and what happens there. It is meant for new developers and for everybody who looks for the cause of a bug. Whoever adds, moves or renames code updates this guide in the same pull request; `go run ./tools/docscheck` checks that every linked file exists and that every package and every plugin is listed. How the parts work together is described in [architecture.md](architecture.md), plugins in [plugins.md](plugins.md) and [sdk-plugins.md](sdk-plugins.md), the API in [api.md](api.md) and the security tests in [security-testing.md](security-testing.md).
 
 ## Conventions
 

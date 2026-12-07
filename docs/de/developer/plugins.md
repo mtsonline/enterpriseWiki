@@ -1,6 +1,6 @@
 # Plugins entwickeln
 
-Diese Seite beschreibt **Core-Plugins**: Sie werden mit dem Wiki kompiliert, laufen im Wiki-Prozess und nutzen die interne Schnittstelle `internal/coreplugin` (Go) und `@ewiki/coreplugin` (Frontend). Beide ändern sich mit dem Kern. Für Plugins anderer Anbieter entsteht ein stabiles SDK, bei dem jedes Plugin als eigener, abgeschotteter Prozess läuft; es ist noch nicht verfügbar.
+Diese Seite beschreibt **Core-Plugins**: Sie werden mit dem Wiki kompiliert, laufen im Wiki-Prozess und nutzen die interne Schnittstelle `internal/coreplugin` (Go) und `@ewiki/coreplugin` (Frontend). Beide ändern sich mit dem Kern. Für Plugins anderer Anbieter gibt es ein stabiles SDK, bei dem jedes Plugin als eigener, abgeschotteter Prozess läuft; es ist noch im Aufbau und läuft vorerst im Entwicklungsmodus eines Wikis, siehe [sdk-plugins.md](sdk-plugins.md).
 
 Ein Plugin ist ein Verzeichnis unter `plugins/` mit:
 

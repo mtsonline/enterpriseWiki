@@ -1,6 +1,6 @@
 # Developing plugins
 
-This page describes **core plugins**: they are compiled with the wiki, run in the wiki process and use the internal interface `internal/coreplugin` (Go) and `@ewiki/coreplugin` (frontend). Both change together with the core. For plugins of other vendors a stable SDK is being built, where every plugin runs as its own isolated process; it is not available yet.
+This page describes **core plugins**: they are compiled with the wiki, run in the wiki process and use the internal interface `internal/coreplugin` (Go) and `@ewiki/coreplugin` (frontend). Both change together with the core. For plugins of other vendors there is a stable SDK, where every plugin runs as its own isolated process; it is still being built and runs in the development mode of a wiki for now, see [sdk-plugins.md](sdk-plugins.md).
 
 A plugin is a directory under `plugins/` with:
 
