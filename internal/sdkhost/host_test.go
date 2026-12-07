@@ -26,6 +26,10 @@ import (
 var bins string
 
 func TestMain(m *testing.M) {
+	// the test program is also the sandbox launcher, like the wiki's
+	if len(os.Args) > 1 && os.Args[1] == SandboxArg {
+		os.Exit(SandboxMain(os.Args[2:]))
+	}
 	dir, err := os.MkdirTemp("", "ewiki-sdkhost-")
 	if err != nil {
 		panic(err)
@@ -67,6 +71,16 @@ func badPlugin(t *testing.T, mode string) (string, []byte) {
 	return bin, sum[:]
 }
 
+// sandbox confines the test plugins like the wiki does, with the test
+// program as the launcher.
+func sandbox() Sandbox {
+	self, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	return Sandbox{Launcher: self}
+}
+
 // fast are limits for tests: short waits, few crashes.
 func fast() Limits {
 	l := DefaultLimits()
@@ -99,7 +113,7 @@ func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 func TestHelloPlugin(t *testing.T) {
 	bin, sum := helloPlugin(t)
 	dir := filepath.Join(t.TempDir(), "example.hello")
-	p, err := Start(Spec{ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: dir, HostVersion: "test", Limits: fast()}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: dir, HostVersion: "test", Limits: fast()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +184,7 @@ func TestRefusedPlugins(t *testing.T) {
 	} {
 		t.Run(mode, func(t *testing.T) {
 			bin, sum := badPlugin(t, mode)
-			p, err := Start(Spec{ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
+			p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +197,7 @@ func TestRefusedPlugins(t *testing.T) {
 	}
 	// the right program, but another version installed
 	bin, sum := badPlugin(t, "good")
-	p, err := Start(Spec{ID: "test.bad", Version: "2.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "2.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +223,7 @@ func TestCrashingPlugins(t *testing.T) {
 			if mode == "silent" {
 				lim.StartTimeout = 300 * time.Millisecond
 			}
-			p, err := Start(Spec{ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: lim}, nil)
+			p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: lim}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -225,7 +239,7 @@ func TestCrashingPlugins(t *testing.T) {
 // TestRestartAfterKill: a plugin killed from outside comes back.
 func TestRestartAfterKill(t *testing.T) {
 	bin, sum := helloPlugin(t)
-	p, err := Start(Spec{ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: filepath.Join(t.TempDir(), "p"), Limits: fast()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

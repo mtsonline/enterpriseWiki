@@ -51,6 +51,8 @@ type Spec struct {
 	// Backend answers the plugin's calls to the Host service once the
 	// host checked them; nil answers them with "unimplemented".
 	Backend Backend
+	// Sandbox confines the plugin's process (see sandbox.go).
+	Sandbox Sandbox
 }
 
 // Limits of one plugin (the values come from the expert settings).
@@ -91,14 +93,16 @@ const (
 
 // Status is what the administration shows of a plugin.
 type Status struct {
-	State     string    `json:"state"`
-	Reason    string    `json:"reason,omitempty"`
-	Message   string    `json:"message,omitempty"` // of the last Ping
-	Crashes   int       `json:"crashes"`
-	Since     time.Time `json:"since"`
-	PID       int       `json:"pid,omitempty"`
-	SDK       string    `json:"sdk,omitempty"`
-	LastLines []string  `json:"last_lines,omitempty"` // of the standard error, for the reason of a crash
+	State   string    `json:"state"`
+	Reason  string    `json:"reason,omitempty"`
+	Message string    `json:"message,omitempty"` // of the last Ping
+	Crashes int       `json:"crashes"`
+	Since   time.Time `json:"since"`
+	PID     int       `json:"pid,omitempty"`
+	SDK     string    `json:"sdk,omitempty"`
+	// Sandbox is how the plugin is confined: "landlock-<ABI>" or "off".
+	Sandbox   string   `json:"sandbox"`
+	LastLines []string `json:"last_lines,omitempty"` // of the standard error, for the reason of a crash
 }
 
 // errRefused marks a start that must not be repeated (the plugin is not
@@ -130,11 +134,23 @@ func Start(spec Spec, log *slog.Logger) (*Plugin, error) {
 	if spec.Limits == (Limits{}) {
 		spec.Limits = DefaultLimits()
 	}
+	sandbox := "off"
+	if !spec.Sandbox.Off {
+		abi := LandlockABI()
+		switch {
+		case !filepath.IsAbs(spec.Sandbox.Launcher):
+			return nil, errors.New("sdkhost: no launcher for the sandbox")
+		case abi < 1:
+			// never start a plugin unconfined unless the operator said so
+			return nil, errors.New("sdkhost: the kernel offers no Landlock; plugins can only run without a sandbox if config.yaml allows it")
+		}
+		sandbox = fmt.Sprintf("landlock-%d", abi)
+	}
 	if log == nil {
 		log = slog.Default()
 	}
 	p := &Plugin{spec: spec, log: log.With("plugin", spec.ID), stop: make(chan struct{}), done: make(chan struct{}),
-		status: Status{State: StateStarting, Since: time.Now()}}
+		status: Status{State: StateStarting, Since: time.Now(), Sandbox: sandbox}}
 	go p.supervise()
 	return p, nil
 }
@@ -263,6 +279,10 @@ func (p *Plugin) runOnce() error {
 
 	// the process, with an environment of its own
 	cmd := exec.Command(p.spec.Binary) // #nosec G204 -- the program of an installed plugin
+	if !p.spec.Sandbox.Off {
+		// the launcher confines itself and then becomes the plugin
+		cmd = exec.Command(p.spec.Sandbox.Launcher, SandboxArg, p.spec.Dir, p.spec.Binary) // #nosec G204 -- the wiki's own program
+	}
 	cmd.Dir = p.spec.Dir
 	cmd.Env = []string{"HOME=" + p.spec.Dir, "TMPDIR=" + p.spec.Dir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
 	// its own process group, so that ending it ends what it started too; if

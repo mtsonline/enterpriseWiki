@@ -20,9 +20,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"os/exec"
+	"strconv"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -101,6 +105,9 @@ func (b *bad) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pl
 	case "slow":
 		<-s.Context().Done()
 		return s.Context().Err()
+	case "probe":
+		out, _ := json.Marshal(map[string]string{"err": probe(head.GetQuery())})
+		return send(200, map[string]string{"Content-Type": "application/json"}, out)
 	case "host":
 		out, _ := json.Marshal(b.callHost(s.Context(), head))
 		return send(200, map[string]string{"Content-Type": "application/json"}, out)
@@ -109,6 +116,36 @@ func (b *bad) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pl
 	out, _ := json.Marshal(map[string]any{"headers": head.GetHeaders(), "body": string(body), "token": head.GetContext().GetCallToken() != "",
 		"user": head.GetContext().GetPrincipal().GetPerson().GetUsername(), "query": head.GetQuery()})
 	return send(200, map[string]string{"Content-Type": "application/json"}, out)
+}
+
+// probe tries what the sandbox must forbid (op read, write, connect,
+// signal, exec on target) and returns the error ("" when it worked).
+func probe(query string) string {
+	q, _ := url.ParseQuery(query)
+	target := q.Get("target")
+	var err error
+	switch q.Get("op") {
+	case "read":
+		_, err = os.ReadFile(target) // #nosec G304 -- a test plugin that probes its sandbox
+	case "write":
+		err = os.WriteFile(target, []byte("x"), 0o600)
+	case "connect":
+		var c net.Conn
+		if c, err = net.DialTimeout("tcp", target, 2*time.Second); err == nil {
+			_ = c.Close()
+		}
+	case "signal":
+		pid, _ := strconv.Atoi(target)
+		err = syscall.Kill(pid, syscall.SIGCONT) // harmless, but only allowed inside the sandbox
+	case "exec":
+		err = exec.Command(target).Run() // #nosec G204 -- a test plugin that probes its sandbox
+	default:
+		err = errors.New("unknown op")
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // callHost calls the host as the query says: op (check, settings,

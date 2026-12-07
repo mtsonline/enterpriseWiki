@@ -20,6 +20,11 @@ What exists so far (phase P3a):
   call token they act for that person (only within the rights confirmed for the plugin), without one for the plugin's
   own account. A plugin can only ask about the core's permissions (`core.…`) and its own (`<plugin-id>.…`); an
   unknown or expired call token is refused, never treated as the plugin account;
+- the sandbox: the host confines every plugin with Linux Landlock. A plugin may read and write only in its own
+  directory (its working directory, `HOME` and `TMPDIR`), read and run programs in the system's program directories,
+  read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect
+  or listen by TCP, and cannot send signals to processes outside its sandbox. Outgoing connections will go through
+  the host's proxy;
 - [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.

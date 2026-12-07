@@ -19,6 +19,11 @@ Was es bisher gibt (Phase P3a):
   Aufruf-Token handeln sie für diese Person (nur im Rahmen der für das Plugin bestätigten Rechte), ohne Token für das
   eigene Konto des Plugins. Ein Plugin kann nur nach Rechten des Kerns (`core.…`) und eigenen (`<plugin-id>.…`)
   fragen; ein unbekanntes oder abgelaufenes Aufruf-Token wird abgelehnt, nie als Plugin-Konto behandelt;
+- die Abschottung: Der Wirt schließt jedes Plugin mit Linux Landlock ein. Ein Plugin darf nur in seinem eigenen
+  Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`), Programme in den Programmverzeichnissen
+  des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die
+  Zufallsgeräte nutzen. Es kann per TCP weder Verbindungen aufbauen noch annehmen und keinen Prozessen außerhalb
+  seiner Abschottung Signale senden. Ausgehende Verbindungen laufen später über den Proxy des Wirts;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
