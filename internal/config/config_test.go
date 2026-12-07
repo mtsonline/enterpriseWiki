@@ -61,6 +61,19 @@ func TestValidate(t *testing.T) {
 		t.Error("invalid mode accepted")
 	}
 	c = Defaults()
+	c.Plugins.Sandbox = "none"
+	if Validate(c) == nil {
+		t.Error("an unknown sandbox accepted")
+	}
+	c.Plugins.Sandbox = "off"
+	if err := Validate(c); err != nil {
+		t.Errorf("plugins.sandbox: off refused: %v", err)
+	}
+	c.Plugins.SDKDev = []SDKDevPlugin{{Program: "hello", Manifest: "/x/plugin.yaml"}}
+	if Validate(c) == nil {
+		t.Error("a relative program of an SDK plugin accepted")
+	}
+	c = Defaults()
 	c.I18n.Languages = []string{"en", "EN"}
 	if Validate(c) == nil {
 		t.Error("invalid language code accepted")

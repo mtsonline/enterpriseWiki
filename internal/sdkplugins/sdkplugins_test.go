@@ -3,6 +3,7 @@
 package sdkplugins
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,5 +123,28 @@ func TestDevModeNet(t *testing.T) {
 	m.Load([]config.SDKDevPlugin{{Program: program, Manifest: mf, Net: []string{"api.example.com"}}}, Options{})
 	if l := m.List(); len(l) != 1 || !strings.Contains(l[0].Error, "not a target the manifest asks for") {
 		t.Fatalf("%+v", l)
+	}
+}
+
+// TestSandboxOff: with plugins.sandbox: off the plugin runs unconfined and
+// says so; without it the sandbox is on (see TestDevMode).
+func TestSandboxOff(t *testing.T) {
+	program, mf := hello(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(nil)
+	m.Load([]config.SDKDevPlugin{{Program: program, Manifest: mf}},
+		Options{Dir: filepath.Join(t.TempDir(), "sdk-plugins"), Launcher: self, SandboxOff: true})
+	m.Start()
+	defer m.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := m.WaitRunning(ctx, "example.hello"); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.List()[0].Status; st == nil || st.Sandbox != "off" {
+		t.Fatalf("status: %+v", st)
 	}
 }
