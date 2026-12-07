@@ -12,6 +12,7 @@ Security first: a version is released only when all checks are green. They run i
 | `TestSecurityBaseline` | attacks on the HTTP layer: headers/CSP, cookie flags, access rights and privilege escalation, injection, path traversal, stored XSS, brute force, X-Forwarded-For bypass, user enumeration, host header, CSRF, oversized requests | `internal/server/security_test.go` |
 | `TestContentHostileParams` | every parameter of every block and every block option, with values that try to break out (markup, attributes, URLs, CSS, JSON); answers of the HTTP block and external feeds in every format and layout; the rendered page must not contain anything that runs, injects markup or loads foreign styles. First every block and option must take effect with valid values, so the hostile values do not only test an error message. In the browser the same for the CSS of the options (`blockoptions.test.ts`) | `internal/server/content_hostile_test.go` |
 | Further tests | separation of sites, second factor, allowed networks, open redirects (`SafeNext`), trusted proxies | `m18_test.go`, `proxy_test.go`, `internal/auth` |
+| `scripts/test-docker-runner.sh` | the runner of SDK plugins in Docker Compose: a probe plugin (`tests/plugins/probe`) tries through the wiki to read the wiki's files and the runner's secret, to connect by TCP (also to the database) and UDP, to command the runner and to signal it; every attempt must fail, and it must run as the runner's user | job *Docker images* |
 | `scripts/test-docker-proxy.sh` | input to `docker-setup.sh` (malicious input too), proxy without root rights, read-only file system, certificates only for own host names | job *Docker images* |
 
 New features come with a test of the permission check (who may, who may not – also with API keys and on other sites). New `#nosec` exceptions need a reason why there is no risk.
@@ -36,7 +37,7 @@ scripts/precheck.sh a11y          # only the quick accessibility run (a few minu
 | `e2e` | build, a fresh wiki on its own database and port, all browser tests with axe, `tools/uicoverage` |
 | `a11y` | build, a fresh wiki on the port after `EWIKI_PRECHECK_PORT`, the quick accessibility run (see below); not part of `all`, `e2e` checks the same and more |
 | `security` | `govulncheck`, `gosec`, `npm audit` |
-| `docker` | image build and the Docker tests (`test-docker-plugins.sh`, `test-docker-proxy.sh`); needs a running Docker |
+| `docker` | image build and the Docker tests (`test-docker-plugins.sh`, `test-docker-proxy.sh`, `test-docker-runner.sh`); needs a running Docker |
 
 The long parts run side by side (`EWIKI_PRECHECK_JOBS`, default: number of CPUs, at most 4), each with a log of its own; at the end the script shows the failed tests. It needs a PostgreSQL user that may create databases (`EWIKI_PRECHECK_PG`, default `postgres://wiki:wiki@localhost:5432`) and removes its databases again. The tests against real sign-in, office and search systems stay in the CI (jobs *Sign-in*, *Office*, *External search*); their start scripts in `tests/auth`, `tests/office` and `tests/search` also run locally with Docker.
 

@@ -272,6 +272,14 @@ jobs:
         run: scripts/test-docker-proxy.sh enterprisewiki:ci
       - name: docker-setup.sh run by root (own user, group docker, files and containers of that user)
         run: sudo scripts/test-docker-setup-root.sh enterprisewiki:ci
+      # the probe plugin of the runner's test is built with the Go of go.mod
+      - name: Go version from go.mod
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      - name: runner of SDK plugins (Compose service plugins, another user, no network, probe plugin)
+        run: scripts/test-docker-runner.sh enterprisewiki:ci
       - name: bundled reverse proxy (Caddyfile for every CA, compose profile)
         run: |
           for ca in letsencrypt letsencrypt-staging zerossl; do

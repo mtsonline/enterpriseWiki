@@ -148,7 +148,8 @@ plugins:
 
   Programme des Entwicklungsmodus gehören dann nach `/var/lib/ewiki-plugins/programs`.
 - *Administration → Plugins* zeigt je Plugin, ob es im Läufer oder im Prozess des Wikis läuft. `plugins.sandbox` des Wikis und `--sandbox` des Läufers müssen übereinstimmen, sonst startet kein Plugin.
-- Docker Compose und gVisor folgen.
+- **Docker Compose:** Antworten Sie mit *ja*, wenn `./docker-setup.sh` fragt, ob SDK-Plugins mit dem Läufer starten sollen, oder setzen Sie `EWIKI_PLUGINS=runner` in `.env` und starten Sie das Skript noch einmal. Es ergänzt das Profil `plugins`, wählt für den Läufer eine Benutzer-ID, die nie die des Wikis ist (`EWIKI_PLUGIN_RUNNER_UID`, Vorgabe 10003), und legt `./data/plugins` an (`programs`, `data`, `run` und die Datei mit dem Geheimnis). Der Dienst `plugins` nutzt dasselbe Image und läuft unter diesem Benutzer in der Gruppe des Wikis, mit `network_mode: none`, nur lesend, ohne Capabilities und mit Grenzen für alle Plugins zusammen (`EWIKI_PLUGINS_MEMORY`, `EWIKI_PLUGINS_PIDS`, `EWIKI_PLUGINS_CPUS`). Das Wiki findet ihn über `EWIKI_PLUGIN_RUNNER_*` in `.env`; ein `plugins.runner` in `config.yaml` hat Vorrang. Programme des Entwicklungsmodus gehören nach `./data/plugins/programs` (in den Containern: `/plugins/programs`). Das Geheimnis ist für die Gruppe lesbar, also auch für Plugins, wo Landlock fehlt; der Läufer gehorcht trotzdem nur dem Benutzer des Wikis.
+- gVisor folgt.
 
 ## Katalog (1-Klick-Installation)
 

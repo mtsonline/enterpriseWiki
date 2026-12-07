@@ -182,6 +182,7 @@ dockertests() {
 	docker build --target pkcs11 -t enterprisewiki-pkcs11:ci .
 	scripts/test-docker-plugins.sh
 	scripts/test-docker-proxy.sh enterprisewiki:ci
+	scripts/test-docker-runner.sh enterprisewiki:ci
 	if [ "$(id -u)" = 0 ]; then scripts/test-docker-setup-root.sh enterprisewiki:ci; else sudo scripts/test-docker-setup-root.sh enterprisewiki:ci; fi
 }
 
