@@ -882,6 +882,12 @@ type Plugins struct {
 	// the administration. Only in config.yaml (FileOnly): an administrator
 	// account alone must not start programs on the server.
 	SDKDev []SDKDevPlugin `yaml:"sdk_dev,omitempty" json:"sdk_dev"`
+	// Sandbox is how SDK plugins are confined: "" or "landlock" (the
+	// default: without Landlock in the kernel no plugin starts) or "off"
+	// (plugins run unconfined; only for servers whose kernel has no
+	// Landlock). Only in config.yaml (decision of the project owner,
+	// 07.12.2026).
+	Sandbox string `yaml:"sandbox,omitempty" json:"sandbox"`
 }
 
 // SDKDevPlugin is an SDK plugin of the development mode.
@@ -1612,6 +1618,9 @@ func Validate(c *Config) error {
 	}
 	if err := validateSDKDev(c.Plugins.SDKDev); err != nil {
 		return err
+	}
+	if s := c.Plugins.Sandbox; s != "" && s != "landlock" && s != "off" {
+		return errors.New("plugins.sandbox: landlock (the default) or off")
 	}
 	if t := c.Secrets.TPM; t != "" && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "unix:/") {
 		return errors.New("secrets.tpm: an absolute device path (such as /dev/tpmrm0) or unix: and the absolute path of a socket")

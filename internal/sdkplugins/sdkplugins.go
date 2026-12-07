@@ -109,6 +109,8 @@ type Options struct {
 	Backend sdkhost.Backend
 	// HostVersion is told to the plugins.
 	HostVersion string
+	// SandboxOff runs the plugins without Landlock (plugins.sandbox: off).
+	SandboxOff bool
 }
 
 // Load reads and checks the configured plugins without starting them, so
@@ -200,7 +202,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	p, err := start(sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
-		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher},
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff},
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 	}, m.log)
 	if err != nil {
