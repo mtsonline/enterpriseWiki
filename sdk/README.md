@@ -16,6 +16,10 @@ What exists so far (phase P3a):
   host closes the standard input, the plugin ends;
 - `plugin.ServeHTTP` answers the plugin's actions with an ordinary `http.Handler`; `plugin.Call` gives the person and
   the call token of the request, and `plugin.ForCall` makes calls to the host act for that person;
+- the basic calls to the host (`Host.CheckPermission(s)`, `GetSettings`, `GetLicense`, `Status`, `Translate`): with a
+  call token they act for that person (only within the rights confirmed for the plugin), without one for the plugin's
+  own account. A plugin can only ask about the core's permissions (`core.…`) and its own (`<plugin-id>.…`); an
+  unknown or expired call token is refused, never treated as the plugin account;
 - [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.

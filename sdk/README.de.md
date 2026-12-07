@@ -15,6 +15,10 @@ Was es bisher gibt (Phase P3a):
   Aufruf in beide Richtungen mitträgt. Schließt der Wirt die Standardeingabe, beendet sich das Plugin;
 - `plugin.ServeHTTP` beantwortet die Aktionen des Plugins mit einem gewöhnlichen `http.Handler`; `plugin.Call` liefert
   Person und Aufruf-Token der Anfrage, und mit `plugin.ForCall` handeln Aufrufe an den Wirt für diese Person;
+- die Grundaufrufe an den Wirt (`Host.CheckPermission(s)`, `GetSettings`, `GetLicense`, `Status`, `Translate`): mit
+  Aufruf-Token handeln sie für diese Person (nur im Rahmen der für das Plugin bestätigten Rechte), ohne Token für das
+  eigene Konto des Plugins. Ein Plugin kann nur nach Rechten des Kerns (`core.…`) und eigenen (`<plugin-id>.…`)
+  fragen; ein unbekanntes oder abgelaufenes Aufruf-Token wird abgelehnt, nie als Plugin-Konto behandelt;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.

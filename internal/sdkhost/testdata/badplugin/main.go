@@ -20,12 +20,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -38,6 +41,7 @@ const Manifest = "test manifest of test.bad"
 
 type bad struct {
 	pluginv1.UnimplementedPluginServer
+	host *plugin.Host
 	hung atomic.Bool
 }
 
@@ -97,11 +101,65 @@ func (b *bad) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pl
 	case "slow":
 		<-s.Context().Done()
 		return s.Context().Err()
+	case "host":
+		out, _ := json.Marshal(b.callHost(s.Context(), head))
+		return send(200, map[string]string{"Content-Type": "application/json"}, out)
 	}
 	// echo: what reached the plugin
 	out, _ := json.Marshal(map[string]any{"headers": head.GetHeaders(), "body": string(body), "token": head.GetContext().GetCallToken() != "",
 		"user": head.GetContext().GetPrincipal().GetPerson().GetUsername(), "query": head.GetQuery()})
 	return send(200, map[string]string{"Content-Type": "application/json"}, out)
+}
+
+// callHost calls the host as the query says: op (check, settings,
+// translate, status, license), token (call: the call token of the request,
+// fake: a made-up one, else none) and key (repeated).
+func (b *bad) callHost(ctx context.Context, head *pluginv1.HttpRequestHead) map[string]any {
+	q, _ := url.ParseQuery(head.GetQuery())
+	switch q.Get("token") {
+	case "call":
+		ctx = metadata.AppendToOutgoingContext(ctx, plugin.CallTokenHeader, head.GetContext().GetCallToken())
+	case "fake":
+		ctx = metadata.AppendToOutgoingContext(ctx, plugin.CallTokenHeader, "0123456789abcdef")
+	}
+	var res any
+	var err error
+	switch q.Get("op") {
+	case "check":
+		req := &pluginv1.CheckPermissionsRequest{}
+		for _, k := range q["key"] {
+			req.Checks = append(req.Checks, &pluginv1.CheckPermissionRequest{Key: k})
+		}
+		var r *pluginv1.CheckPermissionsResponse
+		if r, err = b.host.CheckPermissions(ctx, req); err == nil {
+			res = r.GetAllowed()
+		}
+	case "settings":
+		var r *pluginv1.GetSettingsResponse
+		if r, err = b.host.GetSettings(ctx, &pluginv1.GetSettingsRequest{Instance: q.Get("instance")}); err == nil {
+			res = r.GetSettingsJson()
+		}
+	case "translate":
+		req := &pluginv1.TranslateRequest{Language: q.Get("lang")}
+		for _, k := range q["key"] {
+			req.Keys = append(req.Keys, &pluginv1.TranslateKey{Key: k})
+		}
+		var r *pluginv1.TranslateResponse
+		if r, err = b.host.Translate(ctx, req); err == nil {
+			res = r.GetTexts()
+		}
+	case "status":
+		var r *pluginv1.StatusResponse
+		if r, err = b.host.Status(ctx, &pluginv1.StatusRequest{}); err == nil {
+			res = r.GetReady()
+		}
+	case "license":
+		var r *pluginv1.GetLicenseResponse
+		if r, err = b.host.GetLicense(ctx, &pluginv1.GetLicenseRequest{}); err == nil {
+			res = r.GetLicensee()
+		}
+	}
+	return map[string]any{"result": res, "code": status.Code(err).String()}
 }
 
 func (b *bad) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
@@ -112,7 +170,7 @@ func main() {
 	info := plugin.Info{ID: "test.bad", Version: "1.0.0", Manifest: []byte(Manifest)}
 	switch mode {
 	case "good", "crash", "hang", "nostart", "http":
-		if err := plugin.Serve(info, func(*plugin.Host) pluginv1.PluginServer { return &bad{} }); err != nil {
+		if err := plugin.Serve(info, func(h *plugin.Host) pluginv1.PluginServer { return &bad{host: h} }); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

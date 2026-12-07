@@ -4216,6 +4216,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestCallToken$",
 	},
 	{
+		ID: "sdkhost.permission-namespace", About: "a plugin may ask about another plugin's permissions",
+		File: "internal/sdkhost/backend.go",
+		Old:  "\tcase strings.HasPrefix(key, \"core.\"), strings.HasPrefix(key, pluginID+\".\"):",
+		New:  "\tcase strings.HasPrefix(key, \"core.\"), key != \"\":",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
+	},
+	{
+		ID: "sdkhost.token-fallback", About: "an invalid call token falls back to the plugin account",
+		File: "internal/sdkhost/backend.go",
+		Old:  "\t\treturn nil, \"\", status.Error(codes.Unauthenticated, err.Error())",
+		New:  "\t\treturn nil, \"\", nil",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
+	},
+	{
+		ID: "sdkhost.answer-count", About: "answers of the wiki shift to other permission checks",
+		File: "internal/sdkhost/backend.go",
+		Old:  "\tif len(allowed) != len(checks) {",
+		New:  "\tif len(allowed) == 0 {",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",
