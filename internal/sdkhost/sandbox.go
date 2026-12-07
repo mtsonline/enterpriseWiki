@@ -142,6 +142,7 @@ func confine(dir, program string) error {
 	case abi >= 4:
 		size = unsafe.Offsetof(attr.Handled_access_net) + unsafe.Sizeof(attr.Handled_access_net)
 	}
+	// #nosec G103 -- the Landlock system call takes a pointer to the ruleset attributes
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), size, 0)
 	if errno != 0 {
 		return fmt.Errorf("ruleset: %w", errno)
@@ -195,7 +196,7 @@ func allow(ruleset int, path string, rights uint64, must bool) error {
 	}
 	rule := unix.LandlockPathBeneathAttr{Allowed_access: rights, Parent_fd: int32(fd)} // #nosec G115 -- a file descriptor
 	if _, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(ruleset), unix.LANDLOCK_RULE_PATH_BENEATH,
-		uintptr(unsafe.Pointer(&rule)), 0, 0, 0); errno != 0 {
+		uintptr(unsafe.Pointer(&rule)), 0, 0, 0); errno != 0 { // #nosec G103 -- the Landlock system call takes a pointer to the rule
 		return fmt.Errorf("%s: %w", path, errno)
 	}
 	return nil

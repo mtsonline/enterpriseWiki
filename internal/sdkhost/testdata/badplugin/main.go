@@ -126,7 +126,7 @@ func probe(query string) string {
 	var err error
 	switch q.Get("op") {
 	case "read":
-		_, err = os.ReadFile(target)
+		_, err = os.ReadFile(target) // #nosec G304 -- a test plugin that probes its sandbox
 	case "write":
 		err = os.WriteFile(target, []byte("x"), 0o600)
 	case "connect":
@@ -138,7 +138,7 @@ func probe(query string) string {
 		pid, _ := strconv.Atoi(target)
 		err = syscall.Kill(pid, syscall.SIGCONT) // harmless, but only allowed inside the sandbox
 	case "exec":
-		err = exec.Command(target).Run()
+		err = exec.Command(target).Run() // #nosec G204 -- a test plugin that probes its sandbox
 	default:
 		err = errors.New("unknown op")
 	}
