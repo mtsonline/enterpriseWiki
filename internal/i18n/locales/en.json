@@ -447,6 +447,7 @@
  "plugins.sdk.sandbox": "Sandbox",
  "plugins.sdk.sandbox_landlock": "Landlock (version {abi})",
  "plugins.sdk.sandbox_off": "Off",
+ "plugins.sdk.settings_title": "Settings of {name}",
  "plugins.sdk.state.degraded": "Running with a problem",
  "plugins.sdk.state.disabled": "Switched off",
  "plugins.sdk.state.restarting": "Restarting",

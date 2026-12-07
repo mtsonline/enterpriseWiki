@@ -4349,6 +4349,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
 	{
+		ID: "sdkplugins.settings-schema", About: "settings of an SDK plugin are saved without the check against its schema",
+		File: "internal/sdkplugins/settings.go",
+		Old:  "\tif err := e.settings.Validate(doc); err != nil {",
+		New:  "\tif err := e.settings.Validate(doc); err != nil && doc == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
+		ID: "sdkplugins.settings-check", About: "settings of an SDK plugin are saved without the host's and the plugin's checks",
+		File: "internal/server/api_settings.go",
+		Old:  "\tif err := s.checkSDKSettings(r, in, before); err != nil {",
+		New:  "\tif err := s.checkSDKSettings(r, in, before); err != nil && before == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",

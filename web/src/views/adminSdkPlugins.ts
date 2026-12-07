@@ -6,6 +6,7 @@ import { api, ApiError } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { button, field, select, textArea, textInput } from '../components/ui';
+import { pluginSettingsForm, type SettingField } from '../components/settings';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
@@ -20,6 +21,27 @@ interface SdkPlugin {
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
+  settings_schema?: string;
+}
+
+interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
+
+/** A setting is secret by its name, as everywhere in the wiki. */
+const secretName = (k: string) => /password|secret/i.test(k) || /(_key|_token)$/i.test(k) || k.toLowerCase() === 'token';
+
+/** settingsFields builds the form fields from the plugin's JSON schema. */
+function settingsFields(schema: string, lang: string): SettingField[] {
+  let props: Record<string, SchemaProp> = {};
+  try { props = (JSON.parse(schema) as { properties?: Record<string, SchemaProp> }).properties ?? {}; } catch { return []; }
+  return Object.entries(props).map(([key, p]) => {
+    const tr = p['x-ewiki-i18n']?.[lang];
+    const f: SettingField = { key, label: tr?.title ?? p.title ?? key, help: tr?.description ?? p.description };
+    if (p.enum) { f.type = 'select'; f.options = p.enum.map((v) => ({ value: v, label: v })); }
+    else if (p.type === 'boolean') f.type = 'bool';
+    else if (p.type === 'integer' || p.type === 'number') f.type = 'number';
+    else if (secretName(key)) f.type = 'secret';
+    return f;
+  });
 }
 
 const STATE_BADGE: Record<string, string> = { running: 'ok', starting: 'info', restarting: 'warn', degraded: 'warn', disabled: 'danger', stopped: 'warn' };
@@ -99,6 +121,15 @@ function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
   return form;
 }
 
+/** settingsSection is the settings form of a plugin (null: it has none). */
+async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
+  if (!p.settings_schema || p.error) return null;
+  const fields = settingsFields(p.settings_schema, lang);
+  if (!fields.length) return null;
+  const form = await pluginSettingsForm(p.id, fields, t('plugins.sdk.settings_title', { name: p.id }));
+  return form.el;
+}
+
 /** sdkPlugins is the panel; null when no SDK plugin is configured. */
 export async function sdkPlugins(): Promise<HTMLElement | null> {
   const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
@@ -117,5 +148,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         sandboxCell(p),
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
+    ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

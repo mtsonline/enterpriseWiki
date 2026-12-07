@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
@@ -47,6 +49,9 @@ type Info struct {
 	// Actions are the plugin's declared actions (for the developer's
 	// console of the development mode).
 	Actions []ActionInfo `json:"actions"`
+	// SettingsSchema is the JSON schema of the plugin's settings (empty:
+	// it has none); the administration builds its form from it.
+	SettingsSchema string `json:"settings_schema,omitempty"`
 	// Status is the state of the running plugin; none in a process that
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
@@ -71,6 +76,10 @@ type entry struct {
 	manifestRaw []byte
 	actions     []*action
 	plugin      runner
+	// settings is the schema of the plugin's settings (nil: none);
+	// settingsSum the settings it was last told about.
+	settings    *jsonschema.Schema
+	settingsSum [32]byte
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -146,6 +155,7 @@ func (e *entry) load(seen map[string]bool) error {
 	}
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
+	e.info.SettingsSchema = mf.GetSettings().GetJson()
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
@@ -159,6 +169,9 @@ func (e *entry) load(seen map[string]bool) error {
 	}
 	if e.actions, err = compileActions(mf); err != nil {
 		return err
+	}
+	if e.settings, err = compileSchema(mf.GetSettings().GetJson()); err != nil {
+		return fmt.Errorf("settings: %w", err)
 	}
 	if err := registerPermissions(mf); err != nil {
 		return err

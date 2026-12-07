@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -34,6 +35,7 @@ type hello struct {
 	started atomic.Bool
 	mu      sync.Mutex
 	note    string
+	changes atomic.Int64
 }
 
 func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
@@ -55,6 +57,27 @@ func (h *hello) Ping(context.Context, *pluginv1.PingRequest) (*pluginv1.PingResp
 
 // HandleHTTP answers the plugin's actions with an ordinary http.Handler:
 // GET greeting says hello to the person who asked.
+// ValidateSettings: the host checked the schema; the plugin adds its own
+// rule (a greeting is plain text, no markup).
+func (h *hello) ValidateSettings(_ context.Context, req *pluginv1.ValidateSettingsRequest) (*pluginv1.ValidateSettingsResponse, error) {
+	var s struct {
+		Greeting string `json:"greeting"`
+	}
+	if err := json.Unmarshal([]byte(req.GetSettingsJson()), &s); err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(s.Greeting, "<>") {
+		return &pluginv1.ValidateSettingsResponse{Problems: []*pluginv1.ErrorInfo{{Code: "markup", Field: "greeting", Message: "a greeting is plain text, without < and >"}}}, nil
+	}
+	return &pluginv1.ValidateSettingsResponse{}, nil
+}
+
+// SettingsChanged counts the changes the host told about.
+func (h *hello) SettingsChanged(context.Context, *pluginv1.SettingsChangedRequest) (*pluginv1.SettingsChangedResponse, error) {
+	h.changes.Add(1)
+	return &pluginv1.SettingsChangedResponse{}, nil
+}
+
 func (h *hello) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
 	return plugin.ServeHTTP(s, h.mux())
 }
@@ -66,8 +89,22 @@ func (h *hello) mux() http.Handler {
 		if c := plugin.Call(r.Context()); c.GetPrincipal().GetPerson().GetUsername() != "" {
 			name = c.GetPrincipal().GetPerson().GetUsername()
 		}
+		out := map[string]any{"hello": name}
+		// the settings come from the host (Host.GetSettings); a host
+		// without settings answers "unimplemented", then there are none
+		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{}); err == nil {
+			var s struct {
+				Greeting string `json:"greeting"`
+			}
+			if json.Unmarshal([]byte(res.GetSettingsJson()), &s) == nil && s.Greeting != "" {
+				out["greeting"] = s.Greeting
+			}
+		}
+		if n := h.changes.Load(); n > 0 {
+			out["settings_changes"] = n
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"hello": name})
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	// POST echo: the host has checked the permission example.hello.use and
 	// the body against the schema in plugin.yaml before the request arrives

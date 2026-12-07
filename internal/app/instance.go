@@ -25,6 +25,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db/migrations"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 	"github.com/mtsonline/enterprisewiki/internal/version"
@@ -112,7 +113,11 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	}
 	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
 		SDK: sdkplugins.New(log)}
-	in.SDK.Load(cfg.Get().Plugins.SDKDev, sdkOptions(cfg.Get(), log))
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, sdkOptions(cfg.Get(), log, sdkBackend{in: in}))
+	// the plugins learn about changes of their settings, on every node; the
+	// first call only notes the settings they start with
+	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
+	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), c.Settings) })
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -183,13 +188,13 @@ func (in *Instance) StartSDKPlugins() { in.SDK.Start() }
 // sdkOptions are where and how the SDK plugins of the instance run: each in
 // its own directory below the storage path, confined by the wiki's own
 // program as the launcher.
-func sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
+func sdkOptions(c *config.Config, log *slog.Logger, backend sdkhost.Backend) sdkplugins.Options {
 	launcher, err := os.Executable()
 	if err != nil {
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: sdkBackend{}, SandboxOff: c.Plugins.Sandbox == "off"}
+		HostVersion: version.Version, Backend: backend, SandboxOff: c.Plugins.Sandbox == "off"}
 }
 
 // Site returns an open site (nil if unknown or not open).

@@ -32,7 +32,8 @@ What exists so far (phase P3a):
   namespace, action paths only below the plugin's part of the API, known grants, valid schemas;
 - [`examples/hello`](examples/hello): the smallest plugin, with its actions: `GET greeting` for everyone signed in and
   `POST echo` with its own permission and a body the host checks against the schema in `plugin.yaml`; a note shows the
-  other methods (`PUT`, `PATCH`, `DELETE note`).
+  other methods (`PUT`, `PATCH`, `DELETE note`). Its settings show `Host.GetSettings`, `ValidateSettings` and
+  `SettingsChanged`: the host checks the schema, the plugin its own rule.
 
 To run a plugin in a wiki before packages exist, use the development mode: enter the program and its `plugin.yaml` in
 `plugins.sdk_dev` of the wiki's `config.yaml` (see the administrator's guide on plugins). The administration then lists
