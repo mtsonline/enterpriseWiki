@@ -25,6 +25,8 @@ What exists so far (phase P3a):
   read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect
   or listen by TCP, and cannot send signals to processes outside its sandbox. Outgoing connections will go through
   the host's proxy;
+- `manifest.Load` reads `plugin.yaml` and checks it like the host: no unknown fields, every name in the plugin's
+  namespace, action paths only below the plugin's part of the API, known grants, valid schemas;
 - [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.

@@ -24,6 +24,8 @@ Was es bisher gibt (Phase P3a):
   des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die
   Zufallsgeräte nutzen. Es kann per TCP weder Verbindungen aufbauen noch annehmen und keinen Prozessen außerhalb
   seiner Abschottung Signale senden. Ausgehende Verbindungen laufen später über den Proxy des Wirts;
+- `manifest.Load` liest `plugin.yaml` und prüft es wie der Wirt: keine unbekannten Felder, jeder Name im Namensraum
+  des Plugins, Pfade von Aktionen nur unterhalb des API-Teils des Plugins, bekannte Freigaben, gültige Schemas;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
