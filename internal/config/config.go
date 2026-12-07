@@ -877,6 +877,24 @@ type Plugins struct {
 	// repositories (installing, updating, the update check). They are never
 	// part of an answer of the API.
 	Credentials []SourceCredential `yaml:"credentials,omitempty" json:"-"`
+	// SDKDev are SDK plugins of the development mode: programs started
+	// without a package and without a signature check, shown as such in
+	// the administration. Only in config.yaml (FileOnly): an administrator
+	// account alone must not start programs on the server.
+	SDKDev []SDKDevPlugin `yaml:"sdk_dev,omitempty" json:"sdk_dev"`
+}
+
+// SDKDevPlugin is an SDK plugin of the development mode.
+type SDKDevPlugin struct {
+	// Program and Manifest are absolute paths (the plugin's program and its
+	// plugin.yaml).
+	Program  string `yaml:"program" json:"program"`
+	Manifest string `yaml:"manifest" json:"manifest"`
+	// Net are the confirmed targets of the manifest's net: grants
+	// (host[:port]); a target the manifest does not ask for is refused.
+	Net []string `yaml:"net,omitempty" json:"net"`
+	// AllowInternal also lets the plugin reach internal addresses.
+	AllowInternal bool `yaml:"allow_internal,omitempty" json:"allow_internal"`
 }
 
 // SourceCredential is the access data for the sources below an https
@@ -1592,6 +1610,9 @@ func Validate(c *Config) error {
 	if err := validateKeyStore(c.Secrets); err != nil {
 		return err
 	}
+	if err := validateSDKDev(c.Plugins.SDKDev); err != nil {
+		return err
+	}
 	if t := c.Secrets.TPM; t != "" && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "unix:/") {
 		return errors.New("secrets.tpm: an absolute device path (such as /dev/tpmrm0) or unix: and the absolute path of a socket")
 	}
@@ -1848,6 +1869,23 @@ var transitNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 var transitPathRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){0,3}$`)
 
 // validateKeyStore checks the choice of the key store and its connection.
+// validateSDKDev checks the form of plugins.sdk_dev; the manifests are
+// read and checked when the plugins start.
+func validateSDKDev(list []SDKDevPlugin) error {
+	if len(list) > 20 {
+		return errors.New("plugins.sdk_dev: at most 20 plugins")
+	}
+	for i, p := range list {
+		if !filepath.IsAbs(p.Program) || !filepath.IsAbs(p.Manifest) {
+			return fmt.Errorf("plugins.sdk_dev[%d]: program and manifest need absolute paths", i)
+		}
+		if len(p.Net) > 50 {
+			return fmt.Errorf("plugins.sdk_dev[%d]: at most 50 targets in net", i)
+		}
+	}
+	return nil
+}
+
 func validateKeyStore(s Secrets) error {
 	if p := s.PKCS11; p.Socket != "" || p.HelperUID != 0 {
 		if !filepath.IsAbs(p.Socket) || p.HelperUID <= 0 || p.HelperUID > 1<<31-1 {
