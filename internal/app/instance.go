@@ -194,7 +194,7 @@ func sdkOptions(c *config.Config, log *slog.Logger, backend sdkhost.Backend) sdk
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: backend, SandboxOff: c.Plugins.Sandbox == "off"}
+		HostVersion: version.Version, Backend: backend, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c)}
 }
 
 // Site returns an open site (nil if unknown or not open).

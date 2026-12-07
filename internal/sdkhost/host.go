@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -223,10 +224,16 @@ func (p *Plugin) runOnce() error {
 	cmd := exec.Command(p.spec.Binary) // #nosec G204 -- the program of an installed plugin
 	if !p.spec.Sandbox.Off {
 		// the launcher confines itself and then becomes the plugin
-		cmd = exec.Command(p.spec.Sandbox.Launcher, SandboxArg, p.spec.Dir, p.spec.Binary) // #nosec G204 -- the wiki's own program
+		// it also sets the plugin's resource limits before the plugin runs
+		cmd = exec.Command(p.spec.Sandbox.Launcher, SandboxArg, p.spec.Dir, p.spec.Binary, // #nosec G204 -- the wiki's own program
+			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10))
 	}
 	cmd.Dir = p.spec.Dir
 	cmd.Env = []string{"HOME=" + p.spec.Dir, "TMPDIR=" + p.spec.Dir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+	if lim.MemoryBytes > 0 {
+		// a Go plugin's garbage collector keeps it below its memory limit
+		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+strconv.FormatUint(lim.MemoryBytes/10*9, 10))
+	}
 	// its own process group, so that ending it ends what it started too; if
 	// the host dies, the plugin ends with its closed standard input
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -260,8 +267,15 @@ func (p *Plugin) runOnce() error {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		<-exited
 	}
-	if lim.OpenFiles > 0 {
-		_ = unix.Prlimit(pid, unix.RLIMIT_NOFILE, &unix.Rlimit{Cur: lim.OpenFiles, Max: lim.OpenFiles}, nil)
+	if p.spec.Sandbox.Off {
+		// without the launcher the limits come a moment after the start;
+		// a limit that cannot be set ends the plugin
+		for _, rl := range resourceLimits(lim.OpenFiles, lim.MemoryBytes, lim.FileBytes) {
+			if err := unix.Prlimit(pid, rl.resource, &rl.limit, nil); err != nil {
+				kill()
+				return fmt.Errorf("%w: resource limit: %v", errRefused, err)
+			}
+		}
 	}
 	p.set(func(s *Status) { s.State, s.Since, s.PID, s.Message = StateStarting, time.Now(), pid, "" })
 	defer func() { p.set(func(s *Status) { s.LastLines = lines.lines() }) }()

@@ -29,7 +29,9 @@ func TestSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(base, "p")
-	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: dir, Limits: fast()}, nil)
+	lim := fast()
+	lim.FileBytes = 1 << 20 // small enough to write one byte more in the test
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "test.bad", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: dir, Limits: lim}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +93,18 @@ func TestSandbox(t *testing.T) {
 	denied("ptrace", strconv.Itoa(os.Getpid()))
 	denied("uring", "")
 	allowed("selfsignal", "")
+
+	// the resource limits, set by the launcher before the plugin runs:
+	// open files, memory, file size, no core dumps; none can be raised
+	want := fmt.Sprintf("nofile=%d/%d data=%d/%d fsize=%d/%d core=0/0 gomemlimit=%d", lim.OpenFiles, lim.OpenFiles,
+		lim.MemoryBytes, lim.MemoryBytes, lim.FileBytes, lim.FileBytes, lim.MemoryBytes/10*9)
+	if got := probe("limits", ""); got != want {
+		t.Fatalf("limits %q, want %q", got, want)
+	}
+	denied("raise", "")
+	if e := probe("bigfile", strconv.FormatUint(lim.FileBytes, 10)); !strings.Contains(e, "file too large") {
+		t.Fatalf("a file over the limit: %q", e)
+	}
 }
 
 // TestSandboxRequired: without a launcher the host refuses to start a

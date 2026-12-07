@@ -51,6 +51,9 @@ const (
 	SettingsCheck      = "core.settings.check_seconds"
 	SDKCallBody        = "core.plugins.sdk_body_kb"
 	SDKCallAnswer      = "core.plugins.sdk_answer_kb"
+	SDKMemoryMB        = "core.plugins.sdk_memory_mb"
+	SDKFileMB          = "core.plugins.sdk_file_mb"
+	SDKOpenFiles       = "core.plugins.sdk_open_files"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -147,6 +150,12 @@ func init() {
 			Label: "Requests to SDK plugins", Help: "How large the body of a request to an SDK plugin may be. The wiki checks it before the plugin sees it."},
 		Def{Key: SDKCallAnswer, Group: "requests", Unit: "kb", Default: 10240, Min: 1, Max: 1048576,
 			Label: "Answers of SDK plugins", Help: "How large the answer of an SDK plugin may be. A larger answer is broken off."},
+		Def{Key: SDKMemoryMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 64, Max: 65536,
+			Label: "Memory of an SDK plugin", Help: "How much memory one SDK plugin may take (its data segment). Above it, the plugin gets no more memory. Applies from the next start of the plugin."},
+		Def{Key: SDKFileMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
+			Label: "File size of an SDK plugin", Help: "How large one file of an SDK plugin may be. No plugin can fill the disk with one file. Applies from the next start of the plugin."},
+		Def{Key: SDKOpenFiles, Group: "plugins", Unit: "count", Default: 1024, Min: 64, Max: 65536,
+			Label: "Open files of an SDK plugin", Help: "How many files and connections one SDK plugin may have open at the same time. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,
 			Label: "Comparing the settings", Help: "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost."},
 		Def{Key: KeysBackupShares, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,

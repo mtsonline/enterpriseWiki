@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -28,7 +29,8 @@ import (
 //   - network: no TCP at all, neither listening nor connecting (ABI 4);
 //     outgoing connections come later through the host's proxy.
 //   - no signals to processes outside the sandbox (the wiki) and no
-//     abstract Unix sockets outside it (ABI 6).
+//     abstract Unix sockets outside it (ABI 6);
+//   - Unix sockets with a path only in its own directory (ABI 9).
 //
 // A seccomp filter adds what Landlock locks only on newer kernels or not
 // at all here, on every kernel: sockets only of the family AF_UNIX (no
@@ -64,6 +66,12 @@ func fsRights(abi int) uint64 {
 	if abi >= 5 {
 		r |= unix.LANDLOCK_ACCESS_FS_IOCTL_DEV
 	}
+	if abi >= 9 {
+		// connecting to Unix sockets with a path: only in its own
+		// directory (the host's sockets are there), not to the database's
+		// or Docker's socket elsewhere
+		r |= unix.LANDLOCK_ACCESS_FS_RESOLVE_UNIX
+	}
 	return r
 }
 
@@ -87,9 +95,35 @@ var systemRead = []string{"/etc/ssl", "/etc/pki", "/etc/ca-certificates", "/etc/
 // systemDevices may be read and written.
 var systemDevices = []string{"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom"}
 
+// resourceLimit is one limit of the plugin's process.
+type resourceLimit struct {
+	resource int
+	limit    unix.Rlimit
+}
+
+// resourceLimits are the limits of a plugin: open files, the data segment
+// (its heap and writable mappings, so the memory it can take), the size
+// of one file it writes (a full disk), and never a core dump (it would
+// hold the plugin's memory, with its secrets, in a file). Soft and hard
+// limit are the same: the plugin cannot raise them. 0 leaves a limit as
+// it is (except core dumps).
+func resourceLimits(openFiles, memoryBytes, fileBytes uint64) []resourceLimit {
+	out := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}}
+	for _, l := range []struct {
+		resource int
+		n        uint64
+	}{{unix.RLIMIT_NOFILE, openFiles}, {unix.RLIMIT_DATA, memoryBytes}, {unix.RLIMIT_FSIZE, fileBytes}} {
+		if l.n > 0 {
+			out = append(out, resourceLimit{l.resource, unix.Rlimit{Cur: l.n, Max: l.n}})
+		}
+	}
+	return out
+}
+
 // SandboxMain is the launcher: it confines itself to the plugin's
 // directory and replaces itself with the plugin's program. args are the
-// directory and the program; it returns only on an error.
+// directory, the program and its limits (open files, memory and file
+// size in bytes); it returns only on an error.
 func SandboxMain(args []string) int {
 	if err := sandboxExec(args); err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox:", err)
@@ -98,10 +132,24 @@ func SandboxMain(args []string) int {
 }
 
 func sandboxExec(args []string) error {
-	if len(args) != 2 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
-		return errors.New("usage: directory program (both absolute)")
+	if len(args) != 5 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
+		return errors.New("usage: directory program open-files memory-bytes file-bytes (paths absolute)")
 	}
 	dir, program := args[0], args[1]
+	var nums [3]uint64
+	for i, a := range args[2:] {
+		n, err := strconv.ParseUint(a, 10, 64)
+		if err != nil {
+			return fmt.Errorf("limit %q: %w", a, err)
+		}
+		nums[i] = n
+	}
+	// the limits first: they hold for the plugin from its first instruction
+	for _, rl := range resourceLimits(nums[0], nums[1], nums[2]) {
+		if err := unix.Setrlimit(rl.resource, &rl.limit); err != nil {
+			return fmt.Errorf("resource limit %d: %w", rl.resource, err)
+		}
+	}
 	// Landlock and "no new privileges" hold for the thread that sets them;
 	// the program is started from the same thread, so they hold for it.
 	runtime.LockOSThread()

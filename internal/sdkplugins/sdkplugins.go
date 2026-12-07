@@ -28,6 +28,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
@@ -121,6 +122,18 @@ type Options struct {
 	HostVersion string
 	// SandboxOff runs the plugins without Landlock (plugins.sandbox: off).
 	SandboxOff bool
+	// Limits of each plugin; the zero value takes sdkhost.DefaultLimits.
+	Limits sdkhost.Limits
+}
+
+// LimitsFrom are the limits of the expert settings (memory, file size,
+// open files) on top of the host's defaults.
+func LimitsFrom(c *config.Config) sdkhost.Limits {
+	l := sdkhost.DefaultLimits()
+	l.MemoryBytes = uint64(limits.Bytes(c, limits.SDKMemoryMB)) // #nosec G115 -- a positive limit
+	l.FileBytes = uint64(limits.Bytes(c, limits.SDKFileMB))     // #nosec G115 -- a positive limit
+	l.OpenFiles = uint64(limits.Value(c, limits.SDKOpenFiles))  // #nosec G115 -- a positive limit
+	return l
 }
 
 // Load reads and checks the configured plugins without starting them, so
@@ -222,8 +235,8 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	p, err := start(sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
-		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff},
-		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
+		Net: sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 	}, m.log)
 	if err != nil {
 		return err
