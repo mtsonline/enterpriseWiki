@@ -158,6 +158,21 @@ func probe(query string) string {
 	case "signal":
 		pid, _ := strconv.Atoi(target)
 		err = syscall.Kill(pid, syscall.SIGCONT) // harmless, but only allowed inside the sandbox
+	case "limits":
+		// not an error: the limits it runs with, for the test to compare
+		var n, d, f, c syscall.Rlimit
+		_ = syscall.Getrlimit(syscall.RLIMIT_NOFILE, &n)
+		_ = syscall.Getrlimit(syscall.RLIMIT_DATA, &d)
+		_ = syscall.Getrlimit(syscall.RLIMIT_FSIZE, &f)
+		_ = syscall.Getrlimit(syscall.RLIMIT_CORE, &c)
+		err = fmt.Errorf("nofile=%d/%d data=%d/%d fsize=%d/%d core=%d/%d gomemlimit=%s", n.Cur, n.Max, d.Cur, d.Max, f.Cur, f.Max, c.Cur, c.Max, os.Getenv("GOMEMLIMIT"))
+	case "raise":
+		// a limit cannot be raised again
+		err = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &syscall.Rlimit{Cur: 1 << 20, Max: 1 << 20})
+	case "bigfile":
+		// one byte more than the file size limit in target (bytes)
+		n, _ := strconv.Atoi(target)
+		err = os.WriteFile("big", make([]byte, n+1), 0o600)
 	case "selfsignal":
 		err = syscall.Kill(os.Getpid(), syscall.SIGCONT)
 	case "group":

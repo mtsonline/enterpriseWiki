@@ -4461,6 +4461,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSeccomp$",
 	},
 	{
+		ID: "sdkhost.rlimits", About: "an SDK plugin runs without limits of memory, file size and open files",
+		File: "internal/sdkhost/sandbox.go",
+		Old:  "\t\tif l.n > 0 {",
+		New:  "\t\tif l.n > 1<<62 {",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
+	},
+	{
+		ID: "sdkhost.core-dump", About: "an SDK plugin may write a core dump with its secrets",
+		File: "internal/sdkhost/sandbox.go",
+		Old:  "\tout := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}}",
+		New:  "\tout := []resourceLimit{}",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
+	},
+	{
+		ID: "sdkplugins.limits-from", About: "the expert setting of an SDK plugin's memory has no effect",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "\tl.MemoryBytes = uint64(limits.Bytes(c, limits.SDKMemoryMB))",
+		New:  "\tl.MemoryBytes = uint64(limits.Bytes(c, limits.SDKFileMB))",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestLimitsFrom$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",
