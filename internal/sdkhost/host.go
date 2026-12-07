@@ -48,6 +48,9 @@ type Spec struct {
 	// HostVersion is told to the plugin in Start (for its logs).
 	HostVersion string
 	Limits      Limits
+	// Backend answers the plugin's calls to the Host service once the
+	// host checked them; nil answers them with "unimplemented".
+	Backend Backend
 }
 
 // Limits of one plugin (the values come from the expert settings).
@@ -304,7 +307,7 @@ func (p *Plugin) runOnce() error {
 	hello := make(chan helloResult, 1)
 	refuse := make(chan error, 1)
 	srv := grpc.NewServer(grpc.MaxRecvMsgSize(lim.MaxMessage), grpc.MaxSendMsgSize(lim.MaxMessage),
-		grpc.UnaryInterceptor(p.hostAuth(sess)))
+		grpc.UnaryInterceptor(p.hostAuth(sess)), grpc.StreamInterceptor(hostStreamAuth(sess)))
 	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess})
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
@@ -475,6 +478,20 @@ func (p *Plugin) hostAuth(session *sessionBox) grpc.UnaryServerInterceptor {
 			return nil, status.Error(codes.Unauthenticated, "no valid session")
 		}
 		return h(ctx, req)
+	}
+}
+
+// hostStreamAuth: every stream carries the session of the handshake (the
+// Host service has none yet; the areas that follow have).
+func hostStreamAuth(session *sessionBox) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+		want := session.get()
+		md, _ := metadata.FromIncomingContext(ss.Context())
+		got := md.Get(plugin.SessionHeader)
+		if want == "" || len(got) != 1 || subtle.ConstantTimeCompare([]byte(got[0]), []byte(want)) != 1 {
+			return status.Error(codes.Unauthenticated, "no valid session")
+		}
+		return h(srv, ss)
 	}
 }
 
