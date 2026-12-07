@@ -4195,6 +4195,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestCrashingPlugins$",
 	},
 	{
+		ID: "sdkhost.request-headers", About: "all request headers (cookies, Authorization) reach the plugin",
+		File: "internal/sdkhost/http.go",
+		Old:  "\tfor _, h := range requestHeaders {\n\t\tif v := r.Header.Get(h); v != \"\" {\n\t\t\thead.Headers[h] = v\n\t\t}\n\t}",
+		New:  "\tfor h := range r.Header {\n\t\thead.Headers[h] = r.Header.Get(h)\n\t}",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestForwardHTTPRules$",
+	},
+	{
+		ID: "sdkhost.location", About: "a plugin may send the browser to another site",
+		File: "internal/sdkhost/http.go",
+		Old:  "\t\tif name == \"Location\" && (",
+		New:  "\t\tif false && name == \"Location\" && (",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestForwardHTTPRules$",
+	},
+	{
+		ID: "sdkhost.call-token", About: "a call token outlives its request",
+		File: "internal/sdkhost/http.go",
+		Old:  "\t\tdelete(p.tokens, tok)",
+		New:  "\t\t_ = tok",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestCallToken$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",

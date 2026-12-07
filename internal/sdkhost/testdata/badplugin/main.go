@@ -9,6 +9,8 @@
 //	crash         ends shortly after Start
 //	hang          stops answering Ping
 //	nostart       fails Start
+//	http          answers HTTP calls; the path names the misbehaviour:
+//	              setcookie, location, big, nohead, slow, echo
 package main
 
 import (
@@ -59,6 +61,49 @@ func (b *bad) Ping(ctx context.Context, _ *pluginv1.PingRequest) (*pluginv1.Ping
 	return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_OK}, nil
 }
 
+// HandleHTTP misbehaves as the path says (mode "http").
+func (b *bad) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	first, err := s.Recv()
+	if err != nil {
+		return err
+	}
+	head := first.GetHead()
+	var body []byte
+	for {
+		part, err := s.Recv()
+		if err != nil {
+			break
+		}
+		body = append(body, part.GetBody().GetData()...)
+	}
+	send := func(status int32, h map[string]string, data []byte) error {
+		if err := s.Send(&pluginv1.HttpResponsePart{Part: &pluginv1.HttpResponsePart_Head{Head: &pluginv1.HttpResponseHead{Status: status, Headers: h}}}); err != nil {
+			return err
+		}
+		if data != nil {
+			return s.Send(&pluginv1.HttpResponsePart{Part: &pluginv1.HttpResponsePart_Body{Body: &pluginv1.Chunk{Data: data}}})
+		}
+		return nil
+	}
+	switch head.GetPath() {
+	case "setcookie":
+		return send(200, map[string]string{"Set-Cookie": "a=b"}, []byte("x"))
+	case "location":
+		return send(302, map[string]string{"Location": "https://evil.example.com/"}, nil)
+	case "big":
+		return send(200, map[string]string{"Content-Type": "text/plain"}, make([]byte, 200<<10))
+	case "nohead":
+		return s.Send(&pluginv1.HttpResponsePart{Part: &pluginv1.HttpResponsePart_Body{Body: &pluginv1.Chunk{Data: []byte("x")}}})
+	case "slow":
+		<-s.Context().Done()
+		return s.Context().Err()
+	}
+	// echo: what reached the plugin
+	out, _ := json.Marshal(map[string]any{"headers": head.GetHeaders(), "body": string(body), "token": head.GetContext().GetCallToken() != "",
+		"user": head.GetContext().GetPrincipal().GetPerson().GetUsername(), "query": head.GetQuery()})
+	return send(200, map[string]string{"Content-Type": "application/json"}, out)
+}
+
 func (b *bad) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
 	return &pluginv1.StopResponse{}, nil
 }
@@ -66,7 +111,7 @@ func (b *bad) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopRespon
 func main() {
 	info := plugin.Info{ID: "test.bad", Version: "1.0.0", Manifest: []byte(Manifest)}
 	switch mode {
-	case "good", "crash", "hang", "nostart":
+	case "good", "crash", "hang", "nostart", "http":
 		if err := plugin.Serve(info, func(*plugin.Host) pluginv1.PluginServer { return &bad{} }); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

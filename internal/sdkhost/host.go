@@ -65,13 +65,15 @@ type Limits struct {
 	CrashWindow   time.Duration
 	BackoffMin    time.Duration // wait before the first restart; doubles up to BackoffMax
 	BackoffMax    time.Duration
+	CallTokenTTL  time.Duration // longest life of a call token
 }
 
 // DefaultLimits are the defaults of the expert settings.
 func DefaultLimits() Limits {
 	return Limits{OpenFiles: 1024, MaxMessage: plugin.MaxMessage, MaxConcurrent: 32, CallTimeout: 30 * time.Second,
 		StartTimeout: 30 * time.Second, PingInterval: 10 * time.Second, PingTimeout: 5 * time.Second, PingFailures: 3,
-		StopGrace: 10 * time.Second, MaxCrashes: 5, CrashWindow: 10 * time.Minute, BackoffMin: time.Second, BackoffMax: 2 * time.Minute}
+		StopGrace: 10 * time.Second, MaxCrashes: 5, CrashWindow: 10 * time.Minute, BackoffMin: time.Second, BackoffMax: 2 * time.Minute,
+		CallTokenTTL: 5 * time.Minute}
 }
 
 // States of a plugin.
@@ -109,6 +111,7 @@ type Plugin struct {
 	status  Status
 	client  pluginv1.PluginClient
 	crashes []time.Time
+	tokens  map[string]caller // call tokens of running requests (http.go)
 
 	stop     chan struct{}
 	stopOnce sync.Once
