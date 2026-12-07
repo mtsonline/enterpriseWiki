@@ -32,7 +32,8 @@ type Status struct {
 	Since   time.Time `json:"since"`
 	PID     int       `json:"pid,omitempty"`
 	SDK     string    `json:"sdk,omitempty"`
-	// Sandbox is how the plugin is confined: "landlock-<ABI>" or "off".
+	// Sandbox is how the plugin is confined: "landlock-<ABI>" (Landlock of
+	// that version and the seccomp filter) or "off".
 	Sandbox   string   `json:"sandbox"`
 	LastLines []string `json:"last_lines,omitempty"` // of the standard error, for the reason of a crash
 }

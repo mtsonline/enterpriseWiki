@@ -445,7 +445,7 @@
  "plugins.sdk.not_running": "Läuft nicht",
  "plugins.sdk.program": "Programm",
  "plugins.sdk.sandbox": "Abschottung",
- "plugins.sdk.sandbox_landlock": "Landlock (Version {abi})",
+ "plugins.sdk.sandbox_landlock": "Landlock (Version {abi}) und seccomp",
  "plugins.sdk.sandbox_off": "Aus",
  "plugins.sdk.settings_title": "Einstellungen von {name}",
  "plugins.sdk.state.degraded": "Läuft mit Problem",

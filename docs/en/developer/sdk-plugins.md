@@ -7,7 +7,7 @@ An **SDK plugin** runs as a process of its own, confined by the wiki, and talks 
 ## What you need
 
 - Go (the version of `sdk/go.mod`) and a checkout of the repository. The SDK is not published as a module yet: build your plugin inside the `sdk` module (as `sdk/examples/hello` does) or point a `replace` directive in your `go.mod` to `sdk/` of the checkout.
-- A Linux server with Landlock in the kernel. The wiki starts no plugin without it, unless the operator sets `plugins.sandbox: off` (see the administrator's guide on plugins). The full sandbox needs Linux 6.12 or newer (see below).
+- A Linux server with Landlock in the kernel. The wiki starts no plugin without it, unless the operator sets `plugins.sandbox: off` (see the administrator's guide on plugins). A seccomp filter locks network and signals on every kernel (see below).
 - A wiki you may configure (`config.yaml`), for example one started with `./scripts/build.sh` and `./bin/ewiki serve`.
 
 ## The example plugin
@@ -108,7 +108,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 ## The sandbox
 
-The plugin may read and write only its own directory (its working directory, `HOME` and `TMPDIR`: `sdk-plugins/<plugin-id>` below `storage.path`). It may read and run programs in the system's program directories, read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect or listen by TCP (Landlock ABI 4, Linux 6.7 or newer) and cannot send signals or reach abstract Unix sockets outside its sandbox (ABI 6, Linux 6.12 or newer). On an older kernel these two locks are missing; the administration shows the sandbox as `landlock-<ABI>`. Build the program static (`CGO_ENABLED=0`) to need nothing else.
+The plugin may read and write only its own directory (its working directory, `HOME` and `TMPDIR`: `sdk-plugins/<plugin-id>` below `storage.path`). It may read and run programs in the system's program directories, read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. A seccomp filter adds, on every kernel: only Unix sockets (no TCP, no UDP, no raw sockets, no netlink; a refused socket fails with EAFNOSUPPORT), signals only to the plugin itself, and no ptrace, `process_vm_readv`/`writev` or io_uring. On Linux 6.12 or newer, Landlock also locks TCP, signals and abstract Unix sockets outside the sandbox. The filter exists for amd64 and arm64; on other processor architectures no plugin starts. Build the program static (`CGO_ENABLED=0`) to need nothing else.
 
 ## Running it in a wiki
 

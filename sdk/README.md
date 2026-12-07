@@ -22,8 +22,8 @@ What exists so far (phase P3a):
   unknown or expired call token is refused, never treated as the plugin account;
 - the sandbox: the host confines every plugin with Linux Landlock. A plugin may read and write only in its own
   directory (its working directory, `HOME` and `TMPDIR`), read and run programs in the system's program directories,
-  read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect
-  or listen by TCP (Linux 6.7 or newer), and cannot send signals to processes outside its sandbox (Linux 6.12 or newer);
+  read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. A seccomp filter
+  adds, on every kernel: only Unix sockets (no TCP, no UDP), signals only to the plugin itself, no ptrace, no io_uring;
 - outgoing connections: `Host.HTTPClient` goes through the host's proxy, which lets through only the targets the
   administrator confirmed (`net:<host>[:<port>]` in the manifest; without a port only 443). HTTPS runs through a
   tunnel, so the host never sees its content; plain HTTP is forwarded. The host resolves names itself and refuses
