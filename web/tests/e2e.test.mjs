@@ -492,6 +492,20 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await row.getByText(/landlock/i).waitFor();
   await a11y('SDK plugins of the development mode');
 
+  // settings from the schema of the manifest: checked by the host and by
+  // the plugin, read by the plugin
+  const settings = page.locator('form', { has: page.getByRole('group', { name: /^(settings of|einstellungen von) example\.hello$/i }) });
+  const loggedSettings = errors.length;
+  await settings.getByLabel(/^(greeting|gruß)/i).fill('<b>hi</b>');
+  await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await settings.locator('.ew-form-alert', { hasText: /plain text/ }).waitFor();
+  // the refusal is expected (400): not counted as an error of the page
+  errors.splice(loggedSettings, errors.length - loggedSettings, ...errors.slice(loggedSettings).filter((e) => !/status of 400/.test(e)));
+  await settings.getByLabel(/^(greeting|gruß)/i).fill('Grüezi');
+  await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
+  await a11y('SDK plugin settings');
+
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
   const action = form.getByLabel(/^(action|aktion)$/i);
@@ -499,6 +513,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await action.selectOption('example.hello.greeting');
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await result.getByText(/"hello": "admin"/).waitFor();
+  await result.getByText(/"greeting": "Grüezi"/).waitFor();
   await action.selectOption('example.hello.echo');
   const body = form.getByLabel(/^(body \(json\)|inhalt \(json\))/i);
   await body.fill('{"text": "from the browser"}');

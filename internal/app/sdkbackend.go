@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -15,7 +16,7 @@ import (
 // sdkBackend answers the SDK plugins' calls to the Host service. The host
 // (internal/sdkhost) has checked the session, the call token, the
 // namespace of the keys and the limits before.
-type sdkBackend struct{}
+type sdkBackend struct{ in *Instance }
 
 // errNotYet: the wiki does not offer this to SDK plugins yet; the plugin
 // learns it plainly instead of getting a made-up answer.
@@ -45,8 +46,24 @@ func (sdkBackend) CheckPermissions(_ context.Context, q sdkhost.PermissionQuery)
 	return out, nil
 }
 
-func (sdkBackend) Settings(context.Context, string, string, string) (string, map[string]int64, error) {
-	return "", nil, errNotYet
+// Settings returns the plugin's own settings (plugin_settings.<id>, with
+// secrets: they leave the wiki only to this plugin) and its limits. The
+// host asks only for the calling plugin's id. Instances of providers and
+// settings per site come later.
+func (b sdkBackend) Settings(_ context.Context, pluginID, instance, site string) (string, map[string]int64, error) {
+	if instance != "" || site != "" {
+		return "", nil, errNotYet
+	}
+	c := b.in.Config.Get()
+	settings := c.Settings[pluginID]
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return "", nil, err
+	}
+	return string(raw), b.in.SDK.Limits(pluginID, c.Limits), nil
 }
 
 func (sdkBackend) License(context.Context, string) (*pluginv1.GetLicenseResponse, error) {

@@ -90,6 +90,42 @@ func TestSDKPluginCalls(t *testing.T) {
 	kc.token, kc.csrf = key.Token, false
 	kc.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 403)
 
+	// settings: checked against the schema of the manifest and by the
+	// plugin before they are saved, secrets masked, the plugin reads them
+	// and is told about the change
+	settings := func(v map[string]any) int {
+		return admin.do("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"example.hello": v}}, nil)
+	}
+	if c := settings(map[string]any{"greeting": "Servus", "api_token": "tok-123456"}); c != 200 {
+		t.Fatalf("save settings: %d", c)
+	}
+	for _, bad := range []map[string]any{{"greeting": 5}, {"unknown": "x"}, {"greeting": "<b>hi</b>"}} {
+		if c := settings(bad); c != 400 {
+			t.Fatalf("invalid settings %v saved: %d", bad, c)
+		}
+	}
+	var view struct {
+		Config struct {
+			PluginSettings map[string]map[string]any `json:"plugin_settings"`
+		} `json:"config"`
+	}
+	admin.must("GET", "/api/v1/admin/settings", nil, &view, 200)
+	if got := view.Config.PluginSettings["example.hello"]; got["greeting"] != "Servus" || got["api_token"] != "********" {
+		t.Fatalf("stored settings: %v", got)
+	}
+	// the masked secret keeps its value
+	if c := settings(map[string]any{"greeting": "Hallo", "api_token": "********"}); c != 200 {
+		t.Fatalf("save with a masked secret: %d", c)
+	}
+	if v := e.app.Config.Get().Settings["example.hello"]["api_token"]; v != "tok-123456" {
+		t.Fatalf("secret after saving it masked: %v", v)
+	}
+	var greet map[string]any
+	plain.must("GET", "/api/v1/x/example.hello/greeting", nil, &greet, 200)
+	if greet["greeting"] != "Hallo" || greet["settings_changes"] == nil {
+		t.Fatalf("the plugin does not see its settings: %v", greet)
+	}
+
 	// the list shows it running, confined
 	var list struct {
 		Plugins []struct {

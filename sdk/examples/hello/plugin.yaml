@@ -13,6 +13,13 @@ description:
 author: Enterprise Wiki
 license: Apache-2.0
 sdk: ">=1.0"
+settings:
+  json: |
+    {"type": "object", "additionalProperties": false,
+     "properties": {"greeting": {"type": "string", "maxLength": 40, "title": "Greeting",
+                                 "x-ewiki-i18n": {"de": {"title": "Gruß"}}},
+                    "api_token": {"type": "string", "maxLength": 200, "title": "Token of a service (an example of a secret)",
+                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}}}}
 permissions:
   - key: example.hello.use
     scope: SCOPE_GLOBAL

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"slices"
@@ -69,11 +70,44 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 	return s.settingsView(r, c)
 }
 
+// checkSDKSettings checks the settings of SDK plugins before anything is
+// saved: against the schema of the plugin's manifest and by the plugin
+// itself (outside the update of the settings, which must not wait for a
+// plugin). Secrets sent masked count with their stored values.
+func (s *Server) checkSDKSettings(r *http.Request, in SettingsUpdate, before *config.Config) error {
+	if s.app.Instance == nil {
+		return nil
+	}
+	for id, m := range in.PluginSettings {
+		if !s.app.Instance.SDK.IsSDK(id) {
+			continue
+		}
+		raw, err := json.Marshal(m)
+		if err != nil {
+			return err
+		}
+		var check map[string]any
+		if err := json.Unmarshal(raw, &check); err != nil {
+			return err
+		}
+		if err := keepMasked(check, before.Settings[id], id); err != nil {
+			return err
+		}
+		if err := s.app.Instance.SDK.CheckSettings(r.Context(), id, check); err != nil {
+			return apperr.BadRequest("%s", err.Error())
+		}
+	}
+	return nil
+}
+
 // applySettings checks and stores the sections of in (the settings page
 // and the import of a settings file: the same checks for both); secrets
 // sent masked keep their stored values while their destination stays.
 func (s *Server) applySettings(r *http.Request, in SettingsUpdate) error {
 	before := s.app.Config.Raw()
+	if err := s.checkSDKSettings(r, in, before); err != nil {
+		return err
+	}
 	err := s.app.Config.Update(func(c *config.Config) error {
 		if in.UI != nil {
 			if len(in.UI.DashboardTiles) > 200 {
