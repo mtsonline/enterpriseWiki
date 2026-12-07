@@ -24,13 +24,13 @@ var services = []string{"Auth", "Content", "Mail", "Kernel", "DB", "Notify", "I1
 // work on files instead of the wiki (config, plugin generate/build,
 // signature verify --offline – these do not touch the services at all).
 var directAllowed = map[string]string{
-	"cli.go:serve":         "runs the server with its background jobs",
-	"cli.go:jobs":          "maintenance jobs of the running server",
-	"cli.go:watchConfig":   "reloads the configuration of the running server",
-	"cli.go:config":        "approved exception: config set records itself in the audit log",
-	"setup.go:setup":       "installation: creates the first roles and administrator before there is one",
+	"cli.go:serve":          "runs the server with its background jobs",
+	"cli.go:jobs":           "maintenance jobs of the running server",
+	"cli.go:watchConfig":    "reloads the configuration of the running server",
+	"cli.go:config":         "approved exception: config set records itself in the audit log",
+	"setup.go:setup":        "installation: creates the first roles and administrator before there is one",
 	"commands.go:principal": "resolves --as to the principal the API request then runs as",
-	"inproc.go:lookupUser": "turns a typed name into the account id the API expects (read only)",
+	"inproc.go:lookupUser":  "turns a typed name into the account id the API expects (read only)",
 }
 
 func TestCommandsUseTheAPI(t *testing.T) {
