@@ -36,12 +36,12 @@ var errNoBackend = status.Error(codes.Unimplemented, "the wiki does not offer th
 
 // caller finds whom a call acts for; an invalid call token is refused and
 // never falls back to the plugin account.
-func (s *hostService) caller(ctx context.Context) (*pluginv1.Principal, string, error) {
-	person, site, _, err := s.p.CallerOf(ctx)
+func (s *hostService) caller(ctx context.Context) (*Caller, error) {
+	c, err := s.p.CallerOf(ctx)
 	if err != nil {
-		return nil, "", status.Error(codes.Unauthenticated, err.Error())
+		return nil, status.Error(codes.Unauthenticated, err.Error())
 	}
-	return person, site, nil
+	return c, nil
 }
 
 // checkPermissionKey allows the core's permissions and the plugin's own:
@@ -93,11 +93,11 @@ func (s *hostService) CheckPermissions(ctx context.Context, req *pluginv1.CheckP
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
 	}
-	person, site, err := s.caller(ctx)
+	who, err := s.caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := b.CheckPermissions(ctx, PermissionQuery{PluginID: s.p.spec.ID, Person: person, Site: site, Checks: checks})
+	allowed, err := b.CheckPermissions(ctx, PermissionQuery{PluginID: s.p.spec.ID, Caller: who, Checks: checks})
 	if err != nil {
 		return nil, backendError(err)
 	}
@@ -119,7 +119,7 @@ func (s *hostService) GetSettings(ctx context.Context, req *pluginv1.GetSettings
 			return nil, status.Errorf(codes.InvalidArgument, "%q is not a valid name", v)
 		}
 	}
-	if _, _, err := s.caller(ctx); err != nil {
+	if _, err := s.caller(ctx); err != nil {
 		return nil, err
 	}
 	js, limits, err := b.Settings(ctx, s.p.spec.ID, req.GetInstance(), req.GetSite())
@@ -135,7 +135,7 @@ func (s *hostService) GetLicense(ctx context.Context, _ *pluginv1.GetLicenseRequ
 	if b == nil {
 		return nil, errNoBackend
 	}
-	if _, _, err := s.caller(ctx); err != nil {
+	if _, err := s.caller(ctx); err != nil {
 		return nil, err
 	}
 	res, err := b.License(ctx, s.p.spec.ID)
@@ -151,7 +151,7 @@ func (s *hostService) Status(ctx context.Context, _ *pluginv1.StatusRequest) (*p
 	if b == nil {
 		return nil, errNoBackend
 	}
-	if _, _, err := s.caller(ctx); err != nil {
+	if _, err := s.caller(ctx); err != nil {
 		return nil, err
 	}
 	res, err := b.Status(ctx)
@@ -187,7 +187,7 @@ func (s *hostService) Translate(ctx context.Context, req *pluginv1.TranslateRequ
 			}
 		}
 	}
-	if _, _, err := s.caller(ctx); err != nil {
+	if _, err := s.caller(ctx); err != nil {
 		return nil, err
 	}
 	texts, err := b.Translate(ctx, s.p.spec.ID, req.GetLanguage(), keys)
