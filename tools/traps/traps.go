@@ -4307,6 +4307,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestNetProxy$",
 	},
 	{
+		ID: "manifest.namespace", About: "a plugin manifest may declare names of the core or another plugin",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\treturn name == c.id || strings.HasPrefix(name, c.id+\".\")",
+		New:  "\treturn name != \"\" || strings.HasPrefix(name, c.id+\".\")",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
+		ID: "manifest.path", About: "a plugin action may leave the plugin's part of the API",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\t\tif seg == \".\" || seg == \"..\" || !pathSeg.MatchString(seg) {",
+		New:  "\t\tif seg == \".\" || !pathSeg.MatchString(seg) && seg == \"\" {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
+		ID: "manifest.unknown-fields", About: "unknown fields in a plugin manifest are silently dropped",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\tif err := (protojson.UnmarshalOptions{}).Unmarshal(j, m); err != nil {",
+		New:  "\tif err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(j, m); err != nil {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
 		File: "internal/keys/openbao.go",
 		Old:  "\tif !verifyParts(s.public, p, sig) {",
