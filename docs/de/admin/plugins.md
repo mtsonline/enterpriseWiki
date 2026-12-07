@@ -129,6 +129,27 @@ Was das Wiki tut:
 
 **Sicherheit:** Der Entwicklungsmodus prüft keine Signatur. Nutzen Sie ihn nur für Plugins, die Sie selbst bauen oder geprüft haben. Instanz-Administratoren sehen die Plugins; über Oberfläche oder API kann niemand eines hinzufügen.
 
+### Der Läufer: Plugins in einem eigenen Dienst
+
+Ohne weitere Einrichtung startet das Wiki SDK-Plugins aus seinem eigenen Prozess; sie laufen dann unter dem Linux-Benutzer des Wikis. Das ist für die Entwicklung gedacht. Auf einem Server sollte der **Läufer** sie starten: `ewiki plugin-runner` ist ein eigener Dienst unter einem anderen Linux-Benutzer, ganz ohne Netz. Er startet, beendet und überwacht die Prozesse der Plugins, mit derselben Abschottung (Landlock, seccomp, Grenzen). Das Wiki behält alles, was Rechte und Daten betrifft: die Prüfung jedes Aufrufs, das Startgeheimnis, den Proxy, Neustarts.
+
+- **Trennung:** Ein Plugin kann weder die Dateien, die Konfiguration noch die Geheimnisse des Wikis lesen und keine Sockets des Wiki-Benutzers nutzen (etwa den der Datenbank). Es erreicht das Wiki nur über die Sockets seines eigenen Verzeichnisses.
+- **Wer mit dem Läufer sprechen darf:** nur der Benutzer des Wikis (der Kernel meldet den Benutzer am anderen Ende des Sockets), und jede Anfrage trägt eine Signatur mit einem Geheimnis, das beide aus einer eigenen Datei kennen. Sie muss frisch sein und gilt nur einmal. Der Läufer startet nur Programme aus seinem Programmverzeichnis, jedes in seinem eigenen Verzeichnis unter seinem Datenverzeichnis, mit Grenzen in den Bereichen der Experteneinstellungen.
+- **Ein Plugin, auf das das Wiki nicht mehr wartet** (das Wiki wurde beendet), endet nach drei Minuten.
+- **systemd:** `sudo ./scripts/install-plugin-runner.sh` richtet ihn neben einer Installation mit `scripts/install.sh` ein. Das Skript legt den Benutzer und die Gruppe `ewiki-plugins` an (der Benutzer des Wikis kommt in die Gruppe), dazu `/var/lib/ewiki-plugins/programs` und `/var/lib/ewiki-plugins/data`, das Geheimnis in `/etc/ewiki` und den Dienst `enterprisewiki-plugins.service` (ohne Netz, `ProtectSystem=strict`, Grenzen für Speicher und Prozesse aller Plugins zusammen). Es trägt außerdem `plugins.runner` in `config.yaml` ein:
+
+```yaml
+plugins:
+  runner:
+    socket: /run/ewiki-plugins/runner.sock
+    secret_file: /etc/ewiki/plugin-runner.wiki.secret   # mindestens 32 Bytes; nie das Geheimnis selbst
+    data: /var/lib/ewiki-plugins/data                    # derselbe Pfad für das Wiki und den Läufer
+```
+
+  Programme des Entwicklungsmodus gehören dann nach `/var/lib/ewiki-plugins/programs`.
+- *Administration → Plugins* zeigt je Plugin, ob es im Läufer oder im Prozess des Wikis läuft. `plugins.sandbox` des Wikis und `--sandbox` des Läufers müssen übereinstimmen, sonst startet kein Plugin.
+- Docker Compose und gVisor folgen.
+
 ## Katalog (1-Klick-Installation)
 
 Plugins aus dem Katalog (`plugins.catalog`, in der Datenbank oder als Festwerte in `config.yaml`) erscheinen unter *Katalog* mit einem Installations-Knopf:

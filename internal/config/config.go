@@ -888,6 +888,22 @@ type Plugins struct {
 	// Landlock). Only in config.yaml (decision of the project owner,
 	// 07.12.2026).
 	Sandbox string `yaml:"sandbox,omitempty" json:"sandbox"`
+	// Runner: SDK plugins are started by the runner (ewiki plugin-runner),
+	// a service of its own under another Linux user, instead of from the
+	// wiki's process. Only in config.yaml.
+	Runner PluginRunner `yaml:"runner,omitempty" json:"runner"`
+}
+
+// PluginRunner is how the wiki reaches the runner of SDK plugins.
+type PluginRunner struct {
+	// Socket is the runner's Unix socket (absolute path).
+	Socket string `yaml:"socket,omitempty" json:"socket"`
+	// SecretFile holds the secret shared with the runner (absolute path,
+	// at least 32 bytes; never the secret itself in config.yaml).
+	SecretFile string `yaml:"secret_file,omitempty" json:"secret_file"`
+	// Data is where the plugins' directories lie (<Data>/<plugin-id>), at
+	// the same path for the wiki and the runner.
+	Data string `yaml:"data,omitempty" json:"data"`
 }
 
 // SDKDevPlugin is an SDK plugin of the development mode.
@@ -1621,6 +1637,9 @@ func Validate(c *Config) error {
 	}
 	if s := c.Plugins.Sandbox; s != "" && s != "landlock" && s != "off" {
 		return errors.New("plugins.sandbox: landlock (the default) or off")
+	}
+	if r := c.Plugins.Runner; r != (PluginRunner{}) && (!filepath.IsAbs(r.Socket) || !filepath.IsAbs(r.SecretFile) || !filepath.IsAbs(r.Data)) {
+		return errors.New("plugins.runner: socket, secret_file and data are absolute paths")
 	}
 	if t := c.Secrets.TPM; t != "" && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "unix:/") {
 		return errors.New("secrets.tpm: an absolute device path (such as /dev/tpmrm0) or unix: and the absolute path of a socket")

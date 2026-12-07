@@ -66,6 +66,10 @@ type StartMessage struct {
 	StartSecret  string `json:"start_secret"`
 	HostSocket   string `json:"host_socket"`
 	PluginSocket string `json:"plugin_socket"`
+	// SocketGroup: the host runs as another user of the same group (the
+	// plugin runs in a service of its own), so the plugin's socket is
+	// made for the group too (0660) instead of only its user (0600).
+	SocketGroup bool `json:"socket_group,omitempty"`
 }
 
 // Info describes the plugin to the host.
@@ -106,8 +110,13 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 		return errors.New("plugin: invalid start message")
 	}
 
-	// our socket, for our user only (the umask applies while it is made)
-	old := syscall.Umask(0o177)
+	// our socket, for our user only, or also our group if the host is
+	// another user of it (the umask applies while it is made)
+	mask := 0o177
+	if start.SocketGroup {
+		mask = 0o117
+	}
+	old := syscall.Umask(mask)
 	lis, err := net.Listen("unix", start.PluginSocket)
 	syscall.Umask(old)
 	if err != nil {

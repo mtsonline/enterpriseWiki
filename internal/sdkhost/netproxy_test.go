@@ -50,7 +50,7 @@ func TestNetProxy(t *testing.T) {
 
 	start := func(policy Net) (string, func()) {
 		socket := filepath.Join(t.TempDir(), "net.sock")
-		p, err := startNetProxy(socket, "test.bad", "run-token", policy, slog.New(slog.DiscardHandler))
+		p, err := startNetProxy(socket, 0o600, "test.bad", "run-token", policy, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}

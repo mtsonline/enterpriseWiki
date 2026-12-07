@@ -58,6 +58,9 @@ type Info struct {
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
 	Status *sdkhost.Status `json:"status,omitempty"`
+	// Runner: started by the runner (another Linux user, no network)
+	// instead of from the wiki's process.
+	Runner bool `json:"runner"`
 }
 
 // ActionInfo is a declared action as the administration shows it.
@@ -124,6 +127,10 @@ type Options struct {
 	SandboxOff bool
 	// Limits of each plugin; the zero value takes sdkhost.DefaultLimits.
 	Limits sdkhost.Limits
+	// Runner starts the plugins in the runner's service (plugins.runner);
+	// empty starts them from this process. Their directories then lie
+	// below its data directory instead of Dir.
+	Runner config.PluginRunner
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -149,7 +156,8 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 	m.entries = []*entry{}
 	seen := map[string]bool{}
 	for _, c := range list {
-		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal}}
+		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal,
+			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
 		if err := e.load(seen); err != nil {
 			e.info.Error = err.Error()
@@ -232,12 +240,20 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	sum := sha256.Sum256(e.manifestRaw)
 	c := e.conf
-	p, err := start(sdkhost.Spec{
+	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
 		Net: sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
-	}, m.log)
+	}
+	if o.Runner.Socket != "" {
+		sp, err := runnerSpawner(o.Runner)
+		if err != nil {
+			return err
+		}
+		spec.Spawner, spec.Group, spec.Dir = sp, true, filepath.Join(o.Runner.Data, e.info.ID)
+	}
+	p, err := start(spec, m.log)
 	if err != nil {
 		return err
 	}

@@ -100,6 +100,10 @@ type Spec struct {
 	// Spawner starts the plugin's process; nil starts it from this
 	// process (LocalSpawner).
 	Spawner Spawner
+	// Group: the plugin runs as another user of the wiki's group (a
+	// runner in a service of its own). Its directory and the sockets are
+	// then for the group too (2770, 0660) instead of only the wiki's user.
+	Group bool
 }
 
 // Limits of one plugin (the values come from the expert settings).
@@ -195,6 +199,9 @@ func AnswerStarted(err error) bool {
 // wiki's own process (development mode, tests); a runner in a service
 // of its own (another Linux user, no network) is another spawner.
 type Spawner interface {
+	// Sandbox says how its plugins are confined ("landlock-<ABI>" or
+	// "off"), or why it cannot start them confined as asked.
+	Sandbox(s Sandbox) (string, error)
 	Spawn(s SpawnSpec) (Process, error)
 }
 

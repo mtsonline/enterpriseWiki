@@ -3,10 +3,13 @@
 package sdkhost
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -14,6 +17,22 @@ import (
 
 // LocalSpawner starts plugins as child processes of the wiki.
 type LocalSpawner struct{}
+
+// Sandbox: Landlock of this kernel; never unconfined unless the operator
+// said so (plugins.sandbox: off).
+func (LocalSpawner) Sandbox(s Sandbox) (string, error) {
+	if s.Off {
+		return "off", nil
+	}
+	abi := LandlockABI()
+	switch {
+	case !filepath.IsAbs(s.Launcher):
+		return "", errors.New("no launcher for the sandbox")
+	case abi < 1:
+		return "", errors.New("the kernel offers no Landlock; plugins can only run without a sandbox if config.yaml allows it")
+	}
+	return fmt.Sprintf("landlock-%d", abi), nil
+}
 
 // Spawn starts the launcher, which confines itself (Landlock, seccomp,
 // resource limits) and becomes the plugin; with the sandbox off, the
@@ -40,8 +59,12 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start: %w", err)
 	}
-	p := &localProcess{stdin: stdin, lines: lines, pid: cmd.Process.Pid, exited: make(chan error, 1)}
-	go func() { p.exited <- cmd.Wait() }()
+	p := &localProcess{stdin: stdin, lines: lines, pid: cmd.Process.Pid, exited: make(chan error, 1), ended: make(chan struct{})}
+	go func() {
+		err := cmd.Wait()
+		close(p.ended)
+		p.exited <- err
+	}()
 	if s.Sandbox.Off {
 		// without the launcher the limits come a moment after the start;
 		// a limit that cannot be set ends the plugin
@@ -69,9 +92,9 @@ type localProcess struct {
 	stdin  io.WriteCloser
 	lines  *tail
 	pid    int
-	exited chan error
-	ended  error
-	done   bool
+	exited chan error    // gets the end once, for the host
+	ended  chan struct{} // closed when the process was reaped
+	mu     sync.Mutex    // Kill may come from several goroutines
 }
 
 func (p *localProcess) Stdin() io.WriteCloser { return p.stdin }
@@ -79,14 +102,17 @@ func (p *localProcess) Exited() <-chan error  { return p.exited }
 func (p *localProcess) Peer() Peer            { return Peer{PID: p.pid, UID: -1} }
 func (p *localProcess) LastLines() []string   { return p.lines.lines() }
 
-// Kill ends the process group and waits for the end; the end is then
-// delivered again on Exited, so that a waiter does not hang.
+// Kill ends the process group and waits until the process was reaped. A
+// process that ended already is not signalled again: its id may belong
+// to another process by now.
 func (p *localProcess) Kill() {
-	if p.done {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	select {
+	case <-p.ended:
 		return
+	default:
 	}
 	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
-	p.ended = <-p.exited
-	p.done = true
-	p.exited <- p.ended
+	<-p.ended
 }

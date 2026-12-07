@@ -155,6 +155,9 @@ Plugins
                                 server's interface or API
   plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
                                 call an action of an SDK plugin (checked like any request)
+  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
+                                the runner of SDK plugins: a service of its own under
+                                another Linux user, without network (plugins.runner)
   plugin generate               regenerate plugins/all/zz_generated.go
   plugin build                  rebuild the binary (scripts/build.sh)
 
@@ -751,6 +754,8 @@ func (e *env) dispatch(args []string) error {
 		err = e.scim(args[1:])
 	case "plugin":
 		err = e.plugin(args[1:])
+	case "plugin-runner":
+		err = e.pluginRunner(args[1:])
 	case "config":
 		err = e.config(args[1:])
 	case "mail":

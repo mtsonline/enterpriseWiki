@@ -60,17 +60,12 @@ func Start(spec Spec, log *slog.Logger) (*Plugin, error) {
 	if spec.Limits == (Limits{}) {
 		spec.Limits = DefaultLimits()
 	}
-	sandbox := "off"
-	if !spec.Sandbox.Off {
-		abi := LandlockABI()
-		switch {
-		case !filepath.IsAbs(spec.Sandbox.Launcher):
-			return nil, errors.New("sdkhost: no launcher for the sandbox")
-		case abi < 1:
-			// never start a plugin unconfined unless the operator said so
-			return nil, errors.New("sdkhost: the kernel offers no Landlock; plugins can only run without a sandbox if config.yaml allows it")
-		}
-		sandbox = fmt.Sprintf("landlock-%d", abi)
+	if spec.Spawner == nil {
+		spec.Spawner = LocalSpawner{}
+	}
+	sandbox, err := spec.Spawner.Sandbox(spec.Sandbox)
+	if err != nil {
+		return nil, fmt.Errorf("sdkhost: %w", err)
 	}
 	if log == nil {
 		log = slog.Default()
@@ -185,10 +180,15 @@ type helloResult struct {
 // watches it until it ends or must be stopped.
 func (p *Plugin) runOnce() error {
 	lim := p.spec.Limits
+	dirMode, sockMode := os.FileMode(0o700), os.FileMode(0o600)
+	if p.spec.Group {
+		// setgid: what is made inside keeps the group of the wiki and the runner
+		dirMode, sockMode = 0o770|os.ModeSetgid, 0o660
+	}
 	if err := os.MkdirAll(p.spec.Dir, 0o700); err != nil {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
-	if err := os.Chmod(p.spec.Dir, 0o700); err != nil { // #nosec G302 -- a directory, only for the plugin
+	if err := os.Chmod(p.spec.Dir, dirMode); err != nil { // #nosec G302 -- a directory, only for the plugin (and the runner's group)
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	// the sockets of this run lie in a directory of their own: another
@@ -199,6 +199,9 @@ func (p *Plugin) runOnce() error {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	defer os.RemoveAll(runDir)
+	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
 	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
 	netSock := filepath.Join(runDir, "net.sock")
 	secretRaw := make([]byte, 32)
@@ -211,7 +214,7 @@ func (p *Plugin) runOnce() error {
 		return err
 	}
 	netToken := hex.EncodeToString(secretRaw)
-	proxy, err := startNetProxy(netSock, p.spec.ID, netToken, p.spec.Net, p.log)
+	proxy, err := startNetProxy(netSock, sockMode, p.spec.ID, netToken, p.spec.Net, p.log)
 	if err != nil {
 		return fmt.Errorf("%w: proxy socket: %v", errRefused, err)
 	}
@@ -224,16 +227,16 @@ func (p *Plugin) runOnce() error {
 	if err != nil {
 		return fmt.Errorf("%w: host socket: %v", errRefused, err)
 	}
+	if err := os.Chmod(hostSock, sockMode); err != nil {
+		_ = raw.Close()
+		return fmt.Errorf("%w: host socket: %v", errRefused, err)
+	}
 	lis := &peerListener{Listener: raw}
 	defer lis.Close()
 	sess := &sessionBox{}
 
 	// the process, in its sandbox
-	spawner := p.spec.Spawner
-	if spawner == nil {
-		spawner = LocalSpawner{}
-	}
-	proc, err := spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
+	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
 	if err != nil {
 		return fmt.Errorf("%w: %v", errRefused, err)
 	}
@@ -253,7 +256,8 @@ func (p *Plugin) runOnce() error {
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 
-	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock})
+	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock,
+		SocketGroup: p.spec.Group})
 	if _, err := stdin.Write(append(start, '\n')); err != nil {
 		kill()
 		return fmt.Errorf("start message: %w", err)
