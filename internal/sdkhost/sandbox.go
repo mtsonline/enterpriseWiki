@@ -33,16 +33,6 @@ import (
 // Landlock also keeps the plugin from debugging (ptrace) processes outside
 // its sandbox, from ABI 1.
 
-// Sandbox says how plugins are confined.
-type Sandbox struct {
-	// Launcher is the program that implements SandboxMain (the wiki's own
-	// program).
-	Launcher string
-	// Off starts plugins without Landlock. Only for kernels without it,
-	// set in config.yaml by the operator, and shown in the status.
-	Off bool
-}
-
 // Landlock rights by ABI version.
 const (
 	fsABI1 = unix.LANDLOCK_ACCESS_FS_EXECUTE | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_READ_FILE |

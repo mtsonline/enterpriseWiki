@@ -38,16 +38,6 @@ import (
 // internal addresses through a name that points there (also not by DNS
 // rebinding), unless the administrator allowed internal addresses for it.
 
-// Net is what a plugin may reach.
-type Net struct {
-	// Targets are "host" or "host:port"; without a port only 443.
-	Targets []string
-	// AllowInternal also allows private, loopback and link-local
-	// addresses (for servers in the own network, confirmed by the
-	// administrator).
-	AllowInternal bool
-}
-
 // Limits of the proxy.
 const (
 	maxTunnels       = 32               // open connections of one plugin at the same time

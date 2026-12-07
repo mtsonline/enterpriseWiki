@@ -15,33 +15,6 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// Backend is the wiki's side of the Host service. The host has checked a
-// call before it reaches the backend: the session of the process, the
-// call token, the namespaces and the limits below. What only the wiki
-// knows stays the backend's duty, above all the rule of the rights: a
-// call for a person gets the intersection of the person's rights and the
-// rights confirmed for the plugin (like --as), a call without a person the
-// rights of the plugin account plugin:<id>, never more.
-type Backend interface {
-	CheckPermissions(ctx context.Context, q PermissionQuery) ([]bool, error)
-	// Settings returns the plugin's settings as JSON and its limits.
-	Settings(ctx context.Context, pluginID, instance, site string) (string, map[string]int64, error)
-	License(ctx context.Context, pluginID string) (*pluginv1.GetLicenseResponse, error)
-	Status(ctx context.Context) (*pluginv1.StatusResponse, error)
-	// Translate returns one text per key, in the same order.
-	Translate(ctx context.Context, pluginID, language string, keys []*pluginv1.TranslateKey) ([]string, error)
-}
-
-// PermissionQuery asks for permissions on behalf of a plugin.
-type PermissionQuery struct {
-	PluginID string
-	// Person is the person of the call token; nil means the plugin
-	// account.
-	Person *pluginv1.Principal
-	Site   string
-	Checks []*pluginv1.CheckPermissionRequest
-}
-
 // Limits of one call to the Host service; they protect the wiki from a
 // plugin that asks too much at once.
 const (
