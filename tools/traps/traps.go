@@ -334,8 +334,8 @@ var traps = []trap{
 	{
 		ID: "cli.as", About: "--as USER runs with the rights of the CLI superuser instead of the user's",
 		File: "internal/cli/commands.go",
-		Old:  "up.Via = \"cli-as\"\n\t\t\tp = up",
-		New:  "up.Via = \"cli-as\"\n\t\t\t_ = up",
+		Old:  "up.Via = \"cli-as\"\n\treturn up, nil",
+		New:  "up.Via = \"cli-as\"\n\treturn identity.CLI(), nil",
 		Pkg:  "./internal/server/", Tests: "^TestCLIAsNeverEscalates$",
 	},
 	{
