@@ -1,6 +1,6 @@
 # Entwickler-Leitfaden: Was steht wo
 
-Dieser Leitfaden sagt für jeden Bereich des Wikis, in welchem Ordner und in welcher Datei er liegt und was dort geschieht. Er ist für neue Entwicklerinnen und Entwickler und für alle, die die Ursache eines Fehlers suchen. Wer Code anlegt, verschiebt oder umbenennt, zieht diesen Leitfaden im selben Pull Request nach; `go run ./tools/docscheck` prüft, dass jede verlinkte Datei existiert und jedes Paket und jedes Plugin genannt ist. Wie die Teile zusammenspielen, beschreibt [architecture.md](architecture.md), Plugins [plugins.md](plugins.md), die API [api.md](api.md) und die Sicherheitstests [security-testing.md](security-testing.md).
+Dieser Leitfaden sagt für jeden Bereich des Wikis, in welchem Ordner und in welcher Datei er liegt und was dort geschieht. Er ist für neue Entwicklerinnen und Entwickler und für alle, die die Ursache eines Fehlers suchen. Wer Code anlegt, verschiebt oder umbenennt, zieht diesen Leitfaden im selben Pull Request nach; `go run ./tools/docscheck` prüft, dass jede verlinkte Datei existiert und jedes Paket und jedes Plugin genannt ist. Wie die Teile zusammenspielen, beschreibt [architecture.md](architecture.md), Plugins [plugins.md](plugins.md) und [sdk-plugins.md](sdk-plugins.md), die API [api.md](api.md) und die Sicherheitstests [security-testing.md](security-testing.md).
 
 ## Konventionen
 
