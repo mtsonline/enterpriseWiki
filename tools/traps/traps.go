@@ -4401,7 +4401,7 @@ var traps = []trap{
 		ID: "sdkhost.check-element", About: "the host tells an SDK plugin that a person has a permission on an element the person lacks",
 		File: "internal/app/sdkbackend.go",
 		Old:  "\t\treturn err == nil && a.ACL.CanElementKey(ctx, p, id, cat, key)",
-		New:  "\t\treturn err == nil",
+		New:  "\t\treturn err == nil && cat != -1",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
 	{
