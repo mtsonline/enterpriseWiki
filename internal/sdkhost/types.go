@@ -3,6 +3,7 @@ package sdkhost
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -96,6 +97,9 @@ type Spec struct {
 	// Net is what the plugin may reach through the host's proxy (see
 	// netproxy.go); nothing when empty.
 	Net Net
+	// Spawner starts the plugin's process; nil starts it from this
+	// process (LocalSpawner).
+	Spawner Spawner
 }
 
 // Limits of one plugin (the values come from the expert settings).
@@ -182,4 +186,50 @@ func (e errWritten) Unwrap() error { return e.error }
 func AnswerStarted(err error) bool {
 	var w errWritten
 	return errors.As(err, &w)
+}
+
+// A Spawner starts the process of a plugin. The host keeps everything
+// that concerns rights and data (its sockets, the start secret, the
+// proxy, restarts); a spawner only starts the process in its sandbox,
+// ends it and reports its end. The local spawner starts it from the
+// wiki's own process (development mode, tests); a runner in a service
+// of its own (another Linux user, no network) is another spawner.
+type Spawner interface {
+	Spawn(s SpawnSpec) (Process, error)
+}
+
+// SpawnSpec is what a spawner needs to start one run of a plugin.
+type SpawnSpec struct {
+	ID string
+	// Binary is the plugin's program; Dir its own directory (working
+	// directory, HOME, TMPDIR, the only place it may write).
+	Binary, Dir string
+	Sandbox     Sandbox
+	Limits      Limits
+}
+
+// Peer names the process at the other end of a socket, as the kernel
+// reports it (SO_PEERCRED). With a PID, exactly that process; without one
+// (the plugin runs in another container, whose processes the host cannot
+// see), any process of the user UID. The start secret and the session
+// then tell the run apart. Neither known: nobody.
+type Peer struct {
+	PID int
+	UID int // -1: unknown
+}
+
+// A Process is one run of a plugin's program.
+type Process interface {
+	// Stdin is the plugin's standard input: the host writes the start
+	// message into it and closes it to end the plugin.
+	Stdin() io.WriteCloser
+	// Exited delivers the end of the process, once.
+	Exited() <-chan error
+	// Kill ends the process and what it started, and waits for its end.
+	Kill()
+	// Peer is who may be at the other end of the host's and the plugin's
+	// sockets (see peer.go).
+	Peer() Peer
+	// LastLines are the last lines of its output.
+	LastLines() []string
 }

@@ -4169,8 +4169,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.peer", About: "the host's socket accepts any process of the same user",
 		File: "internal/sdkhost/peer.go",
-		Old:  "err != nil || want == 0 || int32(got) != want {",
-		New:  "err != nil || want == 0 || (false && int32(got) != want) {",
+		Old:  "\t\treturn int(cred.Pid) == peer.PID",
+		New:  "\t\treturn cred.Pid > 0",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHelloPlugin$",
 	},
 	{
@@ -4480,6 +4480,13 @@ var traps = []trap{
 		Old:  "\tl.MemoryBytes = uint64(limits.Bytes(c, limits.SDKMemoryMB))",
 		New:  "\tl.MemoryBytes = uint64(limits.Bytes(c, limits.SDKFileMB))",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestLimitsFrom$",
+	},
+	{
+		ID: "sdkhost.peer-unknown", About: "a socket of the host accepts anybody when the plugin's process is unknown",
+		File: "internal/sdkhost/peer.go",
+		Old:  "\t}\n\treturn false\n}",
+		New:  "\t}\n\treturn true\n}",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestPeerMatches$",
 	},
 	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",
