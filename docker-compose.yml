@@ -81,6 +81,10 @@ services:
       EWIKI_ONLYOFFICE_INTERNAL_URL: ${EWIKI_ONLYOFFICE_INTERNAL_URL:-}
       EWIKI_ONLYOFFICE_JWT_SECRET: ${EWIKI_ONLYOFFICE_JWT_SECRET:-}
       EWIKI_MEDIA_VIEWER: ${EWIKI_MEDIA_VIEWER:-}
+      # the runner of SDK plugins (profile plugins; set by ./docker-setup.sh)
+      EWIKI_PLUGIN_RUNNER_SOCKET: ${EWIKI_PLUGIN_RUNNER_SOCKET:-}
+      EWIKI_PLUGIN_RUNNER_SECRET_FILE: ${EWIKI_PLUGIN_RUNNER_SECRET_FILE:-}
+      EWIKI_PLUGIN_RUNNER_DATA: ${EWIKI_PLUGIN_RUNNER_DATA:-}
     # the office servers send saved files and fetch documents through the
     # proxy (their public addresses), without leaving the host
     extra_hosts:
@@ -89,7 +93,40 @@ services:
       - "${EWIKI_PORT:-8080}:8080"
     volumes:
       - ./data/wiki:/data
+      # SDK plugins: their programs (the wiki puts them there), their data
+      # and the sockets, shared with the runner (service plugins)
+      - ./data/plugins:/plugins
     networks: [ewiki]
+
+  # The runner of SDK plugins (COMPOSE_PROFILES with plugins in .env; asked
+  # by ./docker-setup.sh). It starts the plugins in their sandbox as
+  # another user than the wiki, without any network: they reach the wiki
+  # and, through its proxy, other servers only by the sockets in
+  # ./data/plugins. The same image; gVisor: docker-compose.gvisor.yml.
+  plugins:
+    image: ghcr.io/mtsonline/enterprisewiki:${EWIKI_IMAGE_TAG:-latest}
+    pull_policy: always
+    profiles: [plugins]
+    restart: unless-stopped
+    # another user than the wiki, in the wiki's group (shared directories)
+    user: "${EWIKI_PLUGIN_RUNNER_UID:-10003}:${EWIKI_GID:?run ./docker-setup.sh}"
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # all plugins together; each plugin also has its own limits
+    mem_limit: ${EWIKI_PLUGINS_MEMORY:-4g}
+    pids_limit: ${EWIKI_PLUGINS_PIDS:-512}
+    cpus: ${EWIKI_PLUGINS_CPUS:-2}
+    entrypoint: ["ewiki"]
+    command: ["plugin-runner", "--socket", "/plugins/run/runner.sock", "--secret-file", "/plugins/runner.secret",
+      "--programs", "/plugins/programs", "--data", "/plugins/data", "--wiki-uid", "${EWIKI_UID:?run ./docker-setup.sh}"]
+    volumes:
+      - ./data/plugins/programs:/plugins/programs:ro
+      - ./data/plugins/data:/plugins/data
+      - ./data/plugins/run:/plugins/run
+      - ./data/plugins/runner.secret:/plugins/runner.secret:ro
 
   # Optional reverse proxy with automatic HTTPS (COMPOSE_PROFILES=proxy in
   # .env). It gets certificates for the base URL and the host names of all

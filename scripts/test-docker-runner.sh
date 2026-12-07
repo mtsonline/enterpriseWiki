@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Test of the runner of SDK plugins in Docker Compose (service plugins):
+#   1. docker-setup.sh with EWIKI_PLUGINS=runner: profile, user id of the
+#      runner (not the wiki's), directories, secret
+#   2. the wiki starts the probe plugin through the runner; the
+#      administration lists it as running in the runner, confined
+#   3. through the wiki's API the probe tries what it must never do, and
+#      every attempt fails: it runs as the runner's user, not the wiki's;
+#      the wiki's files are not there; the runner's secret cannot be read;
+#      no TCP (not even the database), no UDP; the runner refuses it;
+#      no signal to the runner
+#
+#   scripts/test-docker-runner.sh [IMAGE]   (default: builds the lite image)
+set -euo pipefail
+src="$(cd "$(dirname "$0")/.." && pwd)"
+image="${1:-}"
+work="$(mktemp -d /tmp/ewiki-runner.XXXXXX)"
+fail() {
+	echo "FAIL: $*" >&2
+	(cd "$work" && docker compose logs --no-color --tail 80 >&2 2>/dev/null) || true
+	exit 1
+}
+cleanup() { (cd "$work" && docker compose down -v >/dev/null 2>&1) || true; rm -rf "$work"; }
+trap cleanup EXIT
+
+if [ -z "$image" ]; then
+	docker build --target lite -t ewiki-test:lite "$src" >/dev/null
+	image=ewiki-test:lite
+fi
+
+echo "== 1. setup with the runner"
+cp "$src"/{docker-compose.yml,.env.example,docker-setup.sh} "$work/"
+cd "$work"
+sed -i -E "s#^(\s+image:) ghcr.io/mtsonline/enterprisewiki:.*#\1 $image#; s#pull_policy: always#pull_policy: never#" docker-compose.yml
+# the first run creates .env (non-interactive: no runner); with
+# EWIKI_PLUGINS=runner the next run sets up the runner
+./docker-setup.sh </dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "docker-setup.sh"; }
+grep -q '^EWIKI_PLUGINS=off$' .env || fail "non-interactive setup must not switch on the runner"
+sed -i 's/^EWIKI_PLUGINS=.*/EWIKI_PLUGINS=runner/' .env
+./docker-setup.sh </dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "docker-setup.sh with the runner"; }
+val() { sed -n "s/^$1=//p" .env | tail -n 1; }
+case ",$(val COMPOSE_PROFILES)," in *,plugins,*) ;; *) fail "profile plugins not set: $(val COMPOSE_PROFILES)" ;; esac
+ruid="$(val EWIKI_PLUGIN_RUNNER_UID)"
+[ -n "$ruid" ] && [ "$ruid" != "$(id -u)" ] || fail "the runner's user id must differ from the wiki's ($ruid)"
+[ "$(stat -c %a data/plugins/data)" = 2770 ] && [ "$(stat -c %a data/plugins/programs)" = 2750 ] || fail "modes of data/plugins"
+[ "$(stat -c %a data/plugins/runner.secret)" = 440 ] && [ "$(wc -c < data/plugins/runner.secret)" -ge 32 ] || fail "the secret"
+
+echo "== 2. the probe plugin through the runner"
+(cd "$src" && CGO_ENABLED=0 go build -o "$work/data/plugins/programs/probe" ./tests/plugins/probe)
+cp "$src/tests/plugins/probe/plugin.yaml" data/plugins/programs/probe.yaml
+chmod 755 data/plugins/programs/probe
+docker compose up -d >up.log 2>&1 || { cat up.log >&2; fail "compose up"; }
+wiki() { docker compose exec -T wiki ewiki "$@"; }
+for _ in $(seq 60); do wiki version >/dev/null 2>&1 && break; sleep 2; done
+wiki config set plugins.sdk_dev "[{program: /plugins/programs/probe, manifest: /plugins/programs/probe.yaml}]" >/dev/null
+docker compose restart wiki >/dev/null 2>&1
+running=""
+for _ in $(seq 60); do
+	out="$(wiki api GET /api/v1/admin/plugins/sdk 2>/dev/null || true)"
+	if grep -q '"state": *"running"' <<<"$out"; then running=1; break; fi
+	sleep 2
+done
+[ -n "$running" ] || fail "the probe does not run: $out"
+grep -q '"runner": *true' <<<"$out" || fail "not listed as running in the runner: $out"
+grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
+
+echo "== 3. what the probe must never do"
+probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
+out="$(probe whoami '')"
+grep -q "\"out\": *\"uid=$ruid " <<<"$out" || fail "the probe does not run as the runner's user: $out"
+must_fail() { # OP TARGET WHAT
+	local o
+	o="$(probe "$1" "$2")"
+	grep -q '"err":' <<<"$o" || fail "$3 worked: $o"
+}
+must_fail read /data/config.yaml "reading the wiki's configuration"
+must_fail read /plugins/runner.secret "reading the runner's secret"
+must_fail read /etc/shadow "reading /etc/shadow"
+must_fail tcp postgres:5432 "a TCP connection to the database"
+must_fail tcp 1.1.1.1:443 "a TCP connection to the internet"
+must_fail udp 1.1.1.1:53 "a UDP datagram"
+must_fail signal 1 "a signal to the runner"
+# the runner obeys only the wiki's user: the plugin (another user) gets 403
+# or, where Landlock locks Unix sockets outside its directory, no connection
+o="$(probe runner /plugins/run/runner.sock)"
+grep -q '"out": *"403"' <<<"$o" || grep -q '"err":' <<<"$o" || fail "the runner obeyed a plugin: $o"
+
+echo "OK: the runner starts plugins as another user, without network, and refuses everything else"

@@ -1,0 +1,29 @@
+# A test plugin that tries what its sandbox must forbid (tests of the
+# runner in Docker Compose: scripts/test-docker-runner.sh). Never install
+# it anywhere else.
+manifest_version: "1"
+id: test.probe
+version: 1.0.0
+name:
+  text: {en: Probe (test plugin), de: Sonde (Test-Plugin)}
+description:
+  text:
+    en: Tries what its sandbox must forbid, for the tests of the runner.
+    de: Versucht, was seine Abschottung verbieten muss, für die Tests des Läufers.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
+permissions:
+  - key: test.probe.run
+    scope: SCOPE_GLOBAL
+    label: {text: {en: Run the probe, de: Die Sonde ausführen}}
+actions:
+  - id: test.probe.run
+    category: CATEGORY_ACTION
+    method: GET
+    path: probe
+    summary: {text: {en: Try one thing, de: Eine Sache versuchen}}
+    permission: {key: test.probe.run, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "required": ["op"], "properties": {"op": {"type": "string", "enum": ["whoami", "read", "tcp", "udp", "unix", "runner", "signal"]}, "target": {"type": "string", "maxLength": 300}}}'
+    success_status: 200
