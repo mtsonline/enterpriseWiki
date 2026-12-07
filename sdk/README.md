@@ -23,8 +23,11 @@ What exists so far (phase P3a):
 - the sandbox: the host confines every plugin with Linux Landlock. A plugin may read and write only in its own
   directory (its working directory, `HOME` and `TMPDIR`), read and run programs in the system's program directories,
   read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. It cannot connect
-  or listen by TCP, and cannot send signals to processes outside its sandbox. Outgoing connections will go through
-  the host's proxy;
+  or listen by TCP, and cannot send signals to processes outside its sandbox;
+- outgoing connections: `Host.HTTPClient` goes through the host's proxy, which lets through only the targets the
+  administrator confirmed (`net:<host>[:<port>]` in the manifest; without a port only 443). HTTPS runs through a
+  tunnel, so the host never sees its content; plain HTTP is forwarded. The host resolves names itself and refuses
+  internal addresses unless the administrator allowed them;
 - [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.
