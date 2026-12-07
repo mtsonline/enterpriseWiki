@@ -51,28 +51,13 @@ var requestHeaders = []string{"Accept", "Accept-Language", "Content-Type", "If-M
 var responseHeaders = map[string]bool{"Content-Type": true, "Content-Disposition": true, "Cache-Control": true,
 	"Etag": true, "Last-Modified": true, "Location": true}
 
-// Call is a request the wiki has checked and hands to the plugin.
-type Call struct {
-	RequestID string
-	Principal *pluginv1.Principal
-	Site      string
-	Language  string
-	ActionID  string
-	// Path below /api/v1/x/<plugin-id>/ (without the leading slash).
-	Path           string
-	PathParamsJSON string
-	MaxBody        int64 // bytes of the request body
-	MaxResponse    int64 // bytes of the answer body
-}
-
 // ErrBadAnswer marks an answer of the plugin that breaks the contract.
 var ErrBadAnswer = errors.New("the plugin's answer breaks the contract")
 
 // caller is what a call token stands for.
 type caller struct {
-	principal *pluginv1.Principal
-	site      string
-	expires   time.Time
+	Caller
+	expires time.Time
 }
 
 // newCallToken registers a call token for c; the returned function
@@ -87,7 +72,7 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 	if p.tokens == nil {
 		p.tokens = map[string]caller{}
 	}
-	p.tokens[tok] = caller{principal: c.Principal, site: c.Site, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
+	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
 	p.mu.Unlock()
 	return tok, func() {
 		p.mu.Lock()
@@ -97,25 +82,26 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 }
 
 // CallerOf returns whom a call of the plugin to the host acts for: the
-// person of a valid call token in the metadata, or (ok false) the plugin's
+// person of a valid call token in the metadata, or nil for the plugin's
 // own account. A token that is unknown or expired is an error, never the
 // plugin account.
-func (p *Plugin) CallerOf(ctx context.Context) (principal *pluginv1.Principal, site string, ok bool, err error) {
+func (p *Plugin) CallerOf(ctx context.Context) (*Caller, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	got := md.Get(CallTokenHeader)
 	if len(got) == 0 {
-		return nil, "", false, nil
+		return nil, nil
 	}
 	if len(got) != 1 {
-		return nil, "", false, errors.New("more than one call token")
+		return nil, errors.New("more than one call token")
 	}
 	p.mu.Lock()
 	c, found := p.tokens[got[0]]
 	p.mu.Unlock()
 	if !found || time.Now().After(c.expires) {
-		return nil, "", false, errors.New("unknown or expired call token")
+		return nil, errors.New("unknown or expired call token")
 	}
-	return c.principal, c.site, true, nil
+	out := c.Caller
+	return &out, nil
 }
 
 // ForwardHTTP hands the checked request r to the plugin and writes its
@@ -233,23 +219,4 @@ func (p *Plugin) ForwardHTTP(w http.ResponseWriter, r *http.Request, c Call) err
 			return errWritten{err}
 		}
 	}
-}
-
-// errTooLarge: the request body is larger than the action allows.
-var errTooLarge = errors.New("request body too large")
-
-// IsTooLarge reports whether ForwardHTTP refused the request body.
-func IsTooLarge(err error) bool { return errors.Is(err, errTooLarge) }
-
-// errWritten wraps an error after the answer was begun: the caller can
-// only log it (the client sees a cut answer).
-type errWritten struct{ error }
-
-func (e errWritten) Unwrap() error { return e.error }
-
-// AnswerStarted reports whether ForwardHTTP had begun the answer when err
-// happened.
-func AnswerStarted(err error) bool {
-	var w errWritten
-	return errors.As(err, &w)
 }

@@ -139,25 +139,25 @@ func TestCallToken(t *testing.T) {
 		}
 		return metadata.NewIncomingContext(context.Background(), md)
 	}
-	if pr, site, ok, err := p.CallerOf(in(tok)); err != nil || !ok || pr.GetPerson().GetUsername() != "cy" || site != "main" {
-		t.Fatalf("valid token: %v %v %v", pr, ok, err)
+	if c, err := p.CallerOf(in(tok)); err != nil || c == nil || c.Principal.GetPerson().GetUsername() != "cy" || c.Site != "main" {
+		t.Fatalf("valid token: %+v %v", c, err)
 	}
-	if _, _, ok, err := p.CallerOf(in()); err != nil || ok {
+	if c, err := p.CallerOf(in()); err != nil || c != nil {
 		t.Fatal("no token is not the plugin account")
 	}
-	if _, _, _, err := p.CallerOf(in("forged")); err == nil {
+	if _, err := p.CallerOf(in("forged")); err == nil {
 		t.Fatal("an unknown token was taken")
 	}
-	if _, _, _, err := p.CallerOf(in(tok, tok)); err == nil {
+	if _, err := p.CallerOf(in(tok, tok)); err == nil {
 		t.Fatal("two tokens were taken")
 	}
 	withdraw()
-	if _, _, _, err := p.CallerOf(in(tok)); err == nil {
+	if _, err := p.CallerOf(in(tok)); err == nil {
 		t.Fatal("a token outlived its request")
 	}
 	p.spec.Limits.CallTokenTTL = -time.Second
 	old, _, _ := p.newCallToken(Call{Principal: person("cy")})
-	if _, _, _, err := p.CallerOf(in(old)); err == nil {
+	if _, err := p.CallerOf(in(old)); err == nil {
 		t.Fatal("an expired token was taken")
 	}
 }

@@ -334,8 +334,8 @@ var traps = []trap{
 	{
 		ID: "cli.as", About: "--as USER runs with the rights of the CLI superuser instead of the user's",
 		File: "internal/cli/commands.go",
-		Old:  "up.Via = \"cli-as\"\n\t\t\tp = up",
-		New:  "up.Via = \"cli-as\"\n\t\t\t_ = up",
+		Old:  "up.Via = \"cli-as\"\n\treturn up, nil",
+		New:  "up.Via = \"cli-as\"\n\treturn identity.CLI(), nil",
 		Pkg:  "./internal/server/", Tests: "^TestCLIAsNeverEscalates$",
 	},
 	{
@@ -4225,8 +4225,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.token-fallback", About: "an invalid call token falls back to the plugin account",
 		File: "internal/sdkhost/backend.go",
-		Old:  "\t\treturn nil, \"\", status.Error(codes.Unauthenticated, err.Error())",
-		New:  "\t\treturn nil, \"\", nil",
+		Old:  "\t\treturn nil, status.Error(codes.Unauthenticated, err.Error())",
+		New:  "\t\treturn nil, nil",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
 	},
 	{
@@ -4305,6 +4305,48 @@ var traps = []trap{
 		Old:  "\treq.Header.Del(\"Proxy-Authorization\")",
 		New:  "\treq.Header.Del(\"X-Unused\")",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestNetProxy$",
+	},
+	{
+		ID: "manifest.namespace", About: "a plugin manifest may declare names of the core or another plugin",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\treturn name == c.id || strings.HasPrefix(name, c.id+\".\")",
+		New:  "\treturn name != \"\" || strings.HasPrefix(name, c.id+\".\")",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
+		ID: "manifest.path", About: "a plugin action may leave the plugin's part of the API",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\t\tif seg == \".\" || seg == \"..\" || !pathSeg.MatchString(seg) {",
+		New:  "\t\tif seg == \".\" || !pathSeg.MatchString(seg) && seg == \"\" {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
+		ID: "manifest.unknown-fields", About: "unknown fields in a plugin manifest are silently dropped",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\tif err := (protojson.UnmarshalOptions{}).Unmarshal(j, m); err != nil {",
+		New:  "\tif err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(j, m); err != nil {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
+		ID: "sdkplugins.permission", About: "a request reaches an SDK plugin without the permission of its action",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "\t\tif !perm.HasP(p, key) {",
+		New:  "\t\tif key == \"\" && !perm.HasP(p, key) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
+		ID: "sdkplugins.schema", About: "a request reaches an SDK plugin without the check against the action's schemas",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "\tif err := mt.Check(r.URL.Query(), body); err != nil {",
+		New:  "\tif err := mt.Check(r.URL.Query(), body); err != nil && body == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
+	},
+	{
+		ID: "sdkplugins.path", About: "a request reaches an SDK plugin's action at a path it did not declare",
+		File: "internal/sdkplugins/route.go",
+		Old:  "\t\tif s != segs[i] {",
+		New:  "\t\tif s == \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
 	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",

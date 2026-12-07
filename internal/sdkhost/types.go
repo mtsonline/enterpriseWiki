@@ -1,0 +1,182 @@
+package sdkhost
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// The types in this file exist on every system, so that the wiki builds
+// everywhere; the host itself runs on Linux only.
+
+// States of a plugin.
+const (
+	StateStarting   = "starting"
+	StateRunning    = "running"
+	StateDegraded   = "degraded"   // running, but reports that a part does not work
+	StateRestarting = "restarting" // waiting before the next start
+	StateDisabled   = "disabled"   // switched off: crashed too often or refused (Reason)
+	StateStopped    = "stopped"
+)
+
+// Status is what the administration shows of a plugin.
+type Status struct {
+	State   string    `json:"state"`
+	Reason  string    `json:"reason,omitempty"`
+	Message string    `json:"message,omitempty"` // of the last Ping
+	Crashes int       `json:"crashes"`
+	Since   time.Time `json:"since"`
+	PID     int       `json:"pid,omitempty"`
+	SDK     string    `json:"sdk,omitempty"`
+	// Sandbox is how the plugin is confined: "landlock-<ABI>" or "off".
+	Sandbox   string   `json:"sandbox"`
+	LastLines []string `json:"last_lines,omitempty"` // of the standard error, for the reason of a crash
+}
+
+// Backend is the wiki's side of the Host service. The host has checked a
+// call before it reaches the backend: the session of the process, the
+// call token, the namespaces and the limits below. What only the wiki
+// knows stays the backend's duty, above all the rule of the rights: a
+// call for a person gets the intersection of the person's rights and the
+// rights confirmed for the plugin (like --as), a call without a person the
+// rights of the plugin account plugin:<id>, never more.
+type Backend interface {
+	CheckPermissions(ctx context.Context, q PermissionQuery) ([]bool, error)
+	// Settings returns the plugin's settings as JSON and its limits.
+	Settings(ctx context.Context, pluginID, instance, site string) (string, map[string]int64, error)
+	License(ctx context.Context, pluginID string) (*pluginv1.GetLicenseResponse, error)
+	Status(ctx context.Context) (*pluginv1.StatusResponse, error)
+	// Translate returns one text per key, in the same order.
+	Translate(ctx context.Context, pluginID, language string, keys []*pluginv1.TranslateKey) ([]string, error)
+}
+
+// PermissionQuery asks for permissions on behalf of a plugin.
+type PermissionQuery struct {
+	PluginID string
+	// Caller is whom the call acts for (its call token); nil means the
+	// plugin account.
+	Caller *Caller
+	Checks []*pluginv1.CheckPermissionRequest
+}
+
+// Caller is whom a call of the plugin to the host acts for: the person
+// and site of a request, and the wiki's own record of the identity
+// (Call.Identity), handed back unchanged.
+type Caller struct {
+	Principal *pluginv1.Principal
+	Site      string
+	Identity  any
+}
+
+// Spec is what the host needs to run a plugin.
+type Spec struct {
+	ID      string
+	Version string
+	// Binary is the absolute path of the plugin's program.
+	Binary string
+	// ManifestSHA256 is the SHA-256 of the installed manifest; the plugin
+	// must report the same.
+	ManifestSHA256 []byte
+	// Dir is the plugin's own directory (sockets, working directory); it
+	// is made with 0700 if it does not exist.
+	Dir string
+	// HostVersion is told to the plugin in Start (for its logs).
+	HostVersion string
+	Limits      Limits
+	// Backend answers the plugin's calls to the Host service once the
+	// host checked them; nil answers them with "unimplemented".
+	Backend Backend
+	// Sandbox confines the plugin's process (see sandbox.go).
+	Sandbox Sandbox
+	// Net is what the plugin may reach through the host's proxy (see
+	// netproxy.go); nothing when empty.
+	Net Net
+}
+
+// Limits of one plugin (the values come from the expert settings).
+type Limits struct {
+	OpenFiles     uint64        // rlimit of open files
+	MaxMessage    int           // bytes of one message
+	MaxConcurrent int           // calls of the host to the plugin at the same time
+	CallTimeout   time.Duration // time of one call
+	StartTimeout  time.Duration // from the start of the process to a finished Start
+	PingInterval  time.Duration
+	PingTimeout   time.Duration
+	PingFailures  int           // missed signs of life in a row before a restart
+	StopGrace     time.Duration // time for Stop and the end of the process
+	MaxCrashes    int           // crashes within CrashWindow before the plugin is switched off
+	CrashWindow   time.Duration
+	BackoffMin    time.Duration // wait before the first restart; doubles up to BackoffMax
+	BackoffMax    time.Duration
+	CallTokenTTL  time.Duration // longest life of a call token
+}
+
+// DefaultLimits are the defaults of the expert settings.
+func DefaultLimits() Limits {
+	return Limits{OpenFiles: 1024, MaxMessage: plugin.MaxMessage, MaxConcurrent: 32, CallTimeout: 30 * time.Second,
+		StartTimeout: 30 * time.Second, PingInterval: 10 * time.Second, PingTimeout: 5 * time.Second, PingFailures: 3,
+		StopGrace: 10 * time.Second, MaxCrashes: 5, CrashWindow: 10 * time.Minute, BackoffMin: time.Second, BackoffMax: 2 * time.Minute,
+		CallTokenTTL: 5 * time.Minute}
+}
+
+// Sandbox says how plugins are confined.
+type Sandbox struct {
+	// Launcher is the program that implements SandboxMain (the wiki's own
+	// program).
+	Launcher string
+	// Off starts plugins without Landlock. Only for kernels without it,
+	// set in config.yaml by the operator, and shown in the status.
+	Off bool
+}
+
+// Net is what a plugin may reach.
+type Net struct {
+	// Targets are "host" or "host:port"; without a port only 443.
+	Targets []string
+	// AllowInternal also allows private, loopback and link-local
+	// addresses (for servers in the own network, confirmed by the
+	// administrator).
+	AllowInternal bool
+}
+
+// Call is a request the wiki has checked and hands to the plugin.
+type Call struct {
+	RequestID string
+	Principal *pluginv1.Principal
+	Site      string
+	Language  string
+	ActionID  string
+	// Path below /api/v1/x/<plugin-id>/ (without the leading slash).
+	Path           string
+	PathParamsJSON string
+	MaxBody        int64 // bytes of the request body
+	MaxResponse    int64 // bytes of the answer body
+	// Identity is the wiki's own record of whom the request acts for. The
+	// host keeps it with the call token and hands it back to the Backend
+	// unchanged, so that a check for the person uses exactly the identity
+	// of the request (an API key's limits, --as), not a new sign-in.
+	Identity any
+}
+
+// errTooLarge: the request body is larger than the action allows.
+var errTooLarge = errors.New("request body too large")
+
+// IsTooLarge reports whether ForwardHTTP refused the request body.
+func IsTooLarge(err error) bool { return errors.Is(err, errTooLarge) }
+
+// errWritten wraps an error after the answer was begun: the caller can
+// only log it (the client sees a cut answer).
+type errWritten struct{ error }
+
+func (e errWritten) Unwrap() error { return e.error }
+
+// AnswerStarted reports whether ForwardHTTP had begun the answer when err
+// happened.
+func AnswerStarted(err error) bool {
+	var w errWritten
+	return errors.As(err, &w)
+}

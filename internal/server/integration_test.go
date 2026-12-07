@@ -723,7 +723,7 @@ func checkRouteCoverage(t *testing.T) {
 		"/api/v1/x/office.onlyoffice/file/{id}":     true,
 		"/api/v1/x/office.onlyoffice/callback/{id}": true,
 	}
-	ph := regexp.MustCompile(`\\\{[a-z_]+\\\}`)
+	ph := regexp.MustCompile(`\\\{[a-z_]+(?:\\\.\\\.\\\.)?\\\}`) // {id} and {path...}
 	for _, r := range httpx.Routes() {
 		_, path, _ := strings.Cut(r, " ")
 		if exempt[path] || httpx.Signed(r) { // signed routes are called by other systems

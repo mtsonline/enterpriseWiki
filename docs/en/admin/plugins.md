@@ -102,6 +102,31 @@ plugins:
       note: Pro plugins
 ```
 
+## SDK plugins in the development mode
+
+SDK plugins run as their own process next to the wiki and use only the stable SDK (`sdk/`). Installing signed packages comes later. Until then the development mode lets you run an SDK plugin you build yourself. It is set only in `config.yaml`, never in the interface:
+
+```yaml
+plugins:
+  sdk_dev:
+    - program: /opt/ewiki-dev/hello            # the plugin's program (absolute path)
+      manifest: /opt/ewiki-dev/plugin.yaml     # its manifest (absolute path)
+      net: [api.example.com]                   # confirmed targets; only those the manifest asks for (net:…)
+      allow_internal: false                    # true: the plugin may also reach internal addresses
+```
+
+What the wiki does:
+
+- **Checks the manifest** when it starts. It refuses unknown fields, names outside the plugin's namespace, paths that leave the plugin's part of the API, and targets in `net` that the manifest does not ask for. A plugin that does not pass is not started; the administration shows the reason.
+- **Starts the plugin as its own process**, confined by Linux Landlock. The plugin may read and write only in its own directory (`sdk-plugins/<plugin-id>` below `storage.path`). It cannot connect by TCP and cannot send signals to the wiki. Without Landlock in the kernel, the wiki does not start the plugin.
+- **Lets it reach other servers only through its proxy**, at the confirmed targets. Internal addresses are refused unless `allow_internal` is set.
+- **Shows it under Administration → Plugins** as a plugin of the development mode, with its state and its sandbox. `ewiki plugin sdk list` and `GET /api/v1/admin/plugins/sdk` list the configuration and its errors.
+- **Forwards requests to the plugin's actions** at `/api/v1/x/<plugin-id>/<path>`, but only to actions its manifest declares. Before the plugin sees a request, the wiki checks the caller (signed in, public, or the action's permission, for exactly the identity of the request, so the limits of an API key hold) and the path, query and body against the action's schemas. Refused requests never reach the plugin. Size limits: expert settings `core.plugins.sdk_body_kb` and `core.plugins.sdk_answer_kb`.
+- **Lets you try the actions:** the panel has a form for each running plugin, and `ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]` calls an action from the command line. The command starts its own instance of the plugin for the call, with the same data.
+- **Registers the plugin's own permissions** (global ones) like those of core plugins, so they can be given to roles. Permissions on categories are not supported for SDK plugins yet; a manifest that uses them is refused.
+
+**Security:** the development mode does not check a signature. Use it only for plugins you build or review yourself. Instance administrators see the plugins; nobody can add one through the interface or the API.
+
 ## Catalogue (1-click installation)
 
 Plugins listed in the catalogue (`plugins.catalog`, in the database or as fixed values in `config.yaml`) appear under *Catalogue* with an install button:

@@ -77,7 +77,7 @@ if want fast; then
 	[ -z "$out" ] || fail "symbolic links in the repository (they point into one machine): $out"
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
-	(cd sdk && go vet ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk/tools/protocheck, protogen)"
+	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
 	go run ./tools/notices -check || fail "licences (tools/notices)"
 	go run ./tools/docscheck || fail "documentation (tools/docscheck)"
 	go run ./tools/traps -fit || fail "a trap no longer fits the code (tools/traps -fit)"
@@ -129,6 +129,8 @@ startwiki() {
 	# the vault in its strongest mode, so the browser tests use it for real
 	# (sealing, storing again, the key backup)
 	./bin/ewiki config set secrets.mode pq
+	# the SDK's example plugin in the development mode (browser test)
+	[ "$1" = wiki ] && tests/plugins/sdk-dev.sh "$dir/sdk"
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &
 	srv=$!
 	for _ in $(seq 1 60); do curl -fs "http://localhost:$port/readyz" >/dev/null && break; sleep 1; done

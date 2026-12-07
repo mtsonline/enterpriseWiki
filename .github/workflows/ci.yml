@@ -70,10 +70,10 @@ jobs:
       - name: go vet
         if: ${{ matrix.shard == 0 }}
         run: go vet ./...
-      - name: plugin contract (sdk) compiles; examples and action register match its messages
+      - name: plugin contract (sdk) compiles and its tests pass; examples and action register match its messages
         if: ${{ matrix.shard == 0 }}
         working-directory: sdk
-        run: go vet ./... && go run ./tools/protocheck && go run ./tools/protogen -check
+        run: go vet ./... && go test -race -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check
       - name: licenses of all linked modules are allowed (LICENSING.md)
         if: ${{ matrix.shard == 0 }}
         run: go run ./tools/notices -check
@@ -195,6 +195,8 @@ jobs:
           ./bin/ewiki config set feeds.allow_private true
           # the vault in its strongest mode, so the browser tests use it for real (sealing, storing again, the key backup)
           ./bin/ewiki config set secrets.mode pq
+          # the SDK's example plugin in the development mode (browser test)
+          tests/plugins/sdk-dev.sh /tmp/wiki/sdk
           nohup ./bin/ewiki serve > /tmp/wiki/server.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/readyz && break; sleep 1; done
       - name: CLI smoke test

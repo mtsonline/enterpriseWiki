@@ -33,81 +33,6 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// Spec is what the host needs to run a plugin.
-type Spec struct {
-	ID      string
-	Version string
-	// Binary is the absolute path of the plugin's program.
-	Binary string
-	// ManifestSHA256 is the SHA-256 of the installed manifest; the plugin
-	// must report the same.
-	ManifestSHA256 []byte
-	// Dir is the plugin's own directory (sockets, working directory); it
-	// is made with 0700 if it does not exist.
-	Dir string
-	// HostVersion is told to the plugin in Start (for its logs).
-	HostVersion string
-	Limits      Limits
-	// Backend answers the plugin's calls to the Host service once the
-	// host checked them; nil answers them with "unimplemented".
-	Backend Backend
-	// Sandbox confines the plugin's process (see sandbox.go).
-	Sandbox Sandbox
-	// Net is what the plugin may reach through the host's proxy (see
-	// netproxy.go); nothing when empty.
-	Net Net
-}
-
-// Limits of one plugin (the values come from the expert settings).
-type Limits struct {
-	OpenFiles     uint64        // rlimit of open files
-	MaxMessage    int           // bytes of one message
-	MaxConcurrent int           // calls of the host to the plugin at the same time
-	CallTimeout   time.Duration // time of one call
-	StartTimeout  time.Duration // from the start of the process to a finished Start
-	PingInterval  time.Duration
-	PingTimeout   time.Duration
-	PingFailures  int           // missed signs of life in a row before a restart
-	StopGrace     time.Duration // time for Stop and the end of the process
-	MaxCrashes    int           // crashes within CrashWindow before the plugin is switched off
-	CrashWindow   time.Duration
-	BackoffMin    time.Duration // wait before the first restart; doubles up to BackoffMax
-	BackoffMax    time.Duration
-	CallTokenTTL  time.Duration // longest life of a call token
-}
-
-// DefaultLimits are the defaults of the expert settings.
-func DefaultLimits() Limits {
-	return Limits{OpenFiles: 1024, MaxMessage: plugin.MaxMessage, MaxConcurrent: 32, CallTimeout: 30 * time.Second,
-		StartTimeout: 30 * time.Second, PingInterval: 10 * time.Second, PingTimeout: 5 * time.Second, PingFailures: 3,
-		StopGrace: 10 * time.Second, MaxCrashes: 5, CrashWindow: 10 * time.Minute, BackoffMin: time.Second, BackoffMax: 2 * time.Minute,
-		CallTokenTTL: 5 * time.Minute}
-}
-
-// States of a plugin.
-const (
-	StateStarting   = "starting"
-	StateRunning    = "running"
-	StateDegraded   = "degraded"   // running, but reports that a part does not work
-	StateRestarting = "restarting" // waiting before the next start
-	StateDisabled   = "disabled"   // switched off: crashed too often or refused (Reason)
-	StateStopped    = "stopped"
-)
-
-// Status is what the administration shows of a plugin.
-type Status struct {
-	State   string    `json:"state"`
-	Reason  string    `json:"reason,omitempty"`
-	Message string    `json:"message,omitempty"` // of the last Ping
-	Crashes int       `json:"crashes"`
-	Since   time.Time `json:"since"`
-	PID     int       `json:"pid,omitempty"`
-	SDK     string    `json:"sdk,omitempty"`
-	// Sandbox is how the plugin is confined: "landlock-<ABI>" or "off".
-	Sandbox   string   `json:"sandbox"`
-	LastLines []string `json:"last_lines,omitempty"` // of the standard error, for the reason of a crash
-}
-
 // errRefused marks a start that must not be repeated (the plugin is not
 // the one installed, or it broke the handshake): restarting cannot help.
 var errRefused = errors.New("refused")
@@ -268,13 +193,16 @@ func (p *Plugin) runOnce() error {
 	if err := os.Chmod(p.spec.Dir, 0o700); err != nil { // #nosec G302 -- a directory, only for the plugin
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
-	hostSock, plugSock := filepath.Join(p.spec.Dir, "host.sock"), filepath.Join(p.spec.Dir, "plugin.sock")
-	netSock := filepath.Join(p.spec.Dir, "net.sock")
-	for _, s := range []string{hostSock, plugSock, netSock} {
-		if err := os.Remove(s); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: old socket: %v", errRefused, err)
-		}
+	// the sockets of this run lie in a directory of their own: another
+	// process of the wiki (a second node on shared storage, a command of
+	// the CLI) may run the same plugin with the same data at the same time
+	runDir, err := os.MkdirTemp(p.spec.Dir, "run-")
+	if err != nil {
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
+	defer os.RemoveAll(runDir)
+	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
+	netSock := filepath.Join(runDir, "net.sock")
 	secretRaw := make([]byte, 32)
 	if _, err := rand.Read(secretRaw); err != nil {
 		return err

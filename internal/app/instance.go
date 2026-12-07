@@ -25,7 +25,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db/migrations"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
+	"github.com/mtsonline/enterprisewiki/internal/version"
 )
 
 // Instance holds the resources shared by all sites (instance settings,
@@ -42,6 +44,9 @@ type Instance struct {
 
 	// Secrets seals and opens the secrets in the databases of all sites.
 	Secrets *secrets.Box
+	// SDK runs the SDK plugins of the instance: the server starts them all
+	// (StartSDKPlugins), other processes one when a request needs it.
+	SDK *sdkplugins.Manager
 
 	mu    sync.RWMutex
 	sites map[string]*App
@@ -105,7 +110,9 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{}}
+	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
+		SDK: sdkplugins.New(log)}
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, sdkOptions(cfg.Get(), log))
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -157,6 +164,8 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 
 // Close releases all sites and the shared pool.
 func (in *Instance) Close() {
+	// the plugins first: they may still call the wiki while they stop
+	in.SDK.Stop()
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	for _, a := range in.sites {
@@ -164,6 +173,23 @@ func (in *Instance) Close() {
 	}
 	in.sites = map[string]*App{}
 	in.Shared.Close()
+}
+
+// StartSDKPlugins starts the SDK plugins of the development mode
+// (plugins.sdk_dev): the server does this when it starts. Other processes
+// start a plugin only when a request needs it.
+func (in *Instance) StartSDKPlugins() { in.SDK.Start() }
+
+// sdkOptions are where and how the SDK plugins of the instance run: each in
+// its own directory below the storage path, confined by the wiki's own
+// program as the launcher.
+func sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
+	launcher, err := os.Executable()
+	if err != nil {
+		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
+	}
+	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
+		HostVersion: version.Version, Backend: sdkBackend{}}
 }
 
 // Site returns an open site (nil if unknown or not open).

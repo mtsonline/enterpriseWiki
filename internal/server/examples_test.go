@@ -507,6 +507,7 @@ func (r *exampleRunner) request(a actions.Action, ex actions.Example, vars map[s
 		}
 		for k, v := range pp {
 			path = strings.Replace(path, "{"+k+"}", fmt.Sprint(v), 1)
+			path = strings.Replace(path, "{"+k+"...}", fmt.Sprint(v), 1) // a wildcard of the rest of the path
 		}
 	}
 	if strings.Contains(path, "{") {
@@ -1039,6 +1040,9 @@ func pathValue(tmpl, path, name string) string {
 	for i, s := range ts {
 		if s == "{"+name+"}" && i < len(ps) {
 			return ps[i]
+		}
+		if s == "{"+name+"...}" && i < len(ps) { // the rest of the path
+			return strings.Join(ps[i:], "/")
 		}
 	}
 	return ""

@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 )
 
 // routesPlugins registers the routes of plugins: list, switch on and off, install, update, remove.
@@ -26,6 +27,17 @@ func (s *Server) routesPlugins() {
 			"build_unavailable": s.plugins.BuildUnavailable(), "mode": s.plugins.Mode(), "plugins_dir": s.plugins.PluginsDir(),
 			"restart_pending": s.plugins.RestartPending(), "auto_restart_on_drop": s.app.Config.Get().Plugins.AutoRestartOnDrop,
 			"cluster": s.app.Config.Get().Mode == "cluster", "removable": s.removablePlugins()}, nil
+	})
+	// action: core.plugins.sdk.list (SDK plugins of the development mode and their state)
+	s.handle("GET /api/v1/admin/plugins/sdk", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		var m *sdkplugins.Manager
+		if s.app.Instance != nil {
+			m = s.app.Instance.SDK
+		}
+		return map[string]any{"plugins": m.List()}, nil
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {

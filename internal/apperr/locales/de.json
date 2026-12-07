@@ -1,5 +1,10 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "action not found": "Aktion nicht gefunden",
+ "invalid request: %v": "Ungültige Anfrage: %v",
+ "the plugin did not answer": "Das Plugin hat nicht geantwortet",
+ "the plugin does not run": "Das Plugin läuft nicht",
+ "the request could not be read": "Die Anfrage ließ sich nicht lesen",
  "the storage needs an https address (http only on the same computer) without access data, query or path": "Der Speicher braucht eine https-Adresse (http nur auf demselben Computer) ohne Zugangsdaten, Abfrage oder Pfad",
  "invalid bucket name": "Ungültiger Bucket-Name",
  "the prefix may hold letters, digits, - _ . and / only, not at the start": "Das Präfix darf nur Buchstaben, Ziffern, - _ . und / enthalten, / nicht am Anfang",

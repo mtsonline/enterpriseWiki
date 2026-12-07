@@ -518,6 +518,12 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/admin/plugins/{id}` |
 | `POST` | `/api/v1/admin/plugins/build` |
 | `POST` | `/api/v1/admin/plugins/origin` |
+| `GET` | `/api/v1/admin/plugins/sdk` |
+| `GET` | `/api/v1/x/{plugin}/{path...}` |
+| `POST` | `/api/v1/x/{plugin}/{path...}` |
+| `PUT` | `/api/v1/x/{plugin}/{path...}` |
+| `PATCH` | `/api/v1/x/{plugin}/{path...}` |
+| `DELETE` | `/api/v1/x/{plugin}/{path...}` |
 | `GET` | `/api/v1/admin/plugins/sources` |
 | `POST` | `/api/v1/admin/plugins/sources` |
 | `DELETE` | `/api/v1/admin/plugins/sources` |

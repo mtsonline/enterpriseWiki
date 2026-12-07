@@ -20,6 +20,139 @@ actions:
         as: admin
         body_json: '{"source": "${local_plugin:acme.check${unique}}"}'
         expect_json: '{"level": "external", "allowed": true}'
+  - id: core.plugins.sdk.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk
+    summary:
+      text:
+        en: List the SDK plugins of the development mode and their state
+        de: SDK-Plugins des Entwicklungsmodus und ihren Zustand auflisten
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    success_status: 200
+    cli: {command: [plugin, sdk, list], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        expect_json: '{"plugins": []}'
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.plugins.sdk.call.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/x/{plugin}/{path...}
+    summary:
+      text:
+        en: Call an action of an SDK plugin (GET)
+        de: Eine Aktion eines SDK-Plugins aufrufen (GET)
+    description:
+      text:
+        en: The host finds the action in the plugin's manifest and checks the caller and the input against it before the plugin sees the request.
+        de: Der Wirt sucht die Aktion im Manifest des Plugins und prüft Aufrufer und Eingaben danach, bevor das Plugin die Anfrage sieht.
+    public: true
+    response:
+      json: '{"description": "The answer of the action of the plugin, with the status and type it declares."}'
+    success_status: 200
+    cli: {command: [plugin, sdk, call], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Call, de: Aufrufen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
+        status: 404
+  - id: core.plugins.sdk.call.post
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/x/{plugin}/{path...}
+    summary:
+      text:
+        en: Call an action of an SDK plugin (POST)
+        de: Eine Aktion eines SDK-Plugins aufrufen (POST)
+    description:
+      text:
+        en: The host finds the action in the plugin's manifest and checks the caller and the input against it before the plugin sees the request.
+        de: Der Wirt sucht die Aktion im Manifest des Plugins und prüft Aufrufer und Eingaben danach, bevor das Plugin die Anfrage sieht.
+    public: true
+    response:
+      json: '{"description": "The answer of the action of the plugin, with the status and type it declares."}'
+    success_status: 200
+    cli: {command: [plugin, sdk, call], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Call, de: Aufrufen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
+        status: 404
+  - id: core.plugins.sdk.call.put
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/x/{plugin}/{path...}
+    summary:
+      text:
+        en: Call an action of an SDK plugin (PUT)
+        de: Eine Aktion eines SDK-Plugins aufrufen (PUT)
+    description:
+      text:
+        en: The host finds the action in the plugin's manifest and checks the caller and the input against it before the plugin sees the request.
+        de: Der Wirt sucht die Aktion im Manifest des Plugins und prüft Aufrufer und Eingaben danach, bevor das Plugin die Anfrage sieht.
+    public: true
+    response:
+      json: '{"description": "The answer of the action of the plugin, with the status and type it declares."}'
+    success_status: 200
+    cli: {command: [plugin, sdk, call], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Call, de: Aufrufen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
+        status: 404
+  - id: core.plugins.sdk.call.patch
+    category: CATEGORY_ACTION
+    method: PATCH
+    path: /api/v1/x/{plugin}/{path...}
+    summary:
+      text:
+        en: Call an action of an SDK plugin (PATCH)
+        de: Eine Aktion eines SDK-Plugins aufrufen (PATCH)
+    description:
+      text:
+        en: The host finds the action in the plugin's manifest and checks the caller and the input against it before the plugin sees the request.
+        de: Der Wirt sucht die Aktion im Manifest des Plugins und prüft Aufrufer und Eingaben danach, bevor das Plugin die Anfrage sieht.
+    public: true
+    response:
+      json: '{"description": "The answer of the action of the plugin, with the status and type it declares."}'
+    success_status: 200
+    cli: {command: [plugin, sdk, call], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Call, de: Aufrufen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
+        status: 404
+  - id: core.plugins.sdk.call.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/x/{plugin}/{path...}
+    summary:
+      text:
+        en: Call an action of an SDK plugin (DELETE)
+        de: Eine Aktion eines SDK-Plugins aufrufen (DELETE)
+    description:
+      text:
+        en: The host finds the action in the plugin's manifest and checks the caller and the input against it before the plugin sees the request.
+        de: Der Wirt sucht die Aktion im Manifest des Plugins und prüft Aufrufer und Eingaben danach, bevor das Plugin die Anfrage sieht.
+    public: true
+    response:
+      json: '{"description": "The answer of the action of the plugin, with the status and type it declares."}'
+    success_status: 200
+    cli: {command: [plugin, sdk, call], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Call, de: Aufrufen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
+        status: 404
   - id: core.plugins.sources.list
     category: CATEGORY_ACTION
     method: GET

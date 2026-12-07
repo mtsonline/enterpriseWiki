@@ -28,9 +28,18 @@ Was es bisher gibt (Phase P3a):
   Administration bestätigt hat (`net:<host>[:<port>]` im Manifest; ohne Port nur 443). HTTPS läuft durch einen Tunnel,
   der Wirt sieht den Inhalt nie; einfaches HTTP wird weitergereicht. Der Wirt löst Namen selbst auf und lehnt interne
   Adressen ab, außer die Administration hat sie erlaubt;
-- [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
+- `manifest.Load` liest `plugin.yaml` und prüft es wie der Wirt: keine unbekannten Felder, jeder Name im Namensraum
+  des Plugins, Pfade von Aktionen nur unterhalb des API-Teils des Plugins, bekannte Freigaben, gültige Schemas;
+- [`examples/hello`](examples/hello): das kleinste Plugin, mit seinen Aktionen: `GET greeting` für alle Angemeldeten und
+  `POST echo` mit eigenem Recht und einem Inhalt, den der Wirt nach dem Schema in `plugin.yaml` prüft; eine Notiz zeigt
+  die anderen Methoden (`PUT`, `PATCH`, `DELETE note`).
 
-Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
+Um ein Plugin in einem Wiki zu betreiben, bevor es Pakete gibt, nutzen Sie den Entwicklungsmodus: Tragen Sie das
+Programm und seine `plugin.yaml` in `plugins.sdk_dev` der `config.yaml` des Wikis ein (siehe die Admin-Doku zu
+Plugins). Die Administration zeigt das Plugin dann an und bietet ein Formular, um seine Aktionen auszuprobieren;
+`ewiki plugin sdk call` tut dasselbe auf der Kommandozeile.
+
+Das Installieren signierter Pakete von SDK-Plugins folgt in einer späteren Phase (P5).
 
 Das SDK wird die stabile Schnittstelle für Plugins, die als eigener, abgeschotteter Prozess neben Enterprise Wiki
 laufen: ein versionierter Vertrag (`ewiki.plugin.v1`, Protobuf über gRPC auf einem Unix-Socket), signierte Pakete,

@@ -151,24 +151,32 @@ func (e *env) callType(method, path string, body []byte, contentType, as string)
 	var code int
 	var out []byte
 	err := e.withApp(false, func(ctx context.Context, a *app.App) error {
-		p := identity.CLI()
-		if as != "" {
-			uid, err := lookupUser(ctx, a, as)
-			if err != nil {
-				return err
-			}
-			up, err := a.Auth.LoadPrincipal(ctx, uid)
-			if err != nil {
-				return err
-			}
-			// Exactly the user's rights: never the CLI superuser's.
-			up.Via = "cli-as"
-			p = up
+		p, err := e.principal(ctx, a, as)
+		if err != nil {
+			return err
 		}
 		code, out, hdr = serveInProcess(ctx, a, p, method, path, body, contentType)
 		return nil
 	})
 	return code, out, hdr, err
+}
+
+// principal is whom a command acts for: the CLI superuser, or with --as
+// exactly that user's rights, never the superuser's.
+func (e *env) principal(ctx context.Context, a *app.App, as string) (*identity.Principal, error) {
+	if as == "" {
+		return identity.CLI(), nil
+	}
+	uid, err := lookupUser(ctx, a, as)
+	if err != nil {
+		return nil, err
+	}
+	up, err := a.Auth.LoadPrincipal(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	up.Via = "cli-as"
+	return up, nil
 }
 
 func (e *env) readPassword(fromStdin bool, prompt string) (string, error) {
@@ -503,6 +511,39 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 	return list, err
 }
 
+const pluginSDKUsage = `usage: ewiki plugin sdk list
+       ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]`
+
+// pluginSDK: the SDK plugins of the development mode, and calling their
+// actions through the API (the same checks as from the browser).
+func (e *env) pluginSDK(args []string) error {
+	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+	}
+	if args[0] != "call" || len(args) < 4 {
+		return errors.New(pluginSDKUsage)
+	}
+	plugin, method, path := args[1], strings.ToUpper(args[2]), strings.TrimPrefix(args[3], "/")
+	fs := flag.NewFlagSet("plugin sdk call", flag.ContinueOnError)
+	body := fs.String("json", "", "body of the request (JSON)")
+	as := fs.String("as", "", "act as this user (never more than the rights of the signed-in user)")
+	if err := fs.Parse(args[4:]); err != nil {
+		return err
+	}
+	switch method {
+	case "GET", "POST", "PUT", "PATCH", "DELETE":
+	default:
+		return errors.New(pluginSDKUsage)
+	}
+	var b []byte
+	if *body != "" {
+		b = []byte(*body)
+	}
+	// the API starts the plugin for this command's process when the call
+	// needs it (same data, own sockets) and ends it with the command
+	return e.apiBody(method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, *as)
+}
+
 // externalWarning is shown before an external core plugin is installed.
 const externalWarning = `Warning: this source is neither official nor entered as trusted.
 The code was not reviewed by anyone and runs with full rights in the wiki:
@@ -517,6 +558,9 @@ func (e *env) plugin(args []string) error {
 	sub, args := args[0], args[1:]
 	if sub == "sources" {
 		return e.pluginSources(args)
+	}
+	if sub == "sdk" {
+		return e.pluginSDK(args)
 	}
 	fs := flag.NewFlagSet("plugin", flag.ContinueOnError)
 	ref := fs.String("ref", "", "git tag or branch")

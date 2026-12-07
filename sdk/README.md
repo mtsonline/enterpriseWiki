@@ -28,9 +28,17 @@ What exists so far (phase P3a):
   administrator confirmed (`net:<host>[:<port>]` in the manifest; without a port only 443). HTTPS runs through a
   tunnel, so the host never sees its content; plain HTTP is forwarded. The host resolves names itself and refuses
   internal addresses unless the administrator allowed them;
-- [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
+- `manifest.Load` reads `plugin.yaml` and checks it like the host: no unknown fields, every name in the plugin's
+  namespace, action paths only below the plugin's part of the API, known grants, valid schemas;
+- [`examples/hello`](examples/hello): the smallest plugin, with its actions: `GET greeting` for everyone signed in and
+  `POST echo` with its own permission and a body the host checks against the schema in `plugin.yaml`; a note shows the
+  other methods (`PUT`, `PATCH`, `DELETE note`).
 
-Installing SDK plugins in the wiki comes in later phases.
+To run a plugin in a wiki before packages exist, use the development mode: enter the program and its `plugin.yaml` in
+`plugins.sdk_dev` of the wiki's `config.yaml` (see the administrator's guide on plugins). The administration then lists
+the plugin and offers a form to try its actions; `ewiki plugin sdk call` does the same on the command line.
+
+Installing signed packages of SDK plugins comes in a later phase (P5).
 
 The SDK will be the stable interface for plugins that run as their own, isolated process next to Enterprise Wiki:
 a versioned contract (`ewiki.plugin.v1`, Protobuf over gRPC on a Unix socket), signed packages, permissions that an
