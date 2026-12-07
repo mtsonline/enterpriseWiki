@@ -53,6 +53,9 @@ type Spec struct {
 	Backend Backend
 	// Sandbox confines the plugin's process (see sandbox.go).
 	Sandbox Sandbox
+	// Net is what the plugin may reach through the host's proxy (see
+	// netproxy.go); nothing when empty.
+	Net Net
 }
 
 // Limits of one plugin (the values come from the expert settings).
@@ -266,7 +269,8 @@ func (p *Plugin) runOnce() error {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	hostSock, plugSock := filepath.Join(p.spec.Dir, "host.sock"), filepath.Join(p.spec.Dir, "plugin.sock")
-	for _, s := range []string{hostSock, plugSock} {
+	netSock := filepath.Join(p.spec.Dir, "net.sock")
+	for _, s := range []string{hostSock, plugSock, netSock} {
 		if err := os.Remove(s); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%w: old socket: %v", errRefused, err)
 		}
@@ -276,6 +280,16 @@ func (p *Plugin) runOnce() error {
 		return err
 	}
 	secret := hex.EncodeToString(secretRaw)
+	// the proxy of this run, with a token of its own
+	if _, err := rand.Read(secretRaw); err != nil {
+		return err
+	}
+	netToken := hex.EncodeToString(secretRaw)
+	proxy, err := startNetProxy(netSock, p.spec.ID, netToken, p.spec.Net, p.log)
+	if err != nil {
+		return fmt.Errorf("%w: proxy socket: %v", errRefused, err)
+	}
+	defer proxy.close()
 
 	// the process, with an environment of its own
 	cmd := exec.Command(p.spec.Binary) // #nosec G204 -- the program of an installed plugin
@@ -328,7 +342,8 @@ func (p *Plugin) runOnce() error {
 	refuse := make(chan error, 1)
 	srv := grpc.NewServer(grpc.MaxRecvMsgSize(lim.MaxMessage), grpc.MaxSendMsgSize(lim.MaxMessage),
 		grpc.UnaryInterceptor(p.hostAuth(sess)), grpc.StreamInterceptor(hostStreamAuth(sess)))
-	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess})
+	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
+		netSocket: netSock, netToken: netToken})
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 
@@ -523,8 +538,10 @@ type hostService struct {
 	session *sessionBox
 	hello   chan<- helloResult
 	refuse  chan<- error
-	once    sync.Mutex
-	used    bool
+	// the proxy of the run, told to the plugin in the handshake
+	netSocket, netToken string
+	once                sync.Mutex
+	used                bool
 }
 
 // Hello checks the handshake: once, with the start secret, for exactly
@@ -562,7 +579,7 @@ func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*plu
 	session := hex.EncodeToString(raw)
 	s.session.set(session)
 	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
-	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session}, nil
+	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken}, nil
 }
 
 // sessionBox holds the session of a run.

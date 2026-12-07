@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -105,6 +106,19 @@ func (b *bad) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pl
 	case "slow":
 		<-s.Context().Done()
 		return s.Context().Err()
+	case "fetch":
+		q, _ := url.ParseQuery(head.GetQuery())
+		res := map[string]string{}
+		r, err := b.host.HTTPClient(5 * time.Second).Get(q.Get("url"))
+		if err != nil {
+			res["err"] = err.Error()
+		} else {
+			body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<10))
+			_ = r.Body.Close()
+			res["status"], res["body"] = strconv.Itoa(r.StatusCode), string(body)
+		}
+		out, _ := json.Marshal(res)
+		return send(200, map[string]string{"Content-Type": "application/json"}, out)
 	case "probe":
 		out, _ := json.Marshal(map[string]string{"err": probe(head.GetQuery())})
 		return send(200, map[string]string{"Content-Type": "application/json"}, out)

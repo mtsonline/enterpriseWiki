@@ -23,7 +23,11 @@ Was es bisher gibt (Phase P3a):
   Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`), Programme in den Programmverzeichnissen
   des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die
   Zufallsgeräte nutzen. Es kann per TCP weder Verbindungen aufbauen noch annehmen und keinen Prozessen außerhalb
-  seiner Abschottung Signale senden. Ausgehende Verbindungen laufen später über den Proxy des Wirts;
+  seiner Abschottung Signale senden;
+- ausgehende Verbindungen: `Host.HTTPClient` geht über den Proxy des Wirts. Er lässt nur Ziele durch, die die
+  Administration bestätigt hat (`net:<host>[:<port>]` im Manifest; ohne Port nur 443). HTTPS läuft durch einen Tunnel,
+  der Wirt sieht den Inhalt nie; einfaches HTTP wird weitergereicht. Der Wirt löst Namen selbst auf und lehnt interne
+  Adressen ab, außer die Administration hat sie erlaubt;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.

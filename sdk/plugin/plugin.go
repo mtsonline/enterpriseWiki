@@ -84,6 +84,8 @@ type Host struct {
 	// Granted and Capabilities are the answer of the handshake.
 	Granted      []string
 	Capabilities []string
+	// netProxy and netToken lead out of the sandbox (see HTTPClient).
+	netProxy, netToken string
 }
 
 // Serve runs the plugin until the host closes the standard input; newImpl
@@ -162,7 +164,8 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 			}
 			return h(srv, ss)
 		}))
-	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities()}))
+	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
+		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken()}))
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})
