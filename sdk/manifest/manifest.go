@@ -221,6 +221,16 @@ func (c *checker) actions(m *pluginv1.Manifest) {
 		if s := a.GetSuccessStatus(); s != 0 && s != 200 && s != 201 && s != 202 && s != 204 {
 			c.fail("action %s: success_status %d", id, s)
 		}
+		switch {
+		case a.GetPermission().GetInstance():
+			c.fail("action %s: permissions of instance administrators are the core's", id)
+		case a.GetCli().GetBuiltin():
+			c.fail("action %s: cli.builtin is the core's", id)
+		case a.GetSafety().GetChanges() && (a.GetMethod() == "GET" || a.GetMethod() == "HEAD"):
+			// reading methods carry no CSRF protection: a change needs
+			// another method
+			c.fail("action %s: a %s action cannot change anything (safety.changes)", id, a.GetMethod())
+		}
 	}
 }
 

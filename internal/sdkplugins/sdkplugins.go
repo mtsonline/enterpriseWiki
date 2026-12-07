@@ -168,6 +168,9 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
+	if err := checkSupported(mf); err != nil {
+		return err
+	}
 	if e.actions, err = compileActions(mf); err != nil {
 		return err
 	}
@@ -298,6 +301,22 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 		return nil
 	}
 	return perm.Register(mf.GetId(), defs...)
+}
+
+// checkSupported refuses what the contract describes but this host does
+// not enforce yet: a plugin must never rely on a check that does not run
+// (an inbound endpoint whose signature nobody verifies, a body limit of
+// its own).
+func checkSupported(mf *pluginv1.Manifest) error {
+	for _, a := range mf.GetActions() {
+		switch {
+		case a.GetCategory() == pluginv1.Action_CATEGORY_PROTOCOL || a.GetInbound() != nil:
+			return fmt.Errorf("action %s: inbound endpoints for other systems are not supported for SDK plugins yet", a.GetId())
+		case a.GetSafety().GetBodyLimit() != "":
+			return fmt.Errorf("action %s: safety.body_limit is not supported for SDK plugins yet (the limit core.plugins.sdk_body_kb applies)", a.GetId())
+		}
+	}
+	return nil
 }
 
 // checkActionKeys: the permission of each action exists and fits its
