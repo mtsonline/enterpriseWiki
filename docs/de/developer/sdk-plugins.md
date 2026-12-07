@@ -7,7 +7,7 @@ Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und sprich
 ## Was Sie brauchen
 
 - Go (die Version aus `sdk/go.mod`) und einen Checkout des Repositorys. Das SDK ist noch nicht als Modul veröffentlicht: Bauen Sie Ihr Plugin im Modul `sdk` (wie `sdk/examples/hello`) oder lassen Sie eine `replace`-Anweisung in Ihrer `go.mod` auf `sdk/` des Checkouts zeigen.
-- Einen Linux-Server mit Landlock im Kernel. Ohne Landlock startet das Wiki kein Plugin, außer der Betreiber setzt `plugins.sandbox: off` (siehe die Admin-Doku zu Plugins). Die volle Abschottung braucht Linux 6.12 oder neuer (siehe unten).
+- Einen Linux-Server mit Landlock im Kernel. Ohne Landlock startet das Wiki kein Plugin, außer der Betreiber setzt `plugins.sandbox: off` (siehe die Admin-Doku zu Plugins). Netz und Signale sperrt zusätzlich ein seccomp-Filter auf jedem Kernel (siehe unten).
 - Ein Wiki, dessen `config.yaml` Sie ändern dürfen, zum Beispiel eines, das mit `./scripts/build.sh` und `./bin/ewiki serve` läuft.
 
 ## Das Beispiel-Plugin
@@ -108,7 +108,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 ## Die Abschottung
 
-Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`: `sdk-plugins/<plugin-id>` unter `storage.path`). Es darf Programme in den Programmverzeichnissen des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die Zufallsgeräte nutzen. Es kann per TCP weder Verbindungen aufbauen noch annehmen (Landlock-ABI 4, ab Linux 6.7) und außerhalb seiner Abschottung weder Signale senden noch abstrakte Unix-Sockets erreichen (ABI 6, ab Linux 6.12). Auf einem älteren Kernel fehlen diese beiden Sperren; die Administration zeigt die Abschottung als `landlock-<ABI>`. Bauen Sie das Programm statisch (`CGO_ENABLED=0`), dann braucht es nichts weiter.
+Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`: `sdk-plugins/<plugin-id>` unter `storage.path`). Es darf Programme in den Programmverzeichnissen des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die Zufallsgeräte nutzen. Ein seccomp-Filter ergänzt auf jedem Kernel: nur Unix-Sockets (kein TCP, kein UDP, keine Raw-Sockets, kein Netlink; ein abgelehnter Socket scheitert mit EAFNOSUPPORT), Signale nur an das Plugin selbst und weder ptrace noch `process_vm_readv`/`writev` noch io_uring. Ab Linux 6.12 sperrt Landlock zusätzlich TCP, Signale und abstrakte Unix-Sockets außerhalb der Abschottung. Den Filter gibt es für amd64 und arm64; auf anderen Prozessorarchitekturen startet kein Plugin. Bauen Sie das Programm statisch (`CGO_ENABLED=0`), dann braucht es nichts weiter.
 
 ## Im Wiki betreiben
 
