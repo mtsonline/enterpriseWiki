@@ -32,7 +32,9 @@ Was es bisher gibt (Phase P3a):
   des Plugins, Pfade von Aktionen nur unterhalb des API-Teils des Plugins, bekannte Freigaben, gültige Schemas;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit seinen Aktionen: `GET greeting` für alle Angemeldeten und
   `POST echo` mit eigenem Recht und einem Inhalt, den der Wirt nach dem Schema in `plugin.yaml` prüft; eine Notiz zeigt
-  die anderen Methoden (`PUT`, `PATCH`, `DELETE note`). Seine Einstellungen zeigen `Host.GetSettings`,
+  die anderen Methoden (`PUT`, `PATCH`, `DELETE note`). `GET categories/{category}/summary` und
+  `GET elements/{element}/summary` brauchen sein Recht auf dieser Kategorie oder diesem Element (`category_param` im
+  Manifest); der Wirt prüft es, und das Plugin fragt den Wirt nach einem weiteren Recht dort. Seine Einstellungen zeigen `Host.GetSettings`,
   `ValidateSettings` und `SettingsChanged`: Der Wirt prüft das Schema, das Plugin seine eigene Regel.
 
 Um ein Plugin in einem Wiki zu betreiben, bevor es Pakete gibt, nutzen Sie den Entwicklungsmodus: Tragen Sie das
