@@ -1,7 +1,8 @@
 // Command hello is the smallest SDK plugin of Enterprise Wiki: it answers
-// the handshake, starts, stops, reports that it lives (Ping) and has two
-// actions served by an ordinary http.Handler: GET greeting (for everyone
-// signed in) and POST echo (with its own permission and a checked body). It is the
+// the handshake, starts, stops, reports that it lives (Ping) and serves its
+// actions with an ordinary http.Handler: GET greeting (for everyone signed
+// in), POST echo (with its own permission and a checked body) and a note
+// to show the other methods (PUT, PATCH, DELETE). It is the
 // example of the SDK and the plugin the tests of the host run as a real
 // process.
 package main
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"sync/atomic"
 
 	"google.golang.org/grpc"
@@ -30,6 +32,8 @@ type hello struct {
 	pluginv1.UnimplementedPluginServer
 	host    *plugin.Host
 	started atomic.Bool
+	mu      sync.Mutex
+	note    string
 }
 
 func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
@@ -78,6 +82,40 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"text": in.Text, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()})
 	})
+	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
+	// in the memory of this process only (an example of the methods, not
+	// of keeping data).
+	note := func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if r.Method != http.MethodDelete {
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+		}
+		h.mu.Lock()
+		switch r.Method {
+		case http.MethodPut:
+			h.note = in.Text
+		case http.MethodPatch:
+			h.note += in.Text
+		default:
+			h.note = ""
+		}
+		text := h.note
+		h.mu.Unlock()
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"note": text})
+	}
+	mux.HandleFunc("PUT /note", note)
+	mux.HandleFunc("PATCH /note", note)
+	mux.HandleFunc("DELETE /note", note)
 	return mux
 }
 

@@ -30,8 +30,9 @@ Was es bisher gibt (Phase P3a):
   Adressen ab, außer die Administration hat sie erlaubt;
 - `manifest.Load` liest `plugin.yaml` und prüft es wie der Wirt: keine unbekannten Felder, jeder Name im Namensraum
   des Plugins, Pfade von Aktionen nur unterhalb des API-Teils des Plugins, bekannte Freigaben, gültige Schemas;
-- [`examples/hello`](examples/hello): das kleinste Plugin, mit zwei Aktionen: `GET greeting` für alle Angemeldeten und
-  `POST echo` mit eigenem Recht und einem Inhalt, den der Wirt nach dem Schema in `plugin.yaml` prüft.
+- [`examples/hello`](examples/hello): das kleinste Plugin, mit seinen Aktionen: `GET greeting` für alle Angemeldeten und
+  `POST echo` mit eigenem Recht und einem Inhalt, den der Wirt nach dem Schema in `plugin.yaml` prüft; eine Notiz zeigt
+  die anderen Methoden (`PUT`, `PATCH`, `DELETE note`).
 
 Um ein Plugin in einem Wiki zu betreiben, bevor es Pakete gibt, nutzen Sie den Entwicklungsmodus: Tragen Sie das
 Programm und seine `plugin.yaml` in `plugins.sdk_dev` der `config.yaml` des Wikis ein (siehe die Admin-Doku zu

@@ -511,6 +511,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await result.getByText(/status 400/i).waitFor();
   errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
+  // the other methods: set, add to and clear the note of the plugin
+  await action.selectOption('example.hello.note.set');
+  await body.fill('{"text": "a"}');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/"note": "a"/).waitFor();
+  await action.selectOption('example.hello.note.append');
+  await body.fill('{"text": "b"}');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/"note": "ab"/).waitFor();
+  await action.selectOption('example.hello.note.clear');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/^(answer of the plugin|antwort des plugins)/i).waitFor();
+  await result.getByText(/^null$/).waitFor();
   await a11y('SDK plugin console');
 });
 

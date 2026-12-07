@@ -70,6 +70,16 @@ func TestSDKPluginCalls(t *testing.T) {
 	admin.must("POST", "/api/v1/x/example.hello/echo", map[string]any{"text": "hi", "more": 1}, nil, 400)
 	admin.must("POST", "/api/v1/x/example.hello/echo", nil, nil, 400)
 
+	// the other methods
+	var note map[string]string
+	admin.must("PUT", "/api/v1/x/example.hello/note", map[string]string{"text": "a"}, &note, 200)
+	admin.must("PATCH", "/api/v1/x/example.hello/note", map[string]string{"text": "b"}, &note, 200)
+	if note["note"] != "ab" {
+		t.Fatalf("note: %v", note)
+	}
+	admin.must("DELETE", "/api/v1/x/example.hello/note", nil, nil, 204)
+	plain.must("DELETE", "/api/v1/x/example.hello/note", nil, nil, 403)
+
 	// an API key of the administrator without allow_admin: exactly its
 	// limits hold, also for the plugin's permission
 	var key struct {

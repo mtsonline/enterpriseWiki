@@ -30,8 +30,9 @@ What exists so far (phase P3a):
   internal addresses unless the administrator allowed them;
 - `manifest.Load` reads `plugin.yaml` and checks it like the host: no unknown fields, every name in the plugin's
   namespace, action paths only below the plugin's part of the API, known grants, valid schemas;
-- [`examples/hello`](examples/hello): the smallest plugin, with two actions: `GET greeting` for everyone signed in and
-  `POST echo` with its own permission and a body the host checks against the schema in `plugin.yaml`.
+- [`examples/hello`](examples/hello): the smallest plugin, with its actions: `GET greeting` for everyone signed in and
+  `POST echo` with its own permission and a body the host checks against the schema in `plugin.yaml`; a note shows the
+  other methods (`PUT`, `PATCH`, `DELETE note`).
 
 To run a plugin in a wiki before packages exist, use the development mode: enter the program and its `plugin.yaml` in
 `plugins.sdk_dev` of the wiki's `config.yaml` (see the administrator's guide on plugins). The administration then lists

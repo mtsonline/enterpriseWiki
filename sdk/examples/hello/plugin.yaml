@@ -38,3 +38,28 @@ actions:
     response:
       json: '{"type": "object", "properties": {"text": {"type": "string"}, "by": {"type": "string"}}}'
     success_status: 200
+  - id: example.hello.note.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: note
+    summary: {text: {en: Set the note of this plugin process, de: Die Notiz dieses Plugin-Prozesses setzen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+    success_status: 200
+  - id: example.hello.note.append
+    category: CATEGORY_ACTION
+    method: PATCH
+    path: note
+    summary: {text: {en: Add text to the note, de: Text an die Notiz anhängen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+    success_status: 200
+  - id: example.hello.note.clear
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: note
+    summary: {text: {en: Clear the note, de: Die Notiz leeren}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    success_status: 204
