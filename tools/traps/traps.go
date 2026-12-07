@@ -4240,7 +4240,7 @@ var traps = []trap{
 		ID: "sdkhost.sandbox-confine", About: "a plugin runs without its sandbox",
 		File: "internal/sdkhost/sandbox.go",
 		Old:  "\tif err := confine(dir, program); err != nil {",
-		New:  "\tif err := error(nil); err != nil {",
+		New:  "\tif _ = dir; false {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
 	},
 	{
