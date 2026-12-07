@@ -4289,7 +4289,7 @@ var traps = []trap{
 		ID: "sdkhost.proxy-targets", About: "the plugin proxy reaches targets nobody confirmed",
 		File: "internal/sdkhost/netproxy.go",
 		Old:  "\t\tif err == nil && strings.EqualFold(th, host) && tp == port {",
-		New:  "\t\tif err == nil {",
+		New:  "\t\tif err == nil && (strings.EqualFold(th, host) || tp == port) {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestNetProxy",
 	},
 	{
