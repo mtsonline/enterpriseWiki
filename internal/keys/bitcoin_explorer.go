@@ -50,7 +50,15 @@ var genesis = map[string]string{
 // far above it.
 var mainFloor = new(big.Int).Div(new(big.Int).Lsh(big.NewInt(0xffff), 208), big.NewInt(10_000_000_000_000))
 
-const maxExplorerAnswer = 4096
+const (
+	maxExplorerAnswer = 4096
+	explorerTries     = 3
+	explorerTimeout   = 10 * time.Second
+)
+
+// explorerRetryWait is the first wait before asking an explorer again
+// (a variable so that tests need not wait).
+var explorerRetryWait = time.Second
 
 // Explorer reads block headers from one Esplora interface.
 type Explorer struct {
@@ -59,26 +67,53 @@ type Explorer struct {
 	Client *http.Client
 }
 
+// get asks the explorer; a public service that does not answer in time,
+// refuses for a moment (429) or fails (5xx) is asked again, at most
+// explorerTries times with growing waits. A clear answer (such as 404 for
+// a block not mined yet) is never asked again.
 func (e *Explorer) get(ctx context.Context, path string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, otsTimeout)
+	var last error
+	for try := range explorerTries {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return "", last
+			case <-time.After(time.Duration(try) * explorerRetryWait):
+			}
+		}
+		body, retry, err := e.getOnce(ctx, path)
+		if err == nil || !retry {
+			return body, err
+		}
+		last = err
+	}
+	return "", last
+}
+
+// getOnce asks once and says whether asking again could help.
+func (e *Explorer) getOnce(ctx context.Context, path string) (string, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, explorerTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL+path, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	res, err := e.Client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("explorer %s: %w", e.URL, err)
+		return "", true, fmt.Errorf("explorer %s: %w", e.URL, err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxExplorerAnswer+1))
 	if err != nil {
-		return "", fmt.Errorf("explorer %s: %w", e.URL, err)
+		return "", true, fmt.Errorf("explorer %s: %w", e.URL, err)
+	}
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
+		return "", true, fmt.Errorf("explorer %s: status %d", e.URL, res.StatusCode)
 	}
 	if res.StatusCode != http.StatusOK || len(raw) > maxExplorerAnswer {
-		return "", fmt.Errorf("explorer %s: status %d", e.URL, res.StatusCode)
+		return "", false, fmt.Errorf("explorer %s: status %d", e.URL, res.StatusCode)
 	}
-	return strings.TrimSpace(string(raw)), nil
+	return strings.TrimSpace(string(raw)), false, nil
 }
 
 // hashAt returns the hash of the block at height (64 hex digits).
