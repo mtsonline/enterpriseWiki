@@ -28,6 +28,8 @@ What exists so far (phase P3a):
   administrator confirmed (`net:<host>[:<port>]` in the manifest; without a port only 443). HTTPS runs through a
   tunnel, so the host never sees its content; plain HTTP is forwarded. The host resolves names itself and refuses
   internal addresses unless the administrator allowed them;
+- `manifest.Load` reads `plugin.yaml` and checks it like the host: no unknown fields, every name in the plugin's
+  namespace, action paths only below the plugin's part of the API, known grants, valid schemas;
 - [`examples/hello`](examples/hello): the smallest plugin, with one action (`GET greeting`).
 
 Installing SDK plugins in the wiki comes in later phases.

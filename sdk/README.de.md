@@ -28,6 +28,8 @@ Was es bisher gibt (Phase P3a):
   Administration bestätigt hat (`net:<host>[:<port>]` im Manifest; ohne Port nur 443). HTTPS läuft durch einen Tunnel,
   der Wirt sieht den Inhalt nie; einfaches HTTP wird weitergereicht. Der Wirt löst Namen selbst auf und lehnt interne
   Adressen ab, außer die Administration hat sie erlaubt;
+- `manifest.Load` liest `plugin.yaml` und prüft es wie der Wirt: keine unbekannten Felder, jeder Name im Namensraum
+  des Plugins, Pfade von Aktionen nur unterhalb des API-Teils des Plugins, bekannte Freigaben, gültige Schemas;
 - [`examples/hello`](examples/hello): das kleinste Plugin, mit einer Aktion (`GET greeting`).
 
 Die Installation von SDK-Plugins im Wiki folgt in späteren Phasen.
