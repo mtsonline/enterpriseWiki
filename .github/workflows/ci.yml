@@ -70,10 +70,10 @@ jobs:
       - name: go vet
         if: ${{ matrix.shard == 0 }}
         run: go vet ./...
-      - name: plugin contract (sdk) compiles; examples and action register match its messages
+      - name: plugin contract (sdk) compiles and its tests pass; examples and action register match its messages
         if: ${{ matrix.shard == 0 }}
         working-directory: sdk
-        run: go vet ./... && go run ./tools/protocheck && go run ./tools/protogen -check
+        run: go vet ./... && go test -race -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check
       - name: licenses of all linked modules are allowed (LICENSING.md)
         if: ${{ matrix.shard == 0 }}
         run: go run ./tools/notices -check
