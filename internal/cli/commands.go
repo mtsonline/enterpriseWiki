@@ -518,6 +518,12 @@ func (e *env) plugin(args []string) error {
 	if sub == "sources" {
 		return e.pluginSources(args)
 	}
+	if sub == "sdk" {
+		if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
+			return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+		}
+		return errors.New("usage: ewiki plugin sdk list")
+	}
 	fs := flag.NewFlagSet("plugin", flag.ContinueOnError)
 	ref := fs.String("ref", "", "git tag or branch")
 	build := fs.Bool("build", false, "rebuild the binary afterwards")

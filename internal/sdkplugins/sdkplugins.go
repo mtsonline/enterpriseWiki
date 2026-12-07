@@ -39,15 +39,20 @@ type Info struct {
 	Internal bool     `json:"allow_internal"`
 	// Error is why the plugin was not started (an invalid manifest, a
 	// target its manifest does not ask for, ...); empty when it runs.
-	Error  string          `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Status is the state of the running plugin; none in a process that
+	// does not run plugins (a command of the CLI asks its own process,
+	// the server runs them).
 	Status *sdkhost.Status `json:"status,omitempty"`
 }
 
 // entry is one configured plugin.
 type entry struct {
-	info     Info
-	manifest *pluginv1.Manifest
-	plugin   runner
+	conf        config.SDKDevPlugin
+	info        Info
+	manifest    *pluginv1.Manifest
+	manifestRaw []byte
+	plugin      runner
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -56,7 +61,7 @@ type runner interface {
 	Stop()
 }
 
-// Manager starts, lists and stops the SDK plugins of an instance.
+// Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
 	log *slog.Logger
 
@@ -65,7 +70,8 @@ type Manager struct {
 	started bool
 }
 
-// New makes a manager; nothing starts before Start.
+// New makes a manager; nothing is read before Load, nothing starts
+// before Start.
 func New(log *slog.Logger) *Manager {
 	if log == nil {
 		log = slog.Default()
@@ -86,29 +92,29 @@ type Options struct {
 	HostVersion string
 }
 
-// Start reads the configured plugins and starts every one whose manifest
-// and settings are valid. A plugin that cannot start is listed with the
-// reason; the wiki starts anyway.
-func (m *Manager) Start(list []config.SDKDevPlugin, o Options) {
+// Load reads and checks the configured plugins without starting them, so
+// that every process of the wiki (also a command of the CLI) can list
+// them. A plugin with an invalid configuration is listed with the reason.
+func (m *Manager) Load(list []config.SDKDevPlugin) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.started {
+	if m.entries != nil {
 		return
 	}
-	m.started = true
+	m.entries = []*entry{}
 	seen := map[string]bool{}
 	for _, c := range list {
-		e := &entry{info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal}}
+		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal}}
 		m.entries = append(m.entries, e)
-		if err := m.startOne(e, c, o, seen); err != nil {
+		if err := e.load(seen); err != nil {
 			e.info.Error = err.Error()
-			m.log.Error("SDK plugin not started", "program", c.Program, "err", err)
+			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
 		}
 	}
 }
 
-func (m *Manager) startOne(e *entry, c config.SDKDevPlugin, o Options, seen map[string]bool) error {
-	raw, err := os.ReadFile(c.Manifest) // #nosec G304 -- a path from config.yaml
+func (e *entry) load(seen map[string]bool) error {
+	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
 	}
@@ -116,25 +122,51 @@ func (m *Manager) startOne(e *entry, c config.SDKDevPlugin, o Options, seen map[
 	if err != nil {
 		return err
 	}
-	e.manifest = mf
+	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	if seen[mf.GetId()] {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
 	}
 	seen[mf.GetId()] = true
-	if err := checkNet(mf, c.Net); err != nil {
+	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
-	if st, err := os.Stat(c.Program); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
-		return fmt.Errorf("program %s: not an executable file", c.Program)
+	if st, err := os.Stat(e.conf.Program); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("program %s: not an executable file", e.conf.Program)
 	}
+	return nil
+}
+
+// Start starts every loaded plugin without an error. Only the server
+// does this (once); a plugin that cannot start is listed with the reason,
+// and the wiki starts anyway.
+func (m *Manager) Start(o Options) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.started {
+		return
+	}
+	m.started = true
+	for _, e := range m.entries {
+		if e.info.Error != "" {
+			continue
+		}
+		if err := m.startOne(e, o); err != nil {
+			e.info.Error = err.Error()
+			m.log.Error("SDK plugin not started", "plugin", e.info.ID, "err", err)
+		}
+	}
+}
+
+func (m *Manager) startOne(e *entry, o Options) error {
 	if o.Dir == "" || !filepath.IsAbs(o.Dir) {
 		return errors.New("no directory for SDK plugins")
 	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256(e.manifestRaw)
+	c := e.conf
 	p, err := start(sdkhost.Spec{
-		ID: mf.GetId(), Version: mf.GetVersion(), Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, mf.GetId()), HostVersion: o.HostVersion, Backend: o.Backend,
+		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher},
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 	}, m.log)
@@ -142,7 +174,7 @@ func (m *Manager) startOne(e *entry, c config.SDKDevPlugin, o Options, seen map[
 		return err
 	}
 	e.plugin = p
-	m.log.Warn("SDK plugin started in the development mode, without a signature check", "plugin", mf.GetId(), "program", c.Program)
+	m.log.Warn("SDK plugin started in the development mode, without a signature check", "plugin", e.info.ID, "program", c.Program)
 	return nil
 }
 
@@ -162,8 +194,12 @@ func checkNet(mf *pluginv1.Manifest, confirmed []string) error {
 	return nil
 }
 
-// List returns the configured plugins with their state, sorted by id.
+// List returns the configured plugins with their state, sorted by id
+// (none for a nil manager).
 func (m *Manager) List() []Info {
+	if m == nil {
+		return []Info{}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]Info, 0, len(m.entries))
@@ -180,8 +216,11 @@ func (m *Manager) List() []Info {
 	return out
 }
 
-// Stop ends every plugin.
+// Stop ends every plugin (nothing for a nil manager).
 func (m *Manager) Stop() {
+	if m == nil {
+		return
+	}
 	m.mu.Lock()
 	entries := m.entries
 	m.mu.Unlock()

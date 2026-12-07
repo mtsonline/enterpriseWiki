@@ -95,7 +95,10 @@ func Check(m *pluginv1.Manifest) error {
 	if len(c.errs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("manifest %s: %w", c.id, errors.Join(c.errs...))
+	if m.GetId() == "" {
+		return fmt.Errorf("manifest: %w", errors.Join(c.errs...))
+	}
+	return fmt.Errorf("manifest of %s: %w", m.GetId(), errors.Join(c.errs...))
 }
 
 type checker struct {
