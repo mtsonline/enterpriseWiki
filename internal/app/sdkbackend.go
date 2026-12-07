@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
@@ -25,8 +27,9 @@ var errNotYet = status.Error(codes.Unimplemented, "the wiki does not offer this 
 // CheckPermissions answers for exactly the identity of the request the
 // call token belongs to (an API key's limits and --as hold). The plugin
 // account has no permissions yet: every check is "no", never admin.
-// Permissions on a category or element are not answered yet ("no").
-func (sdkBackend) CheckPermissions(_ context.Context, q sdkhost.PermissionQuery) ([]bool, error) {
+// A check with an object asks on that category or element of the
+// request's site; what the person cannot see is "no".
+func (b sdkBackend) CheckPermissions(ctx context.Context, q sdkhost.PermissionQuery) ([]bool, error) {
 	out := make([]bool, len(q.Checks))
 	if q.Caller == nil {
 		return out, nil
@@ -36,14 +39,34 @@ func (sdkBackend) CheckPermissions(_ context.Context, q sdkhost.PermissionQuery)
 		return out, nil
 	}
 	for i, c := range q.Checks {
-		if c.GetObject() != nil {
+		key := c.GetKey()
+		if o := c.GetObject(); o != nil {
+			out[i] = b.onObject(ctx, p, q.Caller.Site, o, key)
 			continue
 		}
-		if d, known := perm.Lookup(c.GetKey()); known && d.Scope == perm.Global {
-			out[i] = perm.HasP(p, c.GetKey())
+		if d, known := perm.Lookup(key); known && d.Scope == perm.Global {
+			out[i] = perm.HasP(p, key)
 		}
 	}
 	return out, nil
+}
+
+// onObject checks a category permission on a category or element of the
+// site.
+func (b sdkBackend) onObject(ctx context.Context, p *identity.Principal, site string, o *pluginv1.ObjectRef, key string) bool {
+	a := b.in.Site(site)
+	id, err := strconv.ParseInt(o.GetId(), 10, 64)
+	if a == nil || err != nil || id <= 0 || !acl.CategoryKey(key) {
+		return false
+	}
+	switch o.GetKind() {
+	case "category":
+		return a.ACL.Can(ctx, p, id, acl.View) && a.ACL.CanKey(ctx, p, id, key)
+	case "element":
+		cat, err := a.Content.ElementCategory(identity.With(ctx, p), id, acl.View)
+		return err == nil && a.ACL.CanElementKey(ctx, p, id, cat, key)
+	}
+	return false
 }
 
 // Settings returns the plugin's own settings (plugin_settings.<id>, with

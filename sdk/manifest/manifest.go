@@ -40,6 +40,7 @@ var (
 	pluginID   = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
 	semver     = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
 	nameChars  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	paramName  = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	pathSeg    = regexp.MustCompile(`^([A-Za-z0-9._~-]+|\{[a-z][a-z0-9_]*\})$`)
 	grantKinds = map[string]bool{
 		"content.read": true, "content.write": true, "users.read": true, "groups.read": true, "emails.read": true,
@@ -212,10 +213,35 @@ func (c *checker) actions(m *pluginv1.Manifest) {
 		case key != "" && !strings.HasPrefix(key, "core.") && !c.own(key):
 			c.fail("action %s: permission %q belongs neither to the core nor to %s", id, key, c.id)
 		}
+		if a.GetPermission().GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
+			if err := checkCategoryParam(a); err != nil {
+				c.fail("action %s: %v", id, err)
+			}
+		}
 		if s := a.GetSuccessStatus(); s != 0 && s != 200 && s != 201 && s != 202 && s != 204 {
 			c.fail("action %s: success_status %d", id, s)
 		}
 	}
+}
+
+// checkCategoryParam: an action checked on a category names the parameter
+// that holds the category ("<name>") or an element ("element:<name>"); it
+// is a path parameter or a query parameter of the action.
+func checkCategoryParam(a *pluginv1.Action) error {
+	name := strings.TrimPrefix(a.GetPermission().GetCategoryParam(), "element:")
+	if name == "" || !paramName.MatchString(name) {
+		return fmt.Errorf("category_param %q: the name of a path or query parameter, or element:<name>", a.GetPermission().GetCategoryParam())
+	}
+	if strings.Contains(a.GetPath(), "{"+name+"}") {
+		return nil
+	}
+	var q struct {
+		Properties map[string]any `json:"properties"`
+	}
+	if json.Unmarshal([]byte(a.GetQuery().GetJson()), &q) == nil && q.Properties[name] != nil {
+		return nil
+	}
+	return fmt.Errorf("category_param %q is neither a path nor a query parameter", name)
 }
 
 // checkPath: relative to /api/v1/x/<plugin-id>/, never leaving it.

@@ -514,6 +514,14 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await result.getByText(/"hello": "admin"/).waitFor();
   await result.getByText(/"greeting": "Grüezi"/).waitFor();
+  // a category permission of the plugin: checked by the host on the
+  // category entered; the plugin asks the host about another permission
+  const sumCat = await call('POST', '/api/v1/categories', { titles: { en: `SDK ${run}` } });
+  await action.selectOption('example.hello.summary');
+  await form.getByLabel(/^category/).fill(String(sumCat.id));
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/"may_edit": true/).waitFor();
+  await a11y('SDK plugin console with a path parameter');
   await action.selectOption('example.hello.echo');
   const body = form.getByLabel(/^(body \(json\)|inhalt \(json\))/i);
   await body.fill('{"text": "from the browser"}');

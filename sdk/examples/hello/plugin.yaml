@@ -24,7 +24,29 @@ permissions:
   - key: example.hello.use
     scope: SCOPE_GLOBAL
     label: {text: {en: Use the echo of the example plugin, de: Das Echo des Beispiel-Plugins nutzen}}
+  - key: example.hello.summary
+    scope: SCOPE_CATEGORY
+    label: {text: {en: See the summary of the example plugin, de: Die Zusammenfassung des Beispiel-Plugins sehen}}
+    presets: [reader]
 actions:
+  - id: example.hello.summary
+    category: CATEGORY_ACTION
+    method: GET
+    path: categories/{category}/summary
+    summary: {text: {en: Summary of a category, de: Zusammenfassung einer Kategorie}}
+    permission: {key: example.hello.summary, scope: SCOPE_CATEGORY, category_param: category}
+    path_params:
+      json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 200
+  - id: example.hello.element
+    category: CATEGORY_ACTION
+    method: GET
+    path: elements/{element}/summary
+    summary: {text: {en: Summary of an element, de: Zusammenfassung eines Elements}}
+    permission: {key: example.hello.summary, scope: SCOPE_CATEGORY, category_param: "element:element"}
+    path_params:
+      json: '{"type": "object", "required": ["element"], "properties": {"element": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 200
   - id: example.hello.greeting
     category: CATEGORY_ACTION
     method: GET
