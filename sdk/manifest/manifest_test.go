@@ -81,3 +81,35 @@ func TestRefused(t *testing.T) {
 		t.Error("an oversized manifest was accepted")
 	}
 }
+
+// TestCategoryParam: an action with a category permission names where the
+// category (or element) comes from, and that parameter exists.
+func TestCategoryParam(t *testing.T) {
+	scoped := func(perm, query string) string {
+		raw := strings.Replace(base, "permission: {key: acme.board.edit}", perm, 1)
+		if query != "" {
+			raw = strings.Replace(raw, "    examples:\n", "    query: {json: '"+query+"'}\n    examples:\n", 1)
+		}
+		return raw
+	}
+	const q = `{"type": "object", "properties": {"cat": {"type": "string"}}}`
+	for name, raw := range map[string]string{
+		"path":    scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: board}", ""),
+		"query":   scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: cat}", q),
+		"element": scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: \"element:board\"}", ""),
+	} {
+		if _, err := Load([]byte(raw)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, raw := range map[string]string{
+		"no parameter":      scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY}", ""),
+		"unknown parameter": scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: other}", ""),
+		"unknown element":   scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: \"element:other\"}", q),
+		"bad name":          scoped("permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: \"a b\"}", ""),
+	} {
+		if _, err := Load([]byte(raw)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

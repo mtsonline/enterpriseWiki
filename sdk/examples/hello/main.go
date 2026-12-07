@@ -106,6 +106,33 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 	})
+	// GET categories/{category}/summary: the host has checked the category
+	// permission example.hello.summary on that category; the plugin asks
+	// the host whether the person may also edit it
+	mux.HandleFunc("GET /categories/{category}/summary", func(w http.ResponseWriter, r *http.Request) {
+		cat := r.PathValue("category")
+		res, err := h.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+			Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "category", Id: cat}})
+		if err != nil {
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"category": cat, "may_edit": res.GetAllowed()})
+	})
+	// GET elements/{element}/summary: the host has checked the permission
+	// on the element (its own rules, else those of its category)
+	mux.HandleFunc("GET /elements/{element}/summary", func(w http.ResponseWriter, r *http.Request) {
+		el := r.PathValue("element")
+		res, err := h.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+			Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "element", Id: el}})
+		if err != nil {
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"element": el, "may_edit": res.GetAllowed()})
+	})
 	// POST echo: the host has checked the permission example.hello.use and
 	// the body against the schema in plugin.yaml before the request arrives
 	mux.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) {

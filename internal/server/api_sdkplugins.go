@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -73,14 +74,8 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	p := identity.From(r.Context())
 	switch key := a.GetPermission().GetKey(); {
 	case key != "":
-		if p == nil {
-			return apperr.ErrUnauthorized
-		}
-		// perm.HasP checks exactly the identity of the request: the
-		// limits of an API key and of --as hold (only global
-		// permissions; see sdkplugins.compileActions)
-		if !perm.HasP(p, key) {
-			return apperr.ErrForbidden
+		if err := s.sdkPermission(r, mt, p, key); err != nil {
+			return err
 		}
 	case a.GetSignedIn():
 		if p == nil || p.UserID == 0 {
@@ -128,6 +123,52 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.app.Log.Warn("SDK plugin did not answer", "plugin", pluginID, "action", a.GetId(), "err", err)
 	return &apperr.Error{Status: http.StatusBadGateway, Code: "plugin_unavailable", Msg: "the plugin did not answer"}
+}
+
+// sdkPermission checks the permission of an action for exactly the
+// identity of the request (the limits of an API key and of --as hold):
+// a global permission, or one on the category or element the request
+// names. A category or element the caller cannot see answers 404, as
+// everywhere in the wiki.
+func (s *Server) sdkPermission(r *http.Request, mt *sdkplugins.Match, p *identity.Principal, key string) error {
+	denied := apperr.ErrForbidden
+	if p == nil {
+		denied = apperr.ErrUnauthorized
+	}
+	kind, id, err := mt.Scope(r.URL.Query())
+	if err != nil {
+		return apperr.BadRequest("invalid request: %v", err)
+	}
+	ctx := r.Context()
+	switch kind {
+	case "category":
+		if !s.app.ACL.Can(ctx, p, id, acl.View) {
+			if p == nil {
+				return apperr.ErrUnauthorized
+			}
+			return apperr.NotFound("category")
+		}
+		if !s.app.ACL.CanKey(ctx, p, id, key) {
+			return denied
+		}
+	case "element":
+		// 401, 404 or 403 like every request for an element
+		cat, err := s.app.Content.ElementCategory(ctx, id, acl.View)
+		if err != nil {
+			return err
+		}
+		if !s.app.ACL.CanElementKey(ctx, p, id, cat, key) {
+			return denied
+		}
+	default:
+		if p == nil {
+			return apperr.ErrUnauthorized
+		}
+		if !perm.HasP(p, key) {
+			return apperr.ErrForbidden
+		}
+	}
+	return nil
 }
 
 // pluginPrincipal is whom the request acts for, as the plugin sees it: id,

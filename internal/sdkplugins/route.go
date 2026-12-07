@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -32,16 +33,10 @@ type action struct {
 	path, query, body *jsonschema.Schema
 }
 
-// compileActions prepares the actions of a manifest. Actions checked on a
-// category or element are not supported yet: the host could not check
-// their permission, so such a manifest is refused rather than run
-// without the check.
+// compileActions prepares the actions of a manifest.
 func compileActions(mf *pluginv1.Manifest) ([]*action, error) {
 	var out []*action
 	for _, a := range mf.GetActions() {
-		if s := a.GetPermission().GetScope(); s != pluginv1.Permission_SCOPE_UNSPECIFIED && s != pluginv1.Permission_SCOPE_GLOBAL {
-			return nil, fmt.Errorf("action %s: permissions on a category or element are not supported for SDK plugins yet", a.GetId())
-		}
 		c := &action{def: a, segs: strings.Split(a.GetPath(), "/")}
 		var err error
 		if c.path, err = compileSchema(a.GetPathParams().GetJson()); err != nil {
@@ -155,6 +150,34 @@ func (m *Manager) Find(ctx context.Context, pluginID, method, path string) (*Mat
 		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
 	}
 	return mt, nil
+}
+
+// Scope is what the permission of the action is checked on: nothing (a
+// global permission), a category or an element, with its id from the
+// request (path or query parameter, see the manifest's category_param).
+// An id that is not a positive number is an error (400).
+func (mt *Match) Scope(query url.Values) (kind string, id int64, err error) {
+	p := mt.Action.GetPermission()
+	if p.GetScope() != pluginv1.Permission_SCOPE_CATEGORY {
+		return "", 0, nil
+	}
+	kind, name := "category", p.GetCategoryParam()
+	if n, ok := strings.CutPrefix(name, "element:"); ok {
+		kind, name = "element", n
+	}
+	v, ok := mt.PathParams[name]
+	if !ok {
+		// exactly one value: the plugin must see the id the host checked
+		if len(query[name]) != 1 {
+			return "", 0, fmt.Errorf("%s: exactly one value", name)
+		}
+		v = query[name][0]
+	}
+	id, err = strconv.ParseInt(v, 10, 64)
+	if err != nil || id <= 0 {
+		return "", 0, fmt.Errorf("%s: not the id of a %s", name, kind)
+	}
+	return kind, id, nil
 }
 
 // Check checks the path parameters, the query and the body against the

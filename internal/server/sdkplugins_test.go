@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -36,7 +37,8 @@ func TestSDKPluginCalls(t *testing.T) {
 	// not started: like a command of the CLI, the first request starts
 	// the plugin in this process
 	cctx := identity.With(context.Background(), identity.CLI())
-	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+	plainUser, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	admin := e.client()
@@ -125,6 +127,53 @@ func TestSDKPluginCalls(t *testing.T) {
 	if greet["greeting"] != "Hallo" || greet["settings_changes"] == nil {
 		t.Fatalf("the plugin does not see its settings: %v", greet)
 	}
+
+	// a permission on a category: checked by the host on the category of
+	// the request; what the person cannot see is 404; the plugin asks the
+	// host about another permission on the same category
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Summaries"}}, &c, 201)
+	summary := fmt.Sprintf("/api/v1/x/example.hello/categories/%d/summary", c.ID)
+	var sum map[string]any
+	admin.must("GET", summary, nil, &sum, 200)
+	if sum["may_edit"] != true {
+		t.Fatalf("admin summary: %v", sum)
+	}
+	plain.must("GET", summary, nil, nil, 404)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": plainUser.ID, "permissions": 1}, nil, 201)
+	plain.must("GET", summary, nil, nil, 403) // sees the category, lacks the permission
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": plainUser.ID, "permissions": 1,
+		"actions": []string{"example.hello.summary"}}, nil, 201)
+	plain.must("GET", summary, nil, &sum, 200)
+	if sum["may_edit"] != false {
+		t.Fatalf("a reader may edit, says the host: %v", sum)
+	}
+	admin.must("GET", "/api/v1/x/example.hello/categories/abc/summary", nil, nil, 400)
+	admin.must("GET", fmt.Sprintf("%s?category=%d", summary, c.ID), nil, nil, 400) // no query: the action declares none
+
+	// on an element: what the person cannot see is 404 like every element
+	var el, hidden elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Seen", "body": htmlBody("<p>x</p>")}, &el, 201)
+	var other cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Hidden"}}, &other, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": other.ID, "type": "core.html", "title": "Hidden", "body": htmlBody("<p>x</p>")}, &hidden, 201)
+	elSummary := func(id int64) string { return fmt.Sprintf("/api/v1/x/example.hello/elements/%d/summary", id) }
+	admin.must("GET", elSummary(el.ID), nil, &sum, 200)
+	if sum["may_edit"] != true {
+		t.Fatalf("admin element summary: %v", sum)
+	}
+	plain.must("GET", elSummary(el.ID), nil, &sum, 200)
+	if sum["may_edit"] != false {
+		t.Fatalf("a reader may edit the element, says the host: %v", sum)
+	}
+	plain.must("GET", elSummary(hidden.ID), nil, nil, 404)
+	var seen cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Seen only"}}, &seen, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", seen.ID), map[string]any{"subject_type": "user", "subject_id": plainUser.ID, "permissions": 1}, nil, 201)
+	var seenEl elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": seen.ID, "type": "core.html", "title": "Seen only", "body": htmlBody("<p>x</p>")}, &seenEl, 201)
+	plain.must("GET", elSummary(seenEl.ID), nil, nil, 403) // sees the element, lacks the permission
+	plain.must("GET", elSummary(999999999), nil, nil, 404)
 
 	// the list shows it running, confined
 	var list struct {

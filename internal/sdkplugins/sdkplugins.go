@@ -26,6 +26,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
@@ -176,6 +177,9 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := registerPermissions(mf); err != nil {
 		return err
 	}
+	if err := checkActionKeys(mf); err != nil {
+		return err
+	}
 	if st, err := os.Stat(e.conf.Program); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("program %s: not an executable file", e.conf.Program)
 	}
@@ -271,23 +275,51 @@ func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c s
 
 // registerPermissions makes the plugin's own permissions known to the
 // wiki, so that they can be checked and granted like those of core
-// plugins. Only global permissions for now (see compileActions).
+// plugins: global ones, and category ones that appear in the rights of a
+// category (perm.Register checks keys, scopes and presets). Instance
+// permissions of SDK plugins come later and are refused.
 func registerPermissions(mf *pluginv1.Manifest) error {
 	var defs []perm.Def
 	for _, d := range mf.GetPermissions() {
-		if d.GetScope() != pluginv1.Permission_SCOPE_UNSPECIFIED && d.GetScope() != pluginv1.Permission_SCOPE_GLOBAL {
-			return fmt.Errorf("permission %s: permissions on a category are not supported for SDK plugins yet", d.GetKey())
+		if d.GetInstance() != "" {
+			return fmt.Errorf("permission %s: permissions per instance are not supported for SDK plugins yet", d.GetKey())
 		}
 		label := d.GetLabel().GetText()["en"]
 		if label == "" {
 			label = d.GetKey()
 		}
-		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: perm.Global, Label: label, Presets: d.GetPresets()})
+		scope := perm.Global
+		if d.GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
+			scope = perm.Category
+		}
+		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets()})
 	}
 	if len(defs) == 0 {
 		return nil
 	}
 	return perm.Register(mf.GetId(), defs...)
+}
+
+// checkActionKeys: the permission of each action exists and fits its
+// scope (a global key for a global check, a category key for a check on a
+// category or element), so that no check can fail open or never pass.
+func checkActionKeys(mf *pluginv1.Manifest) error {
+	for _, a := range mf.GetActions() {
+		key := a.GetPermission().GetKey()
+		if key == "" {
+			continue
+		}
+		if a.GetPermission().GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
+			if !acl.CategoryKey(key) {
+				return fmt.Errorf("action %s: %s is not a permission on categories", a.GetId(), key)
+			}
+			continue
+		}
+		if d, ok := perm.Lookup(key); !ok || d.Scope != perm.Global {
+			return fmt.Errorf("action %s: %s is not a known global permission", a.GetId(), key)
+		}
+	}
+	return nil
 }
 
 // checkNet: every confirmed target is one the manifest asks for (net:…).
