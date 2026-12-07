@@ -2,11 +2,13 @@
 // panel of the plugin administration for instance administrators. They run
 // as their own process, confined, without a signature check; the panel says
 // so plainly and shows why a plugin does not run.
-import { api } from '../core/api';
+import { api, ApiError } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
+import { button, field, select, textArea, textInput } from '../components/ui';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
+interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
 interface SdkPlugin {
   id: string;
   version: string;
@@ -17,6 +19,7 @@ interface SdkPlugin {
   allow_internal: boolean;
   error?: string;
   status?: SdkStatus;
+  actions: SdkAction[];
 }
 
 const STATE_BADGE: Record<string, string> = { running: 'ok', starting: 'info', restarting: 'warn', degraded: 'warn', disabled: 'danger', stopped: 'warn' };
@@ -37,6 +40,65 @@ function sandboxCell(p: SdkPlugin): HTMLElement {
   return h('td', null, t('plugins.sdk.sandbox_landlock', { abi: s.replace('landlock-', '') }));
 }
 
+/**
+ * console calls the actions of a running plugin, as a developer tries them
+ * out: the host checks the call like any other (permission, schemas).
+ */
+function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
+  if (p.status?.state !== 'running' || !p.actions.length) return null;
+  const label = (a: SdkAction) => `${a.method} ${a.path} – ${a.summary?.[lang] ?? a.summary?.en ?? a.id}`;
+  const which = select(p.actions.map((a) => ({ value: a.id, label: label(a) })));
+  const params = h('div');
+  const body = textArea({ rows: 4, value: '{}' });
+  const bodyField = field(t('plugins.sdk.body'), body, { help: t('plugins.sdk.body_help') });
+  const out = h('pre', { class: 'ew-code', tabindex: '0' });
+  const result = h('div', { role: 'status', 'aria-live': 'polite' });
+  const inputs = new Map<string, HTMLInputElement>();
+  const show = () => {
+    const a = p.actions.find((x) => x.id === which.value)!;
+    inputs.clear();
+    params.replaceChildren(...(a.path.match(/\{[a-z][a-z0-9_]*\}/g) ?? []).map((m) => {
+      const name = m.slice(1, -1);
+      const input = textInput({ required: true });
+      inputs.set(name, input);
+      return field(name, input, { required: true });
+    }));
+    bodyField.hidden = !a.has_body;
+  };
+  which.addEventListener('change', show);
+  show();
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('h3', null, t('plugins.sdk.try_title', { name: p.id })),
+    field(t('plugins.sdk.action'), which), params, bodyField,
+    h('div', { class: 'ew-form-actions' }, button(t('plugins.sdk.call'), () => undefined, { type: 'submit', variant: 'primary' })),
+    result);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const a = p.actions.find((x) => x.id === which.value)!;
+    let path = a.path;
+    for (const [name, input] of inputs) {
+      if (!input.value.trim()) { input.focus(); return; }
+      path = path.replace(`{${name}}`, encodeURIComponent(input.value.trim()));
+    }
+    let payload: unknown = {};
+    if (a.has_body) {
+      try { payload = JSON.parse(body.value || '{}'); } catch { result.replaceChildren(h('p', { class: 'ew-form-alert' }, t('plugins.sdk.body_invalid'))); body.focus(); return; }
+    }
+    const url = `x/${encodeURIComponent(p.id)}/${path}`;
+    try {
+      const res = a.method === 'GET' ? await api.get(url) : a.method === 'POST' ? await api.post(url, payload)
+        : a.method === 'PUT' ? await api.put(url, payload) : a.method === 'PATCH' ? await api.patch(url, payload) : await api.del(url);
+      out.textContent = JSON.stringify(res ?? null, null, 2);
+      result.replaceChildren(h('p', null, t('plugins.sdk.answer_ok')), out);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      out.textContent = e instanceof Error ? e.message : String(e);
+      result.replaceChildren(h('p', { class: 'ew-form-alert' }, t('plugins.sdk.answer_error', { status: String(status) })), out);
+    }
+  });
+  return form;
+}
+
 /** sdkPlugins is the panel; null when no SDK plugin is configured. */
 export async function sdkPlugins(): Promise<HTMLElement | null> {
   const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
@@ -54,5 +116,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         stateCell(p),
         sandboxCell(p),
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
-          p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))));
+          p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
+    ...data.plugins.map((p) => actionConsole(p, lang)));
 }

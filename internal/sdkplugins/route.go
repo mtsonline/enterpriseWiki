@@ -140,7 +140,8 @@ func (m *Manager) Find(pluginID, method, path string) (*Match, error) {
 // Check checks the path parameters, the query and the body against the
 // action's schemas. Path and query values are strings; a query parameter
 // given more than once is refused. A body is only accepted where the
-// action declares one.
+// action declares one; to an action without a body, {} and null count as
+// none.
 func (mt *Match) Check(query url.Values, body []byte) error {
 	params := map[string]any{}
 	for k, v := range mt.PathParams {
@@ -166,10 +167,15 @@ func (mt *Match) Check(query url.Values, body []byte) error {
 	case len(q) > 0:
 		return errors.New("query: the action takes no query parameters")
 	}
-	if len(bytes.TrimSpace(body)) == 0 {
+	t := bytes.TrimSpace(body)
+	if len(t) == 0 {
 		if mt.act.body != nil {
 			return errors.New("body: missing")
 		}
+		return nil
+	}
+	// clients send {} (or null) for "no body" to an action that takes none
+	if mt.act.body == nil && (string(t) == "{}" || string(t) == "null") {
 		return nil
 	}
 	if mt.act.body == nil {

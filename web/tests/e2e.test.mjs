@@ -491,6 +491,24 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
   await row.getByText(/landlock/i).waitFor();
   await a11y('SDK plugins of the development mode');
+
+  // the developer's console: the host checks each call like any other
+  const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
+  const action = form.getByLabel(/^(action|aktion)$/i);
+  const result = form.getByRole('status');
+  await action.selectOption('example.hello.greeting');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/"hello": "admin"/).waitFor();
+  await action.selectOption('example.hello.echo');
+  const body = form.getByLabel(/^(body \(json\)|inhalt \(json\))/i);
+  await body.fill('{"text": "from the browser"}');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/"text": "from the browser"/).waitFor();
+  // a body the schema refuses never reaches the plugin
+  await body.fill('{"text": ""}');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await result.getByText(/status 400/i).waitFor();
+  await a11y('SDK plugin console');
 });
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {

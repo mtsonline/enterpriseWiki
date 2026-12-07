@@ -44,10 +44,23 @@ type Info struct {
 	// Error is why the plugin was not started (an invalid manifest, a
 	// target its manifest does not ask for, ...); empty when it runs.
 	Error string `json:"error,omitempty"`
+	// Actions are the plugin's declared actions (for the developer's
+	// console of the development mode).
+	Actions []ActionInfo `json:"actions"`
 	// Status is the state of the running plugin; none in a process that
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
 	Status *sdkhost.Status `json:"status,omitempty"`
+}
+
+// ActionInfo is a declared action as the administration shows it.
+type ActionInfo struct {
+	ID         string            `json:"id"`
+	Method     string            `json:"method"`
+	Path       string            `json:"path"`
+	Summary    map[string]string `json:"summary"`
+	Permission string            `json:"permission,omitempty"`
+	HasBody    bool              `json:"has_body"`
 }
 
 // entry is one configured plugin.
@@ -133,6 +146,10 @@ func (e *entry) load(seen map[string]bool) error {
 	}
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
+	for _, a := range mf.GetActions() {
+		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
+	}
 	if seen[mf.GetId()] {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
 	}
@@ -285,6 +302,10 @@ func (m *Manager) List() []Info {
 	for _, e := range m.entries {
 		info := e.info
 		info.Net = slices.Clone(e.info.Net)
+		info.Actions = slices.Clone(e.info.Actions)
+		if info.Actions == nil {
+			info.Actions = []ActionInfo{}
+		}
 		if e.plugin != nil {
 			st := e.plugin.Status()
 			info.Status = &st

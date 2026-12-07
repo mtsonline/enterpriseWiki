@@ -54,7 +54,7 @@ func TestDevMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := filepath.Join(t.TempDir(), "other.yaml")
-	if err := os.WriteFile(other, []byte(strings.Replace(string(raw), "id: example.hello", "id: example.other", 1)), 0o600); err != nil {
+	if err := os.WriteFile(other, []byte(strings.ReplaceAll(string(raw), "example.hello", "example.other")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	self, err := os.Executable()
