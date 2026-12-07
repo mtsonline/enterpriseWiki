@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // regtestBits is the easiest difficulty (regtest): about every second
@@ -174,5 +176,44 @@ func TestExplorer(t *testing.T) {
 	}
 	if _, err := (Sources{e, twin, silent}).Header(ctx, 1); err != nil {
 		t.Fatalf("two answers of three: %v", err)
+	}
+}
+
+// TestExplorerRetry: an explorer that refuses for a moment (429), fails
+// (5xx) or does not answer is asked again; a clear 404 is not.
+func TestExplorerRetry(t *testing.T) {
+	explorerRetryWait = time.Millisecond
+	ctx := context.Background()
+	root := make([]byte, 32)
+	good := chain(t, 7, root)
+	var calls atomic.Int32
+	flaky := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch calls.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusTooManyRequests)
+		case 2:
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			good.ServeHTTP(w, r)
+		}
+	})
+	if _, err := explorerFor(t, flaky, "regtest").Header(ctx, 1); err != nil {
+		t.Fatalf("after two refusals: %v", err)
+	}
+	calls.Store(0)
+	always := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	if _, err := explorerFor(t, always, "regtest").Header(ctx, 1); err == nil || calls.Load() != explorerTries {
+		t.Fatalf("always failing: %v after %d calls", err, calls.Load())
+	}
+	calls.Store(0)
+	missing := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.NotFound(w, r)
+	})
+	if _, err := explorerFor(t, missing, "regtest").Header(ctx, 1); err == nil || calls.Load() != 1 {
+		t.Fatalf("404: %v after %d calls", err, calls.Load())
 	}
 }
