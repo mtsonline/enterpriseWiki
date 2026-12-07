@@ -42,6 +42,7 @@ import { languagesAdmin } from './adminLanguages';
 import { sitesAdmin } from './adminSites';
 import { askFactor, mfaAdmin } from './adminMFA';
 import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDetails, trustedSources, sourceCredentials, type Origin } from './adminPluginOrigin';
+import { sdkPlugins } from './adminSdkPlugins';
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
 
@@ -564,6 +565,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
   const lite = data.build_unavailable === 'lite';
   const sources = isInstanceAdmin() ? await trustedSources(reload) : null;
   const credentials = isInstanceAdmin() ? await sourceCredentials(reload) : null;
+  const sdk = isInstanceAdmin() ? await sdkPlugins() : null;
   const removable = new Set(data.removable);
   const src = textInput({ placeholder: 'github.com/owner/repo' });
   const ref = textInput({ placeholder: 'v1.0.0' });
@@ -622,6 +624,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
               reload();
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: t('plugins.remove_named', { name: pluginName(p.id, p.name) }) })))), '–'))),
+    sdk,
     buildBox,
     sources,
     credentials,

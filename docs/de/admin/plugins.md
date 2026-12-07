@@ -102,6 +102,28 @@ plugins:
       note: Pro-Plugins
 ```
 
+## SDK-Plugins im Entwicklungsmodus
+
+SDK-Plugins laufen als eigener Prozess neben dem Wiki und nutzen nur das stabile SDK (`sdk/`). Das Installieren signierter Pakete folgt später. Bis dahin können Sie im Entwicklungsmodus ein selbst gebautes SDK-Plugin betreiben. Er wird nur in `config.yaml` eingestellt, nie in der Oberfläche:
+
+```yaml
+plugins:
+  sdk_dev:
+    - program: /opt/ewiki-dev/hello            # Programm des Plugins (absoluter Pfad)
+      manifest: /opt/ewiki-dev/plugin.yaml     # sein Manifest (absoluter Pfad)
+      net: [api.example.com]                   # bestätigte Ziele; nur solche, die das Manifest erbittet (net:…)
+      allow_internal: false                    # true: das Plugin darf auch interne Adressen erreichen
+```
+
+Was das Wiki tut:
+
+- **Es prüft das Manifest** beim Start. Abgelehnt werden unbekannte Felder, Namen außerhalb des Namensraums des Plugins, Pfade, die den API-Teil des Plugins verlassen, und Ziele in `net`, die das Manifest nicht erbittet. Ein Plugin, das die Prüfung nicht besteht, startet nicht; die Administration zeigt den Grund.
+- **Es startet das Plugin als eigenen Prozess**, abgeschottet mit Linux Landlock. Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (`sdk-plugins/<plugin-id>` unter `storage.path`). Es kann keine TCP-Verbindungen aufbauen und dem Wiki keine Signale senden. Ohne Landlock im Kernel startet das Wiki das Plugin nicht.
+- **Andere Server erreicht das Plugin nur über den Proxy des Wikis**, an den bestätigten Zielen. Interne Adressen werden abgelehnt, außer `allow_internal` ist gesetzt.
+- **Es zeigt das Plugin unter Administration → Plugins** als Plugin des Entwicklungsmodus, mit Zustand und Abschottung. `ewiki plugin sdk list` und `GET /api/v1/admin/plugins/sdk` zeigen die Einstellung und ihre Fehler.
+
+**Sicherheit:** Der Entwicklungsmodus prüft keine Signatur. Nutzen Sie ihn nur für Plugins, die Sie selbst bauen oder geprüft haben. Instanz-Administratoren sehen die Plugins; über Oberfläche oder API kann niemand eines hinzufügen.
+
 ## Katalog (1-Klick-Installation)
 
 Plugins aus dem Katalog (`plugins.catalog`, in der Datenbank oder als Festwerte in `config.yaml`) erscheinen unter *Katalog* mit einem Installations-Knopf:
