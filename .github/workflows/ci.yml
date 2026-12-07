@@ -195,6 +195,8 @@ jobs:
           ./bin/ewiki config set feeds.allow_private true
           # the vault in its strongest mode, so the browser tests use it for real (sealing, storing again, the key backup)
           ./bin/ewiki config set secrets.mode pq
+          # the SDK's example plugin in the development mode (browser test)
+          tests/plugins/sdk-dev.sh /tmp/wiki/sdk
           nohup ./bin/ewiki serve > /tmp/wiki/server.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/readyz && break; sleep 1; done
       - name: CLI smoke test
