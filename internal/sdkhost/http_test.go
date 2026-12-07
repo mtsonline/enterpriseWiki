@@ -161,4 +161,3 @@ func TestCallToken(t *testing.T) {
 		t.Fatal("an expired token was taken")
 	}
 }
-
