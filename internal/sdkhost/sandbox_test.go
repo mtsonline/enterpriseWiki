@@ -59,7 +59,8 @@ func TestSandbox(t *testing.T) {
 	}
 	denied := func(op, target string) {
 		t.Helper()
-		if e := probe(op, target); !strings.Contains(e, "permission denied") && !strings.Contains(e, "operation not permitted") {
+		if e := probe(op, target); !strings.Contains(e, "permission denied") && !strings.Contains(e, "operation not permitted") &&
+			!strings.Contains(e, "address family not supported") {
 			t.Fatalf("%s %s must be refused, got %q", op, target, e)
 		}
 	}
@@ -70,17 +71,26 @@ func TestSandbox(t *testing.T) {
 	denied("read", secret)
 	denied("write", filepath.Join(base, "planted"))
 	denied("read", fmt.Sprintf("/proc/%d/environ", os.Getpid()))
-	if abi >= 4 {
-		lis, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer lis.Close()
-		denied("connect", lis.Addr().String())
+	// network and signals are locked on every kernel (seccomp), not only
+	// where Landlock knows them (TCP from ABI 4, signals from ABI 6, UDP
+	// not at all here)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if abi >= 6 {
-		denied("signal", strconv.Itoa(os.Getpid()))
+	defer lis.Close()
+	denied("connect", lis.Addr().String())
+	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer udp.Close()
+	denied("udp", udp.LocalAddr().String())
+	denied("signal", strconv.Itoa(os.Getpid()))
+	denied("group", "")
+	denied("ptrace", strconv.Itoa(os.Getpid()))
+	denied("uring", "")
+	allowed("selfsignal", "")
 }
 
 // TestSandboxRequired: without a launcher the host refuses to start a

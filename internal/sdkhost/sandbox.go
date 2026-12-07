@@ -30,6 +30,11 @@ import (
 //   - no signals to processes outside the sandbox (the wiki) and no
 //     abstract Unix sockets outside it (ABI 6).
 //
+// A seccomp filter adds what Landlock locks only on newer kernels or not
+// at all here, on every kernel: sockets only of the family AF_UNIX (no
+// TCP, no UDP), signals only to the plugin itself, no ptrace, no io_uring
+// (see seccomp.go).
+//
 // Landlock also keeps the plugin from debugging (ptrace) processes outside
 // its sandbox, from ABI 1.
 
@@ -164,7 +169,9 @@ func confine(dir, program string) error {
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {
 		return fmt.Errorf("restrict: %w", errno)
 	}
-	return nil
+	// the second lock, on every kernel: network, signals, ptrace, io_uring
+	// (see seccomp.go)
+	return seccompConfine()
 }
 
 // allow adds a rule for path; a missing path is an error only if must.

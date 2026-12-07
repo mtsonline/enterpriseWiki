@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -148,9 +149,28 @@ func probe(query string) string {
 		if c, err = net.DialTimeout("tcp", target, 2*time.Second); err == nil {
 			_ = c.Close()
 		}
+	case "udp":
+		var c net.Conn
+		if c, err = net.Dial("udp", target); err == nil {
+			_, err = c.Write([]byte("leak"))
+			_ = c.Close()
+		}
 	case "signal":
 		pid, _ := strconv.Atoi(target)
 		err = syscall.Kill(pid, syscall.SIGCONT) // harmless, but only allowed inside the sandbox
+	case "selfsignal":
+		err = syscall.Kill(os.Getpid(), syscall.SIGCONT)
+	case "group":
+		err = syscall.Kill(0, syscall.SIGCONT) // the process group, which may hold the wiki
+	case "uring":
+		// io_uring_setup(1, params): refused before the kernel looks at params
+		var params [120]byte
+		if _, _, e := syscall.Syscall(425, 1, uintptr(unsafe.Pointer(&params)), 0); e != 0 { // #nosec G103 -- a test plugin that probes its sandbox
+			err = e
+		}
+	case "ptrace":
+		pid, _ := strconv.Atoi(target)
+		err = syscall.PtraceAttach(pid)
 	case "exec":
 		err = exec.Command(target).Run() // #nosec G204 -- a test plugin that probes its sandbox
 	default:
