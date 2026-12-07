@@ -504,10 +504,13 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await body.fill('{"text": "from the browser"}');
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await result.getByText(/"text": "from the browser"/).waitFor();
-  // a body the schema refuses never reaches the plugin
+  // a body the schema refuses never reaches the plugin (the expected 400
+  // is no error of the page)
+  const logged = errors.length;
   await body.fill('{"text": ""}');
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await result.getByText(/status 400/i).waitFor();
+  errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
   await a11y('SDK plugin console');
 });
 

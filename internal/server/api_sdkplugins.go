@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -28,21 +29,21 @@ import (
 // action's schemas. Cookies, Authorization and the caller's address never
 // reach the plugin (sdkhost.ForwardHTTP).
 func (s *Server) routesSDKPlugins() {
-	for _, route := range []struct{ pattern, action string }{
+	for _, pattern := range []string{
 		// action: core.plugins.sdk.call.get
-		{"GET /api/v1/x/{plugin}/{path...}", "core.plugins.sdk.call.get"},
+		"GET /api/v1/x/{plugin}/{path...}",
 		// action: core.plugins.sdk.call.post
-		{"POST /api/v1/x/{plugin}/{path...}", "core.plugins.sdk.call.post"},
+		"POST /api/v1/x/{plugin}/{path...}",
 		// action: core.plugins.sdk.call.put
-		{"PUT /api/v1/x/{plugin}/{path...}", "core.plugins.sdk.call.put"},
+		"PUT /api/v1/x/{plugin}/{path...}",
 		// action: core.plugins.sdk.call.patch
-		{"PATCH /api/v1/x/{plugin}/{path...}", "core.plugins.sdk.call.patch"},
+		"PATCH /api/v1/x/{plugin}/{path...}",
 		// action: core.plugins.sdk.call.delete
-		{"DELETE /api/v1/x/{plugin}/{path...}", "core.plugins.sdk.call.delete"},
+		"DELETE /api/v1/x/{plugin}/{path...}",
 	} {
-		h.RecordRoute(route.pattern)
-		limits.RouteBody(route.pattern, limits.SDKCallBody)
-		s.app.Mux.HandleFunc(route.pattern, s.callSDKPlugin)
+		h.RecordRoute(pattern)
+		limits.RouteBody(pattern, limits.SDKCallBody)
+		s.app.Mux.HandleFunc(pattern, s.callSDKPlugin)
 	}
 }
 
@@ -60,8 +61,12 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		m = s.app.Instance.SDK
 	}
 	pluginID := r.PathValue("plugin")
-	mt, err := m.Find(pluginID, r.Method, r.PathValue("path"))
-	if err != nil {
+	mt, err := m.Find(r.Context(), pluginID, r.Method, r.PathValue("path"))
+	switch {
+	case errors.Is(err, sdkplugins.ErrNotRunning):
+		s.app.Log.Warn("SDK plugin does not run", "plugin", pluginID, "err", err)
+		return &apperr.Error{Status: http.StatusServiceUnavailable, Code: "plugin_unavailable", Msg: "the plugin does not run"}
+	case err != nil:
 		return apperr.NotFound("action")
 	}
 	a := mt.Action

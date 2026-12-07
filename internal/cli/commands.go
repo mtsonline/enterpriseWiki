@@ -539,36 +539,9 @@ func (e *env) pluginSDK(args []string) error {
 	if *body != "" {
 		b = []byte(*body)
 	}
-	// plugins run in the server's process; the command starts its own
-	// instance of this one plugin for the call (same data, own sockets)
-	var code int
-	var out []byte
-	err := e.withApp(false, func(ctx context.Context, a *app.App) error {
-		if a.Instance == nil {
-			return errors.New("SDK plugins need the instance")
-		}
-		a.Instance.StartSDKPlugins(plugin)
-		wctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		if err := a.Instance.SDK.WaitRunning(wctx, plugin); err != nil {
-			return err
-		}
-		p, err := e.principal(ctx, a, *as)
-		if err != nil {
-			return err
-		}
-		code, out, _ = serveInProcess(ctx, a, p, method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, "application/json")
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if code >= 400 {
-		e.ewrite(out) //nolint:errcheck
-		return fmt.Errorf("HTTP %d", code)
-	}
-	_, err = e.stdout.Write(out)
-	return err
+	// the API starts the plugin for this command's process when the call
+	// needs it (same data, own sockets) and ends it with the command
+	return e.apiBody(method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, *as)
 }
 
 // externalWarning is shown before an external core plugin is installed.

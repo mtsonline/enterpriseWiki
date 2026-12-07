@@ -335,7 +335,7 @@ func (e *env) serve(args []string) error {
 		}
 	}
 	a.PGVersion.LogStatus(ctx)
-	in.StartSDKPlugins("") // stopped by in.Close
+	in.StartSDKPlugins() // stopped by in.Close
 	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
 	go pm.Watch(ctx, 10*time.Second)
 	go in.ListenConfig(ctx) // changes of the settings in the database, at once

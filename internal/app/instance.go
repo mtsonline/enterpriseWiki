@@ -44,8 +44,8 @@ type Instance struct {
 
 	// Secrets seals and opens the secrets in the databases of all sites.
 	Secrets *secrets.Box
-	// SDK runs the SDK plugins of the instance; they start with
-	// StartSDKPlugins (only the server does, never a command of the CLI).
+	// SDK runs the SDK plugins of the instance: the server starts them all
+	// (StartSDKPlugins), other processes one when a request needs it.
 	SDK *sdkplugins.Manager
 
 	mu    sync.RWMutex
@@ -112,7 +112,7 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	}
 	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
 		SDK: sdkplugins.New(log)}
-	in.SDK.Load(cfg.Get().Plugins.SDKDev)
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, sdkOptions(cfg.Get(), log))
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -176,21 +176,20 @@ func (in *Instance) Close() {
 }
 
 // StartSDKPlugins starts the SDK plugins of the development mode
-// (plugins.sdk_dev), each in its own directory below the storage path,
-// confined by the wiki's own program as the launcher; with only, just
-// that plugin (a command of the CLI that calls one of its actions).
-func (in *Instance) StartSDKPlugins(only string) {
-	c := in.Config.Get()
-	if len(c.Plugins.SDKDev) == 0 {
-		return
-	}
+// (plugins.sdk_dev): the server does this when it starts. Other processes
+// start a plugin only when a request needs it.
+func (in *Instance) StartSDKPlugins() { in.SDK.Start() }
+
+// sdkOptions are where and how the SDK plugins of the instance run: each in
+// its own directory below the storage path, confined by the wiki's own
+// program as the launcher.
+func sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
 	launcher, err := os.Executable()
 	if err != nil {
-		in.Log.Error("SDK plugins not started: the wiki's own program is unknown", "err", err)
-		return
+		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
-	in.SDK.Start(sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"),
-		Launcher: launcher, HostVersion: version.Version, Only: only, Backend: sdkBackend{}})
+	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
+		HostVersion: version.Version, Backend: sdkBackend{}}
 }
 
 // Site returns an open site (nil if unknown or not open).

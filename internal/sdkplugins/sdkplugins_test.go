@@ -67,12 +67,12 @@ func TestDevMode(t *testing.T) {
 		{Program: program, Manifest: mf},                 // twice
 		{Program: program, Manifest: bad},                // invalid manifest
 		{Program: "/nonexistent/hello", Manifest: other}, // no program
-	})
+	}, Options{Dir: filepath.Join(t.TempDir(), "sdk-plugins"), Launcher: self, HostVersion: "test"})
 	listed := m.List()
 	if len(listed) != 4 || listed[0].Status != nil {
 		t.Fatalf("before Start: %+v", listed)
 	}
-	m.Start(Options{Dir: filepath.Join(t.TempDir(), "sdk-plugins"), Launcher: self, HostVersion: "test"})
+	m.Start()
 	defer m.Stop()
 
 	deadline := time.Now().Add(15 * time.Second)
@@ -119,7 +119,7 @@ func TestDevMode(t *testing.T) {
 func TestDevModeNet(t *testing.T) {
 	program, mf := hello(t)
 	m := New(nil)
-	m.Load([]config.SDKDevPlugin{{Program: program, Manifest: mf, Net: []string{"api.example.com"}}})
+	m.Load([]config.SDKDevPlugin{{Program: program, Manifest: mf, Net: []string{"api.example.com"}}}, Options{})
 	if l := m.List(); len(l) != 1 || !strings.Contains(l[0].Error, "not a target the manifest asks for") {
 		t.Fatalf("%+v", l)
 	}

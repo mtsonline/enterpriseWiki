@@ -33,12 +33,8 @@ func TestSDKPluginCalls(t *testing.T) {
 	e := setupWith(t, func(c *config.Config) {
 		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
 	})
-	e.app.Instance.StartSDKPlugins("")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := e.app.Instance.SDK.WaitRunning(ctx, "example.hello"); err != nil {
-		t.Fatal(err)
-	}
+	// not started: like a command of the CLI, the first request starts
+	// the plugin in this process
 	cctx := identity.With(context.Background(), identity.CLI())
 	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
 		t.Fatal(err)

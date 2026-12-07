@@ -59,6 +59,7 @@ actions:
     examples:
       - name: unknown
         as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
         status: 404
   - id: core.plugins.sdk.call.post
     category: CATEGORY_ACTION
@@ -81,6 +82,7 @@ actions:
     examples:
       - name: unknown
         as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
         status: 404
   - id: core.plugins.sdk.call.put
     category: CATEGORY_ACTION
@@ -103,6 +105,7 @@ actions:
     examples:
       - name: unknown
         as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
         status: 404
   - id: core.plugins.sdk.call.patch
     category: CATEGORY_ACTION
@@ -125,6 +128,7 @@ actions:
     examples:
       - name: unknown
         as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
         status: 404
   - id: core.plugins.sdk.call.delete
     category: CATEGORY_ACTION
@@ -147,6 +151,7 @@ actions:
     examples:
       - name: unknown
         as: admin
+        path_params_json: '{"plugin": "example.none", "path": "nothing"}'
         status: 404
   - id: core.plugins.sources.list
     category: CATEGORY_ACTION

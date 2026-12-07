@@ -2,6 +2,7 @@ package sdkplugins
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -19,6 +20,10 @@ import (
 
 // ErrNoAction: the plugin declares no action for the method and path.
 var ErrNoAction = errors.New("the plugin has no such action")
+
+// ErrNotRunning: the action exists, but its plugin does not run (it
+// could not start, or crashed too often and was switched off).
+var ErrNotRunning = errors.New("the plugin does not run")
 
 // action is a declared action, ready to match and check requests.
 type action struct {
@@ -109,32 +114,47 @@ type Match struct {
 }
 
 // Find matches method and path (below /api/v1/x/<plugin-id>/, already
-// unescaped by the server) to an action of a running plugin.
-func (m *Manager) Find(pluginID, method, path string) (*Match, error) {
+// unescaped by the server) to an action of a configured plugin. A plugin
+// this process has not started yet is started now and waited for (the
+// server starts all at once; a command of the CLI starts only the one it
+// calls).
+func (m *Manager) Find(ctx context.Context, pluginID, method, path string) (*Match, error) {
 	if m == nil {
 		return nil, ErrNoAction
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	var e *entry
 	for _, x := range m.entries {
-		if x.info.ID == pluginID && x.info.Error == "" && x.plugin != nil {
+		if x.info.ID == pluginID && x.info.Error == "" {
 			e = x
 		}
 	}
+	m.mu.Unlock()
 	if e == nil {
 		return nil, ErrNoAction
 	}
+	// the actions come from the manifest: matching needs no running plugin
+	var mt *Match
 	segs := strings.Split(path, "/")
 	for _, a := range e.actions {
 		if a.def.GetMethod() != method {
 			continue
 		}
 		if params, ok := a.match(segs); ok {
-			return &Match{Action: a.def, PathParams: params, act: a, entry: e}, nil
+			mt = &Match{Action: a.def, PathParams: params, act: a, entry: e}
+			break
 		}
 	}
-	return nil, ErrNoAction
+	if mt == nil {
+		return nil, ErrNoAction
+	}
+	m.mu.Lock()
+	m.startLocked(e)
+	m.mu.Unlock()
+	if err := m.WaitRunning(ctx, pluginID); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
+	}
+	return mt, nil
 }
 
 // Check checks the path parameters, the query and the body against the

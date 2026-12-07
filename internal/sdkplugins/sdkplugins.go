@@ -86,7 +86,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	entries []*entry
-	started bool
+	opts    Options
 }
 
 // New makes a manager; nothing is read before Load, nothing starts
@@ -98,7 +98,7 @@ func New(log *slog.Logger) *Manager {
 	return &Manager{log: log.With("area", "sdk-plugins")}
 }
 
-// Options of Start.
+// Options of the plugins of an instance.
 type Options struct {
 	// Dir is where each plugin gets its own directory (<Dir>/<plugin-id>).
 	Dir string
@@ -109,20 +109,18 @@ type Options struct {
 	Backend sdkhost.Backend
 	// HostVersion is told to the plugins.
 	HostVersion string
-	// Only starts just this plugin (a command of the CLI that calls one
-	// of its actions); empty: all.
-	Only string
 }
 
 // Load reads and checks the configured plugins without starting them, so
 // that every process of the wiki (also a command of the CLI) can list
 // them. A plugin with an invalid configuration is listed with the reason.
-func (m *Manager) Load(list []config.SDKDevPlugin) {
+func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.entries != nil {
 		return
 	}
+	m.opts = o
 	m.entries = []*entry{}
 	seen := map[string]bool{}
 	for _, c := range list {
@@ -169,24 +167,27 @@ func (e *entry) load(seen map[string]bool) error {
 	return nil
 }
 
-// Start starts every loaded plugin without an error. Only the server
-// does this (once); a plugin that cannot start is listed with the reason,
-// and the wiki starts anyway.
-func (m *Manager) Start(o Options) {
+// Start starts every loaded plugin without an error: the server does this
+// when it starts. A plugin that cannot start is listed with the reason,
+// and the wiki starts anyway. Any other process (a command of the CLI)
+// starts a plugin only when a request first needs it (see Find), and
+// ends it with the process.
+func (m *Manager) Start() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.started {
+	for _, e := range m.entries {
+		m.startLocked(e)
+	}
+}
+
+// startLocked starts a loaded plugin that does not run yet; m.mu is held.
+func (m *Manager) startLocked(e *entry) {
+	if e.info.Error != "" || e.plugin != nil {
 		return
 	}
-	m.started = true
-	for _, e := range m.entries {
-		if e.info.Error != "" || (o.Only != "" && e.info.ID != o.Only) {
-			continue
-		}
-		if err := m.startOne(e, o); err != nil {
-			e.info.Error = err.Error()
-			m.log.Error("SDK plugin not started", "plugin", e.info.ID, "err", err)
-		}
+	if err := m.startOne(e, m.opts); err != nil {
+		e.info.Error = err.Error()
+		m.log.Error("SDK plugin not started", "plugin", e.info.ID, "err", err)
 	}
 }
 
