@@ -4268,7 +4268,7 @@ var traps = []trap{
 		ID: "sdkhost.sandbox-required", About: "a plugin starts unconfined without a launcher",
 		File: "internal/sdkhost/spawn.go",
 		Old:  "\tcase !filepath.IsAbs(s.Launcher):",
-		New:  "\tcase false:",
+		New:  "\tcase !filepath.IsAbs(s.Launcher) && false:",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandboxRequired$",
 	},
 	{
