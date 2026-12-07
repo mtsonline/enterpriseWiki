@@ -4219,7 +4219,7 @@ var traps = []trap{
 		ID: "sdkhost.permission-namespace", About: "a plugin may ask about another plugin's permissions",
 		File: "internal/sdkhost/backend.go",
 		Old:  "\tcase strings.HasPrefix(key, \"core.\"), strings.HasPrefix(key, pluginID+\".\"):",
-		New:  "\tcase true:",
+		New:  "\tcase strings.HasPrefix(key, \"core.\"), key != \"\":",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHostBasics$",
 	},
 	{
