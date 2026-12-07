@@ -236,6 +236,14 @@ func (e *env) runAction(a actions.Action, args []string) error {
 			return fmt.Errorf("%s is missing\n\n%s", strings.ToUpper(name), actionUsage(a))
 		}
 		p = strings.Replace(p, "{"+name+"}", url.PathEscape(v), 1)
+		// a wildcard takes the rest of the path: each segment escaped
+		if strings.Contains(p, "{"+name+"...}") {
+			segs := strings.Split(strings.Trim(v, "/"), "/")
+			for i, s := range segs {
+				segs[i] = url.PathEscape(s)
+			}
+			p = strings.Replace(p, "{"+name+"...}", strings.Join(segs, "/"), 1)
+		}
 	}
 	if len(q) > 0 {
 		p += "?" + q.Encode()

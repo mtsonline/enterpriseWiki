@@ -1041,6 +1041,9 @@ func pathValue(tmpl, path, name string) string {
 		if s == "{"+name+"}" && i < len(ps) {
 			return ps[i]
 		}
+		if s == "{"+name+"...}" && i < len(ps) { // the rest of the path
+			return strings.Join(ps[i:], "/")
+		}
 	}
 	return ""
 }
