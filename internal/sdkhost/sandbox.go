@@ -177,8 +177,9 @@ func sandboxExec(args []string) error {
 //   - the kernel log begins with gVisor's own boot message (readable only
 //     with CAP_SYSLOG, as root in the container);
 //   - the kernel gVisor reports to every process, also to a user without
-//     capabilities like the runner: release 4.4.0 built on 10 January
-//     2016, which no real kernel able to run containers today has.
+//     capabilities like the runner: a release named "...-gvisor" (older
+//     versions: 4.4.0), always built on 10 January 2016, which no real
+//     kernel able to run containers today is.
 func InGVisor() bool {
 	buf := make([]byte, 4096)
 	if n, err := unix.Klogctl(unix.SYSLOG_ACTION_READ_ALL, buf); err == nil && n > 0 && strings.Contains(string(buf[:n]), "Starting gVisor") {
@@ -193,7 +194,7 @@ func InGVisor() bool {
 
 // gvisorKernel: the release and version gVisor reports.
 func gvisorKernel(release, version string) bool {
-	return release == "4.4.0" && version == "#1 SMP Sun Jan 10 15:06:54 PST 2016"
+	return version == "#1 SMP Sun Jan 10 15:06:54 PST 2016" && (strings.HasSuffix(release, "-gvisor") || release == "4.4.0")
 }
 
 // confineGVisor restricts a plugin under gVisor: no Landlock there (gVisor

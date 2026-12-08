@@ -670,7 +670,7 @@ jobs:
       - name: the image runs under gVisor
         run: |
           docker run --rm --runtime=runsc --user 10003:10001 --cap-drop ALL --entrypoint uname enterprisewiki:ci -rv | tee /dev/stderr |
-            grep -qx '4.4.0 #1 SMP Sun Jan 10 15:06:54 PST 2016'
+            grep -qxE '([0-9.]+-gvisor|4\.4\.0) #1 SMP Sun Jan 10 15:06:54 PST 2016'
       - name: runner under gVisor (probe plugin through the wiki)
         run: scripts/test-docker-runner.sh enterprisewiki:ci gvisor
 

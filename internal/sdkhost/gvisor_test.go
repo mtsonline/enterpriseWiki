@@ -34,10 +34,12 @@ func TestGVisorOnlyWhereReal(t *testing.T) {
 
 // TestGVisorKernel: only gVisor's own kernel counts, not a look-alike.
 func TestGVisorKernel(t *testing.T) {
-	if !gvisorKernel("4.4.0", "#1 SMP Sun Jan 10 15:06:54 PST 2016") {
-		t.Fatal("gVisor's kernel not recognised")
+	for _, release := range []string{"4.19.0-gvisor", "4.4.0"} {
+		if !gvisorKernel(release, "#1 SMP Sun Jan 10 15:06:54 PST 2016") {
+			t.Fatalf("gVisor's kernel %s not recognised", release)
+		}
 	}
-	for _, k := range [][2]string{{"4.4.0", "#1 SMP"}, {"6.12.0", "#1 SMP Sun Jan 10 15:06:54 PST 2016"}, {"", ""}} {
+	for _, k := range [][2]string{{"4.4.0", "#1 SMP"}, {"4.19.0-gvisor", "#1 SMP PREEMPT_DYNAMIC Debian"}, {"6.12.0", "#1 SMP Sun Jan 10 15:06:54 PST 2016"}, {"", ""}} {
 		if gvisorKernel(k[0], k[1]) {
 			t.Fatalf("taken for gVisor: %v", k)
 		}

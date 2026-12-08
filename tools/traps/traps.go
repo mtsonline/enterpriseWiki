@@ -4813,8 +4813,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.gvisor-kernel", About: "a kernel that only resembles gVisor's is taken for gVisor",
 		File: "internal/sdkhost/sandbox.go",
-		Old:  "\treturn release == \"4.4.0\" && version == \"#1 SMP Sun Jan 10 15:06:54 PST 2016\"",
-		New:  "\treturn release == \"4.4.0\"",
+		Old:  "\treturn version == \"#1 SMP Sun Jan 10 15:06:54 PST 2016\" && (strings.HasSuffix(release, \"-gvisor\") || release == \"4.4.0\")",
+		New:  "\treturn strings.HasSuffix(release, \"-gvisor\") || release == \"4.4.0\"",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestGVisorKernel$",
 	},
 }
