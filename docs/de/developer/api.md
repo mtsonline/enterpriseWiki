@@ -522,6 +522,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/outbox` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/events` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/events/{event}/retry` |
+| `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
 | `GET` | `/api/v1/x/{plugin}/{path...}` |
 | `POST` | `/api/v1/x/{plugin}/{path...}` |
 | `PUT` | `/api/v1/x/{plugin}/{path...}` |

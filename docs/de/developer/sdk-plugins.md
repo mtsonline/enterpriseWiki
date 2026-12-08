@@ -140,7 +140,29 @@ tx.Commit()
 - **Reihenfolge:** Einträge mit demselben `ordering_key` übernimmt das Wiki der Reihe nach. Ein fehlgeschlagener Eintrag hält die späteren nicht auf.
 - **Grenzen** (Experteneinstellungen): Größe eines Eintrags (Vorgabe 64 KiB), wartende Einträge (10 000), neue Einträge je Minute (6000). Darüber scheitert der Aufruf und damit die Transaktion des Plugins.
 - **Fehlschläge:** Das Wiki versucht einen Eintrag bis zu zehnmal, mit wachsender Wartezeit. Danach gilt er als fehlgeschlagen und geht nicht verloren: Ein Administrator versucht ihn erneut oder verwirft ihn. Ein Eintrag, dessen Recht nicht mehr bestätigt ist oder der die Regeln verletzt, schlägt sofort fehl. Das Wiki prüft jeden Eintrag beim Übernehmen noch einmal selbst.
-- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send]}]`.
+- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read]}]`.
+
+## Ereignisse des Wikis
+
+Ein Plugin abonniert im Manifest Ereignisse des Kerns (`events`), etwa `core.element.*`. Es bekommt sie über einen dauerhaften Strom des Wirts und bestätigt jedes einzeln. Ein Ereignis entsteht in derselben Transaktion wie die Änderung und bleibt, bis das Plugin es bestätigt: Es geht nicht verloren, auch nicht bei Absturz oder Neustart.
+
+- **Arten:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` und dieselben für Kategorien (`core.category.created` …), auch als `core.element.*` und `core.category.*`. Filter (`filter_json`) gibt es noch nicht; ein Manifest mit Filter oder einer anderen Art lehnt der Wirt ab.
+- **Recht:** Ereignisse zu Inhalten brauchen das bestätigte Recht `content.read`.
+- **Inhalt:** Art, Website, Objekt (Art und ID), handelnde Person (ID), Zeitpunkt. Keine Titel, keine Texte: Was das Plugin wissen will, fragt es mit seinen eigenen Rechten nach.
+- **Reihenfolge:** Ereignisse desselben Objekts kommen erst nach der Bestätigung des vorigen.
+- **Empfangen:** `host.Subscribe(ctx, credit, handler)` öffnet den Strom und öffnet ihn nach einem Abbruch neu. `credit` ist, wie viele Ereignisse der Wirt vorausschicken darf (höchstens `core.plugins.event_credit`). Gibt der Handler `nil` zurück, ist das Ereignis bestätigt. Ein Fehler bittet um eine spätere Zustellung, nach der Wartezeit von `plugin.RetryAfter` oder nach 30 Sekunden.
+- **Genau einmal:** `plugin.ExactlyOnce(db, handler)` schreibt in einer Transaktion der eigenen Datenbank zuerst die ID des Ereignisses in die Tabelle `ewiki_inbox` und ruft dann den Handler. Kommt ein Ereignis erneut (die Bestätigung ging verloren), überspringt es das Ereignis und bestätigt nur. Das SDK legt die Tabelle selbst an.
+
+```go
+go host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, func(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	_, err := tx.ExecContext(ctx, `UPDATE page_changes SET changes = changes + 1 WHERE element_id = $1`, ev.GetObject().GetId())
+	return err
+}))
+```
+
+- **Frist und Fehlschlag:** Bestätigt das Plugin ein Ereignis nicht in `core.plugins.event_ack_seconds` (Vorgabe 60), kommt es erneut. Nach `core.plugins.event_max_attempts` Zustellungen (Vorgabe 10) gilt es als fehlgeschlagen. Es geht nicht verloren: Ein Administrator stellt es erneut zu oder verwirft es.
+- **Zu alt:** Ereignisse, die ein Plugin `core.plugins.event_retention_days` lang (Vorgabe 14) nicht abholt, entfernt das Wiki. `Subscribe` gibt dann `*plugin.ResyncError` mit den betroffenen Arten zurück. Das Plugin gleicht sich vollständig über die API neu ab, ruft `host.ResyncDone()` und abonniert erneut. Bis dahin endet jedes Abonnement mit demselben Fehler; ein Absturz während des Abgleichs verliert also nichts.
+- [`sdk/examples/notes`](../../../sdk/examples/notes) zählt so, wie oft sich jede Seite ändert (`GET changes/{element}`). Mit `PUT changes/paused` hält es das Zählen an; die Ereignisse kommen dann später erneut oder schlagen fehl.
 
 ## Die Abschottung
 

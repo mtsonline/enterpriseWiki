@@ -66,7 +66,9 @@ type Info struct {
 	Runner bool `json:"runner"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
-	Database bool `json:"database"`
+	// Events are the event types the plugin subscribed to.
+	Events   []string `json:"events"`
+	Database bool     `json:"database"`
 }
 
 // ActionInfo is a declared action as the administration shows it.
@@ -127,6 +129,8 @@ type Options struct {
 	Launcher string
 	// Backend answers the plugins' calls to the Host service.
 	Backend sdkhost.Backend
+	// Events holds the events the plugins subscribed to (nil: none).
+	Events sdkhost.EventStore
 	// HostVersion is told to the plugins.
 	HostVersion string
 	// SandboxOff runs the plugins without Landlock (plugins.sandbox: off).
@@ -189,6 +193,9 @@ func (e *entry) load(seen map[string]bool) error {
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
 	e.info.Database = mf.GetDatabase()
+	for _, ev := range mf.GetEvents() {
+		e.info.Events = append(e.info.Events, ev.GetType())
+	}
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
@@ -204,6 +211,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return err
 	}
 	if err := checkSupported(mf); err != nil {
+		return err
+	}
+	if err := checkEvents(mf, e.conf.Grants); err != nil {
 		return err
 	}
 	if e.actions, err = compileActions(mf); err != nil {
@@ -257,7 +267,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	c := e.conf
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, Events: o.Events,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
@@ -353,6 +363,59 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 		return nil
 	}
 	return perm.Register(mf.GetId(), defs...)
+}
+
+// EventTypes are the events of the core a plugin can subscribe to (in the
+// manifest: events), each also as "<area>.*".
+var EventTypes = []string{
+	"core.element.created", "core.element.updated", "core.element.deleted", "core.element.moved", "core.element.restored",
+	"core.category.created", "core.category.updated", "core.category.deleted", "core.category.moved", "core.category.restored",
+}
+
+// checkEvents: the plugin subscribes only to events this host delivers,
+// without filters (not supported yet: a plugin must not rely on a filter
+// that does not run), and events about content need the confirmed grant
+// content.read.
+func checkEvents(mf *pluginv1.Manifest, grants []string) error {
+	for _, ev := range mf.GetEvents() {
+		t := ev.GetType()
+		switch {
+		case ev.GetFilterJson() != "":
+			return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
+		case t != "core.element.*" && t != "core.category.*" && !slices.Contains(EventTypes, t):
+			return fmt.Errorf("event %s: not one this host delivers (%s, or core.element.*, core.category.*)", t, strings.Join(EventTypes, ", "))
+		case !slices.Contains(grants, "content.read"):
+			return fmt.Errorf("event %s: events about content need the confirmed grant content.read", t)
+		}
+	}
+	return nil
+}
+
+// subscribes reports whether the manifest subscribes to the event type.
+func subscribes(mf *pluginv1.Manifest, typ string) bool {
+	for _, ev := range mf.GetEvents() {
+		t := ev.GetType()
+		if t == typ || (strings.HasSuffix(t, ".*") && strings.HasPrefix(typ, strings.TrimSuffix(t, "*"))) {
+			return true
+		}
+	}
+	return false
+}
+
+// Subscribers are the usable plugins that subscribed to the event type.
+func (m *Manager) Subscribers(typ string) []string {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, e := range m.entries {
+		if e.info.Error == "" && e.manifest != nil && subscribes(e.manifest, typ) {
+			out = append(out, e.info.ID)
+		}
+	}
+	return out
 }
 
 // registerNotificationKinds declares the plugin's kinds of notifications

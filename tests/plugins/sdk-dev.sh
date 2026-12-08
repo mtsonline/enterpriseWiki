@@ -4,8 +4,9 @@
 # DIR, copies their manifests (and the migrations of notes) there and enters
 # them in plugins.sdk_dev of the configuration ./bin/ewiki uses
 # (EWIKI_CONFIG or the default), notes with the grants audit.write,
-# notify.send and mail.send. notes has a database of its own: the wiki's
-# database user needs CREATEROLE and CREATEDB. Start the wiki afterwards.
+# notify.send, mail.send and content.read. notes has a database of its own:
+# the wiki's database user needs CREATEROLE and CREATEDB. Start the wiki
+# afterwards.
 #
 #   tests/plugins/sdk-dev.sh DIR
 set -euo pipefail
@@ -18,4 +19,4 @@ cp sdk/examples/hello/plugin.yaml "$dir/plugin.yaml"
 cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
 rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
-./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send]}]"
+./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read]}]"

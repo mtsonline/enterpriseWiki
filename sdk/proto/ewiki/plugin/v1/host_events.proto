@@ -52,6 +52,10 @@ message EventFlow {
 message SubscribeStart {
   // Credit to start with; at most the limit "core.plugins.event_credit".
   int32 credit = 1;
+  // The plugin finished the full sync a ResyncRequired asked for. Until a
+  // stream starts with this, every new stream begins with the same
+  // ResyncRequired again, so a crash during the sync loses nothing.
+  bool resynced = 2;
 }
 
 message EventAck {

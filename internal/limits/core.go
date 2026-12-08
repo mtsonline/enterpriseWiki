@@ -64,6 +64,10 @@ const (
 	SDKOutboxAttempts   = "core.plugins.sdk_outbox_attempts"
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
+	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
+	EventAckSeconds     = "core.plugins.event_ack_seconds"
+	EventMaxAttempts    = "core.plugins.event_max_attempts"
+	EventRetentionDays  = "core.plugins.event_retention_days"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -184,6 +188,14 @@ func init() {
 			Label: "Recipients of a notification of an SDK plugin", Help: "How many people one notification of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
 		Def{Key: SDKMailRecipients, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,
 			Label: "Recipients of an e-mail of an SDK plugin", Help: "How many people one e-mail of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
+		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
+			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
+		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,
+			Label: "Time for an SDK plugin to acknowledge an event", Help: "An event that is not acknowledged in this time comes again."},
+		Def{Key: EventMaxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
+			Label: "Deliveries of an event to an SDK plugin", Help: "After this many deliveries without acknowledgement the event is failed. It is never lost: an administrator retries or discards it."},
+		Def{Key: EventRetentionDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
+			Label: "How long events wait for an SDK plugin", Help: "Events an SDK plugin did not fetch in this time are removed. The plugin is then told to sync again fully."},
 		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
 			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,

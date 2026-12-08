@@ -381,6 +381,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// durable: webhooks of content changes are queued even after an error or
 	// a restart (a repeat can deliver an event twice, never zero times)
 	a.Content.OnChangeDurable("webhooks", a.emitContent)
+	// events for SDK plugins: in the transaction of the change itself
+	a.Content.OnChangeTx(a.sdkEvents)
 	a.Workers.Register(worker.Job{Name: "webhooks", Interval: 30 * time.Second, Run: func(ctx context.Context) error {
 		_, err := a.Webhooks.Deliver(ctx)
 		return err

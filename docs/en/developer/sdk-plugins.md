@@ -140,7 +140,29 @@ tx.Commit()
 - **Order:** the wiki takes over entries with the same `ordering_key` one after the other. A failed entry does not hold back the later ones.
 - **Limits** (expert settings): size of an entry (default 64 KiB), waiting entries (10,000), new entries per minute (6,000). Beyond them the call fails, and so does the plugin's transaction.
 - **Failures:** the wiki tries an entry up to ten times, with a growing wait. Then it is failed and not lost: an administrator tries it again or discards it. An entry whose grant is no longer confirmed, or that breaks the rules, fails at once. The wiki checks every entry again itself when taking it over.
-- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send]}]`.
+- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read]}]`.
+
+## Events of the wiki
+
+A plugin subscribes to events of the core in its manifest (`events`), such as `core.element.*`. It gets them over a long-lived stream of the host and acknowledges each one. An event is written in the same transaction as the change and stays until the plugin acknowledges it: it is not lost, not even in a crash or a restart.
+
+- **Types:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` and the same for categories (`core.category.created` …), also as `core.element.*` and `core.category.*`. Filters (`filter_json`) are not there yet; the host refuses a manifest with a filter or another type.
+- **Grant:** events about content need the confirmed grant `content.read`.
+- **Content:** type, site, object (kind and id), acting person (id), time. No titles, no texts: what the plugin wants to know, it asks for with its own rights.
+- **Order:** events of the same object come only after the previous one was acknowledged.
+- **Receiving:** `host.Subscribe(ctx, credit, handler)` opens the stream and opens it again after a break. `credit` is how many events the host may send ahead (at most `core.plugins.event_credit`). A handler returning `nil` acknowledges the event. An error asks for a later delivery, after the wait of `plugin.RetryAfter` or after 30 seconds.
+- **Exactly once:** `plugin.ExactlyOnce(db, handler)` first writes the event's id into the table `ewiki_inbox`, in a transaction of the plugin's own database, then calls the handler. If an event comes again (its acknowledgement was lost), it is skipped and only acknowledged. The SDK makes the table itself.
+
+```go
+go host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, func(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	_, err := tx.ExecContext(ctx, `UPDATE page_changes SET changes = changes + 1 WHERE element_id = $1`, ev.GetObject().GetId())
+	return err
+}))
+```
+
+- **Deadline and failure:** an event the plugin does not acknowledge within `core.plugins.event_ack_seconds` (default 60) comes again. After `core.plugins.event_max_attempts` deliveries (default 10) it is failed. It is not lost: an administrator delivers it again or discards it.
+- **Too old:** events a plugin does not fetch within `core.plugins.event_retention_days` (default 14) are removed. `Subscribe` then returns `*plugin.ResyncError` with the types concerned. The plugin syncs again fully through the API, calls `host.ResyncDone()` and subscribes again. Until then every subscription ends with the same error, so a crash during the sync loses nothing.
+- [`sdk/examples/notes`](../../../sdk/examples/notes) counts this way how often each page changes (`GET changes/{element}`). With `PUT changes/paused` it pauses counting; the events then come again later or fail.
 
 ## The sandbox
 

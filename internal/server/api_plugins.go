@@ -7,8 +7,12 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
@@ -97,6 +101,63 @@ func (s *Server) routesPlugins() {
 			return nil, outboxErr(err)
 		}
 		return h.NoContent{}, nil
+	})
+	// action: core.plugins.sdk.events.list (waiting or failed events of an SDK plugin)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/events", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		state := r.URL.Query().Get("state")
+		if state == "" {
+			state = "failed"
+		}
+		if state != "open" && state != "failed" {
+			return nil, apperr.BadRequest("state is open or failed")
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("events")
+		}
+		return s.app.Instance.Events(r.Context(), r.PathValue("id"), state)
+	})
+	// action: core.plugins.sdk.events.retry (a failed event is delivered again)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/events/{event}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, ev, err := s.pluginEvent(r)
+		if err != nil {
+			return nil, err
+		}
+		err = s.app.Instance.EventRetry(r.Context(), s.app.DB, id, ev, func(e app.EventsViewEntry, tx pgx.Tx) error {
+			return audit.Log(r.Context(), tx, "plugin.events.retry", "plugin", 0, nil, map[string]any{"plugin": id, "event": e.ID, "type": e.Type, "error": e.Error})
+		})
+		if errors.Is(err, app.ErrNoFailedEvent) {
+			return nil, apperr.NotFound("failed event")
+		}
+		return h.NoContent{}, err
+	})
+	// action: core.plugins.sdk.events.discard (critical: deletes a failed event; needs a recent sign-in)
+	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/events/{event}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, ev, err := s.pluginEvent(r)
+		if err != nil {
+			return nil, err
+		}
+		// the audit entry keeps the event: discarding loses nothing the log
+		// does not still show
+		err = s.app.Instance.EventDiscard(r.Context(), s.app.DB, id, ev, func(e app.EventsViewEntry, tx pgx.Tx) error {
+			return audit.Log(r.Context(), tx, "plugin.events.discard", "plugin", 0, nil, map[string]any{"plugin": id, "event": e.ID, "type": e.Type,
+				"site": e.Site, "object_kind": e.ObjectKind, "object_id": e.ObjectID, "occurred_at": e.Occurred, "attempts": e.Attempts, "error": e.Error})
+		})
+		if errors.Is(err, app.ErrNoFailedEvent) {
+			return nil, apperr.NotFound("failed event")
+		}
+		return h.NoContent{}, err
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -399,4 +460,16 @@ func outboxErr(err error) error {
 		return apperr.NotFound("failed entry")
 	}
 	return err
+}
+
+// pluginEvent reads the plugin and the event of a route about one event.
+func (s *Server) pluginEvent(r *http.Request) (string, int64, error) {
+	if s.app.Instance == nil {
+		return "", 0, apperr.NotFound("failed event")
+	}
+	ev, err := strconv.ParseInt(r.PathValue("event"), 10, 64)
+	if err != nil || ev <= 0 {
+		return "", 0, apperr.NotFound("failed event")
+	}
+	return r.PathValue("id"), ev, nil
 }

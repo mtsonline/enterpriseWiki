@@ -73,6 +73,9 @@ jobs:
       - name: plugin contract (sdk) compiles and its tests pass; examples and action register match its messages
         if: ${{ matrix.shard == 0 }}
         working-directory: sdk
+        # the database: the exactly-once help of the SDK (ewiki_inbox) is tested against it
+        env:
+          EWIKI_TEST_DATABASE_URL: ${{ env.DB_URL }}
         run: go vet ./... && go test -race -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check
       - name: licenses of all linked modules are allowed (LICENSING.md)
         if: ${{ matrix.shard == 0 }}

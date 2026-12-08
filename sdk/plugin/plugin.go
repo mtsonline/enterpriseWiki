@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -92,6 +93,10 @@ type Host struct {
 	netProxy, netToken string
 	// databaseURL is the plugin's own database (see DatabaseURL).
 	databaseURL string
+	// events is the Events service of the host (see Subscribe).
+	events pluginv1.EventsClient
+	// resynced: the next subscription tells the host the full sync is done
+	resynced atomic.Bool
 }
 
 // DatabaseURL is the connection string of the plugin's own database
@@ -182,7 +187,8 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 			return h(srv, ss)
 		}))
 	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
-		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl()}))
+		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
+		events: pluginv1.NewEventsClient(conn)}))
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

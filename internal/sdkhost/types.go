@@ -57,6 +57,28 @@ type Backend interface {
 	Translate(ctx context.Context, pluginID, language string, keys []*pluginv1.TranslateKey) ([]string, error)
 }
 
+// EventStore keeps the events of the plugins (the wiki's side of
+// Events.Subscribe). Every method acts only on the events of pluginID.
+type EventStore interface {
+	// Claim hands out at most n due events, oldest first, never one of an
+	// object while an older one of it is still open; each is leased until
+	// its acknowledgement deadline, then due again.
+	Claim(ctx context.Context, pluginID string, n int) ([]*pluginv1.Event, error)
+	// Ack removes acknowledged events.
+	Ack(ctx context.Context, pluginID string, ids []int64) error
+	// Retry makes an event due again after wait.
+	Retry(ctx context.Context, pluginID string, id int64, wait time.Duration, reason string) error
+	// Wake is closed when new events may be due (it is a new channel each
+	// time); the host also looks every few seconds.
+	Wake() <-chan struct{}
+	// MaxCredit is the most events a plugin may hold unacknowledged.
+	MaxCredit() int
+	// Resync returns the event types the plugin must sync again fully
+	// (events removed unread); confirmed (the plugin says it did) clears
+	// them and returns none.
+	Resync(ctx context.Context, pluginID string, confirmed bool) ([]string, error)
+}
+
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
@@ -93,6 +115,8 @@ type Spec struct {
 	// Backend answers the plugin's calls to the Host service once the
 	// host checked them; nil answers them with "unimplemented".
 	Backend Backend
+	// Events serves Events.Subscribe (nil: the plugin gets no events).
+	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).
 	Sandbox Sandbox
 	// Net is what the plugin may reach through the host's proxy (see
