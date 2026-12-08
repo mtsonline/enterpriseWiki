@@ -183,7 +183,8 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
   };
   const toggle = async (p: HandedIn, on: boolean): Promise<void> => {
     try {
-      await api.post(`admin/plugins/sdk/packages/${p.id}/${on ? 'enable' : 'disable'}`, {});
+      if (on) await api.post(`admin/plugins/sdk/packages/${p.id}/enable`, {});
+      else await api.post(`admin/plugins/sdk/packages/${p.id}/disable`, {});
       toast(t(on ? 'plugins.packages.enabled' : 'plugins.packages.disabled', { id: p.plugin_id }));
       await reload();
     } catch (e) { toast(errorText(e), 'error'); }

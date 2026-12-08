@@ -18,7 +18,7 @@ actions:
     category: CATEGORY_ACTION
     method: GET
     path: status
-    summary: {text: {en: Show that the plugin runs from its package, de: Zeigen, dass das Plugin aus seinem Paket läuft}}
+    summary: {text: {en: "Show that the plugin runs from its package", de: "Zeigen, dass das Plugin aus seinem Paket läuft"}}
     signed_in: true
     response:
       json: '{"type": "object", "properties": {"installed": {"type": "boolean"}, "version": {"type": "string"}}}'
