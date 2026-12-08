@@ -550,6 +550,42 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('SDK plugin console');
 });
 
+test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {
+  let notes;
+  for (let i = 0; i < 75; i++) {
+    const res = await call('GET', '/api/v1/admin/plugins/sdk');
+    notes = res.plugins.find((p) => p.id === 'example.notes');
+    assert.ok(notes && notes.dev && notes.database && !notes.error, `notes plugin configured: ${JSON.stringify(res)}`);
+    if (notes.status?.state === 'running') break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(notes.status?.state, 'running', JSON.stringify(notes));
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.notes/ }) });
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.add');
+  await form.getByLabel(/^(body \(json\)|inhalt \(json\))/i).fill(`{"text": "Note ${run}"}`);
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/"id": \d+/).waitFor();
+  const id = Number((await form.getByRole('status').locator('pre').textContent()).match(/"id": (\d+)/)[1]);
+  // the audit entry arrives through the outbox, under the plugin's account
+  let entry;
+  for (let i = 0; i < 75 && !entry; i++) {
+    const log = await call('GET', `/api/v1/admin/audit/search?action=example.notes.note.add&entity_type=note&entity_id=${id}`);
+    entry = log.entries.find((e) => e.entity_id === id);
+    if (!entry) await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.ok(entry, `audit entry of note ${id}`);
+  assert.equal(entry.via, 'plugin');
+  assert.equal(entry.user_id, null, 'the entry acts as the plugin, never as a person');
+  // the outbox in the panel: nothing waits, nothing failed, one taken over
+  await page.reload();
+  await idle();
+  const outbox = page.locator('section', { has: page.getByRole('heading', { name: /^(outbox of|ausgang von) example\.notes$/i }) });
+  await outbox.getByText(/(waiting|wartend): 0 · (failed|fehlgeschlagen): 0 · .*: [1-9]/i).waitFor();
+  await a11y('SDK plugin outbox');
+});
+
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
   await page.goto(BASE + '/app/admin/plugins');
