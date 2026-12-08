@@ -159,6 +159,19 @@ func TestProxy(t *testing.T) {
 		t.Fatalf("session %q %q %q %q; want role %s in %s", user, database, path, app, acct.Role, wikiDB)
 	}
 
+	// temporary files: limited by the role (the test's user is superuser),
+	// not to be raised by the plugin
+	var temp string
+	if err := c.QueryRow(ctx, `SHOW temp_file_limit`).Scan(&temp); err != nil || temp != "1GB" {
+		t.Fatalf("temp_file_limit %q %v", temp, err)
+	}
+	if _, err := c.Exec(ctx, `SET temp_file_limit = -1`); code(err) != "42501" {
+		t.Fatalf("raise temp_file_limit: %v", err)
+	}
+	if !TempLimited(ctx, e.pool, acct.Role) {
+		t.Fatal("TempLimited")
+	}
+
 	// its own schema: tables, data
 	if _, err := c.Exec(ctx, `CREATE TABLE notes (id int PRIMARY KEY, text text); INSERT INTO notes VALUES (1, 'kept')`); err != nil {
 		t.Fatal(err)

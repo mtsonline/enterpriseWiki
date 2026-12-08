@@ -44,6 +44,9 @@ func (p *Plugin) Prepare(ctx context.Context) error {
 	if err != nil {
 		return refusal(err)
 	}
+	if p.Limits.TempMB > 0 && !TempLimited(ctx, p.Pool, acct.Role) {
+		p.Log.Warn("the temporary files of the plugin's database role are not limited: the wiki's database user may not set temp_file_limit (superuser or GRANT SET ON PARAMETER temp_file_limit)", "plugin", p.ID)
+	}
 	list, err := ReadMigrations(p.Migrations)
 	if err != nil {
 		return refusal(err)

@@ -74,6 +74,8 @@
  "limit.core.plugins.sdk_db_query_seconds.help": "Wie lange eine Abfrage eines SDK-Plugins an seine eigene Datenbank laufen darf. Eine längere bricht das Wiki ab; das Plugin kann das nicht ändern. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_db_idle_tx_seconds": "Offene Transaktion eines SDK-Plugins",
  "limit.core.plugins.sdk_db_idle_tx_seconds.help": "Wie lange eine Transaktion eines SDK-Plugins ohne Abfrage offen bleiben darf. Danach trennt das Wiki die Verbindung, und die Datenbank rollt die Transaktion zurück. Gilt ab dem nächsten Start des Plugins.",
+ "limit.core.plugins.sdk_db_temp_mb": "Temporäre Dateien eines SDK-Plugins",
+ "limit.core.plugins.sdk_db_temp_mb.help": "Wie groß die temporären Dateien einer Datenbank-Sitzung eines SDK-Plugins werden dürfen (etwa bei großen Sortierungen). Der Datenbank-Benutzer des Wikis muss temp_file_limit setzen dürfen. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_open_files": "Offene Dateien eines SDK-Plugins",
  "limit.core.plugins.sdk_open_files.help": "Wie viele Dateien und Verbindungen ein SDK-Plugin gleichzeitig offen haben darf. Gilt ab dem nächsten Start des Plugins.",
  "permissions.grant_replace": "Die erste eigene Regel einer Kategorie ersetzt die Regeln von oben.",

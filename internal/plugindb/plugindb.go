@@ -43,11 +43,14 @@ type Limits struct {
 	Connections int           // connections at the same time (also the role's CONNECTION LIMIT)
 	Query       time.Duration // a query running longer is cancelled
 	IdleTx      time.Duration // a transaction open longer without a query ends the connection
+	// TempMB limits the temporary files of one session (temp_file_limit
+	// of the role, which the plugin cannot change); 0: not set.
+	TempMB int
 }
 
 // DefaultLimits are the defaults of the expert settings.
 func DefaultLimits() Limits {
-	return Limits{Connections: 10, Query: 60 * time.Second, IdleTx: 60 * time.Second}
+	return Limits{Connections: 10, Query: 60 * time.Second, IdleTx: 60 * time.Second, TempMB: 1024}
 }
 
 // roleRe is the form of every role name (also checked by the table).

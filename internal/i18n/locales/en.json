@@ -74,6 +74,8 @@
  "limit.core.plugins.sdk_db_query_seconds.help": "How long one query of an SDK plugin to its own database may run. The wiki cancels a longer one; the plugin cannot change this. Applies from the next start of the plugin.",
  "limit.core.plugins.sdk_db_idle_tx_seconds": "Open transaction of an SDK plugin",
  "limit.core.plugins.sdk_db_idle_tx_seconds.help": "How long a transaction of an SDK plugin may stay open without a query. The wiki then ends the connection and the database rolls the transaction back. Applies from the next start of the plugin.",
+ "limit.core.plugins.sdk_db_temp_mb": "Temporary files of an SDK plugin",
+ "limit.core.plugins.sdk_db_temp_mb.help": "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin.",
  "limit.core.plugins.sdk_open_files": "Open files of an SDK plugin",
  "limit.core.plugins.sdk_open_files.help": "How many files and connections one SDK plugin may have open at the same time. Applies from the next start of the plugin.",
  "permissions.grant_replace": "The first own rule of a category replaces the rules from above.",

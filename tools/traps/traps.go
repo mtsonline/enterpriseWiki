@@ -4882,4 +4882,11 @@ var traps = []trap{
 		New:  "\tcase err != nil:\n\t\treturn nil",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestDatabaseRefused$",
 	},
+	{
+		ID: "plugindb.temp-limit", About: "the temporary files of an SDK plugin's database role are not limited where the wiki may limit them",
+		File: "internal/plugindb/provision.go",
+		Old:  "\tif !may {\n\t\treturn nil\n\t}",
+		New:  "\tif !may || true {\n\t\treturn nil\n\t}",
+		Pkg:  "./internal/plugindb/", Tests: "^TestProxy$",
+	},
 }

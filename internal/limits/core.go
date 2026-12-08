@@ -57,6 +57,7 @@ const (
 	SDKDBConnections   = "core.plugins.sdk_db_connections"
 	SDKDBQuerySeconds  = "core.plugins.sdk_db_query_seconds"
 	SDKDBIdleTxSeconds = "core.plugins.sdk_db_idle_tx_seconds"
+	SDKDBTempMB        = "core.plugins.sdk_db_temp_mb"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -165,6 +166,8 @@ func init() {
 			Label: "Query time of an SDK plugin", Help: "How long one query of an SDK plugin to its own database may run. The wiki cancels a longer one; the plugin cannot change this. Applies from the next start of the plugin."},
 		Def{Key: SDKDBIdleTxSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 1, Max: 3600,
 			Label: "Open transaction of an SDK plugin", Help: "How long a transaction of an SDK plugin may stay open without a query. The wiki then ends the connection and the database rolls the transaction back. Applies from the next start of the plugin."},
+		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
+			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,
 			Label: "Comparing the settings", Help: "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost."},
 		Def{Key: KeysBackupShares, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,

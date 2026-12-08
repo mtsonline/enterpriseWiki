@@ -209,7 +209,8 @@ func (in *Instance) pluginDatabase(pluginID, migrations string) sdkhost.Database
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
-			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second},
+			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second,
+			TempMB: int(limits.Value(c, limits.SDKDBTempMB))}, // #nosec G115 -- at most 1048576
 		Log: in.Log}
 }
 

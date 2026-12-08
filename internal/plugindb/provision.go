@@ -109,6 +109,9 @@ func ensureTx(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string,
 	if err := checkRole(ctx, tx, acct.Role); err != nil {
 		return Account{}, err
 	}
+	if err := tempLimit(ctx, tx, role, lim.TempMB); err != nil {
+		return Account{}, err
+	}
 
 	// the wiki itself must be able to hand the schema to the role: a user
 	// with CREATEROLE but not superuser gets the right to set the role,
@@ -160,6 +163,36 @@ func ensureTx(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string,
 		return Account{}, fmt.Errorf("%w: every role may create tables in the schema public of this database; remove that right (REVOKE CREATE ON SCHEMA public FROM PUBLIC)", ErrRefused)
 	}
 	return acct, nil
+}
+
+// tempLimit sets temp_file_limit of the role. Only a superuser or a user
+// with SET on the parameter may; then the plugin cannot raise it (it is
+// no setting of the session). Without that right the role keeps the
+// server's limit, and the wiki says so in its log at the start.
+func tempLimit(ctx context.Context, tx pgx.Tx, role string, mb int) error {
+	if mb <= 0 {
+		return nil
+	}
+	var may bool
+	if err := tx.QueryRow(ctx, `SELECT has_parameter_privilege('temp_file_limit', 'SET')`).Scan(&may); err != nil {
+		return err
+	}
+	if !may {
+		return nil
+	}
+	_, err := tx.Exec(ctx, fmt.Sprintf(`ALTER ROLE %s SET temp_file_limit = '%dMB'`, role, mb))
+	return err
+}
+
+// TempLimited reports whether the role's temporary files are limited by
+// the wiki.
+func TempLimited(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, role string) bool {
+	var set bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole
+		WHERE r.rolname = $1 AND EXISTS (SELECT 1 FROM unnest(s.setconfig) c WHERE c LIKE 'temp_file_limit=%'))`, role).Scan(&set)
+	return err == nil && set
 }
 
 func roleExists(ctx context.Context, tx pgx.Tx, role string) (bool, error) {
