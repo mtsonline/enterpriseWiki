@@ -61,6 +61,9 @@ type Info struct {
 	// Runner: started by the runner (another Linux user, no network)
 	// instead of from the wiki's process.
 	Runner bool `json:"runner"`
+	// Database: the plugin has its own database schema (manifest:
+	// database).
+	Database bool `json:"database"`
 }
 
 // ActionInfo is a declared action as the administration shows it.
@@ -131,6 +134,10 @@ type Options struct {
 	// empty starts them from this process. Their directories then lie
 	// below its data directory instead of Dir.
 	Runner config.PluginRunner
+	// Database gives a plugin whose manifest asks for it its own database
+	// schema; migrations is the directory of its SQL files. Nil: this
+	// process cannot (such a plugin does not start).
+	Database func(pluginID, migrations string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -178,6 +185,7 @@ func (e *entry) load(seen map[string]bool) error {
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
+	e.info.Database = mf.GetDatabase()
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
@@ -245,6 +253,13 @@ func (m *Manager) startOne(e *entry, o Options) error {
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
 		Net: sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+	}
+	if e.manifest.GetDatabase() {
+		if o.Database == nil {
+			return errors.New("the plugin asks for its own database, which this process cannot give")
+		}
+		// development mode: the migrations lie next to the manifest
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)

@@ -65,7 +65,15 @@ echo "==> database backup"
 mkdir -p "$DIR/backups"
 if command -v pg_dump >/dev/null; then
   set -a; [ -f "$DIR/.env" ] && . "$DIR/.env"; set +a
-  pg_dump --format=custom --file "$DIR/backups/before-$(date +%Y%m%d-%H%M%S).dump" "${EWIKI_DATABASE_URL:?EWIKI_DATABASE_URL not set}"
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  pg_dump --format=custom --file "$DIR/backups/before-$stamp.dump" "${EWIKI_DATABASE_URL:?EWIKI_DATABASE_URL not set}"
+  # the own databases of SDK plugins (internal/plugindb), each into a file
+  # of its own; the URL is the wiki's with the plugin's database name
+  base="${EWIKI_DATABASE_URL%%\?*}"; query="${EWIKI_DATABASE_URL#"$base"}"
+  for db in $(psql "$EWIKI_DATABASE_URL" -tAc "SELECT role_name FROM sdk_plugin_db WHERE ready ORDER BY 1" 2>/dev/null || true); do
+    [[ "$db" =~ ^ewp_[0-9a-f]{24}$ ]] || continue
+    pg_dump --format=custom --file "$DIR/backups/before-$stamp.$db.dump" "${base%/*}/$db$query"
+  done
 else
   echo "warning: pg_dump not found, skipping database backup" >&2
 fi

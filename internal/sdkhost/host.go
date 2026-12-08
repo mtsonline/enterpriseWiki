@@ -235,6 +235,20 @@ func (p *Plugin) runOnce() error {
 	defer lis.Close()
 	sess := &sessionBox{}
 
+	// the plugin's own database: ready before the process starts, served
+	// on a socket of the run that only the process may use
+	var dbLis *peerListener
+	var dbURL string
+	if p.spec.Database != nil {
+		if err := p.prepareDatabase(); err != nil {
+			return err
+		}
+		if dbLis, dbURL, err = p.databaseSocket(runDir, sockMode); err != nil {
+			return err
+		}
+		defer dbLis.Close()
+	}
+
 	// the process, in its sandbox
 	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
 	switch {
@@ -245,6 +259,9 @@ func (p *Plugin) runOnce() error {
 	}
 	peer := proc.Peer()
 	lis.peer.Store(&peer)
+	if dbLis != nil {
+		dbLis.peer.Store(&peer)
+	}
 	pid := peer.PID
 	stdin, exited, kill := proc.Stdin(), proc.Exited(), proc.Kill
 	p.set(func(s *Status) { s.State, s.Since, s.PID, s.Message = StateStarting, time.Now(), pid, "" })
@@ -255,7 +272,7 @@ func (p *Plugin) runOnce() error {
 	srv := grpc.NewServer(grpc.MaxRecvMsgSize(lim.MaxMessage), grpc.MaxSendMsgSize(lim.MaxMessage),
 		grpc.UnaryInterceptor(p.hostAuth(sess)), grpc.StreamInterceptor(hostStreamAuth(sess)))
 	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
-		netSocket: netSock, netToken: netToken})
+		netSocket: netSock, netToken: netToken, databaseURL: dbURL})
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 
@@ -453,8 +470,10 @@ type hostService struct {
 	refuse  chan<- error
 	// the proxy of the run, told to the plugin in the handshake
 	netSocket, netToken string
-	once                sync.Mutex
-	used                bool
+	// the plugin's own database (empty: none)
+	databaseURL string
+	once        sync.Mutex
+	used        bool
 }
 
 // Hello checks the handshake: once, with the start secret, for exactly
@@ -492,7 +511,8 @@ func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*plu
 	session := hex.EncodeToString(raw)
 	s.session.set(session)
 	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
-	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken}, nil
+	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken,
+		DatabaseUrl: s.databaseURL}, nil
 }
 
 // sessionBox holds the session of a run.

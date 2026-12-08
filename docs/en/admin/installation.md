@@ -52,6 +52,8 @@ cd enterpriseWiki
 sudo ./scripts/install.sh            # default target: /opt/enterprisewiki
 ```
 
+Only for SDK plugins with their own database, the wiki's user must be allowed to create roles and databases: `sudo -u postgres psql -c 'ALTER ROLE ewiki CREATEROLE CREATEDB'` (see [plugins.md](plugins.md#sdk-plugins-in-the-development-mode)).
+
 The script
 
 1. copies the source tree to `/opt/enterprisewiki` (it stays there so plugins can be installed from the interface and rebuilt),

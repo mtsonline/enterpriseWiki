@@ -10,7 +10,7 @@ import (
 // TestExamples: the manifests of the SDK's examples are valid.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../proto/examples/*.plugin.yaml")
-	files = append(files, "../examples/hello/plugin.yaml", "../../tests/plugins/probe/plugin.yaml")
+	files = append(files, "../examples/hello/plugin.yaml", "../examples/notes/plugin.yaml", "../../tests/plugins/probe/plugin.yaml")
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {

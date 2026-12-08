@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -104,6 +105,24 @@ type Spec struct {
 	// runner in a service of its own). Its directory and the sockets are
 	// then for the group too (2770, 0660) instead of only the wiki's user.
 	Group bool
+	// Database is the plugin's own database schema (manifest: database);
+	// nil: the plugin has none.
+	Database Database
+}
+
+// Database gives a plugin its own database schema. Before each run the
+// host calls Prepare (create the role and schema if needed, run the
+// migrations of the package); then Serve answers the plugin's
+// connections on a socket of the run, whose peer the host has already
+// checked.
+type Database interface {
+	// Prepare readies the schema. An error wrapping ErrSpawnRefused (such
+	// as a migration that fails) switches the plugin off; any other is
+	// tried again with the next run.
+	Prepare(ctx context.Context) error
+	// Serve answers connections on lis until it is closed; each
+	// connection must give token as its password. It returns at once.
+	Serve(lis net.Listener, token string)
 }
 
 // Limits of one plugin (the values come from the expert settings).
