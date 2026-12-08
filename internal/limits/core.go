@@ -65,6 +65,7 @@ const (
 	SDKPackageMB        = "core.plugins.sdk_package_mb"
 	SDKPackageFileMB    = "core.plugins.sdk_package_file_mb"
 	SDKPackageFiles     = "core.plugins.sdk_package_files"
+	SDKPackageKeepDays  = "core.plugins.sdk_package_keep_days"
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
 	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
@@ -205,6 +206,8 @@ func init() {
 			Label: "Size of one file in the package of an SDK plugin", Help: "How large one file in the package of an SDK plugin may be, such as its program."},
 		Def{Key: SDKPackageFiles, Group: "plugins", Unit: "count", Default: 1000, Min: 10, Max: 100000,
 			Label: "Files in the package of an SDK plugin", Help: "How many files the package of an SDK plugin may hold."},
+		Def{Key: SDKPackageKeepDays, Group: "plugins", Unit: "days", Default: 30, Min: 1, Max: 3650,
+			Label: "How long refused packages of SDK plugins stay", Help: "A refused package of an SDK plugin stays visible for this many days; then it and its file are deleted."},
 		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
 			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,

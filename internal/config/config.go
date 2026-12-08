@@ -882,6 +882,10 @@ type Plugins struct {
 	// the administration. Only in config.yaml (FileOnly): an administrator
 	// account alone must not start programs on the server.
 	SDKDev []SDKDevPlugin `yaml:"sdk_dev,omitempty" json:"sdk_dev"`
+	// SDKUnsigned allows installing packages of SDK plugins without a
+	// signature (plan P5c, decision of the project owner, 08.12.2026):
+	// only here, never in the interface, like the macros.
+	SDKUnsigned bool `yaml:"sdk_unsigned,omitempty" json:"sdk_unsigned"`
 	// Sandbox is how SDK plugins are confined: "" or "landlock" (the
 	// default: without Landlock in the kernel no plugin starts) or "off"
 	// (plugins run unconfined; only for servers whose kernel has no

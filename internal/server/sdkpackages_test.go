@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
@@ -272,4 +273,109 @@ func TestSDKPackageKeys(t *testing.T) {
 		"params": map[string]any{"remove": org.Public().ID()}}, nil); code != 404 {
 		t.Fatalf("remove a key that is not there: %d", code)
 	}
+}
+
+// TestSDKPackageSubmit (plan P5c): a package handed in waits for an
+// administrator; an unsigned one only where config.yaml allows it; the
+// licences of its bill of materials are checked; a refused one stays for
+// the days of the expert setting, then it and its file are gone.
+func TestSDKPackageSubmit(t *testing.T) {
+	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF",
+		"sbom.cdx.json": `{"bomFormat": "CycloneDX", "components": [{"name": "lib", "version": "1", "licenses": [{"expression": "MIT OR GPL-3.0-only"}]}]}`}
+	submit := func(c *client, data []byte) (int, map[string]any) {
+		t.Helper()
+		return c.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data)
+	}
+	// unsigned packages: refused without plugins.sdk_unsigned
+	{
+		e := setup(t)
+		admin := e.client()
+		admin.login("admin", adminPW)
+		if code, v := submit(admin, packageOf(t, good)); code != 400 || !strings.Contains(fmt.Sprint(v), "sdk_unsigned") {
+			t.Fatalf("unsigned without the switch: %d %v", code, v)
+		}
+	}
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	code, v := submit(admin, packageOf(t, good))
+	if code != 201 || v["state"] != "pending" || v["plugin_id"] != "acme.inspect" || v["level"] != "unsigned" {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	id := int64(v["id"].(float64))
+	sum := v["sha256"].(string)
+	if lic := v["view"].(map[string]any)["licenses"].([]any); len(lic) != 1 || lic[0] != "MIT OR GPL-3.0-only" {
+		t.Fatalf("licences %v", v["view"])
+	}
+	file := filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "files", sum[:2], sum+".ewp")
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o440 {
+		t.Fatalf("package file: %v", err)
+	}
+	// the same package again: the same waiting record
+	if code, again := submit(admin, packageOf(t, good)); code != 201 || int64(again["id"].(float64)) != id {
+		t.Fatalf("again: %d %v", code, again)
+	}
+	// a component under a licence that is not permitted
+	bad := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF",
+		"sbom.cdx.json": `{"bomFormat": "CycloneDX", "components": [{"name": "lib", "version": "1", "licenses": [{"license": {"id": "GPL-3.0-only"}}]}]}`}
+	if code, v := submit(admin, packageOf(t, bad)); code != 400 || !strings.Contains(fmt.Sprint(v), "GPL-3.0-only") {
+		t.Fatalf("a licence not permitted: %d %v", code, v)
+	}
+	var list struct {
+		Packages []struct {
+			ID    int64  `json:"id"`
+			State string `json:"state"`
+		} `json:"packages"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/packages", nil, &list, 200)
+	if len(list.Packages) != 1 || list.Packages[0].ID != id {
+		t.Fatalf("list %+v", list)
+	}
+	// refusing: a reason on one line, only a waiting package
+	path := fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/refuse", id)
+	admin.must("POST", path, map[string]string{"reason": "two\nlines"}, nil, 400)
+	admin.must("POST", path, map[string]string{"reason": "Not needed"}, nil, 200)
+	admin.must("POST", path, map[string]string{"reason": "Not needed"}, nil, 409)
+	// only instance administrators
+	other := csUser(t, e, admin, "pkgsubmitter", "core.plugins.manage")
+	if code, _ := submit(other, packageOf(t, good)); code != 403 {
+		t.Fatalf("not an instance administrator: %d", code)
+	}
+	other.must("GET", "/api/v1/admin/plugins/sdk/packages", nil, nil, 403)
+	// after the days of core.plugins.sdk_package_keep_days: record and file gone
+	if _, err := e.app.DB.Exec(context.Background(), `UPDATE sdk_packages SET decided_at = now() - interval '31 days' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(context.Background(), "sdk.packages.prune"); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/packages", nil, &list, 200)
+	if len(list.Packages) != 0 {
+		t.Fatalf("not pruned: %+v", list)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("the file stayed: %v", err)
+	}
+}
+
+// upload2 sends data as the file field of a multipart form to path.
+func (c *client) upload2(t *testing.T, path, field string, data []byte) (int, map[string]any) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile(field, "p.ewp")
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+	req, _ := http.NewRequest("POST", c.e.srv.URL+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Requested-With", "ewiki")
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	b, _ := io.ReadAll(res.Body)
+	_ = json.Unmarshal(b, &out)
+	return res.StatusCode, out
 }

@@ -1,0 +1,455 @@
+package app
+
+// Packages of SDK plugins (plan P5c): reading one as installing will
+// (format, limits, manifest, program names, signature and level,
+// licences of the bill of materials), and keeping the packages handed in
+// for installation until an instance administrator decides. A package
+// handed in waits; it never becomes active by itself (decision of the
+// project owner, 08.12.2026). The files lie in the wiki's file storage
+// (<storage.path>/sdk-packages, shared by the nodes of a cluster), the
+// records in the shared schema (sdk_packages).
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/internal/worker"
+	"github.com/mtsonline/enterprisewiki/sdk/manifest"
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
+)
+
+// SDKPackageFile is one file of a package as an administrator sees it.
+type SDKPackageFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// SDKPackageGrant is a grant a plugin asks for, with its reason per language.
+type SDKPackageGrant struct {
+	Key    string            `json:"key"`
+	Reason map[string]string `json:"reason"`
+}
+
+// SDKPackageView is what an administrator sees of a package.
+type SDKPackageView struct {
+	ID          string            `json:"id"`
+	Version     string            `json:"version"`
+	Name        map[string]string `json:"name"`
+	Description map[string]string `json:"description"`
+	License     string            `json:"license"`
+	Programs    map[string]string `json:"programs"`
+	Database    bool              `json:"database"`
+	Grants      []SDKPackageGrant `json:"grants"`
+	Events      []string          `json:"events"`
+	Permissions []string          `json:"permissions"`
+	Files       []SDKPackageFile  `json:"files"`
+	// Signature is the level of trust and who signed (an unsigned package
+	// runs only where config.yaml allows it, plugins.sdk_unsigned).
+	Signature pkg.Verdict `json:"signature"`
+	// Licenses are the licences of the components in the bill of
+	// materials (all on the permitted list, or the package is refused);
+	// NoSBOM: the package carries none.
+	Licenses []string `json:"licenses"`
+	NoSBOM   bool     `json:"no_sbom,omitempty"`
+}
+
+// sdkPackageLimits are the limits of the expert settings for packages.
+func (a *App) sdkPackageLimits() pkg.Limits {
+	c := a.Config.Get()
+	return pkg.Limits{Files: int(limits.Value(c, limits.SDKPackageFiles)), // #nosec G115 -- bounded limit
+		FileBytes: limits.Bytes(c, limits.SDKPackageFileMB), Bytes: limits.Bytes(c, limits.SDKPackageMB)}
+}
+
+// ReadSDKPackage reads a package from r as installing will and returns
+// what an administrator sees. Anything that does not hold is an error
+// with the reason (400; 413 when the request body was over its limit).
+func (a *App) ReadSDKPackage(ctx context.Context, r io.Reader) (*SDKPackageView, error) {
+	var sbom []byte
+	p, err := pkg.Read(r, a.sdkPackageLimits(), func(path string, size int64, _ bool, body io.Reader) error {
+		if path != pkg.SBOM {
+			return nil
+		}
+		if size > maxSBOM {
+			return apperr.BadRequest("the bill of materials (%s) is larger than %d bytes", pkg.SBOM, maxSBOM)
+		}
+		var err error
+		sbom, err = io.ReadAll(body)
+		return err
+	})
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, apperr.TooLarge("the package is larger than the limit core.plugins.sdk_package_mb")
+		}
+		var ae *apperr.Error
+		if errors.As(err, &ae) {
+			return nil, err
+		}
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
+	mf, err := manifest.Load(p.Manifest)
+	if err != nil {
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
+	if err := p.CheckID(mf.GetId()); err != nil {
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
+	// a signature that does not hold refuses the package
+	trust, err := sdkplugins.PackageTrust(ctx, a.DB, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	verdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)
+	if err != nil {
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
+	v := &SDKPackageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: texts(mf.GetName().GetText()), Description: texts(mf.GetDescription().GetText()),
+		License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []SDKPackageGrant{}, Events: []string{},
+		Permissions: []string{}, Files: []SDKPackageFile{}, Signature: verdict, Licenses: []string{}}
+	for _, g := range mf.GetGrants() {
+		v.Grants = append(v.Grants, SDKPackageGrant{Key: g.GetKey(), Reason: texts(g.GetReason().GetText())})
+	}
+	for _, ev := range mf.GetEvents() {
+		v.Events = append(v.Events, ev.GetType())
+	}
+	for _, d := range mf.GetPermissions() {
+		v.Permissions = append(v.Permissions, d.GetKey())
+	}
+	v.Files = append(v.Files, SDKPackageFile{Path: pkg.ManifestSums, Size: int64(len(p.SumsFile))})
+	if p.SigFile != nil {
+		v.Files = append(v.Files, SDKPackageFile{Path: pkg.ManifestSig, Size: int64(len(p.SigFile))})
+	}
+	for _, path := range p.Paths() {
+		v.Files = append(v.Files, SDKPackageFile{Path: path, Size: p.Sizes[path], SHA256: p.Sums[path]})
+	}
+	if sbom == nil {
+		v.NoSBOM = true
+	} else if v.Licenses, err = sbomLicenses(sbom); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// texts is a text per language, never null in an answer.
+func texts(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
+}
+
+// maxSBOM bounds the bill of materials the wiki reads.
+const maxSBOM = 8 << 20
+
+// permittedLicenses are the licences of components a package may contain:
+// the permissive list of the project (CLAUDE.md, section 2). The plugin's
+// own licence is its maker's affair (the manifest names it); its
+// components must allow it to be shipped.
+var permittedLicenses = map[string]bool{
+	"MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true, "Apache-2.0": true, "ISC": true, "Zlib": true,
+	"Unlicense": true, "CC0-1.0": true, "0BSD": true, "Unicode-3.0": true, "OFL-1.1": true,
+}
+
+// sbomLicenses reads the licences of a CycloneDX bill of materials (JSON)
+// and refuses a component whose licence is not on the permitted list, or
+// that names none. An expression ("MIT OR Apache-2.0") passes when one
+// alternative of each OR is permitted and every part of an AND is.
+func sbomLicenses(b []byte) ([]string, error) {
+	type lic struct {
+		License *struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"license"`
+		Expression string `json:"expression"`
+	}
+	var doc struct {
+		BOMFormat  string `json:"bomFormat"`
+		Components []struct {
+			Name     string `json:"name"`
+			Version  string `json:"version"`
+			Licenses []lic  `json:"licenses"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil || doc.BOMFormat != "CycloneDX" {
+		return nil, apperr.BadRequest("%s is not a CycloneDX bill of materials in JSON", pkg.SBOM)
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, c := range doc.Components {
+		if len(c.Licenses) == 0 {
+			return nil, apperr.BadRequest("the component %s %s names no licence", c.Name, c.Version)
+		}
+		for _, l := range c.Licenses {
+			expr := l.Expression
+			if l.License != nil {
+				expr = l.License.ID
+			}
+			if expr == "" || !licenseExprPermitted(expr) {
+				return nil, apperr.BadRequest("the component %s %s has the licence %q, which is not on the permitted list", c.Name, c.Version, expr)
+			}
+			if !seen[expr] {
+				seen[expr] = true
+				out = append(out, expr)
+			}
+		}
+	}
+	return out, nil
+}
+
+// licenseExprPermitted checks a simple SPDX expression without brackets:
+// alternatives joined by OR, each a list of ids joined by AND.
+func licenseExprPermitted(expr string) bool {
+	if len(expr) > 200 || strings.ContainsAny(expr, "()") {
+		return false
+	}
+	for _, alt := range strings.Split(expr, " OR ") {
+		ok := true
+		for _, id := range strings.Split(alt, " AND ") {
+			if !permittedLicenses[strings.TrimSpace(id)] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// SDKPackage is a package handed in for installation.
+type SDKPackage struct {
+	ID          int64           `json:"id"`
+	PluginID    string          `json:"plugin_id"`
+	Version     string          `json:"version"`
+	SHA256      string          `json:"sha256"`
+	Size        int64           `json:"size"`
+	Level       string          `json:"level"`
+	State       string          `json:"state"` // pending, refused
+	Reason      string          `json:"reason,omitempty"`
+	Source      string          `json:"source"` // upload, inbox
+	View        *SDKPackageView `json:"view"`
+	SubmittedAt time.Time       `json:"submitted_at"`
+	SubmittedBy *int64          `json:"submitted_by,omitempty"`
+	DecidedAt   *time.Time      `json:"decided_at,omitempty"`
+	DecidedBy   *int64          `json:"decided_by,omitempty"`
+}
+
+// sdkPackageDir is where the package files lie: below the file storage,
+// so the nodes of a cluster share them.
+func (a *App) sdkPackageDir() string {
+	return filepath.Join(a.Config.Get().Storage.Path, "sdk-packages")
+}
+
+// sdkPackagePath is the file of a package, named by its SHA-256.
+func (a *App) sdkPackagePath(sum string) string {
+	return filepath.Join(a.sdkPackageDir(), "files", sum[:2], sum+".ewp")
+}
+
+// SubmitSDKPackage reads a package from r, checks it as installing will
+// and keeps it as waiting for an administrator's decision. by is the
+// account that handed it in (nil: the folder inbox). The same package
+// waiting already is returned as it is.
+func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, by *int64) (*SDKPackage, error) {
+	if a.Site != "main" {
+		return nil, apperr.Forbidden("packages of SDK plugins are handed in on the main site")
+	}
+	dir := a.sdkPackageDir()
+	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o750); err != nil {
+		return nil, err
+	}
+	tmp, err := os.CreateTemp(dir, ".upload-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	h := sha256.New()
+	size, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, a.sdkPackageLimits().Bytes+(16<<20)+1))
+	if err != nil {
+		_ = tmp.Close()
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, apperr.TooLarge("the package is larger than the limit core.plugins.sdk_package_mb")
+		}
+		return nil, err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return nil, err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		_ = tmp.Close()
+		return nil, err
+	}
+	// the kept bytes are the ones checked: read back from the file
+	view, err := a.ReadSDKPackage(ctx, tmp)
+	_ = tmp.Close()
+	if err != nil {
+		return nil, err
+	}
+	if view.Signature.Level == pkg.LevelUnsigned && !a.Config.Get().Plugins.SDKUnsigned {
+		return nil, apperr.BadRequest("the package is not signed; unsigned packages are allowed only with plugins.sdk_unsigned in config.yaml")
+	}
+	if a.Instance != nil && a.Instance.SDK != nil {
+		for _, p := range a.Instance.SDK.List() {
+			if p.Dev && p.ID == view.ID {
+				return nil, apperr.Conflict("the plugin %s runs in the development mode (plugins.sdk_dev); remove it there first", view.ID)
+			}
+		}
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	dst := a.sdkPackagePath(sum)
+	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(tmp.Name(), 0o440); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(tmp.Name(), dst); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	err = a.DB.QueryRow(ctx, `INSERT INTO sdk_packages(plugin_id, version, sha256, size, level, source, view, submitted_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (sha256) WHERE state = 'pending' DO NOTHING RETURNING id`,
+		view.ID, view.Version, sum, size, view.Signature.Level, source, raw, by).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if err := a.DB.QueryRow(ctx, `SELECT id FROM sdk_packages WHERE sha256=$1 AND state='pending'`, sum).Scan(&id); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	return a.SDKPackage(ctx, id)
+}
+
+const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by`
+
+func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
+	var p SDKPackage
+	var raw []byte
+	if err := row.Scan(&p.ID, &p.PluginID, &p.Version, &p.SHA256, &p.Size, &p.Level, &p.State, &p.Reason, &p.Source, &raw,
+		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &p.View); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// SDKPackage returns one package handed in.
+func (a *App) SDKPackage(ctx context.Context, id int64) (*SDKPackage, error) {
+	p, err := scanSDKPackage(a.DB.QueryRow(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages WHERE id=$1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound("package")
+	}
+	return p, err
+}
+
+// SDKPackages lists the packages handed in, newest first.
+func (a *App) SDKPackages(ctx context.Context) ([]*SDKPackage, error) {
+	rows, err := a.DB.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages ORDER BY submitted_at DESC, id DESC LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*SDKPackage{}
+	for rows.Next() {
+		p, err := scanSDKPackage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// RefuseSDKPackage refuses a waiting package with a reason; it stays
+// visible until core.plugins.sdk_package_keep_days have passed.
+func (a *App) RefuseSDKPackage(ctx context.Context, id int64, reason string, by *int64) (*SDKPackage, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len([]rune(reason)) > 500 || strings.ContainsFunc(reason, unicode.IsControl) {
+		return nil, apperr.BadRequest("give a reason of 1 to 500 characters on one line")
+	}
+	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='refused', reason=$2, decided_at=now(), decided_by=$3
+		WHERE id=$1 AND state='pending'`, id, reason, by)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := a.SDKPackage(ctx, id); err != nil {
+			return nil, err
+		}
+		return nil, apperr.Conflict("only a waiting package can be refused")
+	}
+	return a.SDKPackage(ctx, id)
+}
+
+// pruneSDKPackages deletes refused packages after the days of the expert
+// setting, and their files when no other record names them.
+func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
+	days := limits.Value(a.Config.Get(), limits.SDKPackageKeepDays)
+	rows, err := a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state='refused' AND decided_at < now() - make_interval(days => $1)
+		RETURNING sha256, NOT EXISTS (SELECT 1 FROM sdk_packages o WHERE o.sha256=p.sha256 AND o.id<>p.id)`, days)
+	if err != nil {
+		return 0, err
+	}
+	sums, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([2]any, error) {
+		var s string
+		var last bool
+		err := row.Scan(&s, &last)
+		return [2]any{s, last}, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, x := range sums {
+		if x[1].(bool) {
+			if err := os.Remove(a.sdkPackagePath(x[0].(string))); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return len(sums), fmt.Errorf("sdk package file: %w", err)
+			}
+		}
+	}
+	return len(sums), nil
+}
+
+// registerSDKPackageJobs deletes refused packages after their days (main
+// site only: the packages belong to the whole instance).
+func (a *App) registerSDKPackageJobs() {
+	if a.Site != "main" {
+		return
+	}
+	a.Workers.Register(worker.Job{Name: "sdk.packages.prune", Interval: time.Hour, Run: func(ctx context.Context) error {
+		n, err := a.pruneSDKPackages(ctx)
+		if n > 0 {
+			a.Log.Info("refused packages of SDK plugins deleted", "packages", n)
+		}
+		return err
+	}})
+}

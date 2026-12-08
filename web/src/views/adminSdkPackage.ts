@@ -99,3 +99,57 @@ export async function packageKeys(reload: () => Promise<void>): Promise<HTMLElem
       : h('p', null, t('plugins.package_keys.empty')),
     h('div', { class: 'ew-actions' }, button(t('plugins.package_keys.add'), add, { variant: 'secondary' })));
 }
+
+interface HandedIn {
+  id: number; plugin_id: string; version: string; level: string; state: string; reason?: string; source: string;
+  submitted_at: string; view: PackageView;
+}
+
+/**
+ * Packages handed in for installation (plan P5c): hand one in (it waits for
+ * an administrator's decision and never becomes active by itself), see the
+ * waiting and refused ones, refuse one with a reason.
+ */
+export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTMLElement> {
+  const { packages } = await api.get<{ packages: HandedIn[] }>('admin/plugins/sdk/packages');
+  const input = h('input', { type: 'file', accept: '.ewp,application/x-tar' }) as HTMLInputElement;
+  const status = h('div', { role: 'status', 'aria-live': 'polite' });
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    field(t('plugins.packages.file'), input, { help: t('plugins.packages.file_help') }),
+    h('div', { class: 'ew-form-actions' }, button(t('plugins.packages.submit'), () => undefined, { type: 'submit' })), status);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const file = input.files?.[0];
+    if (!file) { input.focus(); return; }
+    try {
+      const body = new FormData();
+      body.append('package', file);
+      const p = await postForm<HandedIn>('admin/plugins/sdk/packages', body);
+      toast(t('plugins.packages.submitted', { id: p.plugin_id, version: p.version }));
+      await reload();
+    } catch (e) {
+      status.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+    }
+  });
+  const refuse = (p: HandedIn): void => {
+    const reason = textInput({ name: 'reason', maxlength: 500 });
+    formDialog(t('plugins.packages.refuse_title', { id: p.plugin_id, version: p.version }), h('div', null,
+      field(t('plugins.packages.reason'), reason, { required: true })), t('plugins.packages.refuse'), async () => {
+      await api.post(`admin/plugins/sdk/packages/${p.id}/refuse`, { reason: reason.value.trim() });
+      await reload();
+    });
+  };
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkgs-h' },
+    h('h2', { id: 'pkgs-h' }, t('plugins.packages.title')), h('p', { class: 'ew-help' }, t('plugins.packages.help')), form,
+    packages.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.packages.title')),
+      h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
+      h('tbody', null, ...packages.map((p) => h('tr', null,
+        h('td', null, h('code', null, p.plugin_id), ` ${p.version}`),
+        h('td', null, t(`plugins.package.level_short.${p.level}`)),
+        h('td', null, t(`plugins.packages.state.${p.state}`), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null),
+        h('td', null, fmtDate(p.submitted_at, state.lang)),
+        h('td', { class: 'ew-actions' }, p.state === 'pending'
+          ? button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: t('plugins.packages.refuse_label', { id: p.plugin_id, version: p.version }) })
+          : null)))))
+      : h('p', null, t('plugins.packages.empty')));
+}

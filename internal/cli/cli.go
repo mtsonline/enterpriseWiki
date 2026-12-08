@@ -157,6 +157,10 @@ Plugins
                                 call an action of an SDK plugin (checked like any request)
   plugin sdk inspect FILE.ewp    read the package of an SDK plugin as the wiki will: its
                                 files, grants and events (nothing is installed)
+  plugin sdk install FILE.ewp   hand in the package of an SDK plugin; it waits for an
+                                administrator's decision (never active by itself)
+  plugin sdk packages           the packages handed in: waiting and refused
+  plugin sdk refuse ID REASON   refuse a waiting package
   plugin sdk keys               the keys the wiki trusts for packages (change them with a
                                 request of the action core.plugins.sdk.keys: keys request)
   plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID

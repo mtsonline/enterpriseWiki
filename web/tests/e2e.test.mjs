@@ -632,6 +632,32 @@ test('keys for plugin packages: an instance administrator trusts a key through a
   }
 });
 
+test('packages for installation: hand in a package, it waits, refuse it with a reason', async () => {
+  // the wiki of the browser tests allows unsigned packages (tests/plugins/sdk-dev.sh)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: /^(packages for installation|pakete zur installation)$/i }) });
+  await panel.getByLabel(/^(package to hand in|einzureichendes paket)/i).setInputFiles(new URL('./fixtures/example.inspect.ewp', import.meta.url).pathname);
+  await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.inspect 1\.0\.0/ }).first().waitFor();
+  await idle();
+  const row = panel.getByRole('row', { name: /example\.inspect 1\.0\.0/ });
+  await row.getByText(/^(waiting for a decision|wartet auf entscheidung)$/i).waitFor();
+  await row.getByText(/^(unsigned|unsigniert)$/i).waitFor();
+  await a11y('packages for installation');
+  const listed = await call('GET', '/api/v1/admin/plugins/sdk/packages');
+  assert.equal(listed.packages[0].state, 'pending', JSON.stringify(listed));
+  await row.getByRole('button', { name: /^(refuse|ablehnen)/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(reason|grund)/i).fill(`Not needed ${run}`);
+  await dlg.locator('button[type=submit]').click();
+  await dlg.waitFor({ state: 'detached' });
+  await idle();
+  const refusedRow = panel.getByRole('row', { name: /example\.inspect 1\.0\.0/ });
+  await refusedRow.getByText(/^(refused|abgelehnt)$/i).waitFor();
+  await refusedRow.getByText(`Not needed ${run}`).waitFor();
+});
+
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {
   let notes;
   for (let i = 0; i < 75; i++) {

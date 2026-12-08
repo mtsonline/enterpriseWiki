@@ -5106,9 +5106,9 @@ var traps = []trap{
 	},
 	{
 		ID: "package.inspect-id", About: "the wiki shows a package whose program is named after another plugin as the plugin of its manifest",
-		File: "internal/server/api_sdkpackages.go",
-		Old:  "\t\tif err := p.CheckID(mf.GetId()); err != nil {",
-		New:  "\t\tif err := p.CheckID(mf.GetId()); false && err != nil {",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif err := p.CheckID(mf.GetId()); err != nil {",
+		New:  "\tif err := p.CheckID(mf.GetId()); false && err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
 	},
 	{
@@ -5134,9 +5134,9 @@ var traps = []trap{
 	},
 	{
 		ID: "package.inspect-signature", About: "the wiki shows a package whose signature it does not trust as if it were fine",
-		File: "internal/server/api_sdkpackages.go",
-		Old:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\t\tif err != nil {",
-		New:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\t\tif false && err != nil {",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\tif err != nil {",
+		New:  "\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\tif false && err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
 	},
 	{
@@ -5152,5 +5152,26 @@ var traps = []trap{
 		Old:  "\tif why := t.Revoked.revoked(id, version, key.ID()); why != \"\" {",
 		New:  "\tif why := t.Revoked.revoked(id, version); why != \"\" {",
 		Pkg:  "./sdk/pkg/", Tests: "^TestRevocations$",
+	},
+	{
+		ID: "package.submit-unsigned", About: "an unsigned package is handed in for installation although config.yaml does not allow it",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif view.Signature.Level == pkg.LevelUnsigned && !a.Config.Get().Plugins.SDKUnsigned {",
+		New:  "\tif view.Signature.Level == pkg.LevelUnsigned && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
+	},
+	{
+		ID: "package.submit-licence", About: "a package with a component under a licence that is not permitted is handed in",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\t\t\tif expr == \"\" || !licenseExprPermitted(expr) {",
+		New:  "\t\t\tif expr == \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
+	},
+	{
+		ID: "package.refuse-state", About: "a package that is no longer waiting is refused again",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\t\tWHERE id=$1 AND state='pending'`, id, reason, by)",
+		New:  "\t\tWHERE id=$1`, id, reason, by)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
 	},
 }
