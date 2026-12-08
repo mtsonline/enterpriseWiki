@@ -9,7 +9,7 @@ import { button, errorText, field } from '../components/ui';
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
   grants: { key: string; reason: Record<string, string> }[]; events: string[]; permissions: string[];
-  files: { path: string; size: number; sha256: string }[]; signed: boolean;
+  files: { path: string; size: number; sha256: string }[]; signature: { level: string; key?: string; partner?: string; expires?: string };
 }
 
 /** packageInspect is the panel for instance administrators. */
@@ -20,9 +20,11 @@ export function packageInspect(): HTMLElement {
   const pick = (m: Record<string, string>) => m[lang] ?? m.en ?? Object.values(m)[0] ?? '';
   const show = (v: PackageView): HTMLElement => h('div', null,
     h('h3', null, `${pick(v.name) || v.id} ${v.version}`),
-    h('p', { class: v.signed ? 'ew-notice ew-notice--info' : 'ew-notice ew-notice--warning' }, t(v.signed ? 'plugins.package.signed' : 'plugins.package.unsigned')),
+    h('p', { class: v.signature.level === 'unsigned' ? 'ew-notice ew-notice--warning' : 'ew-notice ew-notice--info' },
+      t(`plugins.package.level_${v.signature.level}`, { partner: v.signature.partner ?? '', expires: v.signature.expires ?? '' })),
     h('dl', { class: 'ew-dl' },
       h('dt', null, t('plugins.package.id')), h('dd', null, h('code', null, v.id)),
+      ...(v.signature.key ? [h('dt', null, t('plugins.package.key')), h('dd', null, h('code', { class: 'ew-break' }, v.signature.key))] : []),
       h('dt', null, t('plugins.package.license')), h('dd', null, v.license || '–'),
       h('dt', null, t('plugins.package.programs')), h('dd', null, Object.keys(v.programs).sort().join(', ')),
       h('dt', null, t('plugins.package.database')), h('dd', null, t(v.database ? 'common.yes' : 'common.no')),

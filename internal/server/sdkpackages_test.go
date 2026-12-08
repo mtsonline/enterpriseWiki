@@ -5,6 +5,7 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -12,7 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -84,7 +87,7 @@ func TestSDKPackageInspect(t *testing.T) {
 	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
 
 	code, v := admin.inspect(t, "package", packageOf(t, good))
-	if code != 200 || v["id"] != "acme.inspect" || v["version"] != "2.1.0" || v["signed"] != false {
+	if code != 200 || v["id"] != "acme.inspect" || v["version"] != "2.1.0" || v["signature"].(map[string]any)["level"] != "unsigned" {
 		t.Fatalf("inspect: %d %v", code, v)
 	}
 	if d, ok := v["description"].(map[string]any); !ok || len(d) != 0 {
@@ -134,9 +137,60 @@ func TestSDKPackageInspect(t *testing.T) {
 		t.Fatalf("a package over the limit: %d", code)
 	}
 
+	// signatures: the level of the key, and a refusal when it does not hold
+	project, partner, stranger := newPackageKey(t), newPackageKey(t), newPackageKey(t)
+	old := sdkplugins.OfficialPackageKeys
+	sdkplugins.OfficialPackageKeys = []pkg.PublicKey{project.Public()}
+	t.Cleanup(func() { sdkplugins.OfficialPackageKeys = old })
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_package_mb": 256, "core.plugins.sdk_package_file_mb": 128}}, nil, 200)
+	level := func(data []byte) (int, map[string]any) {
+		code, v := admin.inspect(t, "package", data)
+		sig, _ := v["signature"].(map[string]any)
+		if code != 200 {
+			return code, v
+		}
+		return code, sig
+	}
+	if code, sig := level(signPackage(t, packageOf(t, good), project, nil)); code != 200 || sig["level"] != "official" || sig["key"] != project.Public().ID() {
+		t.Fatalf("official: %d %v", code, sig)
+	}
+	endorsed, err := pkg.Endorse(project, "Example Partner", partner.Public(), []string{"acme"}, time.Now().AddDate(0, 1, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, sig := level(signPackage(t, packageOf(t, good), partner, endorsed)); code != 200 || sig["level"] != "verified" || sig["partner"] != "Example Partner" {
+		t.Fatalf("verified: %d %v", code, sig)
+	}
+	ended, _ := pkg.Endorse(project, "Example Partner", partner.Public(), []string{"acme"}, time.Now().AddDate(0, 0, -2))
+	if code, v := level(signPackage(t, packageOf(t, good), partner, ended)); code != 400 || !strings.Contains(fmt.Sprint(v), "ended") {
+		t.Fatalf("an ended endorsement: %d %v", code, v)
+	}
+	if code, v := level(signPackage(t, packageOf(t, good), stranger, nil)); code != 400 || !strings.Contains(fmt.Sprint(v), "does not trust") {
+		t.Fatalf("a key the wiki does not trust: %d %v", code, v)
+	}
+
 	// instance administrators only, not who manages plugins on a site
 	other := csUser(t, e, admin, "pkgmanager", "core.plugins.manage")
 	if code, _ := other.inspect(t, "package", packageOf(t, good)); code != 403 {
 		t.Fatalf("not an administrator: %d", code)
 	}
+}
+
+func newPackageKey(t *testing.T) *pkg.PrivateKey {
+	t.Helper()
+	k, err := pkg.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// signPackage signs a package of acme.inspect 2.1.0 (inspectManifest).
+func signPackage(t *testing.T, data []byte, key *pkg.PrivateKey, e *pkg.Endorsement) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := pkg.Sign(bytes.NewReader(data), &out, "acme.inspect", "2.1.0", key, e, pkg.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }

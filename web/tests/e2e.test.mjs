@@ -564,8 +564,13 @@ test('package of an SDK plugin: the wiki reads it as when installing, without in
   await result.getByText('audit.write').waitFor();
   await result.getByRole('cell', { name: 'bin/linux-amd64/example.inspect' }).waitFor();
   await a11y('SDK plugin package');
-  // something that is no package: refused, nothing shown as a package
+  // a package signed with a key this wiki does not trust (the fixture's key
+  // was thrown away after signing): refused with the reason, never shown as fine
   const logged = errors.length;
+  await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles(new URL('./fixtures/example.inspect.signed.ewp', import.meta.url).pathname);
+  await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
+  await result.locator('.ew-form-alert', { hasText: /does not trust/ }).waitFor();
+  // something that is no package: refused, nothing shown as a package
   await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles({ name: 'notes.ewp', mimeType: 'application/octet-stream', buffer: Buffer.from('not a package') });
   await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
   await result.locator('.ew-form-alert').waitFor();

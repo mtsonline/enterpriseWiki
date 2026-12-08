@@ -5118,4 +5118,25 @@ var traps = []trap{
 		New:  "if err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
 	},
+	{
+		ID: "package.sign-one-part", About: "a package signature counts when only one of its two parts (Ed25519, ML-DSA-65) verifies",
+		File: "sdk/pkg/sign.go",
+		Old:  "\treturn edOK && mlOK\n",
+		New:  "\treturn edOK || mlOK\n",
+		Pkg:  "./sdk/pkg/", Tests: "^TestHybridBothParts$",
+	},
+	{
+		ID: "package.sign-namespace", About: "a partner's key signs a plugin outside the namespaces the project endorsed it for",
+		File: "sdk/pkg/sign.go",
+		Old:  "\t\tif !e.covers(id) {\n\t\t\treturn Verdict{}",
+		New:  "\t\tif false && !e.covers(id) {\n\t\t\treturn Verdict{}",
+		Pkg:  "./sdk/pkg/", Tests: "^TestSignLevels$",
+	},
+	{
+		ID: "package.inspect-signature", About: "the wiki shows a package whose signature it does not trust as if it were fine",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), sdkplugins.PackageTrust(time.Now()))\n\t\tif err != nil {",
+		New:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), sdkplugins.PackageTrust(time.Now()))\n\t\tif false && err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
+	},
 }

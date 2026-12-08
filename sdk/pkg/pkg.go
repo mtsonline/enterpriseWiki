@@ -1,14 +1,15 @@
 // Package pkg reads and writes the package of an SDK plugin (.ewp): an
 // uncompressed tar archive with a fixed layout (decision of the project
 // owner, 08.12.2026: nothing to decompress that could explode). The first
-// entry is MANIFEST.sha256, the SHA-256 of every other file; the second is
-// plugin.yaml. The reader is strict: only regular files and directories,
+// entry is MANIFEST.sha256, the SHA-256 of every other file; a signed
+// package has MANIFEST.sig second (sign.go); then comes plugin.yaml. The reader is strict: only regular files and directories,
 // only the paths of the layout, within limits, and every file exactly as
 // MANIFEST.sha256 says, nothing more and nothing less.
 //
 // Layout:
 //
 //	MANIFEST.sha256            "<hex>  <path>" per file, sorted by path
+//	MANIFEST.sig               the signature (optional, not in MANIFEST.sha256)
 //	plugin.yaml                the manifest
 //	bin/linux-amd64/<id>       the program (at least one architecture)
 //	bin/linux-arm64/<id>
@@ -92,6 +93,8 @@ type Package struct {
 	Sums map[string]string
 	// SumsFile is MANIFEST.sha256 as read (what a signature covers).
 	SumsFile []byte
+	// SigFile is MANIFEST.sig as read; nil for an unsigned package.
+	SigFile []byte
 	// Sizes are the sizes of the files, by path.
 	Sizes map[string]int64
 }
@@ -200,10 +203,21 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 			continue
 		case name == ManifestSums:
 			return nil, invalid("%s must be the first file", ManifestSums)
+		case name == ManifestSig:
+			if i != 1 {
+				return nil, invalid("%s must be the second file", ManifestSig)
+			}
+			if h.Size > maxSig {
+				return nil, invalid("%s is too large", ManifestSig)
+			}
+			if p.SigFile, err = io.ReadAll(tr); err != nil {
+				return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, ManifestSig, err)
+			}
+			continue
 		case !allowed(name):
 			return nil, invalid("%q is not part of the layout", name)
-		case i == 1 && name != ManifestYAML:
-			return nil, invalid("the second file must be %s", ManifestYAML)
+		case p.Manifest == nil && name != ManifestYAML:
+			return nil, invalid("%s must come right after %s (and %s)", ManifestYAML, ManifestSums, ManifestSig)
 		}
 		want, listed := p.Sums[name]
 		if !listed {

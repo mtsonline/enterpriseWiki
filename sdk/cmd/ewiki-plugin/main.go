@@ -3,23 +3,36 @@
 //
 //	ewiki-plugin pack DIR OUT.ewp    pack a plugin laid out in DIR
 //	ewiki-plugin check FILE.ewp      read a package as the wiki does
+//	ewiki-plugin keygen NAME         make a signing key: NAME.key (secret), NAME.pub
+//	ewiki-plugin sign FILE.ewp NAME.key [ENDORSEMENT.json]
+//	                                 sign a package (a partner adds the
+//	                                 project's endorsement of its key)
+//	ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...
+//	                                 the project endorses a partner's key
+//	                                 (level verified), written to stdout
 //
-// The layout of DIR and the rules of the package are in package pkg.
+// The layout of DIR and the rules of the package and its signature are in
+// package pkg.
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
 const usage = `usage: ewiki-plugin pack DIR OUT.ewp
-       ewiki-plugin check FILE.ewp`
+       ewiki-plugin check FILE.ewp
+       ewiki-plugin keygen NAME
+       ewiki-plugin sign FILE.ewp NAME.key [ENDORSEMENT.json]
+       ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...`
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -34,6 +47,12 @@ func run(args []string, out io.Writer) error {
 		return packTo(args[1], args[2], out)
 	case len(args) == 2 && args[0] == "check":
 		return check(args[1], out)
+	case len(args) == 2 && args[0] == "keygen":
+		return keygen(args[1], out)
+	case (len(args) == 3 || len(args) == 4) && args[0] == "sign":
+		return sign(args[1], args[2], args[3:], out)
+	case len(args) >= 6 && args[0] == "endorse":
+		return endorse(args[1], args[2], args[3], args[4], args[5:], out)
 	}
 	return errors.New(usage)
 }
@@ -89,8 +108,146 @@ func check(file string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "%s %s\n", mf.GetId(), mf.GetVersion())
+	s, key, err := p.Signer(mf.GetId(), mf.GetVersion())
+	switch {
+	case err != nil:
+		return err
+	case s == nil:
+		fmt.Fprintln(out, "  unsigned (runs only in the development mode)")
+	case s.Endorsement != nil:
+		fmt.Fprintf(out, "  signed with key %s of %s, endorsed until %s by key %s\n", key.ID(), s.Endorsement.Partner,
+			s.Endorsement.Expires, mustID(s.Endorsement.By))
+	default:
+		fmt.Fprintf(out, "  signed with key %s\n", key.ID())
+	}
 	for _, path := range p.Paths() {
 		fmt.Fprintf(out, "  %s  %d bytes\n", path, p.Sizes[path])
 	}
 	return nil
+}
+
+// mustID names a key given in base64 (checked when the signature was read).
+func mustID(b64 string) string {
+	k, err := pkg.ParsePublicKey(b64)
+	if err != nil {
+		return "(invalid)"
+	}
+	return k.ID()
+}
+
+// keygen writes a new signing key: NAME.key readable only by its owner,
+// NAME.pub to hand out. Existing files are never overwritten.
+func keygen(name string, out io.Writer) error {
+	k, err := pkg.GenerateKey()
+	if err != nil {
+		return err
+	}
+	if err := writeNew(name+".key", k.MarshalPrivateKey(), 0o600); err != nil {
+		return err
+	}
+	if err := writeNew(name+".pub", []byte(k.Public().String()+"\n"), 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "key %s: keep %s.key secret, hand out %s.pub\n", k.Public().ID(), name, name)
+	return nil
+}
+
+func writeNew(path string, data []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- a file the developer names
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func readKey(path string) (*pkg.PrivateKey, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- a file the developer names
+	if err != nil {
+		return nil, err
+	}
+	return pkg.ParsePrivateKey(b)
+}
+
+// sign signs the package in place (through a temporary file, so a failed
+// signing leaves the package as it was).
+func sign(file, keyFile string, endorsement []string, out io.Writer) error {
+	key, err := readKey(keyFile)
+	if err != nil {
+		return err
+	}
+	var e *pkg.Endorsement
+	if len(endorsement) == 1 {
+		b, err := os.ReadFile(endorsement[0]) // #nosec G304 -- a file the developer names
+		if err != nil {
+			return err
+		}
+		e = &pkg.Endorsement{}
+		if err := json.Unmarshal(b, e); err != nil {
+			return fmt.Errorf("%s: %w", endorsement[0], err)
+		}
+	}
+	in, err := os.Open(file) // #nosec G304 -- a file the developer names
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	p, err := pkg.Read(in, pkg.DefaultLimits(), nil)
+	if err != nil {
+		return err
+	}
+	mf, err := manifest.Load(p.Manifest)
+	if err != nil {
+		return err
+	}
+	if _, err := in.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".ewp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := pkg.Sign(in, tmp, mf.GetId(), mf.GetVersion(), key, e, pkg.DefaultLimits()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), file); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "signed %s %s with key %s\n", mf.GetId(), mf.GetVersion(), key.Public().ID())
+	return nil
+}
+
+// endorse writes the project's endorsement of a partner's key.
+func endorse(projectKey, partnerPub, partner, last string, namespaces []string, out io.Writer) error {
+	key, err := readKey(projectKey)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(partnerPub) // #nosec G304 -- a file the project names
+	if err != nil {
+		return err
+	}
+	pub, err := pkg.ParsePublicKey(string(b))
+	if err != nil {
+		return err
+	}
+	day, err := time.Parse(time.DateOnly, last)
+	if err != nil {
+		return errors.New("the last day as YYYY-MM-DD")
+	}
+	e, err := pkg.Endorse(key, partner, pub, namespaces, day)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(e)
 }
