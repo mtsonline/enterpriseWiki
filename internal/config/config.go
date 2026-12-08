@@ -888,10 +888,25 @@ type Plugins struct {
 	// Landlock). Only in config.yaml (decision of the project owner,
 	// 07.12.2026).
 	Sandbox string `yaml:"sandbox,omitempty" json:"sandbox"`
+	// SDKOptions are what an administrator allowed each SDK plugin beyond
+	// its grants, by plugin id (decision of the project owner, 08.12.2026):
+	// all off by default. In the database, changed in the administration.
+	SDKOptions map[string]SDKPluginOptions `yaml:"sdk_options,omitempty" json:"sdk_options"`
 	// Runner: SDK plugins are started by the runner (ewiki plugin-runner),
 	// a service of its own under another Linux user, instead of from the
 	// wiki's process. Only in config.yaml.
 	Runner PluginRunner `yaml:"runner,omitempty" json:"runner"`
+}
+
+// SDKPluginOptions are the switches of one SDK plugin.
+type SDKPluginOptions struct {
+	// MailExternal: e-mails of the plugin may also go to addresses that
+	// belong to no person of the wiki.
+	MailExternal bool `yaml:"mail_external,omitempty" json:"mail_external"`
+	// MailHTML: e-mails of the plugin may carry HTML (cleaned by the wiki).
+	MailHTML bool `yaml:"mail_html,omitempty" json:"mail_html"`
+	// MailAttachments: e-mails of the plugin may carry attachments.
+	MailAttachments bool `yaml:"mail_attachments,omitempty" json:"mail_attachments"`
 }
 
 // PluginRunner is how the wiki reaches the runner of SDK plugins.

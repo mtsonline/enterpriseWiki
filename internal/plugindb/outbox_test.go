@@ -19,10 +19,18 @@ import (
 // the plugin through the proxy.
 func (e *env) outboxPlugin(t *testing.T, grants []string) (Account, *pgx.Conn) {
 	t.Helper()
+	return e.outboxPluginWith(t, Outbound{Grants: grants})
+}
+
+// outboxPluginWith is outboxPlugin with everything the plugin may put into
+// its outbox (its notification kind is always <id>.assigned).
+func (e *env) outboxPluginWith(t *testing.T, out Outbound) (Account, *pgx.Conn) {
+	t.Helper()
 	id := "test.outbox-" + randomHex(t, 4)
 	lim := DefaultLimits()
 	lim.Outbox.MaxOpen, lim.Outbox.PerMinute, lim.Outbox.MaxBytes = 20, 50, 2048
-	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim, Outbound{Grants: grants, NotifyKinds: []string{id + ".assigned"}})
+	out.NotifyKinds = []string{id + ".assigned"}
+	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim, out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,5 +547,45 @@ func TestOutboxMail(t *testing.T) {
 	_, oc := e.outboxPlugin(t, []string{"notify.send"})
 	if _, err := oc.Exec(ctx, `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}')`); code(err) != "42501" {
 		t.Fatalf("mail without the grant: %v", err)
+	}
+}
+
+// TestOutboxMailOptions: other addresses, HTML and attachments only where
+// the administrator allowed them for the plugin, and well formed.
+func TestOutboxMailOptions(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	file := `'[{"name": "a.pdf", "content_type": "application/pdf", "data": "JVBERi0="}]'`
+	calls := map[string]string{
+		"address":    `SELECT ewiki_outbox.mail('main', NULL, NULL, '{"en": "S"}', '{"en": "x"}', addresses => '{x@example.com}')`,
+		"html":       `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', html => '{"en": "<p>x</p>"}')`,
+		"attachment": `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => ` + file + `)`,
+	}
+	_, off := e.outboxPlugin(t, []string{"mail.send"})
+	for name, q := range calls {
+		if _, err := off.Exec(ctx, q); code(err) != "42501" {
+			t.Errorf("%s not allowed: %v", name, err)
+		}
+	}
+	_, on := e.outboxPluginWith(t, Outbound{Grants: []string{"mail.send"}, MailExternal: true, MailHTML: true, MailAttachments: true})
+	for name, q := range calls {
+		if _, err := on.Exec(ctx, q); err != nil {
+			t.Errorf("%s allowed: %v", name, err)
+		}
+	}
+	for q, want := range map[string]string{
+		`SELECT ewiki_outbox.mail('main', NULL, NULL, '{"en": "S"}', '{"en": "x"}', addresses => '{"Name <x@example.com>"}')`:                                             "22023",
+		`SELECT ewiki_outbox.mail('main', NULL, NULL, '{"en": "S"}', '{"en": "x"}', addresses => '{"x@example.com, y@example.com"}')`:                                     "22023",
+		`SELECT ewiki_outbox.mail('main', NULL, NULL, '{"en": "S"}', '{"en": "x"}', addresses => '{x}')`:                                                                  "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', html => '{"en": 1}')`:                                                                "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => '[]')`:                                                                "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => '[{"name": "a", "content_type": "text/plain"}]')`:                     "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => '[{"name": "a", "content_type": "text/plain; x=1", "data": ""}]')`:    "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => '[{"name": "a", "content_type": "text/plain", "data": "%%%"}]')`:      "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', attachments => '[{"name": "a", "content_type": "text/plain", "data": "", "x": 1}]')`: "22023",
+	} {
+		if _, err := on.Exec(ctx, q); code(err) != want {
+			t.Errorf("%s: %v, want %s", q, err, want)
+		}
 	}
 }

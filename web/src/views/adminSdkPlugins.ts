@@ -6,7 +6,7 @@ import { api, ApiError } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
-import { button, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
@@ -26,6 +26,7 @@ interface SdkPlugin {
   runner: boolean;
   database: boolean;
   events: string[] | null;
+  grants: string[] | null;
 }
 
 interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
@@ -238,6 +239,34 @@ async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return section;
 }
 
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean }
+
+/**
+ * optionsSection holds what an administrator allows a plugin beyond its
+ * grants, for its e-mails (only a plugin with mail.send confirmed): other
+ * addresses, HTML, attachments. All off by default; saving needs a recent
+ * sign-in and goes into the audit log.
+ */
+async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.grants?.includes('mail.send')) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/options`;
+  const cur = await api.get<SdkOptions>(path);
+  const external = checkbox(t('plugins.sdk.options.mail_external'), cur.mail_external, { help: t('plugins.sdk.options.mail_external_help') });
+  const html = checkbox(t('plugins.sdk.options.mail_html'), cur.mail_html, { help: t('plugins.sdk.options.mail_html_help') });
+  const attachments = checkbox(t('plugins.sdk.options.mail_attachments'), cur.mail_attachments, { help: t('plugins.sdk.options.mail_attachments_help') });
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })), external.el, html.el, attachments.el),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
 /** settingsSection is the settings form of a plugin (null: it has none). */
 async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
   if (!p.settings_schema || p.error) return null;
@@ -266,6 +295,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
+    ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));

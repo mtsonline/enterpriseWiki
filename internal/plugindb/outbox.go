@@ -50,6 +50,9 @@ var outboxKinds = map[string]string{
 type Outbound struct {
 	Grants      []string
 	NotifyKinds []string
+	// what the administrator allowed for e-mails beyond people of the wiki
+	// and plain text (checked again when the wiki takes an entry over)
+	MailExternal, MailHTML, MailAttachments bool
 }
 
 // outboxRoleName is the role that owns the outbox of the plugin's role.
@@ -117,7 +120,10 @@ CREATE TABLE IF NOT EXISTS ewiki_outbox.config (
     max_bytes  integer NOT NULL,
     max_open   integer NOT NULL,
     per_minute integer NOT NULL,
-    notify_kinds text[] NOT NULL DEFAULT '{}'
+    notify_kinds text[] NOT NULL DEFAULT '{}',
+    mail_external    boolean NOT NULL DEFAULT false,
+    mail_html        boolean NOT NULL DEFAULT false,
+    mail_attachments boolean NOT NULL DEFAULT false
 );
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.put(p_kind text, p_body jsonb, p_key text, p_order text)
@@ -241,33 +247,51 @@ END
 $f$;
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.mail(site text, people bigint[], groups bigint[], subject jsonb, body jsonb,
-    idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+    idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL,
+    addresses text[] DEFAULT NULL, html jsonb DEFAULT NULL, attachments jsonb DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
+    c ewiki_outbox.config;
     t jsonb;
     lang text;
     v jsonb;
 BEGIN
+    SELECT * INTO c FROM ewiki_outbox.config;
     IF site IS NULL OR site !~ '^[a-z][a-z0-9_]{0,30}$' THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: site is the name of a site of the wiki' USING ERRCODE = '22023';
     END IF;
-    IF coalesce(cardinality(people), 0) + coalesce(cardinality(groups), 0) = 0 THEN
+    IF coalesce(cardinality(people), 0) + coalesce(cardinality(groups), 0) + coalesce(cardinality(addresses), 0) = 0 THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: no recipients' USING ERRCODE = '22023';
     END IF;
-    IF coalesce(cardinality(people), 0) > 1000 OR coalesce(cardinality(groups), 0) > 100 THEN
-        RAISE EXCEPTION 'ewiki_outbox.mail: at most 1000 people and 100 groups' USING ERRCODE = '54000';
+    IF coalesce(cardinality(people), 0) > 1000 OR coalesce(cardinality(groups), 0) > 100 OR coalesce(cardinality(addresses), 0) > 100 THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: at most 1000 people, 100 groups and 100 addresses' USING ERRCODE = '54000';
     END IF;
     IF array_position(people, NULL) IS NOT NULL OR array_position(groups, NULL) IS NOT NULL
        OR EXISTS (SELECT 1 FROM unnest(people) p WHERE p <= 0) OR EXISTS (SELECT 1 FROM unnest(groups) g WHERE g <= 0) THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: recipients are ids of people and groups' USING ERRCODE = '22023';
     END IF;
-    FOREACH t IN ARRAY ARRAY[subject, body] LOOP
+    IF coalesce(cardinality(addresses), 0) > 0 THEN
+        IF NOT c.mail_external THEN
+            RAISE EXCEPTION 'ewiki_outbox.mail: e-mail to other addresses is not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+        END IF;
+        IF array_position(addresses, NULL) IS NOT NULL OR EXISTS (SELECT 1 FROM unnest(addresses) a
+            WHERE length(a) > 254 OR a !~ '^[^@[:space:][:cntrl:]<>(),;:"\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$') THEN
+            RAISE EXCEPTION 'ewiki_outbox.mail: an address is not a plain e-mail address' USING ERRCODE = '22023';
+        END IF;
+    END IF;
+    IF html IS NOT NULL AND NOT c.mail_html THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: HTML is not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+    END IF;
+    IF attachments IS NOT NULL AND NOT c.mail_attachments THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: attachments are not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+    END IF;
+    FOREACH t IN ARRAY ARRAY[subject, body, coalesce(html, '{"en": "x"}')] LOOP
         IF t IS NULL OR jsonb_typeof(t) <> 'object' OR t = '{}'::jsonb THEN
-            RAISE EXCEPTION 'ewiki_outbox.mail: subject and body are objects of language and text' USING ERRCODE = '22023';
+            RAISE EXCEPTION 'ewiki_outbox.mail: subject, body and html are objects of language and text' USING ERRCODE = '22023';
         END IF;
         FOR lang, v IN SELECT * FROM jsonb_each(t) LOOP
             IF lang !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(v) <> 'string' THEN
-                RAISE EXCEPTION 'ewiki_outbox.mail: subject and body are objects of language and text' USING ERRCODE = '22023';
+                RAISE EXCEPTION 'ewiki_outbox.mail: subject, body and html are objects of language and text' USING ERRCODE = '22023';
             END IF;
         END LOOP;
     END LOOP;
@@ -275,8 +299,17 @@ BEGIN
        OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) NOT BETWEEN 1 AND 20000) THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: a subject of 1 to 200 characters on one line, a text of 1 to 20000' USING ERRCODE = '22023';
     END IF;
+    IF attachments IS NOT NULL AND (jsonb_typeof(attachments) <> 'array' OR jsonb_array_length(attachments) NOT BETWEEN 1 AND 10
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(attachments) a
+           WHERE jsonb_typeof(a) <> 'object' OR (SELECT count(*) FROM jsonb_object_keys(a)) <> 3
+              OR jsonb_typeof(a->'name') IS DISTINCT FROM 'string' OR length(a->>'name') NOT BETWEEN 1 AND 200
+              OR jsonb_typeof(a->'content_type') IS DISTINCT FROM 'string' OR a->>'content_type' !~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$'
+              OR jsonb_typeof(a->'data') IS DISTINCT FROM 'string' OR a->>'data' !~ '^[A-Za-z0-9+/]*={0,2}$')) THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: attachments are 1 to 10 objects of name, content_type and data (base64)' USING ERRCODE = '22023';
+    END IF;
     RETURN ewiki_outbox.put('mail', jsonb_build_object('site', site, 'people', coalesce(to_jsonb(people), '[]'),
-        'groups', coalesce(to_jsonb(groups), '[]'), 'subject', subject, 'body', body), idempotency_key, ordering_key);
+        'groups', coalesce(to_jsonb(groups), '[]'), 'addresses', coalesce(to_jsonb(addresses), '[]'), 'subject', subject, 'body', body,
+        'html', html, 'attachments', coalesce(attachments, '[]')), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -293,7 +326,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ewiki_outbox FROM PUBLIC;
 GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
-GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb) TO {{role}};
 `
 
 // OutboxLimits are the limits of a plugin's outbox (expert settings).
@@ -353,10 +386,12 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 		if notifyKinds == nil {
 			notifyKinds = []string{}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds) VALUES ($1, $2, $3, $4, $5, $6)
+		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds,
+				mail_external, mail_html, mail_attachments) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (one) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, kinds = EXCLUDED.kinds, max_bytes = EXCLUDED.max_bytes,
-			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds`,
-			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds)
+			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds,
+			mail_external = EXCLUDED.mail_external, mail_html = EXCLUDED.mail_html, mail_attachments = EXCLUDED.mail_attachments`,
+			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments)
 		return err
 	})
 }

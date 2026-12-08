@@ -913,6 +913,7 @@ CREATE TABLE mail_outbox (
     body_text       text NOT NULL,
     body_html       text NOT NULL DEFAULT '',      -- optional HTML part
     body_calendar   text NOT NULL DEFAULT '',      -- calendar invitation (iTIP) as text/calendar part
+    attachments     jsonb NOT NULL DEFAULT '[]',   -- files sent with it: [{name, content_type, data (base64)}]
     source          text NOT NULL DEFAULT '',      -- e.g. workflow.process, core.comments, test
     ref             text NOT NULL DEFAULT '',      -- e.g. case:42
     attempts        int NOT NULL DEFAULT 0,

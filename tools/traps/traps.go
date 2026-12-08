@@ -5076,4 +5076,32 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestEventStream$",
 	},
+	{
+		ID: "outbox.mail-external", About: "an SDK plugin e-mails other addresses without the administrator's permission",
+		File: "internal/plugindb/outbox.go",
+		Old:  "        IF NOT c.mail_external THEN",
+		New:  "        IF false THEN",
+		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxMailOptions$",
+	},
+	{
+		ID: "outbox.wiki-mail-external", About: "the wiki sends an SDK plugin's e-mail to other addresses without the administrator's permission",
+		File: "internal/app/sdkoutbox.go",
+		Old:  "\tcase len(m.Addresses) > 0 && !opts.MailExternal:",
+		New:  "\tcase len(m.Addresses) > 0 && false:",
+		Pkg:  "./internal/app/", Tests: "^TestCheckMail$",
+	},
+	{
+		ID: "outbox.mail-attachments", About: "an SDK plugin sends attachments without the administrator's permission",
+		File: "internal/plugindb/outbox.go",
+		Old:  "    IF attachments IS NOT NULL AND NOT c.mail_attachments THEN",
+		New:  "    IF false THEN",
+		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxMailOptions$",
+	},
+	{
+		ID: "mail.html-images", About: "HTML of others in an e-mail keeps remote images (tracking)",
+		File: "internal/mail/html.go",
+		Old:  "\tp.AllowAttrs(\"href\").OnElements(\"a\")\n",
+		New:  "\tp.AllowAttrs(\"href\").OnElements(\"a\")\n\tp.AllowAttrs(\"src\").OnElements(\"img\")\n",
+		Pkg:  "./internal/mail/", Tests: "^TestSanitizeHTML$",
+	},
 }

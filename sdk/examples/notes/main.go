@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"os"
 	"strconv"
@@ -26,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // the driver "pgx"
 	"google.golang.org/grpc"
 
@@ -199,6 +201,11 @@ func (n *notes) mux() http.Handler {
 			Text string  `json:"text"`
 			For  []int64 `json:"for"`  // people to notify (optional)
 			Mail bool    `json:"mail"` // also by e-mail
+			// for the e-mail: other addresses, an HTML part and the note as a
+			// file, each only if the administrator allowed it for the plugin
+			MailTo     []string `json:"mail_to"`
+			MailHTML   bool     `json:"mail_html"`
+			MailAttach bool     `json:"mail_attach"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -220,11 +227,17 @@ func (n *notes) mux() http.Handler {
 					return err
 				}
 			}
-			if len(in.For) > 0 && in.Mail {
-				return mailTo(r.Context(), tx, call.GetSite(), in.For, in.Text)
+			if in.Mail && len(in.For)+len(in.MailTo) > 0 {
+				return mailTo(r.Context(), tx, call.GetSite(), in.For, in.MailTo, in.Text, in.MailHTML, in.MailAttach)
 			}
 			return nil
 		})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+			// the outbox refused what the administrator did not allow
+			http.Error(w, pgErr.Message, http.StatusForbidden)
+			return
+		}
 		if err != nil {
 			http.Error(w, "the database did not answer", http.StatusBadGateway)
 			return
@@ -322,10 +335,12 @@ func notifyFor(ctx context.Context, tx *sql.Tx, site string, people []int64, tex
 	return err
 }
 
-// mailTo sends the note by e-mail to people of the wiki, through the
-// outbox in the plugin's transaction tx (grant mail.send): the wiki sends
-// it with its own sender, one message per person, in their language.
-func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, text string) error {
+// mailTo sends the note by e-mail to people of the wiki and, if the
+// administrator allowed it for the plugin, to other addresses, with an HTML
+// part and the note as a file; through the outbox in the plugin's
+// transaction tx (grant mail.send). The wiki sends one message per
+// recipient, with its own sender, in each person's language.
+func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addresses []string, text string, withHTML, attach bool) error {
 	if site == "" {
 		site = "main"
 	}
@@ -341,8 +356,27 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, text s
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
-		site, string(ids), string(subject), string(body))
+	var htmlPart, files any // NULL unless asked for
+	if withHTML {
+		b, err := json.Marshal(map[string]string{"en": "<p><b>A note:</b> " + html.EscapeString(text) + "</p>"})
+		if err != nil {
+			return err
+		}
+		htmlPart = string(b)
+	}
+	if attach {
+		b, err := json.Marshal([]map[string]any{{"name": "note.txt", "content_type": "text/plain", "data": []byte(text)}})
+		if err != nil {
+			return err
+		}
+		files = string(b)
+	}
+	if addresses == nil {
+		addresses = []string{}
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb,
+		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb)`,
+		site, string(ids), string(subject), string(body), addresses, htmlPart, files)
 	return err
 }
 

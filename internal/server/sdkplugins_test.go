@@ -519,6 +519,35 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatalf("the text of the note: %+v", c.msgs)
 	}
 
+	// other addresses, HTML and attachments only after the administrator
+	// allowed them for the plugin
+	extra := map[string]any{"text": "Outside", "for": []int64{mailed.ID}, "mail": true, "mail_to": []string{"guest@example.org"}}
+	admin.must("POST", "/api/v1/x/example.notes/notes", extra, nil, 403)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Styled", "for": []int64{mailed.ID}, "mail": true, "mail_html": true}, nil, 403)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Filed", "for": []int64{mailed.ID}, "mail": true, "mail_attach": true}, nil, 403)
+	plain.must("PUT", "/api/v1/admin/plugins/sdk/example.notes/options", map[string]bool{"mail_external": true}, nil, 403)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.none/options", map[string]bool{"mail_external": true}, nil, 404)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.notes/options", map[string]bool{"mail_external": true, "mail_html": true, "mail_attachments": true}, nil, 200)
+	var opts map[string]bool
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/options", nil, &opts, 200)
+	if !opts["mail_external"] || !opts["mail_html"] || !opts["mail_attachments"] {
+		t.Fatalf("options %v", opts)
+	}
+	extra["mail_html"], extra["mail_attach"] = true, true
+	admin.must("POST", "/api/v1/x/example.notes/notes", extra, nil, 201)
+	waitFor("the e-mail to the other address", func() bool {
+		e.flushMail(t)
+		return c.find("guest@example.org", "Content-Disposition: attachment; filename=note.txt")
+	})
+	if !c.find("guest@example.org", "<b>A note:</b> Outside") || c.find("guest@example.org", "mailed@example.com") {
+		t.Fatalf("the e-mail to the other address: %+v", c.msgs)
+	}
+	var optLogged int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action = 'plugin.sdk.options' AND after->>'plugin' = 'example.notes'`).Scan(&optLogged); err != nil || optLogged != 1 {
+		t.Fatalf("audit of the options: %d %v", optLogged, err)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.notes/options", map[string]bool{}, nil, 200)
+
 	// events: the plugin counts each change of a page exactly once
 	// (core.element.*), delivered over its stream and acknowledged
 	var page struct {

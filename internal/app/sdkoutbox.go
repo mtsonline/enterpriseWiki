@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	netmail "net/mail"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
@@ -363,23 +365,43 @@ func recipients(ctx context.Context, tx pgx.Tx, people, groups []int64, max int,
 // outboxMail is the body of an e-mail in a plugin's outbox
 // (ewiki_outbox.mail).
 type outboxMail struct {
-	Site    string            `json:"site"`
-	People  []int64           `json:"people"`
-	Groups  []int64           `json:"groups"`
-	Subject map[string]string `json:"subject"`
-	Body    map[string]string `json:"body"`
+	Site        string            `json:"site"`
+	People      []int64           `json:"people"`
+	Groups      []int64           `json:"groups"`
+	Addresses   []string          `json:"addresses"`
+	Subject     map[string]string `json:"subject"`
+	Body        map[string]string `json:"body"`
+	HTML        map[string]string `json:"html"`
+	Attachments []mail.Attachment `json:"attachments"`
 }
 
+// maxMailAttachments is the most files one e-mail of a plugin carries.
+const maxMailAttachments = 10
+
 // checkMail checks an e-mail of a plugin's outbox again in the wiki, with
-// the rules of ewiki_outbox.mail.
-func checkMail(m outboxMail) error {
+// the rules of ewiki_outbox.mail and the switches the administrator set
+// for the plugin now (opts).
+func checkMail(m outboxMail, opts config.SDKPluginOptions) error {
 	switch {
 	case !outboxSite.MatchString(m.Site):
 		return fmt.Errorf("%w: site %q", plugindb.ErrInvalid, m.Site)
-	case len(m.People)+len(m.Groups) == 0 || len(m.People) > 1000 || len(m.Groups) > 100:
+	case len(m.People)+len(m.Groups)+len(m.Addresses) == 0 || len(m.People) > 1000 || len(m.Groups) > 100 || len(m.Addresses) > 100:
 		return fmt.Errorf("%w: recipients", plugindb.ErrInvalid)
 	case len(m.Subject) == 0 || len(m.Body) == 0:
 		return fmt.Errorf("%w: subject and body", plugindb.ErrInvalid)
+	case len(m.Addresses) > 0 && !opts.MailExternal:
+		return fmt.Errorf("e-mail to other addresses: %w", plugindb.ErrNotGranted)
+	case m.HTML != nil && !opts.MailHTML:
+		return fmt.Errorf("HTML in e-mails: %w", plugindb.ErrNotGranted)
+	case len(m.Attachments) > 0 && !opts.MailAttachments:
+		return fmt.Errorf("attachments: %w", plugindb.ErrNotGranted)
+	case len(m.Attachments) > maxMailAttachments:
+		return fmt.Errorf("%w: at most %d attachments", plugindb.ErrInvalid, maxMailAttachments)
+	}
+	for _, a := range m.Addresses {
+		if p, err := netmail.ParseAddress(a); err != nil || p.Address != a || p.Name != "" || len(a) > 254 {
+			return fmt.Errorf("%w: %q is not a plain e-mail address", plugindb.ErrInvalid, a)
+		}
 	}
 	for _, t := range m.Subject {
 		if l := utf8.RuneCountInString(t); l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {
@@ -391,13 +413,20 @@ func checkMail(m outboxMail) error {
 			return fmt.Errorf("%w: a text of 1 to 20000 characters", plugindb.ErrInvalid)
 		}
 	}
+	for _, a := range m.Attachments {
+		if l := utf8.RuneCountInString(a.Name); l == 0 || l > 200 || a.ContentType == "" {
+			return fmt.Errorf("%w: an attachment needs a name and a type", plugindb.ErrInvalid)
+		}
+	}
 	return nil
 }
 
 // applyMail sends the e-mail of a plugin's outbox through the wiki's mail
-// queue, exactly once: one message per person, in their language, only to
-// active accounts with an address; never to other addresses. The queue
-// adds the wiki's sender and signature.
+// queue, exactly once: one message per recipient, so no recipient sees
+// another. People get it in their language (active accounts with an
+// address only); other addresses, if the administrator allowed them for
+// the plugin, in the wiki's default language. HTML is cleaned by the wiki.
+// The queue adds the wiki's sender and signature.
 func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.Entry) error {
 	if !in.pluginGranted(pluginID, "mail.send") {
 		return fmt.Errorf("mail.send: %w", plugindb.ErrNotGranted)
@@ -406,21 +435,34 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 	if err := json.Unmarshal(e.Body, &m); err != nil {
 		return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
 	}
-	if err := checkMail(m); err != nil {
+	c := in.Config.Get()
+	if err := checkMail(m, c.Plugins.SDKOptions[pluginID]); err != nil {
 		return err
 	}
 	a := in.Site(m.Site)
 	if a == nil {
 		return fmt.Errorf("the site %q is not open", m.Site)
 	}
-	max := int(limits.Value(in.Config.Get(), limits.SDKMailRecipients)) // #nosec G115 -- bounded limit
+	max := int(limits.Value(c, limits.SDKMailRecipients)) // #nosec G115 -- bounded limit
+	if len(m.Addresses) > max {
+		return fmt.Errorf("%w: %d addresses, more than %d (%s)", plugindb.ErrInvalid, len(m.Addresses), max, limits.SDKMailRecipients)
+	}
 	actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), m.Site)
+	message := func(to, lang string) mail.Message {
+		msg := mail.Message{To: []string{to}, Subject: pickLang(m.Subject, lang), Text: pickLang(m.Body, lang), Attachments: m.Attachments,
+			Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}
+		if m.HTML != nil {
+			msg.HTML = mail.SanitizeHTML(pickLang(m.HTML, lang))
+		}
+		return msg
+	}
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
 		if err != nil || !first {
 			return err
 		}
-		ids, err := recipients(ctx, tx, m.People, m.Groups, max, limits.SDKMailRecipients)
+		// the addresses count towards the limit as well
+		ids, err := recipients(ctx, tx, m.People, m.Groups, max-len(m.Addresses), limits.SDKMailRecipients)
 		if err != nil {
 			return err
 		}
@@ -428,15 +470,54 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 		if err != nil {
 			return err
 		}
-		for _, u := range users {
-			if u.Email == "" {
-				continue
+		seen := map[string]bool{}
+		send := func(addr, lang string) error {
+			if addr == "" || seen[strings.ToLower(addr)] {
+				return nil
 			}
-			if _, err := a.Mail.Enqueue(actx, tx, mail.Message{To: []string{u.Email}, Subject: pickLang(m.Subject, u.Lang), Text: pickLang(m.Body, u.Lang),
-				Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}); err != nil {
+			seen[strings.ToLower(addr)] = true
+			_, err := a.Mail.Enqueue(actx, tx, message(addr, lang))
+			return err
+		}
+		for _, u := range users {
+			if err := send(u.Email, u.Lang); err != nil {
+				return err
+			}
+		}
+		for _, addr := range m.Addresses {
+			if err := send(addr, c.I18n.DefaultLanguage); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// SetPluginOptions stores the administrator's switches of an SDK plugin
+// (in the database) and hands them to its outbox at once, if it has one.
+func (in *Instance) SetPluginOptions(ctx context.Context, pluginID string, o config.SDKPluginOptions) error {
+	if err := in.Config.Base().Update(func(c *config.Config) error {
+		if c.Plugins.SDKOptions == nil {
+			c.Plugins.SDKOptions = map[string]config.SDKPluginOptions{}
+		}
+		if o == (config.SDKPluginOptions{}) {
+			delete(c.Plugins.SDKOptions, pluginID)
+		} else {
+			c.Plugins.SDKOptions[pluginID] = o
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	err := in.withOutbox(ctx, pluginID, func(c *pgx.Conn) error {
+		acct, err := plugindb.Lookup(ctx, in.Shared, pluginID)
+		if err != nil {
+			return err
+		}
+		return plugindb.SetMailOptions(ctx, c, acct, plugindb.Outbound{MailExternal: o.MailExternal, MailHTML: o.MailHTML, MailAttachments: o.MailAttachments})
+	})
+	if errors.Is(err, plugindb.ErrNoDatabase) {
+		return nil // no database yet: the switches reach it when it is made
+	}
+	return err
 }

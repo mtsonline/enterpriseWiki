@@ -218,9 +218,11 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 // when the plugin starts.
 func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database {
 	c := in.Config.Get()
+	opts := c.Plugins.SDKOptions[pluginID]
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
-		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds},
-		Outbox:   in.startOutbox,
+		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
+			MailAttachments: opts.MailAttachments},
+		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
 			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second,
