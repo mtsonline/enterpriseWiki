@@ -134,7 +134,7 @@ func (n *notes) mux() http.Handler {
 			return
 		}
 		var in struct {
-			Text string `json:"text"`
+			Text string  `json:"text"`
 			For  []int64 `json:"for"` // people to notify (optional)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
