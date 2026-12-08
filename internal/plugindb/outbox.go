@@ -40,7 +40,15 @@ import (
 
 // Kinds of entries and the grant each needs.
 var outboxKinds = map[string]string{
-	"audit": "audit.write",
+	"audit":        "audit.write",
+	"notification": "notify.send",
+}
+
+// Outbound is what a plugin may put into its outbox: the grants the
+// administrator confirmed and the notification kinds of its manifest.
+type Outbound struct {
+	Grants      []string
+	NotifyKinds []string
 }
 
 // outboxRoleName is the role that owns the outbox of the plugin's role.
@@ -107,7 +115,8 @@ CREATE TABLE IF NOT EXISTS ewiki_outbox.config (
     kinds      text[] NOT NULL,
     max_bytes  integer NOT NULL,
     max_open   integer NOT NULL,
-    per_minute integer NOT NULL
+    per_minute integer NOT NULL,
+    notify_kinds text[] NOT NULL DEFAULT '{}'
 );
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.put(p_kind text, p_body jsonb, p_key text, p_order text)
@@ -177,6 +186,59 @@ BEGIN
 END
 $f$;
 
+CREATE OR REPLACE FUNCTION ewiki_outbox.notify(site text, kind text, people bigint[], groups bigint[], title jsonb, body jsonb,
+    link text DEFAULT NULL, object_kind text DEFAULT NULL, object_id bigint DEFAULT NULL,
+    idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+    c ewiki_outbox.config;
+    t jsonb;
+    lang text;
+    v jsonb;
+BEGIN
+    SELECT * INTO c FROM ewiki_outbox.config;
+    IF site IS NULL OR site !~ '^[a-z][a-z0-9_]{0,30}$' THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: site is the name of a site of the wiki' USING ERRCODE = '22023';
+    END IF;
+    IF kind IS NULL OR NOT (kind = ANY (c.notify_kinds)) THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: the kind % is not in the manifest (notification_kinds)', kind USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(cardinality(people), 0) + coalesce(cardinality(groups), 0) = 0 THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: no recipients' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(cardinality(people), 0) > 1000 OR coalesce(cardinality(groups), 0) > 100 THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: at most 1000 people and 100 groups' USING ERRCODE = '54000';
+    END IF;
+    IF array_position(people, NULL) IS NOT NULL OR array_position(groups, NULL) IS NOT NULL
+       OR EXISTS (SELECT 1 FROM unnest(people) p WHERE p <= 0) OR EXISTS (SELECT 1 FROM unnest(groups) g WHERE g <= 0) THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: recipients are ids of people and groups' USING ERRCODE = '22023';
+    END IF;
+    FOREACH t IN ARRAY ARRAY[title, body] LOOP
+        IF t IS NULL OR jsonb_typeof(t) <> 'object' OR t = '{}'::jsonb THEN
+            RAISE EXCEPTION 'ewiki_outbox.notify: title and body are objects of language and text' USING ERRCODE = '22023';
+        END IF;
+        FOR lang, v IN SELECT * FROM jsonb_each(t) LOOP
+            IF lang !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(v) <> 'string' THEN
+                RAISE EXCEPTION 'ewiki_outbox.notify: title and body are objects of language and text' USING ERRCODE = '22023';
+            END IF;
+        END LOOP;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM jsonb_each_text(title) e WHERE length(e.value) NOT BETWEEN 1 AND 200)
+       OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) > 2000) THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: a title of 1 to 200 characters, a text of at most 2000' USING ERRCODE = '22023';
+    END IF;
+    IF link IS NOT NULL AND (link !~ '^/[^/\\]' OR length(link) > 500 OR link ~ '[[:cntrl:][:space:]]') THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: the link is a path inside the wiki' USING ERRCODE = '22023';
+    END IF;
+    IF (object_kind IS NULL) <> (object_id IS NULL) OR (object_kind IS NOT NULL AND object_kind NOT IN ('element', 'category')) OR object_id <= 0 THEN
+        RAISE EXCEPTION 'ewiki_outbox.notify: the object is an element or a category, with its id' USING ERRCODE = '22023';
+    END IF;
+    RETURN ewiki_outbox.put('notification', jsonb_build_object('site', site, 'kind', kind, 'people', coalesce(to_jsonb(people), '[]'),
+        'groups', coalesce(to_jsonb(groups), '[]'), 'title', title, 'body', body, 'link', link,
+        'object_kind', object_kind, 'object_id', object_id), idempotency_key, ordering_key);
+END
+$f$;
+
 CREATE OR REPLACE FUNCTION ewiki_outbox.wake() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
     PERFORM pg_notify('ewiki_outbox', '');
@@ -189,6 +251,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA ewiki_outbox FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ewiki_outbox FROM PUBLIC;
 GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
 `
 
 // OutboxLimits are the limits of a plugin's outbox (expert settings).
@@ -207,7 +270,7 @@ func DefaultOutboxLimits() OutboxLimits {
 // ensureOutbox makes or updates the outbox in the plugin's database
 // (c: connected there as the wiki's user) and writes the confirmed kinds
 // and limits into its configuration.
-func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, grants []string, lim OutboxLimits) error {
+func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, lim OutboxLimits) error {
 	owner := outboxRoleName(acct.Role)
 	o, r := pgx.Identifier{owner}.Sanitize(), pgx.Identifier{acct.Role}.Sanitize()
 	var wiki string
@@ -228,7 +291,7 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, grants []strin
 	}
 	kinds := []string{}
 	for kind, grant := range outboxKinds {
-		if slices.Contains(grants, grant) {
+		if slices.Contains(out.Grants, grant) {
 			kinds = append(kinds, kind)
 		}
 	}
@@ -244,9 +307,14 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, grants []strin
 		if _, err := tx.Exec(ctx, `GRANT SELECT, UPDATE, DELETE ON ewiki_outbox.entries TO `+w+`; GRANT USAGE ON SCHEMA ewiki_outbox TO `+w); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute) VALUES ($1, $2, $3, $4, $5)
+		notifyKinds := slices.Sorted(slices.Values(out.NotifyKinds))
+		if notifyKinds == nil {
+			notifyKinds = []string{}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (one) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, kinds = EXCLUDED.kinds, max_bytes = EXCLUDED.max_bytes,
-			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute`, acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute)
+			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds`,
+			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds)
 		return err
 	})
 }

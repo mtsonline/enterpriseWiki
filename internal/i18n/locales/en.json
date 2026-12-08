@@ -84,6 +84,8 @@
  "limit.core.plugins.sdk_outbox_per_minute.help": "How many entries an SDK plugin may write into its outbox per minute. Applies from the next start of the plugin.",
  "limit.core.plugins.sdk_outbox_attempts": "Attempts for an outbox entry of an SDK plugin",
  "limit.core.plugins.sdk_outbox_attempts.help": "How often the wiki tries to take over an entry of an SDK plugin's outbox. The wait in between grows. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin.",
+ "limit.core.plugins.sdk_notify_recipients": "Recipients of a notification of an SDK plugin",
+ "limit.core.plugins.sdk_notify_recipients.help": "How many people one notification of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator.",
  "limit.core.plugins.sdk_open_files": "Open files of an SDK plugin",
  "limit.core.plugins.sdk_open_files.help": "How many files and connections one SDK plugin may have open at the same time. Applies from the next start of the plugin.",
  "permissions.grant_replace": "The first own rule of a category replaces the rules from above.",

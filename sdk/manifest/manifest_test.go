@@ -28,6 +28,9 @@ id: acme.board
 version: 1.2.0
 name: {text: {en: Board}}
 sdk: ">=1.0"
+notification_kinds:
+  - kind: acme.board.assigned
+    label: {text: {en: A card was assigned to you, de: Ihnen wurde eine Karte zugewiesen}}
 permissions:
   - key: acme.board.edit
 grants:
@@ -50,27 +53,29 @@ func TestRefused(t *testing.T) {
 		t.Fatalf("the base manifest: %v", err)
 	}
 	for name, change := range map[string][2]string{
-		"unknown field":             {"sdk: \">=1.0\"", "sdk: \">=1.0\"\nsdks: x"},
-		"core id":                   {"id: acme.board", "id: core.board"},
-		"one-part id":               {"id: acme.board", "id: acme"},
-		"version":                   {"version: 1.2.0", "version: 1.2"},
-		"foreign permission":        {"- key: acme.board.edit", "- key: other.board.edit"},
-		"foreign action":            {"id: acme.board.cards.list", "id: other.cards.list"},
-		"path leaves":               {"path: boards/{board}/cards", "path: ../../admin/users"},
-		"absolute path":             {"path: boards/{board}/cards", "path: /api/v1/admin"},
-		"encoded dots":              {"path: boards/{board}/cards", "path: boards/%2e%2e/cards"},
-		"method":                    {"method: GET", "method: TRACE"},
-		"no permission":             {"    permission: {key: acme.board.edit}\n", ""},
-		"core.admin":                {"permission: {key: acme.board.edit}", "permission: {key: core.admin}"},
-		"foreign action permission": {"permission: {key: acme.board.edit}", "permission: {key: other.x.edit}"},
-		"net with scheme":           {"net:api.example.com", "net:https://api.example.com"},
-		"net with user":             {"net:api.example.com", "net:user@api.example.com"},
-		"unknown grant":             {"- key: net:api.example.com", "- key: root"},
-		"grant without reason":      {"    reason: {text: {en: Reads the board service.}}\n", ""},
-		"invalid schema":            {"expect_json: '{\"id\": ${given.board}}'", "expect_json: '{\"id\": '"},
-		"instance permission":       {"permission: {key: acme.board.edit}", "permission: {key: acme.board.edit, instance: true}"},
-		"builtin command":           {"    examples:\n", "    cli: {command: [board], builtin: true}\n    examples:\n"},
-		"changing GET":              {"    examples:\n", "    safety: {changes: true}\n    examples:\n"},
+		"unknown field":              {"sdk: \">=1.0\"", "sdk: \">=1.0\"\nsdks: x"},
+		"core id":                    {"id: acme.board", "id: core.board"},
+		"one-part id":                {"id: acme.board", "id: acme"},
+		"version":                    {"version: 1.2.0", "version: 1.2"},
+		"foreign permission":         {"- key: acme.board.edit", "- key: other.board.edit"},
+		"foreign action":             {"id: acme.board.cards.list", "id: other.cards.list"},
+		"path leaves":                {"path: boards/{board}/cards", "path: ../../admin/users"},
+		"absolute path":              {"path: boards/{board}/cards", "path: /api/v1/admin"},
+		"encoded dots":               {"path: boards/{board}/cards", "path: boards/%2e%2e/cards"},
+		"method":                     {"method: GET", "method: TRACE"},
+		"no permission":              {"    permission: {key: acme.board.edit}\n", ""},
+		"core.admin":                 {"permission: {key: acme.board.edit}", "permission: {key: core.admin}"},
+		"foreign action permission":  {"permission: {key: acme.board.edit}", "permission: {key: other.x.edit}"},
+		"net with scheme":            {"net:api.example.com", "net:https://api.example.com"},
+		"net with user":              {"net:api.example.com", "net:user@api.example.com"},
+		"unknown grant":              {"- key: net:api.example.com", "- key: root"},
+		"grant without reason":       {"    reason: {text: {en: Reads the board service.}}\n", ""},
+		"invalid schema":             {"expect_json: '{\"id\": ${given.board}}'", "expect_json: '{\"id\": '"},
+		"instance permission":        {"permission: {key: acme.board.edit}", "permission: {key: acme.board.edit, instance: true}"},
+		"builtin command":            {"    examples:\n", "    cli: {command: [board], builtin: true}\n    examples:\n"},
+		"changing GET":               {"    examples:\n", "    safety: {changes: true}\n    examples:\n"},
+		"foreign notification kind":  {"kind: acme.board.assigned", "kind: other.assigned"},
+		"notification kind no label": {"    label: {text: {en: A card was assigned to you, de: Ihnen wurde eine Karte zugewiesen}}\n", ""},
 	} {
 		raw := strings.Replace(base, change[0], change[1], 1)
 		if raw == base {

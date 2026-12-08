@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -237,7 +238,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write"}}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at
@@ -248,7 +249,8 @@ func TestSDKPluginDatabase(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+	plainUser, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	admin := e.client()
@@ -412,6 +414,72 @@ func TestSDKPluginDatabase(t *testing.T) {
 	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
 	if v.Failed != 0 {
 		t.Fatalf("after discarding %+v", v)
+	}
+
+	// a note for someone notifies that person through the outbox: the
+	// plugin's kind from its manifest, the plugin's account as sender
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Read this", "for": plainUser.ID}, nil, 201)
+	inbox := func(title string) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'example.notes.for_you' AND title = $2 AND actor_id IS NULL`,
+			plainUser.ID, title).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatalf("waiting for %s", what)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	waitFor("the notification of the note", func() bool { return inbox("A note for you") == 1 })
+	var prefs struct {
+		Kinds []string                     `json:"kinds"`
+		Texts map[string]map[string]string `json:"texts"`
+	}
+	plain.must("GET", "/api/v1/me/notifications", nil, &prefs, 200)
+	if !slices.Contains(prefs.Kinds, "example.notes.for_you") || prefs.Texts["example.notes.for_you"]["de"] != "Eine Notiz des Beispiel-Plugins für Sie" {
+		t.Fatalf("the plugin's kind in the profile: %+v", prefs)
+	}
+
+	// about an object of the wiki: only to people who may see it
+	var open, shut struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Shut"}}, &shut, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	closed(t, admin, shut.ID)
+	if _, err := pdb.Exec(cctx, `SET ROLE `+pgx.Identifier{role}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		title string
+		id    int64
+	}{{"About the open one", open.ID}, {"About the shut one", shut.ID}} {
+		if _, err := pdb.Exec(cctx, `SELECT ewiki_outbox.notify('main', 'example.notes.for_you', ARRAY[$1::bigint], NULL, jsonb_build_object('en', $2::text), '{"en": ""}', NULL, 'category', $3)`,
+			plainUser.ID, c.title, c.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pdb.Exec(cctx, `RESET ROLE`); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("both entries taken over", func() bool {
+		var open int
+		if err := pdb.QueryRow(cctx, `SELECT count(*) FROM ewiki_outbox.entries WHERE state <> 'done'`).Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		return open == 0
+	})
+	if inbox("About the open one") != 1 || inbox("About the shut one") != 0 {
+		t.Fatalf("notifications about categories: open %d, shut %d", inbox("About the open one"), inbox("About the shut one"))
 	}
 	var kept, retried int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),

@@ -29,6 +29,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
@@ -139,7 +140,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string, grants []string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -214,6 +215,7 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := registerPermissions(mf); err != nil {
 		return err
 	}
+	registerNotificationKinds(mf)
 	if err := checkActionKeys(mf); err != nil {
 		return err
 	}
@@ -265,7 +267,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// development mode: the migrations lie next to the manifest
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -351,6 +353,24 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 		return nil
 	}
 	return perm.Register(mf.GetId(), defs...)
+}
+
+// registerNotificationKinds declares the plugin's kinds of notifications
+// (checked by the manifest: in its namespace, with a label), so people can
+// switch their e-mails on and off in the profile.
+func registerNotificationKinds(mf *pluginv1.Manifest) {
+	for _, k := range mf.GetNotificationKinds() {
+		mail.RegisterKindText(k.GetKind(), k.GetLabel().GetText(), k.GetEmailDefault())
+	}
+}
+
+// notifyKinds are the kinds of notifications in the manifest.
+func notifyKinds(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, k := range mf.GetNotificationKinds() {
+		out = append(out, k.GetKind())
+	}
+	return out
 }
 
 // checkSupported refuses what the contract describes but this host does

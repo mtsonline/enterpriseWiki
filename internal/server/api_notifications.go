@@ -33,7 +33,7 @@ func (s *Server) routesNotificationSettings() {
 			}
 			prefs[k] = v
 		}
-		return map[string]any{"email": us[0].Email, "prefs": prefs, "kinds": kinds, "labels": mail.KindLabels(), "enabled": s.app.Mail.Enabled()}, nil
+		return map[string]any{"email": us[0].Email, "prefs": prefs, "kinds": kinds, "labels": mail.KindLabels(), "texts": mail.KindTexts(), "enabled": s.app.Mail.Enabled()}, nil
 	})
 	// action: core.me.notifications.set
 	s.handle("PUT /api/v1/me/notifications", func(w http.ResponseWriter, r *http.Request) (any, error) {

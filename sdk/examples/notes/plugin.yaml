@@ -3,7 +3,8 @@
 # migrations in migrations/ and lets the plugin reach only its database,
 # through a socket of the host (Host.DatabaseURL). Each added or deleted
 # note is recorded in the wiki's audit log through the outbox, in the
-# same transaction as the note.
+# same transaction as the note; a note for someone notifies that person
+# the same way.
 manifest_version: "1"
 id: example.notes
 version: 1.0.0
@@ -21,6 +22,12 @@ grants:
   - key: audit.write
     reason:
       text: {en: Records added and deleted notes in the audit log of the wiki., de: Vermerkt hinzugefügte und gelöschte Notizen im Audit-Protokoll des Wikis.}
+  - key: notify.send
+    reason:
+      text: {en: Tells a person about a note for them., de: Benachrichtigt eine Person über eine Notiz für sie.}
+notification_kinds:
+  - kind: example.notes.for_you
+    label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}
 permissions:
   - key: example.notes.use
     scope: SCOPE_GLOBAL
@@ -43,7 +50,7 @@ actions:
     permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "integer", "minimum": 1, "description": "id of a person to notify"}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201

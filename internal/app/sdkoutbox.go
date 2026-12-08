@@ -3,15 +3,22 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/mail"
+	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 )
 
@@ -94,8 +101,161 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 			}
 			return audit.Log(actx, tx, b.Action, b.EntityType, b.EntityID, nil, detail)
 		})
+	case "notification":
+		return in.applyNotification(ctx, pluginID, e)
 	}
 	return fmt.Errorf("%w: unknown kind %q", plugindb.ErrInvalid, e.Kind)
+}
+
+// outboxNotification is the body of a notification in a plugin's outbox
+// (ewiki_outbox.notify).
+type outboxNotification struct {
+	Site       string            `json:"site"`
+	Kind       string            `json:"kind"`
+	People     []int64           `json:"people"`
+	Groups     []int64           `json:"groups"`
+	Title      map[string]string `json:"title"`
+	Body       map[string]string `json:"body"`
+	Link       *string           `json:"link"`
+	ObjectKind *string           `json:"object_kind"`
+	ObjectID   *int64            `json:"object_id"`
+}
+
+var outboxLink = regexp.MustCompile(`^/[^/\\][^\s\x00-\x1f\x7f]{0,498}$`)
+
+// checkNotification checks a notification of a plugin's outbox again in
+// the wiki, with the rules of ewiki_outbox.notify.
+func checkNotification(pluginID string, n outboxNotification) error {
+	switch {
+	case !outboxSite.MatchString(n.Site):
+		return fmt.Errorf("%w: site %q", plugindb.ErrInvalid, n.Site)
+	case !strings.HasPrefix(n.Kind, pluginID+".") || !mail.KnownKind(n.Kind):
+		return fmt.Errorf("%w: the kind %q is not one of %s", plugindb.ErrInvalid, n.Kind, pluginID)
+	case len(n.People)+len(n.Groups) == 0 || len(n.People) > 1000 || len(n.Groups) > 100:
+		return fmt.Errorf("%w: recipients", plugindb.ErrInvalid)
+	case len(n.Title) == 0 || len(n.Body) == 0:
+		return fmt.Errorf("%w: title and body", plugindb.ErrInvalid)
+	case n.Link != nil && !outboxLink.MatchString(*n.Link):
+		return fmt.Errorf("%w: the link is not a path inside the wiki", plugindb.ErrInvalid)
+	case (n.ObjectKind == nil) != (n.ObjectID == nil),
+		n.ObjectKind != nil && *n.ObjectKind != "element" && *n.ObjectKind != "category",
+		n.ObjectID != nil && *n.ObjectID <= 0:
+		return fmt.Errorf("%w: the object", plugindb.ErrInvalid)
+	}
+	for _, t := range n.Title {
+		if l := utf8.RuneCountInString(t); l == 0 || l > 200 {
+			return fmt.Errorf("%w: a title of 1 to 200 characters", plugindb.ErrInvalid)
+		}
+	}
+	for _, t := range n.Body {
+		if utf8.RuneCountInString(t) > 2000 {
+			return fmt.Errorf("%w: a text of at most 2000 characters", plugindb.ErrInvalid)
+		}
+	}
+	return nil
+}
+
+// applyNotification notifies the people and the members of the groups of
+// a plugin's notification, exactly once: only active accounts, and with
+// an object of the wiki only those who may see it (as with the core's own
+// notifications). The plugin's account is the sender.
+func (in *Instance) applyNotification(ctx context.Context, pluginID string, e plugindb.Entry) error {
+	if !in.pluginGranted(pluginID, "notify.send") {
+		return fmt.Errorf("notify.send: %w", plugindb.ErrNotGranted)
+	}
+	var n outboxNotification
+	if err := json.Unmarshal(e.Body, &n); err != nil {
+		return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
+	}
+	if err := checkNotification(pluginID, n); err != nil {
+		return err
+	}
+	a := in.Site(n.Site)
+	if a == nil {
+		return fmt.Errorf("the site %q is not open", n.Site)
+	}
+	max := int(limits.Value(in.Config.Get(), limits.SDKNotifyRecipients)) // #nosec G115 -- bounded limit
+	actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), n.Site)
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
+		if err != nil || !first {
+			return err
+		}
+		ids := slices.Clone(n.People)
+		if len(n.Groups) > 0 {
+			rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM user_groups WHERE group_id = ANY($1)`, n.Groups)
+			if err != nil {
+				return err
+			}
+			members, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+			if err != nil {
+				return err
+			}
+			ids = append(ids, members...)
+		}
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		if len(ids) > max {
+			return fmt.Errorf("%w: %d recipients, more than %d (core.plugins.sdk_notify_recipients)", plugindb.ErrInvalid, len(ids), max)
+		}
+		// only active accounts, and with an object only those who may see it
+		people, err := a.Auth.LoadPrincipalsQ(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+		var etype string
+		var eid, cat int64
+		if n.ObjectKind != nil {
+			etype, eid = *n.ObjectKind, *n.ObjectID
+			if etype == "element" {
+				// acl: checked below for each recipient (CanElement)
+				err := tx.QueryRow(ctx, `SELECT category_id FROM elements WHERE id = $1 AND deleted_at IS NULL`, eid).Scan(&cat)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil // the element is gone: nobody to tell about it
+				}
+				if err != nil {
+					return err
+				}
+			}
+		}
+		to := make([]int64, 0, len(people))
+		for _, p := range people {
+			switch etype {
+			case "element":
+				if !a.ACL.CanElement(ctx, p, eid, cat, acl.View) {
+					continue
+				}
+			case "category":
+				if !a.ACL.Can(ctx, p, eid, acl.View) {
+					continue
+				}
+			}
+			to = append(to, p.ID())
+		}
+		link := ""
+		if n.Link != nil {
+			link = *n.Link
+		}
+		_, err = a.Notify.SendQ(actx, tx, to, notify.Message{Kind: n.Kind, EntityType: etype, EntityID: eid, Link: link,
+			Text: func(lang string) (string, string) { return pickLang(n.Title, lang), pickLang(n.Body, lang) }})
+		return err
+	})
+}
+
+// pickLang is the text in lang, else in English, else in the first
+// language by name (the same every time).
+func pickLang(texts map[string]string, lang string) string {
+	if t, ok := texts[lang]; ok {
+		return t
+	}
+	if t, ok := texts["en"]; ok {
+		return t
+	}
+	keys := slices.Sorted(maps.Keys(texts))
+	if len(keys) == 0 {
+		return ""
+	}
+	return texts[keys[0]]
 }
 
 var (
