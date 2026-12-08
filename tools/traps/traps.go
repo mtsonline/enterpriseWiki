@@ -5006,4 +5006,11 @@ var traps = []trap{
 		New:  "\tcase n.Link != nil && !strings.HasPrefix(*n.Link, \"/\"):",
 		Pkg:  "./internal/app/", Tests: "^TestCheckNotification$",
 	},
+	{
+		ID: "outbox.notify-recipients", About: "a notification of an SDK plugin reaches more people than the limit allows",
+		File: "internal/app/sdkoutbox.go",
+		Old:  "\t\tif len(ids) > max {",
+		New:  "\t\tif false && len(ids) > max {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
+	},
 }

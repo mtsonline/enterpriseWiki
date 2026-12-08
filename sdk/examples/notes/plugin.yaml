@@ -50,7 +50,7 @@ actions:
     permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "integer", "minimum": 1, "description": "id of a person to notify"}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "array", "maxItems": 20, "items": {"type": "integer", "minimum": 1}, "description": "ids of people to notify"}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201

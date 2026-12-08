@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -418,7 +419,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 
 	// a note for someone notifies that person through the outbox: the
 	// plugin's kind from its manifest, the plugin's account as sender
-	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Read this", "for": plainUser.ID}, nil, 201)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Read this", "for": []int64{plainUser.ID}}, nil, 201)
 	inbox := func(title string) int {
 		t.Helper()
 		var n int
@@ -481,6 +482,25 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if inbox("About the open one") != 1 || inbox("About the shut one") != 0 {
 		t.Fatalf("notifications about categories: open %d, shut %d", inbox("About the open one"), inbox("About the shut one"))
 	}
+
+	// more recipients than allowed: the entry fails at once, nobody is
+	// notified, and an administrator sees why
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_notify_recipients": 1}}, nil, 200)
+	var me struct {
+		User struct {
+			ID int64 `json:"id"`
+		} `json:"user"`
+	}
+	admin.must("GET", "/api/v1/auth/me", nil, &me, 200)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Too many", "for": []int64{plainUser.ID, me.User.ID}}, nil, 201)
+	waitFor("the entry with too many recipients to fail", func() bool {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+		return v.Failed == 1
+	})
+	if !strings.Contains(v.Entries[0].Error, "core.plugins.sdk_notify_recipients") || inbox("A note for you") != 1 {
+		t.Fatalf("too many recipients: %+v, %d in the inbox", v, inbox("A note for you"))
+	}
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_notify_recipients": nil}}, nil, 200)
 	var kept, retried int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
 		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {

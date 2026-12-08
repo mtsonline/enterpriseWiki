@@ -588,7 +588,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   // a note for someone: a notification of the plugin's kind, through the
   // outbox, from the plugin (here for the signed-in administrator)
   const me = await call('GET', '/api/v1/auth/me');
-  const forMe = await call('POST', '/api/v1/x/example.notes/notes', { text: `For me ${run}`, for: me.user.id });
+  const forMe = await call('POST', '/api/v1/x/example.notes/notes', { text: `For me ${run}`, for: [me.user.id] });
   assert.ok(forMe.id);
   let got;
   for (let i = 0; i < 75 && !got; i++) {
@@ -597,6 +597,50 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     if (!got) await new Promise((r) => setTimeout(r, 200));
   }
   assert.ok(got, 'notification of the note');
+
+  // a notification to more people than allowed fails at once and waits
+  // for an administrator: try it again (it fails again), then discard it
+  const other = await call('POST', '/api/v1/admin/users', { username: `nt2${run}`.toLowerCase().slice(0, 30), password: 'Passw0rd!Passw0rd', display_name: `Notes ${run}` });
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': 1 } });
+  try {
+    await call('POST', '/api/v1/x/example.notes/notes', { text: `Too many ${run}`, for: [me.user.id, other.id] });
+    let failed;
+    for (let i = 0; i < 75 && !failed; i++) {
+      const v = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+      failed = v.entries.find((x) => JSON.stringify(x.body).includes(`Too many ${run}`));
+      if (!failed) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.ok(failed, 'the entry failed');
+    await page.goto(BASE + '/app/admin/plugins');
+    await idle();
+    const box = page.locator('section', { has: page.getByRole('heading', { name: /^(outbox of|ausgang von) example\.notes$/i }) });
+    const row = box.locator('tr', { hasText: `Too many ${run}` });
+    await row.getByText(/core\.plugins\.sdk_notify_recipients/).waitFor();
+    await a11y('SDK plugin outbox with a failed entry');
+    await row.getByRole('button', { name: /^(try entry .* again|eintrag .* erneut versuchen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /waits again|wartet wieder/i }).waitFor();
+    // still too many: it fails again and comes back to the list
+    let again;
+    for (let i = 0; i < 75 && !again; i++) {
+      const v = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+      again = v.entries.find((x) => x.uid === failed.uid);
+      if (!again) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.ok(again, 'failed again');
+    await page.reload();
+    await idle();
+    await row.getByRole('button', { name: /^(discard entry|eintrag .* verwerfen)/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /was discarded|wurde verworfen/i }).waitFor();
+    const left = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+    assert.ok(!left.entries.some((x) => x.uid === failed.uid), 'discarded');
+    // its content stays in the audit log
+    const log = await call('GET', '/api/v1/admin/audit/search?action=plugin.outbox.discard');
+    assert.ok(log.entries.some((x) => JSON.stringify(x.after).includes(`Too many ${run}`)), 'discarded entry in the audit log');
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': null } });
+  }
 });
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {

@@ -135,7 +135,7 @@ func (n *notes) mux() http.Handler {
 		}
 		var in struct {
 			Text string `json:"text"`
-			For  int64  `json:"for"` // a person to notify (optional)
+			For  []int64 `json:"for"` // people to notify (optional)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -152,7 +152,7 @@ func (n *notes) mux() http.Handler {
 			if err := audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author}); err != nil {
 				return err
 			}
-			if in.For > 0 {
+			if len(in.For) > 0 {
 				return notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text)
 			}
 			return nil
@@ -230,9 +230,9 @@ func audit(ctx context.Context, tx *sql.Tx, site, action string, id int64, detai
 	return err
 }
 
-// notifyFor tells a person about a note for them, through the outbox in
-// the plugin's transaction tx (grant notify.send, kind from the manifest).
-func notifyFor(ctx context.Context, tx *sql.Tx, site string, person int64, text string) error {
+// notifyFor tells people about a note for them, through the outbox in the
+// plugin's transaction tx (grant notify.send, kind from the manifest).
+func notifyFor(ctx context.Context, tx *sql.Tx, site string, people []int64, text string) error {
 	if site == "" {
 		site = "main"
 	}
@@ -244,8 +244,13 @@ func notifyFor(ctx context.Context, tx *sql.Tx, site string, person int64, text 
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.notify($1, 'example.notes.for_you', ARRAY[$2::bigint], NULL, $3::jsonb, $4::jsonb)`,
-		site, person, string(title), string(body))
+	ids, err := json.Marshal(people)
+	if err != nil {
+		return err
+	}
+	// the ids as a JSON array: any driver can pass that as text
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.notify($1, 'example.notes.for_you', ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
+		site, string(ids), string(title), string(body))
 	return err
 }
 

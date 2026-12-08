@@ -151,8 +151,9 @@ async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
     const act = async (e: OutboxEntry, discard: boolean): Promise<void> => {
       if (discard && !(await confirmDialog(t('plugins.sdk.outbox.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
       try {
-        if (discard) await api.del(`${base}/${encodeURIComponent(e.uid)}`);
-        else await api.post(`${base}/${encodeURIComponent(e.uid)}/retry`, {});
+        const id = encodeURIComponent(p.id), uid = encodeURIComponent(e.uid);
+        if (discard) await api.del(`admin/plugins/sdk/${id}/outbox/${uid}`);
+        else await api.post(`admin/plugins/sdk/${id}/outbox/${uid}/retry`, {});
         toast(t(discard ? 'plugins.sdk.outbox.discarded' : 'plugins.sdk.outbox.retried'));
         await render();
       } catch (err) { toast(errorText(err), 'error'); }
