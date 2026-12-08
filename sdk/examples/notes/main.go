@@ -135,7 +135,8 @@ func (n *notes) mux() http.Handler {
 		}
 		var in struct {
 			Text string  `json:"text"`
-			For  []int64 `json:"for"` // people to notify (optional)
+			For  []int64 `json:"for"`  // people to notify (optional)
+			Mail bool    `json:"mail"` // also by e-mail
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -153,7 +154,12 @@ func (n *notes) mux() http.Handler {
 				return err
 			}
 			if len(in.For) > 0 {
-				return notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text)
+				if err := notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text); err != nil {
+					return err
+				}
+			}
+			if len(in.For) > 0 && in.Mail {
+				return mailTo(r.Context(), tx, call.GetSite(), in.For, in.Text)
 			}
 			return nil
 		})
@@ -251,6 +257,30 @@ func notifyFor(ctx context.Context, tx *sql.Tx, site string, people []int64, tex
 	// the ids as a JSON array: any driver can pass that as text
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.notify($1, 'example.notes.for_you', ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
 		site, string(ids), string(title), string(body))
+	return err
+}
+
+// mailTo sends the note by e-mail to people of the wiki, through the
+// outbox in the plugin's transaction tx (grant mail.send): the wiki sends
+// it with its own sender, one message per person, in their language.
+func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, text string) error {
+	if site == "" {
+		site = "main"
+	}
+	subject, err := json.Marshal(map[string]string{"en": "A note for you", "de": "Eine Notiz für Sie"})
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]string{"en": text})
+	if err != nil {
+		return err
+	}
+	ids, err := json.Marshal(people)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
+		site, string(ids), string(subject), string(body))
 	return err
 }
 

@@ -5013,4 +5013,18 @@ var traps = []trap{
 		New:  "\t\tif false && len(ids) > max {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
 	},
+	{
+		ID: "outbox.mail-subject", About: "an SDK plugin's e-mail subject carries a line break (header injection)",
+		File: "internal/plugindb/outbox.go",
+		Old:  "WHERE length(e.value) NOT BETWEEN 1 AND 200 OR e.value ~ '[[:cntrl:]]')",
+		New:  "WHERE length(e.value) NOT BETWEEN 1 AND 200)",
+		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxMail$",
+	},
+	{
+		ID: "outbox.wiki-mail-subject", About: "the wiki takes over an e-mail of a plugin whose subject carries a line break",
+		File: "internal/app/sdkoutbox.go",
+		Old:  "l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {",
+		New:  "l == 0 || l > 200 || unicode.IsControl(0) {",
+		Pkg:  "./internal/app/", Tests: "^TestCheckMail$",
+	},
 }

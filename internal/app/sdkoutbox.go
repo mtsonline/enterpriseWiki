@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -103,6 +104,8 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 		})
 	case "notification":
 		return in.applyNotification(ctx, pluginID, e)
+	case "mail":
+		return in.applyMail(ctx, pluginID, e)
 	}
 	return fmt.Errorf("%w: unknown kind %q", plugindb.ErrInvalid, e.Kind)
 }
@@ -181,22 +184,9 @@ func (in *Instance) applyNotification(ctx context.Context, pluginID string, e pl
 		if err != nil || !first {
 			return err
 		}
-		ids := slices.Clone(n.People)
-		if len(n.Groups) > 0 {
-			rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM user_groups WHERE group_id = ANY($1)`, n.Groups)
-			if err != nil {
-				return err
-			}
-			members, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-			if err != nil {
-				return err
-			}
-			ids = append(ids, members...)
-		}
-		slices.Sort(ids)
-		ids = slices.Compact(ids)
-		if len(ids) > max {
-			return fmt.Errorf("%w: %d recipients, more than %d (core.plugins.sdk_notify_recipients)", plugindb.ErrInvalid, len(ids), max)
+		ids, err := recipients(ctx, tx, n.People, n.Groups, max, limits.SDKNotifyRecipients)
+		if err != nil {
+			return err
 		}
 		// only active accounts, and with an object only those who may see it
 		people, err := a.Auth.LoadPrincipalsQ(ctx, tx, ids)
@@ -345,4 +335,108 @@ func (in *Instance) OutboxDiscard(ctx context.Context, pluginID, uid string, rec
 		return err
 	})
 	return e, err
+}
+
+// recipients are the people and the members of the groups, each once; more
+// than max fails the entry (the limit key names the expert setting).
+func recipients(ctx context.Context, tx pgx.Tx, people, groups []int64, max int, limit string) ([]int64, error) {
+	ids := slices.Clone(people)
+	if len(groups) > 0 {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM user_groups WHERE group_id = ANY($1)`, groups)
+		if err != nil {
+			return nil, err
+		}
+		members, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, members...)
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	if len(ids) > max {
+		return nil, fmt.Errorf("%w: %d recipients, more than %d (%s)", plugindb.ErrInvalid, len(ids), max, limit)
+	}
+	return ids, nil
+}
+
+// outboxMail is the body of an e-mail in a plugin's outbox
+// (ewiki_outbox.mail).
+type outboxMail struct {
+	Site    string            `json:"site"`
+	People  []int64           `json:"people"`
+	Groups  []int64           `json:"groups"`
+	Subject map[string]string `json:"subject"`
+	Body    map[string]string `json:"body"`
+}
+
+// checkMail checks an e-mail of a plugin's outbox again in the wiki, with
+// the rules of ewiki_outbox.mail.
+func checkMail(m outboxMail) error {
+	switch {
+	case !outboxSite.MatchString(m.Site):
+		return fmt.Errorf("%w: site %q", plugindb.ErrInvalid, m.Site)
+	case len(m.People)+len(m.Groups) == 0 || len(m.People) > 1000 || len(m.Groups) > 100:
+		return fmt.Errorf("%w: recipients", plugindb.ErrInvalid)
+	case len(m.Subject) == 0 || len(m.Body) == 0:
+		return fmt.Errorf("%w: subject and body", plugindb.ErrInvalid)
+	}
+	for _, t := range m.Subject {
+		if l := utf8.RuneCountInString(t); l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {
+			return fmt.Errorf("%w: a subject of 1 to 200 characters on one line", plugindb.ErrInvalid)
+		}
+	}
+	for _, t := range m.Body {
+		if l := utf8.RuneCountInString(t); l == 0 || l > 20000 {
+			return fmt.Errorf("%w: a text of 1 to 20000 characters", plugindb.ErrInvalid)
+		}
+	}
+	return nil
+}
+
+// applyMail sends the e-mail of a plugin's outbox through the wiki's mail
+// queue, exactly once: one message per person, in their language, only to
+// active accounts with an address; never to other addresses. The queue
+// adds the wiki's sender and signature.
+func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.Entry) error {
+	if !in.pluginGranted(pluginID, "mail.send") {
+		return fmt.Errorf("mail.send: %w", plugindb.ErrNotGranted)
+	}
+	var m outboxMail
+	if err := json.Unmarshal(e.Body, &m); err != nil {
+		return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
+	}
+	if err := checkMail(m); err != nil {
+		return err
+	}
+	a := in.Site(m.Site)
+	if a == nil {
+		return fmt.Errorf("the site %q is not open", m.Site)
+	}
+	max := int(limits.Value(in.Config.Get(), limits.SDKMailRecipients)) // #nosec G115 -- bounded limit
+	actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), m.Site)
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
+		if err != nil || !first {
+			return err
+		}
+		ids, err := recipients(ctx, tx, m.People, m.Groups, max, limits.SDKMailRecipients)
+		if err != nil {
+			return err
+		}
+		users, err := a.Mail.Users(ctx, tx, ids) // active accounts only
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			if u.Email == "" {
+				continue
+			}
+			if _, err := a.Mail.Enqueue(actx, tx, mail.Message{To: []string{u.Email}, Subject: pickLang(m.Subject, u.Lang), Text: pickLang(m.Body, u.Lang),
+				Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

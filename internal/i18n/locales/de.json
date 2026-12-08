@@ -86,6 +86,8 @@
  "limit.core.plugins.sdk_outbox_attempts.help": "Wie oft das Wiki versucht, einen Eintrag aus dem Ausgang eines SDK-Plugins zu übernehmen. Die Wartezeit dazwischen wächst. Danach gilt der Eintrag als fehlgeschlagen: Er geht nie verloren, ein Admin versucht ihn erneut oder verwirft ihn. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_notify_recipients": "Empfänger einer Benachrichtigung eines SDK-Plugins",
  "limit.core.plugins.sdk_notify_recipients.help": "Wie viele Personen eine Benachrichtigung eines SDK-Plugins erreichen darf, mit den Mitgliedern ihrer Gruppen. Eine größere schlägt fehl und wartet auf einen Administrator.",
+ "limit.core.plugins.sdk_mail_recipients": "Empfänger einer E-Mail eines SDK-Plugins",
+ "limit.core.plugins.sdk_mail_recipients.help": "Wie viele Personen eine E-Mail eines SDK-Plugins erreichen darf, mit den Mitgliedern ihrer Gruppen. Eine größere schlägt fehl und wartet auf einen Administrator.",
  "limit.core.plugins.sdk_open_files": "Offene Dateien eines SDK-Plugins",
  "limit.core.plugins.sdk_open_files.help": "Wie viele Dateien und Verbindungen ein SDK-Plugin gleichzeitig offen haben darf. Gilt ab dem nächsten Start des Plugins.",
  "permissions.grant_replace": "Die erste eigene Regel einer Kategorie ersetzt die Regeln von oben.",

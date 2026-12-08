@@ -84,3 +84,26 @@ func TestCheckNotification(t *testing.T) {
 		t.Fatalf("English: %q", got)
 	}
 }
+
+// TestCheckMail: the wiki checks an e-mail of a plugin's outbox again.
+func TestCheckMail(t *testing.T) {
+	ok := outboxMail{Site: "main", People: []int64{3}, Subject: map[string]string{"en": "S"}, Body: map[string]string{"en": "Text"}}
+	if err := checkMail(ok); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(m *outboxMail){
+		"no recipients":       func(m *outboxMail) { m.People = nil },
+		"too many people":     func(m *outboxMail) { m.People = make([]int64, 1001) },
+		"subject with a line": func(m *outboxMail) { m.Subject = map[string]string{"en": "a\r\nBcc: x@example.com"} },
+		"empty subject":       func(m *outboxMail) { m.Subject = map[string]string{"en": ""} },
+		"no body":             func(m *outboxMail) { m.Body = map[string]string{} },
+		"long body":           func(m *outboxMail) { m.Body = map[string]string{"en": strings.Repeat("x", 20001)} },
+		"site":                func(m *outboxMail) { m.Site = "../main" },
+	} {
+		m := ok
+		change(&m)
+		if err := checkMail(m); !errors.Is(err, plugindb.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

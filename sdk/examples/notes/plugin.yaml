@@ -3,8 +3,8 @@
 # migrations in migrations/ and lets the plugin reach only its database,
 # through a socket of the host (Host.DatabaseURL). Each added or deleted
 # note is recorded in the wiki's audit log through the outbox, in the
-# same transaction as the note; a note for someone notifies that person
-# the same way.
+# same transaction as the note; a note for someone notifies them the same
+# way and, if asked, sends it to them by e-mail.
 manifest_version: "1"
 id: example.notes
 version: 1.0.0
@@ -25,6 +25,9 @@ grants:
   - key: notify.send
     reason:
       text: {en: Tells a person about a note for them., de: Benachrichtigt eine Person über eine Notiz für sie.}
+  - key: mail.send
+    reason:
+      text: {en: "Sends a note by e-mail to the people it is for, when asked to.", de: "Schickt eine Notiz auf Wunsch per E-Mail an die Personen, für die sie ist."}
 notification_kinds:
   - kind: example.notes.for_you
     label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}
@@ -50,7 +53,7 @@ actions:
     permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "array", "maxItems": 20, "items": {"type": "integer", "minimum": 1}, "description": "ids of people to notify"}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "array", "maxItems": 20, "items": {"type": "integer", "minimum": 1}, "description": "ids of people to notify"}, "mail": {"type": "boolean", "description": "also send the note to them by e-mail"}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201
