@@ -155,6 +155,9 @@ Plugins
                                 server's interface or API
   plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
                                 call an action of an SDK plugin (checked like any request)
+  plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID
+                                the outbox of an SDK plugin: waiting or failed entries;
+                                try a failed one again or discard it (audit log)
   plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)

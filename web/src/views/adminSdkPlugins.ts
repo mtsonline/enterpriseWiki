@@ -5,7 +5,8 @@
 import { api, ApiError } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
-import { button, field, select, textArea, textInput } from '../components/ui';
+import { toast } from '../core/announce';
+import { button, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
@@ -127,6 +128,59 @@ function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
   return form;
 }
 
+interface OutboxEntry { uid: string; kind: string; body: unknown; attempts: number; created_at: string; state: string; error?: string }
+interface OutboxView { open: number; failed: number; done: number; entries: OutboxEntry[] }
+
+/**
+ * outboxSection shows the outbox of a plugin with a database: how many
+ * entries wait, and the failed ones, each to try again or to discard
+ * (both in the audit log; discarding keeps the entry's content there).
+ */
+async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (!p.database || p.error) return null;
+  const base = `admin/plugins/sdk/${encodeURIComponent(p.id)}/outbox`;
+  const section = h('section', { 'aria-labelledby': `outbox-${p.id}` });
+  const render = async (): Promise<void> => {
+    let v: OutboxView;
+    try { v = await api.get<OutboxView>(`${base}?state=failed`); } catch (e) {
+      // no database yet (the plugin never started): nothing to show
+      if (e instanceof ApiError && e.status === 404) { section.replaceChildren(); return; }
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (e: OutboxEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.outbox.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        if (discard) await api.del(`${base}/${encodeURIComponent(e.uid)}`);
+        else await api.post(`${base}/${encodeURIComponent(e.uid)}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.outbox.discarded' : 'plugins.sdk.outbox.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const heading = h('h3', { id: `outbox-${p.id}` }, t('plugins.sdk.outbox.title', { name: p.id }));
+    const counts = h('p', null, t('plugins.sdk.outbox.counts', { open: String(v.open), failed: String(v.failed), done: String(v.done) }));
+    if (!v.entries.length) {
+      section.replaceChildren(heading, counts);
+      return;
+    }
+    const headers = [t('plugins.sdk.outbox.created'), t('plugins.sdk.outbox.kind'), t('plugins.sdk.outbox.content'), t('plugins.sdk.outbox.error'), t('common.actions')];
+    section.replaceChildren(heading, counts,
+      h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.outbox.failed_caption', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...v.entries.map((e) => h('tr', null,
+          h('td', null, new Date(e.created_at).toLocaleString(document.documentElement.lang || undefined)),
+          h('td', null, h('code', null, e.kind)),
+          h('td', null, h('pre', { class: 'ew-code', tabindex: '0' }, JSON.stringify(e.body, null, 2))),
+          h('td', null, e.error ?? '', h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(e.attempts) }))),
+          h('td', null,
+            button(t('plugins.sdk.outbox.retry'), () => act(e, false), { ariaLabel: t('plugins.sdk.outbox.retry_label', { uid: e.uid }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(e, true), { variant: 'danger', ariaLabel: t('plugins.sdk.outbox.discard_label', { uid: e.uid }) })))))),
+      h('p', { class: 'ew-help', hidden: v.failed <= v.entries.length }, t('plugins.sdk.outbox.more', { n: String(v.entries.length) })));
+  };
+  await render();
+  return section;
+}
+
 /** settingsSection is the settings form of a plugin (null: it has none). */
 async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
   if (!p.settings_schema || p.error) return null;
@@ -155,5 +209,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
+    ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -9,8 +10,10 @@ import (
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 )
@@ -38,6 +41,59 @@ func (s *Server) routesPlugins() {
 			m = s.app.Instance.SDK
 		}
 		return map[string]any{"plugins": m.List()}, nil
+	})
+	// action: core.plugins.sdk.outbox.list (waiting or failed entries of an SDK plugin's outbox)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/outbox", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		state := r.URL.Query().Get("state")
+		if state == "" {
+			state = "failed"
+		}
+		if state != "open" && state != "failed" {
+			return nil, apperr.BadRequest("state is open or failed")
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		v, err := s.app.Instance.Outbox(r.Context(), r.PathValue("id"), state)
+		return v, outboxErr(err)
+	})
+	// action: core.plugins.sdk.outbox.retry (a failed entry waits again)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		id := r.PathValue("id")
+		e, err := s.app.Instance.OutboxRetry(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
+			return audit.Log(r.Context(), s.app.DB, "plugin.outbox.retry", "plugin", 0, nil,
+				map[string]any{"plugin": id, "uid": e.UID, "kind": e.Kind, "error": e.Error})
+		})
+		return e, outboxErr(err)
+	})
+	// action: core.plugins.sdk.outbox.discard (critical: deletes a failed entry; needs a recent sign-in)
+	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/outbox/{uid}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		id := r.PathValue("id")
+		// the audit entry keeps the entry's content: discarding loses nothing
+		// the log does not still show
+		e, err := s.app.Instance.OutboxDiscard(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
+			return audit.Log(r.Context(), s.app.DB, "plugin.outbox.discard", "plugin", 0, nil,
+				map[string]any{"plugin": id, "uid": e.UID, "kind": e.Kind, "error": e.Error, "attempts": e.Attempts, "body": e.Body})
+		})
+		return e, outboxErr(err)
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -329,4 +385,15 @@ func (s *Server) removablePlugins() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// outboxErr turns errors of an SDK plugin's outbox into answers.
+func outboxErr(err error) error {
+	switch {
+	case errors.Is(err, plugindb.ErrNoDatabase):
+		return apperr.NotFound("plugin database")
+	case errors.Is(err, plugindb.ErrNoEntry):
+		return apperr.NotFound("failed entry")
+	}
+	return err
 }

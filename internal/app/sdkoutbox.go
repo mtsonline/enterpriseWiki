@@ -132,3 +132,57 @@ func (in *Instance) forgetOutbox(ctx context.Context, pluginID string) error {
 	_, err := in.Shared.Exec(ctx, `DELETE FROM sdk_outbox_done WHERE plugin_id = $1 AND done_at < now() - interval '30 days'`, pluginID)
 	return err
 }
+
+// OutboxLimitShown is how many entries an administrator sees at once.
+const OutboxLimitShown = 100
+
+// withOutbox connects to the database of the SDK plugin as the wiki's
+// user for fn.
+func (in *Instance) withOutbox(ctx context.Context, pluginID string, fn func(c *pgx.Conn) error) error {
+	acct, err := plugindb.Lookup(ctx, in.Shared, pluginID)
+	if err != nil {
+		return err
+	}
+	c, err := plugindb.ConnectAsWiki(ctx, in.Config.Get().Database.URL, acct, "ewiki administration")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close(context.Background()) }()
+	return fn(c)
+}
+
+// Outbox lists the waiting or failed entries of an SDK plugin's outbox.
+func (in *Instance) Outbox(ctx context.Context, pluginID, state string) (plugindb.OutboxView, error) {
+	var v plugindb.OutboxView
+	err := in.withOutbox(ctx, pluginID, func(c *pgx.Conn) error {
+		var err error
+		v, err = plugindb.ListOutbox(ctx, c, state, OutboxLimitShown)
+		return err
+	})
+	return v, err
+}
+
+// OutboxRetry makes a failed entry of an SDK plugin's outbox wait again;
+// record writes the administrator's audit entry before the change counts.
+func (in *Instance) OutboxRetry(ctx context.Context, pluginID, uid string, record func(plugindb.Entry) error) (plugindb.Entry, error) {
+	var e plugindb.Entry
+	err := in.withOutbox(ctx, pluginID, func(c *pgx.Conn) error {
+		var err error
+		e, err = plugindb.RetryOutbox(ctx, c, uid, record)
+		return err
+	})
+	return e, err
+}
+
+// OutboxDiscard deletes a failed entry of an SDK plugin's outbox; record
+// writes the administrator's audit entry (with the entry's content)
+// before the deletion counts.
+func (in *Instance) OutboxDiscard(ctx context.Context, pluginID, uid string, record func(plugindb.Entry) error) (plugindb.Entry, error) {
+	var e plugindb.Entry
+	err := in.withOutbox(ctx, pluginID, func(c *pgx.Conn) error {
+		var err error
+		e, err = plugindb.DiscardOutbox(ctx, c, uid, record)
+		return err
+	})
+	return e, err
+}

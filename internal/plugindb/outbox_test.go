@@ -251,3 +251,75 @@ func TestOutboxExactlyOnce(t *testing.T) {
 		t.Fatalf("effects %d (counted %d), done %d; want 5 each", made, effects.Load(), done)
 	}
 }
+
+// TestOutboxAdmin: the administrator lists entries, tries a failed one
+// again or discards it; only failed entries, and the record (audit) is
+// part of the change.
+func TestOutboxAdmin(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	acct, c := e.outboxPlugin(t, []string{"audit.write"})
+	if got, err := Lookup(ctx, e.pool, acct.PluginID); err != nil || got.Role != acct.Role || got.Password != "" {
+		t.Fatalf("lookup %+v %v", got, err)
+	}
+	if _, err := Lookup(ctx, e.pool, "test.none"); !errors.Is(err, ErrNoDatabase) {
+		t.Fatalf("lookup of a plugin without database: %v", err)
+	}
+	for i := range 3 {
+		if _, err := c.Exec(ctx, `SELECT ewiki_outbox.audit('main', $1, 'page', $2, '{}')`, acct.PluginID+".x", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := &Outbox{PluginID: acct.PluginID, Limits: OutboxLimits{MaxAttempts: 1}, Log: slog.New(slog.DiscardHandler),
+		Apply: func(context.Context, string, Entry) error { return errors.New("the site is away") }}
+	pdb := e.inDB(t, acct.Role)
+	if _, err := o.Drain(ctx, pdb); err != nil {
+		t.Fatal(err)
+	}
+	v, err := ListOutbox(ctx, pdb, "failed", 2)
+	if err != nil || v.Failed != 3 || v.Open != 0 || len(v.Entries) != 2 || v.Entries[0].Error != "the site is away" {
+		t.Fatalf("list %+v %v", v, err)
+	}
+	if _, err := ListOutbox(ctx, pdb, "done", 2); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("list of done entries: %v", err)
+	}
+	uid := v.Entries[0].UID
+
+	// the record fails: nothing changes
+	if _, err := RetryOutbox(ctx, pdb, uid, func(Entry) error { return errors.New("no audit") }); err == nil {
+		t.Fatal("retry without record")
+	}
+	if _, err := DiscardOutbox(ctx, pdb, uid, func(Entry) error { return errors.New("no audit") }); err == nil {
+		t.Fatal("discard without record")
+	}
+	if v, _ := ListOutbox(ctx, pdb, "failed", 10); v.Failed != 3 {
+		t.Fatalf("after failed records: %+v", v)
+	}
+
+	var recorded []string
+	rec := func(en Entry) error { recorded = append(recorded, en.UID); return nil }
+	if en, err := RetryOutbox(ctx, pdb, uid, rec); err != nil || en.State != "open" || en.Attempts != 0 {
+		t.Fatalf("retry %+v %v", en, err)
+	}
+	if _, err := RetryOutbox(ctx, pdb, uid, rec); !errors.Is(err, ErrNoEntry) {
+		t.Fatalf("retry of an open entry: %v", err)
+	}
+	if _, err := DiscardOutbox(ctx, pdb, uid, rec); !errors.Is(err, ErrNoEntry) {
+		t.Fatalf("discard of an open entry: %v", err)
+	}
+	other := v.Entries[1].UID
+	if en, err := DiscardOutbox(ctx, pdb, other, rec); err != nil || en.UID != other || en.Kind != "audit" {
+		t.Fatalf("discard %+v %v", en, err)
+	}
+	for _, bad := range []string{"x", "'; DROP TABLE x; --", strings.ToUpper(other)} {
+		if _, err := DiscardOutbox(ctx, pdb, bad, rec); !errors.Is(err, ErrNoEntry) {
+			t.Fatalf("discard of %q: %v", bad, err)
+		}
+	}
+	if v, _ := ListOutbox(ctx, pdb, "open", 10); v.Open != 1 || v.Failed != 1 || len(v.Entries) != 1 || v.Entries[0].UID != uid {
+		t.Fatalf("at the end %+v", v)
+	}
+	if strings.Join(recorded, ",") != uid+","+other {
+		t.Fatalf("recorded %v", recorded)
+	}
+}

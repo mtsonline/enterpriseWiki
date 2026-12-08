@@ -354,4 +354,68 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'example.notes.%' AND user_id IS NOT NULL`).Scan(&plugAudit); err != nil || plugAudit != 0 {
 		t.Fatalf("an outbox entry acted as a person: %d %v", plugAudit, err)
 	}
+
+	// an administrator looks after failed entries: here the two done ones,
+	// set to failed as after a long outage
+	pdb, err = pgx.ConnectConfig(cctx, pcfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pdb.Close(context.Background()) }()
+	if _, err := pdb.Exec(cctx, `UPDATE ewiki_outbox.entries SET state = 'failed', last_error = 'the site was away'`); err != nil {
+		t.Fatal(err)
+	}
+	type view struct {
+		Open, Failed int
+		Entries      []struct {
+			UID   string `json:"uid"`
+			Error string `json:"error"`
+		} `json:"entries"`
+	}
+	var v view
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 2 || len(v.Entries) != 2 || v.Entries[0].Error != "the site was away" {
+		t.Fatalf("failed entries %+v", v)
+	}
+	plain.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, nil, 403)
+	plain.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 403)
+	plain.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 403)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox?state=done", nil, nil, 400)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.none/outbox", nil, nil, 404)
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/not-a-uid/retry", nil, nil, 404)
+
+	// tried again: the wiki took it over before, so it is not written twice
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 200)
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 404)
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox?state=open", nil, &v, 200)
+		if v.Open == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the retried entry was not taken over: %+v", v)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	var total int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE after->>'plugin' = 'example.notes' AND via = 'plugin'`).Scan(&total); err != nil || total != 2 {
+		t.Fatalf("audit entries after the retry: %d %v", total, err)
+	}
+
+	// discarded: gone from the outbox, its content kept in the audit log
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 1 || len(v.Entries) != 1 {
+		t.Fatalf("left %+v", v)
+	}
+	admin.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 200)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 0 {
+		t.Fatalf("after discarding %+v", v)
+	}
+	var kept, retried int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
+		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {
+		t.Fatalf("audit of the administrator: %d discarded, %d retried, %v", kept, retried, err)
+	}
 }

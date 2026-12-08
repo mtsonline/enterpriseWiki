@@ -512,13 +512,18 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 }
 
 const pluginSDKUsage = `usage: ewiki plugin sdk list
-       ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]`
+       ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
+       ewiki plugin sdk outbox list PLUGIN [--state open|failed]
+       ewiki plugin sdk outbox retry|discard PLUGIN UID`
 
 // pluginSDK: the SDK plugins of the development mode, and calling their
 // actions through the API (the same checks as from the browser).
 func (e *env) pluginSDK(args []string) error {
 	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+	}
+	if args[0] == "outbox" {
+		return e.pluginSDKOutbox(args[1:])
 	}
 	if args[0] != "call" || len(args) < 4 {
 		return errors.New(pluginSDKUsage)
@@ -542,6 +547,28 @@ func (e *env) pluginSDK(args []string) error {
 	// the API starts the plugin for this command's process when the call
 	// needs it (same data, own sockets) and ends it with the command
 	return e.apiBody(method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, *as)
+}
+
+// pluginSDKOutbox: the outbox of an SDK plugin, through the API.
+func (e *env) pluginSDKOutbox(args []string) error {
+	if len(args) < 2 {
+		return errors.New(pluginSDKUsage)
+	}
+	base := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[1]) + "/outbox"
+	switch {
+	case args[0] == "list":
+		fs := flag.NewFlagSet("plugin sdk outbox list", flag.ContinueOnError)
+		state := fs.String("state", "failed", "open or failed")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		return e.apiBody("GET", base+"?state="+url.QueryEscape(*state), nil, "")
+	case args[0] == "retry" && len(args) == 3:
+		return e.apiBody("POST", base+"/"+url.PathEscape(args[2])+"/retry", nil, "")
+	case args[0] == "discard" && len(args) == 3:
+		return e.apiBody("DELETE", base+"/"+url.PathEscape(args[2]), nil, "")
+	}
+	return errors.New(pluginSDKUsage)
 }
 
 // externalWarning is shown before an external core plugin is installed.
