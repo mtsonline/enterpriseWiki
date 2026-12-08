@@ -512,6 +512,7 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 }
 
 const pluginSDKUsage = `usage: ewiki plugin sdk list
+       ewiki plugin sdk inspect FILE.ewp
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
@@ -524,6 +525,13 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
 func (e *env) pluginSDK(args []string) error {
 	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+	}
+	if args[0] == "inspect" && len(args) == 2 {
+		body, ct, err := multipartBody(nil, [][2]string{{"package", args[1]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/package/inspect", body, ct, "")
 	}
 	if args[0] == "outbox" || args[0] == "events" {
 		return e.pluginSDKQueue(args[0], args[1:])

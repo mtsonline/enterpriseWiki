@@ -155,6 +155,8 @@ Plugins
                                 server's interface or API
   plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
                                 call an action of an SDK plugin (checked like any request)
+  plugin sdk inspect FILE.ewp    read the package of an SDK plugin as the wiki will: its
+                                files, grants and events (nothing is installed)
   plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID
                                 the outbox of an SDK plugin: waiting or failed entries;
                                 try a failed one again or discard it (audit log)

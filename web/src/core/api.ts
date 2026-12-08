@@ -175,6 +175,20 @@ export async function postRaw<T>(path: string, body: Blob, contentType = 'applic
   return data as T;
 }
 
+/** Sends a multipart form (e.g. a plugin package) and returns the JSON answer. */
+export async function postForm<T>(path: string, body: FormData): Promise<T> {
+  const url = path.startsWith('/') ? path : `/api/v1/${path}`;
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader() } });
+  } catch {
+    throw new ApiError(0, 'network', 'network error');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? res.statusText);
+  return data as T;
+}
+
 /** Formats a byte count. */
 export function humanSize(n: number): string {
   const u = ['B', 'KB', 'MB', 'GB', 'TB'];

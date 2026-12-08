@@ -550,6 +550,28 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('SDK plugin console');
 });
 
+test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {
+  // tests/fixtures/example.inspect.ewp: made with "ewiki-plugin pack" from a
+  // manifest of example.inspect (grant audit.write) and a program for linux-amd64
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: /^(check the package of an sdk plugin|paket eines sdk-plugins prüfen)$/i }) });
+  await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles(new URL('./fixtures/example.inspect.ewp', import.meta.url).pathname);
+  await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
+  const result = panel.getByRole('status');
+  await result.getByRole('heading', { name: /inspect example 1\.0\.0|prüfbeispiel 1\.0\.0/i }).waitFor();
+  await result.getByText(/(not signed|nicht signiert)/i).waitFor();
+  await result.getByText('audit.write').waitFor();
+  await result.getByRole('cell', { name: 'bin/linux-amd64/example.inspect' }).waitFor();
+  await a11y('SDK plugin package');
+  // something that is no package: refused, nothing shown as a package
+  const logged = errors.length;
+  await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles({ name: 'notes.ewp', mimeType: 'application/octet-stream', buffer: Buffer.from('not a package') });
+  await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
+  await result.locator('.ew-form-alert').waitFor();
+  errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
+});
+
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {
   let notes;
   for (let i = 0; i < 75; i++) {
