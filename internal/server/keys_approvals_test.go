@@ -300,7 +300,8 @@ func TestKeyApprovals(t *testing.T) {
 			renewPolicy = p
 		}
 	}
-	if others != 3 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
+	// backup, emergency code, renewal and the keys for plugin packages
+	if others != 4 || renewPolicy.Action != "core.keys.renew" || renewPolicy.Approvals != 0 || renewPolicy.WaitHours != 24 || policies.Approvers != 2 {
 		t.Fatalf("policies after the approved change: %+v", policies)
 	}
 
