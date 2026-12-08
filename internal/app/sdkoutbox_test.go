@@ -43,6 +43,8 @@ func TestCheckAuditEntry(t *testing.T) {
 // the wiki, an object of the wiki.
 func TestCheckNotification(t *testing.T) {
 	mail.RegisterKindText("example.notes.for_you", map[string]string{"en": "A note for you"}, false)
+	// a registered kind of another plugin: refused for its namespace alone
+	mail.RegisterKindText("example.other.for_you", map[string]string{"en": "Another plugin's kind"}, false)
 	link, kind, id := "/c/5", "category", int64(5)
 	ok := outboxNotification{Site: "main", Kind: "example.notes.for_you", People: []int64{3}, Title: map[string]string{"en": "T"},
 		Body: map[string]string{"en": ""}, Link: &link, ObjectKind: &kind, ObjectID: &id}
