@@ -28,4 +28,5 @@ rm -rf "$dir/package-src" "$dir/example.package.ewp"
 mkdir -p "$dir/package-src/bin/linux-$(go env GOARCH)"
 (cd sdk && CGO_ENABLED=0 go build -o "$dir/package-src/bin/linux-$(go env GOARCH)/example.package" ./examples/package)
 cp sdk/examples/package/plugin.yaml "$dir/package-src/plugin.yaml"
+cp sdk/examples/package/sbom.cdx.json "$dir/package-src/sbom.cdx.json"
 (cd sdk && go run ./cmd/ewiki-plugin pack "$dir/package-src" "$dir/example.package.ewp")

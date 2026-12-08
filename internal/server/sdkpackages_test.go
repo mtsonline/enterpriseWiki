@@ -410,16 +410,7 @@ func TestSDKPackageModules(t *testing.T) {
 	}
 	pack := func(skip string) []byte {
 		t.Helper()
-		comps := []map[string]any{}
-		for _, d := range bi.Deps {
-			if d.Path == skip {
-				continue
-			}
-			comps = append(comps, map[string]any{"name": d.Path, "version": d.Version, "purl": "pkg:golang/" + d.Path + "@" + d.Version,
-				"licenses": []any{map[string]any{"license": map[string]any{"id": "Apache-2.0"}}}})
-		}
-		b, _ := json.Marshal(map[string]any{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": comps})
-		_ = os.WriteFile(filepath.Join(src, "sbom.cdx.json"), b, 0o644)
+		writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), skip)
 		var data bytes.Buffer
 		if err := pkg.PackDir(src, &data); err != nil {
 			t.Fatal(err)

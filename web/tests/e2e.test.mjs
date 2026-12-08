@@ -669,7 +669,7 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
   await page.locator('.ew-toast', { hasText: /example\.package 1\.0\.0/ }).first().waitFor();
   await idle();
-  await panel.getByRole('button', { name: /^(install|installieren): example\.package 1\.0\.0$/i }).click();
+  await panel.getByRole('button', { name: /^(install|installieren:) example\.package 1\.0\.0$/i }).click();
   const dlg = page.locator('dialog[open]');
   await dlg.getByText(/(not signed|nicht signiert)/i).waitFor();
   await dlg.getByText(/(no grants and no network targets|keine freigaben und keine netz-ziele)/i).waitFor();
