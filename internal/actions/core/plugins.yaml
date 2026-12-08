@@ -184,6 +184,57 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none", "event": "1"}'
         status: 403
+  - id: core.plugins.sdk.options.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/options
+    summary:
+      text:
+        en: Show what an SDK plugin may do beyond its grants (e-mails)
+        de: Zeigen, was ein SDK-Plugin über seine Rechte hinaus darf (E-Mails)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, options], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.options.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/plugins/sdk/{id}/options
+    summary:
+      text:
+        en: Allow an SDK plugin e-mails to other addresses, HTML or attachments
+        de: Einem SDK-Plugin E-Mails an andere Adressen, HTML oder Anhänge erlauben
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"mail_external": {"type": "boolean"}, "mail_html": {"type": "boolean"}, "mail_attachments": {"type": "boolean"}}}'
+    success_status: 200
+    safety: {changes: true, recent_sign_in: true, idempotent: true, audit_event: plugin.sdk.options}
+    cli: {command: [plugin, sdk, options], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Save, de: Speichern}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"mail_external": false}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"mail_external": false}'
+        status: 403
   - id: core.plugins.sdk.call.get
     category: CATEGORY_ACTION
     method: GET

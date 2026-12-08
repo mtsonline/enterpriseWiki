@@ -161,6 +161,9 @@ Plugins
   plugin sdk events list PLUGIN [--state open|failed] | retry PLUGIN EVENT | discard PLUGIN EVENT
                                 the events of an SDK plugin: waiting or failed ones;
                                 deliver a failed one again or discard it (audit log)
+  plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]
+                                what an SDK plugin may do beyond its grants: e-mail to other
+                                addresses, HTML and attachments in e-mails (audit log)
   plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)

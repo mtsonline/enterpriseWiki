@@ -516,7 +516,8 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
        ewiki plugin sdk events list PLUGIN [--state open|failed]
-       ewiki plugin sdk events retry|discard PLUGIN EVENT`
+       ewiki plugin sdk events retry|discard PLUGIN EVENT
+       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]`
 
 // pluginSDK: the SDK plugins of the development mode, and calling their
 // actions through the API (the same checks as from the browser).
@@ -526,6 +527,9 @@ func (e *env) pluginSDK(args []string) error {
 	}
 	if args[0] == "outbox" || args[0] == "events" {
 		return e.pluginSDKQueue(args[0], args[1:])
+	}
+	if args[0] == "options" {
+		return e.pluginSDKOptions(args[1:])
 	}
 	if args[0] != "call" || len(args) < 4 {
 		return errors.New(pluginSDKUsage)
@@ -572,6 +576,53 @@ func (e *env) pluginSDKQueue(queue string, args []string) error {
 		return e.apiBody("DELETE", base+"/"+url.PathEscape(args[2]), nil, "")
 	}
 	return errors.New(pluginSDKUsage)
+}
+
+// pluginSDKOptions shows or changes what an SDK plugin may do beyond its
+// grants, through the API; switches not named keep their value.
+func (e *env) pluginSDKOptions(args []string) error {
+	if len(args) == 0 {
+		return errors.New(pluginSDKUsage)
+	}
+	path := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[0]) + "/options"
+	fs := flag.NewFlagSet("plugin sdk options", flag.ContinueOnError)
+	external := fs.String("mail-external", "", "on or off: e-mail to addresses of no person of the wiki")
+	html := fs.String("mail-html", "", "on or off: HTML in e-mails")
+	attachments := fs.String("mail-attachments", "", "on or off: attachments in e-mails")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *external == "" && *html == "" && *attachments == "" {
+		return e.apiBody("GET", path, nil, "")
+	}
+	code, out, err := e.call("GET", path, nil, "")
+	if err != nil {
+		return err
+	}
+	if code >= 400 {
+		e.ewrite(out) //nolint:errcheck
+		return fmt.Errorf("HTTP %d", code)
+	}
+	var cur map[string]bool
+	if err := json.Unmarshal(out, &cur); err != nil {
+		return err
+	}
+	for key, v := range map[string]string{"mail_external": *external, "mail_html": *html, "mail_attachments": *attachments} {
+		switch v {
+		case "":
+		case "on":
+			cur[key] = true
+		case "off":
+			cur[key] = false
+		default:
+			return fmt.Errorf("--%s: on or off", strings.ReplaceAll(key, "_", "-"))
+		}
+	}
+	b, err := json.Marshal(cur)
+	if err != nil {
+		return err
+	}
+	return e.apiBody("PUT", path, b, "")
 }
 
 // externalWarning is shown before an external core plugin is installed.

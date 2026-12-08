@@ -642,6 +642,21 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': null } });
   }
 
+  // e-mails to other addresses only after the administrator allowed them
+  // for the plugin; saving goes into the audit log
+  await assert.rejects(call('POST', '/api/v1/x/example.notes/notes', { text: `Outside ${run}`, for: [me.user.id], mail: true, mail_to: ['guest@example.org'] }),
+    /: 403 /, 'other addresses before they are allowed');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(e-mails of|e-mails von) example\.notes$/i }) });
+  const external = mailForm.getByRole('checkbox', { name: /^(also to addresses of no person of the wiki|auch an adressen, die zu keiner person im wiki gehören)$/i });
+  await external.check();
+  await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
+  assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/example.notes/options')).mail_external, true);
+  await a11y('SDK plugin e-mail options');
+  await call('PUT', '/api/v1/admin/plugins/sdk/example.notes/options', {});
+
   // events: the plugin counts changes of a page; paused, its events fail
   // and wait for an administrator, who delivers one again and discards one
   const evCat = await call('POST', '/api/v1/categories', { titles: { en: `Events ${run}` } });
