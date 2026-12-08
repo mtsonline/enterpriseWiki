@@ -5,12 +5,14 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"debug/buildinfo"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -383,4 +385,54 @@ func (c *client) upload2(t *testing.T, path, field string, data []byte) (int, ma
 	b, _ := io.ReadAll(res.Body)
 	_ = json.Unmarshal(b, &out)
 	return res.StatusCode, out
+}
+
+// TestSDKPackageModules: every Go module compiled into a program must be in
+// the bill of materials (read from the program itself, debug/buildinfo).
+func TestSDKPackageModules(t *testing.T) {
+	src := t.TempDir()
+	prog := filepath.Join(src, "bin", "linux-amd64", "example.hello")
+	build := exec.Command("go", "build", "-o", prog, "./examples/hello")
+	build.Dir = "../../sdk"
+	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOARCH=amd64")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
+	bi, err := buildinfo.ReadFile(prog)
+	if err != nil || len(bi.Deps) == 0 {
+		t.Fatalf("buildinfo: %v", err)
+	}
+	pack := func(skip string) []byte {
+		t.Helper()
+		comps := []map[string]any{}
+		for _, d := range bi.Deps {
+			if d.Path == skip {
+				continue
+			}
+			comps = append(comps, map[string]any{"name": d.Path, "version": d.Version, "purl": "pkg:golang/" + d.Path + "@" + d.Version,
+				"licenses": []any{map[string]any{"license": map[string]any{"id": "Apache-2.0"}}}})
+		}
+		b, _ := json.Marshal(map[string]any{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": comps})
+		_ = os.WriteFile(filepath.Join(src, "sbom.cdx.json"), b, 0o644)
+		var data bytes.Buffer
+		if err := pkg.PackDir(src, &data); err != nil {
+			t.Fatal(err)
+		}
+		return data.Bytes()
+	}
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	missing := bi.Deps[0].Path
+	if code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", pack(missing)); code != 400 || !strings.Contains(fmt.Sprint(v), missing) {
+		t.Fatalf("a module not listed: %d %v", code, v)
+	}
+	if code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", pack("")); code != 201 {
+		t.Fatalf("all modules listed: %d %v", code, v)
+	}
 }

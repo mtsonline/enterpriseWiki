@@ -5181,4 +5181,11 @@ var traps = []trap{
 		New:  "\tif view.NoSBOM && false {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
 	},
+	{
+		ID: "package.submit-modules", About: "a package whose program contains a Go module the bill of materials does not list is handed in",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\t\t\tif !listed[m.Path] && !listed[d.Path] {",
+		New:  "\t\t\tif false && !listed[m.Path] && !listed[d.Path] {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageModules$",
+	},
 }

@@ -10,14 +10,17 @@ package app
 // records in the shared schema (sdk_packages).
 
 import (
+	"archive/tar"
 	"context"
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,6 +71,9 @@ type SDKPackageView struct {
 	// NoSBOM: the package carries none.
 	Licenses []string `json:"licenses"`
 	NoSBOM   bool     `json:"no_sbom,omitempty"`
+	// sbomModules are the Go modules the bill of materials lists (by
+	// module path, from the name or the purl pkg:golang/…).
+	sbomModules map[string]bool
 }
 
 // sdkPackageLimits are the limits of the expert settings for packages.
@@ -141,7 +147,7 @@ func (a *App) ReadSDKPackage(ctx context.Context, r io.Reader) (*SDKPackageView,
 	}
 	if sbom == nil {
 		v.NoSBOM = true
-	} else if v.Licenses, err = sbomLicenses(sbom); err != nil {
+	} else if v.Licenses, v.sbomModules, err = sbomLicenses(sbom); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -171,7 +177,7 @@ var permittedLicenses = map[string]bool{
 // and refuses a component whose licence is not on the permitted list, or
 // that names none. An expression ("MIT OR Apache-2.0") passes when one
 // alternative of each OR is permitted and every part of an AND is.
-func sbomLicenses(b []byte) ([]string, error) {
+func sbomLicenses(b []byte) ([]string, map[string]bool, error) {
 	type lic struct {
 		License *struct {
 			ID   string `json:"id"`
@@ -184,17 +190,28 @@ func sbomLicenses(b []byte) ([]string, error) {
 		Components []struct {
 			Name     string `json:"name"`
 			Version  string `json:"version"`
+			PURL     string `json:"purl"`
 			Licenses []lic  `json:"licenses"`
 		} `json:"components"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil || doc.BOMFormat != "CycloneDX" {
-		return nil, apperr.BadRequest("%s is not a CycloneDX bill of materials in JSON", pkg.SBOM)
+		return nil, nil, apperr.BadRequest("%s is not a CycloneDX bill of materials in JSON", pkg.SBOM)
 	}
 	seen := map[string]bool{}
 	out := []string{}
+	modules := map[string]bool{}
 	for _, c := range doc.Components {
+		modules[c.Name] = true
+		if path, ok := strings.CutPrefix(c.PURL, "pkg:golang/"); ok {
+			if i := strings.IndexAny(path, "@?#"); i >= 0 {
+				path = path[:i]
+			}
+			if p, err := url.PathUnescape(path); err == nil {
+				modules[p] = true
+			}
+		}
 		if len(c.Licenses) == 0 {
-			return nil, apperr.BadRequest("the component %s %s names no licence", c.Name, c.Version)
+			return nil, nil, apperr.BadRequest("the component %s %s names no licence", c.Name, c.Version)
 		}
 		for _, l := range c.Licenses {
 			expr := l.Expression
@@ -202,7 +219,7 @@ func sbomLicenses(b []byte) ([]string, error) {
 				expr = l.License.ID
 			}
 			if expr == "" || !licenseExprPermitted(expr) {
-				return nil, apperr.BadRequest("the component %s %s has the licence %q, which is not on the permitted list", c.Name, c.Version, expr)
+				return nil, nil, apperr.BadRequest("the component %s %s has the licence %q, which is not on the permitted list", c.Name, c.Version, expr)
 			}
 			if !seen[expr] {
 				seen[expr] = true
@@ -210,7 +227,7 @@ func sbomLicenses(b []byte) ([]string, error) {
 			}
 		}
 	}
-	return out, nil
+	return out, modules, nil
 }
 
 // licenseExprPermitted checks a simple SPDX expression without brackets:
@@ -311,6 +328,11 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 	// materials the licences could not be checked
 	if view.NoSBOM {
 		return nil, apperr.BadRequest("the package has no bill of materials (sbom.cdx.json, CycloneDX); it is needed for installing")
+	}
+	// decision of the project owner, 08.12.2026: every Go module compiled
+	// into a program must be in the bill of materials
+	if err := checkProgramModules(tmp.Name(), view.sbomModules); err != nil {
+		return nil, err
 	}
 	if a.Instance != nil && a.Instance.SDK != nil {
 		for _, p := range a.Instance.SDK.List() {
@@ -457,4 +479,57 @@ func (a *App) registerSDKPackageJobs() {
 		}
 		return err
 	}})
+}
+
+// checkProgramModules reads the Go modules compiled into every program of
+// the package (debug/buildinfo; a program that is not a Go program has
+// none to read) and refuses one that the bill of materials does not list.
+// The package is an uncompressed tar, so each program lies at a known
+// place in the file and is read there without copying it.
+func checkProgramModules(file string, listed map[string]bool) error {
+	f, err := os.Open(file) // #nosec G304 -- the package just handed in, below the wiki's storage
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	cr := &countingReader{r: f}
+	tr := tar.NewReader(cr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, _, ok := pkg.Program(h.Name); !ok || h.Typeflag != tar.TypeReg {
+			continue
+		}
+		bi, err := buildinfo.Read(io.NewSectionReader(f, cr.n, h.Size))
+		if err != nil {
+			continue // not a Go program
+		}
+		for _, d := range bi.Deps {
+			m := d
+			if d.Replace != nil {
+				m = d.Replace
+			}
+			if !listed[m.Path] && !listed[d.Path] {
+				return apperr.BadRequest("the program %s contains the Go module %s %s, which the bill of materials does not list", h.Name, m.Path, m.Version)
+			}
+		}
+	}
+}
+
+// countingReader counts the bytes read: after tar.Reader.Next the count is
+// where the entry's content starts (tar reads whole blocks, no further).
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }

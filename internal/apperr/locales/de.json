@@ -28,6 +28,7 @@
  "the plugin %s runs in the development mode (plugins.sdk_dev); remove it there first": "Das Plugin %s läuft im Entwicklungsmodus (plugins.sdk_dev); entfernen Sie es dort zuerst",
  "the plugin did not answer": "Das Plugin hat nicht geantwortet",
  "the plugin does not run": "Das Plugin läuft nicht",
+ "the program %s contains the Go module %s %s, which the bill of materials does not list": "Das Programm %s enthält das Go-Modul %s %s, das die Stückliste nicht nennt",
  "the request could not be read": "Die Anfrage ließ sich nicht lesen",
  "the storage needs an https address (http only on the same computer) without access data, query or path": "Der Speicher braucht eine https-Adresse (http nur auf demselben Computer) ohne Zugangsdaten, Abfrage oder Pfad",
  "invalid bucket name": "Ungültiger Bucket-Name",
