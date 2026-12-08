@@ -4,7 +4,9 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -12,7 +14,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -84,7 +90,7 @@ func TestSDKPackageInspect(t *testing.T) {
 	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
 
 	code, v := admin.inspect(t, "package", packageOf(t, good))
-	if code != 200 || v["id"] != "acme.inspect" || v["version"] != "2.1.0" || v["signed"] != false {
+	if code != 200 || v["id"] != "acme.inspect" || v["version"] != "2.1.0" || v["signature"].(map[string]any)["level"] != "unsigned" {
 		t.Fatalf("inspect: %d %v", code, v)
 	}
 	if d, ok := v["description"].(map[string]any); !ok || len(d) != 0 {
@@ -134,9 +140,136 @@ func TestSDKPackageInspect(t *testing.T) {
 		t.Fatalf("a package over the limit: %d", code)
 	}
 
+	// signatures: the level of the key, and a refusal when it does not hold
+	project, partner, stranger := newPackageKey(t), newPackageKey(t), newPackageKey(t)
+	old := sdkplugins.OfficialPackageKeys
+	sdkplugins.OfficialPackageKeys = []pkg.PublicKey{project.Public()}
+	t.Cleanup(func() { sdkplugins.OfficialPackageKeys = old })
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_package_mb": 256, "core.plugins.sdk_package_file_mb": 128}}, nil, 200)
+	level := func(data []byte) (int, map[string]any) {
+		code, v := admin.inspect(t, "package", data)
+		sig, _ := v["signature"].(map[string]any)
+		if code != 200 {
+			return code, v
+		}
+		return code, sig
+	}
+	if code, sig := level(signPackage(t, packageOf(t, good), project, nil)); code != 200 || sig["level"] != "official" || sig["key"] != project.Public().ID() {
+		t.Fatalf("official: %d %v", code, sig)
+	}
+	endorsed, err := pkg.Endorse(project, "Example Partner", partner.Public(), []string{"acme"}, time.Now().AddDate(0, 1, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, sig := level(signPackage(t, packageOf(t, good), partner, endorsed)); code != 200 || sig["level"] != "verified" || sig["partner"] != "Example Partner" {
+		t.Fatalf("verified: %d %v", code, sig)
+	}
+	ended, _ := pkg.Endorse(project, "Example Partner", partner.Public(), []string{"acme"}, time.Now().AddDate(0, 0, -2))
+	if code, v := level(signPackage(t, packageOf(t, good), partner, ended)); code != 400 || !strings.Contains(fmt.Sprint(v), "ended") {
+		t.Fatalf("an ended endorsement: %d %v", code, v)
+	}
+	if code, v := level(signPackage(t, packageOf(t, good), stranger, nil)); code != 400 || !strings.Contains(fmt.Sprint(v), "does not trust") {
+		t.Fatalf("a key the wiki does not trust: %d %v", code, v)
+	}
+
 	// instance administrators only, not who manages plugins on a site
 	other := csUser(t, e, admin, "pkgmanager", "core.plugins.manage")
 	if code, _ := other.inspect(t, "package", packageOf(t, good)); code != 403 {
 		t.Fatalf("not an administrator: %d", code)
+	}
+}
+
+func newPackageKey(t *testing.T) *pkg.PrivateKey {
+	t.Helper()
+	k, err := pkg.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// signPackage signs a package of acme.inspect 2.1.0 (inspectManifest).
+func signPackage(t *testing.T, data []byte, key *pkg.PrivateKey, e *pkg.Endorsement) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := pkg.Sign(bytes.NewReader(data), &out, "acme.inspect", "2.1.0", key, e, pkg.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// TestSDKPackageKeys: an instance administrator trusts a key of the
+// organization through a request (confirmed with a signature, in the key
+// log); a package signed with it then has the level organization, until
+// the key is removed the same way. Who manages keys without being an
+// instance administrator cannot ask.
+func TestSDKPackageKeys(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	inst := newKeyVoter(t, admin, origin)
+	org := newPackageKey(t)
+	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF"}
+	signedPkg := signPackage(t, packageOf(t, good), org, nil)
+	if code, _ := admin.inspect(t, "package", signedPkg); code != 400 {
+		t.Fatalf("a key not yet trusted: %d", code)
+	}
+
+	// not an instance administrator: refused, even with the right to manage keys
+	keeper := csUser(t, e, admin, "pkgkeeper", "core.keys.manage", "core.plugins.manage")
+	if code := keeper.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": org.Public().String(), "name": "Build team"}}, nil); code != 403 {
+		t.Fatalf("a keeper who is no instance administrator: %d", code)
+	}
+	// a key that is no key, a name on two lines
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": "bm90IGEga2V5", "name": "Build team"}}, nil); code != 400 {
+		t.Fatalf("not a key: %d", code)
+	}
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": org.Public().String(), "name": "Build\nteam"}}, nil); code != 400 {
+		t.Fatalf("a name on two lines: %d", code)
+	}
+
+	r := inst.request(t, "core.plugins.sdk.keys", map[string]any{"add": org.Public().String(), "name": "Build team"})
+	if code, after := inst.vote(t, r.ID, "confirm"); code != 200 || after.State != "done" {
+		t.Fatalf("trust the key: %d %+v", code, after)
+	}
+	var list struct {
+		Keys []struct {
+			KeyID string `json:"key_id"`
+			Name  string `json:"name"`
+		} `json:"keys"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/keys", nil, &list, 200)
+	if len(list.Keys) != 1 || list.Keys[0].KeyID != org.Public().ID() || list.Keys[0].Name != "Build team" {
+		t.Fatalf("keys %+v", list)
+	}
+	if code, v := admin.inspect(t, "package", signedPkg); code != 200 || v["signature"].(map[string]any)["level"] != "organization" {
+		t.Fatalf("organization: %d %v", code, v)
+	}
+	var logged int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM key_log WHERE event='trust' AND key='core.plugins.sdk.keys'`).Scan(&logged); err != nil || logged != 1 {
+		t.Fatalf("key log: %d %v", logged, err)
+	}
+
+	r = inst.request(t, "core.plugins.sdk.keys", map[string]any{"remove": org.Public().ID()})
+	if code, after := inst.vote(t, r.ID, "confirm"); code != 200 || after.State != "done" {
+		t.Fatalf("remove the key: %d %+v", code, after)
+	}
+	if code, _ := admin.inspect(t, "package", signedPkg); code != 400 {
+		t.Fatalf("a removed key: %d", code)
+	}
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"remove": org.Public().ID()}}, nil); code != 404 {
+		t.Fatalf("remove a key that is not there: %d", code)
 	}
 }

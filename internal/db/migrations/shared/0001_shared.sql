@@ -112,3 +112,15 @@ CREATE TABLE sdk_event_resync (
     types     text[] NOT NULL,
     since     timestamptz NOT NULL DEFAULT now()
 );
+
+-- Keys of the organization for packages of SDK plugins (plan P5b): a
+-- package signed with one has the level "organization". Changed only
+-- through an approved request of the main site (core.plugins.sdk.keys).
+CREATE TABLE sdk_package_keys (
+    key_id      text PRIMARY KEY CHECK (key_id ~ '^[0-9a-f]{64}$'),  -- SHA-256 of the key
+    public_key  text NOT NULL,                                        -- base64: Ed25519 and ML-DSA-65
+    name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    added_at    timestamptz NOT NULL DEFAULT now(),
+    added_by    bigint,
+    request_id  bigint                                                -- the request of the main site
+);

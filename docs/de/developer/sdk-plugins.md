@@ -198,6 +198,7 @@ Das Verzeichnis darf nur diese Dateien enthalten; alles andere wird abgelehnt, n
 
 | Pfad | Was |
 | --- | --- |
+| `MANIFEST.sig` | die Signatur (schreibt `ewiki-plugin sign`, siehe unten) |
 | `plugin.yaml` | das Manifest |
 | `bin/linux-<arch>/<plugin-id>` | das Programm je Prozessorarchitektur (`amd64`, `arm64`), z. B. `bin/linux-amd64/acme.board`; es muss nach dem Plugin heißen |
 | `migrations/NNNN_name.sql` | die Migrationen der eigenen Datenbank |
@@ -206,7 +207,30 @@ Das Verzeichnis darf nur diese Dateien enthalten; alles andere wird abgelehnt, n
 | `LICENSES/…` | Lizenztexte |
 | `sbom.cdx.json` | die Stückliste (CycloneDX) |
 
-`MANIFEST.sha256` steht als erste Datei im Archiv und enthält die SHA-256 jeder anderen Datei; `plugin.yaml` steht an zweiter Stelle. Das Packen ist reproduzierbar: Dasselbe Verzeichnis ergibt immer dieselben Bytes (sortiert, feste Zeiten, Eigentümer und Rechte). Der Leser lehnt Verknüpfungen, Geräte, absolute Pfade, `..`, doppelte Pfade, in `MANIFEST.sha256` fehlende oder zusätzliche Dateien und jede nicht passende Prüfsumme ab. Grenzen (Experteneinstellungen des Wikis): das ganze Paket (`core.plugins.sdk_package_mb`, 256 MB), eine Datei (`core.plugins.sdk_package_file_mb`, 128 MB) und die Zahl der Dateien (`core.plugins.sdk_package_files`, 1000). Signaturen und das Installieren von Paketen folgen (Plan P5b, P5c); bis dahin läuft ein Paket nur im Entwicklungsmodus. **Administration → Plugins → Paket eines SDK-Plugins prüfen**, `ewiki plugin sdk inspect DATEI.ewp` und `POST /api/v1/admin/plugins/sdk/package/inspect` zeigen, was das Wiki aus einem Paket liest, ohne es zu installieren.
+`MANIFEST.sha256` steht als erste Datei im Archiv und enthält die SHA-256 jeder anderen Datei; `plugin.yaml` steht an zweiter Stelle. Das Packen ist reproduzierbar: Dasselbe Verzeichnis ergibt immer dieselben Bytes (sortiert, feste Zeiten, Eigentümer und Rechte). Der Leser lehnt Verknüpfungen, Geräte, absolute Pfade, `..`, doppelte Pfade, in `MANIFEST.sha256` fehlende oder zusätzliche Dateien und jede nicht passende Prüfsumme ab. Grenzen (Experteneinstellungen des Wikis): das ganze Paket (`core.plugins.sdk_package_mb`, 256 MB), eine Datei (`core.plugins.sdk_package_file_mb`, 128 MB) und die Zahl der Dateien (`core.plugins.sdk_package_files`, 1000). Das Installieren von Paketen folgt (Plan P5c); bis dahin läuft ein Paket nur im Entwicklungsmodus. **Administration → Plugins → Paket eines SDK-Plugins prüfen**, `ewiki plugin sdk inspect DATEI.ewp` und `POST /api/v1/admin/plugins/sdk/package/inspect` zeigen, was das Wiki aus einem Paket liest, ohne es zu installieren.
+
+### Signieren
+
+```bash
+ewiki-plugin keygen ./acme                    # acme.key (geheim, Rechte 0600) und acme.pub
+ewiki-plugin sign ./acme.board-1.0.0.ewp ./acme.key
+ewiki-plugin check ./acme.board-1.0.0.ewp     # nennt den Schlüssel der Signatur
+```
+
+Die Signatur ist hybrid: Ed25519 zusammen mit ML-DSA-65; beide Teile müssen gültig sein. Sie deckt `MANIFEST.sha256` (und damit jede Datei) zusammen mit Plugin-ID und Version ab und gilt so nie für ein anderes Plugin oder eine andere Version. `sign` schreibt sie als `MANIFEST.sig` an die zweite Stelle des Archivs und ersetzt eine frühere; die Dateien bleiben gleich. Halten Sie die `.key`-Datei geheim: Wer sie hat, signiert in Ihrem Namen.
+
+Das Wiki bestimmt die **Stufe** nach dem Schlüssel:
+
+| Stufe | Signiert mit |
+| --- | --- |
+| Offiziell | einem Schlüssel des Projekts, der im Wiki eingebaut ist |
+| Geprüft | dem Schlüssel eines Partners, den das Projekt bestätigt hat (eine Bestätigung für die Namensräume des Partners bis zu einem Datum, in `MANIFEST.sig` enthalten) |
+| Organisation | einem Schlüssel, dem die Administratoren des Wikis vertrauen (*Schlüssel für Plugin-Pakete*, siehe Admin-Doku) |
+| Unsigniert | keine Signatur: läuft nur im Entwicklungsmodus |
+
+Eine Signatur, die nicht stimmt, eine abgelaufene oder nicht passende Bestätigung oder ein Schlüssel, dem das Wiki nicht vertraut: Das Wiki lehnt das Paket ab. Es behandelt es nie als unsigniert. Ein Partner bekommt die Bestätigung vom Projekt als Datei und signiert damit: `ewiki-plugin sign DATEI.ewp partner.key bestaetigung.json`. Das Projekt erstellt sie mit `ewiki-plugin endorse PROJEKT.key PARTNER.pub "Name des Partners" JJJJ-MM-TT NAMENSRAUM…`; ein Partner kann nur Plugins in seinen Namensräumen signieren, nie eines in `core`.
+
+**Sperrliste:** Das Projekt kann Versionen eines Plugins, ganze Plugins und Schlüssel sperren: `ewiki-plugin revoke PROJEKT.key NUMMER EINTRÄGE.json` schreibt eine mit dem Projektschlüssel signierte Liste. Sie ist fortlaufend nummeriert, damit eine ältere Liste nie eine neuere ersetzt. Das SDK lehnt ein Paket auf der Liste ab, signiert oder nicht (`pkg.ParseRevocations`, `Trust.Revoked`). Das Wiki übernimmt die Liste zusammen mit dem Projektschlüssel und der Installation von Paketen (Plan P5c).
 
 ## Testen
 

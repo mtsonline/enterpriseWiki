@@ -198,6 +198,7 @@ The directory may hold only these files; anything else is refused, not left out:
 
 | Path | What |
 | --- | --- |
+| `MANIFEST.sig` | the signature (written by `ewiki-plugin sign`, see below) |
 | `plugin.yaml` | the manifest |
 | `bin/linux-<arch>/<plugin-id>` | the program per processor architecture (`amd64`, `arm64`), e.g. `bin/linux-amd64/acme.board`; it must be named after the plugin |
 | `migrations/NNNN_name.sql` | the migrations of its own database |
@@ -206,7 +207,30 @@ The directory may hold only these files; anything else is refused, not left out:
 | `LICENSES/…` | license texts |
 | `sbom.cdx.json` | the bill of materials (CycloneDX) |
 
-`MANIFEST.sha256` comes first in the archive and holds the SHA-256 of every other file; `plugin.yaml` comes second. Packing is reproducible: the same directory always gives the same bytes (sorted, fixed times, owner and modes). The reader refuses links, devices, absolute paths, `..`, duplicate paths, files missing from or added to `MANIFEST.sha256` and any sum that does not match. Limits (expert settings of the wiki): the whole package (`core.plugins.sdk_package_mb`, 256 MB), one file (`core.plugins.sdk_package_file_mb`, 128 MB) and the number of files (`core.plugins.sdk_package_files`, 1000). Signatures and installing packages follow (plan P5b, P5c); until then a package runs only in the development mode. **Administration → Plugins → Check the package of an SDK plugin**, `ewiki plugin sdk inspect FILE.ewp` and `POST /api/v1/admin/plugins/sdk/package/inspect` show what the wiki reads from a package, without installing it.
+`MANIFEST.sha256` comes first in the archive and holds the SHA-256 of every other file; `plugin.yaml` comes second. Packing is reproducible: the same directory always gives the same bytes (sorted, fixed times, owner and modes). The reader refuses links, devices, absolute paths, `..`, duplicate paths, files missing from or added to `MANIFEST.sha256` and any sum that does not match. Limits (expert settings of the wiki): the whole package (`core.plugins.sdk_package_mb`, 256 MB), one file (`core.plugins.sdk_package_file_mb`, 128 MB) and the number of files (`core.plugins.sdk_package_files`, 1000). Installing packages follows (plan P5c); until then a package runs only in the development mode. **Administration → Plugins → Check the package of an SDK plugin**, `ewiki plugin sdk inspect FILE.ewp` and `POST /api/v1/admin/plugins/sdk/package/inspect` show what the wiki reads from a package, without installing it.
+
+### Signing
+
+```bash
+ewiki-plugin keygen ./acme                    # acme.key (secret, mode 0600) and acme.pub
+ewiki-plugin sign ./acme.board-1.0.0.ewp ./acme.key
+ewiki-plugin check ./acme.board-1.0.0.ewp     # names the signing key
+```
+
+The signature is hybrid: Ed25519 together with ML-DSA-65; both parts must verify. It covers `MANIFEST.sha256` (and so every file) together with the plugin's id and version, so it never counts for another plugin or version. `sign` writes it as `MANIFEST.sig`, the second entry of the archive, and replaces a former one; the files stay the same. Keep the `.key` file secret: whoever has it signs in your name.
+
+The wiki decides the **level** by the key:
+
+| Level | Signed with |
+| --- | --- |
+| Official | a key of the project, built into the wiki |
+| Verified | a partner's key that the project confirmed (an endorsement for the partner's namespaces until a date, carried in `MANIFEST.sig`) |
+| Organization | a key the administrators of the wiki trust (*Keys for plugin packages*, see the admin documentation) |
+| Unsigned | no signature: runs only in the development mode |
+
+A signature that does not verify, an endorsement that has ended or does not cover the plugin, or a key the wiki does not trust: the wiki refuses the package. It never takes it for unsigned. A partner receives the endorsement from the project as a file and signs with it: `ewiki-plugin sign FILE.ewp partner.key endorsement.json`. The project makes it with `ewiki-plugin endorse PROJECT.key PARTNER.pub "Partner name" YYYY-MM-DD NAMESPACE…`; a partner can only sign plugins in its namespaces, never one in `core`.
+
+**Revocation list:** the project can withdraw trust from versions of a plugin, whole plugins and keys: `ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json` writes a list signed with the project's key, numbered so that an older list never replaces a newer one. The SDK refuses a package on the list, signed or not (`pkg.ParseRevocations`, `Trust.Revoked`). The wiki takes in the list together with the key of the project and the installation of packages (plan P5c).
 
 ## Testing
 

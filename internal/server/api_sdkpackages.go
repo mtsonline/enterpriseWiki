@@ -9,9 +9,12 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
@@ -47,12 +50,30 @@ type packageView struct {
 	Events      []string          `json:"events"`
 	Permissions []string          `json:"permissions"`
 	Files       []packageFile     `json:"files"`
-	// Signed is false until packages are signed (plan P5b): such a package
-	// runs only in the development mode.
-	Signed bool `json:"signed"`
+	// Signature is the level of trust and who signed (an unsigned package
+	// runs only in the development mode).
+	Signature pkg.Verdict `json:"signature"`
 }
 
 func (s *Server) routesSDKPackages() {
+	// action: core.plugins.sdk.keys.list (the keys the wiki trusts for packages; changed through requests of the action core.plugins.sdk.keys)
+	s.handle("GET /api/v1/admin/plugins/sdk/keys", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		ks, err := sdkplugins.PackageKeys(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		official := []string{}
+		for _, k := range sdkplugins.OfficialPackageKeys {
+			official = append(official, k.ID())
+		}
+		if ks == nil {
+			ks = []sdkplugins.PackageKey{}
+		}
+		return map[string]any{"action": app.ActionSDKPackageKeys, "keys": ks, "official": official}, nil
+	})
 	// action: core.plugins.sdk.package.inspect (read a package as the wiki will, before installing it)
 	s.handle("POST /api/v1/admin/plugins/sdk/package/inspect", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {
@@ -81,9 +102,18 @@ func (s *Server) routesSDKPackages() {
 		if err := p.CheckID(mf.GetId()); err != nil {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}
+		// a signature that does not hold refuses the package, as installing will
+		trust, err := sdkplugins.PackageTrust(r.Context(), s.app.DB, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		verdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)
+		if err != nil {
+			return nil, apperr.BadRequest("%s", err.Error())
+		}
 		v := packageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: texts(mf.GetName().GetText()), Description: texts(mf.GetDescription().GetText()),
 			License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []packageGrant{}, Events: []string{},
-			Permissions: []string{}, Files: []packageFile{}}
+			Permissions: []string{}, Files: []packageFile{}, Signature: verdict}
 		for _, g := range mf.GetGrants() {
 			v.Grants = append(v.Grants, packageGrant{Key: g.GetKey(), Reason: texts(g.GetReason().GetText())})
 		}
@@ -94,6 +124,9 @@ func (s *Server) routesSDKPackages() {
 			v.Permissions = append(v.Permissions, d.GetKey())
 		}
 		v.Files = append(v.Files, packageFile{Path: pkg.ManifestSums, Size: int64(len(p.SumsFile))})
+		if p.SigFile != nil {
+			v.Files = append(v.Files, packageFile{Path: pkg.ManifestSig, Size: int64(len(p.SigFile))})
+		}
 		for _, path := range p.Paths() {
 			v.Files = append(v.Files, packageFile{Path: path, Size: p.Sizes[path], SHA256: p.Sums[path]})
 		}

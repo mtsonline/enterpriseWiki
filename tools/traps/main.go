@@ -163,6 +163,11 @@ func goTest(pkg, pattern string, timeout time.Duration) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run", pattern, pkg) // #nosec G204 -- package and pattern come from traps.go
+	// the SDK is a module of its own: its tests run in its directory
+	if rest, ok := strings.CutPrefix(pkg, "./sdk/"); ok {
+		cmd = exec.CommandContext(ctx, "go", "test", "-count=1", "-run", pattern, "./"+rest) // #nosec G204 -- package and pattern come from traps.go
+		cmd.Dir = "sdk"
+	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()

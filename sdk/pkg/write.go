@@ -2,8 +2,10 @@ package pkg
 
 import (
 	"archive/tar"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -116,4 +118,36 @@ func writeEntry(tw *tar.Writer, name string, executable bool, size int64, r io.R
 	}
 	_, err := io.Copy(tw, io.LimitReader(r, size))
 	return err
+}
+
+// replaceSignature copies the package from r to w with sig as MANIFEST.sig
+// right after MANIFEST.sha256, leaving out a former MANIFEST.sig. Every
+// other entry is copied as it is.
+func replaceSignature(r io.Reader, w io.Writer, sig []byte) error {
+	tr := tar.NewReader(r)
+	tw := tar.NewWriter(w)
+	for i := 0; ; i++ {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if h.Name == ManifestSig {
+			continue
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if _, err := io.Copy(tw, tr); err != nil { // #nosec G110 -- a package already read with its limits
+			return err
+		}
+		if i == 0 {
+			if err := writeEntry(tw, ManifestSig, false, int64(len(sig)), bytes.NewReader(sig)); err != nil {
+				return err
+			}
+		}
+	}
+	return tw.Close()
 }

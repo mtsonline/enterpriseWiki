@@ -564,12 +564,72 @@ test('package of an SDK plugin: the wiki reads it as when installing, without in
   await result.getByText('audit.write').waitFor();
   await result.getByRole('cell', { name: 'bin/linux-amd64/example.inspect' }).waitFor();
   await a11y('SDK plugin package');
-  // something that is no package: refused, nothing shown as a package
+  // a package signed with a key this wiki does not trust (the fixture's key
+  // was thrown away after signing): refused with the reason, never shown as fine
   const logged = errors.length;
+  await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles(new URL('./fixtures/example.inspect.signed.ewp', import.meta.url).pathname);
+  await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
+  await result.locator('.ew-form-alert', { hasText: /does not trust/ }).waitFor();
+  // something that is no package: refused, nothing shown as a package
   await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles({ name: 'notes.ewp', mimeType: 'application/octet-stream', buffer: Buffer.from('not a package') });
   await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
-  await result.locator('.ew-form-alert').waitFor();
+  // the refusal of this package, not the one of the signed package before
+  await result.locator('.ew-form-alert', { hasNotText: /does not trust/ }).waitFor();
   errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
+});
+
+test('keys for plugin packages: an instance administrator trusts a key through a request and removes it', async () => {
+  // an instance administrator (administrator role of the main site) with a
+  // passkey in a browser of their own: the request is confirmed with a signature
+  const pw = 'Pkg-Keys-Passw0rd-1!x';
+  const u = await call('POST', '/api/v1/admin/users', { username: `pkgkeys${run}`, password: pw, display_name: `Package keys ${run}` });
+  const role = await call('POST', '/api/v1/admin/roles', { name: `Instance ${run}`, is_admin: true, permissions: [] });
+  await call('PUT', `/api/v1/admin/users/${u.id}`, { roles: [role.id] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(`pkgkeys: ${e.message}`));
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    await p.goto(BASE + '/app/login');
+    await p.getByLabel(/user ?name|benutzername/i).fill(`pkgkeys${run}`);
+    await p.getByLabel(/^(password|passwort)/i).fill(pw);
+    await p.keyboard.press('Enter');
+    await p.waitForURL((url) => !url.pathname.startsWith('/app/login'));
+    await p.goto(BASE + '/app/profile');
+    await p.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
+    const kd = p.locator('dialog[open]');
+    await kd.getByLabel(/^name/i).fill('Virtual');
+    await kd.locator('button[type=submit]').click();
+    await kd.waitFor({ state: 'detached' });
+    // tests/fixtures/example.package-key.pub: made with "ewiki-plugin keygen",
+    // the secret part thrown away
+    const pub = readFileSync(new URL('./fixtures/example.package-key.pub', import.meta.url), 'utf8').trim();
+    await p.goto(BASE + '/app/admin/plugins');
+    await p.waitForLoadState('networkidle');
+    const keys = p.locator('section', { has: p.getByRole('heading', { name: /^(keys for plugin packages|schlüssel für plugin-pakete)$/i }) });
+    await keys.getByText(/^(no keys of the organization yet|noch keine schlüssel der organisation)/i).waitFor();
+    await keys.getByRole('button', { name: /^(trust a key|schlüssel vertrauen)$/i }).click();
+    const dlg = p.locator('dialog[open]');
+    await dlg.getByLabel(/^name/i).fill(`Build team ${run}`);
+    await dlg.getByLabel(/^(public key|öffentlicher schlüssel)/i).fill(pub);
+    await a11y('trust a key for plugin packages', p);
+    await dlg.locator('button[type=submit]').click();
+    await p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
+    await p.goto(BASE + '/app/admin/plugins');
+    await p.waitForLoadState('networkidle');
+    await keys.getByRole('row', { name: new RegExp(`Build team ${run}`) }).waitFor();
+    await a11y('keys for plugin packages', p);
+    const listed = await call('GET', '/api/v1/admin/plugins/sdk/keys');
+    assert.equal(listed.keys.length, 1, JSON.stringify(listed));
+    await keys.getByRole('button', { name: new RegExp(`^(remove the key|entfernen: schlüssel) Build team ${run}`, 'i') }).click();
+    await p.locator('dialog[open]').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
+    await p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
+    assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/keys')).keys.length, 0);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {

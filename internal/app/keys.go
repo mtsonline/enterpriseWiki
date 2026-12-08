@@ -75,6 +75,13 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 			return nil, err
 		}
 		items = append(items, trusted...)
+		if a.Site == "main" {
+			pk, err := a.sdkPackageKeyItems(ctx)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, pk...)
+		}
 		if m := a.Config.Get().Mail; m.SMTP.CA != "" || m.Bounce.CA != "" {
 			pool, err := keys.TrustPool(ctx, a.DB, TrustMail)
 			if err != nil {
