@@ -326,7 +326,7 @@ interface SSHKey { id: number; name: string; fingerprint: string; created_at: st
 
 // E-mail notification preferences.
 async function notificationSection(): Promise<HTMLElement | null> {
-  let data: { email: string; prefs: Record<string, boolean>; kinds: string[]; labels?: Record<string, string>; enabled: boolean };
+  let data: { email: string; prefs: Record<string, boolean>; kinds: string[]; labels?: Record<string, string>; texts?: Record<string, Record<string, string>>; enabled: boolean };
   try {
     data = await api.get('me/notifications');
   } catch {
@@ -336,8 +336,12 @@ async function notificationSection(): Promise<HTMLElement | null> {
     return h('section', { class: 'ew-section', 'aria-labelledby': 'nt-h' }, h('h2', { id: 'nt-h' }, t('notify.title')), h('p', null, t('notify.disabled')));
   }
   // kinds of the core have a name and a help text under notify.<kind>;
-  // kinds of plugins bring the key of their name (labels)
+  // kinds of core plugins bring the key of their name (labels), kinds of
+  // SDK plugins their name per language (texts)
+  const lang = document.documentElement.lang || 'en';
   const boxes = data.kinds.map((k) => {
+    const text = data.texts?.[k];
+    if (text) return { k, c: checkbox(text[lang] ?? text.en ?? Object.values(text)[0] ?? k, data.prefs[k]) };
     const own = data.labels?.[k] || undefined; // an empty key: a kind of the core
     return { k, c: checkbox(t(own ?? `notify.${k}`), data.prefs[k], own ? {} : { help: t(`notify.${k}_help`) }) };
   });
