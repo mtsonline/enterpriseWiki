@@ -64,7 +64,7 @@ const (
 	SDKOutboxAttempts   = "core.plugins.sdk_outbox_attempts"
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
-	EventCredit         = "core.plugins.event_credit"
+	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
 	EventAckSeconds     = "core.plugins.event_ack_seconds"
 	EventMaxAttempts    = "core.plugins.event_max_attempts"
 	EventRetentionDays  = "core.plugins.event_retention_days"
