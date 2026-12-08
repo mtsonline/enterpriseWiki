@@ -5130,7 +5130,7 @@ var traps = []trap{
 		File: "sdk/pkg/sign.go",
 		Old:  "\t\tif !e.covers(id) {\n\t\t\treturn Verdict{}",
 		New:  "\t\tif false && !e.covers(id) {\n\t\t\treturn Verdict{}",
-		Pkg:  "./sdk/pkg/", Tests: "^TestSignLevels$",
+		Pkg:  "./sdk/pkg/", Tests: "^TestVerifyNamespace$",
 	},
 	{
 		ID: "package.inspect-signature", About: "the wiki shows a package whose signature it does not trust as if it were fine",

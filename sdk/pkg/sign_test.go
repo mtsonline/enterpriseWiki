@@ -3,6 +3,8 @@ package pkg
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -240,5 +242,27 @@ func TestHybridBothParts(t *testing.T) {
 	}
 	if a.Public().verify(msg, sa, endorsementContext) {
 		t.Fatal("a signature counted for another use")
+	}
+}
+
+// TestVerifyNamespace: a signature made outside the tools (which refuse
+// it) with an endorsement for other namespaces is refused by the wiki.
+func TestVerifyNamespace(t *testing.T) {
+	project, partner := mustKey(t), mustKey(t)
+	now := time.Now()
+	trust := Trust{Official: []PublicKey{project.Public()}, Now: now}
+	p := readPkg(t, pack(t, layout(t, nil)))
+	narrow, err := Endorse(project, "Acme GmbH", partner.Public(), []string{"acme.tools", "acmeboard"}, now.AddDate(0, 0, 30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := partner.sign(packageMessage("acme.board", "1.0.0", p.SumsFile), packageContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SigFile, _ = json.Marshal(Signature{Format: SignatureFormat, Key: partner.Public().String(),
+		Sig: base64.StdEncoding.EncodeToString(sig), Endorsement: narrow})
+	if _, err := p.Verify("acme.board", "1.0.0", trust); err == nil || !strings.Contains(err.Error(), "does not cover") {
+		t.Fatalf("outside the namespaces: %v", err)
 	}
 }
