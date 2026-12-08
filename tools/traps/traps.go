@@ -5007,10 +5007,10 @@ var traps = []trap{
 		Pkg:  "./internal/app/", Tests: "^TestCheckNotification$",
 	},
 	{
-		ID: "outbox.notify-recipients", About: "a notification of an SDK plugin reaches more people than the limit allows",
+		ID: "outbox.notify-recipients", About: "a notification or e-mail of an SDK plugin reaches more people than the limit allows",
 		File: "internal/app/sdkoutbox.go",
-		Old:  "\t\tif len(ids) > max {",
-		New:  "\t\tif false && len(ids) > max {",
+		Old:  "\tif len(ids) > max {",
+		New:  "\tif false && len(ids) > max {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
 	},
 	{
