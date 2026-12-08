@@ -25,6 +25,8 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db/migrations"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
@@ -113,7 +115,7 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	}
 	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
 		SDK: sdkplugins.New(log)}
-	in.SDK.Load(cfg.Get().Plugins.SDKDev, sdkOptions(cfg.Get(), log, sdkBackend{in: in}))
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
 	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
@@ -187,15 +189,28 @@ func (in *Instance) StartSDKPlugins() { in.SDK.Start() }
 
 // sdkOptions are where and how the SDK plugins of the instance run: each in
 // its own directory below the storage path, confined by the wiki's own
-// program as the launcher.
-func sdkOptions(c *config.Config, log *slog.Logger, backend sdkhost.Backend) sdkplugins.Options {
+// program as the launcher, with its own database schema if it asks for
+// one.
+func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
 	launcher, err := os.Executable()
 	if err != nil {
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: backend, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
-		Runner: c.Plugins.Runner}
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
+		Runner: c.Plugins.Runner, Database: in.pluginDatabase}
+}
+
+// pluginDatabase is the own database schema of an SDK plugin (see
+// internal/plugindb), with the limits of the expert settings as they are
+// when the plugin starts.
+func (in *Instance) pluginDatabase(pluginID, migrations string) sdkhost.Database {
+	c := in.Config.Get()
+	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
+		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
+			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
+			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second},
+		Log: in.Log}
 }
 
 // Site returns an open site (nil if unknown or not open).

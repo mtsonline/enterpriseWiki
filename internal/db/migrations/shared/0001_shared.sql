@@ -50,3 +50,16 @@ CREATE TABLE instance_admins (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+
+-- The own database schema of each SDK plugin (internal/plugindb): the
+-- PostgreSQL role and schema of the same name, made by the wiki on the
+-- plugin's first start. The password of the role is a secret of the wiki
+-- (sealed like the other secrets, default plain); only the wiki connects
+-- with it, the plugin reaches its schema through the wiki's socket. Kept
+-- when the plugin is removed: nothing someone stored is lost.
+CREATE TABLE sdk_plugin_db (
+    plugin_id  text PRIMARY KEY CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    role_name  text NOT NULL UNIQUE CHECK (role_name ~ '^ewp_[0-9a-f]{24}$'),
+    password   text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
