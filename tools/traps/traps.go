@@ -5100,8 +5100,8 @@ var traps = []trap{
 	{
 		ID: "mail.html-images", About: "HTML of others in an e-mail keeps remote images (tracking)",
 		File: "internal/mail/html.go",
-		Old:  "\"h1\", \"h2\", \"h3\", \"h4\", \"h5\", \"h6\", \"ul\", \"ol\", \"li\", \"dl\", \"dt\", \"dd\",",
-		New:  "\"h1\", \"h2\", \"h3\", \"h4\", \"h5\", \"h6\", \"ul\", \"ol\", \"li\", \"dl\", \"dt\", \"dd\", \"img\",",
+		Old:  "\tp.AllowAttrs(\"href\").OnElements(\"a\")\n",
+		New:  "\tp.AllowAttrs(\"href\").OnElements(\"a\")\n\tp.AllowAttrs(\"src\").OnElements(\"img\")\n",
 		Pkg:  "./internal/mail/", Tests: "^TestSanitizeHTML$",
 	},
 }
