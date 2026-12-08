@@ -54,9 +54,26 @@ wiki() { docker compose exec -T wiki ewiki "$@"; }
 for _ in $(seq 60); do wiki version >/dev/null 2>&1 && break; sleep 2; done
 wiki config set plugins.sdk_dev "[{program: /plugins/programs/probe, manifest: /plugins/programs/probe.yaml}]" >/dev/null
 docker compose restart wiki >/dev/null 2>&1
+# the state is the server's: a command of the CLI runs its own process and
+# shows no state, so ask the server, signed in as the administrator (the
+# password through standard input, never on a command line)
+port="$(val EWIKI_PORT)"
+port="${port:-8080}"
+case "$port" in *:*) ;; *) port="127.0.0.1:$port" ;; esac
+base="http://$port"
+jar="$work/cookies"
+signed_in=""
+for _ in $(seq 60); do
+	if printf '{"username":"admin","password":"%s"}' "$(val EWIKI_ADMIN_PASSWORD)" |
+		curl -fsS -o /dev/null -c "$jar" -H 'Content-Type: application/json' -H 'X-Requested-With: ewiki' --data @- "$base/api/v1/auth/login" 2>/dev/null; then
+		signed_in=1; break
+	fi
+	sleep 2
+done
+[ -n "$signed_in" ] || fail "sign-in at the wiki ($base)"
 running=""
 for _ in $(seq 60); do
-	out="$(wiki api GET /api/v1/admin/plugins/sdk 2>/dev/null || true)"
+	out="$(curl -fsS -b "$jar" "$base/api/v1/admin/plugins/sdk" 2>/dev/null || true)"
 	if grep -q '"state": *"running"' <<<"$out"; then running=1; break; fi
 	sleep 2
 done
