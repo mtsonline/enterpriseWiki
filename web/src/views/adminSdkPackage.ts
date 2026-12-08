@@ -146,7 +146,7 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       h('tbody', null, ...packages.map((p) => h('tr', null,
         h('td', null, h('code', null, p.plugin_id), ` ${p.version}`),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
-        h('td', null, t(`plugins.packages.state.${p.state}`), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null),
+        h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null),
         h('td', null, fmtDate(p.submitted_at, state.lang)),
         h('td', { class: 'ew-actions' }, p.state === 'pending'
           ? button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: t('plugins.packages.refuse_label', { id: p.plugin_id, version: p.version }) })
