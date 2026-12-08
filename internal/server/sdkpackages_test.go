@@ -304,6 +304,11 @@ func TestSDKPackageSubmit(t *testing.T) {
 	}
 	id := int64(v["id"].(float64))
 	sum := v["sha256"].(string)
+	// without a bill of materials: refused for installing
+	noSBOM := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF"}
+	if code, v := submit(admin, packageOf(t, noSBOM)); code != 400 || !strings.Contains(fmt.Sprint(v), "bill of materials") {
+		t.Fatalf("no bill of materials: %d %v", code, v)
+	}
 	if lic := v["view"].(map[string]any)["licenses"].([]any); len(lic) != 1 || lic[0] != "MIT OR GPL-3.0-only" {
 		t.Fatalf("licences %v", v["view"])
 	}

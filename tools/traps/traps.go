@@ -5174,4 +5174,11 @@ var traps = []trap{
 		New:  "\t\tWHERE id=$1`, id, reason, by)",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
 	},
+	{
+		ID: "package.submit-sbom", About: "a package without a bill of materials is handed in for installation",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif view.NoSBOM {",
+		New:  "\tif view.NoSBOM && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageSubmit$",
+	},
 }

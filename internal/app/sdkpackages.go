@@ -307,6 +307,11 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 	if view.Signature.Level == pkg.LevelUnsigned && !a.Config.Get().Plugins.SDKUnsigned {
 		return nil, apperr.BadRequest("the package is not signed; unsigned packages are allowed only with plugins.sdk_unsigned in config.yaml")
 	}
+	// decision of the project owner, 08.12.2026: without a bill of
+	// materials the licences could not be checked
+	if view.NoSBOM {
+		return nil, apperr.BadRequest("the package has no bill of materials (sbom.cdx.json, CycloneDX); it is needed for installing")
+	}
 	if a.Instance != nil && a.Instance.SDK != nil {
 		for _, p := range a.Instance.SDK.List() {
 			if p.Dev && p.ID == view.ID {
