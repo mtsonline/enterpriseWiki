@@ -12,7 +12,7 @@ COPY plugins plugins
 COPY internal/content/blockoptions.json internal/content/blockoptions.json
 RUN cd web && node build.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:d2a2953d97dbb8118f3cb2bb1e6984f85449b4439aca1be3a0882f2df21af8c3 AS backend
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
@@ -50,7 +50,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund \
  && rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc node_modules/.bin/tsserver
 
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS full
+FROM golang:1.27-alpine@sha256:d2a2953d97dbb8118f3cb2bb1e6984f85449b4439aca1be3a0882f2df21af8c3 AS full
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
@@ -95,7 +95,7 @@ CMD ["serve"]
 # runs as a user of its own, next to the wiki, and shares a socket with it
 # (docs: Security, keys in an HSM). glibc, because the modules of HSM
 # vendors are built for it; the module itself is mounted by the operator.
-FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS pkcs11-build
+FROM golang:1.27@sha256:d5a38a76c1e316c313b425959e05794b58b1c801efd690a5c423f830e7a3e964 AS pkcs11-build
 WORKDIR /src
 # the helper uses only the standard library: nothing is downloaded
 COPY go.mod go.sum ./
