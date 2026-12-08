@@ -87,6 +87,9 @@ func TestSDKPackageInspect(t *testing.T) {
 	if code != 200 || v["id"] != "acme.inspect" || v["version"] != "2.1.0" || v["signed"] != false {
 		t.Fatalf("inspect: %d %v", code, v)
 	}
+	if d, ok := v["description"].(map[string]any); !ok || len(d) != 0 {
+		t.Fatalf("description %v", v["description"])
+	}
 	if g, _ := v["grants"].([]any); len(g) != 1 || g[0].(map[string]any)["key"] != "audit.write" {
 		t.Fatalf("grants %v", v["grants"])
 	}

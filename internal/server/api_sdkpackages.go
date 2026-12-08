@@ -81,11 +81,11 @@ func (s *Server) routesSDKPackages() {
 		if err := p.CheckID(mf.GetId()); err != nil {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}
-		v := packageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: mf.GetName().GetText(), Description: mf.GetDescription().GetText(),
+		v := packageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: texts(mf.GetName().GetText()), Description: texts(mf.GetDescription().GetText()),
 			License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []packageGrant{}, Events: []string{},
 			Permissions: []string{}, Files: []packageFile{}}
 		for _, g := range mf.GetGrants() {
-			v.Grants = append(v.Grants, packageGrant{Key: g.GetKey(), Reason: g.GetReason().GetText()})
+			v.Grants = append(v.Grants, packageGrant{Key: g.GetKey(), Reason: texts(g.GetReason().GetText())})
 		}
 		for _, ev := range mf.GetEvents() {
 			v.Events = append(v.Events, ev.GetType())
@@ -118,4 +118,12 @@ func packagePart(r *http.Request) (*multipart.Part, error) {
 		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
 	}
 	return part, nil
+}
+
+// texts is a text per language, never null in the answer.
+func texts(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
 }
