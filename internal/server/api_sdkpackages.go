@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
@@ -55,6 +56,24 @@ type packageView struct {
 }
 
 func (s *Server) routesSDKPackages() {
+	// action: core.plugins.sdk.keys.list (the keys the wiki trusts for packages; changed through requests of the action core.plugins.sdk.keys)
+	s.handle("GET /api/v1/admin/plugins/sdk/keys", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		ks, err := sdkplugins.PackageKeys(r.Context(), s.app.DB)
+		if err != nil {
+			return nil, err
+		}
+		official := []string{}
+		for _, k := range sdkplugins.OfficialPackageKeys {
+			official = append(official, k.ID())
+		}
+		if ks == nil {
+			ks = []sdkplugins.PackageKey{}
+		}
+		return map[string]any{"action": app.ActionSDKPackageKeys, "keys": ks, "official": official}, nil
+	})
 	// action: core.plugins.sdk.package.inspect (read a package as the wiki will, before installing it)
 	s.handle("POST /api/v1/admin/plugins/sdk/package/inspect", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {
@@ -84,7 +103,11 @@ func (s *Server) routesSDKPackages() {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}
 		// a signature that does not hold refuses the package, as installing will
-		verdict, err := p.Verify(mf.GetId(), mf.GetVersion(), sdkplugins.PackageTrust(time.Now()))
+		trust, err := sdkplugins.PackageTrust(r.Context(), s.app.DB, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		verdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)
 		if err != nil {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}

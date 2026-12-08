@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
@@ -193,4 +196,80 @@ func signPackage(t *testing.T, data []byte, key *pkg.PrivateKey, e *pkg.Endorsem
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+// TestSDKPackageKeys: an instance administrator trusts a key of the
+// organization through a request (confirmed with a signature, in the key
+// log); a package signed with it then has the level organization, until
+// the key is removed the same way. Who manages keys without being an
+// instance administrator cannot ask.
+func TestSDKPackageKeys(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, e.app.DB, func(tx pgx.Tx) error {
+		_, err := e.app.KeyStore.EnsureHybrid(ctx, tx, "core", "core/seal", "keys.purpose.seal")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	origin := passkeyEnv(t, e)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	inst := newKeyVoter(t, admin, origin)
+	org := newPackageKey(t)
+	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF"}
+	signedPkg := signPackage(t, packageOf(t, good), org, nil)
+	if code, _ := admin.inspect(t, "package", signedPkg); code != 400 {
+		t.Fatalf("a key not yet trusted: %d", code)
+	}
+
+	// not an instance administrator: refused, even with the right to manage keys
+	keeper := csUser(t, e, admin, "pkgkeeper", "core.keys.manage", "core.plugins.manage")
+	if code := keeper.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": org.Public().String(), "name": "Build team"}}, nil); code != 403 {
+		t.Fatalf("a keeper who is no instance administrator: %d", code)
+	}
+	// a key that is no key, a name on two lines
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": "bm90IGEga2V5", "name": "Build team"}}, nil); code != 400 {
+		t.Fatalf("not a key: %d", code)
+	}
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"add": org.Public().String(), "name": "Build\nteam"}}, nil); code != 400 {
+		t.Fatalf("a name on two lines: %d", code)
+	}
+
+	r := inst.request(t, "core.plugins.sdk.keys", map[string]any{"add": org.Public().String(), "name": "Build team"})
+	if code, after := inst.vote(t, r.ID, "confirm"); code != 200 || after.State != "done" {
+		t.Fatalf("trust the key: %d %+v", code, after)
+	}
+	var list struct {
+		Keys []struct {
+			KeyID string `json:"key_id"`
+			Name  string `json:"name"`
+		} `json:"keys"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/keys", nil, &list, 200)
+	if len(list.Keys) != 1 || list.Keys[0].KeyID != org.Public().ID() || list.Keys[0].Name != "Build team" {
+		t.Fatalf("keys %+v", list)
+	}
+	if code, v := admin.inspect(t, "package", signedPkg); code != 200 || v["signature"].(map[string]any)["level"] != "organization" {
+		t.Fatalf("organization: %d %v", code, v)
+	}
+	var logged int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM key_log WHERE event='trust' AND key='core.plugins.sdk.keys'`).Scan(&logged); err != nil || logged != 1 {
+		t.Fatalf("key log: %d %v", logged, err)
+	}
+
+	r = inst.request(t, "core.plugins.sdk.keys", map[string]any{"remove": org.Public().ID()})
+	if code, after := inst.vote(t, r.ID, "confirm"); code != 200 || after.State != "done" {
+		t.Fatalf("remove the key: %d %+v", code, after)
+	}
+	if code, _ := admin.inspect(t, "package", signedPkg); code != 400 {
+		t.Fatalf("a removed key: %d", code)
+	}
+	if code := admin.do("POST", "/api/v1/admin/keys/requests", map[string]any{"action": "core.plugins.sdk.keys",
+		"params": map[string]any{"remove": org.Public().ID()}}, nil); code != 404 {
+		t.Fatalf("remove a key that is not there: %d", code)
+	}
 }

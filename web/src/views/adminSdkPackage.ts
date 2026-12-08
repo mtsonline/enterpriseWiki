@@ -1,10 +1,13 @@
 // Reading the package of an SDK plugin (.ewp) as the wiki will, before it
 // is installed: its programs, files, grants and events. Nothing is stored
 // or started (installing comes with signed packages, plan P5c).
-import { postForm, humanSize } from '../core/api';
-import { h } from '../core/dom';
+import { api, postForm, humanSize } from '../core/api';
+import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
-import { button, errorText, field } from '../components/ui';
+import { toast } from '../core/announce';
+import { state } from '../core/state';
+import { button, confirmDialog, errorText, field, formDialog, textArea, textInput } from '../components/ui';
+import { requestAction } from './adminKeyApprovals';
 
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
@@ -54,4 +57,45 @@ export function packageInspect(): HTMLElement {
   });
   return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-h' },
     h('h2', { id: 'pkg-h' }, t('plugins.package.title')), h('p', null, t('plugins.package.help')), form);
+}
+
+interface PackageKey { key_id: string; name: string; added_at: string }
+
+/**
+ * The keys this wiki trusts for packages (level organization): listed for
+ * instance administrators; adding and removing one is a request under the
+ * policy of its action (confirmed at once with a signature, approved by
+ * others as the policy says). The server checks the key and every right.
+ */
+export async function packageKeys(reload: () => Promise<void>): Promise<HTMLElement> {
+  const data = await api.get<{ action: string; keys: PackageKey[]; official: string[] }>('admin/plugins/sdk/keys');
+  const add = (): void => {
+    const name = textInput({ name: 'name' });
+    const key = textArea({ rows: 6, name: 'key' });
+    formDialog(t('plugins.package_keys.add'), h('div', null,
+      field(t('plugins.package_keys.name'), name, { required: true, help: t('plugins.package_keys.name_help') }),
+      field(t('plugins.package_keys.key'), key, { required: true, help: t('plugins.package_keys.key_help') })), t('plugins.package_keys.add'), async () => {
+      await requestAction(data.action, { add: key.value.trim(), name: name.value.trim() });
+      await reload();
+    }, { wide: true });
+  };
+  const remove = async (k: PackageKey): Promise<void> => {
+    if (!(await confirmDialog(t('plugins.package_keys.remove_confirm', { name: k.name }), t('plugins.package_keys.remove')))) return;
+    try {
+      await requestAction(data.action, { remove: k.key_id, name: k.name });
+      await reload();
+    } catch (e) { toast(errorText(e), 'error'); }
+  };
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-keys-h' },
+    h('h2', { id: 'pkg-keys-h' }, t('plugins.package_keys.title')),
+    h('p', { class: 'ew-help' }, t('plugins.package_keys.help', { official: data.official.length })),
+    data.keys.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.package_keys.title')),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('plugins.package_keys.name')), h('th', { scope: 'col' }, t('plugins.package.key')),
+        h('th', { scope: 'col' }, t('plugins.package_keys.added')), h('th', { scope: 'col' }, t('plugins.package_keys.actions')))),
+      h('tbody', null, ...data.keys.map((k) => h('tr', null, h('td', null, k.name), h('td', null, h('code', { class: 'ew-break' }, k.key_id)),
+        h('td', null, fmtDate(k.added_at, state.lang)),
+        h('td', { class: 'ew-actions' }, button(t('plugins.package_keys.remove'), () => remove(k),
+          { variant: 'secondary', ariaLabel: t('plugins.package_keys.remove_label', { name: k.name }) }))))))
+      : h('p', null, t('plugins.package_keys.empty')),
+    h('div', { class: 'ew-actions' }, button(t('plugins.package_keys.add'), add, { variant: 'secondary' })));
 }

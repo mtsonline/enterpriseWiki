@@ -38,6 +38,25 @@ actions:
       - name: refused
         as: outsider
         status: 403
+  - id: core.plugins.sdk.keys.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/keys
+    summary:
+      text:
+        en: List the keys the wiki trusts for packages of SDK plugins
+        de: Schlüssel auflisten, denen das Wiki für Pakete von SDK-Plugins vertraut
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    success_status: 200
+    cli: {command: [plugin, sdk, keys], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"action": "core.plugins.sdk.keys"}'
+      - name: refused
+        as: outsider
+        status: 403
   - id: core.plugins.sdk.package.inspect
     category: CATEGORY_ACTION
     method: POST

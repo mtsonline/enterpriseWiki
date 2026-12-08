@@ -225,7 +225,7 @@ The wiki decides the **level** by the key:
 | --- | --- |
 | Official | a key of the project, built into the wiki |
 | Verified | a partner's key that the project confirmed (an endorsement for the partner's namespaces until a date, carried in `MANIFEST.sig`) |
-| Organization | a key the administrators of the wiki trust (follows) |
+| Organization | a key the administrators of the wiki trust (*Keys for plugin packages*, see the admin documentation) |
 | Unsigned | no signature: runs only in the development mode |
 
 A signature that does not verify, an endorsement that has ended or does not cover the plugin, or a key the wiki does not trust: the wiki refuses the package. It never takes it for unsigned. A partner receives the endorsement from the project as a file and signs with it: `ewiki-plugin sign FILE.ewp partner.key endorsement.json`. The project makes it with `ewiki-plugin endorse PROJECT.key PARTNER.pub "Partner name" YYYY-MM-DD NAMESPACE…`; a partner can only sign plugins in its namespaces, never one in `core`.

@@ -225,7 +225,7 @@ Das Wiki bestimmt die **Stufe** nach dem Schlüssel:
 | --- | --- |
 | Offiziell | einem Schlüssel des Projekts, der im Wiki eingebaut ist |
 | Geprüft | dem Schlüssel eines Partners, den das Projekt bestätigt hat (eine Bestätigung für die Namensräume des Partners bis zu einem Datum, in `MANIFEST.sig` enthalten) |
-| Organisation | einem Schlüssel, dem die Administratoren des Wikis vertrauen (folgt) |
+| Organisation | einem Schlüssel, dem die Administratoren des Wikis vertrauen (*Schlüssel für Plugin-Pakete*, siehe Admin-Doku) |
 | Unsigniert | keine Signatur: läuft nur im Entwicklungsmodus |
 
 Eine Signatur, die nicht stimmt, eine abgelaufene oder nicht passende Bestätigung oder ein Schlüssel, dem das Wiki nicht vertraut: Das Wiki lehnt das Paket ab. Es behandelt es nie als unsigniert. Ein Partner bekommt die Bestätigung vom Projekt als Datei und signiert damit: `ewiki-plugin sign DATEI.ewp partner.key bestaetigung.json`. Das Projekt erstellt sie mit `ewiki-plugin endorse PROJEKT.key PARTNER.pub "Name des Partners" JJJJ-MM-TT NAMENSRAUM…`; ein Partner kann nur Plugins in seinen Namensräumen signieren, nie eines in `core`.

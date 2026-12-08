@@ -5135,8 +5135,15 @@ var traps = []trap{
 	{
 		ID: "package.inspect-signature", About: "the wiki shows a package whose signature it does not trust as if it were fine",
 		File: "internal/server/api_sdkpackages.go",
-		Old:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), sdkplugins.PackageTrust(time.Now()))\n\t\tif err != nil {",
-		New:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), sdkplugins.PackageTrust(time.Now()))\n\t\tif false && err != nil {",
+		Old:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\t\tif err != nil {",
+		New:  "\t\tverdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)\n\t\tif false && err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
+	},
+	{
+		ID: "package.keys-instance", About: "an administrator who is not an instance administrator asks to trust a key for plugin packages",
+		File: "internal/app/sdkpackagekeys.go",
+		Old:  "\t\t\tif a.Site != \"main\" || !identity.From(ctx).Instance() {",
+		New:  "\t\t\tif a.Site != \"main\" || identity.From(ctx) == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageKeys$",
 	},
 }
