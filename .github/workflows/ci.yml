@@ -665,8 +665,12 @@ jobs:
           echo '{"runtimes": {"runsc": {"path": "/usr/bin/runsc", "runtimeArgs": ["--host-uds=all"]}}}' | sudo tee /etc/docker/daemon.json >/dev/null
           sudo systemctl restart docker
       - run: docker build --target lite -t enterprisewiki:ci .
+      # as the runner sees it: another user, no capabilities (kernel log
+      # closed, gVisor's kernel version open)
       - name: the image runs under gVisor
-        run: docker run --rm --runtime=runsc --entrypoint dmesg enterprisewiki:ci | grep -q 'Starting gVisor'
+        run: |
+          docker run --rm --runtime=runsc --user 10003:10001 --cap-drop ALL --entrypoint uname enterprisewiki:ci -rv | tee /dev/stderr |
+            grep -qx '4.4.0 #1 SMP Sun Jan 10 15:06:54 PST 2016'
       - name: runner under gVisor (probe plugin through the wiki)
         run: scripts/test-docker-runner.sh enterprisewiki:ci gvisor
 

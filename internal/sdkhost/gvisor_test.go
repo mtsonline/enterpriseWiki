@@ -31,3 +31,15 @@ func TestGVisorOnlyWhereReal(t *testing.T) {
 		t.Fatalf("the launcher accepted a claimed gVisor: %v %s", err, out)
 	}
 }
+
+// TestGVisorKernel: only gVisor's own kernel counts, not a look-alike.
+func TestGVisorKernel(t *testing.T) {
+	if !gvisorKernel("4.4.0", "#1 SMP Sun Jan 10 15:06:54 PST 2016") {
+		t.Fatal("gVisor's kernel not recognised")
+	}
+	for _, k := range [][2]string{{"4.4.0", "#1 SMP"}, {"6.12.0", "#1 SMP Sun Jan 10 15:06:54 PST 2016"}, {"", ""}} {
+		if gvisorKernel(k[0], k[1]) {
+			t.Fatalf("taken for gVisor: %v", k)
+		}
+	}
+}

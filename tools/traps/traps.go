@@ -4810,4 +4810,11 @@ var traps = []trap{
 		New:  "AssetType: \"key-material\", MaterialProperties:",
 		Pkg:  "./internal/keys/", Tests: "^TestCBOM$",
 	},
+	{
+		ID: "sdkhost.gvisor-kernel", About: "a kernel that only resembles gVisor's is taken for gVisor",
+		File: "internal/sdkhost/sandbox.go",
+		Old:  "\treturn release == \"4.4.0\" && version == \"#1 SMP Sun Jan 10 15:06:54 PST 2016\"",
+		New:  "\treturn release == \"4.4.0\"",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestGVisorKernel$",
+	},
 }
