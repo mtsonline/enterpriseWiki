@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
@@ -66,12 +65,11 @@ type netProxy struct {
 // errNotAllowed is the answer for a target that was not confirmed.
 var errNotAllowed = errors.New("the target is not confirmed for this plugin")
 
-// startNetProxy listens on socket (made 0600, then given mode) and serves
+// startNetProxy listens on socket (in a directory private to the wiki's
+// user until the plugin starts, see runOnce), gives it mode and serves
 // until close.
 func startNetProxy(socket string, mode os.FileMode, pluginID, token string, policy Net, log *slog.Logger) (*netProxy, error) {
-	old := syscall.Umask(0o177)
 	lis, err := net.Listen("unix", socket)
-	syscall.Umask(old)
 	if err != nil {
 		return nil, err
 	}

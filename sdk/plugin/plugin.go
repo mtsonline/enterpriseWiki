@@ -32,8 +32,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -121,14 +121,12 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	}
 
 	// our socket, for our user only, or also our group if the host is
-	// another user of it (the umask applies while it is made)
-	mask := 0o177
+	// another user of it
+	mode := os.FileMode(0o600)
 	if start.SocketGroup {
-		mask = 0o117
+		mode = 0o660
 	}
-	old := syscall.Umask(mask)
-	lis, err := net.Listen("unix", start.PluginSocket)
-	syscall.Umask(old)
+	lis, err := listenPrivate(start.PluginSocket, mode)
 	if err != nil {
 		return fmt.Errorf("plugin: listen: %w", err)
 	}
@@ -220,4 +218,41 @@ func checkSession(ctx context.Context, session string) error {
 		return status.Error(codes.Unauthenticated, "no valid session")
 	}
 	return nil
+}
+
+// listenPrivate listens on a Unix socket at path with mode, never
+// reachable with another mode: it is made in a new directory only this
+// user may enter, given its mode there and then moved to path. The
+// process-wide umask is not touched: changing it would also change the
+// mode of files other goroutines of the plugin create at that moment.
+func listenPrivate(path string, mode os.FileMode) (net.Listener, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".l")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "s")
+	if len(tmp) >= 108 {
+		return nil, fmt.Errorf("socket %s: the path is too long", path)
+	}
+	lis, err := net.Listen("unix", tmp)
+	if err != nil {
+		return nil, err
+	}
+	ul, ok := lis.(*net.UnixListener)
+	if !ok {
+		_ = lis.Close()
+		return nil, errors.New("not a Unix socket")
+	}
+	// the name changes below; the host removes the run's directory
+	ul.SetUnlinkOnClose(false)
+	if err := os.Chmod(tmp, mode); err != nil {
+		_ = lis.Close()
+		return nil, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = lis.Close()
+		return nil, err
+	}
+	return lis, nil
 }
