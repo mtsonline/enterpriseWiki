@@ -106,6 +106,20 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 - **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate`.
 - **Andere Server:** `Host.HTTPClient(timeout)` geht über den Proxy des Wirts und erreicht nur die bestätigten Ziele aus `net:`. Eigene TCP-Verbindungen kann ein Plugin nicht öffnen.
 
+## Eigene Datenbank
+
+Mit `database: true` im Manifest bekommt das Plugin ein eigenes Schema in der Datenbank des Wikis, mit einer eigenen Rolle, die nur dieses Schema erreicht. [`sdk/examples/notes`](../../../sdk/examples/notes) zeigt es: Es speichert Notizen in einer eigenen Tabelle.
+
+- **Migrationen** liegen als `migrations/NNNN_name.sql` neben `plugin.yaml` (vier Ziffern ab `0001`, Kleinbuchstaben, Ziffern und `_`). Der Wirt führt die neuen vor jedem Start aus, mit der Rolle des Plugins, jede in einer eigenen Transaktion, und vermerkt sie in der Tabelle `ewiki_migrations` des Schemas. Ändern Sie eine angewandte Migration nie, sondern schreiben Sie eine neue: Eine geänderte oder fehlende angewandte Migration schaltet das Plugin ab.
+- **Verbinden:** `Host.DatabaseURL()` liefert die Verbindung für jeden PostgreSQL-Treiber, etwa pgx mit `database/sql`. Sie führt zu einem Socket des Wirts im Verzeichnis des Plugins, mit einem Passwort nur für diesen Prozess. Der Suchpfad ist das eigene Schema; Tabellen brauchen keinen Schema-Namen.
+
+```go
+db, err := sql.Open("pgx", host.DatabaseURL()) // import _ "github.com/jackc/pgx/v5/stdlib"
+```
+
+- **Grenzen** setzt der Wirt, das Plugin kann sie auch mit `SET` nicht aufheben: gleichzeitige Verbindungen (Vorgabe 10; halten Sie den eigenen Pool darunter), die Dauer einer Abfrage (Vorgabe 60 s) und einer offenen Transaktion ohne Abfrage (Vorgabe 60 s). Abbruch-Anfragen des Treibers erreichen den Server nicht; der Wirt bricht selbst ab.
+- Nur Protokoll 3.0, ohne TLS (der Socket ist lokal). Replikation gibt es nicht.
+
 ## Die Abschottung
 
 Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`: `sdk-plugins/<plugin-id>` unter `storage.path`). Es darf Programme in den Programmverzeichnissen des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die Zufallsgeräte nutzen. Ein seccomp-Filter ergänzt auf jedem Kernel: nur Unix-Sockets (kein TCP, kein UDP, keine Raw-Sockets, kein Netlink; ein abgelehnter Socket scheitert mit EAFNOSUPPORT), Signale nur an das Plugin selbst und weder ptrace noch `process_vm_readv`/`writev` noch io_uring. Ab Linux 6.12 sperrt Landlock zusätzlich TCP, Signale und abstrakte Unix-Sockets außerhalb der Abschottung. Den Filter gibt es für amd64 und arm64; auf anderen Prozessorarchitekturen startet kein Plugin. Ab Landlock-ABI 9 kann sich das Plugin nur mit Unix-Sockets in seinem eigenen Verzeichnis verbinden. Grenzen, die es nicht erhöhen kann: Speicher (Datensegment), Größe einer Datei, offene Dateien (Experteneinstellungen, Vorgabe 1 GiB, 1 GiB und 1024) und keine Speicherabbilder. Der Wirt setzt `GOMEMLIMIT` auf 90 % der Speichergrenze, damit die Speicherbereinigung eines Go-Plugins darunter bleibt. Bauen Sie das Programm statisch (`CGO_ENABLED=0`), dann braucht es nichts weiter.
@@ -130,3 +144,4 @@ cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
 
 - Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen.
 - Im Repository starten die Tests des Wikis `sdk/examples/hello` als echten Prozess: `internal/sdkhost` (Handschlag, Abschottung, Proxy), `internal/sdkplugins` (Entwicklungsmodus) und `TestSDKPluginCalls` in `internal/server` (der ganze Weg über die API). Der Browser-Test ruft seine Aktionen aus der Administration auf.
+- `TestSDKPluginDatabase` in `internal/server` startet `sdk/examples/notes` mit seiner Datenbank; `internal/plugindb` prüft Rolle, Vermittler, Grenzen und Migrationen gegen ein echtes PostgreSQL.
