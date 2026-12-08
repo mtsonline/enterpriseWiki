@@ -34,8 +34,8 @@ func aad(pluginID string) string { return secrets.AAD("sdk_plugin_db", pluginID)
 // needs CREATEROLE and CREATEDB for this (or is the superuser of its
 // database server). pool is a pool of the wiki's shared schema; wikiURL
 // its connection string (to reach the plugin's database).
-func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, grants []string) (Account, error) {
-	acct, err := ensure(ctx, pool, wikiURL, box, pluginID, lim, grants)
+func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, out Outbound) (Account, error) {
+	acct, err := ensure(ctx, pool, wikiURL, box, pluginID, lim, out)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "42501" { // insufficient_privilege
 		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's database (%s); it needs CREATEROLE and CREATEDB (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
@@ -43,7 +43,7 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secret
 	return acct, err
 }
 
-func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, grants []string) (Account, error) {
+func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, out Outbound) (Account, error) {
 	// two nodes starting the same plugin make its database once; a lock of
 	// the session, since CREATE DATABASE runs outside a transaction
 	conn, err := pool.Acquire(ctx)
@@ -73,7 +73,7 @@ func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secret
 	if err := ensureDatabase(ctx, conn.Conn(), acct, ready, fresh); err != nil {
 		return Account{}, err
 	}
-	if err := ensureInside(ctx, wikiURL, acct, grants, lim.Outbox); err != nil {
+	if err := ensureInside(ctx, wikiURL, acct, out, lim.Outbox); err != nil {
 		return Account{}, err
 	}
 	if !ready {
@@ -242,7 +242,7 @@ func ConnectAsWiki(ctx context.Context, wikiURL string, acct Account, app string
 }
 
 // ensureInside makes the plugin's schema and its outbox in its database.
-func ensureInside(ctx context.Context, wikiURL string, acct Account, grants []string, lim OutboxLimits) error {
+func ensureInside(ctx context.Context, wikiURL string, acct Account, out Outbound, lim OutboxLimits) error {
 	c, err := ConnectAsWiki(ctx, wikiURL, acct, "ewiki setup")
 	if err != nil {
 		return err
@@ -251,7 +251,7 @@ func ensureInside(ctx context.Context, wikiURL string, acct Account, grants []st
 	if err := ensureSchema(ctx, c, acct); err != nil {
 		return err
 	}
-	return ensureOutbox(ctx, c, acct, grants, lim)
+	return ensureOutbox(ctx, c, acct, out, lim)
 }
 
 // ensureSchema makes the schema of the role's name in the plugin's

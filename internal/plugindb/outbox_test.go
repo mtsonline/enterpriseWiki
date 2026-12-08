@@ -22,7 +22,7 @@ func (e *env) outboxPlugin(t *testing.T, grants []string) (Account, *pgx.Conn) {
 	id := "test.outbox-" + randomHex(t, 4)
 	lim := DefaultLimits()
 	lim.Outbox.MaxOpen, lim.Outbox.PerMinute, lim.Outbox.MaxBytes = 20, 50, 2048
-	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim, grants)
+	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim, Outbound{Grants: grants, NotifyKinds: []string{id + ".assigned"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,5 +456,54 @@ func outboxRandomRun(t *testing.T, e *env, seed uint64) {
 	}
 	if rows != n || total != n {
 		t.Fatalf("%d entries had %d consequences; want %d each", rows, total, n)
+	}
+}
+
+// TestOutboxNotify: notifications only of the plugin's kinds (from the
+// manifest), with recipients, texts per language, a link inside the wiki
+// and an object of the wiki; only with the grant notify.send.
+func TestOutboxNotify(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	acct, c := e.outboxPlugin(t, []string{"notify.send"})
+	kind := acct.PluginID + ".assigned"
+	var created bool
+	if err := c.QueryRow(ctx, `SELECT ewiki_outbox.notify('main', $1, '{3,4}', '{7}', '{"en": "Assigned", "de": "Zugewiesen"}', '{"en": ""}', '/c/5', 'category', 5)`,
+		kind).Scan(&created); err != nil || !created {
+		t.Fatalf("notify: %v %v", created, err)
+	}
+	title := `'{"en": "T"}'`
+	refused := map[string]string{
+		`SELECT ewiki_outbox.notify('main', 'other.assigned', '{3}', NULL, ` + title + `, '{"en": "x"}')`:                             "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', NULL, NULL, ` + title + `, '{"en": "x"}')`:                                "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{}', '{}', ` + title + `, '{"en": "x"}')`:                                "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{0}', NULL, ` + title + `, '{"en": "x"}')`:                               "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3,NULL}', NULL, ` + title + `, '{"en": "x"}')`:                          "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', array_fill(1::bigint, ARRAY[1001]), NULL, ` + title + `, '{}')`:           "54000",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, '{}', '{"en": "x"}')`:                                        "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, '{"en": ""}', '{"en": "x"}')`:                                "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, '{"en": 5}', '{"en": "x"}')`:                                 "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, '{"EN!": "x"}', '{"en": "x"}')`:                              "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, '["x"]', '{"en": "x"}')`:                                     "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, jsonb_build_object('en', repeat('x', 2001)))`: "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', 'https://example.com/')`:       "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', '//example.com/')`:             "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', '/\example.com/')`:             "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', '/a b')`:                       "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', NULL, 'user', 1)`:              "22023",
+		`SELECT ewiki_outbox.notify('main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}', NULL, 'element', NULL)`:        "22023",
+		`SELECT ewiki_outbox.notify('Main', '` + kind + `', '{3}', NULL, ` + title + `, '{"en": "x"}')`:                               "22023",
+		// the kind of the plugin needs the grant notify.send; audit.write was not confirmed
+		`SELECT ewiki_outbox.audit('main', '` + acct.PluginID + `.x', 'page', 1, '{}')`: "42501",
+	}
+	for q, want := range refused {
+		if _, err := c.Exec(ctx, q); code(err) != want {
+			t.Errorf("%s: %v, want %s", q, err, want)
+		}
+	}
+	// without notify.send: no notification, even of its own kind
+	other, oc := e.outboxPlugin(t, []string{"audit.write"})
+	if _, err := oc.Exec(ctx, `SELECT ewiki_outbox.notify('main', $1, '{3}', NULL, '{"en": "T"}', '{"en": "x"}')`, other.PluginID+".assigned"); code(err) != "42501" {
+		t.Fatalf("notify without the grant: %v", err)
 	}
 }

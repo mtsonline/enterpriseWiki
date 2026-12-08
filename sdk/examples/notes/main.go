@@ -135,6 +135,7 @@ func (n *notes) mux() http.Handler {
 		}
 		var in struct {
 			Text string `json:"text"`
+			For  int64  `json:"for"` // a person to notify (optional)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -148,7 +149,13 @@ func (n *notes) mux() http.Handler {
 			if err := tx.QueryRowContext(r.Context(), `INSERT INTO notes (text, author) VALUES ($1, $2) RETURNING id`, in.Text, author).Scan(&id); err != nil {
 				return err
 			}
-			return audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author})
+			if err := audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author}); err != nil {
+				return err
+			}
+			if in.For > 0 {
+				return notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text)
+			}
+			return nil
 		})
 		if err != nil {
 			http.Error(w, "the database did not answer", http.StatusBadGateway)
@@ -220,6 +227,25 @@ func audit(ctx context.Context, tx *sql.Tx, site, action string, id int64, detai
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, $2, 'note', $3, $4::jsonb)`, site, action, id, string(b))
+	return err
+}
+
+// notifyFor tells a person about a note for them, through the outbox in
+// the plugin's transaction tx (grant notify.send, kind from the manifest).
+func notifyFor(ctx context.Context, tx *sql.Tx, site string, person int64, text string) error {
+	if site == "" {
+		site = "main"
+	}
+	title, err := json.Marshal(map[string]string{"en": "A note for you", "de": "Eine Notiz für Sie"})
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]string{"en": text})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.notify($1, 'example.notes.for_you', ARRAY[$2::bigint], NULL, $3::jsonb, $4::jsonb)`,
+		site, person, string(title), string(body))
 	return err
 }
 

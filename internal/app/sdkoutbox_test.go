@@ -2,8 +2,10 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 )
 
@@ -33,5 +35,50 @@ func TestCheckAuditEntry(t *testing.T) {
 		if err := checkAuditEntry("example.notes", b.site, b.action, b.typ, b.detail); !errors.Is(err, plugindb.ErrInvalid) {
 			t.Errorf("%+v: %v", b, err)
 		}
+	}
+}
+
+// TestCheckNotification: the wiki checks a notification of a plugin's
+// outbox again: the kind of the plugin, recipients, texts, a link inside
+// the wiki, an object of the wiki.
+func TestCheckNotification(t *testing.T) {
+	mail.RegisterKindText("example.notes.for_you", map[string]string{"en": "A note for you"}, false)
+	link, kind, id := "/c/5", "category", int64(5)
+	ok := outboxNotification{Site: "main", Kind: "example.notes.for_you", People: []int64{3}, Title: map[string]string{"en": "T"},
+		Body: map[string]string{"en": ""}, Link: &link, ObjectKind: &kind, ObjectID: &id}
+	if err := checkNotification("example.notes", ok); err != nil {
+		t.Fatal(err)
+	}
+	str := func(s string) *string { return &s }
+	num := func(n int64) *int64 { return &n }
+	for name, change := range map[string]func(n *outboxNotification){
+		"kind of another plugin": func(n *outboxNotification) { n.Kind = "example.other.for_you" },
+		"unregistered kind":      func(n *outboxNotification) { n.Kind = "example.notes.unknown" },
+		"no recipients":          func(n *outboxNotification) { n.People = nil },
+		"too many groups":        func(n *outboxNotification) { n.Groups = make([]int64, 101) },
+		"no title":               func(n *outboxNotification) { n.Title = map[string]string{} },
+		"empty title":            func(n *outboxNotification) { n.Title = map[string]string{"en": ""} },
+		"long title":             func(n *outboxNotification) { n.Title = map[string]string{"en": strings.Repeat("ä", 201)} },
+		"long body":              func(n *outboxNotification) { n.Body = map[string]string{"en": strings.Repeat("x", 2001)} },
+		"link outside":           func(n *outboxNotification) { n.Link = str("https://example.com") },
+		"link of another host":   func(n *outboxNotification) { n.Link = str("//example.com/x") },
+		"link with backslash":    func(n *outboxNotification) { n.Link = str("/\\example.com") },
+		"link with space":        func(n *outboxNotification) { n.Link = str("/a b") },
+		"object of another kind": func(n *outboxNotification) { n.ObjectKind = str("user") },
+		"object without id":      func(n *outboxNotification) { n.ObjectID = nil },
+		"object id 0":            func(n *outboxNotification) { n.ObjectID = num(0) },
+		"site":                   func(n *outboxNotification) { n.Site = "Main" },
+	} {
+		n := ok
+		change(&n)
+		if err := checkNotification("example.notes", n); !errors.Is(err, plugindb.ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := pickLang(map[string]string{"de": "Hallo", "fr": "Salut"}, "it"); got != "Hallo" {
+		t.Fatalf("no English: %q", got)
+	}
+	if got := pickLang(map[string]string{"de": "Hallo", "en": "Hello"}, "it"); got != "Hello" {
+		t.Fatalf("English: %q", got)
 	}
 }
