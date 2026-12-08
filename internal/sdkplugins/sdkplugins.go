@@ -67,8 +67,8 @@ type Info struct {
 	// Database: the plugin has its own database schema (manifest:
 	// database).
 	// Events are the event types the plugin subscribed to.
-	Events []string `json:"events"`
-	Database bool `json:"database"`
+	Events   []string `json:"events"`
+	Database bool     `json:"database"`
 }
 
 // ActionInfo is a declared action as the administration shows it.
