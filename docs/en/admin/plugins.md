@@ -148,7 +148,8 @@ plugins:
 
   Programs of the development mode then belong in `/var/lib/ewiki-plugins/programs`.
 - *Administration → Plugins* shows for each plugin whether it runs in the runner or in the wiki's process. `plugins.sandbox` of the wiki and `--sandbox` of the runner must agree; otherwise no plugin starts.
-- Docker Compose and gVisor follow.
+- **Docker Compose:** answer *yes* when `./docker-setup.sh` asks whether to start SDK plugins with the runner, or set `EWIKI_PLUGINS=runner` in `.env` and run it again. It adds the profile `plugins`, chooses a user id for the runner that is never the wiki's (`EWIKI_PLUGIN_RUNNER_UID`, default 10003), and creates `./data/plugins` (`programs`, `data`, `run` and the secret file). The service `plugins` uses the same image, runs as that user in the wiki's group, with `network_mode: none`, read only, without capabilities, and with limits for all plugins together (`EWIKI_PLUGINS_MEMORY`, `EWIKI_PLUGINS_PIDS`, `EWIKI_PLUGINS_CPUS`). The wiki finds it through `EWIKI_PLUGIN_RUNNER_*` in `.env`; a `plugins.runner` in `config.yaml` wins. Programs of the development mode belong in `./data/plugins/programs` (in the containers: `/plugins/programs`). The secret is readable by the group, so also by plugins where Landlock is missing; the runner still obeys only the wiki's user.
+- gVisor follows.
 
 ## Catalogue (1-click installation)
 
