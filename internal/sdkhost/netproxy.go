@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,12 +66,17 @@ type netProxy struct {
 // errNotAllowed is the answer for a target that was not confirmed.
 var errNotAllowed = errors.New("the target is not confirmed for this plugin")
 
-// startNetProxy listens on socket (0600) and serves until close.
-func startNetProxy(socket, pluginID, token string, policy Net, log *slog.Logger) (*netProxy, error) {
+// startNetProxy listens on socket (made 0600, then given mode) and serves
+// until close.
+func startNetProxy(socket string, mode os.FileMode, pluginID, token string, policy Net, log *slog.Logger) (*netProxy, error) {
 	old := syscall.Umask(0o177)
 	lis, err := net.Listen("unix", socket)
 	syscall.Umask(old)
 	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(socket, mode); err != nil {
+		_ = lis.Close()
 		return nil, err
 	}
 	d := &net.Dialer{Timeout: proxyDialTimeout}

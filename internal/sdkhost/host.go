@@ -15,15 +15,12 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -63,17 +60,12 @@ func Start(spec Spec, log *slog.Logger) (*Plugin, error) {
 	if spec.Limits == (Limits{}) {
 		spec.Limits = DefaultLimits()
 	}
-	sandbox := "off"
-	if !spec.Sandbox.Off {
-		abi := LandlockABI()
-		switch {
-		case !filepath.IsAbs(spec.Sandbox.Launcher):
-			return nil, errors.New("sdkhost: no launcher for the sandbox")
-		case abi < 1:
-			// never start a plugin unconfined unless the operator said so
-			return nil, errors.New("sdkhost: the kernel offers no Landlock; plugins can only run without a sandbox if config.yaml allows it")
-		}
-		sandbox = fmt.Sprintf("landlock-%d", abi)
+	if spec.Spawner == nil {
+		spec.Spawner = LocalSpawner{}
+	}
+	sandbox, err := spec.Spawner.Sandbox(spec.Sandbox)
+	if err != nil {
+		return nil, fmt.Errorf("sdkhost: %w", err)
 	}
 	if log == nil {
 		log = slog.Default()
@@ -188,10 +180,15 @@ type helloResult struct {
 // watches it until it ends or must be stopped.
 func (p *Plugin) runOnce() error {
 	lim := p.spec.Limits
+	dirMode, sockMode := os.FileMode(0o700), os.FileMode(0o600)
+	if p.spec.Group {
+		// setgid: what is made inside keeps the group of the wiki and the runner
+		dirMode, sockMode = 0o770|os.ModeSetgid, 0o660
+	}
 	if err := os.MkdirAll(p.spec.Dir, 0o700); err != nil {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
-	if err := os.Chmod(p.spec.Dir, 0o700); err != nil { // #nosec G302 -- a directory, only for the plugin
+	if err := os.Chmod(p.spec.Dir, dirMode); err != nil { // #nosec G302 -- a directory, only for the plugin (and the runner's group)
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	// the sockets of this run lie in a directory of their own: another
@@ -202,6 +199,9 @@ func (p *Plugin) runOnce() error {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	defer os.RemoveAll(runDir)
+	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
 	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
 	netSock := filepath.Join(runDir, "net.sock")
 	secretRaw := make([]byte, 32)
@@ -214,36 +214,11 @@ func (p *Plugin) runOnce() error {
 		return err
 	}
 	netToken := hex.EncodeToString(secretRaw)
-	proxy, err := startNetProxy(netSock, p.spec.ID, netToken, p.spec.Net, p.log)
+	proxy, err := startNetProxy(netSock, sockMode, p.spec.ID, netToken, p.spec.Net, p.log)
 	if err != nil {
 		return fmt.Errorf("%w: proxy socket: %v", errRefused, err)
 	}
 	defer proxy.close()
-
-	// the process, with an environment of its own
-	cmd := exec.Command(p.spec.Binary) // #nosec G204 -- the program of an installed plugin
-	if !p.spec.Sandbox.Off {
-		// the launcher confines itself and then becomes the plugin
-		// it also sets the plugin's resource limits before the plugin runs
-		cmd = exec.Command(p.spec.Sandbox.Launcher, SandboxArg, p.spec.Dir, p.spec.Binary, // #nosec G204 -- the wiki's own program
-			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10))
-	}
-	cmd.Dir = p.spec.Dir
-	cmd.Env = []string{"HOME=" + p.spec.Dir, "TMPDIR=" + p.spec.Dir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
-	if lim.MemoryBytes > 0 {
-		// a Go plugin's garbage collector keeps it below its memory limit
-		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+strconv.FormatUint(lim.MemoryBytes/10*9, 10))
-	}
-	// its own process group, so that ending it ends what it started too; if
-	// the host dies, the plugin ends with its closed standard input
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-	lines := newTail(20)
-	cmd.Stdout = lines
-	cmd.Stderr = lines
 
 	// the host's socket, before the process can call it
 	old := syscall.Umask(0o177)
@@ -252,33 +227,28 @@ func (p *Plugin) runOnce() error {
 	if err != nil {
 		return fmt.Errorf("%w: host socket: %v", errRefused, err)
 	}
+	if err := os.Chmod(hostSock, sockMode); err != nil {
+		_ = raw.Close()
+		return fmt.Errorf("%w: host socket: %v", errRefused, err)
+	}
 	lis := &peerListener{Listener: raw}
 	defer lis.Close()
 	sess := &sessionBox{}
 
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("%w: start: %v", errRefused, err)
+	// the process, in its sandbox
+	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
+	switch {
+	case errors.Is(err, ErrSpawnRefused):
+		return fmt.Errorf("%w: %v", errRefused, err)
+	case err != nil:
+		return err // out of reach for a moment: try again
 	}
-	pid := cmd.Process.Pid
-	lis.pid.Store(int32(pid)) // #nosec G115 -- a process id
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	kill := func() {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
-		<-exited
-	}
-	if p.spec.Sandbox.Off {
-		// without the launcher the limits come a moment after the start;
-		// a limit that cannot be set ends the plugin
-		for _, rl := range resourceLimits(lim.OpenFiles, lim.MemoryBytes, lim.FileBytes) {
-			if err := unix.Prlimit(pid, rl.resource, &rl.limit, nil); err != nil {
-				kill()
-				return fmt.Errorf("%w: resource limit: %v", errRefused, err)
-			}
-		}
-	}
+	peer := proc.Peer()
+	lis.peer.Store(&peer)
+	pid := peer.PID
+	stdin, exited, kill := proc.Stdin(), proc.Exited(), proc.Kill
 	p.set(func(s *Status) { s.State, s.Since, s.PID, s.Message = StateStarting, time.Now(), pid, "" })
-	defer func() { p.set(func(s *Status) { s.LastLines = lines.lines() }) }()
+	defer func() { p.set(func(s *Status) { s.LastLines = proc.LastLines() }) }()
 
 	hello := make(chan helloResult, 1)
 	refuse := make(chan error, 1)
@@ -289,7 +259,8 @@ func (p *Plugin) runOnce() error {
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 
-	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock})
+	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock,
+		SocketGroup: p.spec.Group})
 	if _, err := stdin.Write(append(start, '\n')); err != nil {
 		kill()
 		return fmt.Errorf("start message: %w", err)
@@ -316,7 +287,7 @@ func (p *Plugin) runOnce() error {
 	}
 
 	// the plugin's socket: only the process we started may be at the other end
-	conn, err := p.dial(plugSock, pid, h.session)
+	conn, err := p.dial(plugSock, peer, h.session)
 	if err != nil {
 		kill()
 		return err
@@ -386,8 +357,8 @@ func (p *Plugin) runOnce() error {
 }
 
 // dial connects to the plugin's socket and checks that the process at the
-// other end is pid; every call carries the session and the limits.
-func (p *Plugin) dial(sock string, pid int, session string) (*grpc.ClientConn, error) {
+// other end is the plugin's process (peer); every call carries the session and the limits.
+func (p *Plugin) dial(sock string, peer Peer, session string) (*grpc.ClientConn, error) {
 	lim := p.spec.Limits
 	sem := make(chan struct{}, lim.MaxConcurrent)
 	limit := func(ctx context.Context) (context.Context, context.CancelFunc, error) {
@@ -411,9 +382,9 @@ func (p *Plugin) dial(sock string, pid int, session string) (*grpc.ClientConn, e
 			if err != nil {
 				return nil, err
 			}
-			if got, err := peerPID(c.(*net.UnixConn)); err != nil || got != pid {
+			if err := checkPeer(c, peer); err != nil {
 				_ = c.Close()
-				return nil, fmt.Errorf("the plugin's socket belongs to another process (%d, not %d)", got, pid)
+				return nil, fmt.Errorf("the plugin's socket: %w", err)
 			}
 			return c, nil
 		}),

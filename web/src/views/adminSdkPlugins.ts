@@ -22,6 +22,7 @@ interface SdkPlugin {
   status?: SdkStatus;
   actions: SdkAction[];
   settings_schema?: string;
+  runner: boolean;
 }
 
 interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
@@ -57,9 +58,11 @@ function stateCell(p: SdkPlugin): HTMLElement {
 
 function sandboxCell(p: SdkPlugin): HTMLElement {
   const s = p.status?.sandbox;
-  if (!s) return h('td', null, '–');
-  if (s === 'off') return h('td', null, h('span', { class: 'ew-badge ew-badge--warn' }, t('plugins.sdk.sandbox_off')));
-  return h('td', null, t('plugins.sdk.sandbox_landlock', { abi: s.replace('landlock-', '') }));
+  // where it runs: in the runner (another Linux user, no network) or in the wiki's process
+  const where = h('div', { class: 'ew-muted' }, t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki'));
+  if (!s) return h('td', null, '–', where);
+  if (s === 'off') return h('td', null, h('span', { class: 'ew-badge ew-badge--warn' }, t('plugins.sdk.sandbox_off')), where);
+  return h('td', null, t('plugins.sdk.sandbox_landlock', { abi: s.replace('landlock-', '') }), where);
 }
 
 /**

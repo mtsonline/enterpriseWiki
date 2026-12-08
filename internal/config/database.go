@@ -46,7 +46,7 @@ var ErrConflict = apperr.Conflict("the settings were changed at the same time; p
 // internal addresses for feeds and webhooks) are set only there as well:
 // an administrator account alone must not switch them on.
 var FileOnly = []string{"mode", "database", "secrets", "server.listen", "server.trusted_proxies", "server.client_ip_header", "storage.path",
-	"plugins.macros", "plugins.sdk_dev", "plugins.sandbox", "feeds.allow_private", "webhooks.allow_private"}
+	"plugins.macros", "plugins.sdk_dev", "plugins.sandbox", "plugins.runner", "feeds.allow_private", "webhooks.allow_private"}
 
 // errLocked: a setting is fixed in config.yaml (or lives only there) and
 // cannot be changed in the interface.
