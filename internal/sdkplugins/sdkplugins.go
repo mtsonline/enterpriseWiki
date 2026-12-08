@@ -66,6 +66,8 @@ type Info struct {
 	Runner bool `json:"runner"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
+	// Events are the event types the plugin subscribed to.
+	Events []string `json:"events"`
 	Database bool `json:"database"`
 }
 
@@ -191,6 +193,9 @@ func (e *entry) load(seen map[string]bool) error {
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
 	e.info.Database = mf.GetDatabase()
+	for _, ev := range mf.GetEvents() {
+		e.info.Events = append(e.info.Events, ev.GetType())
+	}
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})

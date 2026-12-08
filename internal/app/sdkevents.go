@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -105,7 +106,8 @@ func (s *sdkEventStore) Claim(ctx context.Context, pluginID string, n int) ([]*p
 	var out []*pluginv1.Event
 	err := pgx.BeginFunc(ctx, s.in.Shared, func(tx pgx.Tx) error {
 		out = out[:0]
-		if _, err := tx.Exec(ctx, `UPDATE sdk_events SET state = 'failed', last_error = 'not acknowledged after ' || attempts || ' deliveries'
+		if _, err := tx.Exec(ctx, `UPDATE sdk_events SET state = 'failed',
+				last_error = CASE WHEN last_error = '' THEN 'not acknowledged after ' || attempts || ' deliveries' ELSE last_error END
 			WHERE plugin_id = $1 AND state = 'open' AND next_at <= now() AND attempts >= $2`, pluginID, maxAttempts); err != nil {
 			return err
 		}
@@ -270,4 +272,92 @@ func (s *sdkEventStore) waitNotifications(ctx context.Context) error {
 		}
 		s.notify()
 	}
+}
+
+// EventsView is what an administrator sees of a plugin's events: how many
+// wait, since when the oldest, how many failed, and the newest of a state.
+type EventsView struct {
+	Open    int               `json:"open"`
+	Failed  int               `json:"failed"`
+	Resync  []string          `json:"resync"`
+	Oldest  *time.Time        `json:"oldest,omitempty"`
+	Entries []EventsViewEntry `json:"entries"`
+}
+
+// EventsViewEntry is one event in the administration.
+type EventsViewEntry struct {
+	ID         int64     `json:"id"`
+	Type       string    `json:"type"`
+	Site       string    `json:"site"`
+	ObjectKind string    `json:"object_kind"`
+	ObjectID   int64     `json:"object_id"`
+	Occurred   time.Time `json:"occurred_at"`
+	Attempts   int       `json:"attempts"`
+	State      string    `json:"state"`
+	Error      string    `json:"error,omitempty"`
+}
+
+// Events lists the waiting or failed events of an SDK plugin (at most
+// OutboxLimitShown, newest first).
+func (in *Instance) Events(ctx context.Context, pluginID, state string) (EventsView, error) {
+	v := EventsView{Entries: []EventsViewEntry{}, Resync: []string{}}
+	if err := in.Shared.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state = 'open'), count(*) FILTER (WHERE state = 'failed'),
+		min(occurred_at) FILTER (WHERE state = 'open') FROM sdk_events WHERE plugin_id = $1`, pluginID).Scan(&v.Open, &v.Failed, &v.Oldest); err != nil {
+		return v, err
+	}
+	types, err := in.events.Resync(ctx, pluginID, false)
+	if err != nil {
+		return v, err
+	}
+	v.Resync = append(v.Resync, types...)
+	rows, err := in.Shared.Query(ctx, `SELECT id, type, site, object_kind, object_id, occurred_at, attempts, state, last_error
+		FROM sdk_events WHERE plugin_id = $1 AND state = $2 ORDER BY id DESC LIMIT $3`, pluginID, state, OutboxLimitShown)
+	if err != nil {
+		return v, err
+	}
+	v.Entries, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (EventsViewEntry, error) {
+		var e EventsViewEntry
+		err := r.Scan(&e.ID, &e.Type, &e.Site, &e.ObjectKind, &e.ObjectID, &e.Occurred, &e.Attempts, &e.State, &e.Error)
+		return e, err
+	})
+	return v, err
+}
+
+// ErrNoFailedEvent: no failed event of the plugin with that id.
+var ErrNoFailedEvent = errors.New("no failed event with this id")
+
+// EventRetry makes a failed event of an SDK plugin due again, with its
+// attempts from zero; record writes the administrator's audit entry in the
+// same transaction of db (the pool of the site whose audit log records
+// it; the events lie in the shared schema it reaches too).
+func (in *Instance) EventRetry(ctx context.Context, db *pgxpool.Pool, pluginID string, id int64, record func(EventsViewEntry, pgx.Tx) error) error {
+	err := changeFailedEvent(ctx, db, pluginID, id, `UPDATE sdk_events SET state = 'open', attempts = 0, next_at = now(), last_error = ''
+		WHERE plugin_id = $1 AND id = $2 AND state = 'failed'
+		RETURNING id, type, site, object_kind, object_id, occurred_at, attempts, state, last_error`, record)
+	if err == nil {
+		in.events.notify()
+	}
+	return err
+}
+
+// EventDiscard deletes a failed event of an SDK plugin; record writes the
+// administrator's audit entry (with the event) in the same transaction of
+// db (as in EventRetry).
+func (in *Instance) EventDiscard(ctx context.Context, db *pgxpool.Pool, pluginID string, id int64, record func(EventsViewEntry, pgx.Tx) error) error {
+	return changeFailedEvent(ctx, db, pluginID, id, `DELETE FROM sdk_events WHERE plugin_id = $1 AND id = $2 AND state = 'failed'
+		RETURNING id, type, site, object_kind, object_id, occurred_at, attempts, state, last_error`, record)
+}
+
+func changeFailedEvent(ctx context.Context, db *pgxpool.Pool, pluginID string, id int64, sql string, record func(EventsViewEntry, pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var e EventsViewEntry
+		err := tx.QueryRow(ctx, sql, pluginID, id).Scan(&e.ID, &e.Type, &e.Site, &e.ObjectKind, &e.ObjectID, &e.Occurred, &e.Attempts, &e.State, &e.Error)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoFailedEvent
+		}
+		if err != nil {
+			return err
+		}
+		return record(e, tx)
+	})
 }

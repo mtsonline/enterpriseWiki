@@ -1,7 +1,9 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
  "action not found": "Aktion nicht gefunden",
+ "events not found": "Ereignisse nicht gefunden",
  "failed entry not found": "Fehlgeschlagener Eintrag nicht gefunden",
+ "failed event not found": "Fehlgeschlagenes Ereignis nicht gefunden",
  "invalid request: %v": "Ungültige Anfrage: %v",
  "outbox not found": "Ausgang nicht gefunden",
  "plugin database not found": "Datenbank des Plugins nicht gefunden",

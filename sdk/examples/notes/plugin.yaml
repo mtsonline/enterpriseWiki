@@ -83,3 +83,13 @@ actions:
     response:
       json: '{"type": "object", "properties": {"changes": {"type": "integer"}, "last_event": {"type": "string"}}}'
     success_status: 200
+  - id: example.notes.changes.pause
+    category: CATEGORY_ACTION
+    method: PUT
+    path: changes/paused
+    summary: {text: {en: Pause or resume counting (events then come again later), de: Zählen anhalten oder fortsetzen (Ereignisse kommen dann später erneut)}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["paused"], "properties": {"paused": {"type": "boolean"}}}'
+    success_status: 204

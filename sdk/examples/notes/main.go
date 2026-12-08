@@ -23,6 +23,8 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // the driver "pgx"
 	"google.golang.org/grpc"
@@ -41,6 +43,9 @@ type notes struct {
 	db   *sql.DB
 	// stop ends the subscription to the wiki's events
 	stop context.CancelFunc
+	// paused: events are not counted for now but asked for again later
+	// (to see retries and failed events in the administration)
+	paused atomic.Bool
 }
 
 // Start opens the database. The host has prepared the schema before the
@@ -59,7 +64,7 @@ func (n *notes) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	// the events of pages (manifest: events), each counted exactly once
 	ctx, stop := context.WithCancel(context.Background())
 	go func() {
-		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, countChange))
+		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, n.countChange))
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "events:", err)
 		}
@@ -72,7 +77,10 @@ func (n *notes) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 
 // countChange counts a change of a page, in the transaction in which the
 // SDK records the event as handled.
-func countChange(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+func (n *notes) countChange(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	if n.paused.Load() {
+		return plugin.RetryAfter(time.Second, "counting is paused")
+	}
 	id, err := strconv.ParseInt(ev.GetObject().GetId(), 10, 64)
 	if err != nil || ev.GetObject().GetKind() != "element" {
 		return nil // nothing to count
@@ -153,6 +161,17 @@ func (n *notes) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"notes": out})
+	})
+	mux.HandleFunc("PUT /changes/paused", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Paused bool `json:"paused"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		n.paused.Store(in.Paused)
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /changes/{element}", func(w http.ResponseWriter, r *http.Request) {
 		db := n.database()

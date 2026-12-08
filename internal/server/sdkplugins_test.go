@@ -544,6 +544,57 @@ func TestSDKPluginDatabase(t *testing.T) {
 		}
 		return left == 0
 	})
+
+	// a plugin that cannot handle events: after the attempts the event is
+	// failed and waits for an administrator, who delivers it again or
+	// discards it
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.event_max_attempts": 1}}, nil, 200)
+	admin.must("PUT", "/api/v1/x/example.notes/changes/paused", map[string]any{"paused": true}, nil, 204)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Counted", "body": htmlBody("<p>Three</p>"), "base_rev": 2}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Counted", "body": htmlBody("<p>Four</p>"), "base_rev": 3}, nil, 200)
+	type eventsView struct {
+		Open, Failed int
+		Entries      []struct {
+			ID    int64  `json:"id"`
+			Type  string `json:"type"`
+			Error string `json:"error"`
+		} `json:"entries"`
+	}
+	var ev eventsView
+	waitFor("the first event to fail", func() bool {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/events", nil, &ev, 200)
+		return ev.Failed >= 1
+	})
+	if ev.Entries[0].Error != "counting is paused" {
+		t.Fatalf("failed events %+v", ev)
+	}
+	plain.must("GET", "/api/v1/admin/plugins/sdk/example.notes/events", nil, nil, 403)
+	plain.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/example.notes/events/%d/retry", ev.Entries[0].ID), nil, nil, 403)
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/example.other/events/%d/retry", ev.Entries[0].ID), nil, nil, 404)
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/events/x/retry", nil, nil, 404)
+	// both fail (the second waited for the first: the same page)
+	waitFor("both events to fail", func() bool {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/events", nil, &ev, 200)
+		return ev.Failed == 2
+	})
+	admin.must("PUT", "/api/v1/x/example.notes/changes/paused", map[string]any{"paused": false}, nil, 204)
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.event_max_attempts": nil}}, nil, 200)
+	newer, older := ev.Entries[0], ev.Entries[1]
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/example.notes/events/%d/retry", older.ID), nil, nil, 204)
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/example.notes/events/%d/retry", older.ID), nil, nil, 404)
+	waitFor("the retried event to be counted", func() bool {
+		admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/changes/%d", page.ID), nil, &counted, 200)
+		return counted.Changes == 3
+	})
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/plugins/sdk/example.notes/events/%d", newer.ID), nil, nil, 204)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/events", nil, &ev, 200)
+	if ev.Failed != 0 || ev.Open != 0 {
+		t.Fatalf("after retry and discard %+v", ev)
+	}
+	var logged int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action IN ('plugin.events.retry', 'plugin.events.discard') AND after->>'plugin' = 'example.notes'`).Scan(&logged); err != nil || logged != 2 {
+		t.Fatalf("audit of the administrator: %d %v", logged, err)
+	}
 	var kept, retried int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
 		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {

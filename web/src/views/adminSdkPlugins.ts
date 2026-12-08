@@ -25,6 +25,7 @@ interface SdkPlugin {
   settings_schema?: string;
   runner: boolean;
   database: boolean;
+  events: string[] | null;
 }
 
 interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
@@ -182,6 +183,61 @@ async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return section;
 }
 
+interface EventEntry { id: number; type: string; site: string; object_kind: string; object_id: number; occurred_at: string; attempts: number; error?: string }
+interface EventsView { open: number; failed: number; oldest?: string; resync: string[]; entries: EventEntry[] }
+
+/**
+ * eventsSection shows the events a plugin subscribed to: how many wait and
+ * since when, a full sync it was asked for, and the failed ones, each to
+ * deliver again or to discard (both in the audit log).
+ */
+async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (!p.events?.length || p.error) return null;
+  const id = encodeURIComponent(p.id);
+  const section = h('section', { 'aria-labelledby': `events-${p.id}` });
+  const lang = document.documentElement.lang || undefined;
+  const render = async (): Promise<void> => {
+    let v: EventsView;
+    try { v = await api.get<EventsView>(`admin/plugins/sdk/${id}/events?state=failed`); } catch (e) {
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (e: EventEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.events.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        if (discard) await api.del(`admin/plugins/sdk/${id}/events/${e.id}`);
+        else await api.post(`admin/plugins/sdk/${id}/events/${e.id}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.events.discarded' : 'plugins.sdk.events.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const heading = h('h3', { id: `events-${p.id}` }, t('plugins.sdk.events.title', { name: p.id }));
+    const counts = h('p', null, t('plugins.sdk.events.counts', { open: String(v.open), failed: String(v.failed) }),
+      v.oldest ? ` ${t('plugins.sdk.events.oldest', { time: new Date(v.oldest).toLocaleString(lang) })}` : '');
+    const resync = v.resync.length ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.events.resync', { types: v.resync.join(', ') })) : null;
+    const top: (Node | null)[] = [heading, counts, resync];
+    if (!v.entries.length) {
+      section.replaceChildren(...top.filter((x): x is Node => x !== null));
+      return;
+    }
+    const headers = [t('plugins.sdk.events.occurred'), t('plugins.sdk.events.type'), t('plugins.sdk.events.object'), t('plugins.sdk.outbox.error'), t('common.actions')];
+    section.replaceChildren(...top.filter((x): x is Node => x !== null),
+      h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.events.failed_caption', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...v.entries.map((e) => h('tr', null,
+          h('td', null, new Date(e.occurred_at).toLocaleString(lang)),
+          h('td', null, h('code', null, e.type)),
+          h('td', null, `${e.object_kind} ${e.object_id}`, h('div', { class: 'ew-muted' }, e.site)),
+          h('td', null, e.error ?? '', h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(e.attempts) }))),
+          h('td', null,
+            button(t('plugins.sdk.outbox.retry'), () => act(e, false), { ariaLabel: t('plugins.sdk.events.retry_label', { id: String(e.id) }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(e, true), { variant: 'danger', ariaLabel: t('plugins.sdk.events.discard_label', { id: String(e.id) }) })))))),
+      h('p', { class: 'ew-help', hidden: v.failed <= v.entries.length }, t('plugins.sdk.outbox.more', { n: String(v.entries.length) })));
+  };
+  await render();
+  return section;
+}
+
 /** settingsSection is the settings form of a plugin (null: it has none). */
 async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
   if (!p.settings_schema || p.error) return null;
@@ -211,5 +267,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

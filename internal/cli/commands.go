@@ -514,7 +514,9 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
-       ewiki plugin sdk outbox retry|discard PLUGIN UID`
+       ewiki plugin sdk outbox retry|discard PLUGIN UID
+       ewiki plugin sdk events list PLUGIN [--state open|failed]
+       ewiki plugin sdk events retry|discard PLUGIN EVENT`
 
 // pluginSDK: the SDK plugins of the development mode, and calling their
 // actions through the API (the same checks as from the browser).
@@ -522,8 +524,8 @@ func (e *env) pluginSDK(args []string) error {
 	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
 	}
-	if args[0] == "outbox" {
-		return e.pluginSDKOutbox(args[1:])
+	if args[0] == "outbox" || args[0] == "events" {
+		return e.pluginSDKQueue(args[0], args[1:])
 	}
 	if args[0] != "call" || len(args) < 4 {
 		return errors.New(pluginSDKUsage)
@@ -549,15 +551,16 @@ func (e *env) pluginSDK(args []string) error {
 	return e.apiBody(method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, *as)
 }
 
-// pluginSDKOutbox: the outbox of an SDK plugin, through the API.
-func (e *env) pluginSDKOutbox(args []string) error {
+// pluginSDKQueue: the outbox or the events of an SDK plugin (queue), through
+// the API.
+func (e *env) pluginSDKQueue(queue string, args []string) error {
 	if len(args) < 2 {
 		return errors.New(pluginSDKUsage)
 	}
-	base := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[1]) + "/outbox"
+	base := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[1]) + "/" + queue
 	switch {
 	case args[0] == "list":
-		fs := flag.NewFlagSet("plugin sdk outbox list", flag.ContinueOnError)
+		fs := flag.NewFlagSet("plugin sdk "+queue+" list", flag.ContinueOnError)
 		state := fs.String("state", "failed", "open or failed")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err

@@ -111,6 +111,79 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none", "uid": "00000000-0000-0000-0000-000000000000"}'
         status: 403
+  - id: core.plugins.sdk.events.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/events
+    summary:
+      text:
+        en: List the waiting or failed events of an SDK plugin
+        de: Wartende oder fehlgeschlagene Ereignisse eines SDK-Plugins auflisten
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "event"], "properties": {"id": {"type": "string"}, "event": {"type": "string"}}}'
+    query:
+      json: '{"type": "object", "properties": {"state": {"type": "string", "enum": ["open", "failed"]}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, events, list], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 200
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 403
+  - id: core.plugins.sdk.events.retry
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{id}/events/{event}/retry
+    summary:
+      text:
+        en: Deliver a failed event to an SDK plugin again
+        de: Ein fehlgeschlagenes Ereignis einem SDK-Plugin erneut zustellen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "event"], "properties": {"id": {"type": "string"}, "event": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.events.retry}
+    success_status: 204
+    cli: {command: [plugin, sdk, events, retry], args: [id, event], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Try again, de: Erneut versuchen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 403
+  - id: core.plugins.sdk.events.discard
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/plugins/sdk/{id}/events/{event}
+    summary:
+      text:
+        en: Discard a failed event of an SDK plugin (it stays in the audit log)
+        de: Ein fehlgeschlagenes Ereignis eines SDK-Plugins verwerfen (es bleibt im Audit-Protokoll)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "event"], "properties": {"id": {"type": "string"}, "event": {"type": "string"}}}'
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.events.discard}
+    success_status: 204
+    cli: {command: [plugin, sdk, events, discard], args: [id, event], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Discard, de: Verwerfen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "event": "1"}'
+        status: 403
   - id: core.plugins.sdk.call.get
     category: CATEGORY_ACTION
     method: GET
