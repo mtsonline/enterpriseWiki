@@ -35,8 +35,9 @@ prepare https
 # image: lite; HTTPS: yes; domains: two invalid (injection attempts), then valid;
 # CA: invalid, then 2 (ZeroSSL); e-mail: invalid, then valid
 # office: invalid choice, then 3 (OnlyOffice); host: the wiki's own domain and an
-# injection attempt are rejected, then the default (docs.example.com)
-interactive l y 'evil.com|x' 'a.com;rm -rf /' Wiki.Example.COM 9 2 'x@y' 'it@example.com' 7 3 wiki.example.com 'x.com$(id)' '' ''
+# injection attempt are rejected, then the default (docs.example.com);
+# CrowdSec: the default (yes); the runner of SDK plugins: the default (no)
+interactive l y 'evil.com|x' 'a.com;rm -rf /' Wiki.Example.COM 9 2 'x@y' 'it@example.com' 7 3 wiki.example.com 'x.com$(id)' '' '' ''
 expect EWIKI_HTTPS proxy
 expect COMPOSE_PROFILES proxy,onlyoffice
 expect EWIKI_DOMAIN wiki.example.com
@@ -48,6 +49,7 @@ grep -q 'id)' .env && fail "malicious office host reached .env"
 # CrowdSec: the default answer (yes)
 expect EWIKI_SECURITY crowdsec
 expect COMPOSE_FILE docker-compose.yml:docker-compose.crowdsec.yml
+expect EWIKI_PLUGINS off
 [ "$(val CROWDSEC_BOUNCER_KEY | wc -c)" -ge 40 ] || fail "no bouncer key generated"
 [[ "$(val CROWDSEC_BOUNCER_KEY)" =~ ^[A-Za-z0-9]+$ ]] || fail "bouncer key with unexpected characters"
 [ "$(val EWIKI_CROWDSEC_PASSWORD | wc -c)" -ge 40 ] || fail "no password for the machine ewiki generated"
@@ -62,7 +64,7 @@ grep -q 'rm -rf' .env && fail "malicious input reached .env"
 
 echo "== setup: HTTPS with Collabora"
 prepare collabora
-interactive l y wiki.example.org 1 it@example.org 2 '' n
+interactive l y wiki.example.org 1 it@example.org 2 '' n ''
 expect COMPOSE_PROFILES proxy,collabora
 expect EWIKI_COLLABORA_HOST office.example.org
 expect EWIKI_COLLABORA_URL http://collabora:9980
@@ -72,12 +74,17 @@ expect COMPOSE_FILE docker-compose.yml
 
 echo "== setup: plain HTTP, default 127.0.0.1, then an explicit IP"
 prepare http
-interactive l n '' n
+interactive l n '' n y
 expect EWIKI_HTTPS off
 expect EWIKI_PORT 127.0.0.1:8080
 expect EWIKI_BASE_URL http://localhost:8080
+# the runner of SDK plugins: yes
+expect EWIKI_PLUGINS runner
+expect COMPOSE_PROFILES plugins
+expect EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
+[ "$(val EWIKI_PLUGIN_RUNNER_UID)" != "$(id -u)" ] || fail "the runner would run as the wiki's user"
 prepare http2
-interactive l n '300.1.1.1' '10.0.0.5' 'http://wiki.intra:8080' y
+interactive l n '300.1.1.1' '10.0.0.5' 'http://wiki.intra:8080' y ''
 expect EWIKI_PORT 10.0.0.5:8080
 expect EWIKI_BASE_URL http://wiki.intra:8080
 expect EWIKI_TRUSTED_PROXIES 172.30.80.1
