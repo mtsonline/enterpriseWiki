@@ -350,8 +350,16 @@ func TestProxyLimits(t *testing.T) {
 
 	// connections: c and two more are allowed, the fourth is refused
 	extra := []*pgx.Conn{connect(t, url), connect(t, url)}
-	if _, err := pgx.Connect(ctx, url); code(err) != "53300" {
-		t.Fatalf("connection over the limit: %v", err)
+	// refused with the error, after the start was read (with or without
+	// a request for encryption first), never just a broken connection
+	for i := range 20 {
+		u := url
+		if i%2 == 1 {
+			u = strings.Replace(url, "sslmode=disable", "sslmode=prefer", 1)
+		}
+		if _, err := pgx.Connect(ctx, u); code(err) != "53300" {
+			t.Fatalf("connection over the limit (%d): %v", i, err)
+		}
 	}
 	for _, x := range extra {
 		_ = x.Close(ctx)

@@ -96,7 +96,10 @@ func (s *Server) Serve(lis net.Listener, token string) {
 			select {
 			case slots <- struct{}{}:
 			default:
-				refuse(c, "53300", "too many connections of this plugin to its database")
+				// like PostgreSQL: read the start before answering, else the
+				// plugin may only see a broken connection; on its own, so
+				// accepting goes on
+				go refuseAtStart(c, "53300", "too many connections of this plugin to its database")
 				continue
 			}
 			mu.Lock()
@@ -123,6 +126,32 @@ func refuse(c net.Conn, code, msg string) {
 	_ = c.SetWriteDeadline(time.Now().Add(time.Second))
 	b, _ := (&pgproto3.ErrorResponse{Severity: "FATAL", SeverityUnlocalized: "FATAL", Code: code, Message: msg}).Encode(nil)
 	_, _ = c.Write(b)
+	_ = c.Close()
+}
+
+// refuseAtStart reads the start of a connection (an encryption request
+// is declined) and then refuses it, within the startup time limit.
+func refuseAtStart(c net.Conn, code, msg string) {
+	_ = c.SetDeadline(time.Now().Add(startupTimeout))
+	be := pgproto3.NewBackend(c, c)
+	be.SetMaxBodyLen(maxStartupBody)
+	for range 3 {
+		m, err := be.ReceiveStartupMessage()
+		if err != nil {
+			_ = c.Close()
+			return
+		}
+		switch m.(type) {
+		case *pgproto3.SSLRequest, *pgproto3.GSSEncRequest:
+			if _, err := c.Write([]byte{'N'}); err != nil {
+				_ = c.Close()
+				return
+			}
+		default:
+			refuse(c, code, msg)
+			return
+		}
+	}
 	_ = c.Close()
 }
 
