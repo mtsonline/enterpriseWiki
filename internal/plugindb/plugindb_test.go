@@ -496,7 +496,8 @@ func TestEnsure(t *testing.T) {
 	old := newRoleName
 	newRoleName = func() (string, error) { return foreign, nil }
 	defer func() { newRoleName = old }()
-	if _, err := e.pool.Exec(ctx, `CREATE ROLE `+pgx.Identifier{foreign}.Sanitize()); err != nil {
+	// one that could log in, like the wiki's own: still not taken over
+	if _, err := e.pool.Exec(ctx, `CREATE ROLE `+pgx.Identifier{foreign}.Sanitize()+` LOGIN`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Ensure(ctx, e.pool, e.box, id, lim); !errors.Is(err, ErrRefused) {
