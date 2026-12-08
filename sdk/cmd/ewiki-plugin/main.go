@@ -163,7 +163,7 @@ func keygen(name string, out io.Writer) error {
 }
 
 func writeNew(path string, data []byte, mode os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- a file the developer names
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 G703 -- a file the developer names on the command line
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func writeNew(path string, data []byte, mode os.FileMode) error {
 }
 
 func readKey(path string) (*pkg.PrivateKey, error) {
-	b, err := os.ReadFile(path) // #nosec G304 -- a file the developer names
+	b, err := os.ReadFile(path) // #nosec G304 G703 -- a file the developer names on the command line
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func sign(file, keyFile string, endorsement []string, out io.Writer) error {
 	}
 	var e *pkg.Endorsement
 	if len(endorsement) == 1 {
-		b, err := os.ReadFile(endorsement[0]) // #nosec G304 -- a file the developer names
+		b, err := os.ReadFile(endorsement[0]) // #nosec G304 G703 -- a file the developer names on the command line
 		if err != nil {
 			return err
 		}
@@ -200,7 +200,7 @@ func sign(file, keyFile string, endorsement []string, out io.Writer) error {
 			return fmt.Errorf("%s: %w", endorsement[0], err)
 		}
 	}
-	in, err := os.Open(file) // #nosec G304 -- a file the developer names
+	in, err := os.Open(file) // #nosec G304 G703 -- a file the developer names on the command line
 	if err != nil {
 		return err
 	}
@@ -228,7 +228,7 @@ func sign(file, keyFile string, endorsement []string, out io.Writer) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), file); err != nil {
+	if err := os.Rename(tmp.Name(), file); err != nil { // #nosec G703 -- the package file the developer names on the command line
 		return err
 	}
 	fmt.Fprintf(out, "signed %s %s with key %s\n", mf.GetId(), mf.GetVersion(), key.Public().ID())
@@ -241,7 +241,7 @@ func endorse(projectKey, partnerPub, partner, last string, namespaces []string, 
 	if err != nil {
 		return err
 	}
-	b, err := os.ReadFile(partnerPub) // #nosec G304 -- a file the project names
+	b, err := os.ReadFile(partnerPub) // #nosec G304 G703 -- a file the project names on the command line
 	if err != nil {
 		return err
 	}
@@ -272,7 +272,7 @@ func revoke(projectKey, serial, entriesFile string, out io.Writer) error {
 	if err != nil {
 		return errors.New("the serial number of the list (from 1, higher than the last one)")
 	}
-	b, err := os.ReadFile(entriesFile) // #nosec G304 -- a file the project names
+	b, err := os.ReadFile(entriesFile) // #nosec G304 G703 -- a file the project names on the command line
 	if err != nil {
 		return err
 	}
