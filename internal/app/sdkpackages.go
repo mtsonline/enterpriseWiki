@@ -259,7 +259,7 @@ type SDKPackage struct {
 	SHA256      string          `json:"sha256"`
 	Size        int64           `json:"size"`
 	Level       string          `json:"level"`
-	State       string          `json:"state"` // pending, refused
+	State       string          `json:"state"` // pending, refused, installing, active, disabled, failed
 	Reason      string          `json:"reason,omitempty"`
 	Source      string          `json:"source"` // upload, inbox
 	View        *SDKPackageView `json:"view"`
@@ -267,12 +267,24 @@ type SDKPackage struct {
 	SubmittedBy *int64          `json:"submitted_by,omitempty"`
 	DecidedAt   *time.Time      `json:"decided_at,omitempty"`
 	DecidedBy   *int64          `json:"decided_by,omitempty"`
+	// what the administrator confirmed when installing
+	Grants        []string `json:"grants"`
+	Net           []string `json:"net"`
+	AllowInternal bool     `json:"allow_internal"`
+	// Error: why the installation failed
+	Error string `json:"error,omitempty"`
+	dir   string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
 // so the nodes of a cluster share them.
 func (a *App) sdkPackageDir() string {
 	return filepath.Join(a.Config.Get().Storage.Path, "sdk-packages")
+}
+
+// sdkInstallDir is where an installed package is unpacked.
+func (a *App) sdkInstallDir(pluginID, version, sum string) string {
+	return filepath.Join(a.sdkPackageDir(), "installed", pluginID, version+"-"+sum[:12])
 }
 
 // sdkPackagePath is the file of a package, named by its SHA-256.
@@ -375,13 +387,14 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 	return a.SDKPackage(ctx, id)
 }
 
-const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by`
+const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by,
+	grants, net, allow_internal, dir, error`
 
 func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
 	var p SDKPackage
 	var raw []byte
 	if err := row.Scan(&p.ID, &p.PluginID, &p.Version, &p.SHA256, &p.Size, &p.Level, &p.State, &p.Reason, &p.Source, &raw,
-		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy); err != nil {
+		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, &p.View); err != nil {
@@ -438,11 +451,29 @@ func (a *App) RefuseSDKPackage(ctx context.Context, id int64, reason string, by 
 	return a.SDKPackage(ctx, id)
 }
 
-// pruneSDKPackages deletes refused packages after the days of the expert
-// setting, and their files when no other record names them.
+// pruneSDKPackages deletes refused and failed packages after the days of
+// the expert setting, and their files when no other record names them. An
+// installation that was cut off (the process ended while it ran; it takes
+// at most sdkInstallWait) is marked failed and its directory removed.
 func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
+	rows, err := a.DB.Query(ctx, `UPDATE sdk_packages SET state='failed', error='the installation was interrupted'
+		WHERE state='installing' AND decided_at < now() - interval '10 minutes' RETURNING plugin_id, version, sha256`)
+	if err != nil {
+		return 0, err
+	}
+	cut, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([3]string, error) {
+		var x [3]string
+		err := row.Scan(&x[0], &x[1], &x[2])
+		return x, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, x := range cut {
+		_ = os.RemoveAll(a.sdkInstallDir(x[0], x[1], x[2]))
+	}
 	days := limits.Value(a.Config.Get(), limits.SDKPackageKeepDays)
-	rows, err := a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state='refused' AND decided_at < now() - make_interval(days => $1)
+	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state IN ('refused', 'failed') AND decided_at < now() - make_interval(days => $1)
 		RETURNING sha256, NOT EXISTS (SELECT 1 FROM sdk_packages o WHERE o.sha256=p.sha256 AND o.id<>p.id)`, days)
 	if err != nil {
 		return 0, err

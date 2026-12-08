@@ -69,6 +69,10 @@ type Info struct {
 	// Events are the event types the plugin subscribed to.
 	Events   []string `json:"events"`
 	Database bool     `json:"database"`
+	// Level and Package: installed from a package (plan P5c), with its
+	// level of trust and its record; empty in the development mode.
+	Level   string `json:"level,omitempty"`
+	Package int64  `json:"package,omitempty"`
 }
 
 // ActionInfo is a declared action as the administration shows it.
@@ -83,7 +87,9 @@ type ActionInfo struct {
 
 // entry is one configured plugin.
 type entry struct {
-	conf        config.SDKDevPlugin
+	conf config.SDKDevPlugin
+	// installed: from a package (nil: the development mode)
+	installed   *Installed
 	info        Info
 	manifest    *pluginv1.Manifest
 	manifestRaw []byte
@@ -109,6 +115,9 @@ type Manager struct {
 	mu      sync.Mutex
 	entries []*entry
 	opts    Options
+	// serving: this process runs the plugins (Start was called); plugins
+	// added later start at once
+	serving bool
 }
 
 // New makes a manager; nothing is read before Load, nothing starts
@@ -243,6 +252,7 @@ func (e *entry) load(seen map[string]bool) error {
 func (m *Manager) Start() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.serving = true
 	for _, e := range m.entries {
 		m.startLocked(e)
 	}
@@ -263,6 +273,12 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	if o.Dir == "" || !filepath.IsAbs(o.Dir) {
 		return errors.New("no directory for SDK plugins")
 	}
+	if e.installed != nil {
+		// a changed program never runs
+		if err := checkProgram(e.conf.Program, e.installed.ProgramSHA256); err != nil {
+			return err
+		}
+	}
 	sum := sha256.Sum256(e.manifestRaw)
 	c := e.conf
 	spec := sdkhost.Spec{
@@ -276,7 +292,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 		if o.Database == nil {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
-		// development mode: the migrations lie next to the manifest
+		// the migrations lie next to the manifest (also in an unpacked package)
 		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
 	}
 	if o.Runner.Socket != "" {
@@ -291,6 +307,10 @@ func (m *Manager) startOne(e *entry, o Options) error {
 		return err
 	}
 	e.plugin = p
+	if e.installed != nil {
+		m.log.Info("installed SDK plugin started", "plugin", e.info.ID, "version", e.info.Version, "level", e.installed.Level)
+		return nil
+	}
 	m.log.Warn("SDK plugin started in the development mode, without a signature check", "plugin", e.info.ID, "program", c.Program)
 	return nil
 }

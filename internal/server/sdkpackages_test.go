@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -434,5 +435,138 @@ func TestSDKPackageModules(t *testing.T) {
 	}
 	if code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", pack("")); code != 201 {
 		t.Fatalf("all modules listed: %d %v", code, v)
+	}
+}
+
+// TestSDKPackageInstall (plan P5c, part 2): a waiting package of the SDK's
+// example plugin is installed with the confirmed grants, runs, answers
+// through the host, is switched off and on again, and a program changed
+// on disk after the installation never runs.
+func TestSDKPackageInstall(t *testing.T) {
+	src := t.TempDir()
+	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
+	build := exec.Command("go", "build", "-o", prog, "./examples/hello")
+	build.Dir = "../../sdk"
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
+	var data bytes.Buffer
+	if err := pkg.PackDir(src, &data); err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes())
+	if code != 201 {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	id := int64(v["id"].(float64))
+	base := fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d", id)
+	// only grants and targets the package asks for
+	admin.must("POST", base+"/install", map[string]any{"grants": []string{"audit.write"}}, nil, 400)
+	admin.must("POST", base+"/install", map[string]any{"net": []string{"evil.example.com"}}, nil, 400)
+	// only instance administrators
+	other := csUser(t, e, admin, "pkginstaller", "core.plugins.manage")
+	other.must("POST", base+"/install", map[string]any{}, nil, 403)
+
+	var rec struct {
+		State string `json:"state"`
+		Error string `json:"error"`
+	}
+	admin.must("POST", base+"/install", map[string]any{}, &rec, 200)
+	if rec.State != "active" {
+		t.Fatalf("installed: %+v", rec)
+	}
+	var hello map[string]string
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, &hello, 200)
+	if hello["hello"] != "admin" {
+		t.Fatalf("greeting %v", hello)
+	}
+	// unpacked read-only below the storage
+	matches, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "*", "bin", "linux-"+runtime.GOARCH, "example.hello"))
+	if len(matches) != 1 {
+		t.Fatalf("unpacked program: %v", matches)
+	}
+	if st, err := os.Stat(matches[0]); err != nil || st.Mode().Perm() != 0o550 {
+		t.Fatalf("program mode: %v %v", st.Mode(), err)
+	}
+	// the same plugin a second time: refused (updates come later)
+	code, v = admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes())
+	if code != 201 {
+		t.Fatalf("submit again: %d %v", code, v)
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", int64(v["id"].(float64))), map[string]any{}, nil, 409)
+
+	// off: the plugin's actions are gone; on: they answer again
+	admin.must("POST", base+"/disable", nil, &rec, 200)
+	if rec.State != "disabled" {
+		t.Fatalf("disabled: %+v", rec)
+	}
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 404)
+	admin.must("POST", base+"/enable", nil, &rec, 200)
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, &hello, 200)
+
+	// a program changed on disk after the installation never runs
+	admin.must("POST", base+"/disable", nil, nil, 200)
+	if err := os.Chmod(matches[0], 0o750); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(matches[0], os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write([]byte("changed"))
+	_ = f.Close()
+	if code := admin.do("POST", base+"/enable", nil, nil); code != 400 {
+		t.Fatalf("a changed program: %d", code)
+	}
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 404)
+
+	// an installation cut off by the end of its process: failed after ten minutes
+	ctx := context.Background()
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM sdk_packages WHERE id=$1`, id); err != nil { // one installing package per plugin
+		t.Fatal(err)
+	}
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET state='installing', decided_at=now() - interval '11 minutes' WHERE state='pending'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(ctx, "sdk.packages.prune"); err != nil {
+		t.Fatal(err)
+	}
+	var state, msg string
+	if err := e.app.DB.QueryRow(ctx, `SELECT state, error FROM sdk_packages`).Scan(&state, &msg); err != nil || state != "failed" || !strings.Contains(msg, "interrupted") {
+		t.Fatalf("an interrupted installation: %s %s %v", state, msg, err)
+	}
+}
+
+// writeSBOM writes a bill of materials that lists the Go modules of the
+// program (all but skip), each under a permitted licence (made up).
+func writeSBOM(t *testing.T, prog, file, skip string) {
+	t.Helper()
+	bi, err := buildinfo.ReadFile(prog)
+	if err != nil {
+		t.Fatalf("buildinfo: %v", err)
+	}
+	comps := []map[string]any{}
+	for _, d := range bi.Deps {
+		if d.Path == skip {
+			continue
+		}
+		comps = append(comps, map[string]any{"name": d.Path, "version": d.Version, "purl": "pkg:golang/" + d.Path + "@" + d.Version,
+			"licenses": []any{map[string]any{"license": map[string]any{"id": "Apache-2.0"}}}})
+	}
+	b, _ := json.Marshal(map[string]any{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": comps})
+	if err := os.WriteFile(file, b, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

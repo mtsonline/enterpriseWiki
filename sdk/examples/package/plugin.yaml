@@ -1,0 +1,25 @@
+# An SDK plugin to install from a package (.ewp) rather than in the
+# development mode: the tests of the wiki pack it with ewiki-plugin and
+# install it through the administration.
+manifest_version: "1"
+id: example.package
+version: 1.0.0
+name:
+  text: {en: Package (example plugin), de: Paket (Beispiel-Plugin)}
+description:
+  text:
+    en: A small SDK plugin that is installed from a package.
+    de: Ein kleines SDK-Plugin, das aus einem Paket installiert wird.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
+actions:
+  - id: example.package.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    summary: {text: {en: Show that the plugin runs from its package, de: Zeigen, dass das Plugin aus seinem Paket läuft}}
+    signed_in: true
+    response:
+      json: '{"type": "object", "properties": {"installed": {"type": "boolean"}, "version": {"type": "string"}}}'
+    success_status: 200
