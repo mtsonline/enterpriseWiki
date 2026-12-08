@@ -72,13 +72,18 @@ func (h *Host) Subscribe(ctx context.Context, credit int, handle EventHandler) e
 }
 
 // ResyncError: events were removed before the plugin read them; it must
-// sync the named event types again fully through the API, then subscribe
-// again.
+// sync the named event types again fully through the API, call
+// ResyncDone and subscribe again. Until then every new subscription ends
+// with the same ResyncError, so a crash during the sync loses nothing.
 type ResyncError struct{ Types []string }
 
 func (e *ResyncError) Error() string {
 	return fmt.Sprintf("events were removed; sync %v again fully", e.Types)
 }
+
+// ResyncDone tells the host, with the next subscription, that the plugin
+// finished the full sync a ResyncError asked for.
+func (h *Host) ResyncDone() { h.resynced.Store(true) }
 
 func (h *Host) subscribeOnce(ctx context.Context, credit int, handle EventHandler) error {
 	sctx, cancel := context.WithCancel(ctx)
@@ -87,7 +92,8 @@ func (h *Host) subscribeOnce(ctx context.Context, credit int, handle EventHandle
 	if err != nil {
 		return err
 	}
-	if err := stream.Send(&pluginv1.EventFlow{Msg: &pluginv1.EventFlow_Start{Start: &pluginv1.SubscribeStart{Credit: int32(credit)}}}); err != nil { // #nosec G115 -- a small credit
+	resynced := h.resynced.Load()
+	if err := stream.Send(&pluginv1.EventFlow{Msg: &pluginv1.EventFlow_Start{Start: &pluginv1.SubscribeStart{Credit: int32(credit), Resynced: resynced}}}); err != nil { // #nosec G115 -- a small credit
 		return err
 	}
 	deliveries := make(chan *pluginv1.EventDelivery)
@@ -118,6 +124,9 @@ func (h *Host) subscribeOnce(ctx context.Context, credit int, handle EventHandle
 			return errors.New("plugin: no heartbeat from the host")
 		case d := <-deliveries:
 			watchdog.Reset(heartbeatTimeout)
+			if resynced {
+				h.resynced.CompareAndSwap(true, false) // the host has it
+			}
 			if r := d.GetResyncRequired(); r != nil {
 				return &ResyncError{Types: r.GetTypes()}
 			}

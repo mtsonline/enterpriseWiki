@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -52,6 +53,9 @@ func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, 
 	plugins := a.Instance.SDK.Subscribers(typ)
 	if len(plugins) == 0 {
 		return nil
+	}
+	if a.Instance.events != nil {
+		a.Instance.events.listen() // where events are written, old ones expire
 	}
 	var actor *int64
 	if uid := identity.From(ctx).ID(); uid > 0 {
@@ -166,6 +170,35 @@ func (s *sdkEventStore) Retry(ctx context.Context, pluginID string, id int64, wa
 	return err
 }
 
+// Resync returns the types the plugin must sync again; confirmed clears
+// them.
+func (s *sdkEventStore) Resync(ctx context.Context, pluginID string, confirmed bool) ([]string, error) {
+	if confirmed {
+		_, err := s.in.Shared.Exec(ctx, `DELETE FROM sdk_event_resync WHERE plugin_id = $1`, pluginID)
+		return nil, err
+	}
+	var types []string
+	err := s.in.Shared.QueryRow(ctx, `SELECT types FROM sdk_event_resync WHERE plugin_id = $1`, pluginID).Scan(&types)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return types, err
+}
+
+// expire removes open events older than core.plugins.event_retention_days
+// and notes their types for a full sync of the plugin, in one transaction:
+// no event goes without its plugin learning of it. Failed events stay
+// until an administrator decides.
+func (s *sdkEventStore) expire(ctx context.Context) error {
+	days := s.limit(limits.EventRetentionDays)
+	_, err := s.in.Shared.Exec(ctx, `WITH gone AS (
+			DELETE FROM sdk_events WHERE state = 'open' AND occurred_at < now() - make_interval(days => $1) RETURNING plugin_id, type),
+		types AS (SELECT plugin_id, array_agg(DISTINCT type) AS types FROM gone GROUP BY plugin_id)
+		INSERT INTO sdk_event_resync (plugin_id, types) SELECT plugin_id, types FROM types
+		ON CONFLICT (plugin_id) DO UPDATE SET types = ARRAY(SELECT DISTINCT unnest(sdk_event_resync.types || EXCLUDED.types) ORDER BY 1)`, days)
+	return err
+}
+
 // Wake is closed when events may be due.
 func (s *sdkEventStore) Wake() <-chan struct{} {
 	s.mu.Lock()
@@ -190,6 +223,24 @@ func (s *sdkEventStore) listen() {
 		go func() {
 			defer s.in.pluginsWG.Done()
 			ctx := s.in.pluginsCtx
+			// events that waited too long: hourly, on every node (the same
+			// statement twice does no harm)
+			s.in.pluginsWG.Add(1)
+			go func() {
+				defer s.in.pluginsWG.Done()
+				t := time.NewTicker(time.Hour)
+				defer t.Stop()
+				for {
+					if err := s.expire(ctx); err != nil && ctx.Err() == nil {
+						s.in.Log.Warn("SDK events: removing old events failed", "err", err)
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-t.C:
+					}
+				}
+			}()
 			for ctx.Err() == nil {
 				if err := s.waitNotifications(ctx); err != nil && ctx.Err() == nil {
 					s.in.Log.Warn("SDK events: listening failed, trying again", "err", err)

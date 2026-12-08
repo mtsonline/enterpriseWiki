@@ -73,6 +73,10 @@ type EventStore interface {
 	Wake() <-chan struct{}
 	// MaxCredit is the most events a plugin may hold unacknowledged.
 	MaxCredit() int
+	// Resync returns the event types the plugin must sync again fully
+	// (events removed unread); confirmed (the plugin says it did) clears
+	// them and returns none.
+	Resync(ctx context.Context, pluginID string, confirmed bool) ([]string, error)
 }
 
 // PermissionQuery asks for permissions on behalf of a plugin.

@@ -104,3 +104,11 @@ CREATE TABLE sdk_events (
 );
 CREATE INDEX sdk_events_due ON sdk_events(plugin_id, next_at, id) WHERE state = 'open';
 CREATE INDEX sdk_events_object ON sdk_events(plugin_id, site, object_kind, object_id, id);
+-- Event types of a plugin whose events were removed unread after the
+-- retention period (core.plugins.event_retention_days): the plugin is told
+-- to sync them again fully, on every new stream until it says it did.
+CREATE TABLE sdk_event_resync (
+    plugin_id text PRIMARY KEY,
+    types     text[] NOT NULL,
+    since     timestamptz NOT NULL DEFAULT now()
+);

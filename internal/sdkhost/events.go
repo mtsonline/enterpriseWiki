@@ -21,8 +21,8 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// Times of the stream; variables for the tests.
-var (
+// Times of the stream.
+const (
 	eventHeartbeat = 5 * time.Second // a stream without traffic gets a heartbeat
 	eventPoll      = 2 * time.Second // looking for due events without a wake-up
 )
@@ -35,6 +35,8 @@ type eventService struct {
 	pluginv1.UnimplementedEventsServer
 	pluginID string
 	store    EventStore
+	// heartbeat is eventHeartbeat (shorter in tests)
+	heartbeat time.Duration
 }
 
 // flow is what the plugin's side of the stream says, read in its own
@@ -59,13 +61,25 @@ func (s *eventService) Subscribe(stream grpc.BidiStreamingServer[pluginv1.EventF
 	if start == nil {
 		return status.Error(codes.InvalidArgument, "the stream begins with start")
 	}
+	// events were removed unread: first a full sync, then events again
+	types, err := s.store.Resync(ctx, s.pluginID, start.GetResynced())
+	if err != nil {
+		return status.Error(codes.Unavailable, "events are not available for a moment")
+	}
+	if len(types) > 0 {
+		return stream.Send(&pluginv1.EventDelivery{Msg: &pluginv1.EventDelivery_ResyncRequired{ResyncRequired: &pluginv1.ResyncRequired{Types: types}}})
+	}
 	limit := s.store.MaxCredit()
 	credit := clampCredit(int(start.GetCredit()), limit)
 
 	flows := make(chan flow, 16)
 	go s.read(ctx, stream, flows)
 
-	heartbeat := time.NewTicker(eventHeartbeat)
+	beat := s.heartbeat
+	if beat <= 0 {
+		beat = eventHeartbeat
+	}
+	heartbeat := time.NewTicker(beat)
 	defer heartbeat.Stop()
 	poll := time.NewTicker(eventPoll)
 	defer poll.Stop()
@@ -86,7 +100,7 @@ func (s *eventService) Subscribe(stream grpc.BidiStreamingServer[pluginv1.EventF
 				credit--
 			}
 			if len(events) > 0 {
-				heartbeat.Reset(eventHeartbeat)
+				heartbeat.Reset(beat)
 				continue
 			}
 		}

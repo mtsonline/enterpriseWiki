@@ -161,7 +161,11 @@ func (*EventFlow_Retry) isEventFlow_Msg() {}
 type SubscribeStart struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Credit to start with; at most the limit "core.plugins.event_credit".
-	Credit        int32 `protobuf:"varint,1,opt,name=credit,proto3" json:"credit,omitempty"`
+	Credit int32 `protobuf:"varint,1,opt,name=credit,proto3" json:"credit,omitempty"`
+	// The plugin finished the full sync a ResyncRequired asked for. Until a
+	// stream starts with this, every new stream begins with the same
+	// ResyncRequired again, so a crash during the sync loses nothing.
+	Resynced      bool `protobuf:"varint,2,opt,name=resynced,proto3" json:"resynced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -201,6 +205,13 @@ func (x *SubscribeStart) GetCredit() int32 {
 		return x.Credit
 	}
 	return 0
+}
+
+func (x *SubscribeStart) GetResynced() bool {
+	if x != nil {
+		return x.Resynced
+	}
+	return false
 }
 
 type EventAck struct {
@@ -1087,9 +1098,10 @@ const file_ewiki_plugin_v1_host_events_proto_rawDesc = "" +
 	"\x06credit\x18\x02 \x01(\x05H\x00R\x06credit\x12-\n" +
 	"\x03ack\x18\x03 \x01(\v2\x19.ewiki.plugin.v1.EventAckH\x00R\x03ack\x123\n" +
 	"\x05retry\x18\x04 \x01(\v2\x1b.ewiki.plugin.v1.EventRetryH\x00R\x05retryB\x05\n" +
-	"\x03msg\"(\n" +
+	"\x03msg\"D\n" +
 	"\x0eSubscribeStart\x12\x16\n" +
-	"\x06credit\x18\x01 \x01(\x05R\x06credit\"\x1c\n" +
+	"\x06credit\x18\x01 \x01(\x05R\x06credit\x12\x1a\n" +
+	"\bresynced\x18\x02 \x01(\bR\bresynced\"\x1c\n" +
 	"\bEventAck\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\x03R\x03ids\"O\n" +
 	"\n" +

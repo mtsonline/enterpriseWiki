@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -94,6 +95,8 @@ type Host struct {
 	databaseURL string
 	// events is the Events service of the host (see Subscribe).
 	events pluginv1.EventsClient
+	// resynced: the next subscription tells the host the full sync is done
+	resynced atomic.Bool
 }
 
 // DatabaseURL is the connection string of the plugin's own database
