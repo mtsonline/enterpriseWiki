@@ -1,0 +1,53 @@
+# An SDK plugin with its own database schema: it keeps short notes in a
+# table of its own. The host makes the plugin's role and schema, runs the
+# migrations in migrations/ and lets the plugin reach only its schema,
+# through a socket of the host (Host.DatabaseURL).
+manifest_version: "1"
+id: example.notes
+version: 1.0.0
+name:
+  text: {en: Notes (example plugin with a database), de: Notizen (Beispiel-Plugin mit Datenbank)}
+description:
+  text:
+    en: Keeps short notes in its own database schema.
+    de: Speichert kurze Notizen in seinem eigenen Datenbank-Schema.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
+database: true
+permissions:
+  - key: example.notes.use
+    scope: SCOPE_GLOBAL
+    label: {text: {en: Read and write the notes of the example plugin, de: Die Notizen des Beispiel-Plugins lesen und schreiben}}
+actions:
+  - id: example.notes.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: notes
+    summary: {text: {en: List the notes, de: Die Notizen auflisten}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    response:
+      json: '{"type": "object", "properties": {"notes": {"type": "array"}}}'
+    success_status: 200
+  - id: example.notes.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: notes
+    summary: {text: {en: Add a note, de: Eine Notiz hinzufügen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: notes/{note}
+    summary: {text: {en: Delete a note, de: Eine Notiz löschen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["note"], "properties": {"note": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204

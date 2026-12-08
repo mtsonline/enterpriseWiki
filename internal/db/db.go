@@ -202,8 +202,48 @@ func ResetForTests(ctx context.Context, q Querier) error {
 			return err
 		}
 	}
+	// the roles of SDK plugins belong to the whole server: dropped with
+	// the database's record of them, so test runs leave none behind
+	var plugins bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('public.sdk_plugin_db') IS NOT NULL`).Scan(&plugins); err != nil {
+		return err
+	}
+	if plugins {
+		if err := dropPluginRoles(ctx, q); err != nil {
+			return err
+		}
+	}
 	_, err = q.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`)
 	return err
+}
+
+// dropPluginRoles drops the schema and role of every SDK plugin the
+// database knows (tests only).
+func dropPluginRoles(ctx context.Context, q Querier) error {
+	rows, err := q.Query(ctx, `SELECT role_name FROM public.sdk_plugin_db`)
+	if err != nil {
+		return err
+	}
+	roles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		id := pgx.Identifier{r}.Sanitize()
+		if _, err := q.Exec(ctx, `DROP SCHEMA IF EXISTS `+id+` CASCADE`); err != nil {
+			return err
+		}
+		var exists bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, r).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			if _, err := q.Exec(ctx, `DROP OWNED BY `+id+`; DROP ROLE `+id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Querier is implemented by *pgxpool.Pool, *pgx.Conn and pgx.Tx.

@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
@@ -215,4 +217,105 @@ func TestSDKPluginCalls(t *testing.T) {
 	if len(list.Plugins) != 1 || list.Plugins[0].Status.State != "running" || list.Plugins[0].Status.Sandbox == "off" {
 		t.Fatalf("list: %+v", list)
 	}
+}
+
+// TestSDKPluginDatabase: the example plugin with its own database keeps
+// its notes in its own schema (made by the wiki, its migration run before
+// the start), through the wiki's socket; the notes outlive the process.
+// The plugin's role reaches nothing of the wiki.
+func TestSDKPluginDatabase(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "notes")
+	build := exec.Command("go", "build", "-o", program, "./examples/notes")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/notes/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+	})
+	cctx := identity.With(context.Background(), identity.CLI())
+	// the plugin's role belongs to the whole database server: dropped at
+	// the end, once the plugin has stopped
+	t.Cleanup(func() {
+		e.app.Instance.SDK.Stop()
+		if err := db.ResetForTests(context.Background(), e.app.Instance.Shared); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.client()
+	admin.login("admin", adminPW)
+	plain := e.client()
+	plain.login("plain", "Plain-Passw0rd!")
+
+	var made struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]string{"text": "kept"}, &made, 201)
+	plain.must("POST", "/api/v1/x/example.notes/notes", map[string]string{"text": "x"}, nil, 403)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]string{"text": ""}, nil, 400)
+
+	// in the plugin's own schema, owned by its role
+	var role string
+	if err := e.app.Instance.Shared.QueryRow(cctx, `SELECT role_name FROM sdk_plugin_db WHERE plugin_id = 'example.notes'`).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	var text, author, owner string
+	if err := e.app.Instance.Shared.QueryRow(cctx, fmt.Sprintf(`SELECT text, author, (SELECT tableowner FROM pg_tables WHERE schemaname = '%s' AND tablename = 'notes')
+		FROM %s.notes WHERE id = $1`, role, role), made.ID).Scan(&text, &author, &owner); err != nil {
+		t.Fatal(err)
+	}
+	if text != "kept" || author != "admin" || owner != role {
+		t.Fatalf("stored %q by %q, owner %q", text, author, owner)
+	}
+	var reach bool
+	if err := e.app.Instance.Shared.QueryRow(cctx, `SELECT has_table_privilege($1, 'public.users', 'SELECT') OR has_table_privilege($1, 'public.sdk_plugin_db', 'SELECT')`, role).Scan(&reach); err != nil || reach {
+		t.Fatalf("the plugin's role reaches the wiki's tables: %v %v", reach, err)
+	}
+
+	// a new process finds the notes
+	var pid int
+	for _, p := range e.app.Instance.SDK.List() {
+		if p.ID == "example.notes" && p.Status != nil {
+			pid = p.Status.PID
+			if !p.Database {
+				t.Fatal("the administration does not show the database")
+			}
+		}
+	}
+	if pid == 0 {
+		t.Fatal("the plugin does not run")
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	// running again in a new process (5xx answers would fail the test)
+	deadline := time.Now().Add(30 * time.Second)
+	for running := false; !running; {
+		for _, p := range e.app.Instance.SDK.List() {
+			running = running || (p.ID == "example.notes" && p.Status != nil && p.Status.State == "running" && p.Status.PID != pid)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the plugin did not come back")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	var list struct {
+		Notes []struct {
+			ID   int64  `json:"id"`
+			Text string `json:"text"`
+		} `json:"notes"`
+	}
+	admin.must("GET", "/api/v1/x/example.notes/notes", nil, &list, 200)
+	if len(list.Notes) != 1 || list.Notes[0].Text != "kept" {
+		t.Fatalf("after the restart: %+v", list)
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 404)
 }

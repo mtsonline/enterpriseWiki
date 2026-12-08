@@ -39,7 +39,7 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, pluginID 
 	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "42501" { // insufficient_privilege
-		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's role and schema (%s); it needs CREATEROLE and must own the database (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
+		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's role and schema (%s); it needs CREATEROLE and the right to create schemas in the database (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
 	}
 	return acct, err
 }
@@ -54,11 +54,9 @@ func ensureTx(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string,
 	err := tx.QueryRow(ctx, `SELECT role_name, password FROM sdk_plugin_db WHERE plugin_id = $1`, pluginID).Scan(&acct.Role, &sealed)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		var database string
-		if err := tx.QueryRow(ctx, `SELECT current_database()`).Scan(&database); err != nil {
+		if acct.Role, err = newRoleName(); err != nil {
 			return Account{}, err
 		}
-		acct.Role = RoleName(database, pluginID)
 		if acct.Password, err = newPassword(); err != nil {
 			return Account{}, err
 		}
@@ -125,8 +123,17 @@ func ensureTx(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string,
 			return Account{}, err
 		}
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT CONNECT ON DATABASE %s TO %s`, pgx.Identifier{currentDatabase(ctx, tx)}.Sanitize(), role)); err != nil {
+	// every role may connect by default; where the operator took that
+	// right from PUBLIC, the plugin's role gets it (the wiki then needs
+	// to own the database)
+	var canConnect bool
+	if err := tx.QueryRow(ctx, `SELECT has_database_privilege($1, current_database(), 'CONNECT')`, acct.Role).Scan(&canConnect); err != nil {
 		return Account{}, err
+	}
+	if !canConnect {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT CONNECT ON DATABASE %s TO %s`, pgx.Identifier{currentDatabase(ctx, tx)}.Sanitize(), role)); err != nil {
+			return Account{}, err
+		}
 	}
 
 	// the schema of the same name, owned by the role

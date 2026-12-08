@@ -53,13 +53,17 @@ func DefaultLimits() Limits {
 // roleRe is the form of every role name (also checked by the table).
 var roleRe = regexp.MustCompile(`^ewp_[0-9a-f]{24}$`)
 
-// RoleName is the name of the plugin's role and schema. Roles belong to
-// the whole PostgreSQL server, not to one database: the name depends on
-// the database too, so two wikis on one server never share a role. It is
-// computed only once; the table keeps it.
-func RoleName(database, pluginID string) string {
-	sum := sha256.Sum256([]byte("ewiki plugin role\x00" + database + "\x00" + pluginID))
-	return "ewp_" + hex.EncodeToString(sum[:12])
+// newRoleName is a fresh name of a plugin's role and schema: random, so
+// that two wikis on one PostgreSQL server never share a role (roles
+// belong to the whole server, not to one database), and a database made
+// anew under the same name never meets a role left from the old one.
+// The table sdk_plugin_db keeps the name. A variable for tests.
+var newRoleName = func() (string, error) {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "ewp_" + hex.EncodeToString(b), nil
 }
 
 // newPassword is a random password of a role.

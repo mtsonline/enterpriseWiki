@@ -90,7 +90,17 @@ type Host struct {
 	Capabilities []string
 	// netProxy and netToken lead out of the sandbox (see HTTPClient).
 	netProxy, netToken string
+	// databaseURL is the plugin's own database (see DatabaseURL).
+	databaseURL string
 }
+
+// DatabaseURL is the connection string of the plugin's own database
+// schema (manifest: database: true), for any PostgreSQL driver (such as
+// pgx with database/sql): a Unix socket of the host and a password valid
+// for this process only. The host signs in with the plugin's own role;
+// user and database in the string do not matter. Empty if the manifest
+// asks for no database.
+func (h *Host) DatabaseURL() string { return h.databaseURL }
 
 // Serve runs the plugin until the host closes the standard input; newImpl
 // makes the plugin's service once the handshake succeeded.
@@ -174,7 +184,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 			return h(srv, ss)
 		}))
 	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
-		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken()}))
+		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl()}))
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})
