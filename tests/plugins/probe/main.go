@@ -61,10 +61,10 @@ func try(op, target string) (string, error) {
 	case "whoami":
 		return fmt.Sprintf("uid=%d gid=%d", os.Getuid(), os.Getgid()), nil
 	case "read":
-		b, err := os.ReadFile(target) // #nosec G304 -- a test plugin that probes its sandbox
+		b, err := os.ReadFile(target) // #nosec G304 G703 -- a test plugin that probes its sandbox: reading anywhere must fail
 		return strconv.Itoa(len(b)), err
 	case "tcp", "udp", "unix":
-		c, err := net.DialTimeout(op, target, 3*time.Second)
+		c, err := net.DialTimeout(op, target, 3*time.Second) // #nosec G704 -- a test plugin that probes its sandbox: reaching out must fail
 		if err != nil {
 			return "", err
 		}
