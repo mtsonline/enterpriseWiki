@@ -4941,7 +4941,7 @@ var traps = []trap{
 		File: "internal/plugindb/outbox.go",
 		Old:  "\treturn tag.RowsAffected() == 1, nil",
 		New:  "\treturn tag.RowsAffected() >= 0, nil",
-		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxExactlyOnce$",
+		Pkg:  "./internal/plugindb/", Tests: "^TestOutbox(ExactlyOnce|RandomFailures)$",
 	},
 	{
 		ID: "outbox.ordering", About: "an outbox entry overtakes an older open one with the same ordering key",

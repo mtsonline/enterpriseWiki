@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -321,5 +323,138 @@ func TestOutboxAdmin(t *testing.T) {
 	}
 	if strings.Join(recorded, ",") != uid+","+other {
 		t.Fatalf("recorded %v", recorded)
+	}
+}
+
+// TestOutboxPluginCrash: the plugin's connection breaks off in the middle
+// of its transaction (as when the process is killed): neither its change
+// nor the outbox entry remains.
+func TestOutboxPluginCrash(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	acct, c := e.outboxPlugin(t, []string{"audit.write"})
+	if _, err := c.Exec(ctx, `CREATE TABLE things (id int PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := c.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO things VALUES (1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT ewiki_outbox.audit('main', $1, 'thing', 1, '{}')`, acct.PluginID+".thing.made"); err != nil {
+		t.Fatal(err)
+	}
+	// the socket goes away without a word, as with kill -9
+	if err := c.PgConn().Conn().Close(); err != nil {
+		t.Fatal(err)
+	}
+	pdb := e.inDB(t, acct.Role)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var things, entries int
+		if err := pdb.QueryRow(ctx, fmt.Sprintf(`SELECT (SELECT count(*) FROM %s.things), (SELECT count(*) FROM ewiki_outbox.entries)`,
+			pgx.Identifier{acct.Role}.Sanitize())).Scan(&things, &entries); err != nil {
+			t.Fatal(err)
+		}
+		if things != 0 || entries != 0 {
+			t.Fatalf("after the crash: %d things, %d entries", things, entries)
+		}
+		var open int
+		if err := pdb.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE usename = $1`, acct.Role).Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		if open == 0 {
+			break // the transaction is gone for good, not just still open
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the plugin's session stays open after the crash")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestOutboxRandomFailures: with consequences that fail at random and a
+// worker that breaks off at random (before or after the wiki's
+// transaction), every entry has its consequence exactly once in the end.
+func TestOutboxRandomFailures(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(context.Background(), `CREATE TABLE outbox_random (uid uuid PRIMARY KEY, n int NOT NULL DEFAULT 1)`); err != nil {
+		t.Fatal(err)
+	}
+	// fixed seeds: the same failures in every run
+	for seed := range uint64(4) {
+		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) { outboxRandomRun(t, e, seed) })
+	}
+}
+
+func outboxRandomRun(t *testing.T, e *env, seed uint64) {
+	ctx := context.Background()
+	acct, c := e.outboxPlugin(t, []string{"audit.write"})
+	const n = 20
+	for i := range n {
+		if _, err := c.Exec(ctx, `SELECT ewiki_outbox.audit('main', $1, 'page', $2, '{}', $3, $4)`,
+			acct.PluginID+".x", i, fmt.Sprint("k", i), fmt.Sprint("o", i%3)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rng := rand.New(rand.NewPCG(seed, 7)) // #nosec G404 -- random failures of a test
+	var cancel context.CancelFunc
+	o := &Outbox{PluginID: acct.PluginID, Limits: OutboxLimits{MaxAttempts: 1000}, Log: slog.New(slog.DiscardHandler),
+		Apply: func(_ context.Context, pluginID string, en Entry) error {
+			switch rng.IntN(5) {
+			case 0:
+				return errors.New("away for now")
+			case 1:
+				cancel() // the wiki goes away before its transaction
+				return context.Canceled
+			}
+			err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+				first, err := TakeOnce(ctx, tx, pluginID, en.UID)
+				if err != nil || !first {
+					return err
+				}
+				// counts up: a second effect would show as n = 2
+				_, err = tx.Exec(ctx, `INSERT INTO outbox_random (uid) VALUES ($1) ON CONFLICT (uid) DO UPDATE SET n = outbox_random.n + 1`, en.UID)
+				return err
+			})
+			if err == nil && rng.IntN(4) == 0 {
+				cancel() // the wiki goes away after its transaction, before the mark
+			}
+			return err
+		}}
+	pdb := e.inDB(t, acct.Role)
+	for round := 0; ; round++ {
+		if round > 500 {
+			t.Fatal("the outbox does not empty")
+		}
+		var dctx context.Context
+		dctx, cancel = context.WithCancel(ctx)
+		_, err := o.Drain(dctx, pdb)
+		cancel()
+		if err != nil {
+			// the broken-off round: a new connection, as after a restart
+			_ = pdb.Close(ctx)
+			pdb = e.inDB(t, acct.Role)
+		}
+		// waits are not part of this test
+		if _, err := pdb.Exec(ctx, `UPDATE ewiki_outbox.entries SET next_at = now() WHERE state = 'open'`); err != nil {
+			t.Fatal(err)
+		}
+		var open int
+		if err := pdb.QueryRow(ctx, `SELECT count(*) FROM ewiki_outbox.entries WHERE state <> 'done'`).Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		if open == 0 {
+			break
+		}
+	}
+	var rows, total int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*), coalesce(sum(r.n), 0) FROM outbox_random r JOIN sdk_outbox_done d ON d.uid = r.uid WHERE d.plugin_id = $1`, acct.PluginID).Scan(&rows, &total); err != nil {
+		t.Fatal(err)
+	}
+	if rows != n || total != n {
+		t.Fatalf("%d entries had %d consequences; want %d each", rows, total, n)
 	}
 }
