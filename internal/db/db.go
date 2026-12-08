@@ -242,6 +242,11 @@ func dropPluginRoles(ctx context.Context, q Querier) error {
 				return err
 			}
 		}
+		// the role that owns the plugin's outbox
+		o := "ewo_" + strings.TrimPrefix(r, "ewp_")
+		if _, err := q.Exec(ctx, `DROP ROLE IF EXISTS `+pgx.Identifier{o}.Sanitize()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -511,7 +511,7 @@ func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*plu
 	session := hex.EncodeToString(raw)
 	s.session.set(session)
 	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
-	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken,
+	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken, Granted: s.p.spec.Granted,
 		DatabaseUrl: s.databaseURL}, nil
 }
 

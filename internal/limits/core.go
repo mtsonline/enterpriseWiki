@@ -58,6 +58,10 @@ const (
 	SDKDBQuerySeconds  = "core.plugins.sdk_db_query_seconds"
 	SDKDBIdleTxSeconds = "core.plugins.sdk_db_idle_tx_seconds"
 	SDKDBTempMB        = "core.plugins.sdk_db_temp_mb"
+	SDKOutboxKB        = "core.plugins.sdk_outbox_kb"
+	SDKOutboxOpen      = "core.plugins.sdk_outbox_open"
+	SDKOutboxPerMinute = "core.plugins.sdk_outbox_per_minute"
+	SDKOutboxAttempts  = "core.plugins.sdk_outbox_attempts"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -166,6 +170,14 @@ func init() {
 			Label: "Query time of an SDK plugin", Help: "How long one query of an SDK plugin to its own database may run. The wiki cancels a longer one; the plugin cannot change this. Applies from the next start of the plugin."},
 		Def{Key: SDKDBIdleTxSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 1, Max: 3600,
 			Label: "Open transaction of an SDK plugin", Help: "How long a transaction of an SDK plugin may stay open without a query. The wiki then ends the connection and the database rolls the transaction back. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxKB, Group: "plugins", Unit: "kb", Default: 64, Min: 1, Max: 1024,
+			Label: "Size of an outbox entry of an SDK plugin", Help: "How large one entry in the outbox of an SDK plugin may be (an audit event, later notifications and e-mail). A larger one fails the plugin's transaction. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
+			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,
+			Label: "Outbox entries of an SDK plugin per minute", Help: "How many entries an SDK plugin may write into its outbox per minute. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
+			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
 			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,

@@ -68,3 +68,17 @@ CREATE TABLE sdk_plugin_db (
     ready      boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Entries of the outboxes of SDK plugins the wiki has taken over
+-- (internal/plugindb, outbox.go): written in the same transaction as the
+-- entry's consequence. When the entry comes again (a crash between this
+-- transaction and marking the entry done in the plugin's database), the
+-- row shows that its consequence exists. Rows older than the plugin's
+-- done entries are removed.
+CREATE TABLE sdk_outbox_done (
+    plugin_id text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    uid       uuid NOT NULL,
+    done_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, uid)
+);
+CREATE INDEX sdk_outbox_done_at ON sdk_outbox_done (done_at);

@@ -45,6 +45,8 @@ type Info struct {
 	Program  string   `json:"program"`
 	Net      []string `json:"net"`
 	Internal bool     `json:"allow_internal"`
+	// Grants are the confirmed grants other than net:.
+	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
 	// target its manifest does not ask for, ...); empty when it runs.
 	Error string `json:"error,omitempty"`
@@ -137,7 +139,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string) sdkhost.Database
+	Database func(pluginID, migrations string, grants []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -163,7 +165,7 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 	m.entries = []*entry{}
 	seen := map[string]bool{}
 	for _, c := range list {
-		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal,
+		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
 		if err := e.load(seen); err != nil {
@@ -194,6 +196,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
 	}
 	seen[mf.GetId()] = true
+	if err := checkGrants(mf, e.conf.Grants); err != nil {
+		return err
+	}
 	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
@@ -252,14 +257,15 @@ func (m *Manager) startOne(e *entry, o Options) error {
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
-		Net: sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Granted: granted(c),
 	}
 	if e.manifest.GetDatabase() {
 		if o.Database == nil {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// development mode: the migrations lie next to the manifest
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -383,6 +389,31 @@ func checkActionKeys(mf *pluginv1.Manifest) error {
 		}
 	}
 	return nil
+}
+
+// checkGrants: every confirmed grant is one the manifest asks for.
+func checkGrants(mf *pluginv1.Manifest, confirmed []string) error {
+	asked := map[string]bool{}
+	for _, g := range mf.GetGrants() {
+		asked[g.GetKey()] = true
+	}
+	for _, g := range confirmed {
+		if !asked[g] {
+			return fmt.Errorf("grant %s is not one the manifest asks for", g)
+		}
+	}
+	return nil
+}
+
+// granted are the grants the plugin is told about in the handshake: the
+// confirmed ones and its confirmed network targets.
+func granted(c config.SDKDevPlugin) []string {
+	out := slices.Clone(c.Grants)
+	for _, t := range c.Net {
+		out = append(out, "net:"+t)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // checkNet: every confirmed target is one the manifest asks for (net:…).

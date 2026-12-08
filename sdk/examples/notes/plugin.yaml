@@ -1,7 +1,9 @@
-# An SDK plugin with its own database schema: it keeps short notes in a
-# table of its own. The host makes the plugin's role and schema, runs the
-# migrations in migrations/ and lets the plugin reach only its schema,
-# through a socket of the host (Host.DatabaseURL).
+# An SDK plugin with its own database: it keeps short notes in a table of
+# its own. The host makes the plugin's database, role and schema, runs the
+# migrations in migrations/ and lets the plugin reach only its database,
+# through a socket of the host (Host.DatabaseURL). Each added or deleted
+# note is recorded in the wiki's audit log through the outbox, in the
+# same transaction as the note.
 manifest_version: "1"
 id: example.notes
 version: 1.0.0
@@ -15,6 +17,10 @@ author: Enterprise Wiki
 license: Apache-2.0
 sdk: ">=1.0"
 database: true
+grants:
+  - key: audit.write
+    reason:
+      text: {en: Records added and deleted notes in the audit log of the wiki., de: Vermerkt hinzugefügte und gelöschte Notizen im Audit-Protokoll des Wikis.}
 permissions:
   - key: example.notes.use
     scope: SCOPE_GLOBAL

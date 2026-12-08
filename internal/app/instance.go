@@ -62,6 +62,11 @@ type Instance struct {
 	OnSite func(*App)
 	// configWatch wakes the watchers of the settings (ListenConfig)
 	configWatch configWatch
+	// outboxes take over the outbox entries of the SDK plugins; ended by
+	// Close
+	outboxCtx    context.Context
+	outboxCancel context.CancelFunc
+	outboxWG     sync.WaitGroup
 }
 
 // InstanceOptions configures OpenInstance.
@@ -115,6 +120,7 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	}
 	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
 		SDK: sdkplugins.New(log)}
+	in.outboxCtx, in.outboxCancel = context.WithCancel(context.Background())
 	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
@@ -173,6 +179,10 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 func (in *Instance) Close() {
 	// the plugins first: they may still call the wiki while they stop
 	in.SDK.Stop()
+	if in.outboxCancel != nil {
+		in.outboxCancel()
+		in.outboxWG.Wait()
+	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	for _, a := range in.sites {
@@ -204,12 +214,16 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 // pluginDatabase is the own database schema of an SDK plugin (see
 // internal/plugindb), with the limits of the expert settings as they are
 // when the plugin starts.
-func (in *Instance) pluginDatabase(pluginID, migrations string) sdkhost.Database {
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants []string) sdkhost.Database {
 	c := in.Config.Get()
-	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
+	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations, Grants: grants,
+		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
 			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second,
+			Outbox: plugindb.OutboxLimits{MaxBytes: int(limits.Bytes(c, limits.SDKOutboxKB)), // #nosec G115 -- bounded limits
+				MaxOpen: int(limits.Value(c, limits.SDKOutboxOpen)), PerMinute: int(limits.Value(c, limits.SDKOutboxPerMinute)), // #nosec G115 -- bounded limits
+				MaxAttempts: int(limits.Value(c, limits.SDKOutboxAttempts))}, // #nosec G115 -- bounded limits
 			TempMB: int(limits.Value(c, limits.SDKDBTempMB))}, // #nosec G115 -- at most 1048576
 		Log: in.Log}
 }

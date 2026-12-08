@@ -68,7 +68,7 @@ func randomHex(t *testing.T, n int) string {
 func (e *env) account(t *testing.T, lim Limits) Account {
 	t.Helper()
 	id := "test.plugindb-" + randomHex(t, 4)
-	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim)
+	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +82,11 @@ func (e *env) drop(role string) {
 	_, _ = e.pool.Exec(ctx, `DROP DATABASE IF EXISTS `+r+` WITH (FORCE)`)
 	_, _ = e.pool.Exec(ctx, `DROP OWNED BY `+r)
 	_, _ = e.pool.Exec(ctx, `DROP ROLE IF EXISTS `+r)
+	if len(role) > 4 && role[:4] == "ewp_" {
+		o := pgx.Identifier{outboxRoleName(role)}.Sanitize()
+		_, _ = e.pool.Exec(ctx, `DROP OWNED BY `+o)
+		_, _ = e.pool.Exec(ctx, `DROP ROLE IF EXISTS `+o)
+	}
 }
 
 // inDB connects to the plugin's database as the wiki's user.
@@ -487,7 +492,7 @@ func TestEnsure(t *testing.T) {
 	ctx := context.Background()
 	lim := DefaultLimits()
 	acct := e.account(t, lim)
-	again, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, Limits{Connections: 4})
+	again, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, Limits{Connections: 4}, nil)
 	if err != nil || again != acct {
 		t.Fatalf("second start: %+v %v", again, err)
 	}
@@ -509,13 +514,13 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `DROP ROLE `+r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("schema of another owner: %v", err)
 	}
 	if _, err := pdb.Exec(ctx, `DROP SCHEMA `+r+` CASCADE`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); err != nil {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); err != nil {
 		t.Fatalf("role made again: %v", err)
 	}
 	url, _ := e.serve(t, acct, lim)
@@ -525,13 +530,13 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` CREATEDB`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("role with CREATEDB: %v", err)
 	}
 	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` NOCREATEDB; GRANT pg_read_server_files TO `+r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("role member of another: %v", err)
 	}
 
@@ -544,14 +549,14 @@ func TestEnsure(t *testing.T) {
 	if _, err := pdb.Exec(ctx, `GRANT CREATE ON SCHEMA public TO PUBLIC`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim)
+	_, err = Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil)
 	if _, rerr := pdb.Exec(ctx, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`); rerr != nil {
 		t.Fatal(rerr)
 	}
 	if !errors.Is(err, ErrRefused) {
 		t.Fatalf("CREATE in public for everyone: %v", err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); err != nil {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); err != nil {
 		t.Fatalf("after the fix: %v", err)
 	}
 
@@ -560,7 +565,7 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `DROP DATABASE `+r+` WITH (FORCE)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("missing database: %v", err)
 	}
 
@@ -578,7 +583,7 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `CREATE ROLE `+pgx.Identifier{foreign}.Sanitize()+` LOGIN`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, id, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, id, lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("foreign role: %v", err)
 	}
 	var rows int
@@ -596,7 +601,7 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{foreignDB}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), lim, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("foreign database: %v", err)
 	}
 }
@@ -639,7 +644,7 @@ func TestEnsureWithCreateRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	acct, err := Ensure(ctx, pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), DefaultLimits())
+	acct, err := Ensure(ctx, pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), DefaultLimits(), nil)
 	if acct.Role != "" {
 		made = append(made, acct.Role)
 	}

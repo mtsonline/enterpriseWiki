@@ -237,7 +237,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at
@@ -332,4 +332,26 @@ func TestSDKPluginDatabase(t *testing.T) {
 	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 404)
+
+	// the audit entries came through the plugin's outbox, written in the
+	// same transaction as the note, taken over exactly once by the wiki
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		var adds, deletes int
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'example.notes.note.add'), count(*) FILTER (WHERE action = 'example.notes.note.delete')
+			FROM audit_log WHERE after->>'plugin' = 'example.notes' AND via = 'plugin' AND entity_id = $1`, made.ID).Scan(&adds, &deletes); err != nil {
+			t.Fatal(err)
+		}
+		if adds == 1 && deletes == 1 {
+			break
+		}
+		if adds > 1 || deletes > 1 || time.Now().After(deadline) {
+			t.Fatalf("audit entries of the outbox: %d added, %d deleted", adds, deletes)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	var plugAudit int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'example.notes.%' AND user_id IS NOT NULL`).Scan(&plugAudit); err != nil || plugAudit != 0 {
+		t.Fatalf("an outbox entry acted as a person: %d %v", plugAudit, err)
+	}
 }
