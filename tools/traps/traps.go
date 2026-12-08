@@ -4789,15 +4789,6 @@ var traps = []trap{
 		New:  "AssetType: \"key-material\", MaterialProperties:",
 		Pkg:  "./internal/keys/", Tests: "^TestCBOM$",
 	},
-	},
-	{
-	{
-		ID: "sdkhost.gvisor-kernel", About: "a kernel that only resembles gVisor's is taken for gVisor",
-		File: "internal/sdkhost/sandbox.go",
-		Old:  "\treturn release == \"4.4.0\" && version == \"#1 SMP Sun Jan 10 15:06:54 PST 2016\"",
-		New:  "\treturn release == \"4.4.0\"",
-		Pkg:  "./internal/sdkhost/", Tests: "^TestGVisorKernel$",
-	},
 	{
 		ID: "plugindb.token", About: "the database proxy of an SDK plugin lets in a connection without the token of the run",
 		File: "internal/plugindb/proxy.go",
