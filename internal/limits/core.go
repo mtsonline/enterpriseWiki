@@ -63,6 +63,7 @@ const (
 	SDKOutboxPerMinute  = "core.plugins.sdk_outbox_per_minute"
 	SDKOutboxAttempts   = "core.plugins.sdk_outbox_attempts"
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
+	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -181,6 +182,8 @@ func init() {
 			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 500, Min: 1, Max: 100000,
 			Label: "Recipients of a notification of an SDK plugin", Help: "How many people one notification of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
+		Def{Key: SDKMailRecipients, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,
+			Label: "Recipients of an e-mail of an SDK plugin", Help: "How many people one e-mail of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
 		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
 			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,

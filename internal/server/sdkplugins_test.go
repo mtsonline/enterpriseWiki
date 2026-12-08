@@ -239,7 +239,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send"}}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send", "mail.send"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at
@@ -501,6 +501,23 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatalf("too many recipients: %+v, %d in the inbox", v, inbox("A note for you"))
 	}
 	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_notify_recipients": nil}}, nil, 200)
+
+	// by e-mail: one message per person of the wiki, through the wiki's queue
+	c := &capture{}
+	e.app.Mail.SetTransport(c)
+	var mailed struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "mailed", "password": "Passw0rd!Passw0rd", "display_name": "Mailed",
+		"email": "mailed@example.com"}, &mailed, 201)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "By mail", "for": []int64{mailed.ID}, "mail": true}, nil, 201)
+	waitFor("the e-mail of the note", func() bool {
+		e.flushMail(t)
+		return c.find("mailed@example.com", "Subject: A note for you")
+	})
+	if !c.find("mailed@example.com", "By mail") {
+		t.Fatalf("the text of the note: %+v", c.msgs)
+	}
 	var kept, retried int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
 		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {

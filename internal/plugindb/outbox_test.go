@@ -507,3 +507,37 @@ func TestOutboxNotify(t *testing.T) {
 		t.Fatalf("notify without the grant: %v", err)
 	}
 }
+
+// TestOutboxMail: e-mails only with the grant mail.send, to people and
+// groups of the wiki (never to other addresses), subject on one line.
+func TestOutboxMail(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	acct, c := e.outboxPlugin(t, []string{"mail.send"})
+	var created bool
+	if err := c.QueryRow(ctx, `SELECT ewiki_outbox.mail('main', '{3}', '{7}', '{"en": "Hello", "de": "Hallo"}', '{"en": "Text"}')`).Scan(&created); err != nil || !created {
+		t.Fatalf("mail: %v %v", created, err)
+	}
+	subject := `'{"en": "S"}'`
+	for q, want := range map[string]string{
+		`SELECT ewiki_outbox.mail('main', NULL, NULL, ` + subject + `, '{"en": "x"}')`:                                 "22023",
+		`SELECT ewiki_outbox.mail('main', '{-1}', NULL, ` + subject + `, '{"en": "x"}')`:                               "22023",
+		`SELECT ewiki_outbox.mail('main', array_fill(1::bigint, ARRAY[1001]), NULL, ` + subject + `, '{"en": "x"}')`:   "54000",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "a\nBcc: x@example.com"}', '{"en": "x"}')`:              "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": ""}', '{"en": "x"}')`:                                   "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, ` + subject + `, '{"en": ""}')`:                                 "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, ` + subject + `, jsonb_build_object('en', repeat('x', 20001)))`: "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, ` + subject + `, '{"en": 1}')`:                                  "22023",
+		`SELECT ewiki_outbox.mail('x y', '{3}', NULL, ` + subject + `, '{"en": "x"}')`:                                 "22023",
+		// no other kinds without their grants
+		`SELECT ewiki_outbox.audit('main', '` + acct.PluginID + `.x', 'page', 1, '{}')`: "42501",
+	} {
+		if _, err := c.Exec(ctx, q); code(err) != want {
+			t.Errorf("%s: %v, want %s", q, err, want)
+		}
+	}
+	_, oc := e.outboxPlugin(t, []string{"notify.send"})
+	if _, err := oc.Exec(ctx, `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}')`); code(err) != "42501" {
+		t.Fatalf("mail without the grant: %v", err)
+	}
+}

@@ -42,6 +42,7 @@ import (
 var outboxKinds = map[string]string{
 	"audit":        "audit.write",
 	"notification": "notify.send",
+	"mail":         "mail.send",
 }
 
 // Outbound is what a plugin may put into its outbox: the grants the
@@ -239,6 +240,46 @@ BEGIN
 END
 $f$;
 
+CREATE OR REPLACE FUNCTION ewiki_outbox.mail(site text, people bigint[], groups bigint[], subject jsonb, body jsonb,
+    idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+    t jsonb;
+    lang text;
+    v jsonb;
+BEGIN
+    IF site IS NULL OR site !~ '^[a-z][a-z0-9_]{0,30}$' THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: site is the name of a site of the wiki' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(cardinality(people), 0) + coalesce(cardinality(groups), 0) = 0 THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: no recipients' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(cardinality(people), 0) > 1000 OR coalesce(cardinality(groups), 0) > 100 THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: at most 1000 people and 100 groups' USING ERRCODE = '54000';
+    END IF;
+    IF array_position(people, NULL) IS NOT NULL OR array_position(groups, NULL) IS NOT NULL
+       OR EXISTS (SELECT 1 FROM unnest(people) p WHERE p <= 0) OR EXISTS (SELECT 1 FROM unnest(groups) g WHERE g <= 0) THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: recipients are ids of people and groups' USING ERRCODE = '22023';
+    END IF;
+    FOREACH t IN ARRAY ARRAY[subject, body] LOOP
+        IF t IS NULL OR jsonb_typeof(t) <> 'object' OR t = '{}'::jsonb THEN
+            RAISE EXCEPTION 'ewiki_outbox.mail: subject and body are objects of language and text' USING ERRCODE = '22023';
+        END IF;
+        FOR lang, v IN SELECT * FROM jsonb_each(t) LOOP
+            IF lang !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(v) <> 'string' THEN
+                RAISE EXCEPTION 'ewiki_outbox.mail: subject and body are objects of language and text' USING ERRCODE = '22023';
+            END IF;
+        END LOOP;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM jsonb_each_text(subject) e WHERE length(e.value) NOT BETWEEN 1 AND 200 OR e.value ~ '[[:cntrl:]]')
+       OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) NOT BETWEEN 1 AND 20000) THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: a subject of 1 to 200 characters on one line, a text of 1 to 20000' USING ERRCODE = '22023';
+    END IF;
+    RETURN ewiki_outbox.put('mail', jsonb_build_object('site', site, 'people', coalesce(to_jsonb(people), '[]'),
+        'groups', coalesce(to_jsonb(groups), '[]'), 'subject', subject, 'body', body), idempotency_key, ordering_key);
+END
+$f$;
+
 CREATE OR REPLACE FUNCTION ewiki_outbox.wake() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
     PERFORM pg_notify('ewiki_outbox', '');
@@ -252,6 +293,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ewiki_outbox FROM PUBLIC;
 GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text) TO {{role}};
 `
 
 // OutboxLimits are the limits of a plugin's outbox (expert settings).
