@@ -573,7 +573,8 @@ test('package of an SDK plugin: the wiki reads it as when installing, without in
   // something that is no package: refused, nothing shown as a package
   await panel.getByLabel(/^(package|paket) \(\.ewp\)/i).setInputFiles({ name: 'notes.ewp', mimeType: 'application/octet-stream', buffer: Buffer.from('not a package') });
   await panel.getByRole('button', { name: /^(check package|paket prüfen)$/i }).click();
-  await result.locator('.ew-form-alert').waitFor();
+  // the refusal of this package, not the one of the signed package before
+  await result.locator('.ew-form-alert', { hasNotText: /does not trust/ }).waitFor();
   errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
 });
 
