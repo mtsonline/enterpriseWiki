@@ -41,7 +41,7 @@ func run(args []string, out io.Writer) error {
 // packTo checks the manifest, packs DIR and checks the result like the
 // wiki; a package that would be refused is not left behind.
 func packTo(dir, dest string, out io.Writer) error {
-	raw, err := os.ReadFile(filepath.Join(dir, pkg.ManifestYAML)) // #nosec G304 -- the developer's own directory
+	raw, err := os.ReadFile(filepath.Join(dir, pkg.ManifestYAML)) // #nosec G304 G703 -- the developer's own directory, named on the command line
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func packTo(dir, dest string, out io.Writer) error {
 	if err := check(tmp.Name(), io.Discard); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), dest); err != nil {
+	if err := os.Rename(tmp.Name(), dest); err != nil { // #nosec G703 -- the package file the developer names on the command line
 		return err
 	}
 	fmt.Fprintln(out, "packed", dest)
@@ -72,7 +72,7 @@ func packTo(dir, dest string, out io.Writer) error {
 
 // check reads a package with the SDK's limits and lists its files.
 func check(file string, out io.Writer) error {
-	f, err := os.Open(file) // #nosec G304 -- a file the developer names
+	f, err := os.Open(file) // #nosec G304 G703 -- a file the developer names on the command line
 	if err != nil {
 		return err
 	}
