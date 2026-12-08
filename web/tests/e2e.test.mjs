@@ -584,6 +584,19 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   const outbox = page.locator('section', { has: page.getByRole('heading', { name: /^(outbox of|ausgang von) example\.notes$/i }) });
   await outbox.getByText(/(waiting|wartend): 0 · (failed|fehlgeschlagen): 0 · .*: [1-9]/i).waitFor();
   await a11y('SDK plugin outbox');
+
+  // a note for someone: a notification of the plugin's kind, through the
+  // outbox, from the plugin (here for the signed-in administrator)
+  const me = await call('GET', '/api/v1/auth/me');
+  const forMe = await call('POST', '/api/v1/x/example.notes/notes', { text: `For me ${run}`, for: me.user.id });
+  assert.ok(forMe.id);
+  let got;
+  for (let i = 0; i < 75 && !got; i++) {
+    const inbox = await call('GET', '/api/v1/me/inbox');
+    got = (inbox.items ?? inbox.notifications ?? []).find((n) => n.kind === 'example.notes.for_you' && (n.body ?? '').includes(`For me ${run}`));
+    if (!got) await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.ok(got, 'notification of the note');
 });
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
@@ -1489,6 +1502,8 @@ test('e-mail notifications in the profile: every kind with its name, also those 
     // no text key instead of a name (plugins register kinds with the key of their name)
     assert.doesNotMatch(text, /notify\.|workflow\.(process|kind)\./, text);
     assert.match(text, /messages of workflows|nachrichten von workflows/i);
+    // the kind of an SDK plugin by its name from the manifest (example.notes)
+    await box.getByRole('checkbox', { name: /^(a note of the example plugin for you|eine notiz des beispiel-plugins für sie)$/i }).waitFor();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevMail.config.mail });
   }
