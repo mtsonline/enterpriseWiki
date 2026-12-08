@@ -297,7 +297,7 @@ Core plugins run inside the wiki process with all rights of the wiki. Therefore:
 - Trusted sources only apply at path boundaries. Adding one and allowing external sources again need a sign-in within the last 15 minutes or the command line on the server; a stolen API key is not enough.
 - The audit log records the origin, source, commit, the confirmation and the person acting.
 
-Details: [plugins.md](plugins.md#origin-of-core-plugins). SDK plugins, by contrast, run as a separate, isolated process.
+Details: [plugins.md](plugins.md#origin-of-core-plugins). SDK plugins, by contrast, run as a separate, isolated process; the protection this gives and what it does not cover is under [Protection of SDK plugins](plugins.md#protection-of-sdk-plugins-what-is-covered-and-what-is-not).
 
 ## Macros with system access
 

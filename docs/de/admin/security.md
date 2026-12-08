@@ -298,7 +298,7 @@ Core-Plugins laufen im Wiki-Prozess mit allen Rechten des Wikis. Darum gilt:
 - Vertrauenswürdige Quellen gelten nur an Pfadgrenzen. Eintragen und das Wiedererlauben externer Quellen brauchen eine Anmeldung in den letzten 15 Minuten oder die Kommandozeile auf dem Server; ein gestohlener API-Schlüssel reicht dafür nicht.
 - Das Protokoll hält Herkunft, Quelle, Commit, die Bestätigung und die handelnde Person fest.
 
-Details: [plugins.md](plugins.md#herkunft-von-core-plugins). SDK-Plugins laufen dagegen als eigener, abgeschotteter Prozess.
+Details: [plugins.md](plugins.md#herkunft-von-core-plugins). SDK-Plugins laufen dagegen als eigener, abgeschotteter Prozess; welchen Schutz das bietet und was nicht abgedeckt ist, steht unter [Schutz der SDK-Plugins](plugins.md#schutz-der-sdk-plugins-was-abgedeckt-ist-und-was-nicht).
 
 ## Makros mit Systemzugriff
 
