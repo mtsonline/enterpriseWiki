@@ -4940,7 +4940,7 @@ var traps = []trap{
 		ID: "outbox.take-once", About: "the consequence of an outbox entry happens twice after a crash",
 		File: "internal/plugindb/outbox.go",
 		Old:  "\treturn tag.RowsAffected() == 1, nil",
-		New:  "\treturn true, nil",
+		New:  "\treturn tag.RowsAffected() >= 0, nil",
 		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxExactlyOnce$",
 	},
 	{
@@ -4961,7 +4961,7 @@ var traps = []trap{
 		ID: "outbox.wiki-namespace", About: "the wiki takes over an audit entry of a plugin with an action outside the plugin's namespace",
 		File: "internal/app/sdkoutbox.go",
 		Old:  "!outboxAction.MatchString(action) || !strings.HasPrefix(action, pluginID+\".\")",
-		New:  "!outboxAction.MatchString(action)",
+		New:  "!outboxAction.MatchString(action) || !strings.Contains(action, pluginID+\".\")",
 		Pkg:  "./internal/app/", Tests: "^TestCheckAuditEntry$",
 	},
 	{
