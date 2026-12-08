@@ -266,3 +266,62 @@ func TestVerifyNamespace(t *testing.T) {
 		t.Fatalf("outside the namespaces: %v", err)
 	}
 }
+
+// TestRevocations: a list signed by the project withdraws plugin versions,
+// whole plugins and keys; a list of another key, or a changed list, is
+// refused.
+func TestRevocations(t *testing.T) {
+	project, partner, other := mustKey(t), mustKey(t), mustKey(t)
+	now := time.Now()
+	data := pack(t, layout(t, nil))
+	e, _ := Endorse(project, "Acme GmbH", partner.Public(), []string{"acme"}, now.AddDate(0, 0, 30))
+	pv := readPkg(t, signed(t, data, partner, e))
+	unsigned := readPkg(t, data)
+	list := func(entries ...Revocation) *Revocations {
+		t.Helper()
+		b, err := Revoke(project, 1, now, entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := ParseRevocations(b, []PublicKey{project.Public()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	trust := Trust{Official: []PublicKey{project.Public()}, Now: now}
+	for name, r := range map[string]*Revocations{
+		"version":     list(Revocation{Plugin: "acme.board", Versions: []string{"1.0.0"}, Reason: "broken"}),
+		"plugin":      list(Revocation{Plugin: "acme.board", Reason: "withdrawn"}),
+		"partner key": list(Revocation{Key: partner.Public().ID(), Reason: "key lost"}),
+	} {
+		trust.Revoked = r
+		if _, err := pv.Verify("acme.board", "1.0.0", trust); err == nil || !strings.Contains(err.Error(), "revoked") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// a revoked version is refused unsigned as well; another version is not
+	trust.Revoked = list(Revocation{Plugin: "acme.board", Versions: []string{"1.0.0"}, Reason: "broken"})
+	if _, err := unsigned.Verify("acme.board", "1.0.0", trust); err == nil {
+		t.Error("an unsigned revoked version was taken")
+	}
+	if _, err := unsigned.Verify("acme.board", "1.0.1", trust); err != nil {
+		t.Errorf("another version: %v", err)
+	}
+	// only a list of the project, unchanged
+	b, _ := Revoke(other, 2, now, []Revocation{})
+	if _, err := ParseRevocations(b, []PublicKey{project.Public()}); err == nil {
+		t.Error("a list of another key was taken")
+	}
+	good, _ := Revoke(project, 3, now, []Revocation{{Plugin: "acme.board", Reason: "withdrawn"}})
+	changed := bytes.Replace(good, []byte(`"acme.board"`), []byte(`"acme.other"`), 1)
+	if _, err := ParseRevocations(changed, []PublicKey{project.Public()}); err == nil {
+		t.Error("a changed list was taken")
+	}
+	if _, err := Revoke(project, 0, now, nil); err == nil {
+		t.Error("serial 0 was taken")
+	}
+	if _, err := Revoke(project, 1, now, []Revocation{{Plugin: "acme.board", Key: partner.Public().ID(), Reason: "x"}}); err == nil {
+		t.Error("an entry for a plugin and a key at once was taken")
+	}
+}

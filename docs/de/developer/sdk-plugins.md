@@ -230,6 +230,8 @@ Das Wiki bestimmt die **Stufe** nach dem Schlüssel:
 
 Eine Signatur, die nicht stimmt, eine abgelaufene oder nicht passende Bestätigung oder ein Schlüssel, dem das Wiki nicht vertraut: Das Wiki lehnt das Paket ab. Es behandelt es nie als unsigniert. Ein Partner bekommt die Bestätigung vom Projekt als Datei und signiert damit: `ewiki-plugin sign DATEI.ewp partner.key bestaetigung.json`. Das Projekt erstellt sie mit `ewiki-plugin endorse PROJEKT.key PARTNER.pub "Name des Partners" JJJJ-MM-TT NAMENSRAUM…`; ein Partner kann nur Plugins in seinen Namensräumen signieren, nie eines in `core`.
 
+**Sperrliste:** Das Projekt kann Versionen eines Plugins, ganze Plugins und Schlüssel sperren: `ewiki-plugin revoke PROJEKT.key NUMMER EINTRÄGE.json` schreibt eine mit dem Projektschlüssel signierte Liste. Sie ist fortlaufend nummeriert, damit eine ältere Liste nie eine neuere ersetzt. Das SDK lehnt ein Paket auf der Liste ab, signiert oder nicht (`pkg.ParseRevocations`, `Trust.Revoked`). Das Wiki übernimmt die Liste zusammen mit dem Projektschlüssel und der Installation von Paketen (Plan P5c).
+
 ## Testen
 
 - Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen.

@@ -10,18 +10,25 @@
 //	ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...
 //	                                 the project endorses a partner's key
 //	                                 (level verified), written to stdout
+//	ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json
+//	                                 the project's revocation list, written
+//	                                 to stdout (ENTRIES.json: a list of
+//	                                 {"plugin", "versions", "reason"} or
+//	                                 {"key", "reason"})
 //
 // The layout of DIR and the rules of the package and its signature are in
 // package pkg.
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
@@ -32,7 +39,8 @@ const usage = `usage: ewiki-plugin pack DIR OUT.ewp
        ewiki-plugin check FILE.ewp
        ewiki-plugin keygen NAME
        ewiki-plugin sign FILE.ewp NAME.key [ENDORSEMENT.json]
-       ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...`
+       ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...
+       ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json`
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -51,6 +59,8 @@ func run(args []string, out io.Writer) error {
 		return keygen(args[1], out)
 	case (len(args) == 3 || len(args) == 4) && args[0] == "sign":
 		return sign(args[1], args[2], args[3:], out)
+	case len(args) == 4 && args[0] == "revoke":
+		return revoke(args[1], args[2], args[3], out)
 	case len(args) >= 6 && args[0] == "endorse":
 		return endorse(args[1], args[2], args[3], args[4], args[5:], out)
 	}
@@ -250,4 +260,32 @@ func endorse(projectKey, partnerPub, partner, last string, namespaces []string, 
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(e)
+}
+
+// revoke writes the project's revocation list with the entries of a file.
+func revoke(projectKey, serial, entriesFile string, out io.Writer) error {
+	key, err := readKey(projectKey)
+	if err != nil {
+		return err
+	}
+	n, err := strconv.ParseInt(serial, 10, 64)
+	if err != nil {
+		return errors.New("the serial number of the list (from 1, higher than the last one)")
+	}
+	b, err := os.ReadFile(entriesFile) // #nosec G304 -- a file the project names
+	if err != nil {
+		return err
+	}
+	var entries []pkg.Revocation
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&entries); err != nil {
+		return fmt.Errorf("%s: %w", entriesFile, err)
+	}
+	list, err := pkg.Revoke(key, n, time.Now(), entries)
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(list)
+	return err
 }

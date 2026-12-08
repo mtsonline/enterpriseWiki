@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
 // TestPackCheck: the example plugin's manifest with a program packs and
@@ -115,5 +117,35 @@ func TestSignFlow(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(file); !bytes.Equal(before, after) {
 		t.Fatal("a refused signing changed the package")
+	}
+}
+
+// TestRevoke: the project's revocation list from a file of entries; the
+// SDK reads it back with the project's key.
+func TestRevoke(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+	var log bytes.Buffer
+	if err := run([]string{"keygen", project}, &log); err != nil {
+		t.Fatal(err)
+	}
+	entries := filepath.Join(dir, "entries.json")
+	_ = os.WriteFile(entries, []byte(`[{"plugin": "acme.board", "versions": ["1.0.0"], "reason": "broken"}]`), 0o644)
+	var list bytes.Buffer
+	if err := run([]string{"revoke", project + ".key", "7", entries}, &list); err != nil {
+		t.Fatal(err)
+	}
+	pubText, _ := os.ReadFile(project + ".pub")
+	pub, err := pkg.ParsePublicKey(string(pubText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := pkg.ParseRevocations(list.Bytes(), []pkg.PublicKey{pub})
+	if err != nil || r.Serial != 7 || len(r.Entries) != 1 {
+		t.Fatalf("list: %v %+v", err, r)
+	}
+	_ = os.WriteFile(entries, []byte(`[{"plugin": "acme.board", "reason": "x", "extra": 1}]`), 0o644)
+	if err := run([]string{"revoke", project + ".key", "8", entries}, &list); err == nil {
+		t.Fatal("an entry with an unknown field was taken")
 	}
 }

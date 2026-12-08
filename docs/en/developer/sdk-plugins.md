@@ -230,6 +230,8 @@ The wiki decides the **level** by the key:
 
 A signature that does not verify, an endorsement that has ended or does not cover the plugin, or a key the wiki does not trust: the wiki refuses the package. It never takes it for unsigned. A partner receives the endorsement from the project as a file and signs with it: `ewiki-plugin sign FILE.ewp partner.key endorsement.json`. The project makes it with `ewiki-plugin endorse PROJECT.key PARTNER.pub "Partner name" YYYY-MM-DD NAMESPACE…`; a partner can only sign plugins in its namespaces, never one in `core`.
 
+**Revocation list:** the project can withdraw trust from versions of a plugin, whole plugins and keys: `ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json` writes a list signed with the project's key, numbered so that an older list never replaces a newer one. The SDK refuses a package on the list, signed or not (`pkg.ParseRevocations`, `Trust.Revoked`). The wiki takes in the list together with the key of the project and the installation of packages (plan P5c).
+
 ## Testing
 
 - Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`.

@@ -266,6 +266,8 @@ type Trust struct {
 	Official     []PublicKey
 	Organization []PublicKey
 	Now          time.Time
+	// Revoked is the newest revocation list the wiki has (nil: none).
+	Revoked *Revocations
 }
 
 // Verdict is the level of a package and who signed it.
@@ -278,14 +280,22 @@ type Verdict struct {
 
 // Verify decides the level of the package of plugin id in version (both
 // from its manifest). A signature that does not verify, an endorsement
-// that does not hold, or a key the wiki does not trust is an error.
+// that does not hold, a key the wiki does not trust, or a plugin version
+// or key on the revocation list is an error.
 func (p *Package) Verify(id, version string, t Trust) (Verdict, error) {
+	// a revoked plugin version is refused signed or not
+	if why := t.Revoked.revoked(id, version); why != "" {
+		return Verdict{}, invalid("%s %s is revoked: %s", id, version, why)
+	}
 	if p.SigFile == nil {
 		return Verdict{Level: LevelUnsigned}, nil
 	}
 	s, key, err := p.signature(id, version)
 	if err != nil {
 		return Verdict{}, err
+	}
+	if why := t.Revoked.revoked(id, version, key.ID()); why != "" {
+		return Verdict{}, invalid("the key %s is revoked: %s", key.ID(), why)
 	}
 	official := slices.ContainsFunc(t.Official, func(k PublicKey) bool { return bytes.Equal(k, key) })
 	switch {

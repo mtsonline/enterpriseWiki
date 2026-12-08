@@ -5146,4 +5146,11 @@ var traps = []trap{
 		New:  "\t\t\tif a.Site != \"main\" || identity.From(ctx) == nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageKeys$",
 	},
+	{
+		ID: "package.revoked", About: "a package signed with a revoked key is taken",
+		File: "sdk/pkg/sign.go",
+		Old:  "\tif why := t.Revoked.revoked(id, version, key.ID()); why != \"\" {",
+		New:  "\tif why := t.Revoked.revoked(id, version); why != \"\" {",
+		Pkg:  "./sdk/pkg/", Tests: "^TestRevocations$",
+	},
 }
