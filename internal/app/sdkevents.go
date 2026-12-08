@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -72,7 +74,11 @@ func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, 
 // on the table sdk_events of the shared schema. Every query names the
 // plugin: a plugin never sees, acknowledges or delays another's events.
 type sdkEventStore struct {
-	in *Instance
+	pool *pgxpool.Pool         // the shared schema
+	conf func() *config.Config // for the limits
+	log  *slog.Logger
+	ctx  context.Context // ends the background work
+	wg   *sync.WaitGroup // waited for when the instance closes
 
 	mu   sync.Mutex
 	wake chan struct{}
@@ -80,13 +86,14 @@ type sdkEventStore struct {
 }
 
 func newEventStore(in *Instance) *sdkEventStore {
-	return &sdkEventStore{in: in, wake: make(chan struct{})}
+	return &sdkEventStore{pool: in.Shared, conf: in.Config.Get, log: in.Log, ctx: in.pluginsCtx, wg: &in.pluginsWG,
+		wake: make(chan struct{})}
 }
 
 var _ sdkhost.EventStore = (*sdkEventStore)(nil)
 
 func (s *sdkEventStore) limit(key string) int {
-	return int(limits.Value(s.in.Config.Get(), key)) // #nosec G115 -- bounded limits
+	return int(limits.Value(s.conf(), key)) // #nosec G115 -- bounded limits
 }
 
 // MaxCredit is the limit core.plugins.event_credit.
@@ -104,7 +111,7 @@ func (s *sdkEventStore) Claim(ctx context.Context, pluginID string, n int) ([]*p
 	lease := time.Duration(s.limit(limits.EventAckSeconds)) * time.Second
 	maxAttempts := s.limit(limits.EventMaxAttempts)
 	var out []*pluginv1.Event
-	err := pgx.BeginFunc(ctx, s.in.Shared, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		out = out[:0]
 		if _, err := tx.Exec(ctx, `UPDATE sdk_events SET state = 'failed',
 				last_error = CASE WHEN last_error = '' THEN 'not acknowledged after ' || attempts || ' deliveries' ELSE last_error END
@@ -158,7 +165,7 @@ func (s *sdkEventStore) Ack(ctx context.Context, pluginID string, ids []int64) e
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := s.in.Shared.Exec(ctx, `DELETE FROM sdk_events WHERE plugin_id = $1 AND id = ANY($2) AND state = 'open'`, pluginID, ids)
+	_, err := s.pool.Exec(ctx, `DELETE FROM sdk_events WHERE plugin_id = $1 AND id = ANY($2) AND state = 'open'`, pluginID, ids)
 	if err == nil {
 		s.notify() // a later event of the same object may be due now
 	}
@@ -167,7 +174,7 @@ func (s *sdkEventStore) Ack(ctx context.Context, pluginID string, ids []int64) e
 
 // Retry makes an event of the plugin due again after wait.
 func (s *sdkEventStore) Retry(ctx context.Context, pluginID string, id int64, wait time.Duration, reason string) error {
-	_, err := s.in.Shared.Exec(ctx, `UPDATE sdk_events SET next_at = now() + $3::interval, last_error = $4
+	_, err := s.pool.Exec(ctx, `UPDATE sdk_events SET next_at = now() + $3::interval, last_error = $4
 		WHERE plugin_id = $1 AND id = $2 AND state = 'open'`, pluginID, id, fmt.Sprintf("%d milliseconds", wait.Milliseconds()), reason)
 	return err
 }
@@ -176,11 +183,11 @@ func (s *sdkEventStore) Retry(ctx context.Context, pluginID string, id int64, wa
 // them.
 func (s *sdkEventStore) Resync(ctx context.Context, pluginID string, confirmed bool) ([]string, error) {
 	if confirmed {
-		_, err := s.in.Shared.Exec(ctx, `DELETE FROM sdk_event_resync WHERE plugin_id = $1`, pluginID)
+		_, err := s.pool.Exec(ctx, `DELETE FROM sdk_event_resync WHERE plugin_id = $1`, pluginID)
 		return nil, err
 	}
 	var types []string
-	err := s.in.Shared.QueryRow(ctx, `SELECT types FROM sdk_event_resync WHERE plugin_id = $1`, pluginID).Scan(&types)
+	err := s.pool.QueryRow(ctx, `SELECT types FROM sdk_event_resync WHERE plugin_id = $1`, pluginID).Scan(&types)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -193,7 +200,7 @@ func (s *sdkEventStore) Resync(ctx context.Context, pluginID string, confirmed b
 // until an administrator decides.
 func (s *sdkEventStore) expire(ctx context.Context) error {
 	days := s.limit(limits.EventRetentionDays)
-	_, err := s.in.Shared.Exec(ctx, `WITH gone AS (
+	_, err := s.pool.Exec(ctx, `WITH gone AS (
 			DELETE FROM sdk_events WHERE state = 'open' AND occurred_at < now() - make_interval(days => $1) RETURNING plugin_id, type),
 		types AS (SELECT plugin_id, array_agg(DISTINCT type) AS types FROM gone GROUP BY plugin_id)
 		INSERT INTO sdk_event_resync (plugin_id, types) SELECT plugin_id, types FROM types
@@ -221,20 +228,20 @@ func (s *sdkEventStore) notify() {
 // streams also look every few seconds, so a lost notification only delays.
 func (s *sdkEventStore) listen() {
 	s.once.Do(func() {
-		s.in.pluginsWG.Add(1)
+		s.wg.Add(1)
 		go func() {
-			defer s.in.pluginsWG.Done()
-			ctx := s.in.pluginsCtx
+			defer s.wg.Done()
+			ctx := s.ctx
 			// events that waited too long: hourly, on every node (the same
 			// statement twice does no harm)
-			s.in.pluginsWG.Add(1)
+			s.wg.Add(1)
 			go func() {
-				defer s.in.pluginsWG.Done()
+				defer s.wg.Done()
 				t := time.NewTicker(time.Hour)
 				defer t.Stop()
 				for {
 					if err := s.expire(ctx); err != nil && ctx.Err() == nil {
-						s.in.Log.Warn("SDK events: removing old events failed", "err", err)
+						s.log.Warn("SDK events: removing old events failed", "err", err)
 					}
 					select {
 					case <-ctx.Done():
@@ -245,7 +252,7 @@ func (s *sdkEventStore) listen() {
 			}()
 			for ctx.Err() == nil {
 				if err := s.waitNotifications(ctx); err != nil && ctx.Err() == nil {
-					s.in.Log.Warn("SDK events: listening failed, trying again", "err", err)
+					s.log.Warn("SDK events: listening failed, trying again", "err", err)
 					select {
 					case <-ctx.Done():
 					case <-time.After(5 * time.Second):
@@ -257,7 +264,7 @@ func (s *sdkEventStore) listen() {
 }
 
 func (s *sdkEventStore) waitNotifications(ctx context.Context) error {
-	c, err := s.in.Shared.Acquire(ctx)
+	c, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}

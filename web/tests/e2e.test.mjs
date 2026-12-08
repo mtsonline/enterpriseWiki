@@ -641,6 +641,47 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   } finally {
     await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': null } });
   }
+
+  // events: the plugin counts changes of a page; paused, its events fail
+  // and wait for an administrator, who delivers one again and discards one
+  const evCat = await call('POST', '/api/v1/categories', { titles: { en: `Events ${run}` } });
+  const evPage = await call('POST', '/api/v1/elements', { category_id: evCat.id, type: 'core.html', title: `Counted ${run}`, body: { format: 'html', source: '<p>One</p>' } });
+  const countOf = async () => (await call('GET', `/api/v1/x/example.notes/changes/${evPage.id}`)).changes;
+  for (let i = 0; i < 75 && (await countOf()) < 1; i++) await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await countOf(), 1, 'the creation was counted');
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.event_max_attempts': 1 } });
+  await call('PUT', '/api/v1/x/example.notes/changes/paused', { paused: true });
+  try {
+    for (const [rev, text] of [[1, 'Two'], [2, 'Three']]) {
+      await call('PUT', `/api/v1/elements/${evPage.id}`, { lang: 'en', title: `Counted ${run}`, body: { format: 'html', source: `<p>${text}</p>` }, base_rev: rev });
+    }
+    let failed = [];
+    for (let i = 0; i < 100 && failed.length < 2; i++) {
+      failed = (await call('GET', '/api/v1/admin/plugins/sdk/example.notes/events?state=failed')).entries.filter((x) => x.object_id === evPage.id);
+      if (failed.length < 2) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(failed.length, 2, 'both changes failed while paused');
+    await call('PUT', '/api/v1/x/example.notes/changes/paused', { paused: false });
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.event_max_attempts': null } });
+    await page.goto(BASE + '/app/admin/plugins');
+    await idle();
+    const events = page.locator('section', { has: page.getByRole('heading', { name: /^(events of|ereignisse von) example\.notes$/i }) });
+    await events.getByText(/counting is paused/).first().waitFor();
+    await a11y('SDK plugin events with failed ones');
+    const [newer, older] = failed;
+    await events.getByRole('button', { name: new RegExp(`^(try again: event|erneut versuchen: ereignis) ${older.id}$`, 'i') }).click();
+    await page.locator('.ew-toasts', { hasText: /delivered again|erneut zugestellt/i }).waitFor();
+    for (let i = 0; i < 75 && (await countOf()) < 2; i++) await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await countOf(), 2, 'the event delivered again was counted');
+    await events.getByRole('button', { name: new RegExp(`^(discard: event|verwerfen: ereignis) ${newer.id}$`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /event was discarded|ereignis wurde verworfen/i }).waitFor();
+    const left = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/events?state=failed');
+    assert.ok(!left.entries.some((x) => x.id === newer.id || x.id === older.id), 'no failed event left');
+  } finally {
+    await call('PUT', '/api/v1/x/example.notes/changes/paused', { paused: false });
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.event_max_attempts': null } });
+  }
 });
 
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
