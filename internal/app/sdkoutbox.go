@@ -3,9 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -71,15 +72,18 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 			Detail     json.RawMessage `json:"detail"`
 		}
 		if err := json.Unmarshal(e.Body, &b); err != nil {
+			return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
+		}
+		var detail map[string]any
+		if err := json.Unmarshal(b.Detail, &detail); err != nil || detail == nil {
+			return fmt.Errorf("%w: detail is not a JSON object", plugindb.ErrInvalid)
+		}
+		if err := checkAuditEntry(pluginID, b.Site, b.Action, b.EntityType, detail); err != nil {
 			return err
 		}
 		a := in.Site(b.Site)
 		if a == nil {
 			return fmt.Errorf("the site %q is not open", b.Site)
-		}
-		var detail map[string]any
-		if err := json.Unmarshal(b.Detail, &detail); err != nil {
-			return err
 		}
 		detail["plugin"] = pluginID
 		actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), b.Site)
@@ -91,7 +95,35 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 			return audit.Log(actx, tx, b.Action, b.EntityType, b.EntityID, nil, detail)
 		})
 	}
-	return errors.New("unknown kind " + e.Kind)
+	return fmt.Errorf("%w: unknown kind %q", plugindb.ErrInvalid, e.Kind)
+}
+
+var (
+	outboxSite       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`)
+	outboxAction     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,119}$`)
+	outboxEntityType = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,59}$`)
+	outboxSecretKey  = regexp.MustCompile(`(?i)(password|secret|token)|_key$`)
+)
+
+// checkAuditEntry checks an audit entry of a plugin's outbox again in
+// the wiki, with the rules of ewiki_outbox.audit: the plugin's database is
+// the plugin's, so nothing read from it is trusted. The action lies in
+// the plugin's namespace, and no field looks like a secret.
+func checkAuditEntry(pluginID, site, action, entityType string, detail map[string]any) error {
+	switch {
+	case !outboxSite.MatchString(site):
+		return fmt.Errorf("%w: site %q", plugindb.ErrInvalid, site)
+	case !outboxAction.MatchString(action) || !strings.HasPrefix(action, pluginID+"."):
+		return fmt.Errorf("%w: the action %q is not in the namespace of %s", plugindb.ErrInvalid, action, pluginID)
+	case !outboxEntityType.MatchString(entityType):
+		return fmt.Errorf("%w: entity type %q", plugindb.ErrInvalid, entityType)
+	}
+	for k := range detail {
+		if outboxSecretKey.MatchString(k) || k == "plugin" {
+			return fmt.Errorf("%w: the field %q is not allowed", plugindb.ErrInvalid, k)
+		}
+	}
+	return nil
 }
 
 // forgetOutbox removes the records of entries taken over a month ago:

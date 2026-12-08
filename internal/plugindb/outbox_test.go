@@ -79,6 +79,7 @@ func TestOutboxWrite(t *testing.T) {
 		`SELECT ewiki_outbox.audit('main', 'other.plugin.thing', 'page', 1, '{}')`:                                     "22023",
 		`SELECT ewiki_outbox.audit('main', '` + action + `', 'page', 1, '{"api_token": "x"}')`:                         "22023",
 		`SELECT ewiki_outbox.audit('main', '` + action + `', 'page', 1, '[]')`:                                         "22023",
+		`SELECT ewiki_outbox.audit('main', '` + action + `', 'page', 1, '{"plugin": "other"}')`:                        "22023",
 		`SELECT ewiki_outbox.audit('No Site', '` + action + `', 'page', 1, '{}')`:                                      "22023",
 		`SELECT ewiki_outbox.audit('main', '` + action + `', 'page', 1, jsonb_build_object('big', repeat('x', 4000)))`: "54000",
 	}

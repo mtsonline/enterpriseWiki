@@ -235,7 +235,9 @@ func ConnectAsWiki(ctx context.Context, wikiURL string, acct Account, app string
 		return nil, fmt.Errorf("database url: %w", err)
 	}
 	cfg.Database = acct.Role
-	cfg.RuntimeParams = map[string]string{"application_name": app + " of plugin " + acct.PluginID}
+	// only pg_catalog: no name the wiki uses in the plugin's database
+	// resolves to an object the plugin made
+	cfg.RuntimeParams = map[string]string{"application_name": app + " of plugin " + acct.PluginID, "search_path": "pg_catalog"}
 	return pgx.ConnectConfig(ctx, cfg)
 }
 

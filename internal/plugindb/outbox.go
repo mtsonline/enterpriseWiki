@@ -60,7 +60,7 @@ type Entry struct {
 // Applier makes the consequence of an entry in the wiki. It must, in one
 // transaction of the wiki's database, record (plugin, uid) in
 // sdk_outbox_done and make the consequence only if that row is new.
-// ErrNotGranted (wrapped) fails the entry at once.
+// ErrNotGranted or ErrInvalid (wrapped) fails the entry at once.
 type Applier func(ctx context.Context, pluginID string, e Entry) error
 
 // TakeOnce records in tx (a transaction of the wiki's database) that the
@@ -77,6 +77,10 @@ func TakeOnce(ctx context.Context, tx pgx.Tx, pluginID, uid string) (bool, error
 // ErrNotGranted: the grant for the entry's kind was withdrawn since it
 // was written.
 var ErrNotGranted = errors.New("the grant for this kind is not confirmed (any more)")
+
+// ErrInvalid: the entry breaks a rule the wiki checks again on taking it
+// over (the database functions check it first); it fails at once.
+var ErrInvalid = errors.New("the entry is not valid")
 
 // outboxSQL makes the outbox (run as its owner role in the plugin's
 // database). {{role}} is the plugin's role.
@@ -163,6 +167,9 @@ BEGIN
     FOR k IN SELECT jsonb_object_keys(detail) LOOP
         IF k ~* '(password|secret|token)' OR k ~* '_key$' THEN
             RAISE EXCEPTION 'ewiki_outbox.audit: the field % looks like a secret; secrets never go into the audit log', k USING ERRCODE = '22023';
+        END IF;
+        IF k = 'plugin' THEN
+            RAISE EXCEPTION 'ewiki_outbox.audit: the field plugin is set by the wiki' USING ERRCODE = '22023';
         END IF;
     END LOOP;
     RETURN ewiki_outbox.put('audit', jsonb_build_object('site', site, 'action', action, 'entity_type', entity_type,
@@ -368,7 +375,7 @@ func (o *Outbox) Drain(ctx context.Context, c *pgx.Conn) (int, error) {
 			switch {
 			case err == nil:
 				_, err = tx.Exec(ctx, `UPDATE ewiki_outbox.entries SET state = 'done', done_at = now(), last_error = '' WHERE id = $1`, it.id)
-			case errors.Is(err, ErrNotGranted) || it.e.Attempts+1 >= o.Limits.MaxAttempts:
+			case errors.Is(err, ErrNotGranted) || errors.Is(err, ErrInvalid) || it.e.Attempts+1 >= o.Limits.MaxAttempts:
 				o.Log.Warn("plugin outbox: entry failed", "plugin", o.PluginID, "uid", it.e.UID, "err", err)
 				_, err = tx.Exec(ctx, `UPDATE ewiki_outbox.entries SET state = 'failed', attempts = attempts + 1, last_error = left($2, 1000) WHERE id = $1`, it.id, err.Error())
 			default:
