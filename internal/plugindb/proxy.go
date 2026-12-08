@@ -62,7 +62,8 @@ func connConfig(wikiURL string, acct Account) (*pgconn.Config, error) {
 
 // asPlugin turns the wiki's connection into one of the plugin's role.
 func asPlugin(cfg *pgconn.Config, acct Account) {
-	cfg.User, cfg.Password = acct.Role, acct.Password
+	// the plugin's own database: role and database have the same name
+	cfg.User, cfg.Password, cfg.Database = acct.Role, acct.Password, acct.Role
 	// only what the proxy sets: the wiki's search path or options must
 	// not reach the plugin's sessions
 	cfg.RuntimeParams = map[string]string{"search_path": acct.Role}

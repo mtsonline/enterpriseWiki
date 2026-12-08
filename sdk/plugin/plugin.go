@@ -95,7 +95,7 @@ type Host struct {
 }
 
 // DatabaseURL is the connection string of the plugin's own database
-// schema (manifest: database: true), for any PostgreSQL driver (such as
+// (manifest: database: true), for any PostgreSQL driver (such as
 // pgx with database/sql): a Unix socket of the host and a password valid
 // for this process only. The host signs in with the plugin's own role;
 // user and database in the string do not matter. Empty if the manifest

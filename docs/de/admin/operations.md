@@ -15,7 +15,7 @@ Ablauf und Sicherheitsnetz:
 1. neuen Stand holen (`git fetch --tags`), Ziel auschecken,
 2. Frontend und Backend nach `bin/ewiki.new` bauen. Bei einem Fehler bleibt alles unverändert,
 3. Selbsttest der neuen Binärdatei,
-4. Datenbank-Backup mit `pg_dump` nach `backups/`,
+4. Datenbank-Backup mit `pg_dump` nach `backups/`, auch der eigenen Datenbanken von SDK-Plugins (je eine Datei),
 5. Binärdatei tauschen (die alte bleibt als `bin/ewiki.prev`), Dienst neu starten,
 6. Health-Check `/readyz`. Schlägt er fehl, werden alte Binärdatei und alter Quellstand **automatisch wiederhergestellt** und der Dienst neu gestartet.
 
@@ -81,7 +81,7 @@ So funktioniert es:
 1. Einmal am Tag prüft das Wiki auf Updates (Job `updates.check`, abschaltbar mit `plugins.updates.check: false`). Gibt es ein neueres **veröffentlichtes Release** des Kerns, schreibt es `./data/wiki/update-available` (Version, Link, Sicherheitsupdate ja/nein); sonst entfernt es die Datei. Vorabversionen meldet es nie.
 2. Der Helfer läuft täglich als der Benutzer, unter dem das Wiki läuft (`EWIKI_UID`). Ohne `update-available` tut er nichts. Er behandelt die Datei als nicht vertrauenswürdig: Er übernimmt nur eine Version der Form `1.2.3` und führt nichts daraus aus.
 3. Bei einem selbst gebauten Image (`docker-compose.build.yml`) ändert er nichts und meldet das nur: Aktualisieren Sie es mit `git pull && docker compose -f docker-compose.build.yml up -d --build`.
-4. Zuerst sichert er die Datenbank (`pg_dump` nach `./data/backups/before-update-*.dump`, die neuesten 10 bleiben). Schlägt die Sicherung fehl, wird nichts aktualisiert.
+4. Zuerst sichert er die Datenbank (`pg_dump` nach `./data/backups/before-update-*.dump`, die eigenen Datenbanken von SDK-Plugins je in eine Datei daneben; die neuesten 10 Sicherungen bleiben). Schlägt die Sicherung fehl, wird nichts aktualisiert.
 5. Dann `docker compose pull wiki` und `docker compose up -d`; er wartet, bis das Wiki bereit ist, und vergleicht die Version. Eine feste Version in `EWIKI_IMAGE_TAG` (zum Beispiel `7.5`) kann das neue Release verhindern; das meldet der Helfer.
 6. Er schreibt `./data/wiki/update-timer.json` (nächster Lauf, letzter Lauf und sein Ergebnis) und protokolliert nach `./data/update-docker.log`. Die Übersicht der Administration zeigt daraus den nächsten Lauf; das Wiki prüft die Datei streng und übergeht sie, wenn sie alt ist.
 
@@ -186,6 +186,7 @@ Zu sichern sind:
 | Was | Wo |
 |---|---|
 | Datenbank | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
+| Datenbanken von SDK-Plugins | je `pg_dump` der Datenbanken aus `SELECT role_name FROM sdk_plugin_db` (gleiche URL, anderer Datenbankname); für einen Umzug auf einen anderen Server dazu die Rollen: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)) |
 | Konfiguration | die Einstellungen der Oberfläche liegen in der Datenbank (in deren Sicherung, Geheimnisse vom Tresor versiegelt); `config.yaml` und `.env` enthalten den Start und die Festwerte (können Geheimnisse enthalten, verschlüsselt ablegen); die Schlüsseldatei des Tresors getrennt ([security.md](security.md#geheimnisse-in-der-datenbank)) |
 | hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt) |
 | eigene Plugins | `plugins/` im Quellbaum (bzw. das Git-Repository des Plugins) |

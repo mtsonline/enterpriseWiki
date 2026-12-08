@@ -4811,10 +4811,10 @@ var traps = []trap{
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
 	},
 	{
-		ID: "plugindb.foreign-role", About: "the wiki takes over a database role it did not make for the plugin",
+		ID: "plugindb.foreign-role", About: "the wiki takes over a database role (or database) it did not make for the plugin",
 		File: "internal/plugindb/provision.go",
-		Old:  "\t\t} else if exists {",
-		New:  "\t\t} else if exists && false {",
+		Old:  "\t\tif taken {",
+		New:  "\t\tif taken && false {",
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
 	},
 	{
@@ -4878,6 +4878,34 @@ var traps = []trap{
 		File: "internal/plugindb/provision.go",
 		Old:  "\tif !may {\n\t\treturn nil\n\t}",
 		New:  "\tif !may || true {\n\t\treturn nil\n\t}",
+		Pkg:  "./internal/plugindb/", Tests: "^TestProxy$",
+	},
+	{
+		ID: "plugindb.database-gone", About: "the database of a plugin that ran before is made anew empty, hiding the loss of its data",
+		File: "internal/plugindb/provision.go",
+		Old:  "\tcase !exists && ready:",
+		New:  "\tcase !exists && ready && false:",
+		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
+	},
+	{
+		ID: "plugindb.database-foreign", About: "the wiki takes over a database it did not make for the plugin",
+		File: "internal/plugindb/provision.go",
+		Old:  "\tcase exists && fresh:",
+		New:  "\tcase exists && fresh && false:",
+		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
+	},
+	{
+		ID: "plugindb.database-public", About: "every role may connect to a plugin's database",
+		File: "internal/plugindb/provision.go",
+		Old:  "`REVOKE ALL ON DATABASE `+name+` FROM PUBLIC; GRANT CONNECT, TEMPORARY ON DATABASE `+name+` TO `+name",
+		New:  "`GRANT CONNECT, TEMPORARY ON DATABASE `+name+` TO `+name",
+		Pkg:  "./internal/plugindb/", Tests: "^TestProxy$",
+	},
+	{
+		ID: "plugindb.wiki-database", About: "an SDK plugin's connection reaches the wiki's database instead of its own",
+		File: "internal/plugindb/proxy.go",
+		Old:  "\tcfg.User, cfg.Password, cfg.Database = acct.Role, acct.Password, acct.Role",
+		New:  "\tcfg.User, cfg.Password = acct.Role, acct.Password",
 		Pkg:  "./internal/plugindb/", Tests: "^TestProxy$",
 	},
 }

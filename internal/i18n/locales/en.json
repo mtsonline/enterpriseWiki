@@ -461,7 +461,7 @@
  "plugins.sdk.sandbox": "Sandbox",
  "plugins.sdk.sandbox_landlock": "Landlock (version {abi}) and seccomp",
  "plugins.sdk.sandbox_off": "Off",
- "plugins.sdk.database": "own database schema (only through the wiki)",
+ "plugins.sdk.database": "own database (only through the wiki)",
  "plugins.sdk.in_runner": "in the runner (a user of its own, no network)",
  "plugins.sdk.in_wiki": "in the wiki's process (development only)",
  "plugins.sdk.settings_title": "Settings of {name}",

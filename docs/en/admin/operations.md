@@ -15,7 +15,7 @@ Procedure and safety net:
 1. get the new state (`git fetch --tags`), check out the target,
 2. build frontend and backend into `bin/ewiki.new`. On an error everything stays unchanged,
 3. self-test of the new binary,
-4. database backup with `pg_dump` into `backups/`,
+4. database backup with `pg_dump` into `backups/`, also of the own databases of SDK plugins (one file each),
 5. swap the binary (the old one stays as `bin/ewiki.prev`), restart the service,
 6. health check `/readyz`. If it fails, the old binary and the old source state are **restored automatically** and the service is restarted.
 
@@ -81,7 +81,7 @@ How it works:
 1. Once a day the wiki checks for updates (job `updates.check`, switched off with `plugins.updates.check: false`). If a newer **published release** of the core exists, it writes `./data/wiki/update-available` (version, link, security update yes/no); otherwise it removes the file. Pre-releases are never reported.
 2. The helper runs daily as the user who runs the wiki (`EWIKI_UID`). Without `update-available` it does nothing. It treats the file as untrusted: it only takes a version of the form `1.2.3` and executes nothing from it.
 3. With a self-built image (`docker-compose.build.yml`) it changes nothing and only reports it: update it with `git pull && docker compose -f docker-compose.build.yml up -d --build`.
-4. It backs up the database first (`pg_dump` into `./data/backups/before-update-*.dump`, the newest 10 are kept). If the backup fails, nothing is updated.
+4. It backs up the database first (`pg_dump` into `./data/backups/before-update-*.dump`, the own databases of SDK plugins each into a file next to it; the newest 10 backups are kept). If the backup fails, nothing is updated.
 5. Then `docker compose pull wiki` and `docker compose up -d`; it waits until the wiki is ready and compares the version. A fixed version in `EWIKI_IMAGE_TAG` (for example `7.5`) can keep the new release out; the helper reports that.
 6. It writes `./data/wiki/update-timer.json` (next run, last run and its result) and logs to `./data/update-docker.log`. The overview of the administration shows the next run from it; the wiki checks the file strictly and ignores it when it is old.
 
@@ -185,6 +185,7 @@ To back up:
 | What | Where |
 |---|---|
 | database | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
+| databases of SDK plugins | a `pg_dump` of each database from `SELECT role_name FROM sdk_plugin_db` (same URL, other database name); to move to another server, also the roles: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-in-the-development-mode)) |
 | configuration | the settings of the interface are in the database (in its backup, secrets sealed by the vault); `config.yaml` and `.env` hold the start and the fixed values (may contain secrets, store them encrypted); the key file of the vault separately ([security.md](security.md#secrets-in-the-database)) |
 | uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough) |
 | own plugins | `plugins/` in the source tree (or the Git repository of the plugin) |

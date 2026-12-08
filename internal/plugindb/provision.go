@@ -25,144 +25,213 @@ func init() {
 // aad binds a sealed password to its row.
 func aad(pluginID string) string { return secrets.AAD("sdk_plugin_db", pluginID) }
 
-// Ensure makes the plugin's role and schema if they do not exist yet and
-// checks them on every start: the role may log in and owns its schema,
-// nothing more. The wiki's database user needs CREATEROLE for this (or
-// is the superuser of its database server). pool is a pool of the
-// wiki's shared schema.
-func Ensure(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
-	var acct Account
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var err error
-		acct, err = ensureTx(ctx, tx, box, pluginID, lim)
-		return err
-	})
+// Ensure makes the plugin's database, role and schema (all of the same
+// name) if they do not exist yet and checks them on every start: the role
+// may log in, connect to its own database and owns its schema there,
+// nothing more. A database of its own keeps the plugin away from what
+// PostgreSQL shares within a database without any rights: notifications
+// (LISTEN/NOTIFY) and advisory locks of the wiki. The wiki's database user
+// needs CREATEROLE and CREATEDB for this (or is the superuser of its
+// database server). pool is a pool of the wiki's shared schema; wikiURL
+// its connection string (to reach the plugin's database).
+func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
+	acct, err := ensure(ctx, pool, wikiURL, box, pluginID, lim)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "42501" { // insufficient_privilege
-		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's role and schema (%s); it needs CREATEROLE and the right to create schemas in the database (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
+		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's database (%s); it needs CREATEROLE and CREATEDB (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
 	}
 	return acct, err
 }
 
-func ensureTx(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
-	// two nodes starting the same plugin make its role once
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('ewiki.plugindb:' || $1, 0))`, pluginID); err != nil {
-		return Account{}, err
-	}
-	acct := Account{PluginID: pluginID}
-	var sealed string
-	err := tx.QueryRow(ctx, `SELECT role_name, password FROM sdk_plugin_db WHERE plugin_id = $1`, pluginID).Scan(&acct.Role, &sealed)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		if acct.Role, err = newRoleName(); err != nil {
-			return Account{}, err
-		}
-		if acct.Password, err = newPassword(); err != nil {
-			return Account{}, err
-		}
-		if sealed, err = box.SealString(acct.Password, aad(pluginID)); err != nil {
-			return Account{}, err
-		}
-		// a role of that name the wiki did not record is not taken over
-		if exists, err := roleExists(ctx, tx, acct.Role); err != nil {
-			return Account{}, err
-		} else if exists {
-			return Account{}, fmt.Errorf("%w: the role %s exists, but the wiki did not make it for the plugin %s", ErrRefused, acct.Role, pluginID)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO sdk_plugin_db (plugin_id, role_name, password) VALUES ($1, $2, $3)`, pluginID, acct.Role, sealed); err != nil {
-			return Account{}, err
-		}
-	case err != nil:
-		return Account{}, err
-	default:
-		if acct.Password, err = box.OpenString(sealed, aad(pluginID)); err != nil {
-			return Account{}, err
-		}
-	}
-	if !roleRe.MatchString(acct.Role) {
-		return Account{}, fmt.Errorf("%w: unexpected role name %q", ErrRefused, acct.Role)
-	}
-	role := pgx.Identifier{acct.Role}.Sanitize()
-
-	// the role; made again from the stored password where it is missing
-	// (a database restored on another server: roles are not part of it)
-	exists, err := roleExists(ctx, tx, acct.Role)
+func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
+	// two nodes starting the same plugin make its database once; a lock of
+	// the session, since CREATE DATABASE runs outside a transaction
+	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return Account{}, err
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended('ewiki.plugindb:' || $1, 0))`, pluginID); err != nil {
+		return Account{}, err
+	}
+	defer func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtextextended('ewiki.plugindb:' || $1, 0))`, pluginID)
+	}()
+
+	var acct Account
+	var ready, fresh bool
+	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		var err error
+		acct, ready, fresh, err = record(ctx, tx, box, pluginID)
+		if err != nil {
+			return err
+		}
+		return ensureRole(ctx, tx, acct, lim)
+	}); err != nil {
+		return Account{}, err
+	}
+	if err := ensureDatabase(ctx, conn.Conn(), acct, ready, fresh); err != nil {
+		return Account{}, err
+	}
+	if err := ensureSchema(ctx, wikiURL, acct); err != nil {
+		return Account{}, err
+	}
+	if !ready {
+		if _, err := conn.Exec(ctx, `UPDATE sdk_plugin_db SET ready = true WHERE plugin_id = $1`, pluginID); err != nil {
+			return Account{}, err
+		}
+	}
+	return acct, nil
+}
+
+// record reads the plugin's row, or makes it with a new name and password
+// (fresh). ready: its database and schema were made before.
+func record(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string) (acct Account, ready, fresh bool, err error) {
+	acct = Account{PluginID: pluginID}
+	var sealed string
+	err = tx.QueryRow(ctx, `SELECT role_name, password, ready FROM sdk_plugin_db WHERE plugin_id = $1`, pluginID).Scan(&acct.Role, &sealed, &ready)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		fresh = true
+		if acct.Role, err = newRoleName(); err != nil {
+			return
+		}
+		if acct.Password, err = newPassword(); err != nil {
+			return
+		}
+		if sealed, err = box.SealString(acct.Password, aad(pluginID)); err != nil {
+			return
+		}
+		// a role or database of that name the wiki did not record is not
+		// taken over
+		var taken bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1) OR EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`,
+			acct.Role).Scan(&taken); err != nil {
+			return
+		}
+		if taken {
+			err = fmt.Errorf("%w: a role or database %s exists, but the wiki did not make it for the plugin %s", ErrRefused, acct.Role, pluginID)
+			return
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO sdk_plugin_db (plugin_id, role_name, password) VALUES ($1, $2, $3)`, pluginID, acct.Role, sealed)
+	case err != nil:
+	default:
+		acct.Password, err = box.OpenString(sealed, aad(pluginID))
+	}
+	if err == nil && !roleRe.MatchString(acct.Role) {
+		err = fmt.Errorf("%w: unexpected role name %q", ErrRefused, acct.Role)
+	}
+	return
+}
+
+// ensureRole makes the role where it is missing (also from the stored
+// password, for a database restored on another server: roles are not part
+// of a database's backup) and checks that it has no more rights.
+func ensureRole(ctx context.Context, tx pgx.Tx, acct Account, lim Limits) error {
+	role := pgx.Identifier{acct.Role}.Sanitize()
+	exists, err := roleExists(ctx, tx, acct.Role)
+	if err != nil {
+		return err
 	}
 	if !exists {
 		verifier, err := scramVerifier(acct.Password)
 		if err != nil {
-			return Account{}, err
+			return err
 		}
 		if !verifierRe.MatchString(verifier) {
-			return Account{}, errors.New("plugindb: unexpected form of the verifier")
+			return errors.New("plugindb: unexpected form of the verifier")
 		}
 		// the defaults are no superuser, no new roles or databases, no
 		// replication, no bypass of row security; checked below
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN NOINHERIT CONNECTION LIMIT %d PASSWORD '%s'`, role, lim.Connections, verifier)); err != nil {
-			return Account{}, err
+			return err
 		}
 	} else if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER ROLE %s CONNECTION LIMIT %d`, role, lim.Connections)); err != nil {
-		return Account{}, err
+		return err
 	}
 	if err := checkRole(ctx, tx, acct.Role); err != nil {
-		return Account{}, err
+		return err
 	}
 	if err := tempLimit(ctx, tx, role, lim.TempMB); err != nil {
-		return Account{}, err
+		return err
 	}
-
-	// the wiki itself must be able to hand the schema to the role: a user
-	// with CREATEROLE but not superuser gets the right to set the role,
-	// not its privileges (the plugin's role is never a member of the
-	// wiki's)
+	// the wiki must be able to hand the schema to the role: a user with
+	// CREATEROLE but not superuser gets the right to set the role, not its
+	// privileges (the plugin's role is never a member of the wiki's)
 	var super bool
 	if err := tx.QueryRow(ctx, `SELECT rolsuper FROM pg_roles WHERE rolname = current_user`).Scan(&super); err != nil {
-		return Account{}, err
+		return err
 	}
 	if !super {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT %s TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`, role)); err != nil {
-			return Account{}, err
+			return err
 		}
 	}
-	// every role may connect by default; where the operator took that
-	// right from PUBLIC, the plugin's role gets it (the wiki then needs
-	// to own the database)
-	var canConnect bool
-	if err := tx.QueryRow(ctx, `SELECT has_database_privilege($1, current_database(), 'CONNECT')`, acct.Role).Scan(&canConnect); err != nil {
-		return Account{}, err
-	}
-	if !canConnect {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT CONNECT ON DATABASE %s TO %s`, pgx.Identifier{currentDatabase(ctx, tx)}.Sanitize(), role)); err != nil {
-			return Account{}, err
-		}
-	}
+	return nil
+}
 
-	// the schema of the same name, owned by the role
+// ensureDatabase makes the plugin's database (owned by the wiki's user,
+// from template0: nothing of template1 comes along) and lets only the
+// plugin's role connect to it. A database the wiki made once and that is
+// gone now is refused: making it anew would hide the loss of its data.
+func ensureDatabase(ctx context.Context, conn *pgx.Conn, acct Account, ready, fresh bool) error {
+	name := pgx.Identifier{acct.Role}.Sanitize()
+	var exists bool
+	if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, acct.Role).Scan(&exists); err != nil {
+		return err
+	}
+	switch {
+	case !exists && ready:
+		return fmt.Errorf("%w: the database %s of the plugin %s is missing; restore it from a backup, or remove the plugin's data on purpose", ErrRefused, acct.Role, acct.PluginID)
+	case exists && fresh:
+		return fmt.Errorf("%w: a database %s exists, but the wiki did not make it for the plugin %s", ErrRefused, acct.Role, acct.PluginID)
+	case !exists:
+		if _, err := conn.Exec(ctx, `CREATE DATABASE `+name+` TEMPLATE template0 ENCODING 'UTF8'`); err != nil {
+			return err
+		}
+	}
+	// only the plugin's role (and the wiki) may connect; temporary tables
+	// are allowed, limited by temp_file_limit
+	_, err := conn.Exec(ctx, `REVOKE ALL ON DATABASE `+name+` FROM PUBLIC; GRANT CONNECT, TEMPORARY ON DATABASE `+name+` TO `+name)
+	return err
+}
+
+// ensureSchema makes the schema of the role's name in the plugin's
+// database, owned by the role, and refuses a database where everyone may
+// create tables in public.
+func ensureSchema(ctx context.Context, wikiURL string, acct Account) error {
+	cfg, err := pgx.ParseConfig(wikiURL)
+	if err != nil {
+		return fmt.Errorf("database url: %w", err)
+	}
+	cfg.Database = acct.Role
+	cfg.RuntimeParams = map[string]string{"application_name": "ewiki setup of plugin " + acct.PluginID}
+	c, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer c.Close(context.Background())
+	role := pgx.Identifier{acct.Role}.Sanitize()
 	var owner string
-	err = tx.QueryRow(ctx, `SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = $1`, acct.Role).Scan(&owner)
+	err = c.QueryRow(ctx, `SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = $1`, acct.Role).Scan(&owner)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %s AUTHORIZATION %s`, role, role)); err != nil {
-			return Account{}, err
+		if _, err := c.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %s AUTHORIZATION %s`, role, role)); err != nil {
+			return err
 		}
 	case err != nil:
-		return Account{}, err
+		return err
 	case owner != acct.Role:
-		return Account{}, fmt.Errorf("%w: the schema %s belongs to %s, not to the plugin's role", ErrRefused, acct.Role, owner)
+		return fmt.Errorf("%w: the schema %s belongs to %s, not to the plugin's role", ErrRefused, acct.Role, owner)
 	}
-
-	// a database from before PostgreSQL 15 may still let everyone create
-	// tables in public: then the plugin could reach beyond its schema
 	var publicCreate bool
-	if err := tx.QueryRow(ctx, `SELECT has_schema_privilege($1, 'public', 'CREATE')`, acct.Role).Scan(&publicCreate); err != nil {
-		return Account{}, err
+	if err := c.QueryRow(ctx, `SELECT has_schema_privilege($1, 'public', 'CREATE')`, acct.Role).Scan(&publicCreate); err != nil {
+		return err
 	}
 	if publicCreate {
-		return Account{}, fmt.Errorf("%w: every role may create tables in the schema public of this database; remove that right (REVOKE CREATE ON SCHEMA public FROM PUBLIC)", ErrRefused)
+		return fmt.Errorf("%w: every role may create tables in the schema public of the plugin's database; remove that right (REVOKE CREATE ON SCHEMA public FROM PUBLIC)", ErrRefused)
 	}
-	return acct, nil
+	return nil
 }
 
 // tempLimit sets temp_file_limit of the role. Only a superuser or a user
@@ -199,12 +268,6 @@ func roleExists(ctx context.Context, tx pgx.Tx, role string) (bool, error) {
 	var ok bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, role).Scan(&ok)
 	return ok, err
-}
-
-func currentDatabase(ctx context.Context, tx pgx.Tx) string {
-	var name string
-	_ = tx.QueryRow(ctx, `SELECT current_database()`).Scan(&name)
-	return name
 }
 
 // checkRole refuses a role with more than logging in: whoever changed it

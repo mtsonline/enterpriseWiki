@@ -68,7 +68,7 @@ func randomHex(t *testing.T, n int) string {
 func (e *env) account(t *testing.T, lim Limits) Account {
 	t.Helper()
 	id := "test.plugindb-" + randomHex(t, 4)
-	acct, err := Ensure(context.Background(), e.pool, e.box, id, lim)
+	acct, err := Ensure(context.Background(), e.pool, e.url, e.box, id, lim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,9 +79,25 @@ func (e *env) account(t *testing.T, lim Limits) Account {
 func (e *env) drop(role string) {
 	ctx := context.Background()
 	r := pgx.Identifier{role}.Sanitize()
-	_, _ = e.pool.Exec(ctx, `DROP SCHEMA IF EXISTS `+r+` CASCADE`)
+	_, _ = e.pool.Exec(ctx, `DROP DATABASE IF EXISTS `+r+` WITH (FORCE)`)
 	_, _ = e.pool.Exec(ctx, `DROP OWNED BY `+r)
 	_, _ = e.pool.Exec(ctx, `DROP ROLE IF EXISTS `+r)
+}
+
+// inDB connects to the plugin's database as the wiki's user.
+func (e *env) inDB(t *testing.T, database string) *pgx.Conn {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(e.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Database = database
+	c, err := pgx.ConnectConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close(context.Background()) })
+	return c
 }
 
 // serve starts the proxy on a socket of a fresh directory and returns
@@ -155,8 +171,10 @@ func TestProxy(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `SELECT current_database()`).Scan(&wikiDB); err != nil {
 		t.Fatal(err)
 	}
-	if user != acct.Role || database != wikiDB || path != acct.Role || app != "plugin "+acct.PluginID+" probe DROP" {
-		t.Fatalf("session %q %q %q %q; want role %s in %s", user, database, path, app, acct.Role, wikiDB)
+	// its own role in its own database, never the wiki's (nor the one in
+	// the URL)
+	if user != acct.Role || database != acct.Role || database == wikiDB || path != acct.Role || app != "plugin "+acct.PluginID+" probe DROP" {
+		t.Fatalf("session %q %q %q %q; want role and database %s, not %s", user, database, path, app, acct.Role, wikiDB)
 	}
 
 	// temporary files: limited by the role (the test's user is superuser),
@@ -208,13 +226,46 @@ func TestProxy(t *testing.T) {
 		}
 	}
 
-	// another plugin's schema is out of reach too
+	// another plugin's database is out of reach too
 	other := e.account(t, lim)
-	if _, err := e.pool.Exec(ctx, `CREATE TABLE `+pgx.Identifier{other.Role, "secret"}.Sanitize()+` (i int)`); err != nil {
+	if _, err := e.inDB(t, other.Role).Exec(ctx, `CREATE TABLE `+pgx.Identifier{other.Role, "secret"}.Sanitize()+` (i int)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Exec(ctx, `SELECT * FROM `+pgx.Identifier{other.Role, "secret"}.Sanitize()); code(err) != "42501" {
-		t.Fatalf("other plugin's schema: %v", err)
+	if _, err := c.Exec(ctx, `SELECT * FROM `+pgx.Identifier{other.Role, "secret"}.Sanitize()); code(err) == "" {
+		t.Fatalf("other plugin's table: %v", err)
+	}
+	// and no role but its own may connect to a plugin's database
+	var may bool
+	if err := e.pool.QueryRow(ctx, `SELECT has_database_privilege($1, $2, 'CONNECT')`, other.Role, acct.Role).Scan(&may); err != nil || may {
+		t.Fatalf("another plugin's role may connect: %v %v", may, err)
+	}
+
+	// what PostgreSQL shares within one database without any rights does
+	// not reach the wiki: notifications and advisory locks
+	listen, err := e.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listen.Release()
+	if _, err := listen.Exec(ctx, `LISTEN ewiki_events`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Exec(ctx, `NOTIFY ewiki_events, 'plugins.restart|'`); err != nil {
+		t.Fatal(err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	n, err := listen.Conn().WaitForNotification(wctx)
+	cancel()
+	if err == nil {
+		t.Fatalf("the wiki received a notification of the plugin: %+v", n)
+	}
+	_, _ = listen.Exec(ctx, `UNLISTEN *`)
+	if _, err := c.Exec(ctx, `SELECT pg_advisory_lock(424242)`); err != nil {
+		t.Fatal(err)
+	}
+	var got bool
+	if err := e.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(424242)`).Scan(&got); err != nil || !got {
+		t.Fatalf("the plugin holds an advisory lock of the wiki: %v %v", got, err)
 	}
 
 }
@@ -363,11 +414,12 @@ func TestMigrations(t *testing.T) {
 		t.Fatalf("second run applied %v, %v", applied, err)
 	}
 	var n int
-	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM `+pgx.Identifier{acct.Role, "notes"}.Sanitize()).Scan(&n); err != nil || n != 1 {
+	pdb := e.inDB(t, acct.Role)
+	if err := pdb.QueryRow(ctx, `SELECT count(*) FROM `+pgx.Identifier{acct.Role, "notes"}.Sanitize()).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("notes %d %v", n, err)
 	}
 	var owner string
-	if err := e.pool.QueryRow(ctx, `SELECT tableowner FROM pg_tables WHERE schemaname = $1 AND tablename = 'notes'`, acct.Role).Scan(&owner); err != nil || owner != acct.Role {
+	if err := pdb.QueryRow(ctx, `SELECT tableowner FROM pg_tables WHERE schemaname = $1 AND tablename = 'notes'`, acct.Role).Scan(&owner); err != nil || owner != acct.Role {
 		t.Fatalf("owner %q %v", owner, err)
 	}
 
@@ -378,7 +430,7 @@ func TestMigrations(t *testing.T) {
 		t.Fatalf("broken: %v", err)
 	}
 	var later bool
-	if err := e.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, acct.Role+".later").Scan(&later); err != nil || later {
+	if err := pdb.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, acct.Role+".later").Scan(&later); err != nil || later {
 		t.Fatalf("broken migration left a table: %v %v", later, err)
 	}
 	// a migration reaching beyond the schema fails like any other
@@ -435,7 +487,7 @@ func TestEnsure(t *testing.T) {
 	ctx := context.Background()
 	lim := DefaultLimits()
 	acct := e.account(t, lim)
-	again, err := Ensure(ctx, e.pool, e.box, acct.PluginID, Limits{Connections: 4})
+	again, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, Limits{Connections: 4})
 	if err != nil || again != acct {
 		t.Fatalf("second start: %+v %v", again, err)
 	}
@@ -445,24 +497,25 @@ func TestEnsure(t *testing.T) {
 	}
 
 	// the role lost (a database restored on another server): made again
-	// with the stored password, the schema kept
-	if _, err := e.pool.Exec(ctx, `CREATE TABLE `+pgx.Identifier{acct.Role, "kept"}.Sanitize()+` (i int)`); err != nil {
+	// with the stored password; a schema someone else owns is refused
+	pdb := e.inDB(t, acct.Role)
+	if _, err := pdb.Exec(ctx, `CREATE TABLE `+pgx.Identifier{acct.Role, "kept"}.Sanitize()+` (i int)`); err != nil {
 		t.Fatal(err)
 	}
 	r := pgx.Identifier{acct.Role}.Sanitize()
-	if _, err := e.pool.Exec(ctx, `REASSIGN OWNED BY `+r+` TO CURRENT_USER; DROP OWNED BY `+r+`; DROP ROLE `+r); err != nil {
+	if _, err := pdb.Exec(ctx, `REASSIGN OWNED BY `+r+` TO CURRENT_USER; DROP OWNED BY `+r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := e.pool.Exec(ctx, `DROP ROLE `+r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
 		t.Fatalf("schema of another owner: %v", err)
 	}
-	if _, err := e.pool.Exec(ctx, `ALTER SCHEMA `+r+` OWNER TO `+r); err == nil {
-		t.Fatal("role should be missing")
-	}
-	if _, err := e.pool.Exec(ctx, `DROP SCHEMA `+r+` CASCADE`); err != nil {
+	if _, err := pdb.Exec(ctx, `DROP SCHEMA `+r+` CASCADE`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, acct.PluginID, lim); err != nil {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); err != nil {
 		t.Fatalf("role made again: %v", err)
 	}
 	url, _ := e.serve(t, acct, lim)
@@ -472,31 +525,43 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` CREATEDB`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
 		t.Fatalf("role with CREATEDB: %v", err)
 	}
 	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` NOCREATEDB; GRANT pg_read_server_files TO `+r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
 		t.Fatalf("role member of another: %v", err)
 	}
 
 	// a database where every role may create tables in public (made
 	// before PostgreSQL 15): refused, the plugin could reach beyond its
 	// schema
-	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` NOINHERIT; REVOKE pg_read_server_files FROM `+r+`; GRANT CREATE ON SCHEMA public TO PUBLIC`); err != nil {
+	if _, err := e.pool.Exec(ctx, `ALTER ROLE `+r+` NOINHERIT; REVOKE pg_read_server_files FROM `+r); err != nil {
 		t.Fatal(err)
 	}
-	_, err = Ensure(ctx, e.pool, e.box, acct.PluginID, lim)
-	if _, rerr := e.pool.Exec(ctx, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`); rerr != nil {
+	if _, err := pdb.Exec(ctx, `GRANT CREATE ON SCHEMA public TO PUBLIC`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim)
+	if _, rerr := pdb.Exec(ctx, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`); rerr != nil {
 		t.Fatal(rerr)
 	}
 	if !errors.Is(err, ErrRefused) {
 		t.Fatalf("CREATE in public for everyone: %v", err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, acct.PluginID, lim); err != nil {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); err != nil {
 		t.Fatalf("after the fix: %v", err)
+	}
+
+	// its database gone after it was made: refused, never made anew empty
+	_ = pdb.Close(ctx)
+	if _, err := e.pool.Exec(ctx, `DROP DATABASE `+r+` WITH (FORCE)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, acct.PluginID, lim); !errors.Is(err, ErrRefused) {
+		t.Fatalf("missing database: %v", err)
 	}
 
 	// a role of that name the wiki did not make is not taken over
@@ -513,18 +578,31 @@ func TestEnsure(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `CREATE ROLE `+pgx.Identifier{foreign}.Sanitize()+` LOGIN`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Ensure(ctx, e.pool, e.box, id, lim); !errors.Is(err, ErrRefused) {
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, id, lim); !errors.Is(err, ErrRefused) {
 		t.Fatalf("foreign role: %v", err)
 	}
 	var rows int
 	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM sdk_plugin_db WHERE plugin_id = $1`, id).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("row of a refused plugin: %d %v", rows, err)
 	}
+
+	// nor a database of that name
+	foreignDB, err := newRoleName()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.drop(foreignDB) })
+	newRoleName = func() (string, error) { return foreignDB, nil }
+	if _, err := e.pool.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{foreignDB}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Ensure(ctx, e.pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), lim); !errors.Is(err, ErrRefused) {
+		t.Fatalf("foreign database: %v", err)
+	}
 }
 
 // TestEnsureWithCreateRole: a wiki user that is not superuser but has
-// CREATEROLE (and may create schemas in its database) sets up a plugin
-// (PostgreSQL 16 and newer).
+// CREATEROLE and CREATEDB sets up a plugin (PostgreSQL 16 and newer).
 func TestEnsureWithCreateRole(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
@@ -535,7 +613,7 @@ func TestEnsureWithCreateRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := pgx.Identifier{creator}.Sanitize()
-	if _, err := e.pool.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN CREATEROLE PASSWORD '%s'`, c, password)); err != nil {
+	if _, err := e.pool.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN CREATEROLE CREATEDB PASSWORD '%s'`, c, password)); err != nil {
 		t.Fatal(err)
 	}
 	var made []string
@@ -546,8 +624,8 @@ func TestEnsureWithCreateRole(t *testing.T) {
 		e.drop(creator)
 	})
 	s := pgx.Identifier{e.schema}.Sanitize()
-	if _, err := e.pool.Exec(ctx, `GRANT CREATE ON DATABASE `+pgx.Identifier{database}.Sanitize()+` TO `+c+`;
-		GRANT USAGE ON SCHEMA `+s+` TO `+c+`; GRANT SELECT, INSERT ON `+s+`.sdk_plugin_db TO `+c); err != nil {
+	_ = database
+	if _, err := e.pool.Exec(ctx, `GRANT USAGE ON SCHEMA `+s+` TO `+c+`; GRANT SELECT, INSERT, UPDATE ON `+s+`.sdk_plugin_db TO `+c); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := pgxpool.ParseConfig(e.url)
@@ -561,7 +639,7 @@ func TestEnsureWithCreateRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	acct, err := Ensure(ctx, pool, e.box, "test.plugindb-"+randomHex(t, 4), DefaultLimits())
+	acct, err := Ensure(ctx, pool, e.url, e.box, "test.plugindb-"+randomHex(t, 4), DefaultLimits())
 	if acct.Role != "" {
 		made = append(made, acct.Role)
 	}

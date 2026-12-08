@@ -108,7 +108,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 ## Eigene Datenbank
 
-Mit `database: true` im Manifest bekommt das Plugin ein eigenes Schema in der Datenbank des Wikis, mit einer eigenen Rolle, die nur dieses Schema erreicht. [`sdk/examples/notes`](../../../sdk/examples/notes) zeigt es: Es speichert Notizen in einer eigenen Tabelle.
+Mit `database: true` im Manifest bekommt das Plugin eine eigene PostgreSQL-Datenbank, mit einer eigenen Rolle und einem Schema, das ihr gehört; Datenbank, Rolle und Schema tragen denselben Namen. [`sdk/examples/notes`](../../../sdk/examples/notes) zeigt es: Es speichert Notizen in einer eigenen Tabelle.
 
 - **Migrationen** liegen als `migrations/NNNN_name.sql` neben `plugin.yaml` (vier Ziffern ab `0001`, Kleinbuchstaben, Ziffern und `_`). Der Wirt führt die neuen vor jedem Start aus, mit der Rolle des Plugins, jede in einer eigenen Transaktion, und vermerkt sie in der Tabelle `ewiki_migrations` des Schemas. Ändern Sie eine angewandte Migration nie, sondern schreiben Sie eine neue: Eine geänderte oder fehlende angewandte Migration schaltet das Plugin ab.
 - **Verbinden:** `Host.DatabaseURL()` liefert die Verbindung für jeden PostgreSQL-Treiber, etwa pgx mit `database/sql`. Sie führt zu einem Socket des Wirts im Verzeichnis des Plugins, mit einem Passwort nur für diesen Prozess. Der Suchpfad ist das eigene Schema; Tabellen brauchen keinen Schema-Namen.

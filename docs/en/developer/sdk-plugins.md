@@ -108,7 +108,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 ## Own database
 
-With `database: true` in the manifest, the plugin gets a schema of its own in the wiki's database, with a role of its own that reaches only this schema. [`sdk/examples/notes`](../../../sdk/examples/notes) shows it: it keeps notes in a table of its own.
+With `database: true` in the manifest, the plugin gets a PostgreSQL database of its own, with a role of its own and a schema that belongs to it; database, role and schema have the same name. [`sdk/examples/notes`](../../../sdk/examples/notes) shows it: it keeps notes in a table of its own.
 
 - **Migrations** lie as `migrations/NNNN_name.sql` next to `plugin.yaml` (four digits from `0001`, lower case letters, digits and `_`). The host runs the new ones before every start, with the plugin's role, each in a transaction of its own, and records them in the table `ewiki_migrations` of the schema. Never change an applied migration; write a new one: a changed or missing applied migration switches the plugin off.
 - **Connecting:** `Host.DatabaseURL()` returns the connection for any PostgreSQL driver, such as pgx with `database/sql`. It leads to a socket of the host in the plugin's directory, with a password for this process only. The search path is the plugin's schema; tables need no schema name.

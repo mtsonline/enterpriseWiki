@@ -1,17 +1,20 @@
-// Package plugindb gives each SDK plugin its own database schema
-// (manifest: database) without ever handing it a password of the
-// database.
+// Package plugindb gives each SDK plugin its own database (manifest:
+// database) without ever handing it a password of the database.
 //
-//   - Account: the wiki makes a PostgreSQL role and a schema of the same
-//     name for the plugin (provision.go). The role may log in and owns
-//     its schema, nothing else: no superuser, no new roles or databases,
-//     no replication, member of no other role. Its password is a secret
-//     of the wiki (table sdk_plugin_db, sealed like all secrets).
+//   - Account: the wiki makes a PostgreSQL database, a role and a schema in
+//     it, all of the same name (provision.go). A database of its own,
+//     because PostgreSQL shares notifications (LISTEN/NOTIFY) and advisory
+//     locks within a database without any check of rights: in the wiki's
+//     database a plugin could send false events to the cluster or hold the
+//     wiki's locks. The role may log in, connect to its own database and
+//     owns its schema, nothing else: no superuser, no new roles or
+//     databases, no replication, member of no other role. Its password is
+//     a secret of the wiki (table sdk_plugin_db, sealed like all secrets).
 //   - Proxy: the plugin connects to a Unix socket of its run (proxy.go).
 //     The wiki checks the process at the other end and a token of the
 //     run, signs in with the plugin's role itself and passes the messages
 //     through. Whatever user or database the plugin names, it reaches
-//     only its role in the wiki's database. The proxy also enforces the
+//     only its role in its own database. The proxy also enforces the
 //     limits the plugin could otherwise change with SET: the time of a
 //     query and of an open transaction, the number of connections.
 //   - Migrations: the SQL files of the plugin's package run before each

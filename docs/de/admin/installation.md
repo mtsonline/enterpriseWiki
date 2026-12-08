@@ -52,7 +52,7 @@ cd enterpriseWiki
 sudo ./scripts/install.sh            # Standard-Ziel: /opt/enterprisewiki
 ```
 
-Nur für SDK-Plugins mit eigener Datenbank darf der Benutzer des Wikis Rollen anlegen: `sudo -u postgres psql -c 'ALTER ROLE ewiki CREATEROLE'` (siehe [plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)).
+Nur für SDK-Plugins mit eigener Datenbank darf der Benutzer des Wikis Rollen und Datenbanken anlegen: `sudo -u postgres psql -c 'ALTER ROLE ewiki CREATEROLE CREATEDB'` (siehe [plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)).
 
 Das Skript
 

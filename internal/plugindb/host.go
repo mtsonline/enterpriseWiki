@@ -15,8 +15,9 @@ import (
 )
 
 // Plugin is the database of one plugin as the host uses it
-// (sdkhost.Database): before each run the role, the schema and the
-// migrations are made ready, then the proxy serves the run's socket.
+// (sdkhost.Database): before each run the database, the role, the schema
+// and the migrations are made ready, then the proxy serves the run's
+// socket.
 type Plugin struct {
 	// Pool is a pool of the wiki's shared schema (it makes the role).
 	Pool *pgxpool.Pool
@@ -35,12 +36,12 @@ type Plugin struct {
 
 var _ sdkhost.Database = (*Plugin)(nil)
 
-// Prepare makes the role and schema if needed and runs the migrations
+// Prepare makes the database, role and schema if needed and runs the migrations
 // not yet applied. What an administrator or the plugin's developer must
 // fix (rights, a broken migration) is a refusal: the plugin is switched
 // off with the reason.
 func (p *Plugin) Prepare(ctx context.Context) error {
-	acct, err := Ensure(ctx, p.Pool, p.Box, p.ID, p.Limits)
+	acct, err := Ensure(ctx, p.Pool, p.URL, p.Box, p.ID, p.Limits)
 	if err != nil {
 		return refusal(err)
 	}

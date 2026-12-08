@@ -202,8 +202,8 @@ func ResetForTests(ctx context.Context, q Querier) error {
 			return err
 		}
 	}
-	// the roles of SDK plugins belong to the whole server: dropped with
-	// the database's record of them, so test runs leave none behind
+	// the databases and roles of SDK plugins belong to the whole server:
+	// dropped with the wiki's record of them, so test runs leave none behind
 	var plugins bool
 	if err := q.QueryRow(ctx, `SELECT to_regclass('public.sdk_plugin_db') IS NOT NULL`).Scan(&plugins); err != nil {
 		return err
@@ -217,8 +217,8 @@ func ResetForTests(ctx context.Context, q Querier) error {
 	return err
 }
 
-// dropPluginRoles drops the schema and role of every SDK plugin the
-// database knows (tests only).
+// dropPluginRoles drops the database and role of every SDK plugin the
+// wiki's database knows (tests only).
 func dropPluginRoles(ctx context.Context, q Querier) error {
 	rows, err := q.Query(ctx, `SELECT role_name FROM public.sdk_plugin_db`)
 	if err != nil {
@@ -230,7 +230,7 @@ func dropPluginRoles(ctx context.Context, q Querier) error {
 	}
 	for _, r := range roles {
 		id := pgx.Identifier{r}.Sanitize()
-		if _, err := q.Exec(ctx, `DROP SCHEMA IF EXISTS `+id+` CASCADE`); err != nil {
+		if _, err := q.Exec(ctx, `DROP DATABASE IF EXISTS `+id+` WITH (FORCE)`); err != nil {
 			return err
 		}
 		var exists bool

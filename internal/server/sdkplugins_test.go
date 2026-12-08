@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -261,14 +263,26 @@ func TestSDKPluginDatabase(t *testing.T) {
 	plain.must("POST", "/api/v1/x/example.notes/notes", map[string]string{"text": "x"}, nil, 403)
 	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]string{"text": ""}, nil, 400)
 
-	// in the plugin's own schema, owned by its role
+	// the plugin's role and database
 	var role string
 	if err := e.app.Instance.Shared.QueryRow(cctx, `SELECT role_name FROM sdk_plugin_db WHERE plugin_id = 'example.notes'`).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
+	// in its own database: role, database and schema share the name
+	pcfg, err := pgx.ParseConfig(e.app.Config.Get().Database.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcfg.Database = role
+	pdb, err := pgx.ConnectConfig(cctx, pcfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var text, author, owner string
-	if err := e.app.Instance.Shared.QueryRow(cctx, fmt.Sprintf(`SELECT text, author, (SELECT tableowner FROM pg_tables WHERE schemaname = '%s' AND tablename = 'notes')
-		FROM %s.notes WHERE id = $1`, role, role), made.ID).Scan(&text, &author, &owner); err != nil {
+	err = pdb.QueryRow(cctx, fmt.Sprintf(`SELECT text, author, (SELECT tableowner FROM pg_tables WHERE schemaname = '%s' AND tablename = 'notes')
+		FROM %s.notes WHERE id = $1`, role, role), made.ID).Scan(&text, &author, &owner)
+	_ = pdb.Close(cctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if text != "kept" || author != "admin" || owner != role {
