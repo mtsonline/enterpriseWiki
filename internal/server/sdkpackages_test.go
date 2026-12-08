@@ -308,7 +308,7 @@ func TestSDKPackageSubmit(t *testing.T) {
 		t.Fatalf("licences %v", v["view"])
 	}
 	file := filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "files", sum[:2], sum+".ewp")
-	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o440 {
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o400 {
 		t.Fatalf("package file: %v", err)
 	}
 	// the same package again: the same waiting record

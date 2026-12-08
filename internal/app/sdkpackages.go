@@ -320,7 +320,7 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 			return nil, err
 		}
-		if err := os.Chmod(tmp.Name(), 0o440); err != nil {
+		if err := os.Chmod(tmp.Name(), 0o400); err != nil {
 			return nil, err
 		}
 		if err := os.Rename(tmp.Name(), dst); err != nil {
