@@ -408,7 +408,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if v.Failed != 1 || len(v.Entries) != 1 {
 		t.Fatalf("left %+v", v)
 	}
-	admin.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 200)
+	admin.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 204)
 	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
 	if v.Failed != 0 {
 		t.Fatalf("after discarding %+v", v)

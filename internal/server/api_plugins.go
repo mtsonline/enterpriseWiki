@@ -89,11 +89,14 @@ func (s *Server) routesPlugins() {
 		id := r.PathValue("id")
 		// the audit entry keeps the entry's content: discarding loses nothing
 		// the log does not still show
-		e, err := s.app.Instance.OutboxDiscard(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
+		_, err := s.app.Instance.OutboxDiscard(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
 			return audit.Log(r.Context(), s.app.DB, "plugin.outbox.discard", "plugin", 0, nil,
 				map[string]any{"plugin": id, "uid": e.UID, "kind": e.Kind, "error": e.Error, "attempts": e.Attempts, "body": e.Body})
 		})
-		return e, outboxErr(err)
+		if err != nil {
+			return nil, outboxErr(err)
+		}
+		return h.NoContent{}, nil
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
