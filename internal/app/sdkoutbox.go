@@ -39,10 +39,10 @@ func (in *Instance) startOutbox(acct plugindb.Account, lim plugindb.Limits) {
 		Limits: lim.Outbox,
 		Log:    in.Log,
 	}
-	in.outboxWG.Add(1)
+	in.pluginsWG.Add(1)
 	go func() {
-		defer in.outboxWG.Done()
-		o.Run(in.outboxCtx)
+		defer in.pluginsWG.Done()
+		o.Run(in.pluginsCtx)
 	}()
 }
 

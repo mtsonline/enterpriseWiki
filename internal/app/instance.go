@@ -62,11 +62,12 @@ type Instance struct {
 	OnSite func(*App)
 	// configWatch wakes the watchers of the settings (ListenConfig)
 	configWatch configWatch
-	// outboxes take over the outbox entries of the SDK plugins; ended by
-	// Close
-	outboxCtx    context.Context
-	outboxCancel context.CancelFunc
-	outboxWG     sync.WaitGroup
+	// background work for the SDK plugins (outboxes, the wake-up of their
+	// events); ended by Close
+	pluginsCtx    context.Context
+	pluginsCancel context.CancelFunc
+	pluginsWG     sync.WaitGroup
+	events        *sdkEventStore
 }
 
 // InstanceOptions configures OpenInstance.
@@ -120,7 +121,8 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	}
 	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
 		SDK: sdkplugins.New(log)}
-	in.outboxCtx, in.outboxCancel = context.WithCancel(context.Background())
+	in.pluginsCtx, in.pluginsCancel = context.WithCancel(context.Background())
+	in.events = newEventStore(in)
 	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
@@ -179,9 +181,9 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 func (in *Instance) Close() {
 	// the plugins first: they may still call the wiki while they stop
 	in.SDK.Stop()
-	if in.outboxCancel != nil {
-		in.outboxCancel()
-		in.outboxWG.Wait()
+	if in.pluginsCancel != nil {
+		in.pluginsCancel()
+		in.pluginsWG.Wait()
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -207,7 +209,7 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: sdkBackend{in: in}, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
 		Runner: c.Plugins.Runner, Database: in.pluginDatabase}
 }
 

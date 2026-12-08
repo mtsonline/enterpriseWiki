@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
@@ -53,6 +55,7 @@ type Service struct {
 	kinds    instanceKindRegistry
 	hooks    []Hook
 	durable  []durableHook // see changes.go
+	inTx     []TxHook      // see changes.go
 	actorCtx func(ctx context.Context, uid int64) context.Context
 	// subjectInView tells whether the caller may choose a person, group or
 	// role for a rule (see SetSubjectCheck)
@@ -113,17 +116,30 @@ func (s *Service) OnChange(h Hook) { s.hooks = append(s.hooks, h) }
 // fire reports a change that is committed. Where the change was written
 // to the queue of durable hooks in its own transaction use fireNoted.
 func (s *Service) fire(ctx context.Context, event, etype string, id int64) {
-	s.fireNoted(ctx, 0, event, etype, id)
+	s.fireAfter(ctx, false, 0, event, etype, id)
 }
 
-// fireNoted is fire for a change whose queue entry (note) was committed
-// with it; entry 0: it is queued now, before the caller gets the answer.
+// fireNoted is fire for a change that was noted (note) in its own
+// transaction; entry is the queue's entry (0: no durable hooks).
 func (s *Service) fireNoted(ctx context.Context, entry int64, event, etype string, id int64) {
+	s.fireAfter(ctx, true, entry, event, etype, id)
+}
+
+// fireAfter runs what follows from a committed change. A change not noted
+// in its own transaction is noted now, before the caller gets the answer.
+func (s *Service) fireAfter(ctx context.Context, noted bool, entry int64, event, etype string, id int64) {
 	dctx := context.WithoutCancel(ctx) // a closed browser must not cancel what follows from a stored change
-	if entry == 0 && len(s.durable) > 0 {
+	if !noted && (len(s.durable) > 0 || len(s.inTx) > 0) {
 		var err error
 		for try := 0; try < 3; try++ { // the change is stored already: insist
-			if entry, err = s.note(dctx, s.pool, event, etype, id); err == nil {
+			// one transaction: the hooks of the transaction and the queue's
+			// entry together, so a repetition doubles nothing
+			err = pgx.BeginFunc(dctx, s.pool, func(tx pgx.Tx) error {
+				var err error
+				entry, err = s.note(dctx, tx, event, etype, id)
+				return err
+			})
+			if err == nil {
 				break
 			}
 			time.Sleep(time.Duration(try+1) * 100 * time.Millisecond)

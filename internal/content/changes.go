@@ -36,15 +36,32 @@ func (s *Service) OnChangeDurable(name string, h DurableHook) {
 	s.durable = append(s.durable, durableHook{name, h})
 }
 
+// TxHook writes what follows from a change in the transaction q of the
+// change itself: it is stored with the change or not at all, exactly once.
+// It must be quick (no calls to other systems); an error fails the change.
+type TxHook func(ctx context.Context, q db.Querier, event, entityType string, id int64) error
+
+// OnChangeTx registers a hook that runs inside the transaction of every
+// change (the events for SDK plugins).
+func (s *Service) OnChangeTx(h TxHook) {
+	s.inTx = append(s.inTx, h)
+}
+
 // SetActorContext wires how a repeated change gets the context of the
 // account that made it (nil account: nobody).
 func (s *Service) SetActorContext(f func(ctx context.Context, uid int64) context.Context) {
 	s.actorCtx = f
 }
 
-// note writes a change to the queue with q (the transaction of the
-// change) and returns its entry; 0 without durable hooks.
+// note runs the hooks of the transaction and writes a change to the
+// queue with q (the transaction of the change); it returns the queue's
+// entry, 0 without durable hooks.
 func (s *Service) note(ctx context.Context, q db.Querier, event, etype string, id int64) (int64, error) {
+	for _, h := range s.inTx {
+		if err := h(ctx, q, event, etype, id); err != nil {
+			return 0, err
+		}
+	}
 	if len(s.durable) == 0 {
 		return 0, nil
 	}

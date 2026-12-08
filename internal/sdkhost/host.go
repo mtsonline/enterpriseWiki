@@ -278,6 +278,7 @@ func (p *Plugin) runOnce() error {
 		grpc.UnaryInterceptor(p.hostAuth(sess)), grpc.StreamInterceptor(hostStreamAuth(sess)))
 	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
 		netSocket: netSock, netToken: netToken, databaseURL: dbURL})
+	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 

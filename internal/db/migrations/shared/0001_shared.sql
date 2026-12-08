@@ -82,3 +82,25 @@ CREATE TABLE sdk_outbox_done (
     PRIMARY KEY (plugin_id, uid)
 );
 CREATE INDEX sdk_outbox_done_at ON sdk_outbox_done (done_at);
+
+-- Events for SDK plugins (concept 5.4a, "in"): one row per subscribing
+-- plugin and change, written in the transaction of the change; removed
+-- when the plugin acknowledged it, kept as failed after too many attempts.
+-- Only ids, never content: the plugin asks with its own rights. One
+-- table for all sites: an event id is unique for the plugin.
+CREATE TABLE sdk_events (
+    id          bigserial PRIMARY KEY,
+    plugin_id   text NOT NULL,
+    site        text NOT NULL,                  -- the site of the change
+    type        text NOT NULL,                  -- core.element.updated ...
+    object_kind text NOT NULL,                  -- element | category
+    object_id   bigint NOT NULL,
+    actor_id    bigint,                         -- no reference: the account may be gone
+    occurred_at timestamptz NOT NULL DEFAULT now(),
+    state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'failed')),
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(), -- due again (after a retry or a missed acknowledgement)
+    last_error  text NOT NULL DEFAULT ''
+);
+CREATE INDEX sdk_events_due ON sdk_events(plugin_id, next_at, id) WHERE state = 'open';
+CREATE INDEX sdk_events_object ON sdk_events(plugin_id, site, object_kind, object_id, id);
