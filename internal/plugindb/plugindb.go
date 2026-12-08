@@ -49,11 +49,13 @@ type Limits struct {
 	// TempMB limits the temporary files of one session (temp_file_limit
 	// of the role, which the plugin cannot change); 0: not set.
 	TempMB int
+	// Outbox are the limits of the plugin's outbox.
+	Outbox OutboxLimits
 }
 
 // DefaultLimits are the defaults of the expert settings.
 func DefaultLimits() Limits {
-	return Limits{Connections: 10, Query: 60 * time.Second, IdleTx: 60 * time.Second, TempMB: 1024}
+	return Limits{Connections: 10, Query: 60 * time.Second, IdleTx: 60 * time.Second, TempMB: 1024, Outbox: DefaultOutboxLimits()}
 }
 
 // roleRe is the form of every role name (also checked by the table).

@@ -155,7 +155,7 @@ func (c *checker) names(m *pluginv1.Manifest) {
 			seen[k] = true
 		}
 	}
-	var perms, limits, emits []string
+	var perms, limits, emits, kinds []string
 	for _, p := range m.GetPermissions() {
 		perms = append(perms, p.GetKey())
 	}
@@ -168,6 +168,13 @@ func (c *checker) names(m *pluginv1.Manifest) {
 	keyed("permission", perms)
 	keyed("limit", limits)
 	keyed("event", emits)
+	for _, k := range m.GetNotificationKinds() {
+		kinds = append(kinds, k.GetKind())
+		if len(k.GetLabel().GetText()) == 0 {
+			c.fail("notification kind %q: a label is required (people switch it on and off by it)", k.GetKind())
+		}
+	}
+	keyed("notification kind", kinds)
 	for _, e := range m.GetEvents() {
 		if t := e.GetType(); t == "" || len(t) > maxNameLen || !nameChars.MatchString(strings.TrimSuffix(t, ".*")) {
 			c.fail("event subscription %q: not a valid type", t)

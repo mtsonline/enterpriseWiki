@@ -29,6 +29,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
@@ -45,6 +46,8 @@ type Info struct {
 	Program  string   `json:"program"`
 	Net      []string `json:"net"`
 	Internal bool     `json:"allow_internal"`
+	// Grants are the confirmed grants other than net:.
+	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
 	// target its manifest does not ask for, ...); empty when it runs.
 	Error string `json:"error,omitempty"`
@@ -137,7 +140,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -163,7 +166,7 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 	m.entries = []*entry{}
 	seen := map[string]bool{}
 	for _, c := range list {
-		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal,
+		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
 		if err := e.load(seen); err != nil {
@@ -194,6 +197,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
 	}
 	seen[mf.GetId()] = true
+	if err := checkGrants(mf, e.conf.Grants); err != nil {
+		return err
+	}
 	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
@@ -209,6 +215,7 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := registerPermissions(mf); err != nil {
 		return err
 	}
+	registerNotificationKinds(mf)
 	if err := checkActionKeys(mf); err != nil {
 		return err
 	}
@@ -252,14 +259,15 @@ func (m *Manager) startOne(e *entry, o Options) error {
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
-		Net: sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Granted: granted(c),
 	}
 	if e.manifest.GetDatabase() {
 		if o.Database == nil {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// development mode: the migrations lie next to the manifest
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -347,6 +355,24 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 	return perm.Register(mf.GetId(), defs...)
 }
 
+// registerNotificationKinds declares the plugin's kinds of notifications
+// (checked by the manifest: in its namespace, with a label), so people can
+// switch their e-mails on and off in the profile.
+func registerNotificationKinds(mf *pluginv1.Manifest) {
+	for _, k := range mf.GetNotificationKinds() {
+		mail.RegisterKindText(k.GetKind(), k.GetLabel().GetText(), k.GetEmailDefault())
+	}
+}
+
+// notifyKinds are the kinds of notifications in the manifest.
+func notifyKinds(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, k := range mf.GetNotificationKinds() {
+		out = append(out, k.GetKind())
+	}
+	return out
+}
+
 // checkSupported refuses what the contract describes but this host does
 // not enforce yet: a plugin must never rely on a check that does not run
 // (an inbound endpoint whose signature nobody verifies, a body limit of
@@ -383,6 +409,31 @@ func checkActionKeys(mf *pluginv1.Manifest) error {
 		}
 	}
 	return nil
+}
+
+// checkGrants: every confirmed grant is one the manifest asks for.
+func checkGrants(mf *pluginv1.Manifest, confirmed []string) error {
+	asked := map[string]bool{}
+	for _, g := range mf.GetGrants() {
+		asked[g.GetKey()] = true
+	}
+	for _, g := range confirmed {
+		if !asked[g] {
+			return fmt.Errorf("grant %s is not one the manifest asks for", g)
+		}
+	}
+	return nil
+}
+
+// granted are the grants the plugin is told about in the handshake: the
+// confirmed ones and its confirmed network targets.
+func granted(c config.SDKDevPlugin) []string {
+	out := slices.Clone(c.Grants)
+	for _, t := range c.Net {
+		out = append(out, "net:"+t)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // checkNet: every confirmed target is one the manifest asks for (net:…).

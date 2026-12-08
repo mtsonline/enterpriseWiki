@@ -27,11 +27,18 @@ type Plugin struct {
 	URL string
 	// ID is the plugin's id; Migrations the directory of its SQL files.
 	ID, Migrations string
-	Limits         Limits
-	Log            *slog.Logger
+	// Outbound is what the plugin may put into its outbox: its confirmed
+	// grants and the notification kinds of its manifest.
+	Outbound Outbound
+	Limits   Limits
+	Log      *slog.Logger
+	// Outbox starts the worker that takes over the plugin's outbox, once
+	// its database is ready (nil: none, e.g. in tests of the host).
+	Outbox func(acct Account, lim Limits)
 
-	mu  sync.Mutex
-	srv *Server
+	mu      sync.Mutex
+	srv     *Server
+	started sync.Once
 }
 
 var _ sdkhost.Database = (*Plugin)(nil)
@@ -41,7 +48,7 @@ var _ sdkhost.Database = (*Plugin)(nil)
 // fix (rights, a broken migration) is a refusal: the plugin is switched
 // off with the reason.
 func (p *Plugin) Prepare(ctx context.Context) error {
-	acct, err := Ensure(ctx, p.Pool, p.URL, p.Box, p.ID, p.Limits)
+	acct, err := Ensure(ctx, p.Pool, p.URL, p.Box, p.ID, p.Limits, p.Outbound)
 	if err != nil {
 		return refusal(err)
 	}
@@ -66,6 +73,9 @@ func (p *Plugin) Prepare(ctx context.Context) error {
 	p.mu.Lock()
 	p.srv = srv
 	p.mu.Unlock()
+	if p.Outbox != nil {
+		p.started.Do(func() { p.Outbox(acct, p.Limits) })
+	}
 	return nil
 }
 

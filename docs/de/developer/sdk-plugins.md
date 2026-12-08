@@ -120,6 +120,27 @@ db, err := sql.Open("pgx", host.DatabaseURL()) // import _ "github.com/jackc/pgx
 - **Grenzen** setzt der Wirt, das Plugin kann sie auch mit `SET` nicht aufheben: gleichzeitige Verbindungen (Vorgabe 10; halten Sie den eigenen Pool darunter), die Dauer einer Abfrage (Vorgabe 60 s) und einer offenen Transaktion ohne Abfrage (Vorgabe 60 s). Abbruch-Anfragen des Treibers erreichen den Server nicht; der Wirt bricht selbst ab.
 - Nur Protokoll 3.0, ohne TLS (der Socket ist lokal). Replikation gibt es nicht.
 
+## Ausgang: Folgen im Wiki
+
+Was aus einer Änderung des Plugins im Wiki folgen soll, schreibt das Plugin in derselben Transaktion wie die Änderung in seinen Ausgang. So gilt beides oder nichts: Scheitert die Transaktion, entsteht auch kein Eintrag; gelingt sie, übernimmt das Wiki den Eintrag genau einmal, auch nach einem Absturz. Der Ausgang liegt im Schema `ewiki_outbox` der eigenen Datenbank; das Plugin schreibt nur über dessen Funktionen und kann die Tabellen weder lesen noch ändern.
+
+Es gibt zwei Arten: Einträge im Audit-Protokoll des Wikis (Recht `audit.write`) und Benachrichtigungen (Recht `notify.send`). Das Recht steht im Manifest (`grants`), und der Administrator muss es bestätigen.
+
+```go
+tx, _ := db.BeginTx(ctx, nil)
+tx.ExecContext(ctx, `INSERT INTO notes (text) VALUES ($1)`, text)
+tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, 'example.notes.note.add', 'note', $2, '{"author": "a"}')`, site, id)
+tx.Commit()
+```
+
+- **`ewiki_outbox.audit(site, action, entity_type, entity_id, detail [, idempotency_key [, ordering_key]])`:** `site` ist der Name der Website (aus dem Aufruf: `plugin.Call(ctx).GetSite()`). `action` beginnt mit der ID des Plugins und einem Punkt. `detail` ist ein JSON-Objekt; Felder, deren Name nach einem Geheimnis aussieht (`password`, `secret`, `token`, Endung `_key`), und das Feld `plugin` lehnt die Funktion ab. Im Audit-Protokoll steht der Eintrag unter dem Konto `plugin:<plugin-id>`, nie unter einer Person, und `detail` bekommt das Feld `plugin`.
+- **`ewiki_outbox.notify(site, kind, people, groups, title, body [, link [, object_kind, object_id [, idempotency_key [, ordering_key]]]])`:** eine Benachrichtigung in der Glocke und, je nach Einstellung der Person, per E-Mail. `kind` steht im Manifest unter `notification_kinds` (`<plugin-id>.<art>`, mit Beschriftung je Sprache); Personen schalten die E-Mails jeder Art im Profil ein und aus, `email_default` gibt die Vorgabe. `people` und `groups` sind IDs (`bigint[]`, zusammen mindestens eine, höchstens 1000 Personen und 100 Gruppen); Gruppen löst das Wiki beim Übernehmen auf, nur aktive Konten bekommen etwas, höchstens so viele, wie die Experteneinstellung `core.plugins.sdk_notify_recipients` erlaubt (Vorgabe 500; darüber schlägt der Eintrag fehl). `title` und `body` sind reiner Text je Sprache (`{"de": …, "en": …}`; Titel 1 bis 200 Zeichen, Text höchstens 2000); jede Person bekommt ihre Sprache, sonst Englisch. `link` ist ein Pfad im Wiki (`/c/5`, nie eine andere Adresse). Nennt der Eintrag ein Objekt (`element` oder `category` mit ID), bekommen ihn nur Personen, die es sehen dürfen; ist das Element gelöscht, niemand. Absender ist das Plugin.
+- **Doppelt geschrieben:** Ein zweiter Eintrag mit demselben `idempotency_key` wird übergangen; die Funktion gibt dann `false` zurück.
+- **Reihenfolge:** Einträge mit demselben `ordering_key` übernimmt das Wiki der Reihe nach. Ein fehlgeschlagener Eintrag hält die späteren nicht auf.
+- **Grenzen** (Experteneinstellungen): Größe eines Eintrags (Vorgabe 64 KiB), wartende Einträge (10 000), neue Einträge je Minute (6000). Darüber scheitert der Aufruf und damit die Transaktion des Plugins.
+- **Fehlschläge:** Das Wiki versucht einen Eintrag bis zu zehnmal, mit wachsender Wartezeit. Danach gilt er als fehlgeschlagen und geht nicht verloren: Ein Administrator versucht ihn erneut oder verwirft ihn. Ein Eintrag, dessen Recht nicht mehr bestätigt ist oder der die Regeln verletzt, schlägt sofort fehl. Das Wiki prüft jeden Eintrag beim Übernehmen noch einmal selbst.
+- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send]}]`.
+
 ## Die Abschottung
 
 Das Plugin darf nur in seinem eigenen Verzeichnis lesen und schreiben (Arbeitsverzeichnis, `HOME` und `TMPDIR`: `sdk-plugins/<plugin-id>` unter `storage.path`). Es darf Programme in den Programmverzeichnissen des Systems lesen und ausführen, die Zertifikate und Zeitzonen-Daten in `/etc` lesen und `/dev/null` sowie die Zufallsgeräte nutzen. Ein seccomp-Filter ergänzt auf jedem Kernel: nur Unix-Sockets (kein TCP, kein UDP, keine Raw-Sockets, kein Netlink; ein abgelehnter Socket scheitert mit EAFNOSUPPORT), Signale nur an das Plugin selbst und weder ptrace noch `process_vm_readv`/`writev` noch io_uring. Ab Linux 6.12 sperrt Landlock zusätzlich TCP, Signale und abstrakte Unix-Sockets außerhalb der Abschottung. Den Filter gibt es für amd64 und arm64; auf anderen Prozessorarchitekturen startet kein Plugin. Ab Landlock-ABI 9 kann sich das Plugin nur mit Unix-Sockets in seinem eigenen Verzeichnis verbinden. Grenzen, die es nicht erhöhen kann: Speicher (Datensegment), Größe einer Datei, offene Dateien (Experteneinstellungen, Vorgabe 1 GiB, 1 GiB und 1024) und keine Speicherabbilder. Der Wirt setzt `GOMEMLIMIT` auf 90 % der Speichergrenze, damit die Speicherbereinigung eines Go-Plugins darunter bleibt. Bauen Sie das Programm statisch (`CGO_ENABLED=0`), dann braucht es nichts weiter.

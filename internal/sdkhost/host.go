@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -199,9 +198,12 @@ func (p *Plugin) runOnce() error {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	defer os.RemoveAll(runDir)
-	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
-		return fmt.Errorf("%w: directory: %v", errRefused, err)
-	}
+	// The run's directory stays private to the wiki's user (0700 from
+	// MkdirTemp) until every socket of the wiki in it has its mode; only
+	// then is it opened for the plugin (below, before the process starts).
+	// So no socket is ever reachable with the mode it got at bind time, and
+	// the process-wide umask is never touched: changing it would also
+	// change the mode of files other goroutines create at that moment.
 	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
 	netSock := filepath.Join(runDir, "net.sock")
 	secretRaw := make([]byte, 32)
@@ -221,9 +223,7 @@ func (p *Plugin) runOnce() error {
 	defer proxy.close()
 
 	// the host's socket, before the process can call it
-	old := syscall.Umask(0o177)
 	raw, err := net.Listen("unix", hostSock)
-	syscall.Umask(old)
 	if err != nil {
 		return fmt.Errorf("%w: host socket: %v", errRefused, err)
 	}
@@ -247,6 +247,11 @@ func (p *Plugin) runOnce() error {
 			return err
 		}
 		defer dbLis.Close()
+	}
+
+	// every socket has its mode: open the run's directory for the plugin
+	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 
 	// the process, in its sandbox
@@ -511,7 +516,7 @@ func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*plu
 	session := hex.EncodeToString(raw)
 	s.session.set(session)
 	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
-	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken,
+	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken, Granted: s.p.spec.Granted,
 		DatabaseUrl: s.databaseURL}, nil
 }
 

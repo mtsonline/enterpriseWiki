@@ -158,14 +158,8 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 // Serve listens until ctx ends; then every plugin is ended.
 func (s *Server) Serve(ctx context.Context) error {
 	_ = os.Remove(s.cfg.Socket)
-	old := syscall.Umask(0o177)
-	lis, err := net.Listen("unix", s.cfg.Socket)
-	syscall.Umask(old)
+	lis, err := listenPrivate(s.cfg.Socket, 0o660) // the wiki's group reaches the runner
 	if err != nil {
-		return err
-	}
-	if err := os.Chmod(s.cfg.Socket, 0o660); err != nil { // #nosec G302 -- the wiki's group reaches the runner
-		_ = lis.Close()
 		return err
 	}
 	mux := http.NewServeMux()
@@ -479,4 +473,36 @@ func peerUID(c net.Conn) (int, error) {
 		return -1, credErr
 	}
 	return int(cred.Uid), nil
+}
+
+// listenPrivate listens on a Unix socket at path with mode, never
+// reachable with another mode: it is made in a new directory only the
+// runner's user may enter, given its mode there and then moved to path.
+// The process-wide umask is not touched (it would also change files other
+// goroutines create at that moment).
+func listenPrivate(path string, mode os.FileMode) (net.Listener, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".l")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "s")
+	if len(tmp) >= 108 {
+		return nil, fmt.Errorf("socket %s: the path is too long (at most %d characters)", path, 107-(len(tmp)-len(path)))
+	}
+	lis, err := net.Listen("unix", tmp)
+	if err != nil {
+		return nil, err
+	}
+	// the name changes below; the runner removes a stale socket at its next start
+	lis.(*net.UnixListener).SetUnlinkOnClose(false)
+	if err := os.Chmod(tmp, mode); err != nil { // #nosec G302 -- the mode the caller asks for
+		_ = lis.Close()
+		return nil, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = lis.Close()
+		return nil, err
+	}
+	return lis, nil
 }

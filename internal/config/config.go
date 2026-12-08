@@ -917,6 +917,10 @@ type SDKDevPlugin struct {
 	Net []string `yaml:"net,omitempty" json:"net"`
 	// AllowInternal also lets the plugin reach internal addresses.
 	AllowInternal bool `yaml:"allow_internal,omitempty" json:"allow_internal"`
+	// Grants are the confirmed grants of the manifest other than net:
+	// (such as audit.write, notify.send); one the manifest does not ask
+	// for is refused. What is not confirmed, the plugin does not get.
+	Grants []string `yaml:"grants,omitempty" json:"grants"`
 }
 
 // SourceCredential is the access data for the sources below an https
@@ -1897,6 +1901,9 @@ var transitNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 var transitPathRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){0,3}$`)
 
 // validateKeyStore checks the choice of the key store and its connection.
+// sdkGrantRe is the form of a grant key (manifest: grants).
+var sdkGrantRe = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,60}(:[a-z0-9._/-]{1,120})?$`)
+
 // validateSDKDev checks the form of plugins.sdk_dev; the manifests are
 // read and checked when the plugins start.
 func validateSDKDev(list []SDKDevPlugin) error {
@@ -1909,6 +1916,14 @@ func validateSDKDev(list []SDKDevPlugin) error {
 		}
 		if len(p.Net) > 50 {
 			return fmt.Errorf("plugins.sdk_dev[%d]: at most 50 targets in net", i)
+		}
+		if len(p.Grants) > 50 {
+			return fmt.Errorf("plugins.sdk_dev[%d]: at most 50 grants", i)
+		}
+		for _, g := range p.Grants {
+			if !sdkGrantRe.MatchString(g) || strings.HasPrefix(g, "net:") {
+				return fmt.Errorf("plugins.sdk_dev[%d]: grant %q: a key of the manifest's grants other than net: (those go into net)", i, g)
+			}
 		}
 	}
 	return nil

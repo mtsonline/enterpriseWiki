@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 // databaseSocketName is the name libpq and pgx look for in the directory
@@ -55,9 +54,8 @@ func (p *Plugin) databaseSocket(runDir string, mode os.FileMode) (*peerListener,
 	}
 	token := hex.EncodeToString(raw)
 	sock := filepath.Join(runDir, databaseSocketName)
-	old := syscall.Umask(0o177)
+	// runDir is still private to the wiki's user (see runOnce)
 	l, err := net.Listen("unix", sock)
-	syscall.Umask(old)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: database socket: %v", errRefused, err)
 	}

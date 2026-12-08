@@ -550,6 +550,99 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('SDK plugin console');
 });
 
+test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {
+  let notes;
+  for (let i = 0; i < 75; i++) {
+    const res = await call('GET', '/api/v1/admin/plugins/sdk');
+    notes = res.plugins.find((p) => p.id === 'example.notes');
+    assert.ok(notes && notes.dev && notes.database && !notes.error, `notes plugin configured: ${JSON.stringify(res)}`);
+    if (notes.status?.state === 'running') break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(notes.status?.state, 'running', JSON.stringify(notes));
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.notes/ }) });
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.add');
+  await form.getByLabel(/^(body \(json\)|inhalt \(json\))/i).fill(`{"text": "Note ${run}"}`);
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/"id": \d+/).waitFor();
+  const id = Number((await form.getByRole('status').locator('pre').textContent()).match(/"id": (\d+)/)[1]);
+  // the audit entry arrives through the outbox, under the plugin's account
+  let entry;
+  for (let i = 0; i < 75 && !entry; i++) {
+    const log = await call('GET', `/api/v1/admin/audit/search?action=example.notes.note.add&entity_type=note&entity_id=${id}`);
+    entry = log.entries.find((e) => e.entity_id === id);
+    if (!entry) await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.ok(entry, `audit entry of note ${id}`);
+  assert.equal(entry.via, 'plugin');
+  assert.equal(entry.user_id, null, 'the entry acts as the plugin, never as a person');
+  // the outbox in the panel: nothing waits, nothing failed, one taken over
+  await page.reload();
+  await idle();
+  const outbox = page.locator('section', { has: page.getByRole('heading', { name: /^(outbox of|ausgang von) example\.notes$/i }) });
+  await outbox.getByText(/(waiting|wartend): 0 · (failed|fehlgeschlagen): 0 · .*: [1-9]/i).waitFor();
+  await a11y('SDK plugin outbox');
+
+  // a note for someone: a notification of the plugin's kind, through the
+  // outbox, from the plugin (here for the signed-in administrator)
+  const me = await call('GET', '/api/v1/auth/me');
+  const forMe = await call('POST', '/api/v1/x/example.notes/notes', { text: `For me ${run}`, for: [me.user.id] });
+  assert.ok(forMe.id);
+  let got;
+  for (let i = 0; i < 75 && !got; i++) {
+    const inbox = await call('GET', '/api/v1/me/inbox');
+    got = (inbox.items ?? inbox.notifications ?? []).find((n) => n.kind === 'example.notes.for_you' && (n.body ?? '').includes(`For me ${run}`));
+    if (!got) await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.ok(got, 'notification of the note');
+
+  // a notification to more people than allowed fails at once and waits
+  // for an administrator: try it again (it fails again), then discard it
+  const other = await call('POST', '/api/v1/admin/users', { username: `nt2${run}`.toLowerCase().slice(0, 30), password: 'Passw0rd!Passw0rd', display_name: `Notes ${run}` });
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': 1 } });
+  try {
+    await call('POST', '/api/v1/x/example.notes/notes', { text: `Too many ${run}`, for: [me.user.id, other.id] });
+    let failed;
+    for (let i = 0; i < 75 && !failed; i++) {
+      const v = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+      failed = v.entries.find((x) => JSON.stringify(x.body).includes(`Too many ${run}`));
+      if (!failed) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.ok(failed, 'the entry failed');
+    await page.goto(BASE + '/app/admin/plugins');
+    await idle();
+    const box = page.locator('section', { has: page.getByRole('heading', { name: /^(outbox of|ausgang von) example\.notes$/i }) });
+    const row = box.locator('tr', { hasText: `Too many ${run}` });
+    await row.getByText(/core\.plugins\.sdk_notify_recipients/).waitFor();
+    await a11y('SDK plugin outbox with a failed entry');
+    await row.getByRole('button', { name: /^(try again: entry |erneut versuchen: eintrag )/i }).click();
+    await page.locator('.ew-toasts', { hasText: /waits again|wartet wieder/i }).waitFor();
+    // still too many: it fails again and comes back to the list
+    let again;
+    for (let i = 0; i < 75 && !again; i++) {
+      const v = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+      again = v.entries.find((x) => x.uid === failed.uid);
+      if (!again) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.ok(again, 'failed again');
+    await page.reload();
+    await idle();
+    await row.getByRole('button', { name: /^(discard: entry |verwerfen: eintrag )/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /was discarded|wurde verworfen/i }).waitFor();
+    const left = await call('GET', '/api/v1/admin/plugins/sdk/example.notes/outbox?state=failed');
+    assert.ok(!left.entries.some((x) => x.uid === failed.uid), 'discarded');
+    // its content stays in the audit log
+    const log = await call('GET', '/api/v1/admin/audit/search?action=plugin.outbox.discard');
+    assert.ok(log.entries.some((x) => JSON.stringify(x.after).includes(`Too many ${run}`)), 'discarded entry in the audit log');
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_notify_recipients': null } });
+  }
+});
+
 test('core plugins: origin check, warning, confirmation for external sources, trusted sources', async () => {
   // runs early: entering a trusted source needs a sign-in within 15 minutes
   await page.goto(BASE + '/app/admin/plugins');
@@ -1453,6 +1546,8 @@ test('e-mail notifications in the profile: every kind with its name, also those 
     // no text key instead of a name (plugins register kinds with the key of their name)
     assert.doesNotMatch(text, /notify\.|workflow\.(process|kind)\./, text);
     assert.match(text, /messages of workflows|nachrichten von workflows/i);
+    // the kind of an SDK plugin by its name from the manifest (example.notes)
+    await box.getByRole('checkbox', { name: /^(a note of the example plugin for you|eine notiz des beispiel-plugins für sie)$/i }).waitFor();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevMail.config.mail });
   }

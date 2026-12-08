@@ -4,7 +4,9 @@
 // migrations in migrations/ before the start and gives the plugin a
 // connection string (Host.DatabaseURL) to a socket of the host: the
 // plugin never sees a password of the database and reaches nothing but
-// its own schema. Any PostgreSQL driver works; this one uses pgx with
+// its own database. Each added or deleted note goes into the wiki's
+// audit log through the outbox, in the same transaction as the note (grant
+// audit.write). Any PostgreSQL driver works; this one uses pgx with
 // database/sql.
 package main
 
@@ -132,15 +134,30 @@ func (n *notes) mux() http.Handler {
 			return
 		}
 		var in struct {
-			Text string `json:"text"`
+			Text string  `json:"text"`
+			For  []int64 `json:"for"` // people to notify (optional)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
 			return
 		}
-		author := plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()
+		call := plugin.Call(r.Context())
+		author := call.GetPrincipal().GetPerson().GetUsername()
+		// the note and its audit entry in one transaction: both or neither
 		var id int64
-		if err := db.QueryRowContext(r.Context(), `INSERT INTO notes (text, author) VALUES ($1, $2) RETURNING id`, in.Text, author).Scan(&id); err != nil {
+		err := inTx(r.Context(), db, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(r.Context(), `INSERT INTO notes (text, author) VALUES ($1, $2) RETURNING id`, in.Text, author).Scan(&id); err != nil {
+				return err
+			}
+			if err := audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author}); err != nil {
+				return err
+			}
+			if len(in.For) > 0 {
+				return notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text)
+			}
+			return nil
+		})
+		if err != nil {
 			http.Error(w, "the database did not answer", http.StatusBadGateway)
 			return
 		}
@@ -159,18 +176,82 @@ func (n *notes) mux() http.Handler {
 			http.Error(w, "invalid note", http.StatusBadRequest)
 			return
 		}
-		res, err := db.ExecContext(r.Context(), `DELETE FROM notes WHERE id = $1`, id)
+		found := false
+		err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+			res, err := tx.ExecContext(r.Context(), `DELETE FROM notes WHERE id = $1`, id)
+			if err != nil {
+				return err
+			}
+			if k, _ := res.RowsAffected(); k == 0 {
+				return nil
+			}
+			found = true
+			return audit(r.Context(), tx, plugin.Call(r.Context()).GetSite(), "example.notes.note.delete", id, map[string]any{})
+		})
 		if err != nil {
 			http.Error(w, "the database did not answer", http.StatusBadGateway)
 			return
 		}
-		if k, _ := res.RowsAffected(); k == 0 {
+		if !found {
 			http.Error(w, "no such note", http.StatusNotFound)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
+}
+
+// inTx runs fn in a transaction: committed if fn succeeds, else rolled
+// back.
+func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// audit records an event in the wiki's audit log through the outbox of
+// the plugin's database, in the plugin's transaction tx (grant
+// audit.write): it is written exactly when the transaction commits.
+func audit(ctx context.Context, tx *sql.Tx, site, action string, id int64, detail map[string]any) error {
+	if site == "" {
+		site = "main"
+	}
+	b, err := json.Marshal(detail)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, $2, 'note', $3, $4::jsonb)`, site, action, id, string(b))
+	return err
+}
+
+// notifyFor tells people about a note for them, through the outbox in the
+// plugin's transaction tx (grant notify.send, kind from the manifest).
+func notifyFor(ctx context.Context, tx *sql.Tx, site string, people []int64, text string) error {
+	if site == "" {
+		site = "main"
+	}
+	title, err := json.Marshal(map[string]string{"en": "A note for you", "de": "Eine Notiz für Sie"})
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]string{"en": text})
+	if err != nil {
+		return err
+	}
+	ids, err := json.Marshal(people)
+	if err != nil {
+		return err
+	}
+	// the ids as a JSON array: any driver can pass that as text
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.notify($1, 'example.notes.for_you', ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
+		site, string(ids), string(title), string(body))
+	return err
 }
 
 func main() {

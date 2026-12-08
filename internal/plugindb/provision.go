@@ -34,8 +34,8 @@ func aad(pluginID string) string { return secrets.AAD("sdk_plugin_db", pluginID)
 // needs CREATEROLE and CREATEDB for this (or is the superuser of its
 // database server). pool is a pool of the wiki's shared schema; wikiURL
 // its connection string (to reach the plugin's database).
-func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
-	acct, err := ensure(ctx, pool, wikiURL, box, pluginID, lim)
+func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, out Outbound) (Account, error) {
+	acct, err := ensure(ctx, pool, wikiURL, box, pluginID, lim, out)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "42501" { // insufficient_privilege
 		return Account{}, fmt.Errorf("%w: the wiki's database user may not set up the plugin's database (%s); it needs CREATEROLE and CREATEDB (see the administration manual, SDK plugins)", ErrRefused, pg.Message)
@@ -43,7 +43,7 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secret
 	return acct, err
 }
 
-func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits) (Account, error) {
+func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secrets.Box, pluginID string, lim Limits, out Outbound) (Account, error) {
 	// two nodes starting the same plugin make its database once; a lock of
 	// the session, since CREATE DATABASE runs outside a transaction
 	conn, err := pool.Acquire(ctx)
@@ -73,7 +73,7 @@ func ensure(ctx context.Context, pool *pgxpool.Pool, wikiURL string, box *secret
 	if err := ensureDatabase(ctx, conn.Conn(), acct, ready, fresh); err != nil {
 		return Account{}, err
 	}
-	if err := ensureSchema(ctx, wikiURL, acct); err != nil {
+	if err := ensureInside(ctx, wikiURL, acct, out, lim.Outbox); err != nil {
 		return Account{}, err
 	}
 	if !ready {
@@ -105,8 +105,8 @@ func record(ctx context.Context, tx pgx.Tx, box *secrets.Box, pluginID string) (
 		// a role or database of that name the wiki did not record is not
 		// taken over
 		var taken bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1) OR EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`,
-			acct.Role).Scan(&taken); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ($1, $2)) OR EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`,
+			acct.Role, outboxRoleName(acct.Role)).Scan(&taken); err != nil {
 			return
 		}
 		if taken {
@@ -167,6 +167,36 @@ func ensureRole(ctx context.Context, tx pgx.Tx, acct Account, lim Limits) error 
 			return err
 		}
 	}
+	return ensureOwnerRole(ctx, tx, outboxRoleName(acct.Role), super)
+}
+
+// ensureOwnerRole makes the role that owns the plugin's outbox: no login,
+// no rights but the objects it owns; its functions run with it, never
+// with the wiki's user (who may be the superuser of the server).
+func ensureOwnerRole(ctx context.Context, tx pgx.Tx, name string, super bool) error {
+	o := pgx.Identifier{name}.Sanitize()
+	exists, err := roleExists(ctx, tx, name)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.Exec(ctx, `CREATE ROLE `+o+` NOLOGIN NOINHERIT`); err != nil {
+			return err
+		}
+	}
+	var bad bool
+	if err := tx.QueryRow(ctx, `SELECT r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls OR r.rolcanlogin
+		OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) FROM pg_roles r WHERE r.rolname = $1`, name).Scan(&bad); err != nil {
+		return err
+	}
+	if bad {
+		return fmt.Errorf("%w: the role %s may log in or has rights beyond the plugin's outbox", ErrRefused, name)
+	}
+	if !super {
+		if _, err := tx.Exec(ctx, `GRANT `+o+` TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -198,24 +228,39 @@ func ensureDatabase(ctx context.Context, conn *pgx.Conn, acct Account, ready, fr
 	return err
 }
 
-// ensureSchema makes the schema of the role's name in the plugin's
-// database, owned by the role, and refuses a database where everyone may
-// create tables in public.
-func ensureSchema(ctx context.Context, wikiURL string, acct Account) error {
+// ConnectAsWiki connects to the plugin's database as the wiki's user.
+func ConnectAsWiki(ctx context.Context, wikiURL string, acct Account, app string) (*pgx.Conn, error) {
 	cfg, err := pgx.ParseConfig(wikiURL)
 	if err != nil {
-		return fmt.Errorf("database url: %w", err)
+		return nil, fmt.Errorf("database url: %w", err)
 	}
 	cfg.Database = acct.Role
-	cfg.RuntimeParams = map[string]string{"application_name": "ewiki setup of plugin " + acct.PluginID}
-	c, err := pgx.ConnectConfig(ctx, cfg)
+	// only pg_catalog: no name the wiki uses in the plugin's database
+	// resolves to an object the plugin made
+	cfg.RuntimeParams = map[string]string{"application_name": app + " of plugin " + acct.PluginID, "search_path": "pg_catalog"}
+	return pgx.ConnectConfig(ctx, cfg)
+}
+
+// ensureInside makes the plugin's schema and its outbox in its database.
+func ensureInside(ctx context.Context, wikiURL string, acct Account, out Outbound, lim OutboxLimits) error {
+	c, err := ConnectAsWiki(ctx, wikiURL, acct, "ewiki setup")
 	if err != nil {
 		return err
 	}
 	defer c.Close(context.Background())
+	if err := ensureSchema(ctx, c, acct); err != nil {
+		return err
+	}
+	return ensureOutbox(ctx, c, acct, out, lim)
+}
+
+// ensureSchema makes the schema of the role's name in the plugin's
+// database, owned by the role, and refuses a database where everyone may
+// create tables in public.
+func ensureSchema(ctx context.Context, c *pgx.Conn, acct Account) error {
 	role := pgx.Identifier{acct.Role}.Sanitize()
 	var owner string
-	err = c.QueryRow(ctx, `SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = $1`, acct.Role).Scan(&owner)
+	err := c.QueryRow(ctx, `SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = $1`, acct.Role).Scan(&owner)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if _, err := c.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA %s AUTHORIZATION %s`, role, role)); err != nil {

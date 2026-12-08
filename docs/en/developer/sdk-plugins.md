@@ -120,6 +120,27 @@ db, err := sql.Open("pgx", host.DatabaseURL()) // import _ "github.com/jackc/pgx
 - **Limits** are set by the host; the plugin cannot lift them, not even with `SET`: connections at the same time (default 10; keep your own pool below), the time of a query (default 60 s) and of an open transaction without a query (default 60 s). Cancel requests of the driver do not reach the server; the host cancels on its own.
 - Protocol 3.0 only, without TLS (the socket is local). There is no replication.
 
+## Outbox: consequences in the wiki
+
+What a change of the plugin should bring about in the wiki, the plugin writes into its outbox, in the same transaction as the change. So both count or neither: if the transaction fails, there is no entry; if it succeeds, the wiki takes the entry over exactly once, also after a crash. The outbox is the schema `ewiki_outbox` of the plugin's database; the plugin writes only through its functions and can neither read nor change its tables.
+
+There are two kinds: entries in the audit log of the wiki (grant `audit.write`) and notifications (grant `notify.send`). The grant is in the manifest (`grants`), confirmed by the administrator.
+
+```go
+tx, _ := db.BeginTx(ctx, nil)
+tx.ExecContext(ctx, `INSERT INTO notes (text) VALUES ($1)`, text)
+tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, 'example.notes.note.add', 'note', $2, '{"author": "a"}')`, site, id)
+tx.Commit()
+```
+
+- **`ewiki_outbox.audit(site, action, entity_type, entity_id, detail [, idempotency_key [, ordering_key]])`:** `site` is the name of the site (from the call: `plugin.Call(ctx).GetSite()`). `action` begins with the plugin's id and a dot. `detail` is a JSON object; the function refuses fields whose name looks like a secret (`password`, `secret`, `token`, ending in `_key`) and the field `plugin`. The audit log shows the entry under the account `plugin:<plugin-id>`, never under a person, and `detail` gets the field `plugin`.
+- **`ewiki_outbox.notify(site, kind, people, groups, title, body [, link [, object_kind, object_id [, idempotency_key [, ordering_key]]]])`:** a notification in the bell and, depending on the person's settings, by e-mail. `kind` is in the manifest under `notification_kinds` (`<plugin-id>.<kind>`, with a label per language); people switch the e-mails of each kind on and off in their profile, `email_default` sets the default. `people` and `groups` are ids (`bigint[]`, at least one together, at most 1000 people and 100 groups); the wiki resolves groups when taking the entry over, only active accounts get something, at most as many as the expert setting `core.plugins.sdk_notify_recipients` allows (default 500; beyond it the entry fails). `title` and `body` are plain text per language (`{"de": …, "en": …}`; a title of 1 to 200 characters, a text of at most 2000); everyone gets their language, else English. `link` is a path in the wiki (`/c/5`, never another address). If the entry names an object (`element` or `category` with its id), only people who may see it get it; if the element was deleted, nobody. The sender is the plugin.
+- **Written twice:** a second entry with the same `idempotency_key` is skipped; the function then returns `false`.
+- **Order:** the wiki takes over entries with the same `ordering_key` one after the other. A failed entry does not hold back the later ones.
+- **Limits** (expert settings): size of an entry (default 64 KiB), waiting entries (10,000), new entries per minute (6,000). Beyond them the call fails, and so does the plugin's transaction.
+- **Failures:** the wiki tries an entry up to ten times, with a growing wait. Then it is failed and not lost: an administrator tries it again or discards it. An entry whose grant is no longer confirmed, or that breaks the rules, fails at once. The wiki checks every entry again itself when taking it over.
+- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send]}]`.
+
 ## The sandbox
 
 The plugin may read and write only its own directory (its working directory, `HOME` and `TMPDIR`: `sdk-plugins/<plugin-id>` below `storage.path`). It may read and run programs in the system's program directories, read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. A seccomp filter adds, on every kernel: only Unix sockets (no TCP, no UDP, no raw sockets, no netlink; a refused socket fails with EAFNOSUPPORT), signals only to the plugin itself, and no ptrace, `process_vm_readv`/`writev` or io_uring. On Linux 6.12 or newer, Landlock also locks TCP, signals and abstract Unix sockets outside the sandbox. The filter exists for amd64 and arm64; on other processor architectures no plugin starts. From Landlock ABI 9 the plugin can connect only to Unix sockets in its own directory. Limits it cannot raise: memory (data segment), the size of one file, open files (expert settings, by default 1 GiB, 1 GiB and 1024), and no core dumps. The host sets `GOMEMLIMIT` to 90 % of the memory limit, so the garbage collector of a Go plugin keeps it below the limit. Build the program static (`CGO_ENABLED=0`) to need nothing else.

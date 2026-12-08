@@ -839,8 +839,9 @@ func (s *Service) Users(ctx context.Context, q db.Querier, ids []int64) ([]User,
 var (
 	kindsMu sync.RWMutex
 	kinds   = []string{"tasks", "cases", "comments", "watches"}
-	labels  = map[string]string{} // kinds of plugins -> UI label key (core: notify.kind.<kind>)
-	offs    = map[string]bool{}   // e-mails off until a user switches them on (e.g. reactions)
+	labels  = map[string]string{}            // kinds of plugins -> UI label key (core: notify.kind.<kind>)
+	texts   = map[string]map[string]string{} // kinds of SDK plugins -> label per language (from the manifest)
+	offs    = map[string]bool{}              // e-mails off until a user switches them on (e.g. reactions)
 )
 
 // RegisterKind declares a kind of notification with its label key; on
@@ -853,6 +854,37 @@ func RegisterKind(kind, labelKey string, on bool) {
 		kinds = append(kinds, kind)
 	}
 	labels[kind] = labelKey
+}
+
+// RegisterKindText declares a kind of notification of an SDK plugin,
+// whose label comes per language from its manifest (no UI key).
+func RegisterKindText(kind string, label map[string]string, on bool) {
+	kindsMu.Lock()
+	defer kindsMu.Unlock()
+	offs[kind] = !on
+	if !slices.Contains(kinds, kind) {
+		kinds = append(kinds, kind)
+	}
+	delete(labels, kind)
+	texts[kind] = maps.Clone(label)
+}
+
+// KindTexts returns the labels per language of the kinds of SDK plugins.
+func KindTexts() map[string]map[string]string {
+	kindsMu.RLock()
+	defer kindsMu.RUnlock()
+	out := make(map[string]map[string]string, len(texts))
+	for k, v := range texts {
+		out[k] = maps.Clone(v)
+	}
+	return out
+}
+
+// KnownKind reports whether kind is registered.
+func KnownKind(kind string) bool {
+	kindsMu.RLock()
+	defer kindsMu.RUnlock()
+	return slices.Contains(kinds, kind)
 }
 
 // NotificationKinds returns the kinds users can switch on and off.

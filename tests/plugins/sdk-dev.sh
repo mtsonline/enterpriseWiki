@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Sets up the SDK's example plugin in the development mode of a wiki (for
-# the browser tests): builds sdk/examples/hello into DIR, copies its
-# manifest there and enters both in plugins.sdk_dev of the configuration
-# ./bin/ewiki uses (EWIKI_CONFIG or the default). Start the wiki afterwards.
+# Sets up the SDK's example plugins in the development mode of a wiki (for
+# the browser tests): builds sdk/examples/hello and sdk/examples/notes into
+# DIR, copies their manifests (and the migrations of notes) there and enters
+# them in plugins.sdk_dev of the configuration ./bin/ewiki uses
+# (EWIKI_CONFIG or the default), notes with the grants audit.write and
+# notify.send. notes has a database of its own: the wiki's database user
+# needs CREATEROLE and CREATEDB. Start the wiki afterwards.
 #
 #   tests/plugins/sdk-dev.sh DIR
 set -euo pipefail
 dir="${1:?usage: tests/plugins/sdk-dev.sh DIR}"
 mkdir -p "$dir"
 dir="$(cd "$dir" && pwd)"
-(cd sdk && CGO_ENABLED=0 go build -o "$dir/hello" ./examples/hello)
+mkdir -p "$dir/notes"
+(cd sdk && CGO_ENABLED=0 go build -o "$dir/hello" ./examples/hello && CGO_ENABLED=0 go build -o "$dir/notes/notes" ./examples/notes)
 cp sdk/examples/hello/plugin.yaml "$dir/plugin.yaml"
-./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}]"
+cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
+rm -rf "$dir/notes/migrations"
+cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
+./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send]}]"

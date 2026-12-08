@@ -98,6 +98,9 @@ type Spec struct {
 	// Net is what the plugin may reach through the host's proxy (see
 	// netproxy.go); nothing when empty.
 	Net Net
+	// Granted are the grants the administrator confirmed (net:… included),
+	// told to the plugin in the handshake.
+	Granted []string
 	// Spawner starts the plugin's process; nil starts it from this
 	// process (LocalSpawner).
 	Spawner Spawner

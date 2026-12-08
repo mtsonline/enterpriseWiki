@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -237,7 +239,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at
@@ -248,7 +250,8 @@ func TestSDKPluginDatabase(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"}); err != nil {
+	plainUser, err := e.app.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "plain", Password: "Plain-Passw0rd!", DisplayName: "Plain"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	admin := e.client()
@@ -332,4 +335,175 @@ func TestSDKPluginDatabase(t *testing.T) {
 	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/x/example.notes/notes/%d", made.ID), nil, nil, 404)
+
+	// the audit entries came through the plugin's outbox, written in the
+	// same transaction as the note, taken over exactly once by the wiki
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		var adds, deletes int
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'example.notes.note.add'), count(*) FILTER (WHERE action = 'example.notes.note.delete')
+			FROM audit_log WHERE after->>'plugin' = 'example.notes' AND via = 'plugin' AND entity_id = $1`, made.ID).Scan(&adds, &deletes); err != nil {
+			t.Fatal(err)
+		}
+		if adds == 1 && deletes == 1 {
+			break
+		}
+		if adds > 1 || deletes > 1 || time.Now().After(deadline) {
+			t.Fatalf("audit entries of the outbox: %d added, %d deleted", adds, deletes)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	var plugAudit int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'example.notes.%' AND user_id IS NOT NULL`).Scan(&plugAudit); err != nil || plugAudit != 0 {
+		t.Fatalf("an outbox entry acted as a person: %d %v", plugAudit, err)
+	}
+
+	// an administrator looks after failed entries: here the two done ones,
+	// set to failed as after a long outage
+	pdb, err = pgx.ConnectConfig(cctx, pcfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pdb.Close(context.Background()) }()
+	if _, err := pdb.Exec(cctx, `UPDATE ewiki_outbox.entries SET state = 'failed', last_error = 'the site was away'`); err != nil {
+		t.Fatal(err)
+	}
+	type view struct {
+		Open, Failed int
+		Entries      []struct {
+			UID   string `json:"uid"`
+			Error string `json:"error"`
+		} `json:"entries"`
+	}
+	var v view
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 2 || len(v.Entries) != 2 || v.Entries[0].Error != "the site was away" {
+		t.Fatalf("failed entries %+v", v)
+	}
+	plain.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, nil, 403)
+	plain.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 403)
+	plain.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 403)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox?state=done", nil, nil, 400)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.none/outbox", nil, nil, 404)
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/not-a-uid/retry", nil, nil, 404)
+
+	// tried again: the wiki took it over before, so it is not written twice
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 200)
+	admin.must("POST", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID+"/retry", nil, nil, 404)
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox?state=open", nil, &v, 200)
+		if v.Open == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the retried entry was not taken over: %+v", v)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	var total int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE after->>'plugin' = 'example.notes' AND via = 'plugin'`).Scan(&total); err != nil || total != 2 {
+		t.Fatalf("audit entries after the retry: %d %v", total, err)
+	}
+
+	// discarded: gone from the outbox, its content kept in the audit log
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 1 || len(v.Entries) != 1 {
+		t.Fatalf("left %+v", v)
+	}
+	admin.must("DELETE", "/api/v1/admin/plugins/sdk/example.notes/outbox/"+v.Entries[0].UID, nil, nil, 204)
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+	if v.Failed != 0 {
+		t.Fatalf("after discarding %+v", v)
+	}
+
+	// a note for someone notifies that person through the outbox: the
+	// plugin's kind from its manifest, the plugin's account as sender
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Read this", "for": []int64{plainUser.ID}}, nil, 201)
+	inbox := func(title string) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'example.notes.for_you' AND title = $2 AND actor_id IS NULL`,
+			plainUser.ID, title).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatalf("waiting for %s", what)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	waitFor("the notification of the note", func() bool { return inbox("A note for you") == 1 })
+	var prefs struct {
+		Kinds []string                     `json:"kinds"`
+		Texts map[string]map[string]string `json:"texts"`
+	}
+	plain.must("GET", "/api/v1/me/notifications", nil, &prefs, 200)
+	if !slices.Contains(prefs.Kinds, "example.notes.for_you") || prefs.Texts["example.notes.for_you"]["de"] != "Eine Notiz des Beispiel-Plugins für Sie" {
+		t.Fatalf("the plugin's kind in the profile: %+v", prefs)
+	}
+
+	// about an object of the wiki: only to people who may see it
+	var open, shut struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Shut"}}, &shut, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	closed(t, admin, shut.ID)
+	if _, err := pdb.Exec(cctx, `SET ROLE `+pgx.Identifier{role}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		title string
+		id    int64
+	}{{"About the open one", open.ID}, {"About the shut one", shut.ID}} {
+		if _, err := pdb.Exec(cctx, `SELECT ewiki_outbox.notify('main', 'example.notes.for_you', ARRAY[$1::bigint], NULL, jsonb_build_object('en', $2::text), '{"en": ""}', NULL, 'category', $3)`,
+			plainUser.ID, c.title, c.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pdb.Exec(cctx, `RESET ROLE`); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("both entries taken over", func() bool {
+		var open int
+		if err := pdb.QueryRow(cctx, `SELECT count(*) FROM ewiki_outbox.entries WHERE state <> 'done'`).Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		return open == 0
+	})
+	if inbox("About the open one") != 1 || inbox("About the shut one") != 0 {
+		t.Fatalf("notifications about categories: open %d, shut %d", inbox("About the open one"), inbox("About the shut one"))
+	}
+
+	// more recipients than allowed: the entry fails at once, nobody is
+	// notified, and an administrator sees why
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_notify_recipients": 1}}, nil, 200)
+	var me struct {
+		User struct {
+			ID int64 `json:"id"`
+		} `json:"user"`
+	}
+	admin.must("GET", "/api/v1/auth/me", nil, &me, 200)
+	admin.must("POST", "/api/v1/x/example.notes/notes", map[string]any{"text": "Too many", "for": []int64{plainUser.ID, me.User.ID}}, nil, 201)
+	waitFor("the entry with too many recipients to fail", func() bool {
+		admin.must("GET", "/api/v1/admin/plugins/sdk/example.notes/outbox", nil, &v, 200)
+		return v.Failed == 1
+	})
+	if !strings.Contains(v.Entries[0].Error, "core.plugins.sdk_notify_recipients") || inbox("A note for you") != 1 {
+		t.Fatalf("too many recipients: %+v, %d in the inbox", v, inbox("A note for you"))
+	}
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_notify_recipients": nil}}, nil, 200)
+	var kept, retried int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
+		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {
+		t.Fatalf("audit of the administrator: %d discarded, %d retried, %v", kept, retried, err)
+	}
 }
