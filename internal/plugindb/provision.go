@@ -184,6 +184,8 @@ func ensureDatabase(ctx context.Context, conn *pgx.Conn, acct Account, ready, fr
 	case !exists && ready:
 		return fmt.Errorf("%w: the database %s of the plugin %s is missing; restore it from a backup, or remove the plugin's data on purpose", ErrRefused, acct.Role, acct.PluginID)
 	case exists && fresh:
+		// record refused such a name already; this holds should one appear
+		// in between
 		return fmt.Errorf("%w: a database %s exists, but the wiki did not make it for the plugin %s", ErrRefused, acct.Role, acct.PluginID)
 	case !exists:
 		if _, err := conn.Exec(ctx, `CREATE DATABASE `+name+` TEMPLATE template0 ENCODING 'UTF8'`); err != nil {

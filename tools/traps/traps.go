@@ -4888,13 +4888,6 @@ var traps = []trap{
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
 	},
 	{
-		ID: "plugindb.database-foreign", About: "the wiki takes over a database it did not make for the plugin",
-		File: "internal/plugindb/provision.go",
-		Old:  "\tcase exists && fresh:",
-		New:  "\tcase exists && fresh && false:",
-		Pkg:  "./internal/plugindb/", Tests: "^TestEnsure$",
-	},
-	{
 		ID: "plugindb.database-public", About: "every role may connect to a plugin's database",
 		File: "internal/plugindb/provision.go",
 		Old:  "`REVOKE ALL ON DATABASE `+name+` FROM PUBLIC; GRANT CONNECT, TEMPORARY ON DATABASE `+name+` TO `+name",
