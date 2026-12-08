@@ -184,6 +184,30 @@ cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
 - `ewiki plugin sdk list` shows the same on the command line. `ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]` calls an action through the API.
 - The development mode checks no signature: use it only for plugins you build or have reviewed.
 
+## Packaging
+
+A plugin is shipped as a package (`.ewp`): an uncompressed tar archive. `sdk/cmd/ewiki-plugin` makes it from a directory and checks it as the wiki will:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin pack ./board ./acme.board-1.0.0.ewp
+ewiki-plugin check ./acme.board-1.0.0.ewp
+```
+
+The directory may hold only these files; anything else is refused, not left out:
+
+| Path | What |
+| --- | --- |
+| `plugin.yaml` | the manifest |
+| `bin/linux-<arch>/<plugin-id>` | the program per processor architecture (`amd64`, `arm64`), e.g. `bin/linux-amd64/acme.board`; it must be named after the plugin |
+| `migrations/NNNN_name.sql` | the migrations of its own database |
+| `locales/<lang>.json` | translations |
+| `docs/<lang>/…` | documentation |
+| `LICENSES/…` | license texts |
+| `sbom.cdx.json` | the bill of materials (CycloneDX) |
+
+`MANIFEST.sha256` comes first in the archive and holds the SHA-256 of every other file; `plugin.yaml` comes second. Packing is reproducible: the same directory always gives the same bytes (sorted, fixed times, owner and modes). The reader refuses links, devices, absolute paths, `..`, duplicate paths, files missing from or added to `MANIFEST.sha256` and any sum that does not match. Limits (expert settings of the wiki): the whole package (`core.plugins.sdk_package_mb`, 256 MB), one file (`core.plugins.sdk_package_file_mb`, 128 MB) and the number of files (`core.plugins.sdk_package_files`, 1000). Signatures and installing packages follow (plan P5b, P5c); until then a package runs only in the development mode. **Administration → Plugins → Check the package of an SDK plugin**, `ewiki plugin sdk inspect FILE.ewp` and `POST /api/v1/admin/plugins/sdk/package/inspect` show what the wiki reads from a package, without installing it.
+
 ## Testing
 
 - Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`.

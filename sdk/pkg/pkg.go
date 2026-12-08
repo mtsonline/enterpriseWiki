@@ -155,7 +155,7 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 			break
 		}
 		if err != nil {
-			return nil, invalid("not a tar archive: %v", err)
+			return nil, fmt.Errorf("%w: not a tar archive: %w", ErrInvalid, err)
 		}
 		name := h.Name
 		switch h.Typeflag {
@@ -191,7 +191,7 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 			}
 			b, err := io.ReadAll(tr)
 			if err != nil {
-				return nil, invalid("%s: %v", ManifestSums, err)
+				return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, ManifestSums, err)
 			}
 			if p.Sums, err = parseSums(b); err != nil {
 				return nil, err
@@ -216,7 +216,7 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 				return nil, invalid("%s is too large", ManifestYAML)
 			}
 			if p.Manifest, err = io.ReadAll(body); err != nil {
-				return nil, invalid("%s: %v", name, err)
+				return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, name, err)
 			}
 		} else if sink != nil {
 			if err := sink(name, h.Size, h.FileInfo().Mode()&0o111 != 0, body); err != nil {
@@ -225,7 +225,7 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 		}
 		// what the sink left unread still counts
 		if _, err := io.Copy(io.Discard, body); err != nil {
-			return nil, invalid("%s: %v", name, err)
+			return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, name, err)
 		}
 		if got := hex.EncodeToString(hash.Sum(nil)); got != want {
 			return nil, invalid("%q does not match its sum in %s", name, ManifestSums)

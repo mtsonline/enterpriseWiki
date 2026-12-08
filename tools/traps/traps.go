@@ -5104,4 +5104,18 @@ var traps = []trap{
 		New:  "\tp.AllowAttrs(\"href\").OnElements(\"a\")\n\tp.AllowAttrs(\"src\").OnElements(\"img\")\n",
 		Pkg:  "./internal/mail/", Tests: "^TestSanitizeHTML$",
 	},
+	{
+		ID: "package.inspect-id", About: "the wiki shows a package whose program is named after another plugin as the plugin of its manifest",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "\t\tif err := p.CheckID(mf.GetId()); err != nil {",
+		New:  "\t\tif err := p.CheckID(mf.GetId()); false && err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
+	},
+	{
+		ID: "package.inspect-field", About: "the wiki reads a package from any field of a form, not only from the file field package",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "if err != nil || part.FormName() != \"package\" || part.FileName() == \"\" {",
+		New:  "if err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
+	},
 }

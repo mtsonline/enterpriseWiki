@@ -184,6 +184,30 @@ cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
 - `ewiki plugin sdk list` zeigt dasselbe auf der Kommandozeile. `ewiki plugin sdk call PLUGIN METHODE PFAD [--json INHALT] [--as BENUTZER]` ruft eine Aktion über die API auf.
 - Der Entwicklungsmodus prüft keine Signatur: Nutzen Sie ihn nur für Plugins, die Sie selbst bauen oder geprüft haben.
 
+## Paket bauen
+
+Ein Plugin wird als Paket (`.ewp`) ausgeliefert: ein unkomprimiertes tar-Archiv. `sdk/cmd/ewiki-plugin` baut es aus einem Verzeichnis und prüft es so, wie es das Wiki tut:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin pack ./board ./acme.board-1.0.0.ewp
+ewiki-plugin check ./acme.board-1.0.0.ewp
+```
+
+Das Verzeichnis darf nur diese Dateien enthalten; alles andere wird abgelehnt, nicht ausgelassen:
+
+| Pfad | Was |
+| --- | --- |
+| `plugin.yaml` | das Manifest |
+| `bin/linux-<arch>/<plugin-id>` | das Programm je Prozessorarchitektur (`amd64`, `arm64`), z. B. `bin/linux-amd64/acme.board`; es muss nach dem Plugin heißen |
+| `migrations/NNNN_name.sql` | die Migrationen der eigenen Datenbank |
+| `locales/<sprache>.json` | Übersetzungen |
+| `docs/<sprache>/…` | Dokumentation |
+| `LICENSES/…` | Lizenztexte |
+| `sbom.cdx.json` | die Stückliste (CycloneDX) |
+
+`MANIFEST.sha256` steht als erste Datei im Archiv und enthält die SHA-256 jeder anderen Datei; `plugin.yaml` steht an zweiter Stelle. Das Packen ist reproduzierbar: Dasselbe Verzeichnis ergibt immer dieselben Bytes (sortiert, feste Zeiten, Eigentümer und Rechte). Der Leser lehnt Verknüpfungen, Geräte, absolute Pfade, `..`, doppelte Pfade, in `MANIFEST.sha256` fehlende oder zusätzliche Dateien und jede nicht passende Prüfsumme ab. Grenzen (Experteneinstellungen des Wikis): das ganze Paket (`core.plugins.sdk_package_mb`, 256 MB), eine Datei (`core.plugins.sdk_package_file_mb`, 128 MB) und die Zahl der Dateien (`core.plugins.sdk_package_files`, 1000). Signaturen und das Installieren von Paketen folgen (Plan P5b, P5c); bis dahin läuft ein Paket nur im Entwicklungsmodus. **Administration → Plugins → Paket eines SDK-Plugins prüfen**, `ewiki plugin sdk inspect DATEI.ewp` und `POST /api/v1/admin/plugins/sdk/package/inspect` zeigen, was das Wiki aus einem Paket liest, ohne es zu installieren.
+
 ## Testen
 
 - Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen.
