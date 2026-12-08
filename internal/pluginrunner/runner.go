@@ -62,6 +62,10 @@ type Config struct {
 	// SandboxOff runs plugins unconfined (only where the operator allows
 	// it, like plugins.sandbox: off in the wiki).
 	SandboxOff bool
+	// GVisor: the runner's container runs under gVisor (runtime runsc);
+	// checked, never only claimed. Plugins then get seccomp and limits,
+	// and gVisor instead of Landlock keeps the files apart.
+	GVisor bool
 }
 
 // Limits a request may ask for (the ranges of the expert settings).
@@ -129,6 +133,7 @@ type StatusResponse struct {
 	LandlockABI int    `json:"landlock_abi"`
 	Seccomp     bool   `json:"seccomp"`
 	SandboxOff  bool   `json:"sandbox_off"`
+	GVisor      bool   `json:"gvisor"`
 	UID         int    `json:"uid"`
 	Hostname    string `json:"hostname,omitempty"`
 }
@@ -146,7 +151,11 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 		return nil, errors.New("the runner must run as another user than the wiki")
 	case !cfg.SandboxOff && !filepath.IsAbs(cfg.Launcher):
 		return nil, errors.New("no sandbox launcher")
-	case !cfg.SandboxOff && sdkhost.LandlockABI() < 1:
+	case cfg.GVisor && cfg.SandboxOff:
+		return nil, errors.New("gVisor and no sandbox at the same time")
+	case cfg.GVisor && !sdkhost.InGVisor():
+		return nil, errors.New("--sandbox gvisor, but the runner does not run under gVisor (runtime runsc)")
+	case !cfg.SandboxOff && !cfg.GVisor && sdkhost.LandlockABI() < 1:
 		return nil, errors.New("the kernel offers no Landlock; plugins can only run without a sandbox with --sandbox off")
 	}
 	if log == nil {
@@ -268,7 +277,7 @@ func (s *Server) checkMAC(r *http.Request, body []byte) error {
 func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 	host, _ := os.Hostname()
 	writeJSON(w, StatusResponse{Version: 1, LandlockABI: sdkhost.LandlockABI(), Seccomp: !s.cfg.SandboxOff,
-		SandboxOff: s.cfg.SandboxOff, UID: os.Getuid(), Hostname: host})
+		SandboxOff: s.cfg.SandboxOff, GVisor: s.cfg.GVisor, UID: os.Getuid(), Hostname: host})
 }
 
 // checkSpawn: only what the runner's configuration allows.
@@ -328,7 +337,7 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 	lim := sdkhost.DefaultLimits()
 	lim.OpenFiles, lim.MemoryBytes, lim.FileBytes = req.OpenFiles, req.MemoryBytes, req.FileBytes
 	p, err := sdkhost.LocalSpawner{}.Spawn(sdkhost.SpawnSpec{ID: req.ID, Binary: prog, Dir: req.Dir,
-		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff}, Limits: lim})
+		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff, GVisor: s.cfg.GVisor}, Limits: lim})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

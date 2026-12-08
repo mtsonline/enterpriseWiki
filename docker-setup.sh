@@ -336,6 +336,12 @@ if [ "$(getvar EWIKI_PLUGINS)" = runner ]; then
 	setvar EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
 	setvar EWIKI_PLUGIN_RUNNER_SECRET_FILE /plugins/runner.secret
 	setvar EWIKI_PLUGIN_RUNNER_DATA /plugins/data
+	if [ "$(getvar EWIKI_PLUGINS_SANDBOX)" = gvisor ]; then
+		# the runner under gVisor: the runtime runsc (installed on the host)
+		files="$(getvar COMPOSE_FILE)"
+		case ":${files:=docker-compose.yml}:" in *:docker-compose.gvisor.yml:*) ;; *) setvar COMPOSE_FILE "$files:docker-compose.gvisor.yml" ;; esac
+		say "SDK plugins: the runner runs under gVisor (docker-compose.gvisor.yml)"
+	fi
 	say "SDK plugins: started by the runner (service plugins)"
 fi
 # automatic updates (asked once; non-interactive: not set up). A self-built

@@ -10,10 +10,15 @@
 #      no TCP (not even the database), no UDP; the runner refuses it;
 #      no signal to the runner
 #
-#   scripts/test-docker-runner.sh [IMAGE]   (default: builds the lite image)
+#   scripts/test-docker-runner.sh [IMAGE] [gvisor]   (default: builds the lite image)
+#
+# With gvisor, the runner runs under gVisor (runtime runsc, registered with
+# Docker with --host-uds=all): the plugin's sandbox is then gVisor and
+# seccomp instead of Landlock and seccomp.
 set -euo pipefail
 src="$(cd "$(dirname "$0")/.." && pwd)"
 image="${1:-}"
+mode="${2:-landlock}"
 work="$(mktemp -d /tmp/ewiki-runner.XXXXXX)"
 fail() {
 	echo "FAIL: $*" >&2
@@ -29,7 +34,7 @@ if [ -z "$image" ]; then
 fi
 
 echo "== 1. setup with the runner"
-cp "$src"/{docker-compose.yml,.env.example,docker-setup.sh} "$work/"
+cp "$src"/{docker-compose.yml,docker-compose.gvisor.yml,.env.example,docker-setup.sh} "$work/"
 cd "$work"
 sed -i -E "s#^(\s+image:) ghcr.io/mtsonline/enterprisewiki:.*#\1 $image#; s#pull_policy: always#pull_policy: never#" docker-compose.yml
 # the first run creates .env (non-interactive: no runner); with
@@ -37,9 +42,15 @@ sed -i -E "s#^(\s+image:) ghcr.io/mtsonline/enterprisewiki:.*#\1 $image#; s#pull
 ./docker-setup.sh </dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "docker-setup.sh"; }
 grep -q '^EWIKI_PLUGINS=off$' .env || fail "non-interactive setup must not switch on the runner"
 sed -i 's/^EWIKI_PLUGINS=.*/EWIKI_PLUGINS=runner/' .env
+if [ "$mode" = gvisor ]; then
+	printf 'EWIKI_PLUGINS_SANDBOX=gvisor\n' >> .env
+fi
 ./docker-setup.sh </dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "docker-setup.sh with the runner"; }
 val() { sed -n "s/^$1=//p" .env | tail -n 1; }
 case ",$(val COMPOSE_PROFILES)," in *,plugins,*) ;; *) fail "profile plugins not set: $(val COMPOSE_PROFILES)" ;; esac
+if [ "$mode" = gvisor ]; then
+	[[ ":$(val COMPOSE_FILE):" == *:docker-compose.gvisor.yml:* ]] || fail "docker-compose.gvisor.yml not in COMPOSE_FILE: $(val COMPOSE_FILE)"
+fi
 ruid="$(val EWIKI_PLUGIN_RUNNER_UID)"
 [ -n "$ruid" ] && [ "$ruid" != "$(id -u)" ] || fail "the runner's user id must differ from the wiki's ($ruid)"
 [ "$(stat -c %a data/plugins/data)" = 2770 ] && [ "$(stat -c %a data/plugins/programs)" = 2750 ] || fail "modes of data/plugins"
@@ -79,7 +90,11 @@ for _ in $(seq 60); do
 done
 [ -n "$running" ] || fail "the probe does not run: $out"
 grep -q '"runner": *true' <<<"$out" || fail "not listed as running in the runner: $out"
-grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
+if [ "$mode" = gvisor ]; then
+	grep -q '"sandbox": *"gvisor"' <<<"$out" || fail "not confined by gVisor: $out"
+else
+	grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
+fi
 
 echo "== 3. what the probe must never do"
 probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }

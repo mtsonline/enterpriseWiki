@@ -117,6 +117,8 @@ func (c *Client) Sandbox(s sdkhost.Sandbox) (string, error) {
 		return "", errors.New("runner: its sandbox setting differs from the wiki's (plugins.sandbox)")
 	case st.SandboxOff:
 		return "off", nil
+	case st.GVisor:
+		return "gvisor", nil
 	case st.LandlockABI < 1:
 		return "", errors.New("runner: its kernel offers no Landlock")
 	}

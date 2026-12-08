@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -132,12 +133,19 @@ func SandboxMain(args []string) int {
 }
 
 func sandboxExec(args []string) error {
-	if len(args) != 5 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
-		return errors.New("usage: directory program open-files memory-bytes file-bytes (paths absolute)")
+	if (len(args) != 5 && len(args) != 6) || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
+		return errors.New("usage: directory program open-files memory-bytes file-bytes [landlock|gvisor] (paths absolute)")
 	}
 	dir, program := args[0], args[1]
+	mode := "landlock"
+	if len(args) == 6 {
+		mode = args[5]
+	}
+	if mode != "landlock" && mode != "gvisor" {
+		return fmt.Errorf("sandbox %q", mode)
+	}
 	var nums [3]uint64
-	for i, a := range args[2:] {
+	for i, a := range args[2:5] {
 		n, err := strconv.ParseUint(a, 10, 64)
 		if err != nil {
 			return fmt.Errorf("limit %q: %w", a, err)
@@ -153,10 +161,35 @@ func sandboxExec(args []string) error {
 	// Landlock and "no new privileges" hold for the thread that sets them;
 	// the program is started from the same thread, so they hold for it.
 	runtime.LockOSThread()
-	if err := confine(dir, program); err != nil {
+	if mode == "gvisor" {
+		if err := confineGVisor(); err != nil {
+			return err
+		}
+	} else if err := confine(dir, program); err != nil {
 		return err
 	}
 	return unix.Exec(program, []string{program}, os.Environ()) // #nosec G204 -- the program of an installed plugin
+}
+
+// InGVisor reports whether this process runs under gVisor: its kernel log
+// (readable there, closed under runc) begins with gVisor's own boot
+// message. A claim of the operator alone never counts.
+func InGVisor() bool {
+	buf := make([]byte, 4096)
+	n, err := unix.Klogctl(unix.SYSLOG_ACTION_READ_ALL, buf)
+	return err == nil && n > 0 && strings.Contains(string(buf[:n]), "Starting gVisor")
+}
+
+// confineGVisor restricts a plugin under gVisor: no Landlock there (gVisor
+// keeps the files apart), the seccomp filter as everywhere.
+func confineGVisor() error {
+	if !InGVisor() {
+		return errors.New("not running under gVisor")
+	}
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return fmt.Errorf("no new privileges: %w", err)
+	}
+	return seccompConfine()
 }
 
 // confine restricts the calling thread.

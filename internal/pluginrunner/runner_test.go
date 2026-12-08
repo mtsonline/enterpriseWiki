@@ -332,3 +332,15 @@ func TestRunnerRefusalIsFinal(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 }
+
+// TestRunnerGVisorOnlyWhereReal: --sandbox gvisor outside gVisor is refused.
+func TestRunnerGVisorOnlyWhereReal(t *testing.T) {
+	if sdkhost.InGVisor() {
+		t.Skip("this test runs under gVisor")
+	}
+	cfg := Config{Socket: "/run/r.sock", Secret: []byte(strings.Repeat("s", 32)), Programs: "/p", Data: "/d",
+		WikiUID: os.Getuid() + 1, Launcher: "/bin/ewiki", GVisor: true}
+	if _, err := New(cfg, nil); err == nil {
+		t.Fatal("a runner claimed gVisor outside gVisor")
+	}
+}

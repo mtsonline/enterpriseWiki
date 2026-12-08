@@ -62,6 +62,7 @@ function sandboxCell(p: SdkPlugin): HTMLElement {
   const where = h('div', { class: 'ew-muted' }, t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki'));
   if (!s) return h('td', null, '–', where);
   if (s === 'off') return h('td', null, h('span', { class: 'ew-badge ew-badge--warn' }, t('plugins.sdk.sandbox_off')), where);
+  if (s === 'gvisor') return h('td', null, t('plugins.sdk.sandbox_gvisor'), where);
   return h('td', null, t('plugins.sdk.sandbox_landlock', { abi: s.replace('landlock-', '') }), where);
 }
 

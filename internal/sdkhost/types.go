@@ -142,6 +142,11 @@ type Sandbox struct {
 	// Off starts plugins without Landlock. Only for kernels without it,
 	// set in config.yaml by the operator, and shown in the status.
 	Off bool
+	// GVisor: the plugins run under gVisor (a runner in a container with
+	// the runtime runsc). gVisor has no Landlock; its own kernel in user
+	// space keeps the files apart, and the seccomp filter and the limits
+	// still apply. Only where the process really runs under gVisor.
+	GVisor bool
 }
 
 // Net is what a plugin may reach.

@@ -453,6 +453,7 @@
  "plugins.sdk.sandbox": "Abschottung",
  "plugins.sdk.sandbox_landlock": "Landlock (Version {abi}) und seccomp",
  "plugins.sdk.sandbox_off": "Aus",
+ "plugins.sdk.sandbox_gvisor": "gVisor und seccomp",
  "plugins.sdk.in_runner": "im Läufer (eigener Benutzer, kein Netz)",
  "plugins.sdk.in_wiki": "im Prozess des Wikis (nur zur Entwicklung)",
  "plugins.sdk.settings_title": "Einstellungen von {name}",

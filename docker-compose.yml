@@ -121,7 +121,8 @@ services:
     cpus: ${EWIKI_PLUGINS_CPUS:-2}
     entrypoint: ["ewiki"]
     command: ["plugin-runner", "--socket", "/plugins/run/runner.sock", "--secret-file", "/plugins/runner.secret",
-      "--programs", "/plugins/programs", "--data", "/plugins/data", "--wiki-uid", "${EWIKI_UID:?run ./docker-setup.sh}"]
+      "--programs", "/plugins/programs", "--data", "/plugins/data", "--wiki-uid", "${EWIKI_UID:?run ./docker-setup.sh}",
+      "--sandbox", "${EWIKI_PLUGINS_SANDBOX:-landlock}"]
     volumes:
       - ./data/plugins/programs:/plugins/programs:ro
       - ./data/plugins/data:/plugins/data

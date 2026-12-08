@@ -155,7 +155,7 @@ Plugins
                                 server's interface or API
   plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
                                 call an action of an SDK plugin (checked like any request)
-  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
+  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox gvisor|off]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)
   plugin generate               regenerate plugins/all/zz_generated.go

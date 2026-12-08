@@ -24,12 +24,12 @@ func (e *env) pluginRunner(args []string) error {
 	programs := fs.String("programs", "", "the only directory the plugins' programs may come from")
 	data := fs.String("data", "", "directory of the plugins' own directories, the same path as the wiki's plugins.runner.data")
 	wikiUID := fs.Int("wiki-uid", -1, "the Linux user id of the wiki, the only one that may talk to the runner")
-	sandbox := fs.String("sandbox", "landlock", "landlock (the default) or off, as plugins.sandbox of the wiki")
+	sandbox := fs.String("sandbox", "landlock", "landlock (the default), gvisor (the runner runs under gVisor) or off (as plugins.sandbox: off of the wiki)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *sandbox != "landlock" && *sandbox != "off" {
-		return errors.New("--sandbox: landlock or off")
+	if *sandbox != "landlock" && *sandbox != "gvisor" && *sandbox != "off" {
+		return errors.New("--sandbox: landlock, gvisor or off")
 	}
 	secret, err := os.ReadFile(*secretFile) // #nosec G304 -- a path the operator gives
 	if err != nil {
@@ -40,7 +40,7 @@ func (e *env) pluginRunner(args []string) error {
 		return err
 	}
 	srv, err := pluginrunner.New(pluginrunner.Config{Socket: *socket, Secret: secret, Programs: *programs, Data: *data,
-		WikiUID: *wikiUID, Launcher: self, SandboxOff: *sandbox == "off"}, e.log)
+		WikiUID: *wikiUID, Launcher: self, SandboxOff: *sandbox == "off", GVisor: *sandbox == "gvisor"}, e.log)
 	if err != nil {
 		return err
 	}

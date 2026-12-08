@@ -1,0 +1,17 @@
+# The runner of SDK plugins under gVisor (runtime runsc): a kernel in user
+# space between the plugins and the host's kernel, which also protects
+# against holes in the Linux kernel. Use it in addition to
+# docker-compose.yml (COMPOSE_FILE in .env, set by ./docker-setup.sh with
+# EWIKI_PLUGINS_SANDBOX=gvisor).
+#
+# Requirements on the host (see docs/en/admin/plugins.md):
+#   - gVisor installed and registered with Docker as the runtime "runsc";
+#   - Unix sockets across the sandbox allowed for that runtime
+#     ("runtimeArgs": ["--host-uds=all"] in /etc/docker/daemon.json).
+#
+# gVisor has no Landlock: gVisor keeps the plugins away from the host's
+# files; the seccomp filter and the limits apply as everywhere. Plugins of
+# the same runner are not separated from each other by Landlock here.
+services:
+  plugins:
+    runtime: runsc

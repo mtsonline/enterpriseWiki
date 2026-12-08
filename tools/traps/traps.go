@@ -4239,8 +4239,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.sandbox-confine", About: "a plugin runs without its sandbox",
 		File: "internal/sdkhost/sandbox.go",
-		Old:  "\tif err := confine(dir, program); err != nil {",
-		New:  "\tif err := error(nil); err != nil && dir == \"\" {",
+		Old:  "\t} else if err := confine(dir, program); err != nil {",
+		New:  "\t} else if err := error(nil); err != nil && dir == \"\" {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
 	},
 	{
@@ -4435,8 +4435,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.seccomp-off", About: "the sandbox of an SDK plugin has no seccomp filter (UDP and, on older kernels, TCP and signals are open)",
 		File: "internal/sdkhost/sandbox.go",
-		Old:  "\treturn seccompConfine()",
-		New:  "\treturn nil",
+		Old:  "\t// (see seccomp.go)\n\treturn seccompConfine()",
+		New:  "\t// (see seccomp.go)\n\treturn nil",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
 	},
 	{
@@ -4529,6 +4529,27 @@ var traps = []trap{
 		Old:  "\t\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
 		New:  "\t\tif res.StatusCode == http.StatusBadRequest {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefusalIsFinal$",
+	},
+	{
+		ID: "sdkhost.gvisor-claim", About: "a plugin starts without Landlock because gVisor is only claimed",
+		File: "internal/sdkhost/spawn.go",
+		Old:  "\tcase s.GVisor && !InGVisor():",
+		New:  "\tcase s.GVisor && InGVisor() && false:",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestGVisorOnlyWhereReal$",
+	},
+	{
+		ID: "sdkhost.gvisor-launcher", About: "the launcher skips Landlock because gVisor is only claimed",
+		File: "internal/sdkhost/sandbox.go",
+		Old:  "\tif !InGVisor() {\n\t\treturn errors.New(\"not running under gVisor\")",
+		New:  "\tif InGVisor() && false {\n\t\treturn errors.New(\"not running under gVisor\")",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestGVisorOnlyWhereReal$",
+	},
+	{
+		ID: "pluginrunner.gvisor-claim", About: "the runner starts plugins without Landlock because gVisor is only claimed",
+		File: "internal/pluginrunner/runner.go",
+		Old:  "\tcase cfg.GVisor && !sdkhost.InGVisor():",
+		New:  "\tcase cfg.GVisor && sdkhost.InGVisor() && false:",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerGVisorOnlyWhereReal$",
 	},
 	{
 		ID: "keys.openbao-verify", About: "a signature of OpenBao is used without checking it",

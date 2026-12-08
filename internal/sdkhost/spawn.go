@@ -21,8 +21,16 @@ type LocalSpawner struct{}
 // Sandbox: Landlock of this kernel; never unconfined unless the operator
 // said so (plugins.sandbox: off).
 func (LocalSpawner) Sandbox(s Sandbox) (string, error) {
-	if s.Off {
+	switch {
+	case s.Off:
 		return "off", nil
+	case s.GVisor && !InGVisor():
+		return "", errors.New("gVisor is asked for, but this process does not run under gVisor")
+	case s.GVisor:
+		if !filepath.IsAbs(s.Launcher) {
+			return "", errors.New("no launcher for the sandbox")
+		}
+		return "gvisor", nil
 	}
 	abi := LandlockABI()
 	switch {
@@ -42,7 +50,7 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	cmd := exec.Command(s.Binary) // #nosec G204 -- the program of an installed plugin
 	if !s.Sandbox.Off {
 		cmd = exec.Command(s.Sandbox.Launcher, SandboxArg, s.Dir, s.Binary, // #nosec G204 -- the wiki's own program
-			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10))
+			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10), sandboxMode(s.Sandbox))
 	}
 	cmd.Dir = s.Dir
 	cmd.Env = pluginEnv(s.Dir, lim)
@@ -76,6 +84,14 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 		}
 	}
 	return p, nil
+}
+
+// sandboxMode is the launcher's last argument.
+func sandboxMode(s Sandbox) string {
+	if s.GVisor {
+		return "gvisor"
+	}
+	return "landlock"
 }
 
 // pluginEnv is the whole environment of a plugin: nothing of the wiki's.

@@ -643,12 +643,39 @@ jobs:
       - name: upgrade test with the official images (copy and --link)
         run: scripts/test-docker-postgres.sh ${{ matrix.from }} ${{ matrix.from == needs.pg-versions.outputs.oldest && '--full' || '' }}
 
+  # The runner of SDK plugins under gVisor (runtime runsc): the same probe
+  # as in the job docker, with gVisor instead of Landlock.
+  gvisor:
+    name: Runner of SDK plugins under gVisor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Go version from go.mod
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      - name: install gVisor (signed apt repository) and register runsc with Unix sockets across the sandbox
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq runsc
+          sudo mkdir -p /etc/docker
+          echo '{"runtimes": {"runsc": {"path": "/usr/bin/runsc", "runtimeArgs": ["--host-uds=all"]}}}' | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
+      - run: docker build --target lite -t enterprisewiki:ci .
+      - name: the image runs under gVisor
+        run: docker run --rm --runtime=runsc --entrypoint dmesg enterprisewiki:ci | grep -q 'Starting gVisor'
+      - name: runner under gVisor (probe plugin through the wiki)
+        run: scripts/test-docker-runner.sh enterprisewiki:ci gvisor
+
   # One stable check for the branch protection of main: the names of the
   # matrix jobs change with the PostgreSQL versions, this one never does.
   result:
     name: CI result
     if: always()
-    needs: [backend, security, e2e, docker, office, auth, search, crowdsec, plugins, pg-versions, compose]
+    needs: [backend, security, e2e, docker, office, auth, search, crowdsec, plugins, pg-versions, compose, gvisor]
     runs-on: ubuntu-latest
     steps:
       - name: all jobs succeeded
