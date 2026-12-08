@@ -2,8 +2,10 @@ package mail
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io"
 	"mime"
+	"mime/multipart"
 	netmail "net/mail"
 	"strings"
 	"testing"
@@ -109,5 +111,65 @@ body
 	}
 	if len(ParseBounce([]byte("From: a@b\r\nSubject: Hello\r\n\r\nnot a bounce"))) != 0 {
 		t.Fatal("normal mail treated as bounce")
+	}
+}
+
+// TestSanitizeHTML: what others write as HTML for an e-mail keeps its text
+// and links but loses scripts, styles, images and other link schemes.
+func TestSanitizeHTML(t *testing.T) {
+	got := SanitizeHTML(`<p onclick="x()">Hi <b>you</b> <a href="https://example.com/a">link</a> <a href="javascript:alert(1)">bad</a></p>` +
+		`<img src="https://example.com/pixel.gif"><script>alert(1)</script><style>p{}</style><table><tr><td colspan="2">x</td></tr></table>`)
+	for _, gone := range []string{"onclick", "javascript", "<img", "pixel", "<script", "alert(1)", "<style"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("%q left in %s", gone, got)
+		}
+	}
+	for _, kept := range []string{"<b>you</b>", `href="https://example.com/a"`, `rel="nofollow"`, `<td colspan="2">x</td>`} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("%q lost in %s", kept, got)
+		}
+	}
+}
+
+// TestBuildAttachments: files go into a multipart/mixed entity after the
+// text and HTML, base64 and with a safe name; a type of the caller with
+// parameters or a multipart type is not taken over.
+func TestBuildAttachments(t *testing.T) {
+	data := BuildMessage(BuildInput{From: "wiki@example.com", To: []string{"a@example.com"}, Subject: "S", Text: "Body", Now: time.Now(),
+		Attachments: []Attachment{{Name: "../Bericht März.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.7 x")},
+			{Name: "evil\r\nBcc: x@example.com", ContentType: "multipart/mixed; boundary=x", Data: []byte("x")}}})
+	msg, err := netmail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Header.Get("Bcc") != "" {
+		t.Fatal("a header was injected")
+	}
+	mt, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/mixed" {
+		t.Fatalf("type %s %v", mt, err)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	var parts []string
+	for {
+		p, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		ct, _, _ := mime.ParseMediaType(p.Header.Get("Content-Type"))
+		parts = append(parts, ct+" "+p.FileName())
+		if ct == "application/pdf" {
+			b, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, p))
+			if err != nil || string(b) != "%PDF-1.7 x" {
+				t.Fatalf("attachment %q %v", b, err)
+			}
+		}
+	}
+	want := []string{"multipart/alternative ", "application/pdf ..Bericht März.pdf", "application/octet-stream evilBcc: x@example.com"}
+	if strings.Join(parts, "|") != strings.Join(want, "|") {
+		t.Fatalf("parts %q", parts)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 )
@@ -88,7 +89,7 @@ func TestCheckNotification(t *testing.T) {
 // TestCheckMail: the wiki checks an e-mail of a plugin's outbox again.
 func TestCheckMail(t *testing.T) {
 	ok := outboxMail{Site: "main", People: []int64{3}, Subject: map[string]string{"en": "S"}, Body: map[string]string{"en": "Text"}}
-	if err := checkMail(ok); err != nil {
+	if err := checkMail(ok, config.SDKPluginOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(m *outboxMail){
@@ -102,8 +103,46 @@ func TestCheckMail(t *testing.T) {
 	} {
 		m := ok
 		change(&m)
-		if err := checkMail(m); !errors.Is(err, plugindb.ErrInvalid) {
+		if err := checkMail(m, config.SDKPluginOptions{}); !errors.Is(err, plugindb.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// what the administrator did not allow for the plugin fails at once
+	file := []mail.Attachment{{Name: "a.pdf", ContentType: "application/pdf", Data: []byte("x")}}
+	all := config.SDKPluginOptions{MailExternal: true, MailHTML: true, MailAttachments: true}
+	for name, change := range map[string]func(m *outboxMail, o *config.SDKPluginOptions){
+		"other address": func(m *outboxMail, o *config.SDKPluginOptions) {
+			m.Addresses = []string{"x@example.com"}
+			o.MailExternal = false
+		},
+		"HTML": func(m *outboxMail, o *config.SDKPluginOptions) {
+			m.HTML = map[string]string{"en": "<p>x</p>"}
+			o.MailHTML = false
+		},
+		"attachment": func(m *outboxMail, o *config.SDKPluginOptions) { m.Attachments = file; o.MailAttachments = false },
+	} {
+		m, o := ok, all
+		change(&m, &o)
+		if err := checkMail(m, o); !errors.Is(err, plugindb.ErrNotGranted) {
+			t.Errorf("%s not allowed: %v", name, err)
+		}
+		if err := checkMail(m, all); err != nil {
+			t.Errorf("%s allowed: %v", name, err)
+		}
+	}
+	for _, bad := range []string{"Name <x@example.com>", "x@example.com, y@example.com", "x", "x@example.com\r\nBcc: y@example.com"} {
+		m := ok
+		m.Addresses = []string{bad}
+		if err := checkMail(m, all); !errors.Is(err, plugindb.ErrInvalid) {
+			t.Errorf("address %q: %v", bad, err)
+		}
+	}
+	m := ok
+	m.Attachments = make([]mail.Attachment, 11)
+	for i := range m.Attachments {
+		m.Attachments[i] = file[0]
+	}
+	if err := checkMail(m, all); !errors.Is(err, plugindb.ErrInvalid) {
+		t.Errorf("11 attachments: %v", err)
 	}
 }

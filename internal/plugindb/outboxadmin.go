@@ -114,3 +114,18 @@ func changeFailed(ctx context.Context, c *pgx.Conn, sql, uid string, record func
 }
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// SetMailOptions writes the administrator's switches for e-mails into the
+// outbox of a running plugin's database at once (else they reach it with
+// its next start); the wiki checks every entry against them again anyway.
+func SetMailOptions(ctx context.Context, c *pgx.Conn, acct Account, out Outbound) error {
+	owner := pgx.Identifier{outboxRoleName(acct.Role)}.Sanitize()
+	return pgx.BeginFunc(ctx, c, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL ROLE `+owner); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE ewiki_outbox.config SET mail_external = $1, mail_html = $2, mail_attachments = $3`,
+			out.MailExternal, out.MailHTML, out.MailAttachments)
+		return err
+	})
+}

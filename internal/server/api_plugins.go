@@ -159,6 +159,40 @@ func (s *Server) routesPlugins() {
 		}
 		return h.NoContent{}, err
 	})
+	// action: core.plugins.sdk.options.get (what the administrator allowed an SDK plugin beyond its grants)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/options", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Config.Get().Plugins.SDKOptions[id], nil
+	})
+	// action: core.plugins.sdk.options.set (critical: e-mail to other addresses, HTML, attachments; needs a recent sign-in)
+	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/options", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in config.SDKPluginOptions
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.Instance.SetPluginOptions(r.Context(), id, in); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
+			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments})
+		return in, nil
+	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {
@@ -472,4 +506,17 @@ func (s *Server) pluginEvent(r *http.Request) (string, int64, error) {
 		return "", 0, apperr.NotFound("failed event")
 	}
 	return r.PathValue("id"), ev, nil
+}
+
+// sdkPluginID is the id of a configured SDK plugin in the route.
+func (s *Server) sdkPluginID(r *http.Request) (string, error) {
+	id := r.PathValue("id")
+	if s.app.Instance != nil {
+		for _, p := range s.app.Instance.SDK.List() {
+			if p.ID == id && id != "" {
+				return id, nil
+			}
+		}
+	}
+	return "", apperr.NotFound("plugin")
 }

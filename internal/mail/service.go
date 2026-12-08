@@ -275,9 +275,13 @@ func (s *Service) Enqueue(ctx context.Context, q db.Querier, m Message) (int64, 
 		ownerID = &owner
 	}
 	var id int64
-	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
-		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar).Scan(&id)
+	attachments := m.Attachments
+	if attachments == nil {
+		attachments = []Attachment{}
+	}
+	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
+		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar, attachments).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -303,7 +307,7 @@ func (s *Service) SendNow(ctx context.Context, m Message) error {
 	if t == nil {
 		return apperr.BadRequest("no mail server is configured (mail.transport / mail.smtp.host) and no sendmail binary was found")
 	}
-	data, err := s.render(ctx, BuildInput{From: m.From, FromName: m.FromName, ReplyTo: m.ReplyTo, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Calendar: m.Calendar, Now: time.Now()}, 0)
+	data, err := s.render(ctx, BuildInput{From: m.From, FromName: m.FromName, ReplyTo: m.ReplyTo, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Calendar: m.Calendar, Attachments: m.Attachments, Now: time.Now()}, 0)
 	if err != nil {
 		return apperr.BadRequest("the message cannot be signed: %s", err.Error())
 	}
@@ -342,6 +346,7 @@ type claimed struct {
 	to, cc                  []string
 	subject, text, html     string
 	calendar                string
+	attachments             []Attachment
 	ownerID                 *int64
 	report                  bool
 }
@@ -479,14 +484,14 @@ func (s *Service) claim(ctx context.Context, n int) ([]claimed, error) {
 	rows, err := s.pool.Query(ctx, `UPDATE mail_outbox o SET lease_until = now() + $2::interval
 		WHERE o.id IN (SELECT id FROM mail_outbox WHERE status='queued' AND next_attempt_at <= now()
 			AND (lease_until IS NULL OR lease_until < now()) ORDER BY priority DESC, id LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar`,
+		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments`,
 		n, fmt.Sprintf("%d seconds", int(LeaseTime.Seconds())))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (claimed, error) {
 		var c claimed
-		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar)
+		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments)
 	})
 }
 
@@ -522,7 +527,7 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 	if err != nil {
 		return 0, false, err
 	}
-	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar,
+	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: m.attachments,
 		Headers: map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10)}, Now: time.Now()}, m.id)
 	if err != nil {
 		// cannot be signed now (e.g. expired certificate with "hold"): stays queued
