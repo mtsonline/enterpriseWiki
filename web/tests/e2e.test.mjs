@@ -617,7 +617,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     const row = box.locator('tr', { hasText: `Too many ${run}` });
     await row.getByText(/core\.plugins\.sdk_notify_recipients/).waitFor();
     await a11y('SDK plugin outbox with a failed entry');
-    await row.getByRole('button', { name: /^(try entry .* again|eintrag .* erneut versuchen)$/i }).click();
+    await row.getByRole('button', { name: /^(try again: entry |erneut versuchen: eintrag )/i }).click();
     await page.locator('.ew-toasts', { hasText: /waits again|wartet wieder/i }).waitFor();
     // still too many: it fails again and comes back to the list
     let again;
@@ -629,7 +629,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     assert.ok(again, 'failed again');
     await page.reload();
     await idle();
-    await row.getByRole('button', { name: /^(discard entry|eintrag .* verwerfen)/i }).click();
+    await row.getByRole('button', { name: /^(discard: entry |verwerfen: eintrag )/i }).click();
     const dlg = page.getByRole('dialog');
     await dlg.getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
     await page.locator('.ew-toasts', { hasText: /was discarded|wurde verworfen/i }).waitFor();
