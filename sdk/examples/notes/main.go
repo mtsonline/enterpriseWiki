@@ -6,7 +6,9 @@
 // plugin never sees a password of the database and reaches nothing but
 // its own database. Each added or deleted note goes into the wiki's
 // audit log through the outbox, in the same transaction as the note (grant
-// audit.write). Any PostgreSQL driver works; this one uses pgx with
+// audit.write). It also counts how often each page of the wiki changed,
+// from the events it subscribed to, each exactly once (GET
+// changes/{element}). Any PostgreSQL driver works; this one uses pgx with
 // database/sql.
 package main
 
@@ -37,6 +39,8 @@ type notes struct {
 	host *plugin.Host
 	mu   sync.Mutex
 	db   *sql.DB
+	// stop ends the subscription to the wiki's events
+	stop context.CancelFunc
 }
 
 // Start opens the database. The host has prepared the schema before the
@@ -52,15 +56,38 @@ func (n *notes) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	}
 	// below the host's limit of connections per plugin
 	db.SetMaxOpenConns(4)
+	// the events of pages (manifest: events), each counted exactly once
+	ctx, stop := context.WithCancel(context.Background())
+	go func() {
+		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, countChange))
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "events:", err)
+		}
+	}()
 	n.mu.Lock()
-	n.db = db
+	n.db, n.stop = db, stop
 	n.mu.Unlock()
 	return &pluginv1.StartResponse{}, nil
+}
+
+// countChange counts a change of a page, in the transaction in which the
+// SDK records the event as handled.
+func countChange(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	id, err := strconv.ParseInt(ev.GetObject().GetId(), 10, 64)
+	if err != nil || ev.GetObject().GetKind() != "element" {
+		return nil // nothing to count
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO page_changes (element_id, changes, last_event) VALUES ($1, 1, $2)
+		ON CONFLICT (element_id) DO UPDATE SET changes = page_changes.changes + 1, last_event = EXCLUDED.last_event`, id, ev.GetType())
+	return err
 }
 
 func (n *notes) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if n.stop != nil {
+		n.stop()
+	}
 	if n.db != nil {
 		_ = n.db.Close()
 		n.db = nil
@@ -126,6 +153,22 @@ func (n *notes) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"notes": out})
+	})
+	mux.HandleFunc("GET /changes/{element}", func(w http.ResponseWriter, r *http.Request) {
+		db := n.database()
+		if db == nil {
+			http.Error(w, "not started", http.StatusServiceUnavailable)
+			return
+		}
+		var changes int
+		var last string
+		err := db.QueryRowContext(r.Context(), `SELECT changes, last_event FROM page_changes WHERE element_id = $1`, r.PathValue("element")).Scan(&changes, &last)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "the database did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"changes": changes, "last_event": last})
 	})
 	mux.HandleFunc("POST /notes", func(w http.ResponseWriter, r *http.Request) {
 		db := n.database()

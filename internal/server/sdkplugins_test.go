@@ -239,7 +239,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send", "mail.send"}}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send", "mail.send", "content.read"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at
@@ -518,6 +518,32 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if !c.find("mailed@example.com", "By mail") {
 		t.Fatalf("the text of the note: %+v", c.msgs)
 	}
+
+	// events: the plugin counts each change of a page exactly once
+	// (core.element.*), delivered over its stream and acknowledged
+	var page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Counted", "body": htmlBody("<p>One</p>")}, &page, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Counted", "body": htmlBody("<p>Two</p>"), "base_rev": 1}, nil, 200)
+	var counted struct {
+		Changes   int    `json:"changes"`
+		LastEvent string `json:"last_event"`
+	}
+	waitFor("the plugin to count the changes", func() bool {
+		admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/changes/%d", page.ID), nil, &counted, 200)
+		return counted.Changes >= 2
+	})
+	if counted.Changes != 2 || counted.LastEvent != "core.element.updated" {
+		t.Fatalf("counted %+v", counted)
+	}
+	waitFor("the events to be acknowledged", func() bool {
+		var left int
+		if err := e.app.Instance.Shared.QueryRow(cctx, `SELECT count(*) FROM sdk_events WHERE plugin_id = 'example.notes'`).Scan(&left); err != nil {
+			t.Fatal(err)
+		}
+		return left == 0
+	})
 	var kept, retried int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE action = 'plugin.outbox.discard' AND after->'body'->>'action' LIKE 'example.notes.note.%'),
 		count(*) FILTER (WHERE action = 'plugin.outbox.retry') FROM audit_log WHERE after->>'plugin' = 'example.notes' AND user_id IS NOT NULL`).Scan(&kept, &retried); err != nil || kept != 1 || retried != 1 {
