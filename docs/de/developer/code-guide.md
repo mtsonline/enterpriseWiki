@@ -91,7 +91,8 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`server`](../../../internal/server/) | die REST-API (`/api/v1`) und die Auslieferung des Frontends; Routen nach Bereich, siehe unten |
 | [`shellcmd`](../../../internal/shellcmd/) | Shell-Befehle von Makro und Workflow-Schritten: Freigabe nach genauem Text, sicheres Ausführen |
 | [`signature`](../../../internal/signature/) | Nachweise mit Verfahren von Plugins signieren, prüfbare Belege |
-| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung |
+| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung; Text aus PDFs für die Suche (`PDFText` mit Grenzen für entpackte Bytes und Text) |
+| [`toolrun`](../../../internal/toolrun/) | externe Werkzeuge, die fremde Dateien lesen (poppler für PDFs), mit Grenzen des Kernels (Speicher, CPU-Zeit, Dateigröße, keine Speicherabbilder) über das Programm des Wikis als Starter, dazu Zeit- und Ausgabegrenze |
 | [`tlsutil`](../../../internal/tlsutil/) | TLS für Mail- und Verzeichnisserver, mit eigener Zertifizierungsstelle |
 | [`version`](../../../internal/version/) | Build-Informationen |
 | [`watch`](../../../internal/watch/) | Kategorien und Elemente beobachten, E-Mails über Änderungen |

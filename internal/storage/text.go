@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mtsonline/enterprisewiki/internal/toolrun"
 )
 
 // MaxText is the maximum amount of extracted text kept for the search index.
@@ -33,7 +35,7 @@ func (s *Store) ExtractText(ctx context.Context, f *File) string {
 		if err != nil {
 			return ""
 		}
-		return clip(PDFText(b))
+		return clip(PDFText(ctx, b))
 	case strings.HasPrefix(f.Mime, "text/") && !strings.Contains(f.Mime, "html"), f.Mime == "application/json":
 		fh, err := s.Open(f.Hash)
 		if err != nil {
@@ -60,14 +62,16 @@ func clip(s string) string {
 	return s
 }
 
+// pdftotextLimits: an uploaded PDF must not exhaust the server (security
+// review N6, N12). More text than the index keeps is cut off.
+var pdftotextLimits = toolrun.Limits{Memory: 1 << 30, CPUSeconds: 30, FileBytes: 1 << 20, Output: 4 * MaxText, Timeout: 30 * time.Second}
+
 func pdftotext(ctx context.Context, path string) string {
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "-q", "-enc", "UTF-8", path, "-").Output() // #nosec G204 -- path of a stored file (generated, never starts with "-")
+	out, err := toolrun.Output(ctx, pdftotextLimits, true, bin, "-q", "-enc", "UTF-8", path, "-") // path of a stored file (generated, never starts with "-")
 	if err != nil {
 		return ""
 	}
@@ -80,13 +84,33 @@ var (
 	strRe    = regexp.MustCompile(`\((?:\\.|[^\\)])*\)`)
 )
 
+// Limits of the fallback extractor (security review N6): an uploaded PDF
+// of a few MB could otherwise inflate to gigabytes of text. The text
+// collected stops at what the index keeps (with room for the white space
+// clip removes), the bytes inflated in all streams together and the
+// number of streams are bounded, and a cancelled request stops it.
+const (
+	pdfMaxStreams   = 2000
+	pdfMaxStream    = 8 << 20  // inflated bytes of one stream
+	pdfMaxInflated  = 64 << 20 // inflated bytes of all streams
+	pdfMaxCollected = 2 * MaxText
+)
+
 // PDFText is a small fallback extractor for PDFs with simple (WinAnsi /
 // standard encoded) fonts: it inflates FlateDecode streams and collects the
-// strings of the text-showing operators Tj, TJ, ' and ".
-func PDFText(b []byte) string {
+// strings of the text-showing operators Tj, TJ, ' and ", within the limits
+// above.
+func PDFText(ctx context.Context, b []byte) string {
 	var out strings.Builder
+	inflated := 0
 	idx := streamRe.FindAllSubmatchIndex(b, -1)
+	if len(idx) > pdfMaxStreams {
+		idx = idx[:pdfMaxStreams]
+	}
 	for _, m := range idx {
+		if ctx.Err() != nil || out.Len() >= pdfMaxCollected || inflated >= pdfMaxInflated {
+			break
+		}
 		dict := string(b[m[2]:m[3]])
 		start := m[1]
 		end := bytes.Index(b[start:], []byte("endstream"))
@@ -99,8 +123,10 @@ func PDFText(b []byte) string {
 			if err != nil {
 				continue
 			}
-			dec, _ := io.ReadAll(io.LimitReader(zr, 32<<20))
+			room := min(pdfMaxStream, pdfMaxInflated-inflated)
+			dec, _ := io.ReadAll(io.LimitReader(zr, int64(room)))
 			_ = zr.Close()
+			inflated += len(dec)
 			data = dec
 		} else if strings.Contains(dict, "/Filter") {
 			continue // other filters (images etc.) are not text
@@ -113,6 +139,9 @@ func PDFText(b []byte) string {
 				out.WriteString(unescapePDF(sm[1 : len(sm)-1]))
 			}
 			out.WriteByte(' ')
+			if out.Len() >= pdfMaxCollected {
+				break
+			}
 		}
 		out.WriteByte('\n')
 	}

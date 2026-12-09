@@ -3936,8 +3936,12 @@ test('switching to a template without placements offers to take over those of th
     await dialog.waitFor();
     await a11y('offer to take over the placements');
     const copied = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/placements/copy');
+    // the page reloads itself afterwards: waited for, so no call of a later
+    // step (or test) runs into the reload
+    const reloaded = page.waitForEvent('load');
     await dialog.getByRole('button', { name: /^(take over|übernehmen)$/i }).click();
     assert.equal((await copied).status(), 200);
+    await reloaded;
     const usage = await call('GET', '/api/v1/admin/templates/usage');
     assert.ok(usage.placements[tpl.id] > 0, 'the new template has the placements now');
     const mine = await call('GET', `/api/v1/placements/site?template=${encodeURIComponent(tpl.id)}`);
@@ -8020,9 +8024,10 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
     await page.getByLabel(/^(message|hinweis) \((english|englisch)\)/i).fill(`Moving the server ${run}.`);
     await a11y('maintenance settings');
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/maintenance') && r.request().method() === 'PUT');
+    const reloadedOn = page.waitForEvent('load'); // the page reloads itself after saving
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await saved).status(), 200);
-    await page.waitForLoadState('load');
+    await reloadedOn;
     await idle();
     // the administrator: a bar, and changes still work
     await page.getByRole('region', { name: /^(maintenance|wartung)$/i }).getByText(/as an administrator you can still change|als administrator können sie weiterhin/i).waitFor();
@@ -8049,8 +8054,12 @@ test('maintenance: read-only with a message, then closed; administrators keep wo
     await idle();
     await page.getByLabel(/^(mode|modus)/i).selectOption('');
     const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/maintenance') && r.request().method() === 'PUT');
+    // the page reloads itself after saving: waited for, so the next test
+    // does not run into the reload
+    const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     assert.equal((await off).status(), 200);
+    await reloaded;
     assert.equal((await call('GET', '/api/v1/admin/maintenance')).mode, '');
   } finally {
     // never leave the wiki in maintenance (the jobs of the later tests would wait)
