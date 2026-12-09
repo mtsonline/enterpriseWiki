@@ -75,9 +75,13 @@ CREATE TABLE sso_replay (
 );
 
 -- Pending single sign-on logins (OIDC, SAML): state, nonce, PKCE verifier.
+-- browser_hash binds the login to the browser that started it (the hash
+-- of a token in a cookie of that browser): a callback URL taken from one
+-- browser does not sign in another one (login CSRF).
 CREATE TABLE sso_states (
     state      text PRIMARY KEY,
     provider   text NOT NULL,
+    browser_hash bytea NOT NULL,
     nonce      text NOT NULL,
     verifier   text NOT NULL,
     next       text NOT NULL DEFAULT '/',

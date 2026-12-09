@@ -373,13 +373,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (context.C
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
-		// S-07: also without a session (sign-in, guest forms) a changing
-		// request needs the header: no foreign page can sign a visitor in
-		// to an account of the attacker (login CSRF)
-		if strings.HasPrefix(r.URL.Path, "/api/") && !safeMethod(r.Method) && r.Header.Get(csrfHeader) != csrfValue {
-			return ctx, &apperr.Error{Status: http.StatusForbidden, Code: "csrf", Msg: "missing X-Requested-With header"}
-		}
-		return ctx, nil
+		return ctx, guestCSRF(r)
 	}
 	if r.Header.Get("X-Ewiki-Background") == "1" {
 		ctx = auth.WithBackground(ctx)
@@ -389,8 +383,11 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (context.C
 		return ctx, err // the session stays valid in the allowed networks
 	}
 	if err != nil {
+		// an invalid or expired session makes the request a guest's, with
+		// the same check (security review N1: a planted cookie must not
+		// skip it)
 		s.clearCookie(w)
-		return ctx, nil
+		return ctx, guestCSRF(r)
 	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -480,4 +477,14 @@ func (s *Server) isTrustedProxy(r *http.Request) bool {
 		return false
 	}
 	return isTrusted(trusted, s.peerIP(r))
+}
+
+// guestCSRF (S-07): also without a valid session (sign-in, guest forms) a
+// changing request needs the header, so no foreign page can sign a
+// visitor in to an account of the attacker (login CSRF).
+func guestCSRF(r *http.Request) error {
+	if strings.HasPrefix(r.URL.Path, "/api/") && !safeMethod(r.Method) && r.Header.Get(csrfHeader) != csrfValue {
+		return &apperr.Error{Status: http.StatusForbidden, Code: "csrf", Msg: "missing X-Requested-With header"}
+	}
+	return nil
 }
