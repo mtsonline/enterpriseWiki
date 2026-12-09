@@ -1,5 +1,7 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "the account approves key actions; only an administrator can change it": "Das Konto gibt Schlüsselaktionen frei; nur ein Administrator kann es ändern",
+ "this key may not change anything": "Dieser Schlüssel darf nichts ändern",
  "%s is not a CycloneDX bill of materials in JSON": "%s ist keine Stückliste im Format CycloneDX (JSON)",
  "action not found": "Aktion nicht gefunden",
  "add a key or remove one": "Fügen Sie einen Schlüssel hinzu oder entfernen Sie einen",
