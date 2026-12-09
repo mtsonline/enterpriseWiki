@@ -108,13 +108,93 @@ func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error 
 	return rows.Err()
 }
 
-// guardTarget prevents changes to administrators by non-administrators.
+// guardTarget: who is not an administrator changes another account only
+// if it is no administrator (nor instance administrator) and has no
+// permission the caller lacks. Taking over an account (its password, its
+// addresses, its sign-ins, its second factor) must never give the caller
+// more rights than it has: the same rule as for assigning roles
+// (guardRoles). Every function that changes another account calls it.
 // With shared accounts, instance administrators count as administrators
 // of every site as well (they are, see principalCols).
 func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) error {
+	approver, err := s.checkTarget(ctx, q, uid)
+	if err != nil || !approver {
+		return err
+	}
+	return s.noticeApprover(ctx, q, uid)
+}
+
+// approverRoles: roles of the account u.id that let it approve key actions
+// (core.keys.approve or an administrator role, directly or through a
+// group; the same as eligibleSQL of internal/keys).
+const approverRoles = `SELECT 1 FROM roles r WHERE (r.is_admin OR 'core.keys.approve' = ANY(r.permissions)) AND (
+		r.id IN (SELECT role_id FROM user_roles WHERE user_id=u.id) OR
+		r.id IN (SELECT gr.role_id FROM group_roles gr JOIN user_groups ug ON ug.group_id=gr.group_id WHERE ug.user_id=u.id))`
+
+// checkTarget is the check of guardTarget without the notice (for reading
+// another account's settings); it reports whether the account approves
+// key actions. Such an account is changed only by an administrator
+// (decision of the project owner, 09.12.2026): someone who approves as
+// well could otherwise take it over and approve twice, which defeats the
+// four-eyes principle (security review R3).
+func (s *Service) checkTarget(ctx context.Context, q db.Querier, uid int64) (bool, error) {
+	var approver bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND EXISTS (`+approverRoles+`))`, uid).Scan(&approver); err != nil {
+		return false, err
+	}
 	if identity.From(ctx).Admin() {
+		return approver, nil
+	}
+	if approver {
+		return true, apperr.Forbidden("the account approves key actions; only an administrator can change it")
+	}
+	return false, s.checkTargetPerms(ctx, q, uid)
+}
+
+// ApproverNotice stores, in the transaction q, the notice to the approvers
+// of key actions (others) that an administrator changes the account
+// target (see App: notifications in the wiki and by e-mail).
+type ApproverNotice func(ctx context.Context, q db.Querier, target int64, others []int64) error
+
+// SetApproverNotice sets how approvers are told about changes of one of
+// them.
+func (s *Service) SetApproverNotice(f ApproverNotice) { s.approverNotice = f }
+
+// noticeApprover tells the other approvers and writes the audit entry
+// before another account that approves key actions is changed. With a
+// transaction of the caller both go with the change; otherwise in a
+// transaction of their own first, so a notice is never lost (if the change
+// fails after it, the approvers learn of the attempt).
+func (s *Service) noticeApprover(ctx context.Context, q db.Querier, uid int64) error {
+	if identity.From(ctx).ID() == uid {
 		return nil
 	}
+	send := func(q db.Querier) error {
+		rows, err := q.Query(ctx, `SELECT u.id FROM users u WHERE NOT u.disabled AND u.id <> $1 AND EXISTS (`+approverRoles+`)`, uid)
+		if err != nil {
+			return err
+		}
+		others, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		if err := audit.Log(ctx, q, "user.approver_changed", "user", uid, nil, map[string]any{"told": len(others)}); err != nil {
+			return err
+		}
+		if s.approverNotice == nil {
+			return nil
+		}
+		return s.approverNotice(ctx, q, uid, others)
+	}
+	if tx, ok := q.(pgx.Tx); ok {
+		return send(tx)
+	}
+	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error { return send(tx) })
+}
+
+// checkTargetPerms: the account is no administrator and has no permission
+// the caller lacks.
+func (s *Service) checkTargetPerms(ctx context.Context, q db.Querier, uid int64) error {
 	var admin bool
 	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM roles r WHERE r.is_admin AND (
 			r.id IN (SELECT role_id FROM user_roles WHERE user_id=$1) OR
@@ -124,6 +204,28 @@ func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) erro
 	}
 	if admin {
 		return apperr.Forbidden("only administrators can change administrators")
+	}
+	// the permissions of the account: of its roles and of its groups' roles
+	rows, err := q.Query(ctx, `SELECT DISTINCT unnest(r.permissions) FROM roles r WHERE
+			r.id IN (SELECT role_id FROM user_roles WHERE user_id=$1) OR
+			r.id IN (SELECT gr.role_id FROM group_roles gr JOIN user_groups ug ON ug.group_id=gr.group_id WHERE ug.user_id=$1)`, uid)
+	if err != nil {
+		return err
+	}
+	perms, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	p := identity.From(ctx)
+	for _, k := range perms {
+		// a permission no longer declared (of a removed plugin) grants
+		// nothing
+		if d, ok := perm.Lookup(k); !ok || d.Scope != perm.Global {
+			continue
+		}
+		if !perm.HasP(p, k) {
+			return apperr.Forbidden("the account has the permission %s, which you do not have; only who has every permission of an account can change it", k)
+		}
 	}
 	return nil
 }
@@ -1408,6 +1510,12 @@ func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (*SSHKe
 	p := identity.From(ctx)
 	if p == nil || p.UserID == 0 {
 		return nil, apperr.ErrUnauthorized
+	}
+	// an SSH key signs in with a full session: added only in the browser
+	// after a recent sign-in, never with a key (an API key would become a
+	// session) and never from an SSH session itself
+	if err := RequireFreshSession(ctx); err != nil {
+		return nil, err
 	}
 	_, fp, err := ParseAuthorizedKey(publicKey)
 	if err != nil {

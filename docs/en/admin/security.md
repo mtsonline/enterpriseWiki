@@ -30,7 +30,8 @@ Under *My profile → API keys*:
 - limited validity (at most `auth.api_key_max_ttl`), revocable at any time,
 - permission mask (view, edit, create, delete, manage permissions). A key **never has more permissions than its owner**; the mask is combined with the current permissions on every request,
 - optionally restricted to a category with its sub-categories,
-- administration functions only with "Allow administration" set explicitly.
+- administration functions only with "Allow administration" set explicitly,
+- **never managing the account itself:** profile, password, e-mail addresses, linked sign-ins, alias, API, SSH and feed keys, second factor and sessions are changed only by who is signed in as the person, never with a key (API, feed, office, plugin); the same holds for what plugins keep for the account (routes `/me` of a plugin, such as a deputy or a second factor). Everyday changes (notifications, inbox, watches, consent) and every change through a plugin need a key that may edit. So a limited key cannot widen itself.
 
 Usage: `Authorization: Bearer ewk_…`
 
@@ -43,7 +44,7 @@ Feed readers and calendar apps cannot sign in, so a personal feed or calendar li
 - Under *My profile → Feed and calendar links* everyone sees their keys with the date of their last use and deletes one or all. Those who manage people (`core.users.manage`) see the names of a person's keys under *Administration → Users → E-mail & sign-ins* and delete all of them, for example when a link got out. CLI: `ewiki me feed-keys list|create|delete|delete-all`, `ewiki user feed-keys ID`, `ewiki user feed-keys-delete ID`.
 
 ### SSH keys (as with GitHub)
-Store your public key under *My profile → SSH keys* (ed25519, ECDSA, RSA). Then:
+Store your public key under *My profile → SSH keys* (ed25519, ECDSA, RSA). This works only in the browser with a sign-in in the last 15 minutes, because signing in with an SSH key gives a full session. Then:
 
 ```bash
 TOKEN=$(scripts/ewiki-ssh-login.sh https://wiki.example.com anna ~/.ssh/id_ed25519)
@@ -65,6 +66,8 @@ There are two kinds of permissions:
 **Who may list users, groups and roles** (people pickers, permission and share dialogs) is set by three permissions each: *List all …* or *List the own …*; with neither, none are shown. "Own" are the groups one belongs to, the roles one has (directly or through a group) and the users who share a group with oneself. Default for signed-in users: only the own ones. Who may not see the list cannot share with these people, groups or roles either. *Manage users*, *Manage groups*, *Assign watches* and *Category administrator* include *list all*. Member counts, the roles of a group and the permissions of a role are only shown with *Manage groups* or *Manage roles*. Note: who manages categories but only sees the own groups can only give permissions to those.
 
 Plugins bring their own permissions (e.g. *Create workflows*, *Moderate comments*); they appear automatically in both selection lists, grouped by plugin.
+
+**Changing other accounts:** who has *Manage users* but is no administrator changes an account only if it has no administrator role and no permission the person lacks. This holds for everything that could take over an account: password, roles and groups, e-mail addresses, linked sign-ins, feed keys, profile, second factor, sessions and the directory id. So nobody gets more permissions through another account than they have; it is the same rule as for assigning roles.
 
 ### Category permissions
 
@@ -200,6 +203,7 @@ Signing keys of webhooks, secrets of authenticator apps, secrets of incoming and
 - what every vote is **signed** with: an advanced signature (for example a passkey, the default), only a passkey, or a qualified signature;
 - **how** approvals count: *any of the approvers* (k of n, in any order) or a *fixed order* – steps one after the other, each a person, group or role of which one approves; the next step comes only after it, anyone of the order may veto at any time, and a person approves at most one step. A changed mode or order is weaker; steps added at the end are stronger;
 - **who** approves: listed people, groups and roles (each also needs the permission to approve), and for a group a minimum of approvals from its members – for example *1 from IT and 1 from data protection*. Nothing listed: everybody with the permission. Groups of categories cannot approve key actions. Only who may approve under the policy of a request can vote on it and is told about it.
+- **Accounts of approvers:** an account that may approve key actions is changed only by an administrator (password, addresses, sign-ins, second factor, sessions). Otherwise someone who manages accounts and approves as well could take over a second account and vote twice. Every such change is in the audit (`user.approver_changed`), and all other approvers get a notification in the wiki and by e-mail.
 
 The upper bounds are limits of the expert settings (*Administration → Expert settings → Keys and certificates*: `core.keys.approvals_max`, `core.keys.wait_hours_max`, `core.keys.valid_hours_max`, `core.keys.approvers_max`, `core.keys.requests_listed`). Without a policy of its own an action needs only the signed confirmation (template *single person*). Templates fill in the policy: *single person*, *four eyes* (one more approval), *departments* (one approval from every chosen group), *waiting time with veto* (24 hours). When two or more people may approve, the page suggests *four eyes*, but never changes a policy by itself. Every vote signs exactly this request (action, parameters, policy, who asked, when, the vote); the signature is kept as evidence and can be checked like every signature (`internal/signature`). Approving and vetoing needs *Approve key actions* (`core.keys.approve`; by default administrators only). A policy that the people there are today could not meet (fewer than approvals + 1 people who may approve) is refused, so nobody locks everybody out. A change that asks more applies at once; a change that asks less (fewer approvals, a shorter wait, a longer validity, a weaker signature, more people who may approve, a lower minimum of a group) becomes a request itself and needs the approvals of the current policy. The action runs in the transaction that marks the request done, so it happens exactly once; a background job (`keys.requests`, every minute) runs approved requests after their waiting time and ends open ones that are no longer valid. Each step is in the key log; everybody who may approve and the person who asked get a notification (kind *Requests for key actions*). API: `GET`/`PUT /api/v1/admin/keys/policies`, `GET`/`POST /api/v1/admin/keys/requests`, `POST …/requests/{id}/sign` (starts the signature of a vote: `{"vote": "confirm"|"approve"|"veto", "method"}`), `POST …/requests/{id}/votes` (`{"vote", "signature": {"token", "answer"}}`), `POST …/requests/{id}/cancel`. A vote needs a signature in the browser, so the command line lists requests and policies (`ewiki keys requests`, `ewiki keys policies`) but cannot vote.
 
