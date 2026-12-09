@@ -5332,7 +5332,7 @@ var traps = []trap{
 		ID: "waf.fail-open", About: "a request the firewall cannot check passes, although refusing is set",
 		File: "plugins/core_waf/plugin.go",
 		Old:  "\treturn v == \"pass\"",
-		New:  "\treturn true",
+		New:  "\treturn v == \"pass\" || true",
 		Pkg:  "./internal/server/", Tests: "^TestWAFMultipartAndErrors$",
 	},
 	{
