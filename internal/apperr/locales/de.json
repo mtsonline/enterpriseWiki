@@ -9,7 +9,6 @@
  "failed event not found": "Fehlgeschlagenes Ereignis nicht gefunden",
  "give a reason of 1 to 500 characters on one line": "Geben Sie einen Grund mit 1 bis 500 Zeichen in einer Zeile an",
  "give the key a name of 1 to 200 characters on one line": "Geben Sie dem Schlüssel einen Namen mit 1 bis 200 Zeichen in einer Zeile",
- "in a cluster, updates that change stored data come in a later version": "Im Cluster kommen Updates, die gespeicherte Daten ändern, in einer späteren Version.",
  "invalid request: %v": "Ungültige Anfrage: %v",
  "key not found": "Schlüssel nicht gefunden",
  "only a waiting package can be installed": "Nur ein wartendes Paket kann installiert werden",

@@ -703,6 +703,87 @@ func TestSDKCluster(t *testing.T) {
 	})
 }
 
+// TestSDKClusterUpdate (decision of 09.12.2026): in a cluster an update
+// with migrations first has every node stop the version before; a node
+// that does not stop it in time makes the update fail before any
+// migration ran, and the version before runs again.
+func TestSDKClusterUpdate(t *testing.T) {
+	v1, v2 := helloPackage(t), helloPackageOf(t, "1.1.0", "1.1.0", true)
+	ctx := context.Background()
+	const other = "node-b 10.0.0.2:8080"
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	run := func(t *testing.T, otherStops bool) (*env, map[string]any) {
+		t.Helper()
+		e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true; c.Mode = "cluster" })
+		admin := e.client()
+		admin.login("admin", adminPW)
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_cluster_wait_seconds": 10}}, nil, 200)
+		if err := e.app.ReportConfig(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e.app.Instance.StartSDKPlugins()
+		if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1, 'instance', $2)`, other, strings.Repeat("0", 64)); err != nil {
+			t.Fatal(err)
+		}
+		// node-b checks each package (and, if otherStops, stops the
+		// version before when asked)
+		submit := func(data []byte) int64 {
+			code, v := admin.upload2(t, base, "package", data)
+			if code != 201 {
+				t.Fatalf("submit: %d %v", code, v)
+			}
+			id := int64(v["id"].(float64))
+			if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,$3)`, id, other, otherStops); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, submit(v1)), map[string]any{}, &rec, 200)
+		if rec["state"] != "active" {
+			t.Fatalf("1.0.0: %v", rec)
+		}
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, submit(v2)), map[string]any{"data_change": true}, &rec, 200)
+		return e, rec
+	}
+	running := func(e *env) string {
+		for _, p := range e.app.Instance.SDK.List() {
+			if p.ID == "example.hello" {
+				return p.Version
+			}
+		}
+		return ""
+	}
+	t.Run("stopped", func(t *testing.T) {
+		e, rec := run(t, true)
+		if rec["state"] != "active" || running(e) != "1.1.0" {
+			t.Fatalf("updated: %v, running %q", rec, running(e))
+		}
+		// this node stopped the version before and said so
+		var stopped bool
+		if err := e.app.Instance.Shared.QueryRow(ctx, `SELECT stopped FROM sdk_package_nodes WHERE package_id=$1 AND node <> $2`, int64(rec["id"].(float64)), other).Scan(&stopped); err != nil || !stopped {
+			t.Fatalf("this node's report: %v %v", stopped, err)
+		}
+	})
+	t.Run("silent", func(t *testing.T) {
+		e, rec := run(t, false)
+		if rec["state"] != "failed" || !strings.Contains(fmt.Sprint(rec["error"]), "did not stop") {
+			t.Fatalf("a node that does not stop: %v", rec)
+		}
+		// no migration ran: 1.0.0 is active and runs again
+		var state string
+		if err := e.app.DB.QueryRow(ctx, `SELECT state FROM sdk_packages WHERE version='1.0.0'`).Scan(&state); err != nil || state != "active" {
+			t.Fatalf("1.0.0 after the failed update: %q %v", state, err)
+		}
+		for i := 0; i < 100 && running(e) != "1.0.0"; i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if running(e) != "1.0.0" {
+			t.Fatalf("1.0.0 does not run again: %q", running(e))
+		}
+	})
+}
+
 // helloPackage packs the example plugin example.hello (unsigned, with its
 // bill of materials).
 func helloPackage(t *testing.T) []byte {

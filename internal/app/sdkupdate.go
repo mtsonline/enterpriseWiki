@@ -254,11 +254,6 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 		if !in.DataChange {
 			return nil, apperr.BadRequest("this version changes stored data (%s); afterwards going back to version %s is possible only through the backup. Confirm this (data_change)", strings.Join(added, ", "), cur.Version)
 		}
-		if a.Config.Get().Mode == "cluster" {
-			// open question of plan P5d (all nodes stop the version before
-			// first): until it is decided, refused instead of half done
-			return nil, apperr.Conflict("in a cluster, updates that change stored data come in a later version")
-		}
 	}
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='updating', decided_at=now(), decided_by=$2,
 		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, rec.ID, by, in.Grants, in.Net, in.AllowInternal)
@@ -272,9 +267,12 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 		return nil, apperr.Conflict("only a waiting package can be installed")
 	}
 	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256, rec.ID)
-	retired, err := a.switchSDK(ctx, rec, cur, view, in, dir, prog, progSum)
+	retired, err := a.switchSDK(ctx, rec, cur, view, in, dir, prog, progSum, len(added) > 0)
 	if err != nil {
-		a.failUpdate(ctx, rec, cur, view, dir, len(added) > 0, err)
+		// migrations run only when the new version starts: a failure
+		// before that changed no stored data
+		var early beforeStart
+		a.failUpdate(ctx, rec, cur, view, dir, len(added) > 0 && !errors.As(err, &early), err)
 		return a.SDKPackage(ctx, rec.ID)
 	}
 	for _, d := range retired {
@@ -285,14 +283,22 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 
 // switchSDK unpacks the new version, lets the nodes check it (cluster),
 // stops the version before, starts the new one and records the switch.
-// It returns the directories of retired versions, to be removed.
-func (a *App) switchSDK(ctx context.Context, rec, cur *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string) ([]string, error) {
+// In a cluster, an update with migrations (changesData) first has every
+// node stop the version before (decision of the project owner,
+// 09.12.2026): no node may run it on data the new version migrates. It
+// returns the directories of retired versions, to be removed.
+func (a *App) switchSDK(ctx context.Context, rec, cur *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string, changesData bool) ([]string, error) {
 	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), dir); err != nil {
-		return nil, fmt.Errorf("unpacking: %w", err)
+		return nil, beforeStart{fmt.Errorf("unpacking: %w", err)}
 	}
 	if a.Config.Get().Mode == "cluster" {
 		if err := a.waitSDKNodes(ctx, rec.ID, dir); err != nil {
-			return nil, err
+			return nil, beforeStart{err}
+		}
+		if changesData {
+			if err := a.stopSDKEverywhere(ctx, rec.ID); err != nil {
+				return nil, beforeStart{err}
+			}
 		}
 	}
 	// no sync of this process between changing the manager and the records
@@ -390,3 +396,26 @@ func (a *App) removeInstallDir(dir string) {
 		a.Log.Warn("removing a retired SDK package", "dir", dir, "err", err)
 	}
 }
+
+// stopSDKEverywhere (cluster, an update with migrations): marks the
+// update so that every node's sync leaves out the version before
+// (installedSDKPlugins) and stops it, and waits until every running node
+// reports it stopped. Until the switch is recorded the plugin runs
+// nowhere; if a node does not answer in time, the update fails before any
+// migration ran, and the version before starts again everywhere.
+func (a *App) stopSDKEverywhere(ctx context.Context, id int64) error {
+	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET stop_before=true WHERE id=$1 AND state='updating'`, id); err != nil {
+		return err
+	}
+	if _, err := a.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, "stop"); err != nil {
+		return err
+	}
+	return a.waitNodesReport(ctx, id, "stopped", "did not stop the version before in time")
+}
+
+// beforeStart marks a failed update before the new version was started:
+// its migrations did not run, stored data is unchanged.
+type beforeStart struct{ err error }
+
+func (e beforeStart) Error() string { return e.err.Error() }
+func (e beforeStart) Unwrap() error { return e.err }

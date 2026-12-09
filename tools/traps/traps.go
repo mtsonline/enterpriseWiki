@@ -5315,6 +5315,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
 	},
 	{
+		ID: "package.cluster-stop", About: "in a cluster the version before keeps running on a node while an update migrates its data",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\t\tAND NOT EXISTS (SELECT 1 FROM sdk_packages u WHERE u.plugin_id=p.plugin_id AND u.state='updating' AND u.stop_before)\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKClusterUpdate$",
+	},
+	{
+		ID: "package.update-before-start", About: "an update that failed before any migration ran leaves the version before switched off",
+		File: "internal/app/sdkupdate.go",
+		Old:  "len(added) > 0 && !errors.As(err, &early)",
+		New:  "len(added) > 0",
+		Pkg:  "./internal/server/", Tests: "^TestSDKClusterUpdate$",
+	},
+	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
 		File: "internal/app/sdkinstall.go",
 		Old:  "\t\tcase failed != \"\":\n",

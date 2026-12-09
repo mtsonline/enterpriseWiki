@@ -347,7 +347,11 @@ func (a *App) SetSDKPackageActive(ctx context.Context, id int64, on bool) (*SDKP
 // installedSDKPlugins are the active installed plugins, as the manager
 // loads them (q reaches the shared schema).
 func installedSDKPlugins(ctx context.Context, q db.Querier) ([]sdkplugins.Installed, error) {
-	rows, err := q.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages WHERE state='active' ORDER BY plugin_id`)
+	// an update with migrations in a cluster: the version before runs
+	// nowhere until the switch (stopSDKEverywhere)
+	rows, err := q.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages p WHERE state='active'
+		AND NOT EXISTS (SELECT 1 FROM sdk_packages u WHERE u.plugin_id=p.plugin_id AND u.state='updating' AND u.stop_before)
+		ORDER BY plugin_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -398,6 +402,44 @@ func (in *Instance) syncSDKPackages(ctx context.Context) error {
 		}
 		if _, err := in.SDK.Add(it); err != nil && !strings.Contains(err.Error(), "configured twice") {
 			in.Log.Error("installed SDK plugin not started", "package", it.Package, "err", err)
+		}
+	}
+	return in.reportSDKStopped(ctx)
+}
+
+// reportSDKStopped reports, for each update that has every node stop the
+// version before, that this node no longer runs the plugin.
+func (in *Instance) reportSDKStopped(ctx context.Context) error {
+	node := nodeNameOf(in.Config.Get())
+	rows, err := in.Shared.Query(ctx, `SELECT id, plugin_id FROM sdk_packages p WHERE state='updating' AND stop_before
+		AND NOT EXISTS (SELECT 1 FROM sdk_package_nodes r WHERE r.package_id=p.id AND r.node=$1 AND r.stopped)`, node)
+	if err != nil {
+		return err
+	}
+	type upd struct {
+		id     int64
+		plugin string
+	}
+	var list []upd
+	for rows.Next() {
+		var u upd
+		if err := rows.Scan(&u.id, &u.plugin); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, u)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, u := range list {
+		if loaded, _ := in.SDK.Loaded(u.plugin); loaded {
+			continue
+		}
+		if _, err := in.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,true)
+			ON CONFLICT (package_id, node) DO UPDATE SET stopped=true`, u.id, node); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -489,12 +531,26 @@ func (a *App) waitSDKNodes(ctx context.Context, id int64, dir string) error {
 	if _, err := a.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, "check"); err != nil {
 		return err
 	}
+	return a.waitNodesReport(ctx, id, "ok", "did not check the package in time")
+}
+
+// waitNodesReport waits until every running node (it reported to
+// config_nodes in the last two minutes) reported for the package id:
+// what "ok" (its check passed) or "stopped" (it stopped the version
+// before). A failed check, or a node that does not answer within
+// core.plugins.sdk_cluster_wait_seconds, is an error naming the node.
+func (a *App) waitNodesReport(ctx context.Context, id int64, what, late string) error {
+	// the column comes from this package only, never from input
+	col := map[string]string{"ok": "r.ok", "stopped": "CASE WHEN r.stopped THEN true END"}[what]
+	if col == "" {
+		return fmt.Errorf("unknown report %q", what)
+	}
 	wait := time.Duration(limits.Value(a.Config.Get(), limits.SDKClusterWait)) * time.Second
 	deadline := time.Now().Add(wait)
 	for {
 		var missing []string
 		var failed, why string
-		rows, err := a.DB.Query(ctx, `SELECT n.node, r.ok, COALESCE(r.error, '') FROM config_nodes n
+		rows, err := a.DB.Query(ctx, `SELECT n.node, `+col+`, COALESCE(r.error, '') FROM config_nodes n
 			LEFT JOIN sdk_package_nodes r ON r.package_id=$1 AND r.node=n.node
 			WHERE n.scope='instance' AND n.seen_at > now() - interval '2 minutes' ORDER BY n.node`, id)
 		if err != nil {
@@ -524,7 +580,7 @@ func (a *App) waitSDKNodes(ctx context.Context, id int64, dir string) error {
 		case len(missing) == 0:
 			return nil
 		case time.Now().After(deadline):
-			return fmt.Errorf("the nodes %s did not check the package in time", strings.Join(missing, ", "))
+			return fmt.Errorf("the nodes %s %s", strings.Join(missing, ", "), late)
 		}
 		select {
 		case <-ctx.Done():
