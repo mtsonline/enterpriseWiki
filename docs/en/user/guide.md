@@ -563,6 +563,7 @@ Depending on the setup you sign in with user name and password (local account or
 
 - Display name and preferred language, **e-mail addresses** (several possible, one of them the main address) and **linked sign-ins**,
 - change password (local accounts), optionally enter a **user name** and under **Sign-in factors** see your own factor chain and set up factors: authenticator app, code by e-mail, **security key** or **passkey**, **allowed networks**,
+- **Storage for uploads**: how much of your upload quota on this site you use, and where the limit comes from (`ewiki me quota`). Files you upload first count; a file that is stored already costs nothing,
 - **Sessions**: where you are signed in; end single sessions or "Sign out everywhere else",
 - **API keys** for scripts: choose permissions, category and expiry date. The key is only shown once,
 - **SSH keys** for passwordless sign-in to the API,

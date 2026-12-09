@@ -48,6 +48,8 @@ PostgreSQL ends a transaction that waits for the application for longer than 60 
 
 For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Files no version refers to any more are deleted automatically after one day.
 
+**Upload quota:** Each account may upload at most a certain amount on a site. The default is 5 GB (*Administration → Limits → Accounts*, `core.accounts.upload_quota_mb`, 0 = no limit). A role can set its own value for its members (*Administration → Roles*, field *Upload quota of the members*); the largest value of a person's roles counts, and 0 means no limit. A single account can have its own value (*Administration → Users*, field *Upload quota*); it overrides the roles. Only administrators set these values. Counted are the files an account uploaded first on this site; a file stored already costs nothing. Files nothing uses any more no longer count once the wiki deletes them (after one day). An upload beyond the quota is refused with `413`. Guests who upload through forms have no quota; the forms limit their files. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: back to the roles and the default) and in the roles (`-1`: none; left out when changing: unchanged); `GET /api/v1/admin/users/{id}` returns the use in `upload`; command line `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
+
 ### `media`
 | Key | Meaning | Default |
 |---|---|---|

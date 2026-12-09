@@ -55,6 +55,9 @@ CREATE TABLE users (
     -- cannot change its password, profile, addresses, keys or sign-in
     -- methods, sees no sessions and is never locked by failed sign-ins
     demo_visitor   boolean NOT NULL DEFAULT false,
+    -- upload quota of the account in MB (0: no limit); NULL: from its
+    -- roles, else the default (core.accounts.upload_quota_mb)
+    upload_quota_mb bigint CHECK (upload_quota_mb >= 0),
     UNIQUE (provider, subject),
     UNIQUE (provider, username),
     CHECK (username ~ '^[A-Za-z0-9._@+-]{1,128}$')
@@ -95,7 +98,10 @@ CREATE TABLE roles (
     description text NOT NULL DEFAULT '',
     is_admin    boolean NOT NULL DEFAULT false,   -- superadmin: bypasses all ACL checks
     created_at  timestamptz NOT NULL DEFAULT now(),
-    permissions text[] NOT NULL DEFAULT '{}'      -- global permissions (package perm)
+    permissions text[] NOT NULL DEFAULT '{}',     -- global permissions (package perm)
+    -- upload quota of the role's members in MB (0: no limit); NULL: the
+    -- role sets none. The largest value of a person's roles counts.
+    upload_quota_mb bigint CHECK (upload_quota_mb >= 0)
 );
 
 CREATE TABLE user_groups (

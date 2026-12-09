@@ -48,6 +48,8 @@ Eine Transaktion, die länger als 60 Sekunden auf die Anwendung wartet, beendet 
 
 Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-utils`, im Docker-Image enthalten). Ohne das Tool greift ein eingebauter Extraktor für einfache PDFs. Dateien, die keine Version mehr referenziert, werden nach einem Tag automatisch gelöscht.
 
+**Upload-Kontingent:** Jedes Konto darf auf einer Website höchstens eine bestimmte Menge hochladen. Die Vorgabe ist 5 GB (*Administration → Grenzwerte → Konten*, `core.accounts.upload_quota_mb`, 0 = ohne Grenze). Eine Rolle kann einen eigenen Wert für ihre Mitglieder festlegen (*Administration → Rollen*, Feld *Upload-Kontingent der Mitglieder*); der größte Wert der Rollen einer Person zählt, 0 heißt ohne Grenze. Ein einzelnes Konto kann einen eigenen Wert haben (*Administration → Benutzer*, Feld *Upload-Kontingent*); er geht den Rollen vor. Diese Werte legen nur Administratoren fest. Gezählt werden die Dateien, die ein Konto auf dieser Website als Erstes hochgeladen hat; eine Datei, die schon gespeichert ist, kostet nichts. Dateien, die nichts mehr nutzt, zählen nicht mehr, sobald das Wiki sie löscht (nach einem Tag). Ein Upload über das Kontingent hinaus wird mit `413` abgelehnt. Gäste, die über Formulare hochladen, haben kein Kontingent; die Formulare begrenzen ihre Dateien. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: zurück zu Rollen und Vorgabe) und bei den Rollen (`-1`: keines; beim Ändern weggelassen: unverändert); `GET /api/v1/admin/users/{id}` liefert die Belegung in `upload`; Kommandozeile `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
+
 ### `media`
 | Schlüssel | Bedeutung | Standard |
 |---|---|---|

@@ -196,6 +196,7 @@ actions:
 |---|---|
 | `PUT` | `/api/v1/me` |
 | `GET` | `/api/v1/me/prefs` |
+| `GET` | `/api/v1/me/quota` |
 | `PUT` | `/api/v1/scheme` |
 | `PUT` | `/api/v1/me/password` |
 | `GET` | `/api/v1/me/api-keys` |

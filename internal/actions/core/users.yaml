@@ -60,8 +60,8 @@ actions:
     success_status: 200
     summary:
       text:
-        en: "Change an account (name, groups, roles, disabled, password)"
-        de: "Konto ändern (Name, Gruppen, Rollen, gesperrt, Passwort)"
+        en: "Change an account (name, groups, roles, disabled, password; upload_quota_mb only by administrators, -1: from the roles or the default)"
+        de: "Konto ändern (Name, Gruppen, Rollen, gesperrt, Passwort; upload_quota_mb nur durch Administratoren, -1: aus den Rollen oder der Vorgabe)"
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [user, update], args: [id]}
@@ -73,6 +73,18 @@ actions:
         path_params_json: '{"id": "${given.core.users.create#default.id}"}'
         body_json: '{"display_name": "Renamed User"}'
         expect_json: '{"display_name": "Renamed User"}'
+      - name: upload_quota
+        given: ['core.users.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.users.create#default.id}"}'
+        body_json: '{"upload_quota_mb": 100}'
+        expect_json: '{"upload_quota_mb": 100}'
+      - name: upload_quota_not_admin
+        given: ['core.users.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.users.create#default.id}"}'
+        body_json: '{"upload_quota_mb": 100000}'
+        status: 403
   - id: core.users.delete
     category: CATEGORY_ACTION
     method: DELETE
@@ -487,8 +499,8 @@ actions:
     success_status: 201
     summary:
       text:
-        en: Create a role with permissions
-        de: Rolle mit Rechten anlegen
+        en: "Create a role with permissions (upload_quota_mb: the members' upload quota, only by administrators; 0: no limit; -1 or left out: none)"
+        de: "Rolle mit Rechten anlegen (upload_quota_mb: Upload-Kontingent der Mitglieder, nur durch Administratoren; 0: ohne Grenze; -1 oder weggelassen: keines)"
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [role, create]}
@@ -497,6 +509,10 @@ actions:
       - name: default
         as: member
         body_json: '{"name": "Role ${unique}", "description": "Example role", "permissions": []}'
+      - name: upload_quota
+        as: admin
+        body_json: '{"name": "Quota ${unique}", "permissions": [], "upload_quota_mb": 20480}'
+        status: 201
       - name: escalation
         as: member
         body_json: '{"name": "Role ${unique}", "permissions": ["core.users.manage"]}'

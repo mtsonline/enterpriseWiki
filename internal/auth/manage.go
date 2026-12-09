@@ -19,6 +19,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/readability"
 )
@@ -44,6 +45,9 @@ type User struct {
 	AliasSource string  `json:"alias_source"`
 	// MFA: the person has set up a further factor.
 	MFA bool `json:"mfa"`
+	// UploadQuotaMB: the account's own upload quota in MB (0: no limit;
+	// nil: from its roles or the default)
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 	// Networks the account may be used from (empty = anywhere).
 	Networks []string `json:"networks"`
 }
@@ -241,7 +245,7 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
-			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source
+			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
 		FROM users u WHERE $1 = '' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
 			OR u.alias ILIKE '%'||$1||'%'
 		ORDER BY u.username, u.provider LIMIT $2 OFFSET $3`, q, limit, offset)
@@ -266,7 +270,7 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 func scanUser(r pgx.CollectableRow) (User, error) {
 	var u User
 	err := r.Scan(&u.ID, &u.Username, &u.Provider, &u.DisplayName, &u.Email, &u.Language, &u.Disabled, &u.LockedUntil,
-		&u.CreatedAt, &u.LastLoginAt, &u.Groups, &u.Roles, &u.Alias, &u.AliasSource)
+		&u.CreatedAt, &u.LastLoginAt, &u.Groups, &u.Roles, &u.Alias, &u.AliasSource, &u.UploadQuotaMB)
 	u.Handle = u.Username + "@" + u.Provider
 	return u, err
 }
@@ -279,7 +283,7 @@ func (s *Service) GetUser(ctx context.Context, id int64) (*User, error) {
 	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
-			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source
+			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
 		FROM users u WHERE u.id=$1`, id)
 	if err != nil {
 		return nil, err
@@ -408,6 +412,10 @@ type UserUpdate struct {
 	Roles       []int64 `json:"roles"`
 	Password    *string `json:"password"`
 	ResetMFA    bool    `json:"reset_mfa"` // removes all factors (MFA plugins)
+	// UploadQuotaMB: the account's own upload quota in MB (0: no limit;
+	// -1: none of its own, from its roles or the default). Only
+	// administrators set it.
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // UpdateUser changes a user (admin only). The last active admin cannot be
@@ -418,7 +426,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 	}
 	// role assignments belong to the site; everything else is shared
 	if in.DisplayName != nil || in.Email != nil || in.Language != nil || in.Disabled != nil || in.Unlock ||
-		in.Groups != nil || in.Password != nil || in.ResetMFA {
+		in.Groups != nil || in.Password != nil || in.ResetMFA || in.UploadQuotaMB != nil {
 		if err := s.requireShared(ctx); err != nil {
 			return nil, err
 		}
@@ -426,6 +434,16 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 	before, err := s.GetUser(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if in.UploadQuotaMB != nil {
+		if err := checkQuotaMB(in.UploadQuotaMB, -1); err != nil {
+			return nil, err
+		}
+		// a share of the storage: only administrators (a manager of
+		// users could raise their own)
+		if !identity.From(ctx).Admin() {
+			return nil, apperr.Forbidden("only administrators can set the upload quota")
+		}
 	}
 	var hash *string
 	if in.Password != nil {
@@ -447,8 +465,10 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 				disabled = COALESCE($4, disabled), disabled_by = CASE WHEN $4 IS NULL THEN disabled_by ELSE '' END,
 				password_hash = COALESCE($5, password_hash),
 				failed_logins = CASE WHEN $6 THEN 0 ELSE failed_logins END,
-				locked_until = CASE WHEN $6 THEN NULL ELSE locked_until END, updated_at = now()
-			WHERE id=$1`, id, in.DisplayName, in.Language, in.Disabled, hash, in.Unlock); err != nil {
+				locked_until = CASE WHEN $6 THEN NULL ELSE locked_until END,
+				upload_quota_mb = CASE WHEN $7::bigint IS NULL THEN upload_quota_mb WHEN $7 < 0 THEN NULL ELSE $7 END,
+				updated_at = now()
+			WHERE id=$1`, id, in.DisplayName, in.Language, in.Disabled, hash, in.Unlock, in.UploadQuotaMB); err != nil {
 			return err
 		}
 		if in.Email != nil {
@@ -758,6 +778,9 @@ type Role struct {
 	IsAdmin     bool     `json:"is_admin"`
 	Members     int      `json:"members"`
 	Permissions []string `json:"permissions"`
+	// UploadQuotaMB: the upload quota of the members in MB (0: no limit;
+	// nil: the role sets none)
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // GroupName is a group as people without core.groups.manage see it.
@@ -1122,14 +1145,15 @@ func (s *Service) ListRoles(ctx context.Context) (any, error) {
 	if scope == ListNone {
 		return nil, listForbidden("roles")
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.id, r.name, r.description, r.is_admin, (SELECT count(*) FROM user_roles WHERE role_id=r.id), r.permissions
+	rows, err := s.pool.Query(ctx, `SELECT r.id, r.name, r.description, r.is_admin, (SELECT count(*) FROM user_roles WHERE role_id=r.id), r.permissions,
+			r.upload_quota_mb
 		FROM roles r WHERE $1 OR r.id = ANY($2) ORDER BY r.name`, scope == ListAll, p.Roles)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Role, error) {
 		var x Role
-		return x, r.Scan(&x.ID, &x.Name, &x.Description, &x.IsAdmin, &x.Members, &x.Permissions)
+		return x, r.Scan(&x.ID, &x.Name, &x.Description, &x.IsAdmin, &x.Members, &x.Permissions, &x.UploadQuotaMB)
 	})
 	if err != nil || perm.HasP(p, "core.roles.manage") {
 		return list, err
@@ -1147,6 +1171,10 @@ type RoleInput struct {
 	Description string   `json:"description"`
 	IsAdmin     bool     `json:"is_admin"`
 	Permissions []string `json:"permissions"` // global permissions (package perm)
+	// UploadQuotaMB: the members' upload quota in MB (0: no limit; -1:
+	// none; left out: unchanged, none for a new role). Only administrators
+	// set or change it.
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // SaveRole creates (id==0) or updates a role (core.roles.manage). Who is not
@@ -1169,6 +1197,9 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 	if err := perm.Validate(perm.Global, in.Permissions); err != nil {
 		return 0, err
 	}
+	if err := checkQuotaMB(in.UploadQuotaMB, -1); err != nil {
+		return 0, err
+	}
 	p := identity.From(ctx)
 	if !p.Admin() {
 		if isAdmin {
@@ -1184,8 +1215,8 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if id != 0 {
 			before = &Role{ID: id}
-			if err := tx.QueryRow(ctx, `SELECT name, description, is_admin, permissions FROM roles WHERE id=$1`, id).
-				Scan(&before.Name, &before.Description, &before.IsAdmin, &before.Permissions); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT name, description, is_admin, permissions, upload_quota_mb FROM roles WHERE id=$1`, id).
+				Scan(&before.Name, &before.Description, &before.IsAdmin, &before.Permissions, &before.UploadQuotaMB); err != nil {
 				return apperr.NotFound("role")
 			}
 			if !p.Admin() {
@@ -1199,12 +1230,30 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 				}
 			}
 		}
+		// the upload quota is a share of the storage: only administrators
+		// give or change it (a manager of roles could raise their own)
+		var old *int64
+		if before != nil {
+			old = before.UploadQuotaMB
+		}
+		quota := old
+		if in.UploadQuotaMB != nil {
+			quota = in.UploadQuotaMB
+			if *quota < 0 {
+				quota = nil
+			}
+		}
+		if !p.Admin() && !sameQuota(old, quota) {
+			return apperr.Forbidden("only administrators can set the upload quota")
+		}
 		var err error
 		if id == 0 {
-			err = tx.QueryRow(ctx, `INSERT INTO roles(name, description, is_admin, permissions) VALUES ($1,$2,$3,$4) RETURNING id`, name, description, isAdmin, in.Permissions).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO roles(name, description, is_admin, permissions, upload_quota_mb) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+				name, description, isAdmin, in.Permissions, quota).Scan(&id)
 		} else {
 			var tag interface{ RowsAffected() int64 }
-			tag, err = tx.Exec(ctx, `UPDATE roles SET name=$2, description=$3, is_admin=$4, permissions=$5 WHERE id=$1`, id, name, description, isAdmin, in.Permissions)
+			tag, err = tx.Exec(ctx, `UPDATE roles SET name=$2, description=$3, is_admin=$4, permissions=$5, upload_quota_mb=$6 WHERE id=$1`,
+				id, name, description, isAdmin, in.Permissions, quota)
 			if err == nil && tag.RowsAffected() == 0 {
 				return apperr.NotFound("role")
 			}
@@ -1593,4 +1642,22 @@ func (s *Service) notCategoryGroup(ctx context.Context, id int64) error {
 		return ErrCategoryGroup
 	}
 	return nil
+}
+
+// checkQuotaMB checks an upload quota in MB: at least min (-1 for "none
+// of its own"), at most the largest value of the default.
+func checkQuotaMB(v *int64, min int64) error {
+	if v == nil {
+		return nil
+	}
+	d, _ := limits.Get(limits.UploadQuotaMB)
+	if *v < min || *v > d.Max {
+		return apperr.BadRequest("the upload quota must be between %d and %d MB", min, d.Max)
+	}
+	return nil
+}
+
+// sameQuota reports whether two upload quotas (nil: none) are equal.
+func sameQuota(a, b *int64) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

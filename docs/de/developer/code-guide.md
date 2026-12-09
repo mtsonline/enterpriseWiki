@@ -91,7 +91,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`server`](../../../internal/server/) | die REST-API (`/api/v1`) und die Auslieferung des Frontends; Routen nach Bereich, siehe unten |
 | [`shellcmd`](../../../internal/shellcmd/) | Shell-Befehle von Makro und Workflow-Schritten: Freigabe nach genauem Text, sicheres Ausführen |
 | [`signature`](../../../internal/signature/) | Nachweise mit Verfahren von Plugins signieren, prüfbare Belege |
-| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung |
+| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung; das Upload-Kontingent je Konto (Vorgabe, Rollen, Konto; geprüft beim Speichern unter einer Sperre je Konto) in [`quota.go`](../../../internal/storage/quota.go) und `checkQuota` in `storage.go`, angezeigt mit [`web/src/components/quota.ts`](../../../web/src/components/quota.ts) |
 | [`tlsutil`](../../../internal/tlsutil/) | TLS für Mail- und Verzeichnisserver, mit eigener Zertifizierungsstelle |
 | [`version`](../../../internal/version/) | Build-Informationen |
 | [`watch`](../../../internal/watch/) | Kategorien und Elemente beobachten, E-Mails über Änderungen |

@@ -4128,6 +4128,8 @@
  "limit.core.keys.requests_listed.help": "How many requests for key actions the list shows at most, open ones first.",
  "limit.core.keys.emergency_shares_max": "Shares of the emergency code",
  "limit.core.keys.emergency_shares_max.help": "Into how many printed shares an emergency code may be split at most. At least two shares always give it back.",
+ "limit.core.accounts.upload_quota_mb": "Upload quota per account",
+ "limit.core.accounts.upload_quota_mb.help": "How much one account may upload on a site (0: no limit). Roles and single accounts can have their own value.",
  "limit.core.feeds.keys_per_user": "Feed keys per person",
  "limit.core.feeds.keys_per_user.help": "Personal feed links a person may have at the same time (one per feed reader or calendar app). Beyond it, an old one must be deleted first.",
  "limits.group.accounts": "Accounts",
@@ -4252,5 +4254,16 @@
  "retention.preview_others": "Also in categories you may not see (counted in the total).",
  "retention.preview_held": "Nothing is removed under a legal hold:",
  "retention.hold_note_needed": "Please give a reason for setting or lifting the legal hold.",
- "demo.busy": "The demo is being built right now …"
+ "demo.busy": "The demo is being built right now …",
+ "quota.title": "Storage for uploads",
+ "quota.used_of": "{used} of {limit} used ({source}).",
+ "quota.used_unlimited": "{used} used, no limit ({source}).",
+ "quota.source.account": "limit of your account",
+ "quota.source.role": "limit of a role",
+ "quota.source.default": "limit of the site",
+ "quota.help": "Counted are the files you uploaded first on this site. A file that is stored already costs nothing. Files that nothing uses any more are deleted after a day and then no longer count.",
+ "quota.account": "Upload quota (MB)",
+ "quota.account_help": "Empty: from the roles or the limit of the site. 0: no limit. Only administrators can change it.",
+ "quota.role": "Upload quota of the members (MB)",
+ "quota.role_help": "Empty: this role sets none. 0: no limit. The largest value of a person's roles counts. Only administrators can change it."
 }

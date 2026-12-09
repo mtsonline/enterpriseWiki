@@ -2,12 +2,13 @@
 import { renderProfileSections } from '../coreplugin';
 import { assignedWatchesSection } from './adminWatches';
 import { api, ApiError, qs } from '../core/api';
+import { quotaText } from '../components/quota';
 import { fmtDate, h, mount, type Child } from '../core/dom';
 import { cookieBanner, privacyGate } from '../components/consent';
 import { loadMessages, pick, t } from '../core/i18n';
 import { navigate, onLeave, type RouteCtx } from '../core/router';
 import { changed, isAdmin, hasPerm, state } from '../core/state';
-import { PERMS, type Principal } from '../core/types';
+import { PERMS, type Principal, type Quota } from '../core/types';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
 import { invalidateTree, langName, logout, setContext } from '../components/widgets';
@@ -547,6 +548,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     await assignedWatchesSection(),
     await feedKeysSection(),
     await consentSection(),
+    await quotaSection(),
     pwSection,
     ...(await mfaSections()),
     h('section', { class: 'ew-section', 'aria-labelledby': 'ak-h' }, h('h2', { id: 'ak-h' }, t('apikey.title')), h('p', null, t('apikey.help')),
@@ -640,6 +642,16 @@ function addSSHDialog(): void {
 // ---------------------------------------------------------------- trash
 
 interface TrashItem { type: 'category' | 'element'; id: number; titles: Record<string, string>; parent_id: number | null; deleted_at: string; deleted_by: string; deleted_by_id?: number; contains: number }
+
+/** The upload quota on this site: used and available. */
+async function quotaSection(): Promise<HTMLElement> {
+  const q = await api.get<Quota>('me/quota');
+  const meter = q.limit_bytes > 0
+    ? h('meter', { min: '0', max: String(q.limit_bytes), value: String(Math.min(q.used_bytes, q.limit_bytes)), 'aria-labelledby': 'quota-h' })
+    : null;
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'quota-h' }, h('h2', { id: 'quota-h' }, t('quota.title')),
+    h('p', null, quotaText(q)), meter, h('p', { class: 'ew-help' }, t('quota.help')));
+}
 
 export async function trashView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
