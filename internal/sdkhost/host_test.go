@@ -270,3 +270,34 @@ func TestRestartAfterKill(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// TestSocketRoom: a plugin directory too long for the sockets of a run is
+// refused with the cause and the remedy, not with "invalid argument" from
+// bind; the longest directory that still fits works.
+func TestSocketRoom(t *testing.T) {
+	base := t.TempDir()
+	fits := filepath.Join(base, "p")
+	if pad := maxSocketPath - len(longestRunSocket(fits)); pad > 0 {
+		fits = filepath.Join(base, strings.Repeat("d", pad)+"p")
+	}
+	if len(longestRunSocket(fits)) != maxSocketPath {
+		t.Skipf("the temporary directory %s is already too long", base)
+	}
+	bin, sum := helloPlugin(t)
+	ok, err := Start(Spec{Sandbox: sandbox(), ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: fits, Limits: fast()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, ok, StateRunning)
+	ok.Stop()
+	long := filepath.Join(base, strings.Repeat("d", len(fits)-len(base))+"px")
+	p, err := Start(Spec{Sandbox: sandbox(), ID: "example.hello", Version: "1.0.0", Binary: bin, ManifestSHA256: sum, Dir: long, Limits: fast()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := waitState(t, p, StateDisabled)
+	if !strings.Contains(st.Reason, "too long for the plugin's sockets") || !strings.Contains(st.Reason, "storage.path") {
+		t.Fatalf("reason: %+v", st)
+	}
+	p.Stop()
+}

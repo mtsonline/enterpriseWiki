@@ -4174,6 +4174,13 @@ var traps = []trap{
 		Pkg:  "./internal/sdkhost/", Tests: "^TestHelloPlugin$",
 	},
 	{
+		ID: "sdkhost.socket-room", About: "a plugin directory too long for its sockets fails with \"invalid argument\" instead of the cause",
+		File: "internal/sdkhost/host.go",
+		Old:  "\tif n := len(longestRunSocket(dir)); n > maxSocketPath {",
+		New:  "\tif n := len(longestRunSocket(dir)); false && n > maxSocketPath {",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestSocketRoom$",
+	},
+	{
 		ID: "sdkhost.secret", About: "the handshake takes a wrong start secret",
 		File: "internal/sdkhost/host.go",
 		Old:  "\tcase subtle.ConstantTimeCompare([]byte(req.GetStartSecret()), []byte(s.secret)) != 1:",

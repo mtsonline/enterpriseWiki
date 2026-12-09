@@ -184,6 +184,9 @@ func (p *Plugin) runOnce() error {
 		// setgid: what is made inside keeps the group of the wiki and the runner
 		dirMode, sockMode = 0o770|os.ModeSetgid, 0o660
 	}
+	if err := checkSocketRoom(p.spec.Dir); err != nil {
+		return fmt.Errorf("%w: %v", errRefused, err)
+	}
 	if err := os.MkdirAll(p.spec.Dir, 0o700); err != nil {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
@@ -581,3 +584,24 @@ func (t *tail) lines() []string {
 }
 
 var _ io.Writer = (*tail)(nil)
+
+// maxSocketPath is the longest path of a Unix socket on Linux (sun_path
+// holds 108 bytes with the closing zero).
+const maxSocketPath = 107
+
+// longestRunSocket is the longest path a socket of a run gets below dir:
+// the run's directory (os.MkdirTemp adds at most ten digits) and the
+// longest socket name.
+func longestRunSocket(dir string) string {
+	return filepath.Join(dir, "run-4294967295", databaseSocketName)
+}
+
+// checkSocketRoom refuses a plugin directory too long for the sockets of
+// a run. Without it, binding fails with "invalid argument", which names
+// neither the cause nor the remedy.
+func checkSocketRoom(dir string) error {
+	if n := len(longestRunSocket(dir)); n > maxSocketPath {
+		return fmt.Errorf("the directory %s is too long for the plugin's sockets (%d of at most %d characters); choose a shorter storage.path (or plugins.runner data folder)", dir, n, maxSocketPath)
+	}
+	return nil
+}
