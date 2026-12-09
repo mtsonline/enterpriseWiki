@@ -28,6 +28,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/actions"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/cli"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/license"
@@ -94,14 +95,17 @@ func TestActionExamples(t *testing.T) {
 	t.Setenv("EWIKI_CONFIG", e.cfg) // the command line way (set before the parallel examples)
 	r := &exampleRunner{t: t, e: e, byID: byID, seq: new(atomic.Int64), out: &sharedWho{}, smtp: smtp, systems: testSystems(), pluginRoot: t.TempDir(),
 		shared: &struct {
-			caOnce sync.Once
-			ca     *testCA
+			caOnce  sync.Once
+			ca      *testCA
+			adminMu sync.Mutex
+			adminAt time.Time
 		}{}}
 	// passkeys (setting up, signing): the authenticator of the tests
 	r.origin = "http://localhost:" + mustPort(e.srv.URL)
 	e.setPluginSettings(t, "mfa.webauthn", map[string]any{"rp_id": "localhost", "origins": []any{r.origin}})
 	r.admin = e.client()
 	r.admin.login("admin", adminPW)
+	r.shared.adminAt = time.Now()
 	var perms struct {
 		Authenticated []string `json:"authenticated"`
 	}
@@ -358,6 +362,9 @@ type exampleRunner struct {
 	shared *struct {
 		caOnce sync.Once
 		ca     *testCA
+		// when the administrator last signed in (freshAdmin)
+		adminMu sync.Mutex
+		adminAt time.Time
 	}
 	origin string // of the passkeys (the server is reached as localhost)
 	// pluginRoot holds the local plugins of the examples (${local_plugin:ID})
@@ -413,12 +420,24 @@ func (r *exampleRunner) run(a actions.Action, ex actions.Example) {
 			who = r.other(vars).who
 		}
 		critical := a.Safety != nil && a.Safety.RecentSignIn && (ex.As == "" || ex.As == "admin")
+		if way == "cli" && a.Safety != nil && a.Safety.RecentSignIn && ex.As == "self" {
+			// a change of one's own account that needs a fresh sign-in: --as
+			// is no sign-in, and the command line on the server is nobody's
+			// own account; the browser way (api) shows that it works
+			if res := r.do(way, a, who, path, query, body, up); res.ok || res.status != 403 {
+				t.Fatalf("cli --as on an own critical action: %d %s", res.status, res.raw)
+			}
+			continue
+		}
 		if critical && way == "cli" {
 			// --as is no sign-in: refused; the command line on the server may
 			if res := r.do(way, a, who, path, query, body, up); res.ok || res.status != 403 {
 				t.Fatalf("cli --as on a critical action: %d %s", res.status, res.raw)
 			}
 			who.server = true
+		}
+		if critical && way == "api" && who.cl == r.admin {
+			r.freshAdmin()
 		}
 		res := r.do(way, a, who, path, query, body, up)
 		if (want < 300) != res.ok || (way == "api" && want != 0 && res.status != want) || (way == "cli" && !res.ok && res.status != want) {
@@ -1089,3 +1108,17 @@ func subset(want, got any) bool {
 // exampleLicenseKey verifies the key in the example of core.license.install
 // (hybrid, signed for the examples only; the secret part was thrown away).
 const exampleLicenseKey = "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"
+
+// freshAdmin signs the administrator in again before a critical action
+// (safety.recent_sign_in) when the last sign-in is older than half the
+// time a sign-in counts as fresh (auth.RecentSignIn): a long run on a busy
+// machine must not make the examples fail with reauth_required.
+func (r *exampleRunner) freshAdmin() {
+	r.shared.adminMu.Lock()
+	defer r.shared.adminMu.Unlock()
+	if time.Since(r.shared.adminAt) < auth.RecentSignIn/2 {
+		return
+	}
+	r.admin.login("admin", adminPW)
+	r.shared.adminAt = time.Now()
+}
