@@ -63,7 +63,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`feedfetch`](../../../internal/feedfetch/) | reading external feeds with protection against internal addresses |
 | [`httpx`](../../../internal/httpx/) | small HTTP helpers: JSON answers, query parameters |
 | [`i18n`](../../../internal/i18n/) | texts of core and plugins, completeness, import and export of translations |
-| [`identity`](../../../internal/identity/) | the person behind a request (`Principal`) |
+| [`identity`](../../../internal/identity/) | the person behind a request (`Principal`); `Capped` limits a person to what a second one may as well (`Ceiling`: a workflow step as its starter, capped by the workflow's author), checked in `perm.HasP`, the rights of `acl` and of `media` |
 | [`kernel`](../../../internal/kernel/) | which plugins are active, their order and dependencies |
 | [`license`](../../../internal/license/) | offline check of license keys |
 | [`limits`](../../../internal/limits/) | register of technical limits (expert settings) |

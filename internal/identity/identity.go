@@ -4,6 +4,7 @@ package identity
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -52,6 +53,42 @@ type Principal struct {
 	KeyID      int64 `json:"-"`
 	KeyRate    int   `json:"-"`
 	KeyRateOwn bool  `json:"-"`
+	// Ceiling is a second person whose rights cap this one's: the caller
+	// acts as itself (its account, its name in the audit), but may only
+	// what both may. A workflow step that runs as the person who started
+	// the case is capped by the workflow's author, so a workflow never
+	// lends its author the rights of whoever starts it (security review
+	// T1). Made by Capped; the permission checks (perm, acl, media) hold
+	// for both.
+	Ceiling *Principal `json:"-"`
+}
+
+// Capped returns a copy of p that may only what top may as well (see
+// Ceiling). The simple marks (administrator, instance administrator, the
+// global permissions) are narrowed at once; the rights on categories,
+// elements and files are checked for both where they are computed.
+func Capped(p, top *Principal) *Principal {
+	if p == nil || top == nil {
+		return nil
+	}
+	c := *p
+	switch {
+	case p.IsAdmin && top.IsAdmin:
+	case p.IsAdmin: // an administrator has every permission: top's are the rest
+		c.Perms = slices.Clone(top.Perms)
+	case top.IsAdmin:
+	default:
+		c.Perms = nil
+		for _, k := range p.Perms {
+			if slices.Contains(top.Perms, k) {
+				c.Perms = append(c.Perms, k)
+			}
+		}
+	}
+	c.IsAdmin = p.IsAdmin && top.IsAdmin
+	c.InstanceAdmin = p.InstanceAdmin && top.InstanceAdmin
+	c.Ceiling = top
+	return &c
 }
 
 // Handle returns the unique login handle name@provider.
@@ -76,7 +113,7 @@ func (p *Principal) ID() int64 {
 // Admin reports whether the principal may perform administrative actions.
 // API keys only carry admin rights when created with allow_admin.
 func (p *Principal) Admin() bool {
-	if p == nil || !p.IsAdmin {
+	if p == nil || !p.IsAdmin || (p.Ceiling != nil && !p.Ceiling.Admin()) {
 		return false
 	}
 	if p.Via == "apikey" && !p.KeyAllowAdmin {
