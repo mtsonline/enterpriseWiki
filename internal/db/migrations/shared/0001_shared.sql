@@ -165,7 +165,7 @@ CREATE UNIQUE INDEX sdk_packages_installed ON sdk_packages(plugin_id) WHERE stat
 -- and reports here; the package is switched on only once every node that
 -- runs reports it ready.
 CREATE TABLE sdk_package_nodes (
-    package_id bigint NOT NULL,
+    package_id bigint NOT NULL REFERENCES sdk_packages(id) ON DELETE CASCADE,
     node       text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
     ok         boolean NOT NULL,
     error      text NOT NULL DEFAULT '',
