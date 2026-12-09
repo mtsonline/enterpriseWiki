@@ -75,7 +75,11 @@ func TestAccountTakeover(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", lena), map[string]any{"roles": []int64{role.ID}}, nil, 200)
-	asManager := identity.With(ctx, &identity.Principal{UserID: 2, Username: "usermanager", Via: "session", Perms: []string{"core.users.manage"}})
+	var managerID int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username='usermanager'`).Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+	asManager := identity.With(ctx, &identity.Principal{UserID: managerID, Username: "usermanager", Provider: "local", Via: "session", Perms: []string{"core.users.manage"}})
 	if err := e.app.Auth.AdoptDirectoryIdentity(asManager, "ldap", "lena", "s9"); err == nil || !strings.Contains(err.Error(), "core.plugins.manage") {
 		t.Fatalf("adopting a directory id onto an account with more rights: %v", err)
 	}
