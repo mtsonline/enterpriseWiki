@@ -101,7 +101,7 @@ func (s *Service) Register(ctx context.Context, in Registration, ip string) erro
 	if err := CheckPasswordPolicy(in.Password, c.Auth.MinPasswordLen); err != nil {
 		return apperr.BadRequest("%s", err.Error())
 	}
-	if !s.limiter.allow("register:"+ip, int(limits.Value(c, limits.RegisterPerHour)), time.Hour) ||
+	if !s.limiter.allow("register:"+LimitAddr(ip), int(limits.Value(c, limits.RegisterPerHour)), time.Hour) ||
 		!s.limiter.allow("register-addr:"+addr, registerPerAddress, time.Hour) {
 		return apperr.TooMany("too many registrations, try again later")
 	}

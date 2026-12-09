@@ -234,12 +234,12 @@ func (s *Service) ProviderLogout(ctx context.Context, provider string, r *http.R
 		return nil, apperr.NotFound("provider")
 	}
 	const maxFail, window = 30, 5 * time.Minute
-	if s.limiter.exceeded("slo:"+ip, maxFail, window) {
+	if s.limiter.exceeded("slo:"+LimitAddr(ip), maxFail, window) {
 		return nil, apperr.TooMany("too many invalid logout messages")
 	}
 	m, respond, err := lh.HandleLogout(ctx, r, strings.TrimRight(s.cfg.Get().Server.BaseURL, "/"))
 	if err != nil {
-		s.limiter.allow("slo:"+ip, maxFail, window)
+		s.limiter.allow("slo:"+LimitAddr(ip), maxFail, window)
 		return nil, err
 	}
 	if m != nil {
