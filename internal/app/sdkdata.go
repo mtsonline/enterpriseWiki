@@ -12,6 +12,7 @@ package app
 import (
 	"archive/tar"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -156,14 +157,14 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 // administrator confirms an own backup; only accepted where pg_dump is
 // missing, so the wiki cannot write the backup of the database itself.
 func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string, ownBackup bool) (*SDKDataDeletion, error) {
-	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
-		return nil, apperr.Forbidden("the data of SDK plugins belongs to the main site")
-	}
 	if !manifest.ValidID(pluginID) {
 		return nil, apperr.BadRequest("%q is not a plugin id", pluginID)
 	}
 	if confirm != pluginID {
 		return nil, apperr.BadRequest("type the plugin id %s to confirm", pluginID)
+	}
+	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.Forbidden("the data of SDK plugins belongs to the main site")
 	}
 	inUse, err := a.sdkPluginInUse(ctx, pluginID)
 	if err != nil {
@@ -196,6 +197,7 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 	case errors.Is(err, plugindb.ErrNoDatabase):
 	case errors.Is(err, plugindb.ErrNoPgDump):
 		if !ownBackup {
+			_ = os.Remove(dir) // still empty: nothing was written
 			return nil, apperr.Conflict("pg_dump is not installed on this server, so the wiki cannot back up the plugin's database itself; install pg_dump, or back it up yourself and confirm that (own_backup)")
 		}
 	case err != nil:
@@ -212,6 +214,20 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 		if written {
 			res.Backup = append(res.Backup, file)
 		}
+	}
+	// the settings and what the administrator allowed the plugin (as in
+	// the database: secrets included, so readable only by the wiki's user)
+	settings, opts := c.Settings[pluginID], c.Plugins.SDKOptions[pluginID]
+	if _, has := c.Settings[pluginID]; has || opts != (config.SDKPluginOptions{}) {
+		b, err := json.MarshalIndent(map[string]any{"settings": settings, "sdk_options": opts}, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		file := filepath.Join(dir, "settings.json")
+		if err := os.WriteFile(file, b, 0o600); err != nil {
+			return nil, fmt.Errorf("backup of the settings: %w", err)
+		}
+		res.Backup = append(res.Backup, file)
 	}
 	// 2. the files: with the runner they may belong to its user
 	for _, d := range sdkDataDirs(c, pluginID) {

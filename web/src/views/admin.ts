@@ -43,7 +43,7 @@ import { sitesAdmin } from './adminSites';
 import { askFactor, mfaAdmin } from './adminMFA';
 import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDetails, trustedSources, sourceCredentials, type Origin } from './adminPluginOrigin';
 import { sdkPlugins } from './adminSdkPlugins';
-import { packageInspect, packageKeys, packagesHandedIn } from './adminSdkPackage';
+import { packageInspect, packageKeys, packageLeftovers, packagesHandedIn } from './adminSdkPackage';
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
 
@@ -570,6 +570,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
   const pkgInspect = isInstanceAdmin() ? packageInspect() : null;
   const pkgKeys = isInstanceAdmin() ? await packageKeys(async () => reload()) : null;
   const pkgHandedIn = isInstanceAdmin() ? await packagesHandedIn(async () => reload()) : null;
+  const pkgLeftovers = isInstanceAdmin() ? await packageLeftovers(async () => reload()) : null;
   const removable = new Set(data.removable);
   const src = textInput({ placeholder: 'github.com/owner/repo' });
   const ref = textInput({ placeholder: 'v1.0.0' });
@@ -631,6 +632,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
     sdk,
     pkgInspect,
     pkgHandedIn,
+    pkgLeftovers,
     pkgKeys,
     buildBox,
     sources,

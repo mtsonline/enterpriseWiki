@@ -5342,4 +5342,25 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "package.data-installed", About: "the data of an installed SDK plugin is deleted",
+		File: "internal/app/sdkdata.go",
+		Old:  "\tif inUse {\n\t\treturn nil, apperr.Conflict(\"the plugin %s is installed or runs; remove it first\", pluginID)\n",
+		New:  "\tif inUse && false {\n\t\treturn nil, apperr.Conflict(\"the plugin %s is installed or runs; remove it first\", pluginID)\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeleteData$",
+	},
+	{
+		ID: "package.data-confirm", About: "the data of an SDK plugin is deleted without the plugin id typed again",
+		File: "internal/app/sdkdata.go",
+		Old:  "\tif confirm != pluginID {\n",
+		New:  "\tif confirm == \"\" {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeleteData$",
+	},
+	{
+		ID: "package.data-admin", About: "an administrator of plugins who is not an instance administrator deletes the data of an SDK plugin",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "data/delete\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil {\n",
+		New:  "data/delete\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeleteData$",
+	},
 }

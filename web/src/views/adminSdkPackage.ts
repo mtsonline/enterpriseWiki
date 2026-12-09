@@ -277,3 +277,40 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
         h('td', { class: 'ew-actions' }, ...actions(p))))))
       : h('p', null, t('plugins.packages.empty')));
 }
+
+interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number }
+
+/** What SDK plugins that are not installed left behind, and deleting it
+ * after a backup (instance administrators; the server checks everything). */
+export async function packageLeftovers(reload: () => Promise<void>): Promise<HTMLElement> {
+  const list = await api.get<Leftover[]>('admin/plugins/sdk/leftovers');
+  const del = (x: Leftover): void => {
+    const confirm = textInput({ name: 'confirm', autocomplete: 'off' });
+    const own = checkbox(t('plugins.leftovers.own_backup'), false, { help: t('plugins.leftovers.own_backup_help') });
+    own.el.hidden = true;
+    formDialog(t('plugins.leftovers.delete_title', { id: x.plugin_id }), h('div', null,
+      h('p', null, t('plugins.leftovers.delete_help', { id: x.plugin_id })),
+      field(t('plugins.leftovers.confirm', { id: x.plugin_id }), confirm, { required: true }), own.el), t('plugins.leftovers.delete'), async () => {
+      try {
+        const res = await api.post<{ backup: string[] }>(`admin/plugins/sdk/${encodeURIComponent(x.plugin_id)}/data/delete`,
+          { confirm: confirm.value.trim(), own_backup: own.input.checked });
+        toast(res.backup.length ? t('plugins.leftovers.deleted_backup', { id: x.plugin_id, files: res.backup.join(', ') }) : t('plugins.leftovers.deleted', { id: x.plugin_id }));
+      } catch (e) {
+        // pg_dump is missing: the administrator may confirm an own backup
+        if (errorText(e).includes('pg_dump')) own.el.hidden = false;
+        throw e;
+      }
+      await reload();
+    });
+  };
+  const what = (x: Leftover): string => [x.database ? t('plugins.leftovers.database') : '', x.files ? t('plugins.leftovers.files') : '',
+    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : ''].filter(Boolean).join(', ');
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'leftovers-h' },
+    h('h2', { id: 'leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
+    list.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.leftovers.title')),
+      h('thead', null, h('tr', null, ...['plugin', 'what', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.leftovers.col.${c}`))))),
+      h('tbody', null, ...list.map((x) => h('tr', null, h('td', null, h('code', null, x.plugin_id)), h('td', null, what(x)),
+        h('td', { class: 'ew-actions' }, button(t('plugins.leftovers.delete'), () => del(x), {
+          variant: 'secondary', ariaLabel: t('plugins.leftovers.delete_label', { id: x.plugin_id }) }))))))
+      : h('p', null, t('plugins.leftovers.empty')));
+}

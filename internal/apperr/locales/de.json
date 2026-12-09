@@ -1,5 +1,10 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "%q is not a plugin id": "%q ist keine Plugin-ID",
+ "pg_dump is not installed on this server, so the wiki cannot back up the plugin's database itself; install pg_dump, or back it up yourself and confirm that (own_backup)": "pg_dump ist auf diesem Server nicht installiert, daher kann das Wiki die Datenbank des Plugins nicht selbst sichern; installieren Sie pg_dump oder sichern Sie sie selbst und bestätigen Sie das (own_backup)",
+ "the data of SDK plugins belongs to the main site": "Die Daten von SDK-Plugins gehören zur Haupt-Site",
+ "the plugin %s is installed or runs; remove it first": "Das Plugin %s ist installiert oder läuft; entfernen Sie es zuerst",
+ "type the plugin id %s to confirm": "Geben Sie zur Bestätigung die Plugin-ID %s ein",
  "%s is not a CycloneDX bill of materials in JSON": "%s ist keine Stückliste im Format CycloneDX (JSON)",
  "action not found": "Aktion nicht gefunden",
  "add a key or remove one": "Fügen Sie einen Schlüssel hinzu oder entfernen Sie einen",
