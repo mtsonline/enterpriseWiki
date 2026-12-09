@@ -225,6 +225,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Files = storage.New(pool, cfg)
 	a.Files.AddReference("users", "profile") // profile photos
 	a.Mail = mail.New(pool, cfg, log)
+	a.Mail.Secrets = in.Secrets // the key of the bounce marks
 	a.Feeds = feedfetch.NewCache(pool, log, func() bool { return cfg.Get().Feeds.AllowPrivate })
 	a.Workers = worker.New(pool, log, func() bool { return cfg.Get().Mode == "cluster" })
 	a.Workers.Site = site

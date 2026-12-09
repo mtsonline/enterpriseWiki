@@ -20,6 +20,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
 // Service is the mail service.
@@ -36,6 +37,10 @@ type Service struct {
 	// Trust returns the trust list of the purpose core.mail (nil: the list
 	// is empty, the CA of the settings counts); set by the application.
 	Trust func(ctx context.Context) (*x509.CertPool, error)
+	// Secrets seals the key of the bounce marks (bouncekey.go); set by the
+	// application. Without it messages go out without marks, and bounces
+	// match nothing.
+	Secrets *secrets.Box
 
 	signerMu sync.RWMutex
 	signer   Signer
@@ -311,19 +316,20 @@ func (s *Service) SendNow(ctx context.Context, m Message) error {
 	if err != nil {
 		return apperr.BadRequest("the message cannot be signed: %s", err.Error())
 	}
-	return t.Send(ctx, Envelope{From: s.envelopeFrom(m.From, 0, 0), Recipients: append(append([]string{}, m.To...), m.Cc...), Data: data})
+	return t.Send(ctx, Envelope{From: s.envelopeFrom(m.From, 0, 0, nil), Recipients: append(append([]string{}, m.To...), m.Cc...), Data: data})
 }
 
 // envelopeFrom is the SMTP envelope sender (Return-Path): the bounce
-// address (with VERP token per recipient) or the From address.
-func (s *Service) envelopeFrom(from string, msgID, rcptID int64) string {
+// address (with a signed VERP token per recipient, when there is a key) or
+// the From address.
+func (s *Service) envelopeFrom(from string, msgID, rcptID int64, key []byte) string {
 	b := s.cfg.Get().Mail.Bounce
 	if b.Address == "" {
 		return from
 	}
-	if b.VERP && rcptID > 0 {
+	if b.VERP && rcptID > 0 && key != nil {
 		if i := strings.LastIndex(b.Address, "@"); i > 0 {
-			return fmt.Sprintf("%s+m%dr%d%s", b.Address[:i], msgID, rcptID, b.Address[i:])
+			return fmt.Sprintf("%s+m%dr%dt%s%s", b.Address[:i], msgID, rcptID, bounceTag(key, msgID, rcptID), b.Address[i:])
 		}
 	}
 	return b.Address
@@ -527,8 +533,18 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 	if err != nil {
 		return 0, false, err
 	}
+	// the mark of bounces: without a key the message still goes out, its
+	// bounces then match nothing (logged)
+	var headers map[string]string
+	key, kerr := s.bounceKey(ctx)
+	if kerr != nil {
+		s.log.Warn("mail: no key for the bounce marks, bounces of this message cannot be matched", "message", m.id, "err", kerr)
+		key = nil
+	} else {
+		headers = map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10) + "." + bounceTag(key, m.id, 0)}
+	}
 	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: m.attachments,
-		Headers: map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10)}, Now: time.Now()}, m.id)
+		Headers: headers, Now: time.Now()}, m.id)
 	if err != nil {
 		// cannot be signed now (e.g. expired certificate with "hold"): stays queued
 		s.holdMessage(context.WithoutCancel(ctx), m.id, "S/MIME: "+err.Error())
@@ -552,7 +568,7 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 		if len(g) == 1 && b.VERP {
 			rid = g[0].id
 		}
-		env := Envelope{From: s.envelopeFrom(m.from, m.id, rid), Data: data}
+		env := Envelope{From: s.envelopeFrom(m.from, m.id, rid, key), Data: data}
 		for _, r := range g {
 			env.Recipients = append(env.Recipients, r.addr)
 		}

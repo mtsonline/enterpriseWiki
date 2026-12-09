@@ -323,8 +323,29 @@ func TestMailBounces(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM mail_recipients WHERE addr='gone@example.com'`).Scan(&rid); err != nil {
 		t.Fatal(err)
 	}
+	// the envelope sender of that recipient, with the wiki's mark
+	verp := ""
+	for _, f := range froms {
+		if strings.HasPrefix(f, fmt.Sprintf("bounces+m%dr%dt", id, rid)) {
+			verp = f
+		}
+	}
+	if verp == "" {
+		t.Fatalf("no marked VERP address of the recipient: %v", froms)
+	}
+	// a forged bounce: the right numbers, a made-up mark (and one with
+	// only the address) change nothing
+	forged := strings.ReplaceAll(fmt.Sprintf("From: MAILER-DAEMON@example.net\nTo: bounces+m%dr%dt0000000000000000@example.com\nSubject: Undelivered Mail Returned to Sender\n\nsorry\n", id, rid), "\n", "\r\n")
+	for _, b := range mail.ParseBounce([]byte(forged)) {
+		if ok, err := e.app.Mail.ApplyBounce(ctx, b); ok || err != nil {
+			t.Fatalf("a forged bounce matched: %v %v", ok, err)
+		}
+	}
+	if ok, err := e.app.Mail.ApplyBounce(ctx, mail.Bounce{Addr: "gone@example.com", Status: "5.1.1"}); ok || err != nil {
+		t.Fatalf("a bounce with only the address matched: %v %v", ok, err)
+	}
 	dsn := strings.ReplaceAll(fmt.Sprintf(`From: MAILER-DAEMON@example.net
-To: bounces+m%dr%d@example.com
+To: %s
 Subject: Undelivered Mail Returned to Sender
 MIME-Version: 1.0
 Content-Type: multipart/report; report-type=delivery-status; boundary="B"
@@ -346,11 +367,10 @@ Diagnostic-Code: smtp; 550 5.1.1 user unknown
 --B
 Content-Type: text/rfc822-headers
 
-X-Ewiki-Message: %d
 Subject: News
 
 --B--
-`, id, rid, id), "\n", "\r\n")
+`, verp), "\n", "\r\n")
 	delayed := strings.ReplaceAll(`From: MAILER-DAEMON@example.net
 To: bounces@example.com
 Subject: Delayed Mail (still being retried)
