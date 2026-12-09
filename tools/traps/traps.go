@@ -5352,8 +5352,8 @@ var traps = []trap{
 	{
 		ID: "toolrun.rlimits", About: "an external tool reading an uploaded file runs without the kernel's limits",
 		File: "internal/toolrun/launch_linux.go",
-		Old:  "\t\tif err := unix.Setrlimit(rl.resource, &unix.Rlimit{Cur: rl.value, Max: rl.value}); err != nil {",
-		New:  "\t\tif err := error(nil); rl.value == 1 && err != nil {",
+		Old:  "\t\tif err := unix.Setrlimit(limits[i].resource, &limits[i].value); err != nil {",
+		New:  "\t\tif err := error(nil); limits[i].resource == -1 && err != nil {",
 		Pkg:  "./internal/toolrun/", Tests: "^TestLimitsHold$",
 	},
 	{
