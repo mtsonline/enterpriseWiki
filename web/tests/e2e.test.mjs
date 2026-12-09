@@ -400,6 +400,17 @@ test('administration pages are accessible', async () => {
   const warning = page.locator(`[id="${described.split(' ').pop()}"]`);
   assert.match(await warning.innerText(), /read the passwords|passwörter aller personen mitlesen/i);
   assert.ok(await warning.evaluate((el) => el.classList.contains('ew-notice--warning')));
+  // a server without TLS: a warning while the address is ldap:// without StartTLS (not saved)
+  const ldapURL = page.getByRole('textbox', { name: /^(server url|server-url)$/i }).first();
+  const plainNote = page.getByText(/passwords and directory data go over the network unencrypted|passwörter und verzeichnisdaten gehen unverschlüsselt/i).first();
+  const urlBefore = await ldapURL.inputValue();
+  await ldapURL.fill('ldap://ldap.example.com:389');
+  await ldapURL.press('Tab');
+  await plainNote.waitFor();
+  await a11y('LDAP without TLS');
+  await page.getByRole('checkbox', { name: /starttls/i }).first().check();
+  await plainNote.waitFor({ state: 'hidden' });
+  await ldapURL.fill(urlBefore);
   await a11yVariants('licence', '/app/admin/license');
   await page.goto(`${BASE}/app/profile`);
   await idle();

@@ -84,6 +84,26 @@ type PasswordProvider interface {
 	Authenticate(ctx context.Context, username, password string) (*ExternalIdentity, error)
 }
 
+// PlainTransport is implemented by a sign-in method that can be set up to
+// send passwords over the network unencrypted (LDAP without TLS); the
+// administration warns about it (decision of the project owner,
+// 09.12.2026).
+type PlainTransport interface {
+	PlainTransport() bool
+}
+
+// PlainProviders names the configured sign-in methods that send passwords
+// unencrypted.
+func (s *Service) PlainProviders() []string {
+	var out []string
+	for _, p := range s.Providers() {
+		if pt, ok := p.(PlainTransport); ok && pt.PlainTransport() {
+			out = append(out, p.Name()+" ("+p.ID()+")")
+		}
+	}
+	return out
+}
+
 type registered struct {
 	pluginID string
 	p        PasswordProvider

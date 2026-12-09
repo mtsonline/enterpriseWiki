@@ -5314,4 +5314,11 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "ldap.plaintext-warning", About: "the administration does not warn about LDAP without TLS",
+		File: "plugins/auth_ldap/plugin.go",
+		Old:  "\tif err != nil || !strings.EqualFold(u.Scheme, \"ldap\") || startTLS {",
+		New:  "\tif true || err != nil || !strings.EqualFold(u.Scheme, \"ldap\") || startTLS {",
+		Pkg:  "./internal/server/", Tests: "^TestLDAPPlaintextWarning$",
+	},
 }
