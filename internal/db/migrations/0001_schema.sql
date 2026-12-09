@@ -1169,6 +1169,19 @@ CREATE TABLE feed_cache (
     PRIMARY KEY (kind, url)                        -- one address may serve as feed and as calendar
 );
 
+-- Images of feeds, loaded by the wiki when it fetches the feed and kept in
+-- the file storage (hash): pages show them from the wiki
+-- (/api/v1/files/HASH), a reader's browser never asks the feed's server
+-- (feedfetch/images.go). Forgotten after a week unused; the file storage
+-- then deletes the file.
+CREATE TABLE feed_images (
+    url     text PRIMARY KEY,
+    hash    text NOT NULL,
+    used_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX feed_images_hash ON feed_images(hash);
+CREATE INDEX feed_images_used ON feed_images(used_at);
+
 -- Data of blocks and plugins for reports (content/data.go): one entry per
 -- use of a block with data (source "macro") or written by a plugin (source:
 -- its id), per element and language; indexed columns for filtering, the

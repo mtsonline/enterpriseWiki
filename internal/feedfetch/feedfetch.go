@@ -28,6 +28,7 @@ import (
 	nethtml "golang.org/x/net/html"
 
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // Item is an entry of a feed.
@@ -100,8 +101,10 @@ type Cache struct {
 	pool         *pgxpool.Pool
 	log          *slog.Logger
 	allowPrivate func() bool
-	mu           sync.Mutex
-	running      map[string]bool
+	// Files keeps the images of feeds (images.go); set by the application.
+	Files   *storage.Store
+	mu      sync.Mutex
+	running map[string]bool
 }
 
 // NewCache returns the cache of a site.
@@ -223,6 +226,7 @@ func (c *Cache) Refresh(ctx context.Context, kind, feed string) error {
 		_, _ = c.pool.Exec(ctx, `UPDATE feed_cache SET fetched_at = now(), error = $2 WHERE kind = 'rss' AND url = $1`, feed, err.Error())
 		return err
 	}
+	items = LocalImages(ctx, c.pool, c.Files, items, c.allowPrivate()) // shown from the wiki (images.go)
 	b, _ := json.Marshal(items)
 	_, err = c.pool.Exec(ctx, `UPDATE feed_cache SET items = $2, fetched_at = now(), error = '' WHERE kind = 'rss' AND url = $1`, feed, b)
 	return err
@@ -232,6 +236,9 @@ func (c *Cache) Refresh(ctx context.Context, kind, feed string) error {
 // unused for 30 days (worker).
 func (c *Cache) RefreshAll(ctx context.Context) error {
 	if _, err := c.pool.Exec(ctx, `DELETE FROM feed_cache WHERE used_at < now() - interval '30 days'`); err != nil {
+		return err
+	}
+	if err := ForgetImages(ctx, c.pool); err != nil {
 		return err
 	}
 	rows, err := c.pool.Query(ctx, `SELECT kind, url FROM feed_cache WHERE used_at > now() - interval '7 days'

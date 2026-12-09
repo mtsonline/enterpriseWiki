@@ -10,6 +10,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/feedfetch"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -299,6 +300,11 @@ func (s *Server) fileVisible(r *http.Request, hash string) (bool, int) {
 	// never because a page embeds them or a category allows more
 	if s.app.Media.HashRestricted(ctx, hash) {
 		return false, 0
+	}
+	// images of external feeds, kept by the wiki so that readers' browsers
+	// never ask the feed's server (feedfetch/images.go): public like the feed
+	if feedfetch.IsImage(ctx, s.app.DB, hash) {
+		return true, 0
 	}
 	p := identity.From(ctx)
 	if p != nil && p.UserID > 0 { // own uploads (e.g. the editor preview before saving)

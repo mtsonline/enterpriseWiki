@@ -5314,4 +5314,32 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "csp.images-open", About: "the browser loads images of every server (tracking of readers)",
+		File: "internal/server/api_office.go",
+		Old:  "\tif cfg.Media.ImageAllowAll {\n\t\treturn \" https:\"\n\t}",
+		New:  "\tif true {\n\t\treturn \" https:\"\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestExternalImagesPolicy$",
+	},
+	{
+		ID: "content.external-images", About: "pages keep images of servers that are not allowed",
+		File: "internal/content/extimages.go",
+		Old:  "\tif !strings.Contains(src, \"<img\") {",
+		New:  "\tif true || !strings.Contains(src, \"<img\") {",
+		Pkg:  "./internal/server/", Tests: "^TestExternalImagesPolicy$",
+	},
+	{
+		ID: "feeds.local-images", About: "images of feeds are shown from the feed's server",
+		File: "internal/feedfetch/images.go",
+		Old:  "\t\titems[i].Image = \"\"\n",
+		New:  "\t\tif true {\n\t\t\tcontinue\n\t\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestExternalImagesPolicy$",
+	},
+	{
+		ID: "carousel.foreign-image", About: "the carousel shows an image of a server that is not allowed",
+		File: "plugins/core_carousel/plugin.go",
+		Old:  "\t\t\tif visible[i].Image != \"\" && !cfg.ImageAllowed(visible[i].Image) {",
+		New:  "\t\t\tif false && visible[i].Image != \"\" && !cfg.ImageAllowed(visible[i].Image) {",
+		Pkg:  "./internal/server/", Tests: "^TestExternalImagesPolicy$",
+	},
 }

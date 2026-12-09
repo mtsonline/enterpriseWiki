@@ -56,6 +56,8 @@ For the best PDF text extraction install `pdftotext` (package `poppler-utils`, i
 | `token_ttl` | validity of the access key of an office program for a file (1m–24h) | `10h` |
 | `embed_allow` | services whose videos and pages may be embedded in content (block *External video or embed*), as origins (`https://player.vimeo.com`; https, lower case, no path, at most 30); the same list opens the CSP `frame-src` for them. Also in *Administration → Settings → Media* | empty (nothing from outside) |
 | `form_allow` | services that the block *Newsletter sign-up (external)* may send the reader's e-mail address to, as origins (`https://news.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `form-action` for them. Also in *Administration → Settings → Media* | empty (no form sends anything outside the wiki) |
+| `image_allow` | servers whose images content may show, as origins (`https://images.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `img-src` for them. An image of another server shows a note with a link instead: a browser that loads it tells that server who reads the page and when. Also in *Administration → Settings → Media* | empty (images only from the wiki) |
+| `image_allow_all` | allow images of all servers (`img-src https:`); not recommended | `false` |
 
 Details: [office programs](office.md).
 
