@@ -5325,7 +5325,7 @@ var traps = []trap{
 		ID: "package.update-before-start", About: "an update that failed before any migration ran leaves the version before switched off",
 		File: "internal/app/sdkupdate.go",
 		Old:  "len(added) > 0 && !errors.As(err, &early)",
-		New:  "len(added) > 0",
+		New:  "len(added) > 0 && (!errors.As(err, &early) || true)",
 		Pkg:  "./internal/server/", Tests: "^TestSDKClusterUpdate$",
 	},
 	{
