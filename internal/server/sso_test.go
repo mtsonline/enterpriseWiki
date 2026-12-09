@@ -295,6 +295,16 @@ func TestOIDCLogin(t *testing.T) {
 	if code := victim.do("GET", "/api/v1/auth/me", nil, &vm); vm.User != nil && code == 200 {
 		t.Fatalf("the victim is signed in as %s", vm.User.Username)
 	}
+	// a victim with a cookie of a sign-in it started itself: the link
+	// belongs to another one
+	victim2 := e.client()
+	if res, _ = victim2.noRedirect().Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=/"); res.StatusCode != 302 {
+		t.Fatalf("the victim's own start: %d", res.StatusCode)
+	}
+	res, _ = victim2.noRedirect().Get(link)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
+		t.Fatalf("a callback link in a browser with its own sign-in: %s", res.Header.Get("Location"))
+	}
 	res, _ = attacker.Get(link)
 	if res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
 		t.Fatalf("the browser that started it: %d %s", res.StatusCode, res.Header.Get("Location"))
