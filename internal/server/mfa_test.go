@@ -408,3 +408,59 @@ func (c *client) pendingMFA(user, pw string) string {
 	}
 	return out.Error.Detail
 }
+
+// TestMFAAccountLock (security review N10): wrong answers of the second
+// factor count per account, not only per sign-in. Whoever knows the
+// password cannot sign in again and again and guess 5 codes each time:
+// after auth.max_login_failures wrong answers the factor is locked, also
+// for the right code, a correct password does not lift it, an
+// administrator's unlock does.
+func TestMFAAccountLock(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "gina", "password": "Gina-Passw0rd-1!"}, &u, 201)
+	gina := e.client()
+	gina.login("gina", "Gina-Passw0rd-1!")
+	secret := enrollTOTP(t, gina)
+	max := e.app.Config.Get().Auth.MaxLoginFails
+	wrong := 0
+	for wrong < max {
+		c := e.client()
+		tok := c.pendingMFA("gina", "Gina-Passw0rd-1!")
+		for i := 0; i < 4 && wrong < max; i++ {
+			c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": "000000"}, nil, 401)
+			wrong++
+		}
+	}
+	// locked: a new sign-in with the right password, and the right code
+	c := e.client()
+	tok := c.pendingMFA("gina", "Gina-Passw0rd-1!")
+	code := totpNow(secret, 1)
+	c.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": code}, nil, 429)
+	if signedIn(c) {
+		t.Fatal("signed in while the second factor is locked")
+	}
+	var n int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action='user.mfa_locked' AND entity_id=$1`, u.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("audit of the lock: %d %v", n, err)
+	}
+	// the administrator sees the lock and lifts it
+	var got struct {
+		LockedUntil *string `json:"locked_until"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), nil, &got, 200)
+	if got.LockedUntil == nil {
+		t.Fatal("the lock is not shown to the administrator")
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"unlock": true}, nil, 200)
+	d := e.client()
+	tok = d.pendingMFA("gina", "Gina-Passw0rd-1!")
+	d.must("POST", "/api/v1/auth/mfa/verify", map[string]string{"token": tok, "method": "totp", "code": totpNow(secret, 1)}, nil, 200)
+	if !signedIn(d) {
+		t.Fatal("not signed in after the unlock")
+	}
+}

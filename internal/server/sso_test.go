@@ -269,13 +269,35 @@ func TestOIDCLogin(t *testing.T) {
 	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("state reuse: %s", res.Header.Get("Location"))
 	}
-	// open redirect protection
-	res, _ = e.client().noRedirect().Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=//evil.example")
+	// open redirect protection (the whole flow in one browser)
+	ob := e.client().noRedirect()
+	res, _ = ob.Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=//evil.example")
 	loc, _ := url.Parse(res.Header.Get("Location"))
-	res, _ = e.client().noRedirect().Get(loc.String())
-	res, _ = e.client().noRedirect().Get(res.Header.Get("Location"))
+	res, _ = ob.Get(loc.String())
+	res, _ = ob.Get(res.Header.Get("Location"))
 	if res.Header.Get("Location") != "/" {
 		t.Fatalf("open redirect: %s", res.Header.Get("Location"))
+	}
+	// security review N9: an attacker starts a sign-in, signs in at the
+	// provider with an account of his own and sends the callback link to
+	// a victim. The victim's browser lacks the cookie of the start: no
+	// session (login CSRF); the attacker's own browser could still use it.
+	attacker := e.client().noRedirect()
+	res, _ = attacker.Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=/")
+	res, _ = attacker.Get(res.Header.Get("Location"))
+	link := res.Header.Get("Location")
+	victim := e.client()
+	res, _ = victim.noRedirect().Get(link)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
+		t.Fatalf("a callback link in another browser: %s", res.Header.Get("Location"))
+	}
+	var vm meResp
+	if code := victim.do("GET", "/api/v1/auth/me", nil, &vm); vm.User != nil && code == 200 {
+		t.Fatalf("the victim is signed in as %s", vm.User.Username)
+	}
+	res, _ = attacker.Get(link)
+	if res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
+		t.Fatalf("the browser that started it: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	var providers []map[string]string
 	e.client().must("GET", "/api/v1/auth/providers", nil, &providers, 200)
