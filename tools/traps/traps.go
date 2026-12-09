@@ -5238,6 +5238,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKInstallWhileSyncing$",
 	},
 	{
+		ID: "package.update-older", About: "a version older than the installed one is handed in (a downgrade past going back)",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\tcase c < 0:\n",
+		New:  "\tcase false && c < 0:\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
+	},
+	{
+		ID: "package.update-data-change", About: "an update that changes stored data is installed without the administrator's confirmation",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\t\tif !in.DataChange {",
+		New:  "\t\tif false && !in.DataChange {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
+	},
+	{
+		ID: "package.update-failed-migrations", About: "after a failed update with migrations the version before runs again on data it may not know",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\t\tif changesData && cur.State == \"active\" {",
+		New:  "\t\tif false && changesData && cur.State == \"active\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
+	},
+	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
 		File: "internal/app/sdkinstall.go",
 		Old:  "\t\tcase failed != \"\":\n",

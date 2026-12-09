@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -492,12 +493,11 @@ func TestSDKPackageInstall(t *testing.T) {
 	if st, err := os.Stat(matches[0]); err != nil || st.Mode().Perm() != 0o550 {
 		t.Fatalf("program mode: %v %v", st.Mode(), err)
 	}
-	// the same plugin a second time: refused (updates come later)
-	code, v = admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes())
-	if code != 201 {
+	// the installed package a second time: refused when handed in (an
+	// update needs a newer version, TestSDKUpdate)
+	if code, v = admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes()); code != 409 {
 		t.Fatalf("submit again: %d %v", code, v)
 	}
-	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", int64(v["id"].(float64))), map[string]any{}, nil, 409)
 
 	// off: the plugin's actions are gone; on: they answer again
 	admin.must("POST", base+"/disable", nil, &rec, 200)
@@ -528,6 +528,9 @@ func TestSDKPackageInstall(t *testing.T) {
 	ctx := context.Background()
 	if _, err := e.app.DB.Exec(ctx, `DELETE FROM sdk_packages WHERE id=$1`, id); err != nil { // one installing package per plugin
 		t.Fatal(err)
+	}
+	if code, v = admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes()); code != 201 {
+		t.Fatalf("submit after removing the record: %d %v", code, v)
 	}
 	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET state='installing', decided_at=now() - interval '11 minutes' WHERE state='pending'`); err != nil {
 		t.Fatal(err)
@@ -703,25 +706,169 @@ func TestSDKCluster(t *testing.T) {
 // bill of materials).
 func helloPackage(t *testing.T) []byte {
 	t.Helper()
-	src := t.TempDir()
+	return helloPackageOf(t, "1.0.0", "1.0.0", false)
+}
+
+// helloPackageOf packs example.hello with the manifest of version
+// manifest, a program built with the manifest of version program (another
+// version: the program refuses to start) and, with migration, a migration.
+func helloPackageOf(t *testing.T, manifest, program string, migration bool) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withVersion := func(v string) []byte {
+		return regexp.MustCompile(`(?m)^version: .*$`).ReplaceAll(raw, []byte("version: "+v))
+	}
+	src, work := t.TempDir(), t.TempDir()
 	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
-	build := exec.Command("go", "build", "-o", prog, "./examples/hello")
+	// the program embeds its manifest: built with the one of its version
+	abs, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainGo, err := os.ReadFile("../../sdk/examples/hello/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainGo = bytes.Replace(mainGo, []byte(`Version: "1.0.0"`), []byte(`Version: "`+program+`"`), 1)
+	_ = os.WriteFile(filepath.Join(work, "plugin.yaml"), withVersion(program), 0o644)
+	_ = os.WriteFile(filepath.Join(work, "main.go"), mainGo, 0o644)
+	ov, _ := json.Marshal(map[string]any{"Replace": map[string]string{
+		abs: filepath.Join(work, "plugin.yaml"), filepath.Join(filepath.Dir(abs), "main.go"): filepath.Join(work, "main.go")}})
+	_ = os.WriteFile(filepath.Join(work, "overlay.json"), ov, 0o644)
+	build := exec.Command("go", "build", "-overlay", filepath.Join(work, "overlay.json"), "-o", prog, "./examples/hello")
 	build.Dir = "../../sdk"
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
-	if err != nil {
-		t.Fatal(err)
+	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), withVersion(manifest), 0o644)
+	if migration {
+		_ = os.MkdirAll(filepath.Join(src, "migrations"), 0o755)
+		_ = os.WriteFile(filepath.Join(src, "migrations", "0001_notes.sql"), []byte("CREATE TABLE notes (id bigint PRIMARY KEY);\n"), 0o644)
 	}
-	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
 	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
 	var data bytes.Buffer
 	if err := pkg.PackDir(src, &data); err != nil {
 		t.Fatal(err)
 	}
 	return data.Bytes()
+}
+
+// TestSDKUpdate (plan P5d, part 1): a newer version replaces the installed
+// one, which is kept as the previous version; older and equal versions are
+// refused; an update with migrations needs the confirmation that it
+// changes stored data; a failed update brings the version before back,
+// except after migrations (then it stays off with the reason).
+func TestSDKUpdate(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	e.app.Instance.StartSDKPlugins()
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	submit := func(data []byte, want int) map[string]any {
+		t.Helper()
+		code, v := admin.upload2(t, base, "package", data)
+		if code != want {
+			t.Fatalf("submit: %d (want %d) %v", code, want, v)
+		}
+		return v
+	}
+	install := func(v map[string]any, body map[string]any, want int) map[string]any {
+		t.Helper()
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, int64(v["id"].(float64))), body, &rec, want)
+		return rec
+	}
+	state := func(v map[string]any) (string, string) {
+		t.Helper()
+		var rec map[string]any
+		var list struct {
+			Packages []map[string]any `json:"packages"`
+		}
+		admin.must("GET", base, nil, &list, 200)
+		for _, r := range list.Packages {
+			if r["id"] == v["id"] {
+				rec = r
+			}
+		}
+		if rec == nil {
+			t.Fatalf("no record %v", v["id"])
+		}
+		return fmt.Sprint(rec["state"]), fmt.Sprint(rec["error"])
+	}
+	running := func() string {
+		for _, p := range e.app.Instance.SDK.List() {
+			if p.ID == "example.hello" {
+				return p.Version
+			}
+		}
+		return ""
+	}
+
+	v100 := submit(helloPackage(t), 201)
+	if rec := install(v100, map[string]any{}, 200); rec["state"] != "active" {
+		t.Fatalf("1.0.0: %v", rec)
+	}
+	// the same package and an older version are refused
+	submit(helloPackage(t), 409)
+	submit(helloPackageOf(t, "0.9.0", "0.9.0", false), 400)
+
+	v110 := submit(helloPackageOf(t, "1.1.0", "1.1.0", false), 201)
+	if up, _ := v110["update"].(map[string]any); up == nil || up["from_version"] != "1.0.0" || up["newer"] != true || len(up["migrations"].([]any)) != 0 || up["signer_changed"] != false {
+		t.Fatalf("update info: %v", v110["update"])
+	}
+	if rec := install(v110, map[string]any{}, 200); rec["state"] != "active" {
+		t.Fatalf("1.1.0: %v", rec)
+	}
+	if s, _ := state(v100); s != "previous" || running() != "1.1.0" {
+		t.Fatalf("after the update: 1.0.0 %s, running %q", s, running())
+	}
+
+	// a version with migrations needs the confirmation; this one does not
+	// start (its program is of another version) after it may have changed
+	// stored data: 1.1.0 stays off with the reason
+	v120 := submit(helloPackageOf(t, "1.2.0", "1.1.0", true), 201)
+	if up := v120["update"].(map[string]any); len(up["migrations"].([]any)) != 1 {
+		t.Fatalf("migrations: %v", up)
+	}
+	install(v120, map[string]any{}, 400)
+	if rec := install(v120, map[string]any{"data_change": true}, 200); rec["state"] != "failed" {
+		t.Fatalf("1.2.0: %v", rec)
+	}
+	if s, why := state(v110); s != "disabled" || !strings.Contains(why, "may have changed stored data") || running() != "" {
+		t.Fatalf("after a failed update with migrations: 1.1.0 %s %q, running %q", s, why, running())
+	}
+	var rec map[string]any
+	admin.must("POST", fmt.Sprintf("%s/%d/enable", base, int64(v110["id"].(float64))), map[string]any{}, &rec, 200)
+
+	// a failed update without migrations: 1.1.0 runs again
+	v130 := submit(helloPackageOf(t, "1.3.0", "1.1.0", false), 201)
+	if rec := install(v130, map[string]any{}, 200); rec["state"] != "failed" {
+		t.Fatalf("1.3.0: %v", rec)
+	}
+	if s, _ := state(v110); s != "active" || running() != "1.1.0" {
+		t.Fatalf("after a failed update: 1.1.0 %s, running %q", s, running())
+	}
+
+	// the next update: 1.1.0 is the previous version, 1.0.0 retired and
+	// its files removed
+	v140 := submit(helloPackageOf(t, "1.4.0", "1.4.0", false), 201)
+	if rec := install(v140, map[string]any{}, 200); rec["state"] != "active" {
+		t.Fatalf("1.4.0: %v", rec)
+	}
+	if s, _ := state(v110); s != "previous" {
+		t.Fatalf("1.1.0 after the next update: %s", s)
+	}
+	if s, _ := state(v100); s != "retired" {
+		t.Fatalf("1.0.0 after the next update: %s", s)
+	}
+	dirs, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "*"))
+	if len(dirs) != 2 || running() != "1.4.0" {
+		t.Fatalf("kept versions: %v, running %q", dirs, running())
+	}
 }
 
 // TestSDKInstallWhileSyncing: the sync of the installing process (here

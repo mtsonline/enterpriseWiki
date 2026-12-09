@@ -50,6 +50,9 @@ type SDKInstallInput struct {
 	Grants        []string `json:"grants"`
 	Net           []string `json:"net"`
 	AllowInternal bool     `json:"allow_internal"`
+	// DataChange: the administrator confirms that an update which changes
+	// stored data (new migrations) can go back only through the backup.
+	DataChange bool `json:"data_change"`
 }
 
 // InstallSDKPackage installs a waiting package with the confirmed grants
@@ -99,12 +102,19 @@ func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInpu
 	if progSum == "" {
 		return nil, apperr.BadRequest("the package has no program for this server (%s)", prog)
 	}
+	cur, err := a.installedSDKRecord(ctx, a.DB, view.ID)
+	if err != nil {
+		return nil, err
+	}
+	if cur != nil {
+		return a.updateSDKPackage(ctx, rec, cur, view, in, by, prog, progSum)
+	}
 	// claimed: at most one package of a plugin installs or is installed
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='installing', decided_at=now(), decided_by=$2,
 		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, id, by, in.Grants, in.Net, in.AllowInternal)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
-			return nil, apperr.Conflict("the plugin %s is installed already; updates come in a later version", view.ID)
+			return nil, apperr.Conflict("the plugin %s was installed meanwhile; try again", view.ID)
 		}
 		return nil, err
 	}
@@ -374,6 +384,15 @@ func (in *Instance) syncSDKPackages(ctx context.Context) error {
 	active := map[int64]bool{}
 	for _, it := range list {
 		active[it.Package] = true
+	}
+	// first remove, then add: a new version of a plugin replaces the
+	// loaded one in the same pass
+	for _, p := range in.SDK.List() {
+		if p.Package > 0 && !active[p.Package] {
+			in.SDK.Remove(p.ID)
+		}
+	}
+	for _, it := range list {
 		if loaded, _ := in.SDK.Loaded(idOf(in.SDK, it.Package)); loaded {
 			continue
 		}
@@ -381,12 +400,14 @@ func (in *Instance) syncSDKPackages(ctx context.Context) error {
 			in.Log.Error("installed SDK plugin not started", "package", it.Package, "err", err)
 		}
 	}
-	for _, p := range in.SDK.List() {
-		if p.Package > 0 && !active[p.Package] {
-			in.SDK.Remove(p.ID)
-		}
-	}
 	return nil
+}
+
+// syncSDKNow syncs at once (under the lock of the sync).
+func (in *Instance) syncSDKNow(ctx context.Context) error {
+	in.sdkSyncMu.Lock()
+	defer in.sdkSyncMu.Unlock()
+	return in.syncSDKPackages(ctx)
 }
 
 // idOf is the plugin id of a loaded package ("" when not loaded).
@@ -406,9 +427,7 @@ func idOf(m *sdkplugins.Manager, pkgID int64) string {
 func (in *Instance) followSDKPackages() {
 	ctx := in.pluginsCtx
 	sync := func() {
-		in.sdkSyncMu.Lock()
-		defer in.sdkSyncMu.Unlock()
-		if err := in.syncSDKPackages(ctx); err != nil && ctx.Err() == nil {
+		if err := in.syncSDKNow(ctx); err != nil && ctx.Err() == nil {
 			in.Log.Warn("SDK packages: syncing failed", "err", err)
 		}
 	}
@@ -464,7 +483,7 @@ func (in *Instance) followSDKPackages() {
 // with the reason when one does not, or does not answer within
 // core.plugins.sdk_cluster_wait_seconds.
 func (a *App) waitSDKNodes(ctx context.Context, id int64, dir string) error {
-	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET dir=$2 WHERE id=$1 AND state='installing'`, id, dir); err != nil {
+	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET dir=$2 WHERE id=$1 AND state IN ('installing', 'updating')`, id, dir); err != nil {
 		return err
 	}
 	if _, err := a.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, "check"); err != nil {
@@ -520,7 +539,7 @@ func (a *App) waitSDKNodes(ctx context.Context, id int64, dir string) error {
 // matches its sum and the manifest names the plugin.
 func (in *Instance) checkSDKInstalling(ctx context.Context) error {
 	node := nodeNameOf(in.Config.Get())
-	rows, err := in.Shared.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages p WHERE state='installing' AND dir <> ''
+	rows, err := in.Shared.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages p WHERE state IN ('installing', 'updating') AND dir <> ''
 		AND NOT EXISTS (SELECT 1 FROM sdk_package_nodes r WHERE r.package_id=p.id AND r.node=$1)`, node)
 	if err != nil {
 		return err

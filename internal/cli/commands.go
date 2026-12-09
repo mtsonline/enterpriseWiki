@@ -517,7 +517,7 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk install FILE.ewp
        ewiki plugin sdk packages
        ewiki plugin sdk refuse PACKAGE-ID REASON
-       ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal]
+       ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal] [--data-change]
        ewiki plugin sdk disable|enable PACKAGE-ID
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
@@ -562,11 +562,16 @@ func (e *env) pluginSDK(args []string) error {
 			Grants        []string `json:"grants"`
 			Net           []string `json:"net"`
 			AllowInternal bool     `json:"allow_internal"`
+			DataChange    bool     `json:"data_change"`
 		}{Grants: []string{}, Net: []string{}}
 		for i := 2; i < len(args); i++ {
 			switch {
 			case args[i] == "--allow-internal":
 				in.AllowInternal = true
+			case args[i] == "--data-change":
+				// an update that changes stored data: going back only
+				// through the backup
+				in.DataChange = true
 			case (args[i] == "--grant" || args[i] == "--net") && i+1 < len(args):
 				if args[i] == "--grant" {
 					in.Grants = append(in.Grants, args[i+1])

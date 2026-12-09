@@ -30,3 +30,17 @@ mkdir -p "$dir/package-src/bin/linux-$(go env GOARCH)"
 cp sdk/examples/package/plugin.yaml "$dir/package-src/plugin.yaml"
 cp sdk/examples/package/sbom.cdx.json "$dir/package-src/sbom.cdx.json"
 (cd sdk && go run ./cmd/ewiki-plugin pack "$dir/package-src" "$dir/example.package.ewp")
+# version 1.1.0 of it, for the update (plan P5d): the program states its
+# version in main.go and embeds its manifest, so both are replaced through
+# a build overlay instead of changing the sources
+rm -rf "$dir/package-src-1.1.0" "$dir/package-1.1.0" "$dir/example.package-1.1.0.ewp"
+mkdir -p "$dir/package-1.1.0" "$dir/package-src-1.1.0/bin/linux-$(go env GOARCH)"
+sed 's/^version: 1\.0\.0$/version: 1.1.0/' sdk/examples/package/plugin.yaml > "$dir/package-1.1.0/plugin.yaml"
+sed 's/"1\.0\.0"/"1.1.0"/g' sdk/examples/package/main.go > "$dir/package-1.1.0/main.go"
+printf '{"Replace": {"%s": "%s", "%s": "%s"}}' \
+	"$PWD/sdk/examples/package/plugin.yaml" "$dir/package-1.1.0/plugin.yaml" \
+	"$PWD/sdk/examples/package/main.go" "$dir/package-1.1.0/main.go" > "$dir/package-1.1.0/overlay.json"
+(cd sdk && CGO_ENABLED=0 go build -overlay "$dir/package-1.1.0/overlay.json" -o "$dir/package-src-1.1.0/bin/linux-$(go env GOARCH)/example.package" ./examples/package)
+cp "$dir/package-1.1.0/plugin.yaml" "$dir/package-src-1.1.0/plugin.yaml"
+cp sdk/examples/package/sbom.cdx.json "$dir/package-src-1.1.0/sbom.cdx.json"
+(cd sdk && go run ./cmd/ewiki-plugin pack "$dir/package-src-1.1.0" "$dir/example.package-1.1.0.ewp")

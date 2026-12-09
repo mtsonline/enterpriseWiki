@@ -259,7 +259,7 @@ type SDKPackage struct {
 	SHA256      string          `json:"sha256"`
 	Size        int64           `json:"size"`
 	Level       string          `json:"level"`
-	State       string          `json:"state"` // pending, refused, installing, active, disabled, failed
+	State       string          `json:"state"` // pending, refused, installing, updating, active, disabled, previous, retired, failed
 	Reason      string          `json:"reason,omitempty"`
 	Source      string          `json:"source"` // upload, inbox
 	View        *SDKPackageView `json:"view"`
@@ -273,7 +273,10 @@ type SDKPackage struct {
 	AllowInternal bool     `json:"allow_internal"`
 	// Error: why the installation failed
 	Error string `json:"error,omitempty"`
-	dir   string
+	// Update: what installing a waiting package of an installed plugin
+	// changes (plan P5d)
+	Update *SDKUpdateInfo `json:"update,omitempty"`
+	dir    string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
@@ -354,6 +357,14 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 		}
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
+	// an update must be newer than the installed version (plan P5d)
+	if cur, err := a.installedSDKRecord(ctx, a.DB, view.ID); err != nil {
+		return nil, err
+	} else if cur != nil {
+		if err := checkNewer(view, sum, cur); err != nil {
+			return nil, err
+		}
+	}
 	dst := a.sdkPackagePath(sum)
 	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
@@ -409,7 +420,13 @@ func (a *App) SDKPackage(ctx context.Context, id int64) (*SDKPackage, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("package")
 	}
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	if err := a.withUpdates(ctx, []*SDKPackage{p}); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // SDKPackages lists the packages handed in, newest first.
@@ -427,7 +444,11 @@ func (a *App) SDKPackages(ctx context.Context) ([]*SDKPackage, error) {
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, a.withUpdates(ctx, out)
 }
 
 // RefuseSDKPackage refuses a waiting package with a reason; it stays
@@ -451,13 +472,15 @@ func (a *App) RefuseSDKPackage(ctx context.Context, id int64, reason string, by 
 	return a.SDKPackage(ctx, id)
 }
 
-// pruneSDKPackages deletes refused and failed packages after the days of
-// the expert setting, and their files when no other record names them. An
-// installation that was cut off (the process ended while it ran; it takes
-// at most sdkInstallWait) is marked failed and its directory removed.
+// pruneSDKPackages deletes refused, failed and retired packages after the
+// days of the expert setting, and their files when no other record names
+// them. An installation or update that was cut off (the process ended
+// while it ran; it takes at most sdkInstallWait) is marked failed and its
+// directory removed; the version before an update stays as it was
+// recorded.
 func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 	rows, err := a.DB.Query(ctx, `UPDATE sdk_packages SET state='failed', error='the installation was interrupted'
-		WHERE state='installing' AND decided_at < now() - interval '10 minutes' RETURNING plugin_id, version, sha256`)
+		WHERE state IN ('installing', 'updating') AND decided_at < now() - interval '10 minutes' RETURNING plugin_id, version, sha256`)
 	if err != nil {
 		return 0, err
 	}
@@ -473,7 +496,7 @@ func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 		_ = os.RemoveAll(a.sdkInstallDir(x[0], x[1], x[2]))
 	}
 	days := limits.Value(a.Config.Get(), limits.SDKPackageKeepDays)
-	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state IN ('refused', 'failed') AND decided_at < now() - make_interval(days => $1)
+	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state IN ('refused', 'failed', 'retired') AND decided_at < now() - make_interval(days => $1)
 		RETURNING sha256, NOT EXISTS (SELECT 1 FROM sdk_packages o WHERE o.sha256=p.sha256 AND o.id<>p.id)`, days)
 	if err != nil {
 		return 0, err
