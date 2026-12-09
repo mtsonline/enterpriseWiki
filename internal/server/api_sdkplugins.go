@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -85,6 +86,15 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	case a.GetPublic():
 	default:
 		return apperr.ErrForbidden // the manifest check refuses this; never let it through
+	}
+	// a key limited to reading changes nothing (an action that says it
+	// changes something, and every method but GET), and no key manages the
+	// account it belongs to (security review R1; as for core plugins)
+	if (a.GetSafety().GetChanges() || r.Method != http.MethodGet) && !p.KeyMayWrite() {
+		return apperr.Forbidden("this key may not change anything")
+	}
+	if path := r.PathValue("path"); r.Method != http.MethodGet && (path == "me" || strings.HasPrefix(path, "me/")) && p.ViaKey() {
+		return apperr.Forbidden("the account is managed only when signed in as the person, never with a key")
 	}
 	if a.GetSafety().GetRecentSignIn() {
 		// a critical action: a fresh browser sign-in or the command line on

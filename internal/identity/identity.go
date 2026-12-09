@@ -91,6 +91,31 @@ func (p *Principal) IsCLI() bool {
 	return p != nil && p.Via == "cli" && p.UserID == 0
 }
 
+// ViaKey reports whether p signed in with a key (API, feed, office or
+// plugin key), not as the person: such a caller never manages the account
+// (security review N15, R1).
+func (p *Principal) ViaKey() bool {
+	if p == nil {
+		return false
+	}
+	switch p.Via {
+	case "apikey", "feed", "office", "plugin":
+		return true
+	}
+	return false
+}
+
+// KeyMayWrite reports whether a key may change the person's own everyday
+// data (notifications, inbox, watches, consent): only an API key that may
+// edit (permission bit 2, acl.Edit). Feed, office and plugin keys may not.
+// A caller without a key may.
+func (p *Principal) KeyMayWrite() bool {
+	if !p.ViaKey() {
+		return true
+	}
+	return p.Via == "apikey" && p.KeyPerms&2 != 0
+}
+
 // InProcess reports whether p was created by the local CLI (superuser or
 // --as USER); such requests never pass through HTTP authentication.
 func (p *Principal) InProcess() bool {
