@@ -386,26 +386,37 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 }
 
 // EventTypes are the events of the core a plugin can subscribe to (in the
-// manifest: events), each also as "<area>.*".
+// manifest: events), each also as "<area>.*" (eventAreas).
 var EventTypes = []string{
 	"core.element.created", "core.element.updated", "core.element.deleted", "core.element.moved", "core.element.restored",
 	"core.category.created", "core.category.updated", "core.category.deleted", "core.category.moved", "core.category.restored",
+	"core.person.created", "core.person.disabled", "core.person.enabled", "core.person.deleted",
 }
+
+// eventAreas: the grant the administrator must confirm for the events of
+// each area (only ids travel; the plugin asks for details with its rights).
+var eventAreas = map[string]string{"core.element.": "content.read", "core.category.": "content.read", "core.person.": "users.read"}
 
 // checkEvents: the plugin subscribes only to events this host delivers,
 // without filters (not supported yet: a plugin must not rely on a filter
-// that does not run), and events about content need the confirmed grant
-// content.read.
+// that does not run), and only with the confirmed grant of their area:
+// content.read for content, users.read for people.
 func checkEvents(mf *pluginv1.Manifest, grants []string) error {
 	for _, ev := range mf.GetEvents() {
 		t := ev.GetType()
+		area := ""
+		for a := range eventAreas {
+			if strings.HasPrefix(t, a) {
+				area = a
+			}
+		}
 		switch {
 		case ev.GetFilterJson() != "":
 			return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
-		case t != "core.element.*" && t != "core.category.*" && !slices.Contains(EventTypes, t):
-			return fmt.Errorf("event %s: not one this host delivers (%s, or core.element.*, core.category.*)", t, strings.Join(EventTypes, ", "))
-		case !slices.Contains(grants, "content.read"):
-			return fmt.Errorf("event %s: events about content need the confirmed grant content.read", t)
+		case area == "" || (t != area+"*" && !slices.Contains(EventTypes, t)):
+			return fmt.Errorf("event %s: not one this host delivers (%s, or core.element.*, core.category.*, core.person.*)", t, strings.Join(EventTypes, ", "))
+		case !slices.Contains(grants, eventAreas[area]):
+			return fmt.Errorf("event %s: these events need the confirmed grant %s", t, eventAreas[area])
 		}
 	}
 	return nil

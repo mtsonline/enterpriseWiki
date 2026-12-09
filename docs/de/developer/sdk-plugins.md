@@ -146,8 +146,8 @@ tx.Commit()
 
 Ein Plugin abonniert im Manifest Ereignisse des Kerns (`events`), etwa `core.element.*`. Es bekommt sie über einen dauerhaften Strom des Wirts und bestätigt jedes einzeln. Ein Ereignis entsteht in derselben Transaktion wie die Änderung und bleibt, bis das Plugin es bestätigt: Es geht nicht verloren, auch nicht bei Absturz oder Neustart.
 
-- **Arten:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` und dieselben für Kategorien (`core.category.created` …), auch als `core.element.*` und `core.category.*`. Filter (`filter_json`) gibt es noch nicht; ein Manifest mit Filter oder einer anderen Art lehnt der Wirt ab.
-- **Recht:** Ereignisse zu Inhalten brauchen das bestätigte Recht `content.read`.
+- **Arten:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` und dieselben für Kategorien (`core.category.created` …); für Personen `core.person.created`, `.disabled`, `.enabled`, `.deleted` (Objektart `person`, die ID des Kontos; bei gemeinsamen Konten einmal, von der Hauptwebsite; Konten von Plugins nie); auch als `core.element.*`, `core.category.*` und `core.person.*`. Filter (`filter_json`) gibt es noch nicht; ein Manifest mit Filter oder einer anderen Art lehnt der Wirt ab.
+- **Recht:** Ereignisse zu Inhalten brauchen das bestätigte Recht `content.read`, Ereignisse zu Personen `users.read`.
 - **Inhalt:** Art, Website, Objekt (Art und ID), handelnde Person (ID), Zeitpunkt. Keine Titel, keine Texte: Was das Plugin wissen will, fragt es mit seinen eigenen Rechten nach.
 - **Reihenfolge:** Ereignisse desselben Objekts kommen erst nach der Bestätigung des vorigen.
 - **Empfangen:** `host.Subscribe(ctx, credit, handler)` öffnet den Strom und öffnet ihn nach einem Abbruch neu. `credit` ist, wie viele Ereignisse der Wirt vorausschicken darf (höchstens `core.plugins.event_credit`). Gibt der Handler `nil` zurück, ist das Ereignis bestätigt. Ein Fehler bittet um eine spätere Zustellung, nach der Wartezeit von `plugin.RetryAfter` oder nach 30 Sekunden.

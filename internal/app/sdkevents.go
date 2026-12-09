@@ -50,7 +50,16 @@ func sdkEventType(event, etype string) string {
 // plugin asks for details with its own rights.
 func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, id int64) error {
 	typ := sdkEventType(event, etype)
-	if typ == "" || a.Instance == nil || a.Instance.SDK == nil {
+	if typ == "" {
+		return nil
+	}
+	return a.sdkEmit(ctx, q, typ, etype, id)
+}
+
+// sdkEmit writes the event typ about the object kind/id for every SDK
+// plugin that subscribed to it, in the transaction q (see sdkEvents).
+func (a *App) sdkEmit(ctx context.Context, q db.Querier, typ, kind string, id int64) error {
+	if a.Instance == nil || a.Instance.SDK == nil {
 		return nil
 	}
 	plugins := a.Instance.SDK.Subscribers(typ)
@@ -66,7 +75,7 @@ func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, 
 	}
 	_, err := q.Exec(ctx, `WITH added AS (
 			INSERT INTO sdk_events (plugin_id, site, type, object_kind, object_id, actor_id) SELECT unnest($1::text[]), $2, $3, $4, $5, $6 RETURNING 1)
-		SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, plugins, a.Site, typ, etype, id, actor)
+		SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, plugins, a.Site, typ, kind, id, actor)
 	return err
 }
 

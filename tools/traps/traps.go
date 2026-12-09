@@ -5496,4 +5496,18 @@ var traps = []trap{
 		New:  "\tfor _, s := range a.Instance.Sites()[:0] {\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKDeleteData$",
 	},
+	{
+		ID: "events.person-grant", About: "a plugin gets events about people without the grant users.read",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "\"core.person.\": \"users.read\"}",
+		New:  "\"core.person.\": \"content.read\"}",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckEvents$",
+	},
+	{
+		ID: "events.person-missing", About: "changes of accounts reach no SDK plugin",
+		File: "internal/app/identity_events.go",
+		Old:  "\t\t\tif typ, ok := personEvents[c.event]; ok && (a.SeparateAccounts || a.Site == \"main\") {\n",
+		New:  "\t\t\tif typ, ok := personEvents[c.event]; ok && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPersonEvents$",
+	},
 }

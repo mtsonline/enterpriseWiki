@@ -146,8 +146,8 @@ tx.Commit()
 
 A plugin subscribes to events of the core in its manifest (`events`), such as `core.element.*`. It gets them over a long-lived stream of the host and acknowledges each one. An event is written in the same transaction as the change and stays until the plugin acknowledges it: it is not lost, not even in a crash or a restart.
 
-- **Types:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` and the same for categories (`core.category.created` …), also as `core.element.*` and `core.category.*`. Filters (`filter_json`) are not there yet; the host refuses a manifest with a filter or another type.
-- **Grant:** events about content need the confirmed grant `content.read`.
+- **Types:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` and the same for categories (`core.category.created` …); for people `core.person.created`, `.disabled`, `.enabled`, `.deleted` (object kind `person`, the id of the account; with shared accounts once, from the main site; accounts of plugins never); also as `core.element.*`, `core.category.*` and `core.person.*`. Filters (`filter_json`) are not there yet; the host refuses a manifest with a filter or another type.
+- **Grant:** events about content need the confirmed grant `content.read`, events about people `users.read`.
 - **Content:** type, site, object (kind and id), acting person (id), time. No titles, no texts: what the plugin wants to know, it asks for with its own rights.
 - **Order:** events of the same object come only after the previous one was acknowledged.
 - **Receiving:** `host.Subscribe(ctx, credit, handler)` opens the stream and opens it again after a break. `credit` is how many events the host may send ahead (at most `core.plugins.event_credit`). A handler returning `nil` acknowledges the event. An error asks for a later delivery, after the wait of `plugin.RetryAfter` or after 30 seconds.

@@ -96,7 +96,7 @@ CREATE TABLE sdk_events (
     plugin_id   text NOT NULL,
     site        text NOT NULL,                  -- the site of the change
     type        text NOT NULL,                  -- core.element.updated ...
-    object_kind text NOT NULL,                  -- element | category
+    object_kind text NOT NULL,                  -- element | category | person
     object_id   bigint NOT NULL,
     actor_id    bigint,                         -- no reference: the account may be gone
     occurred_at timestamptz NOT NULL DEFAULT now(),
