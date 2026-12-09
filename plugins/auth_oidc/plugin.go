@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -165,7 +166,18 @@ func (p *Provider) Start(ctx context.Context, r *http.Request, req *auth.SSORequ
 // ID token (signature, issuer, audience, expiry, nonce) and map the claims.
 func (p *Provider) Callback(ctx context.Context, r *http.Request, req *auth.SSORequest) (*auth.ExternalIdentity, error) {
 	if e := r.FormValue("error"); e != "" {
-		return nil, apperr.BadRequest("the identity provider reported: %s %s", e, r.FormValue("error_description"))
+		// only a known error code reaches the login page; the provider's
+		// free text (error_description) is in the request anybody can
+		// craft, so it goes to the log only (security review N9)
+		desc := r.FormValue("error_description")
+		if len(desc) > 300 {
+			desc = desc[:300]
+		}
+		slog.Warn("OIDC sign-in refused by the identity provider", "error", clipCode(e), "description", desc)
+		if !oauthErrors[e] {
+			e = "unknown"
+		}
+		return nil, apperr.BadRequest("the identity provider refused the sign-in (%s)", e)
 	}
 	s := p.settings()
 	prov, cfg, err := p.provider(ctx, s)
@@ -370,4 +382,21 @@ func sanitize(u string) string {
 		u = strings.ToValidUTF8(u[:128], "")
 	}
 	return u
+}
+
+// oauthErrors are the error codes of OAuth 2.0 (RFC 6749, 4.1.2.1) and
+// OpenID Connect (Core 1.0, 3.1.2.6) an authorization response may carry.
+var oauthErrors = map[string]bool{
+	"invalid_request": true, "unauthorized_client": true, "access_denied": true, "unsupported_response_type": true,
+	"invalid_scope": true, "server_error": true, "temporarily_unavailable": true, "interaction_required": true,
+	"login_required": true, "account_selection_required": true, "consent_required": true, "invalid_request_uri": true,
+	"invalid_request_object": true, "request_not_supported": true, "request_uri_not_supported": true, "registration_not_supported": true,
+}
+
+// clipCode keeps an error code readable in the log.
+func clipCode(s string) string {
+	if len(s) > 64 {
+		return s[:64]
+	}
+	return s
 }
