@@ -658,6 +658,41 @@ test('packages for installation: hand in a package, it waits, refuse it with a r
   await refusedRow.getByText(`Not needed ${run}`).waitFor();
 });
 
+test('installing an SDK plugin from a package: consent, it runs, switched off and on', async () => {
+  // packed by tests/plugins/sdk-dev.sh from sdk/examples/package
+  const file = process.env.EWIKI_E2E_SDK_PACKAGE;
+  assert.ok(file, 'EWIKI_E2E_SDK_PACKAGE names the package of sdk/examples/package (tests/plugins/sdk-dev.sh)');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: /^(packages for installation|pakete zur installation)$/i }) });
+  await panel.getByLabel(/^(package to hand in|einzureichendes paket)/i).setInputFiles(file);
+  await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package 1\.0\.0/ }).first().waitFor();
+  await idle();
+  await panel.getByRole('button', { name: /^(install|installieren:) example\.package 1\.0\.0$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByText(/(not signed|nicht signiert)/i).waitFor();
+  await dlg.getByText(/(no grants and no network targets|keine freigaben und keine netz-ziele)/i).waitFor();
+  await a11y('consent to an installation');
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
+  await idle();
+  // the plugin answers through the host
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+  const row = () => panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(active|aktiv|switched off|ausgeschaltet)/i });
+  await row().getByText(/^(active|aktiv)$/i).waitFor();
+  await a11y('an installed SDK plugin');
+  await row().getByRole('button', { name: /^(switch off|ausschalten)/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is switched off|ist ausgeschaltet)/i }).first().waitFor();
+  await idle();
+  const logged = errors.length;
+  await assert.rejects(call('GET', '/api/v1/x/example.package/status'), /: 404 /, 'switched off: its actions are gone');
+  errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 404/.test(e)));
+  await row().getByRole('button', { name: /^(switch on|einschalten)/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package (runs again|läuft wieder)/i }).first().waitFor();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+});
+
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {
   let notes;
   for (let i = 0; i < 75; i++) {

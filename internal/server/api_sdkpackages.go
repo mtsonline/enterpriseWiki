@@ -109,6 +109,42 @@ func (s *Server) routesSDKPackages() {
 			map[string]any{"plugin": p.PluginID, "version": p.Version, "sha256": p.SHA256, "reason": p.Reason})
 		return p, nil
 	})
+	// action: core.plugins.sdk.packages.install (critical: install a waiting package with the confirmed grants and targets; needs a recent sign-in)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/install", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in app.SDKInstallInput
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		p, err := s.app.InstallSDKPackage(r.Context(), id, in, optionalID(identity.From(r.Context()).ID()))
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.package.install", "sdk_package", p.ID, nil,
+			map[string]any{"plugin": p.PluginID, "version": p.Version, "sha256": p.SHA256, "level": p.Level, "state": p.State,
+				"grants": p.Grants, "net": p.Net, "allow_internal": p.AllowInternal, "error": p.Error})
+		return p, nil
+	})
+	// action: core.plugins.sdk.packages.disable (switch an installed plugin off; its data stays)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/disable", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.setSDKPackageActive(r, false)
+	})
+	// action: core.plugins.sdk.packages.enable (critical: switch an installed plugin on again; needs a recent sign-in)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/enable", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		return s.setSDKPackageActive(r, true)
+	})
 }
 
 // optionalID is a user id, or nil for the command line on the server.
@@ -136,4 +172,25 @@ func packagePart(r *http.Request) (*multipart.Part, error) {
 		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
 	}
 	return part, nil
+}
+
+// setSDKPackageActive switches an installed plugin off or on, with audit.
+func (s *Server) setSDKPackageActive(r *http.Request, on bool) (any, error) {
+	if err := requireInstance(r); err != nil {
+		return nil, err
+	}
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.app.SetSDKPackageActive(r.Context(), id, on)
+	if err != nil {
+		return nil, err
+	}
+	action := "plugin.sdk.package.disable"
+	if on {
+		action = "plugin.sdk.package.enable"
+	}
+	_ = audit.Log(r.Context(), s.app.DB, action, "sdk_package", p.ID, nil, map[string]any{"plugin": p.PluginID, "version": p.Version})
+	return p, nil
 }

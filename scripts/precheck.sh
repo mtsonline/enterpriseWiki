@@ -148,7 +148,7 @@ e2e() {
 	startwiki wiki "$PORT"
 	local rc=0
 	(cd web && EWIKI_E2E_URL="http://localhost:$PORT" EWIKI_E2E_USER=admin EWIKI_E2E_PASSWORD="$ADMIN_PW" \
-		EWIKI_E2E_REQUIRE_AXE=1 EWIKI_E2E_UI_REQUESTS="$dir/ui-requests.json" npm run -s test:e2e) || rc=$?
+		EWIKI_E2E_REQUIRE_AXE=1 EWIKI_E2E_UI_REQUESTS="$dir/ui-requests.json" EWIKI_E2E_SDK_PACKAGE="$dir/sdk/example.package.ewp" npm run -s test:e2e) || rc=$?
 	[ "$rc" = 0 ] && { go run ./tools/uicoverage -requests "$dir/ui-requests.json" || rc=$?; }
 	kill "$srv" 2>/dev/null || true
 	EWIKI_CROWDSEC_WORK="$cs" tests/crowdsec/start.sh stop

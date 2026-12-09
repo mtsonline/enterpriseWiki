@@ -129,7 +129,10 @@ CREATE TABLE sdk_package_keys (
 -- lies in the file storage (<storage.path>/sdk-packages/files, by its
 -- SHA-256); view is what the wiki read from it (manifest, files, level).
 -- A package waits for an instance administrator; it never becomes active
--- by itself. Refused ones are deleted after core.plugins.sdk_package_keep_days.
+-- by itself. Installing unpacks it below dir, with the grants and network
+-- targets the administrator confirmed; at most one package of a plugin is
+-- installing, active or disabled. Refused and failed ones are deleted
+-- after core.plugins.sdk_package_keep_days.
 CREATE TABLE sdk_packages (
     id           bigserial PRIMARY KEY,
     plugin_id    text NOT NULL,
@@ -137,15 +140,22 @@ CREATE TABLE sdk_packages (
     sha256       text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     size         bigint NOT NULL CHECK (size > 0),
     level        text NOT NULL CHECK (level IN ('official', 'verified', 'organization', 'unsigned')),
-    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused')),
+    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused', 'installing', 'active', 'disabled', 'failed')),
     reason       text NOT NULL DEFAULT '',
     source       text NOT NULL CHECK (source IN ('upload', 'inbox')),
     view         jsonb NOT NULL,
     submitted_at timestamptz NOT NULL DEFAULT now(),
     submitted_by bigint,
     decided_at   timestamptz,
-    decided_by   bigint
+    decided_by   bigint,
+    grants       text[] NOT NULL DEFAULT '{}',   -- confirmed grants other than net:
+    net          text[] NOT NULL DEFAULT '{}',   -- confirmed network targets
+    allow_internal boolean NOT NULL DEFAULT false,
+    dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
+    error        text NOT NULL DEFAULT ''        -- why the installation failed
 );
 -- the same package waits at most once
 CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';
-CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state = 'refused';
+CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state IN ('refused', 'failed');
+-- one installed package per plugin
+CREATE UNIQUE INDEX sdk_packages_installed ON sdk_packages(plugin_id) WHERE state IN ('installing', 'active', 'disabled');

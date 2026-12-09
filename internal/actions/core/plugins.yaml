@@ -84,7 +84,7 @@ actions:
         en: Hand in the package of an SDK plugin; it waits for an administrator's decision
         de: Paket eines SDK-Plugins einreichen; es wartet auf die Entscheidung eines Administrators
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.sdk.package.submit}
     success_status: 201
     cli: {command: [plugin, sdk, install], builtin: true}
     ui: {entry: /app/admin/plugins}
@@ -108,7 +108,7 @@ actions:
         en: Refuse a waiting package of an SDK plugin, with a reason
         de: Ein wartendes Paket eines SDK-Plugins mit Begründung ablehnen
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.sdk.package.refuse}
     path_params:
       json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
     body:
@@ -126,6 +126,82 @@ actions:
         as: outsider
         path_params_json: '{"id": "1"}'
         body_json: '{"reason": "Not needed"}'
+        status: 403
+  - id: core.plugins.sdk.packages.install
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/packages/{id}/install
+    summary:
+      text:
+        en: Install a waiting package of an SDK plugin with the grants and targets you confirm
+        de: Ein wartendes Paket eines SDK-Plugins mit den bestätigten Freigaben und Zielen installieren
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.sdk.package.install}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "properties": {"grants": {"type": "array", "items": {"type": "string"}}, "net": {"type": "array", "items": {"type": "string"}}, "allow_internal": {"type": "boolean"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, approve], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        body_json: '{"grants": [], "net": []}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "1"}'
+        body_json: '{"grants": [], "net": []}'
+        status: 403
+  - id: core.plugins.sdk.packages.disable
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/packages/{id}/disable
+    summary:
+      text:
+        en: Switch an installed SDK plugin off; its data stays
+        de: Ein installiertes SDK-Plugin ausschalten; seine Daten bleiben
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: plugin.sdk.package.disable}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, disable], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "1"}'
+        status: 403
+  - id: core.plugins.sdk.packages.enable
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/packages/{id}/enable
+    summary:
+      text:
+        en: Switch an installed SDK plugin on again
+        de: Ein installiertes SDK-Plugin wieder einschalten
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.sdk.package.enable}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, enable], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "1"}'
         status: 403
   - id: core.plugins.sdk.package.inspect
     category: CATEGORY_ACTION

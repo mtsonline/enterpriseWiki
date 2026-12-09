@@ -5188,4 +5188,32 @@ var traps = []trap{
 		New:  "\t\t\tif false && !listed[m.Path] && !listed[d.Path] {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageModules$",
 	},
+	{
+		ID: "package.install-provider", About: "an unsigned package gets a grant that sees all data of an area",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\t\tif slices.Contains(providerGrants, g) && view.Signature.Level == pkg.LevelUnsigned {",
+		New:  "\t\tif slices.Contains(providerGrants, g) && false {",
+		Pkg:  "./internal/app/", Tests: "^TestCheckConfirmed$",
+	},
+	{
+		ID: "package.install-grant", About: "an installed plugin gets a grant its package does not ask for",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\t\tif strings.HasPrefix(g, \"net:\") || !asked[g] {",
+		New:  "\t\tif strings.HasPrefix(g, \"net:\") {",
+		Pkg:  "./internal/app/", Tests: "^TestCheckConfirmed$",
+	},
+	{
+		ID: "package.program-sum", About: "an installed plugin whose program was changed on disk starts",
+		File: "internal/sdkplugins/installed.go",
+		Old:  "\tif got := hex.EncodeToString(h.Sum(nil)); got != want {",
+		New:  "\tif got := hex.EncodeToString(h.Sum(nil)); got != want && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInstall$",
+	},
+	{
+		ID: "package.install-instance", About: "an administrator who is not an instance administrator installs a package",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "\t\tif err := requireInstance(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tif err := requireRecentSignIn(r); err != nil {",
+		New:  "\t\tif err := requireRecentSignIn(r); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInstall$",
+	},
 }

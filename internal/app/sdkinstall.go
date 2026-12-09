@@ -1,0 +1,442 @@
+package app
+
+// Installing a waiting package of an SDK plugin (plan P5c, part 2). An
+// instance administrator confirms the grants and network targets one by
+// one (what is not confirmed the plugin does not get); the wiki checks the
+// package again (trust may have changed while it waited), unpacks it below
+// the file storage, read-only, starts the plugin and waits until it runs.
+// Only then is it active; anything that fails leaves nothing half active
+// and says why. The processes of the wiki learn about a change through
+// pg_notify and a check every 30 seconds, and start or stop the plugin.
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
+)
+
+// providerGrants see all data of an area, not only what a person may see
+// (concept of the plugin contract, section 3): only for packages of the
+// levels official, verified and organization.
+var providerGrants = []string{"auth.provide", "content.index", "content.inspect", "files.inspect", "storage.provide", "office.provide",
+	"mail.sign", "audit.export", "analytics.read", "ai.provide", "federation.provide"}
+
+// sdkInstallWait bounds the wait for a newly installed plugin to run.
+const sdkInstallWait = time.Minute
+
+// sdkPackagesChannel tells the processes of the wiki that an installed
+// package changed.
+const sdkPackagesChannel = "ewiki_sdk_packages"
+
+// SDKInstallInput is what the administrator confirms.
+type SDKInstallInput struct {
+	Grants        []string `json:"grants"`
+	Net           []string `json:"net"`
+	AllowInternal bool     `json:"allow_internal"`
+}
+
+// InstallSDKPackage installs a waiting package with the confirmed grants
+// and targets. It returns the record afterwards (active or failed).
+func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInput, by *int64) (*SDKPackage, error) {
+	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.Forbidden("packages of SDK plugins are installed on the main site")
+	}
+	if a.Config.Get().Mode == "cluster" {
+		// every node must have checked the package before it is switched on
+		// (plan P5c, part 4)
+		return nil, apperr.Conflict("installing packages of SDK plugins in a cluster comes in a later version")
+	}
+	rec, err := a.SDKPackage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if rec.State != "pending" {
+		return nil, apperr.Conflict("only a waiting package can be installed")
+	}
+	// checked again: keys may have been removed or revoked while it waited
+	file := a.sdkPackagePath(rec.SHA256)
+	view, err := a.readSDKPackageFile(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	if view.ID != rec.PluginID || view.Version != rec.Version {
+		return nil, apperr.BadRequest("the package file no longer matches its record")
+	}
+	if view.Signature.Level == pkg.LevelUnsigned && !a.Config.Get().Plugins.SDKUnsigned {
+		return nil, apperr.BadRequest("the package is not signed; unsigned packages are allowed only with plugins.sdk_unsigned in config.yaml")
+	}
+	if err := checkConfirmed(view, in); err != nil {
+		return nil, err
+	}
+	if in.Grants == nil {
+		in.Grants = []string{}
+	}
+	if in.Net == nil {
+		in.Net = []string{}
+	}
+	if loaded, dev := a.Instance.SDK.Loaded(view.ID); loaded && dev {
+		return nil, apperr.Conflict("the plugin %s runs in the development mode (plugins.sdk_dev); remove it there first", view.ID)
+	}
+	prog := path.Join("bin", "linux-"+runtime.GOARCH, view.ID)
+	progSum := ""
+	for _, f := range view.Files {
+		if f.Path == prog {
+			progSum = f.SHA256
+		}
+	}
+	if progSum == "" {
+		return nil, apperr.BadRequest("the package has no program for this server (%s)", prog)
+	}
+	// claimed: at most one package of a plugin installs or is installed
+	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='installing', decided_at=now(), decided_by=$2,
+		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, id, by, in.Grants, in.Net, in.AllowInternal)
+	if err != nil {
+		if db.IsUniqueViolation(err) {
+			return nil, apperr.Conflict("the plugin %s is installed already; updates come in a later version", view.ID)
+		}
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, apperr.Conflict("only a waiting package can be installed")
+	}
+	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256)
+	if err := a.installSDK(ctx, rec, view, in, dir, prog, progSum); err != nil {
+		a.Instance.SDK.Remove(view.ID)
+		_ = os.RemoveAll(dir)
+		msg := err.Error()
+		if _, uerr := a.DB.Exec(context.WithoutCancel(ctx), `UPDATE sdk_packages SET state='failed', error=$2 WHERE id=$1`, id, msg); uerr != nil {
+			return nil, uerr
+		}
+		a.Log.Warn("installing an SDK plugin failed", "plugin", view.ID, "version", view.Version, "err", msg)
+		return a.SDKPackage(ctx, id)
+	}
+	return a.SDKPackage(ctx, id)
+}
+
+// installSDK unpacks, starts and waits; then the package is active.
+func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string) error {
+	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), dir); err != nil {
+		return fmt.Errorf("unpacking: %w", err)
+	}
+	it := installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in)
+	if _, err := a.Instance.SDK.Add(it); err != nil {
+		return err
+	}
+	wctx, cancel := context.WithTimeout(ctx, sdkInstallWait)
+	defer cancel()
+	if err := a.Instance.SDK.Ensure(wctx, view.ID); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE sdk_packages SET state='active', dir=$2, error='' WHERE id=$1 AND state='installing'`, rec.ID, dir); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, view.ID)
+		return err
+	})
+}
+
+func installedOf(pkgID int64, level, dir, prog, progSum string, in SDKInstallInput) sdkplugins.Installed {
+	return sdkplugins.Installed{SDKDevPlugin: config.SDKDevPlugin{Program: filepath.Join(dir, filepath.FromSlash(prog)),
+		Manifest: filepath.Join(dir, pkg.ManifestYAML), Net: slices.Clone(in.Net), AllowInternal: in.AllowInternal, Grants: slices.Clone(in.Grants)},
+		Package: pkgID, Level: level, ProgramSHA256: progSum}
+}
+
+// checkConfirmed: every confirmed grant and target is one the manifest
+// asks for; provider grants only from the level organization up.
+func checkConfirmed(view *SDKPackageView, in SDKInstallInput) error {
+	asked := map[string]bool{}
+	for _, g := range view.Grants {
+		asked[g.Key] = true
+	}
+	if len(in.Grants) > 100 || len(in.Net) > 50 {
+		return apperr.BadRequest("too many grants or targets")
+	}
+	for _, g := range in.Grants {
+		if strings.HasPrefix(g, "net:") || !asked[g] {
+			return apperr.BadRequest("the grant %s is not one the package asks for", g)
+		}
+		if slices.Contains(providerGrants, g) && view.Signature.Level == pkg.LevelUnsigned {
+			return apperr.BadRequest("the grant %s sees all data of an area: only for signed packages (official, verified, organization)", g)
+		}
+	}
+	for _, t := range in.Net {
+		if !asked["net:"+strings.ToLower(t)] && !asked["net:"+t] {
+			return apperr.BadRequest("the target %s is not one the package asks for", t)
+		}
+	}
+	return nil
+}
+
+// readSDKPackageFile reads a kept package file as installing will.
+func (a *App) readSDKPackageFile(ctx context.Context, file string) (*SDKPackageView, error) {
+	f, err := os.Open(file) // #nosec G304 -- a package file below the wiki's storage, named by its SHA-256
+	if err != nil {
+		return nil, fmt.Errorf("the package file: %w", err)
+	}
+	defer f.Close()
+	return a.ReadSDKPackage(ctx, f)
+}
+
+// unpackSDKPackage writes the files of a package into dest: through a
+// directory of its own that is renamed when everything is written and
+// checked, so dest is complete or absent. Programs are 0550, other files
+// 0440. The reader allows only the paths of the layout; every path is
+// checked again to stay inside.
+func (a *App) unpackSDKPackage(file, dest string) error {
+	f, err := os.Open(file) // #nosec G304 -- a package file below the wiki's storage, named by its SHA-256
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o750); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(dest), ".unpack-*")
+	if err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.RemoveAll(tmp)
+		}
+	}()
+	write := func(name string, mode os.FileMode, r io.Reader) error {
+		full := filepath.Join(tmp, filepath.FromSlash(name))
+		if rel, err := filepath.Rel(tmp, full); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("%q leaves the package", name)
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			return err
+		}
+		out, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- a path of the package's layout, checked above
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, r); err != nil { // #nosec G110 -- sizes bounded by the reader's limits
+			_ = out.Close()
+			return err
+		}
+		if err := out.Sync(); err != nil {
+			_ = out.Close()
+			return err
+		}
+		return out.Close()
+	}
+	p, err := pkg.Read(f, a.sdkPackageLimits(), func(name string, _ int64, executable bool, r io.Reader) error {
+		mode := os.FileMode(0o440)
+		if executable {
+			mode = 0o550
+		}
+		return write(name, mode, r)
+	})
+	if err != nil {
+		return err
+	}
+	if err := write(pkg.ManifestYAML, 0o440, strings.NewReader(string(p.Manifest))); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}
+
+// SetSDKPackageActive switches an installed plugin off (it stops, its data
+// stays) or on again (it starts, and must run, as when installing).
+func (a *App) SetSDKPackageActive(ctx context.Context, id int64, on bool) (*SDKPackage, error) {
+	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.Forbidden("packages of SDK plugins are installed on the main site")
+	}
+	rec, err := a.SDKPackage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	from, to := "active", "disabled"
+	wrongState := func() error { return apperr.Conflict("the plugin is not active") }
+	if on {
+		from, to = "disabled", "active"
+		wrongState = func() error { return apperr.Conflict("the plugin is not switched off") }
+	}
+	if rec.State != from {
+		return nil, wrongState()
+	}
+	if !on {
+		a.Instance.SDK.Remove(rec.PluginID)
+	} else {
+		// checked again before it runs again
+		view, err := a.readSDKPackageFile(ctx, a.sdkPackagePath(rec.SHA256))
+		if err != nil {
+			return nil, err
+		}
+		prog := path.Join("bin", "linux-"+runtime.GOARCH, view.ID)
+		sum := ""
+		for _, f := range view.Files {
+			if f.Path == prog {
+				sum = f.SHA256
+			}
+		}
+		if _, err := a.Instance.SDK.Add(installedOf(rec.ID, view.Signature.Level, rec.dir, prog, sum,
+			SDKInstallInput{Grants: rec.Grants, Net: rec.Net, AllowInternal: rec.AllowInternal})); err != nil {
+			return nil, apperr.BadRequest("%s", err.Error())
+		}
+		wctx, cancel := context.WithTimeout(ctx, sdkInstallWait)
+		defer cancel()
+		if err := a.Instance.SDK.Ensure(wctx, rec.PluginID); err != nil {
+			a.Instance.SDK.Remove(rec.PluginID)
+			return nil, apperr.BadRequest("the plugin does not start: %s", err.Error())
+		}
+	}
+	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE sdk_packages SET state=$2 WHERE id=$1 AND state=$3`, id, to, from)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return wrongState()
+		}
+		_, err = tx.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, rec.PluginID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.SDKPackage(ctx, id)
+}
+
+// installedSDKPlugins are the active installed plugins, as the manager
+// loads them (q reaches the shared schema).
+func installedSDKPlugins(ctx context.Context, q db.Querier) ([]sdkplugins.Installed, error) {
+	rows, err := q.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages WHERE state='active' ORDER BY plugin_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []sdkplugins.Installed
+	for rows.Next() {
+		p, err := scanSDKPackage(rows)
+		if err != nil {
+			return nil, err
+		}
+		prog := path.Join("bin", "linux-"+runtime.GOARCH, p.PluginID)
+		sum := ""
+		for _, f := range p.View.Files {
+			if f.Path == prog {
+				sum = f.SHA256
+			}
+		}
+		out = append(out, installedOf(p.ID, p.Level, p.dir, prog, sum, SDKInstallInput{Grants: p.Grants, Net: p.Net, AllowInternal: p.AllowInternal}))
+	}
+	return out, rows.Err()
+}
+
+// syncSDKPackages brings the loaded installed plugins in line with the
+// records: active ones not loaded are added (and started by the server),
+// loaded ones no longer active are stopped.
+func (in *Instance) syncSDKPackages(ctx context.Context) error {
+	list, err := installedSDKPlugins(ctx, in.Shared)
+	if err != nil {
+		return err
+	}
+	active := map[int64]bool{}
+	for _, it := range list {
+		active[it.Package] = true
+		if loaded, _ := in.SDK.Loaded(idOf(in.SDK, it.Package)); loaded {
+			continue
+		}
+		if _, err := in.SDK.Add(it); err != nil && !strings.Contains(err.Error(), "configured twice") {
+			in.Log.Error("installed SDK plugin not started", "package", it.Package, "err", err)
+		}
+	}
+	for _, p := range in.SDK.List() {
+		if p.Package > 0 && !active[p.Package] {
+			in.SDK.Remove(p.ID)
+		}
+	}
+	return nil
+}
+
+// idOf is the plugin id of a loaded package ("" when not loaded).
+func idOf(m *sdkplugins.Manager, pkgID int64) string {
+	for _, p := range m.List() {
+		if p.Package == pkgID {
+			return p.ID
+		}
+	}
+	return ""
+}
+
+// followSDKPackages keeps the server's plugins in line with the records:
+// at once after a notification, and every 30 seconds (a lost
+// notification only delays). The waits for notifications are never cut
+// short: cancelling one would close its connection.
+func (in *Instance) followSDKPackages() {
+	ctx := in.pluginsCtx
+	sync := func() {
+		in.sdkSyncMu.Lock()
+		defer in.sdkSyncMu.Unlock()
+		if err := in.syncSDKPackages(ctx); err != nil && ctx.Err() == nil {
+			in.Log.Warn("SDK packages: syncing failed", "err", err)
+		}
+	}
+	in.pluginsWG.Add(2)
+	go func() {
+		defer in.pluginsWG.Done()
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			sync()
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	go func() {
+		defer in.pluginsWG.Done()
+		for ctx.Err() == nil {
+			err := func() error {
+				c, err := in.Shared.Acquire(ctx)
+				if err != nil {
+					return err
+				}
+				defer c.Release()
+				if _, err := c.Exec(ctx, `LISTEN `+sdkPackagesChannel); err != nil {
+					return err
+				}
+				defer func() { _, _ = c.Exec(context.Background(), `UNLISTEN `+sdkPackagesChannel) }()
+				for {
+					if _, err := c.Conn().WaitForNotification(ctx); err != nil {
+						return err
+					}
+					sync()
+				}
+			}()
+			if err != nil && ctx.Err() == nil {
+				in.Log.Warn("SDK packages: listening failed, trying again", "err", err)
+				select {
+				case <-ctx.Done():
+				case <-time.After(5 * time.Second):
+				}
+			}
+		}
+	}()
+}

@@ -57,6 +57,9 @@ type Instance struct {
 	// would run its jobs twice, and an opening must not bring back a site
 	// that is being deleted.
 	opMu sync.Mutex
+	// sdkSyncMu serializes bringing the installed SDK plugins in line
+	// with their records (syncSDKPackages)
+	sdkSyncMu sync.Mutex
 	// OnSite is called for every site opened after start (the server
 	// attaches its handler and starts the site's jobs).
 	OnSite func(*App)
@@ -138,6 +141,13 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 			return nil, fmt.Errorf("migrate shared schema: %w", err)
 		}
 	}
+	// the plugins installed from packages (plan P5c), once the shared
+	// schema is there
+	if installed, err := installedSDKPlugins(ctx, shared); err != nil {
+		log.Error("installed SDK plugins not loaded", "err", err)
+	} else {
+		in.SDK.LoadInstalled(installed)
+	}
 	// the settings that can be changed in the interface live in the
 	// database from now on; config.yaml stays on top
 	if err := cfg.AttachDB(ctx, configBackend{pool: shared, scope: instanceScope, box: box}); err != nil {
@@ -195,9 +205,13 @@ func (in *Instance) Close() {
 }
 
 // StartSDKPlugins starts the SDK plugins of the development mode
-// (plugins.sdk_dev): the server does this when it starts. Other processes
-// start a plugin only when a request needs it.
-func (in *Instance) StartSDKPlugins() { in.SDK.Start() }
+// (plugins.sdk_dev) and those installed from packages, and follows changes
+// of the installed ones: the server does this when it starts. Other
+// processes start a plugin only when a request needs it.
+func (in *Instance) StartSDKPlugins() {
+	in.SDK.Start()
+	in.followSDKPackages()
+}
 
 // sdkOptions are where and how the SDK plugins of the instance run: each in
 // its own directory below the storage path, confined by the wiki's own

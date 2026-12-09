@@ -23,3 +23,10 @@ rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
 ./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read]}]"
 ./bin/ewiki config set plugins.sdk_unsigned true
+# the example to install from a package (not in the development mode)
+rm -rf "$dir/package-src" "$dir/example.package.ewp"
+mkdir -p "$dir/package-src/bin/linux-$(go env GOARCH)"
+(cd sdk && CGO_ENABLED=0 go build -o "$dir/package-src/bin/linux-$(go env GOARCH)/example.package" ./examples/package)
+cp sdk/examples/package/plugin.yaml "$dir/package-src/plugin.yaml"
+cp sdk/examples/package/sbom.cdx.json "$dir/package-src/sbom.cdx.json"
+(cd sdk && go run ./cmd/ewiki-plugin pack "$dir/package-src" "$dir/example.package.ewp")

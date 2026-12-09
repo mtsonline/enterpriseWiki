@@ -219,6 +219,7 @@ jobs:
           EWIKI_E2E_URL: http://localhost:8080
           EWIKI_E2E_USER: admin
           EWIKI_E2E_UI_REQUESTS: /tmp/wiki/ui-requests.json
+          EWIKI_E2E_SDK_PACKAGE: /tmp/wiki/sdk/example.package.ewp
           EWIKI_E2E_PASSWORD: Admin-Passw0rd!
           EWIKI_E2E_REQUIRE_AXE: "1"
       - name: every action of the interface is used by the browser test
