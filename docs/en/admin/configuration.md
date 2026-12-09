@@ -46,7 +46,7 @@ PostgreSQL ends a transaction that waits for the application for longer than 60 
 | `path` | directory for uploaded files (`<path>/files/ab/cd/<sha256>`). In cluster mode a shared volume | `./data` |
 | `max_upload_mb` | maximum size of an uploaded file | `100` |
 
-For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Files no version refers to any more are deleted automatically after one day.
+For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Both read untrusted files and therefore have fixed limits, so that a crafted PDF cannot overload the server: the poppler tools (`pdftotext`, `pdfinfo`, `pdftoppm`) run with limited memory, CPU time and file size and without core dumps (the wiki's program sets the kernel's limits before it starts the tool), with a time limit and limited output. The built-in extractor inflates at most 64 MB and collects at most twice the text the search index keeps. For protected copies every page is rendered with at most 1300 pixels on its longer side. Files no version refers to any more are deleted automatically after one day.
 
 ### `media`
 | Key | Meaning | Default |

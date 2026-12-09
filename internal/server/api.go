@@ -14,7 +14,96 @@ import (
 
 func (s *Server) handle(pattern string, fn h.Handler) {
 	h.RecordRoute(pattern)
+	if meAccount[pattern] {
+		fn = accountOnly(fn)
+	}
+	if meEveryday[pattern] {
+		fn = keyMayWrite(fn)
+	}
 	s.app.Mux.HandleFunc(pattern, h.JSON(fn))
+}
+
+// meAccount are the changing routes of /api/v1/me that manage the account
+// itself: its name and profile, password, addresses, sign-ins, alias,
+// keys, second factor and sessions. A key (API, feed, office or plugin
+// key) never does that: a key limited to reading could otherwise widen
+// itself, for example with an SSH key into a full session. meEveryday are
+// the other changing routes of /api/v1/me: with a key only with an API key
+// that may edit (a key limited to reading changes nothing, R1). Every
+// changing route of /api/v1/me is in one of the two (TestMeRoutesClassified).
+var (
+	meAccount = map[string]bool{
+		"PUT /api/v1/me":                      true,
+		"PUT /api/v1/me/password":             true,
+		"PUT /api/v1/me/profile":              true,
+		"PUT /api/v1/me/alias":                true,
+		"POST /api/v1/me/emails":              true,
+		"POST /api/v1/me/emails/{id}/resend":  true,
+		"POST /api/v1/me/emails/{id}/primary": true,
+		"DELETE /api/v1/me/emails/{id}":       true,
+		"DELETE /api/v1/me/identities":        true,
+		"POST /api/v1/me/identities/link":     true,
+		"POST /api/v1/me/api-keys":            true,
+		"DELETE /api/v1/me/api-keys/{id}":     true,
+		"PUT /api/v1/me/api-keys/{id}/rate":   true,
+		"POST /api/v1/me/ssh-keys":            true,
+		"DELETE /api/v1/me/ssh-keys/{id}":     true,
+		"POST /api/v1/me/feed-keys":           true,
+		"DELETE /api/v1/me/feed-keys":         true,
+		"DELETE /api/v1/me/feed-keys/{id}":    true,
+		"POST /api/v1/me/mfa/{method}/begin":  true,
+		"POST /api/v1/me/mfa/{method}/finish": true,
+		"DELETE /api/v1/me/sessions":          true,
+		"DELETE /api/v1/me/sessions/{id}":     true,
+	}
+	meEveryday = map[string]bool{
+		"PUT /api/v1/me/notifications":          true,
+		"POST /api/v1/me/inbox/read":            true,
+		"DELETE /api/v1/me/inbox/{id}":          true,
+		"PUT /api/v1/me/watches":                true,
+		"DELETE /api/v1/me/watches/{id}":        true,
+		"PUT /api/v1/me/watch-assignments/{id}": true,
+		"POST /api/v1/me/consent":               true,
+	}
+)
+
+// MeRouteClass tells whether a changing route of /api/v1/me is account
+// management (never with a key) or everyday work (TestMeRoutesClassified).
+func MeRouteClass(pattern string) (account, everyday bool) {
+	return meAccount[pattern], meEveryday[pattern]
+}
+
+// MeRoutesListed are the routes named in both lists.
+func MeRoutesListed() []string {
+	out := make([]string, 0, len(meAccount)+len(meEveryday))
+	for r := range meAccount {
+		out = append(out, r)
+	}
+	for r := range meEveryday {
+		out = append(out, r)
+	}
+	return out
+}
+
+// accountOnly refuses managing the account with a key.
+func accountOnly(fn h.Handler) h.Handler {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if identity.From(r.Context()).ViaKey() {
+			return nil, apperr.Forbidden("the account is managed only when signed in as the person, never with a key")
+		}
+		return fn(w, r)
+	}
+}
+
+// keyMayWrite refuses the everyday changes of /api/v1/me to a key that
+// may not edit.
+func keyMayWrite(fn h.Handler) h.Handler {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if !identity.From(r.Context()).KeyMayWrite() {
+			return nil, apperr.Forbidden("this key may not change anything")
+		}
+		return fn(w, r)
+	}
 }
 
 // adminPerms maps administrative routes to the global permission they need
