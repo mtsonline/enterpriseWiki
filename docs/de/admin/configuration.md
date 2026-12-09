@@ -46,7 +46,7 @@ Eine Transaktion, die länger als 60 Sekunden auf die Anwendung wartet, beendet 
 | `path` | Verzeichnis für hochgeladene Dateien (`<path>/files/ab/cd/<sha256>`). Im Cluster-Modus ein gemeinsames Volume | `./data` |
 | `max_upload_mb` | maximale Größe einer hochgeladenen Datei | `100` |
 
-Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-utils`, im Docker-Image enthalten). Ohne das Tool greift ein eingebauter Extraktor für einfache PDFs. Dateien, die keine Version mehr referenziert, werden nach einem Tag automatisch gelöscht.
+Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-utils`, im Docker-Image enthalten). Ohne das Tool greift ein eingebauter Extraktor für einfache PDFs. Beide lesen fremde Dateien und haben darum feste Grenzen, damit ein präpariertes PDF den Server nicht überlastet: Die poppler-Werkzeuge (`pdftotext`, `pdfinfo`, `pdftoppm`) laufen mit begrenztem Speicher, begrenzter CPU-Zeit, begrenzter Dateigröße und ohne Speicherabbilder (das Programm des Wikis setzt die Grenzen des Kernels, bevor es das Werkzeug startet), dazu mit Zeitlimit und begrenzter Ausgabe. Der eingebaute Extraktor entpackt höchstens 64 MB und sammelt höchstens doppelt so viel Text, wie der Suchindex behält. Für geschützte Kopien wird jede Seite mit höchstens 1300 Pixeln an der längeren Seite gerendert. Dateien, die keine Version mehr referenziert, werden nach einem Tag automatisch gelöscht.
 
 ### `media`
 | Schlüssel | Bedeutung | Standard |
