@@ -939,7 +939,7 @@ func TestSDKRollback(t *testing.T) {
 
 	// the previous version does not start (its program changed on disk):
 	// 1.1.0 keeps running
-	prog, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", fmt.Sprintf("1.0.0-*-%d", v100), "bin", "*", "example.hello"))
+	prog, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "1.0.0-*", "bin", "*", "example.hello"))
 	if len(prog) != 1 {
 		t.Fatalf("program of 1.0.0: %v", prog)
 	}
