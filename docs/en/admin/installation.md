@@ -273,9 +273,9 @@ The XSS and SQL rules of the WAF therefore add little for these fields, and with
 
 - **Mode:** *Block* (default) refuses an attack with `403` (`waf_blocked`) as soon as the plugin is switched on; *Log only* lets it pass and only writes it to the server log (`waf:` with the rules, path and address), for example to try new rules or a stricter level first. Both modes log what they find.
 - **Strictness:** paranoia level 1 (default) or 2.
-- **Not checked:** static files (`/assets/`) and uploaded files; of other bodies at most `core.waf.body_kb` (expert settings, default 512 KB), the rest passes unchecked.
+- **Not checked:** static files (`/assets/`) and uploaded files (of a form with files it checks the fields); of other bodies at most `core.waf.body_kb` (expert settings, default 512 KB), the rest passes unchecked.
 - **Cost** (measured on 2 cores): about 1.5 ms per page request and 2–4 ms per saved page, about 20 MB of memory; the program is about 15 MB larger whether the plugin is on or not.
-- If the rules cannot be loaded, the wiki keeps working without the firewall and logs it.
+- **When a request cannot be checked** (the rules do not load, an error of the check): default *Refuse* (`403`, `waf_unchecked`), optionally *Let pass and log* (setting `on_error: pass` of the plugin). If the rules do not load, *Refuse* refuses the administration too. Switch the plugin off with `ewiki plugin disable core.waf` then; the command line passes by the firewall.
 - Tested in `internal/server/waf_plugin_test.go`: off by default; switched on, it blocks at once; log only lets attacks pass; blocking refuses attacks in addresses of pages and the API; pages with code, SQL and HTML can still be saved (also with `PUT`) and searched for; static files are not checked.
 
 **If the wiki still gets blocked.** The log of the WAF names the rule (`[id "…"]`), for example `/var/log/apache2/modsec_audit.log`. Please report it.

@@ -5328,4 +5328,18 @@ var traps = []trap{
 		New:  "\t\tif per := p.host.Limit(limitPerHour); false && sent+int64(len(ok)) > per {",
 		Pkg:  "./internal/server/", Tests: "^TestShareLimits$",
 	},
+	{
+		ID: "waf.fail-open", About: "a request the firewall cannot check passes, although refusing is set",
+		File: "plugins/core_waf/plugin.go",
+		Old:  "\treturn v == \"pass\"",
+		New:  "\treturn true",
+		Pkg:  "./internal/server/", Tests: "^TestWAFMultipartAndErrors$",
+	},
+	{
+		ID: "waf.multipart", About: "the fields of a form with files pass the firewall unchecked",
+		File: "plugins/core_waf/plugin.go",
+		Old:  "\t\t\t\t\ttx.AddPostRequestArgument(f[0], f[1])",
+		New:  "\t\t\t\t\t_ = f",
+		Pkg:  "./internal/server/", Tests: "^TestWAFMultipartAndErrors$",
+	},
 }
