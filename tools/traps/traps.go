@@ -5422,8 +5422,8 @@ var traps = []trap{
 	{
 		ID: "revocations.not-checked", About: "packages are read without the revocation list",
 		File: "internal/sdkplugins/trust.go",
-		Old:  "Now: now, Revoked: revoked}, nil",
-		New:  "Now: now, Revoked: nil}, nil",
+		Old:  "\trevoked, err := Revocations(ctx, q)\n",
+		New:  "\t_, err = Revocations(ctx, q)\n\tvar revoked *pkg.Revocations\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRevocations$",
 	},
 	{
