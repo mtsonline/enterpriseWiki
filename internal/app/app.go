@@ -418,6 +418,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.AuditForward = &audit.Forwarder{Pool: pool, Cfg: cfg, DataDir: filepath.Dir(cfg.Path()), Site: func() string { return cfg.Get().UI.SiteName }}
 	a.Workers.Register(worker.Job{Name: "audit.forward", Interval: 15 * time.Second, Active: func() bool { return len(cfg.Get().Audit.Forward) > 0 }, Run: a.AuditForward.Run})
 	a.Notify = notify.New(pool, cfg, a.Mail)
+	a.Auth.SetApproverNotice(a.noticeApprovers)
 	a.Signatures = signature.New(pool)
 	a.Signatures.Box = in.Secrets
 	a.KeyStore = keys.NewStore(func() *secrets.Box { return in.Secrets })
