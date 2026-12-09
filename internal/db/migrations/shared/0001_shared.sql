@@ -159,3 +159,16 @@ CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = '
 CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state IN ('refused', 'failed');
 -- one installed package per plugin
 CREATE UNIQUE INDEX sdk_packages_installed ON sdk_packages(plugin_id) WHERE state IN ('installing', 'active', 'disabled');
+
+-- Cluster (plan P5c, part 4): every node of the cluster checks a package
+-- being installed (the unpacked program against its sum, the manifest)
+-- and reports here; the package is switched on only once every node that
+-- runs reports it ready.
+CREATE TABLE sdk_package_nodes (
+    package_id bigint NOT NULL REFERENCES sdk_packages(id) ON DELETE CASCADE,
+    node       text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
+    ok         boolean NOT NULL,
+    error      text NOT NULL DEFAULT '',
+    at         timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (package_id, node)
+);
