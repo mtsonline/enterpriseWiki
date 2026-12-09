@@ -1358,6 +1358,7 @@
  "version %s cannot be loaded: %s; version %s runs as before": "Version %s lässt sich nicht laden: %s. Version %s läuft wie bisher.",
  "version %s changed stored data (%s); going back to version %s is possible only through the backup": "Version %s hat gespeicherte Daten geändert (%s). Zurück auf Version %s geht nur über die Sicherung.",
  "version %s does not start: %s; version %s runs as before": "Version %s startet nicht: %s. Version %s läuft wie bisher.",
+ "version %s of %s is signed by another key than the installed version %s; an update must come from the same key or from the project. To change the key, remove the plugin (its data stays) and install the new package": "Version %s von %s ist mit einem anderen Schlüssel signiert als die installierte Version %s. Ein Update muss vom selben Schlüssel oder vom Projekt kommen. Für einen Schlüsselwechsel entfernen Sie das Plugin (die Daten bleiben) und installieren das neue Paket.",
  "version not found": "Version nicht gefunden",
  "view not found": "Ansicht nicht gefunden",
  "view too large": "Ansicht zu groß",

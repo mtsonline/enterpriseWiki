@@ -148,8 +148,6 @@ function installDialog(p: HandedIn, reload: () => Promise<void>): void {
     h('p', { class: p.level === 'unsigned' ? 'ew-notice ew-notice--warning' : 'ew-notice ew-notice--info' },
       t(`plugins.package.level_${p.level}`, { partner: p.view.signature.partner ?? '', expires: p.view.signature.expires ?? '' })),
     up ? h('p', null, t('plugins.packages.update_help', { from: up.from_version })) : null,
-    up?.signer_changed ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.signer_changed', {
-      from: up.from_version, level: t(`plugins.package.level_short.${up.from_level}`) })) : null,
     h('p', null, t('plugins.packages.install_help')),
     dropped.length ? h('p', null, t('plugins.packages.dropped', { list: dropped.join(', ') })) : null,
     changesData ? h('div', { class: 'ew-notice ew-notice--warning' },
@@ -248,6 +246,11 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
+        // an update that is not newer, or signed by another key, cannot be
+        // installed (the server refuses it too); the row says why
+        if (p.update && (!p.update.newer || p.update.signer_changed)) {
+          return [button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
+        }
         return [button(t('plugins.packages.install'), () => installDialog(p, reload), { ariaLabel: label('plugins.packages.install_label', p) }),
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
@@ -265,7 +268,8 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
       h('tbody', null, ...packages.map((p) => h('tr', null,
         h('td', null, h('code', null, p.plugin_id), ` ${p.version}`, p.source === 'inbox' ? h('div', { class: 'ew-help' }, t('plugins.packages.from_inbox')) : null,
-          p.update ? h('div', { class: 'ew-help' }, t(p.update.newer ? 'plugins.packages.update_of' : 'plugins.packages.not_newer', { from: p.update.from_version })) : null),
+          p.update ? h('div', { class: 'ew-help' }, t(p.update.newer ? 'plugins.packages.update_of' : 'plugins.packages.not_newer', { from: p.update.from_version })) : null,
+          p.update?.signer_changed ? h('div', { class: 'ew-help' }, t('plugins.packages.signer_changed', { from: p.update.from_version })) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
           p.error ? h('div', { class: 'ew-help' }, p.error) : null),

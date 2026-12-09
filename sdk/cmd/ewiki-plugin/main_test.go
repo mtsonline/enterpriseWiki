@@ -47,6 +47,17 @@ func TestPackCheck(t *testing.T) {
 	if _, err := os.Stat(bad); !os.IsNotExist(err) {
 		t.Fatal("a refused package was left behind")
 	}
+	// migrations without a database of its own would never run: refused
+	withMigration := build("example.hello")
+	if err := os.MkdirAll(filepath.Join(withMigration, "migrations"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(withMigration, "migrations", "0001_notes.sql"), []byte("CREATE TABLE notes (id bigint);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"pack", withMigration, filepath.Join(t.TempDir(), "mig.ewp")}, &log); err == nil || !strings.Contains(err.Error(), "database: true") {
+		t.Fatalf("migrations without database: true: %v", err)
+	}
 	if err := run([]string{"unpack"}, &log); err == nil {
 		t.Fatal("an unknown command")
 	}

@@ -553,7 +553,7 @@
  "plugins.packages.rollback_label": "{id} auf Version {to} zurücksetzen",
  "plugins.packages.rollback_title": "{id} von {version} auf Version {to} zurücksetzen",
  "plugins.packages.rolled_back": "{id} läuft wieder in Version {to}.",
- "plugins.packages.signer_changed": "Diese Version hat ein anderer Schlüssel signiert als die installierte Version {from} (Stufe {level}). Installieren Sie sie nur, wenn Sie wissen, warum der Herausgeber den Schlüssel gewechselt hat.",
+ "plugins.packages.signer_changed": "Von einem anderen Schlüssel signiert als die installierte Version {from}: kann nicht als Update installiert werden. Für einen Schlüsselwechsel entfernen Sie das Plugin (die Daten bleiben) und installieren dieses Paket.",
  "plugins.packages.state.active": "Aktiv",
  "plugins.packages.state.disabled": "Ausgeschaltet",
  "plugins.packages.state.failed": "Fehlgeschlagen",

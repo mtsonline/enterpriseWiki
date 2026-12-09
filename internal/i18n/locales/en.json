@@ -553,7 +553,7 @@
  "plugins.packages.rollback_label": "Go back from {id} to version {to}",
  "plugins.packages.rollback_title": "Go back from {id} {version} to version {to}",
  "plugins.packages.rolled_back": "{id} runs again in version {to}.",
- "plugins.packages.signer_changed": "Another key signed this version than the installed version {from} (level {level}). Install it only if you know why the publisher changed the key.",
+ "plugins.packages.signer_changed": "Signed by another key than the installed version {from}: it cannot be installed as an update. To change the key, remove the plugin (its data stays) and install this package.",
  "plugins.packages.state.active": "Active",
  "plugins.packages.state.disabled": "Switched off",
  "plugins.packages.state.failed": "Failed",

@@ -121,6 +121,21 @@ func (p *Package) CheckID(id string) error {
 	return nil
 }
 
+// CheckMigrations refuses migrations in a package whose manifest does not
+// ask for a database of its own (database: true): the wiki runs a
+// plugin's migrations only in that database, so they would never run.
+func (p *Package) CheckMigrations(database bool) error {
+	if database {
+		return nil
+	}
+	for path := range p.Sums {
+		if reMigration.MatchString(path) {
+			return invalid("the package has migrations (%s) but its manifest does not ask for a database of its own (database: true); they would never run", path)
+		}
+	}
+	return nil
+}
+
 // Paths are the files of the package but MANIFEST.sha256, sorted.
 func (p *Package) Paths() []string {
 	out := make([]string, 0, len(p.Sums))

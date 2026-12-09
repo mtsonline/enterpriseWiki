@@ -5301,6 +5301,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemove$",
 	},
 	{
+		ID: "package.update-key", About: "an update signed by another trusted key replaces an installed plugin",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\tif cur.View == nil || view.Signature.Key == cur.View.Signature.Key || view.Signature.Level == pkg.LevelOfficial {",
+		New:  "\tif true || cur.View == nil || view.Signature.Key == cur.View.Signature.Key || view.Signature.Level == pkg.LevelOfficial {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdateKey$",
+	},
+	{
+		ID: "package.migrations-database", About: "a package with migrations but no database of its own is handed in (they would never run)",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif err := p.CheckMigrations(mf.GetDatabase()); err != nil {",
+		New:  "\tif err := p.CheckMigrations(mf.GetDatabase()); false && err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
+	},
+	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
 		File: "internal/app/sdkinstall.go",
 		Old:  "\t\tcase failed != \"\":\n",

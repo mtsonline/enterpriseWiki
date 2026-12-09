@@ -23,6 +23,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
 // SDKUpdateInfo tells, for a waiting package of an installed plugin, what
@@ -40,8 +41,9 @@ type SDKUpdateInfo struct {
 	// Newer: the package's version is newer than the installed one (only
 	// then can it be installed).
 	Newer bool `json:"newer"`
-	// SignerChanged: another key (or level) signed the new version than
-	// the installed one; the administrator sees a warning.
+	// SignerChanged: another key signed the new version than the
+	// installed one, and it is not the project's: it cannot be installed
+	// as an update (checkSigner).
 	SignerChanged bool   `json:"signer_changed"`
 	FromLevel     string `json:"from_level"`
 }
@@ -160,6 +162,20 @@ func checkNewer(view *SDKPackageView, sum string, cur *SDKPackage) error {
 	return nil
 }
 
+// checkSigner refuses an update signed by another key than the installed
+// version (decision of the project owner, 09.12.2026: security first),
+// unless the project signed it (level official). Another key may be a new
+// key of the publisher, or someone else's trusted key trying to replace
+// the plugin; the deliberate way is removing the plugin (its data stays)
+// and installing the new package, with consent to every grant again.
+func checkSigner(view *SDKPackageView, cur *SDKPackage) error {
+	if cur.View == nil || view.Signature.Key == cur.View.Signature.Key || view.Signature.Level == pkg.LevelOfficial {
+		return nil
+	}
+	return apperr.Conflict("version %s of %s is signed by another key than the installed version %s; an update must come from the same key or from the project. To change the key, remove the plugin (its data stays) and install the new package",
+		view.Version, view.ID, cur.Version)
+}
+
 // withVersions fills in Update for the waiting packages of installed
 // plugins and Rollback for installed packages with a previous version
 // (one query for the whole list).
@@ -206,7 +222,7 @@ func (a *App) withVersions(ctx context.Context, list []*SDKPackage) error {
 				p.Update.Migrations = []string{}
 			}
 			if c.View != nil && p.View != nil {
-				p.Update.SignerChanged = c.View.Signature.Level != p.View.Signature.Level || c.View.Signature.Key != p.View.Signature.Key
+				p.Update.SignerChanged = checkSigner(p.View, c) != nil
 			}
 		case (p.State == "active" || p.State == "disabled") && b != nil:
 			p.Rollback = &SDKRollbackInfo{ToID: b.ID, ToVersion: b.Version, Migrations: newMigrations(b.View, p.View)}
@@ -228,6 +244,9 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 		return nil, apperr.Conflict("the plugin %s is being installed; try again when that is done", view.ID)
 	}
 	if err := checkNewer(view, rec.SHA256, cur); err != nil {
+		return nil, err
+	}
+	if err := checkSigner(view, cur); err != nil {
 		return nil, err
 	}
 	added := newMigrations(cur.View, view)
