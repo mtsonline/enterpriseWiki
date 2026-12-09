@@ -4449,22 +4449,22 @@ var traps = []trap{
 	{
 		ID: "sdkhost.seccomp-socket", About: "an SDK plugin opens network sockets past the filter",
 		File: "internal/sdkhost/seccomp.go",
-		Old:  "\t\tunixOnly: []uint32{unix.SYS_SOCKET, unix.SYS_SOCKETPAIR},",
-		New:  "\t\tunixOnly: []uint32{unix.SYS_SOCKETPAIR},",
+		Old:  "\t\tunixOnly:    []uint32{unix.SYS_SOCKET, unix.SYS_SOCKETPAIR},",
+		New:  "\t\tunixOnly:    []uint32{unix.SYS_SOCKETPAIR},",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSeccomp$",
 	},
 	{
 		ID: "sdkhost.seccomp-kill", About: "an SDK plugin signals processes outside its sandbox past the filter",
 		File: "internal/sdkhost/seccomp.go",
-		Old:  "\t\townPid:   []uint32{unix.SYS_KILL, unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},",
-		New:  "\t\townPid:   []uint32{unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},",
+		Old:  "\t\townPid:      []uint32{unix.SYS_KILL, unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},",
+		New:  "\t\townPid:      []uint32{unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSeccomp$",
 	},
 	{
 		ID: "sdkhost.seccomp-uring", About: "an SDK plugin uses io_uring, which the filter cannot see into",
 		File: "internal/sdkhost/seccomp.go",
-		Old:  "\t\t\tunix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER},",
-		New:  "\t\t\tunix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER},",
+		Old:  "\t\t\tunix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER,",
+		New:  "\t\t\tunix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER,",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSeccomp$",
 	},
 	{
@@ -4477,8 +4477,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.core-dump", About: "an SDK plugin may write a core dump with its secrets",
 		File: "internal/sdkhost/sandbox.go",
-		Old:  "\tout := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}}",
-		New:  "\tout := []resourceLimit{}",
+		Old:  "\tout := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}, {unix.RLIMIT_NICE, unix.Rlimit{}}}",
+		New:  "\tout := []resourceLimit{{unix.RLIMIT_NICE, unix.Rlimit{}}}",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestSandbox$",
 	},
 	{

@@ -177,7 +177,7 @@ func init() {
 		Def{Key: SDKOpenFiles, Group: "plugins", Unit: "count", Default: 1024, Min: 64, Max: 65536,
 			Label: "Open files of an SDK plugin", Help: "How many files and connections one SDK plugin may have open at the same time. Applies from the next start of the plugin."},
 		Def{Key: SDKProcesses, Group: "plugins", Unit: "count", Default: 4096, Min: 64, Max: 1048576,
-			Label: "Processes of an SDK plugin", Help: "Above how many processes and threads of the plugins' Linux user an SDK plugin may start no more (no fork bomb). Without the plugin runner the wiki's own threads count too. Applies from the next start of the plugin."},
+			Label: "Processes of an SDK plugin", Help: "Above how many processes and threads of the plugins' Linux user an SDK plugin may start no more. This stops a fork bomb. Without the plugin runner the wiki's own threads count too. Applies from the next start of the plugin."},
 		Def{Key: SDKDBConnections, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
 			Label: "Database connections of an SDK plugin", Help: "How many connections to its own database one SDK plugin may have open at the same time. Applies from the next start of the plugin."},
 		Def{Key: SDKDBQuerySeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 1, Max: 86400,
