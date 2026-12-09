@@ -28,7 +28,8 @@ Under *My profile → API keys*:
 - limited validity (at most `auth.api_key_max_ttl`), revocable at any time,
 - permission mask (view, edit, create, delete, manage permissions). A key **never has more permissions than its owner**; the mask is combined with the current permissions on every request,
 - optionally restricted to a category with its sub-categories,
-- administration functions only with "Allow administration" set explicitly.
+- administration functions only with "Allow administration" set explicitly,
+- **never managing the account itself:** profile, password, e-mail addresses, linked sign-ins, alias, API, SSH and feed keys, second factor and sessions are changed only by who is signed in as the person, never with a key (API, feed, office, plugin). So a limited key cannot widen itself.
 
 Usage: `Authorization: Bearer ewk_…`
 
@@ -41,7 +42,7 @@ Feed readers and calendar apps cannot sign in, so a personal feed or calendar li
 - Under *My profile → Feed and calendar links* everyone sees their keys with the date of their last use and deletes one or all. Those who manage people (`core.users.manage`) see the names of a person's keys under *Administration → Users → E-mail & sign-ins* and delete all of them, for example when a link got out. CLI: `ewiki me feed-keys list|create|delete|delete-all`, `ewiki user feed-keys ID`, `ewiki user feed-keys-delete ID`.
 
 ### SSH keys (as with GitHub)
-Store your public key under *My profile → SSH keys* (ed25519, ECDSA, RSA). Then:
+Store your public key under *My profile → SSH keys* (ed25519, ECDSA, RSA). This works only in the browser with a sign-in in the last 15 minutes, because signing in with an SSH key gives a full session. Then:
 
 ```bash
 TOKEN=$(scripts/ewiki-ssh-login.sh https://wiki.example.com anna ~/.ssh/id_ed25519)
@@ -63,6 +64,8 @@ There are two kinds of permissions:
 **Who may list users, groups and roles** (people pickers, permission and share dialogs) is set by three permissions each: *List all …* or *List the own …*; with neither, none are shown. "Own" are the groups one belongs to, the roles one has (directly or through a group) and the users who share a group with oneself. Default for signed-in users: only the own ones. Who may not see the list cannot share with these people, groups or roles either. *Manage users*, *Manage groups*, *Assign watches* and *Category administrator* include *list all*. Member counts, the roles of a group and the permissions of a role are only shown with *Manage groups* or *Manage roles*. Note: who manages categories but only sees the own groups can only give permissions to those.
 
 Plugins bring their own permissions (e.g. *Create workflows*, *Moderate comments*); they appear automatically in both selection lists, grouped by plugin.
+
+**Changing other accounts:** who has *Manage users* but is no administrator changes an account only if it has no administrator role and no permission the person lacks. This holds for everything that could take over an account: password, roles and groups, e-mail addresses, linked sign-ins, feed keys, profile, second factor, sessions and the directory id. So nobody gets more permissions through another account than they have; it is the same rule as for assigning roles.
 
 ### Category permissions
 

@@ -28,7 +28,8 @@ Unter *Mein Profil → API-Keys*:
 - Gültigkeit begrenzt (höchstens `auth.api_key_max_ttl`), jederzeit widerrufbar,
 - Rechte-Maske (Ansehen, Bearbeiten, Erstellen, Löschen, Berechtigungen verwalten). Ein Key hat **nie mehr Rechte als sein Besitzer**, die Maske wird bei jeder Anfrage mit den aktuellen Rechten verknüpft,
 - optional auf eine Kategorie samt Unterkategorien beschränkt,
-- Administrationsfunktionen nur mit ausdrücklich gesetztem „Administration erlauben“.
+- Administrationsfunktionen nur mit ausdrücklich gesetztem „Administration erlauben“,
+- **nie Verwaltung des eigenen Kontos:** Profil, Passwort, E-Mail-Adressen, verknüpfte Anmeldungen, Alias, API-, SSH- und Feed-Schlüssel, zweiter Faktor und Sitzungen ändert nur, wer als Person angemeldet ist. Das gilt für jeden Schlüssel (API, Feed, Office, Plugin). So kann ein eingeschränkter Schlüssel sich nicht selbst erweitern.
 
 Verwendung: `Authorization: Bearer ewk_…`
 
@@ -42,7 +43,7 @@ Feed-Reader und Kalender-Apps können sich nicht anmelden, darum trägt ein pers
 - Unter *Mein Profil → Feed- und Kalender-Links* sieht jede Person ihre Schlüssel mit dem Datum der letzten Nutzung und löscht einen oder alle. Wer Personen verwaltet (`core.users.manage`), sieht die Namen der Schlüssel einer Person unter *Administration → Benutzer → E-Mail & Anmeldungen* und löscht alle, zum Beispiel wenn ein Link nach außen gelangt ist. CLI: `ewiki me feed-keys list|create|delete|delete-all`, `ewiki user feed-keys ID`, `ewiki user feed-keys-delete ID`.
 
 ### SSH-Schlüssel (wie bei GitHub)
-Öffentlichen Schlüssel unter *Mein Profil → SSH-Schlüssel* hinterlegen (ed25519, ECDSA, RSA). Danach:
+Öffentlichen Schlüssel unter *Mein Profil → SSH-Schlüssel* hinterlegen (ed25519, ECDSA, RSA). Das geht nur im Browser mit einer Anmeldung in den letzten 15 Minuten, denn eine Anmeldung mit SSH-Schlüssel ergibt eine volle Sitzung. Danach:
 
 ```bash
 TOKEN=$(scripts/ewiki-ssh-login.sh https://wiki.example.com anna ~/.ssh/id_ed25519)
@@ -64,6 +65,8 @@ Es gibt zwei Arten von Rechten:
 **Wer Benutzer, Gruppen und Rollen auflisten darf** (Personen-Auswahl, Rechte- und Teilen-Dialoge), legen je drei Rechte fest: *Alle … auflisten* oder *Eigene … auflisten*; ohne beide sieht man keine. „Eigene“ sind die Gruppen, in denen man ist, die Rollen, die man hat (direkt oder über eine Gruppe), und die Benutzer, die mit einem in einer Gruppe sind. Standard für angemeldete Benutzer: nur die eigenen. Wer die Liste nicht sehen darf, kann auch nicht mit diesen Personen, Gruppen oder Rollen teilen. *Benutzer verwalten*, *Gruppen verwalten*, *Beobachtungen zuweisen* und *Kategorie-Administrator* schließen *alle auflisten* ein. Mitgliederzahlen, Rollen einer Gruppe und Rechte einer Rolle sehen nur Personen mit *Gruppen verwalten* bzw. *Rollen verwalten*. Hinweis: Wer Kategorien verwaltet, aber nur die eigenen Gruppen sieht, kann auch nur diesen Rechte geben.
 
 Plugins bringen eigene Rechte mit (z. B. *Workflows anlegen*, *Kommentare moderieren*); sie erscheinen automatisch in beiden Auswahllisten, gruppiert nach Plugin.
+
+**Konten anderer ändern:** Wer *Benutzer verwalten* hat, aber kein Administrator ist, ändert ein Konto nur, wenn es keine Administratorrolle hat und kein Recht, das er selbst nicht hat. Das gilt für alles, womit man ein Konto übernehmen könnte: Passwort, Rollen und Gruppen, E-Mail-Adressen, verknüpfte Anmeldungen, Feed-Schlüssel, Profil, zweiter Faktor, Sitzungen und die Kennung im Verzeichnis. So kann niemand über ein fremdes Konto mehr Rechte bekommen, als er selbst hat; es ist dieselbe Regel wie beim Vergeben von Rollen.
 
 ### Kategorierechte
 
