@@ -26,9 +26,20 @@ import (
 //     cannot be bound to the own process, are refused;
 //   - not use ptrace, process_vm_readv/writev or pidfd_getfd;
 //   - not use io_uring, whose operations (such as opening a socket) the
-//     filter could not see.
+//     filter could not see;
+//   - not create or enter namespaces (unshare, setns, clone with a
+//     namespace flag): a user namespace would give it capabilities there
+//     and open kernel code that is otherwise out of reach. clone3, whose
+//     flags lie in memory the filter cannot read, answers ENOSYS, so C
+//     libraries fall back to clone (Go uses clone);
+//   - not use further kernel interfaces that a plugin never needs and that
+//     often had holes (security review N7): mounting, BPF programs,
+//     perf events, the kernel keyring, userfaultfd, loading kernels and
+//     modules, swap, reboot, process accounting, open_by_handle_at,
+//     quotas, the kernel log, vhangup and lookup_dcookie.
 //
-// Refused calls return EPERM (EAFNOSUPPORT for sockets). A call of
+// Refused calls return EPERM (EAFNOSUPPORT for sockets, ENOSYS for
+// clone3). A call of
 // another architecture's ABI (x32 on amd64) ends the process.
 //
 // The process id is the launcher's: exec keeps it, so the filter, set
@@ -61,15 +72,38 @@ type seccompRules struct {
 	ownPid []uint32
 	// unixOnly are allowed only with AF_UNIX as their first argument.
 	unixOnly []uint32
+	// absent answer ENOSYS, as if the kernel did not have them.
+	absent []uint32
+	// noNamespace are allowed only without a namespace flag in their
+	// first argument.
+	noNamespace []uint32
 }
+
+// namespaceFlags are the CLONE_NEW* flags of clone (CLONE_NEWTIME exists
+// only for unshare and clone3; in clone its bit is the exit signal).
+const namespaceFlags = unix.CLONE_NEWNS | unix.CLONE_NEWCGROUP | unix.CLONE_NEWUTS | unix.CLONE_NEWIPC |
+	unix.CLONE_NEWUSER | unix.CLONE_NEWPID | unix.CLONE_NEWNET
 
 func defaultRules() seccompRules {
 	r := seccompRules{
 		deny: []uint32{unix.SYS_TKILL, unix.SYS_PIDFD_SEND_SIGNAL, unix.SYS_PIDFD_GETFD, unix.SYS_PTRACE,
 			unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV,
-			unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER},
-		ownPid:   []uint32{unix.SYS_KILL, unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},
-		unixOnly: []uint32{unix.SYS_SOCKET, unix.SYS_SOCKETPAIR},
+			unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER,
+			// namespaces
+			unix.SYS_UNSHARE, unix.SYS_SETNS,
+			// mounting
+			unix.SYS_MOUNT, unix.SYS_UMOUNT2, unix.SYS_PIVOT_ROOT, unix.SYS_CHROOT, unix.SYS_MOUNT_SETATTR,
+			unix.SYS_OPEN_TREE, unix.SYS_MOVE_MOUNT, unix.SYS_FSOPEN, unix.SYS_FSCONFIG, unix.SYS_FSMOUNT, unix.SYS_FSPICK,
+			// kernel interfaces a plugin never needs
+			unix.SYS_BPF, unix.SYS_PERF_EVENT_OPEN, unix.SYS_KEYCTL, unix.SYS_ADD_KEY, unix.SYS_REQUEST_KEY,
+			unix.SYS_USERFAULTFD, unix.SYS_KEXEC_LOAD, unix.SYS_KEXEC_FILE_LOAD, unix.SYS_INIT_MODULE,
+			unix.SYS_FINIT_MODULE, unix.SYS_DELETE_MODULE, unix.SYS_SWAPON, unix.SYS_SWAPOFF, unix.SYS_REBOOT,
+			unix.SYS_ACCT, unix.SYS_OPEN_BY_HANDLE_AT, unix.SYS_QUOTACTL, unix.SYS_SYSLOG, unix.SYS_VHANGUP,
+			unix.SYS_LOOKUP_DCOOKIE},
+		ownPid:      []uint32{unix.SYS_KILL, unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO},
+		unixOnly:    []uint32{unix.SYS_SOCKET, unix.SYS_SOCKETPAIR},
+		absent:      []uint32{unix.SYS_CLONE3},
+		noNamespace: []uint32{unix.SYS_CLONE},
 	}
 	return r
 }
@@ -96,6 +130,18 @@ func seccompProgram(pid int) ([]bpf.Instruction, error) {
 	}
 	for _, nr := range r.deny {
 		prog = append(prog, bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipFalse: 1}, eperm)
+	}
+	enosys := bpf.RetConstant{Val: seccompRetErrno | uint32(unix.ENOSYS)}
+	for _, nr := range r.absent {
+		prog = append(prog, bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipFalse: 1}, enosys)
+	}
+	for _, nr := range r.noNamespace {
+		prog = append(prog,
+			bpf.LoadAbsolute{Off: offNr, Size: 4},
+			bpf.JumpIf{Cond: bpf.JumpEqual, Val: nr, SkipFalse: 3},
+			bpf.LoadAbsolute{Off: argLow(0), Size: 4},
+			bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: namespaceFlags, SkipFalse: 1},
+			eperm)
 	}
 	block := func(nr, want, refuse uint32) []bpf.Instruction {
 		return []bpf.Instruction{

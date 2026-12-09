@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,12 @@ func TestNetProxy(t *testing.T) {
 	var sawAuth string
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sawAuth = r.Header.Get("Proxy-Authorization")
+		if r.Method == http.MethodPost {
+			// the length of the body as it arrived
+			n, _ := io.Copy(io.Discard, r.Body)
+			_, _ = io.WriteString(w, strconv.FormatInt(n, 10))
+			return
+		}
 		_, _ = io.WriteString(w, "plain")
 	}))
 	defer plain.Close()
@@ -79,6 +86,16 @@ func TestNetProxy(t *testing.T) {
 	}
 	if sawAuth != "" {
 		t.Fatal("the proxy passed its token on to the target")
+	}
+	// security review N8: a body larger than the limit of the head arrives whole
+	res, err := proxyClient(socket, "run-token", trust).Post(plain.URL, "application/octet-stream", strings.NewReader(strings.Repeat("x", 200<<10)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if string(got) != strconv.Itoa(200<<10) {
+		t.Fatalf("a body of 200 KB arrived with %s bytes", got)
 	}
 	if code, body := get(socket, "run-token", secure.URL); code != 200 || body != "secure" {
 		t.Fatalf("HTTPS through the tunnel: %d %q", code, body)

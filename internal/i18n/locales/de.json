@@ -111,6 +111,8 @@
  "limit.core.plugins.event_retention_days.help": "Ereignisse, die ein SDK-Plugin in dieser Zeit nicht abholt, werden entfernt. Das Plugin gleicht sich dann vollständig neu ab.",
  "limit.core.plugins.sdk_open_files": "Offene Dateien eines SDK-Plugins",
  "limit.core.plugins.sdk_open_files.help": "Wie viele Dateien und Verbindungen ein SDK-Plugin gleichzeitig offen haben darf. Gilt ab dem nächsten Start des Plugins.",
+ "limit.core.plugins.sdk_processes": "Prozesse eines SDK-Plugins",
+ "limit.core.plugins.sdk_processes.help": "Ab wie vielen Prozessen und Threads des Linux-Benutzers der Plugins ein SDK-Plugin keine weiteren mehr starten darf (keine Fork-Bombe). Ohne den Plugin-Läufer zählen auch die Threads des Wikis mit. Gilt ab dem nächsten Start des Plugins.",
  "permissions.grant_replace": "Die erste eigene Regel einer Kategorie ersetzt die Regeln von oben.",
  "erights.no_rules": "Keine eigenen Regeln.",
  "erights.rules_replace": "Diese Regeln ersetzen die Rechte der Kategorie.",

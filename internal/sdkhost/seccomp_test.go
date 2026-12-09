@@ -3,6 +3,7 @@
 package sdkhost
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -143,5 +144,71 @@ func TestSeccompProgram(t *testing.T) {
 		if _, err := seccompProgram(pid); err == nil {
 			t.Errorf("pid %d accepted", pid)
 		}
+	}
+}
+
+// runFilter runs the filter in the BPF machine of the test for one system
+// call (number and first argument) of the native architecture.
+func runFilter(t *testing.T, prog []bpf.Instruction, nr uint32, arg0 uint64) uint32 {
+	t.Helper()
+	vm, err := bpf.NewVM(prog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// struct seccomp_data: nr, arch, instruction pointer, six arguments.
+	// The kernel loads words in the processor's order, this machine in
+	// network order: the words are written so that both read the same.
+	data := make([]byte, 64)
+	binary.BigEndian.PutUint32(data[offNr:], nr)
+	binary.BigEndian.PutUint32(data[offArch:], seccompArch)
+	binary.BigEndian.PutUint32(data[argLow(0):], uint32(arg0)) // #nosec G115 -- the filter reads the lower 32 bits
+	out, err := vm.Run(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uint32(out) // #nosec G115 -- the machine returns the 32-bit value of the program
+}
+
+// TestSeccompKernelInterfaces (security review N7): namespaces, mounting,
+// BPF, perf events, the keyring, userfaultfd and the other kernel
+// interfaces are refused; clone only without a namespace flag; clone3
+// answers ENOSYS so C libraries fall back to clone.
+func TestSeccompKernelInterfaces(t *testing.T) {
+	if seccompArch == 0 {
+		t.Skip("no filter for this architecture")
+	}
+	prog, err := seccompProgram(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eperm := seccompRetErrno | uint32(unix.EPERM)
+	for name, nr := range map[string]uint32{
+		"unshare": unix.SYS_UNSHARE, "setns": unix.SYS_SETNS, "mount": unix.SYS_MOUNT, "fsopen": unix.SYS_FSOPEN,
+		"open_tree": unix.SYS_OPEN_TREE, "pivot_root": unix.SYS_PIVOT_ROOT, "bpf": unix.SYS_BPF,
+		"perf_event_open": unix.SYS_PERF_EVENT_OPEN, "keyctl": unix.SYS_KEYCTL, "add_key": unix.SYS_ADD_KEY,
+		"userfaultfd": unix.SYS_USERFAULTFD, "init_module": unix.SYS_INIT_MODULE, "kexec_load": unix.SYS_KEXEC_LOAD,
+		"open_by_handle_at": unix.SYS_OPEN_BY_HANDLE_AT, "syslog": unix.SYS_SYSLOG,
+	} {
+		if got := runFilter(t, prog, nr, 0); got != eperm {
+			t.Errorf("%s: %#x, want EPERM", name, got)
+		}
+	}
+	if got := runFilter(t, prog, unix.SYS_CLONE3, 0); got != seccompRetErrno|uint32(unix.ENOSYS) {
+		t.Errorf("clone3: %#x, want ENOSYS", got)
+	}
+	thread := uint64(unix.CLONE_VM | unix.CLONE_FS | unix.CLONE_FILES | unix.CLONE_SIGHAND | unix.CLONE_THREAD | unix.CLONE_SYSVSEM)
+	if got := runFilter(t, prog, unix.SYS_CLONE, thread); got != seccompRetAllow {
+		t.Errorf("clone of a thread: %#x", got)
+	}
+	if got := runFilter(t, prog, unix.SYS_CLONE, uint64(unix.SIGCHLD)); got != seccompRetAllow {
+		t.Errorf("fork: %#x", got)
+	}
+	for _, flag := range []uint64{unix.CLONE_NEWUSER, unix.CLONE_NEWNS, unix.CLONE_NEWNET, unix.CLONE_NEWPID} {
+		if got := runFilter(t, prog, unix.SYS_CLONE, uint64(unix.SIGCHLD)|flag); got != eperm {
+			t.Errorf("clone with namespace flag %#x: %#x", flag, got)
+		}
+	}
+	if got := runFilter(t, prog, unix.SYS_GETPID, 0); got != seccompRetAllow {
+		t.Errorf("getpid: %#x", got)
 	}
 }
