@@ -26,7 +26,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -55,11 +57,6 @@ type SDKInstallInput struct {
 func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInput, by *int64) (*SDKPackage, error) {
 	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
 		return nil, apperr.Forbidden("packages of SDK plugins are installed on the main site")
-	}
-	if a.Config.Get().Mode == "cluster" {
-		// every node must have checked the package before it is switched on
-		// (plan P5c, part 4)
-		return nil, apperr.Conflict("installing packages of SDK plugins in a cluster comes in a later version")
 	}
 	rec, err := a.SDKPackage(ctx, id)
 	if err != nil {
@@ -132,6 +129,11 @@ func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInpu
 func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string) error {
 	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), dir); err != nil {
 		return fmt.Errorf("unpacking: %w", err)
+	}
+	if a.Config.Get().Mode == "cluster" {
+		if err := a.waitSDKNodes(ctx, rec.ID, dir); err != nil {
+			return err
+		}
 	}
 	it := installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in)
 	if _, err := a.Instance.SDK.Add(it); err != nil {
@@ -351,6 +353,9 @@ func installedSDKPlugins(ctx context.Context, q db.Querier) ([]sdkplugins.Instal
 // records: active ones not loaded are added (and started by the server),
 // loaded ones no longer active are stopped.
 func (in *Instance) syncSDKPackages(ctx context.Context) error {
+	if err := in.checkSDKInstalling(ctx); err != nil {
+		return err
+	}
 	list, err := installedSDKPlugins(ctx, in.Shared)
 	if err != nil {
 		return err
@@ -439,4 +444,114 @@ func (in *Instance) followSDKPackages() {
 			}
 		}
 	}()
+}
+
+// waitSDKNodes (cluster, plan P5c, part 4): the package lies unpacked in
+// the shared storage; every node that runs (it reported to config_nodes in
+// the last two minutes) checks it and reports to sdk_package_nodes. The
+// installation goes on only when all of them report it ready, and fails
+// with the reason when one does not, or does not answer within
+// core.plugins.sdk_cluster_wait_seconds.
+func (a *App) waitSDKNodes(ctx context.Context, id int64, dir string) error {
+	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET dir=$2 WHERE id=$1 AND state='installing'`, id, dir); err != nil {
+		return err
+	}
+	if _, err := a.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, "check"); err != nil {
+		return err
+	}
+	wait := time.Duration(limits.Value(a.Config.Get(), limits.SDKClusterWait)) * time.Second
+	deadline := time.Now().Add(wait)
+	for {
+		var missing []string
+		var failed, why string
+		rows, err := a.DB.Query(ctx, `SELECT n.node, r.ok, COALESCE(r.error, '') FROM config_nodes n
+			LEFT JOIN sdk_package_nodes r ON r.package_id=$1 AND r.node=n.node
+			WHERE n.scope='instance' AND n.seen_at > now() - interval '2 minutes' ORDER BY n.node`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var node, msg string
+			var ok *bool
+			if err := rows.Scan(&node, &ok, &msg); err != nil {
+				rows.Close()
+				return err
+			}
+			switch {
+			case ok == nil:
+				missing = append(missing, node)
+			case !*ok && failed == "":
+				failed, why = node, msg
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		switch {
+		case failed != "":
+			return fmt.Errorf("the node %s cannot run the package: %s", failed, why)
+		case len(missing) == 0:
+			return nil
+		case time.Now().After(deadline):
+			return fmt.Errorf("the nodes %s did not check the package in time", strings.Join(missing, ", "))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// checkSDKInstalling (every server process): reports for each package
+// being installed whether this node can run it – the unpacked program
+// matches its sum and the manifest names the plugin.
+func (in *Instance) checkSDKInstalling(ctx context.Context) error {
+	node := nodeNameOf(in.Config.Get())
+	rows, err := in.Shared.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages p WHERE state='installing' AND dir <> ''
+		AND NOT EXISTS (SELECT 1 FROM sdk_package_nodes r WHERE r.package_id=p.id AND r.node=$1)`, node)
+	if err != nil {
+		return err
+	}
+	var list []*SDKPackage
+	for rows.Next() {
+		p, err := scanSDKPackage(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, p := range list {
+		msg := ""
+		prog := path.Join("bin", "linux-"+runtime.GOARCH, p.PluginID)
+		sum := ""
+		for _, f := range p.View.Files {
+			if f.Path == prog {
+				sum = f.SHA256
+			}
+		}
+		switch {
+		case sum == "":
+			msg = "the package has no program for this node (" + prog + ")"
+		default:
+			if err := sdkplugins.CheckInstalledProgram(filepath.Join(p.dir, filepath.FromSlash(prog)), sum); err != nil {
+				msg = err.Error()
+			} else if raw, err := os.ReadFile(filepath.Join(p.dir, pkg.ManifestYAML)); err != nil { // #nosec G304 -- the unpacked package below the wiki's storage
+				msg = err.Error()
+			} else if mf, err := manifest.Load(raw); err != nil || mf.GetId() != p.PluginID {
+				msg = "the unpacked manifest does not name the plugin " + p.PluginID
+			}
+		}
+		if _, err := in.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, error) VALUES ($1,$2,$3,$4)
+			ON CONFLICT (package_id, node) DO NOTHING`, p.ID, node, msg == "", msg); err != nil {
+			return err
+		}
+	}
+	return nil
 }

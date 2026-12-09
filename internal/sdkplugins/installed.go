@@ -118,6 +118,10 @@ func (m *Manager) newInstalledLocked(it Installed, seen map[string]bool) *entry 
 	return e
 }
 
+// CheckInstalledProgram compares a program on disk with its sum from the
+// package (each node of a cluster before an installation is switched on).
+func CheckInstalledProgram(path, want string) error { return checkProgram(path, want) }
+
 // checkProgram compares the program on disk with its sum from the package.
 func checkProgram(path, want string) error {
 	f, err := os.Open(path) // #nosec G304 -- the program of an installed package, below the wiki's storage

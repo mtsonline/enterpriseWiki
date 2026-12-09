@@ -8,7 +8,6 @@
  "failed event not found": "Fehlgeschlagenes Ereignis nicht gefunden",
  "give a reason of 1 to 500 characters on one line": "Geben Sie einen Grund mit 1 bis 500 Zeichen in einer Zeile an",
  "give the key a name of 1 to 200 characters on one line": "Geben Sie dem Schlüssel einen Namen mit 1 bis 200 Zeichen in einer Zeile",
- "installing packages of SDK plugins in a cluster comes in a later version": "Das Installieren von Paketen von SDK-Plugins im Cluster kommt in einer späteren Version",
  "invalid request: %v": "Ungültige Anfrage: %v",
  "key not found": "Schlüssel nicht gefunden",
  "only a waiting package can be installed": "Nur ein wartendes Paket kann installiert werden",

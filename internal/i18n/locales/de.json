@@ -61,6 +61,8 @@
  "limit.core.keys.backup_password_min.help": "Wie viele Zeichen das Passwort einer Schlüssel-Sicherung mindestens braucht.",
  "limit.core.keys.backup_shares_max": "Teile einer Schlüssel-Sicherung",
  "limit.core.keys.backup_shares_max.help": "In wie viele gedruckte Teile eine Sicherung der Schlüsseldatei höchstens geteilt werden darf. Es braucht immer mindestens zwei Teile, um sie wieder zusammenzusetzen.",
+ "limit.core.plugins.sdk_cluster_wait_seconds": "Warten auf die Knoten beim Installieren eines SDK-Plugins",
+ "limit.core.plugins.sdk_cluster_wait_seconds.help": "Wie lange das Installieren eines Pakets im Cluster darauf wartet, dass jeder Knoten es prüft. Ein Knoten, der nicht rechtzeitig antwortet, lässt die Installation scheitern.",
  "limit.core.plugins.sdk_package_keep_days": "Wie lange abgelehnte Pakete von SDK-Plugins bleiben",
  "limit.core.plugins.sdk_package_keep_days.help": "Ein abgelehntes Paket eines SDK-Plugins bleibt so viele Tage sichtbar; danach werden es und seine Datei gelöscht.",
  "limit.core.settings.check_seconds": "Abgleich der Einstellungen",

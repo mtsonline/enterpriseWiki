@@ -206,12 +206,15 @@ func (a *App) configScope() string {
 }
 
 // nodeName names this node: its host and the address it listens on.
-func (a *App) nodeName() string {
+func (a *App) nodeName() string { return nodeNameOf(a.Config.Get()) }
+
+// nodeNameOf names the node of the configuration c (config_nodes).
+func nodeNameOf(c *config.Config) string {
 	host, err := os.Hostname()
 	if err != nil || host == "" {
 		host = "unknown"
 	}
-	n := host + " " + a.Config.Get().Server.Listen
+	n := host + " " + c.Server.Listen
 	if len(n) > 200 {
 		n = n[:200]
 	}

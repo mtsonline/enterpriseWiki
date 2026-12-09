@@ -61,6 +61,8 @@
  "limit.core.keys.backup_password_min.help": "How many characters the password of a key backup needs at least.",
  "limit.core.keys.backup_shares_max": "Shares of a key backup",
  "limit.core.keys.backup_shares_max.help": "Into how many printed shares a backup of the key file may be split at most. At least two shares always give it back.",
+ "limit.core.plugins.sdk_cluster_wait_seconds": "Waiting for the nodes when installing an SDK plugin",
+ "limit.core.plugins.sdk_cluster_wait_seconds.help": "In a cluster, how long installing a package waits for every node to check it. A node that does not answer in time makes the installation fail.",
  "limit.core.plugins.sdk_package_keep_days": "How long refused packages of SDK plugins stay",
  "limit.core.plugins.sdk_package_keep_days.help": "A refused package of an SDK plugin stays visible for this many days; then it and its file are deleted.",
  "limit.core.settings.check_seconds": "Comparing the settings",

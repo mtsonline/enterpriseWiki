@@ -5230,4 +5230,18 @@ var traps = []trap{
 		New:  "\tif false && time.Since(st.ModTime()) < sdkInboxSettle {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInbox$",
 	},
+	{
+		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\t\tcase failed != \"\":\n",
+		New:  "\t\tcase false && failed != \"\":\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
+	},
+	{
+		ID: "package.cluster-silent", About: "in a cluster a package is switched on although a node never checked it",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\t\t\tcase ok == nil:\n\t\t\t\tmissing = append(missing, node)\n",
+		New:  "\t\t\tcase ok == nil:\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
+	},
 }
