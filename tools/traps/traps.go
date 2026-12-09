@@ -5314,4 +5314,25 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "netguard.dot-segments", About: "a path with dot segments leaves the allowed prefix",
+		File: "internal/netguard/netguard.go",
+		Old:  "\t\tif !whole && movablePath(path) {",
+		New:  "\t\tif false && movablePath(path) {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestAllowed$",
+	},
+	{
+		ID: "netguard.embedded-v4", About: "NAT64 and 6to4 addresses reach internal IPv4 addresses",
+		File: "internal/netguard/netguard.go",
+		Old:  "\tif v4, ok := embeddedIPv4(a); ok {",
+		New:  "\tif v4, ok := embeddedIPv4(a); ok && false {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestInternal$",
+	},
+	{
+		ID: "netguard.reserved", About: "reserved and special ranges count as public",
+		File: "internal/netguard/netguard.go",
+		Old:  "\t\tif p.Contains(a) {",
+		New:  "\t\tif p.Contains(a) && false {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestInternal$",
+	},
 }
