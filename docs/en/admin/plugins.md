@@ -388,7 +388,7 @@ Core plugins are full code with access to the database and the server. Only inst
 | `macro.shell` | macro | output of a shell command, only after exact approval by a superadmin, off by default |
 | `macro.http` | macro | result of an HTTP request, only addresses from the allow list |
 | `core.comments` | general | comments and replies below pages |
-| `core.share` | general | share pages and categories with people, groups and roles (does not change permissions) |
+| `core.share` | general | share pages and categories with people, groups and roles (does not change permissions; at most `core.share.max_recipients` people per share and `core.share.recipients_per_hour` per person and hour, expert settings) |
 | `core.mentions` | general | @mentions in pages and comments with suggestions while typing |
 | `core.reactions` | general | emoji reactions to pages, categories and comments; any emoji, block list under *Administration → Reactions*; notification of the author (e-mail off by default) |
 | `core.favorites` | general | personal favourites (star on pages and categories), list as a block of the placement (default: sidebar; hidden there, only in the profile) and in the profile |

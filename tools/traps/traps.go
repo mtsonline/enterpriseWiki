@@ -5321,4 +5321,11 @@ var traps = []trap{
 		New:  "\t\t\tif a, can := f.m.(Availability); can && false && !a.Available() {",
 		Pkg:  "./internal/server/", Tests: "^TestPasskeysNeedDomain$",
 	},
+	{
+		ID: "share.per-hour", About: "one person sends mass mail by sharing again and again",
+		File: "plugins/core_share/plugin.go",
+		Old:  "\t\tif per := p.host.Limit(limitPerHour); sent+int64(len(ok)) > per {",
+		New:  "\t\tif per := p.host.Limit(limitPerHour); false && sent+int64(len(ok)) > per {",
+		Pkg:  "./internal/server/", Tests: "^TestShareLimits$",
+	},
 }
