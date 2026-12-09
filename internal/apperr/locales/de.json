@@ -841,7 +841,7 @@
  "search too long": "Suche zu lang",
  "secrets cannot be stored here": "Geheimnisse lassen sich hier nicht speichern",
  "security key not found": "Sicherheitsschlüssel nicht gefunden",
- "security keys are not available here: %v": "Sicherheitsschlüssel gibt es hier nicht: %v",
+ "security keys are not available here: the address of the wiki needs a domain name": "Sicherheitsschlüssel gibt es hier nicht: Die Adresse des Wikis braucht einen Domainnamen",
  "security keys can only be managed in the browser": "Sicherheitsschlüssel lassen sich nur im Browser verwalten",
  "security keys need server.base_url": "Sicherheitsschlüssel brauchen server.base_url",
  "sending e-mail is not configured: an administrator can add and confirm the address": "E-Mail-Versand ist nicht eingerichtet: Die Administration kann die Adresse hinzufügen und bestätigen",

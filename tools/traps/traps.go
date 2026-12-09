@@ -5314,4 +5314,11 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "signin.passkey-domain", About: "the sign-in page offers passkeys where they cannot work (an IP address as the wiki's address)",
+		File: "internal/auth/mfaflow.go",
+		Old:  "\t\t\tif a, can := f.m.(Availability); can && !a.Available() {",
+		New:  "\t\t\tif a, can := f.m.(Availability); can && false && !a.Available() {",
+		Pkg:  "./internal/server/", Tests: "^TestPasskeysNeedDomain$",
+	},
 }

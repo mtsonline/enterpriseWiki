@@ -86,6 +86,13 @@ type PasswordlessMethod interface {
 	Finish(ctx context.Context, state string, answer json.RawMessage) (uid int64, err error)
 }
 
+// Availability is implemented by a password-less method that cannot work
+// in every setup (WebAuthn needs a domain name, not an IP address): the
+// sign-in page offers it only where it works.
+type Availability interface {
+	Available() bool
+}
+
 // KeyProof is what a security key or passkey returned when it signed a
 // given challenge: enough to verify the signature later without the wiki.
 type KeyProof struct {
@@ -809,6 +816,9 @@ func (s *Service) PasswordlessMethods() []string {
 	out := []string{}
 	for _, f := range s.MFAFactors() {
 		if _, ok := f.m.(PasswordlessMethod); ok && f.Enabled && f.Factor == 1 {
+			if a, can := f.m.(Availability); can && !a.Available() {
+				continue
+			}
 			out = append(out, f.ID)
 		}
 	}
