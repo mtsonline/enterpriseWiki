@@ -17,6 +17,9 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 	if meAccount[pattern] {
 		fn = accountOnly(fn)
 	}
+	if meEveryday[pattern] {
+		fn = keyMayWrite(fn)
+	}
 	s.app.Mux.HandleFunc(pattern, h.JSON(fn))
 }
 
@@ -25,7 +28,8 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 // keys, second factor and sessions. A key (API, feed, office or plugin
 // key) never does that: a key limited to reading could otherwise widen
 // itself, for example with an SSH key into a full session. meEveryday are
-// the other changing routes of /api/v1/me, allowed with keys. Every
+// the other changing routes of /api/v1/me: with a key only with an API key
+// that may edit (a key limited to reading changes nothing, R1). Every
 // changing route of /api/v1/me is in one of the two (TestMeRoutesClassified).
 var (
 	meAccount = map[string]bool{
@@ -81,20 +85,22 @@ func MeRoutesListed() []string {
 	return out
 }
 
-// keyAccess: the caller signed in with a key, not as the person.
-func keyAccess(p *identity.Principal) bool {
-	switch p.Via {
-	case "apikey", "feed", "office", "plugin":
-		return true
-	}
-	return false
-}
-
 // accountOnly refuses managing the account with a key.
 func accountOnly(fn h.Handler) h.Handler {
 	return func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if p := identity.From(r.Context()); p != nil && keyAccess(p) {
+		if identity.From(r.Context()).ViaKey() {
 			return nil, apperr.Forbidden("the account is managed only when signed in as the person, never with a key")
+		}
+		return fn(w, r)
+	}
+}
+
+// keyMayWrite refuses the everyday changes of /api/v1/me to a key that
+// may not edit.
+func keyMayWrite(fn h.Handler) h.Handler {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if !identity.From(r.Context()).KeyMayWrite() {
+			return nil, apperr.Forbidden("this key may not change anything")
 		}
 		return fn(w, r)
 	}

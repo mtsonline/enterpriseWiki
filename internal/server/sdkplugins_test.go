@@ -106,6 +106,14 @@ func TestSDKPluginCalls(t *testing.T) {
 	ka.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 200)
 	ka.must("POST", "/api/v1/x/example.hello/forget", nil, nil, 403)
 	admin.must("POST", "/api/v1/x/example.hello/forget", nil, nil, 204)
+	// a key limited to reading (with allow_admin, so only that limit
+	// counts) reads, but changes nothing (security review R1)
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "k3", "permissions": 1, "allow_admin": true, "expires_at": time.Now().Add(time.Hour)}, &key, 201)
+	kr := e.client()
+	kr.token, kr.csrf = key.Token, false
+	kr.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 200)
+	kr.must("POST", "/api/v1/x/example.hello/echo", map[string]string{"text": "hi"}, nil, 403)
+	kr.must("PUT", "/api/v1/x/example.hello/note", map[string]string{"text": "a"}, nil, 403)
 
 	// every call that may change something is audited: declared
 	// (safety.changes) or by its method; reading calls are not

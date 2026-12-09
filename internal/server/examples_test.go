@@ -413,6 +413,15 @@ func (r *exampleRunner) run(a actions.Action, ex actions.Example) {
 			who = r.other(vars).who
 		}
 		critical := a.Safety != nil && a.Safety.RecentSignIn && (ex.As == "" || ex.As == "admin")
+		if way == "cli" && a.Safety != nil && a.Safety.RecentSignIn && ex.As == "self" {
+			// a change of one's own account that needs a fresh sign-in: --as
+			// is no sign-in, and the command line on the server is nobody's
+			// own account; the browser way (api) shows that it works
+			if res := r.do(way, a, who, path, query, body, up); res.ok || res.status != 403 {
+				t.Fatalf("cli --as on an own critical action: %d %s", res.status, res.raw)
+			}
+			continue
+		}
 		if critical && way == "cli" {
 			// --as is no sign-in: refused; the command line on the server may
 			if res := r.do(way, a, who, path, query, body, up); res.ok || res.status != 403 {

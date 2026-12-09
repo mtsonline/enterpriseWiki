@@ -266,7 +266,10 @@ func (h *Host) Settings() map[string]any {
 
 // Handle registers an API route below /api/v1/x/<plugin-id>. The route
 // responds 404 while the plugin is disabled. Use identity.From(r.Context())
-// for the caller and the services for permission checks.
+// for the caller and the services for permission checks. A changing route
+// of the caller's own account (path /me or below: a second factor, a
+// deputy) refuses keys: a key never manages the account it belongs to
+// (security review R1).
 func (h *Host) Handle(method, path string, fn httpx.Handler) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
@@ -274,9 +277,14 @@ func (h *Host) Handle(method, path string, fn httpx.Handler) {
 	id := h.Manifest.ID
 	pattern := method + " /api/v1/x/" + id + path
 	httpx.RecordRoute(pattern)
+	own := method != http.MethodGet && method != http.MethodHead && (path == "/me" || strings.HasPrefix(path, "/me/"))
 	h.Mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if !h.IsEnabled(id) {
 			httpx.WriteError(w, r, apperr.NotFound("plugin "+id))
+			return
+		}
+		if own && identity.From(r.Context()).ViaKey() {
+			httpx.WriteError(w, r, apperr.Forbidden("the account is managed only when signed in as the person, never with a key"))
 			return
 		}
 		httpx.JSON(fn)(w, r)

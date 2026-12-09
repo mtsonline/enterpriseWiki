@@ -3,6 +3,7 @@ package server_test
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -85,11 +86,12 @@ func TestAccountTakeover(t *testing.T) {
 	}
 }
 
-// TestKeysManageNoAccount (security review N15): a key never manages the
-// account – a read-only API key cannot add an SSH key (a full session),
-// change the profile, addresses or alias, or revoke other keys; everyday
-// changes (notifications) still work with it. An SSH key is added only
-// in the browser.
+// TestKeysManageNoAccount (security review N15, R1): a key never manages
+// the account – a read-only API key cannot add an SSH key (a full
+// session), change the profile, addresses or alias, revoke other keys, or
+// change what plugins keep for the account (a deputy, a second factor).
+// Everyday changes (notifications, inbox) need a key that may edit. An SSH
+// key is added only in the browser.
 func TestKeysManageNoAccount(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -100,6 +102,10 @@ func TestKeysManageNoAccount(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "read", "permissions": 1}, &key, 201)
 	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "other", "permissions": 1}, &other, 201)
+	var writer struct {
+		Token string `json:"token"`
+	}
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "write", "permissions": 3}, &writer, 201)
 	kc := e.client()
 	kc.token, kc.csrf = key.Token, false
 	const sshKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test@example.com"
@@ -114,13 +120,23 @@ func TestKeysManageNoAccount(t *testing.T) {
 		{"DELETE", fmt.Sprintf("/api/v1/me/api-keys/%d", other.ID), nil},
 		{"DELETE", "/api/v1/me/identities?provider=oidc&subject=x", nil},
 		{"PUT", "/api/v1/me/profile", map[string]any{"phone": "+43 1 234"}},
+		{"PUT", "/api/v1/x/workflow.process/me/deputy", map[string]any{"deputy": "admin", "from": "2027-01-04", "until": "2027-01-08"}},
+		{"DELETE", "/api/v1/x/mfa.totp/me", nil},
+		// a key limited to reading changes nothing
+		{"PUT", "/api/v1/me/notifications", map[string]any{}},
+		{"POST", "/api/v1/me/inbox/read", map[string]any{"all": true}},
 	} {
 		if code := kc.do(c.method, c.path, c.body, nil); code != 403 {
 			t.Errorf("%s %s with an API key: %d, want 403", c.method, c.path, code)
 		}
 	}
-	if code := kc.do("PUT", "/api/v1/me/notifications", map[string]any{}, nil); code >= 300 && code != 400 {
-		t.Errorf("everyday change with a key: %d", code)
+	wc := e.client()
+	wc.token, wc.csrf = writer.Token, false
+	if code := wc.do("PUT", "/api/v1/me/notifications", map[string]any{}, nil); code >= 300 && code != 400 {
+		t.Errorf("everyday change with a key that may edit: %d", code)
+	}
+	if code := wc.do("PUT", "/api/v1/x/workflow.process/me/deputy", map[string]any{"deputy": "admin", "from": "2027-01-04", "until": "2027-01-08"}, nil); code != 403 {
+		t.Errorf("a deputy set with a key that may edit: %d, want 403", code)
 	}
 	// in the browser, freshly signed in, it works
 	admin.must("POST", "/api/v1/me/ssh-keys", map[string]any{"name": "mine", "public_key": sshKey}, nil, 201)
@@ -147,5 +163,64 @@ func TestMeRoutesClassified(t *testing.T) {
 		if !recorded[r] {
 			t.Errorf("%s is listed but no such route exists", r)
 		}
+	}
+}
+
+// TestApproverGuard (security review R3): an account that approves key
+// actions is changed only by an administrator, not by someone who manages
+// accounts and approves as well (one person, two votes). When an
+// administrator changes it, the other approvers are told and the audit
+// has it; reading its settings tells nobody.
+func TestApproverGuard(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	ctx := t.Context()
+	// two approvers, one of whom also manages accounts
+	manager := csUser(t, e, admin, "approvingmanager", "core.users.manage", "core.keys.approve")
+	var role, other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "approvers", "permissions": []string{"core.keys.approve"}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "approver2", "password": "Approver-Pw-12345", "display_name": "Approver"}, &other, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", other.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+	u := fmt.Sprintf("/api/v1/admin/users/%d", other.ID)
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PUT", u, map[string]any{"password": "Taken-Over-123456"}},
+		{"POST", u + "/emails", map[string]any{"email": "second-vote@example.com", "verified": true}},
+		{"GET", "/api/v1/x/mfa.network/users/" + strconv.FormatInt(other.ID, 10), nil},
+	} {
+		if code := manager.do(c.method, c.path, c.body, nil); code != 403 {
+			t.Errorf("%s %s by an approver who manages accounts: %d, want 403", c.method, c.path, code)
+		}
+	}
+	notices := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind='keys_approver_account' AND entity_id=$1`, other.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// reading as an administrator tells nobody
+	admin.must("GET", "/api/v1/x/mfa.network/users/"+strconv.FormatInt(other.ID, 10), nil, nil, 200)
+	if n := notices(); n != 0 {
+		t.Fatalf("reading told %d approvers", n)
+	}
+	// an administrator may; the other approver (the manager) is told
+	admin.must("PUT", u, map[string]any{"password": "New-Approver-Pw-123"}, nil, 200)
+	var managerID int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username='approvingmanager'`).Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+	var told bool
+	if err := e.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM notifications WHERE kind='keys_approver_account' AND entity_id=$1 AND user_id=$2)`, other.ID, managerID).Scan(&told); err != nil || !told {
+		t.Fatalf("the other approver was not told: %v", err)
+	}
+	var logged int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='user.approver_changed' AND entity_id=$1`, other.ID).Scan(&logged); err != nil || logged == 0 {
+		t.Fatalf("no audit entry: %v", err)
 	}
 }
