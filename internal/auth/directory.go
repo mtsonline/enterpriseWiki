@@ -569,6 +569,10 @@ func (s *Service) AdoptDirectoryIdentity(ctx context.Context, provider, username
 		if scim {
 			return apperr.Conflict("SCIM manages the account %q", username)
 		}
+		// whoever signs in with the new id gets the account and its rights
+		if err := s.guardTarget(ctx, tx, id); err != nil {
+			return err
+		}
 		if old == subject {
 			return apperr.BadRequest("the account %q already has this id", username)
 		}

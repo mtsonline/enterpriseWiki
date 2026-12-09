@@ -636,11 +636,58 @@ func (s *Service) CompleteMFA(ctx context.Context, token, method string, answer 
 	if err := s.countAttempt(ctx, token); err != nil {
 		return nil, err
 	}
+	if err := s.checkMFALock(ctx, p.uid); err != nil {
+		return nil, err
+	}
 	if err := f.m.Verify(ctx, p.uid, p.data[method], answer); err != nil {
+		s.countMFAFailure(ctx, p.uid, method)
+		return nil, err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE users SET mfa_failures=0, mfa_locked_until=NULL WHERE id=$1`, p.uid); err != nil {
 		return nil, err
 	}
 	delete(p.data, method)
 	return s.advance(ctx, p, f, ip, ua)
+}
+
+// ErrMFALocked: the second factor of the account is locked for a while
+// after repeated wrong answers.
+var ErrMFALocked = apperr.TooMany("the second factor is locked after repeated wrong answers; try again later")
+
+// checkMFALock refuses answers while the account's second factor is
+// locked (security review N10). The attempts of one sign-in (countAttempt)
+// alone do not stop guessing: whoever knows the password could sign in
+// again and again and guess 5 codes each time.
+func (s *Service) checkMFALock(ctx context.Context, uid int64) error {
+	var locked bool
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(mfa_locked_until > now(), false) FROM users WHERE id=$1`, uid).Scan(&locked); err != nil {
+		return err
+	}
+	if locked {
+		return ErrMFALocked
+	}
+	return nil
+}
+
+// countMFAFailure counts a wrong answer for the account; at
+// auth.max_login_failures the second factor is locked for
+// auth.lockout_duration (the same limits as for passwords).
+func (s *Service) countMFAFailure(ctx context.Context, uid int64, method string) {
+	cfg := s.cfg.Get().Auth
+	var nowLocked bool
+	// when the lock starts, counting starts over: at most
+	// auth.max_login_failures guesses per lockout
+	err := s.pool.QueryRow(ctx, `UPDATE users SET
+			mfa_locked_until = CASE WHEN mfa_failures + 1 >= $2 THEN now() + make_interval(secs => $3) ELSE mfa_locked_until END,
+			mfa_failures = CASE WHEN mfa_failures + 1 >= $2 THEN 0 ELSE mfa_failures + 1 END
+		WHERE id=$1 RETURNING COALESCE(mfa_locked_until > now(), false)`, uid, cfg.MaxLoginFails, config.Duration(cfg.LockoutDuration, 15*time.Minute).Seconds()).Scan(&nowLocked)
+	if err != nil {
+		s.log.Warn("counting a wrong answer of a second factor", "user", uid, "err", err)
+		return
+	}
+	if nowLocked {
+		_ = audit.Log(identity.With(ctx, &identity.Principal{UserID: uid}), s.pool, "user.mfa_locked", "user", uid, nil, map[string]string{"method": method})
+	}
 }
 
 // MFAEnrollBegin starts setting up a factor during a sign-in that needs
@@ -922,4 +969,14 @@ func (s *Service) RequireUserAdmin(ctx context.Context, uid int64) error {
 		return err
 	}
 	return s.guardTarget(ctx, s.pool, uid)
+}
+
+// RequireUserAdminView allows reading settings of user uid: the check of
+// RequireUserAdmin, without telling approvers of key actions.
+func (s *Service) RequireUserAdminView(ctx context.Context, uid int64) error {
+	if err := s.requireUserAdmin(ctx); err != nil {
+		return err
+	}
+	_, err := s.checkTarget(ctx, s.pool, uid)
+	return err
 }

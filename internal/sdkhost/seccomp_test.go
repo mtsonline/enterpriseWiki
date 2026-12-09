@@ -5,6 +5,7 @@ package sdkhost
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -109,6 +110,10 @@ func TestSeccomp(t *testing.T) {
 	cmd := exec.Command(self, seccompProbeArg, lis.Addr().String(), udp.LocalAddr().String(), strconv.Itoa(os.Getpid())) // #nosec G204 -- the test program itself
 	raw, err := cmd.Output()
 	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			t.Fatalf("probe: %v: %s", err, ee.Stderr)
+		}
 		t.Fatalf("probe: %v", err)
 	}
 	var out map[string]string
