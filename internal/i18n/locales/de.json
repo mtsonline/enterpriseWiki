@@ -4252,5 +4252,18 @@
  "retention.preview_others": "Auch in Kategorien, die Sie nicht sehen dürfen (in der Summe gezählt).",
  "retention.preview_held": "Unter rechtlicher Sperre wird nichts entfernt:",
  "retention.hold_note_needed": "Bitte geben Sie einen Grund an, um die rechtliche Sperre zu setzen oder zu lösen.",
- "demo.busy": "Die Demo wird gerade aufgebaut …"
+ "demo.busy": "Die Demo wird gerade aufgebaut …",
+ "plugins.revocations.title": "Sperrliste des Projekts",
+ "plugins.revocations.help": "Mit einer signierten Liste entzieht das Projekt Plugin-Versionen, ganzen Plugins oder Schlüsseln das Vertrauen. Das Wiki behält die neueste Liste und geht nie auf eine ältere zurück. Installierte Plugins auf der Liste werden abgeschaltet; ihre Daten bleiben.",
+ "plugins.revocations.none": "Das Wiki hat noch keine Sperrliste.",
+ "plugins.revocations.have": "Liste {serial}, ausgestellt am {issued}, übernommen am {taken}.",
+ "plugins.revocations.what": "Gesperrt",
+ "plugins.revocations.reason": "Grund",
+ "plugins.revocations.key": "Schlüssel {key}",
+ "plugins.revocations.all_versions": "{plugin} (alle Versionen)",
+ "plugins.revocations.file": "Sperrliste (JSON-Datei)",
+ "plugins.revocations.file_help": "Die Datei des Projekts. Das Wiki prüft ihre Signatur und ob sie neuer ist als die Liste, die es hat.",
+ "plugins.revocations.take": "Liste übernehmen",
+ "plugins.revocations.taken": "Sperrliste {serial} übernommen.",
+ "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}."
 }

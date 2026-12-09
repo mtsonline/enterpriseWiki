@@ -137,6 +137,19 @@ CREATE TABLE sdk_package_keys (
 -- before that is retired. A removed plugin keeps its data; its record is
 -- removed. Refused, failed, retired and removed ones are deleted
 -- after core.plugins.sdk_package_keep_days.
+-- The newest revocation list of the project the wiki took (plan P5b,
+-- part 3): one row; a list with a serial number not above this one is
+-- refused, so the wiki never goes back to an older list. The signature is
+-- checked again whenever the list is read.
+CREATE TABLE sdk_revocations (
+    id        int PRIMARY KEY CHECK (id = 1),
+    serial    bigint NOT NULL CHECK (serial >= 1),
+    issued    timestamptz NOT NULL,
+    list      bytea NOT NULL,
+    taken_at  timestamptz NOT NULL DEFAULT now(),
+    taken_by  bigint
+);
+
 CREATE TABLE sdk_packages (
     id           bigserial PRIMARY KEY,
     plugin_id    text NOT NULL,

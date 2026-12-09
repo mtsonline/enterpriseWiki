@@ -627,6 +627,17 @@ test('keys for plugin packages: an instance administrator trusts a key through a
     await p.locator('dialog[open]').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
     await p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
     assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/keys')).keys.length, 0);
+
+    // the revocation list of the project: none yet; a list not signed by
+    // the project is refused with the reason
+    const rev = p.locator('section', { has: p.getByRole('heading', { name: /^(revocation list of the project|sperrliste des projekts)$/i }) });
+    await rev.getByText(/^(the wiki has no revocation list yet|das wiki hat noch keine sperrliste)/i).waitFor();
+    await rev.getByLabel(/^(revocation list \(json file\)|sperrliste \(json-datei\))/i).setInputFiles({ name: 'revocations.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'ewiki-plugin-revocations-v1', serial: 1, issued: '2026-12-09T00:00:00Z', by: '', entries: [] })) });
+    await rev.getByRole('button', { name: /^(take the list|liste übernehmen)$/i }).click();
+    await rev.locator('.ew-form-alert').getByText(/not signed with a key of the project|schlüssel des projekts/i).waitFor();
+    await a11y('revocation list of the project', p);
+    assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/revocations')).serial, 0);
   } finally {
     await ctx.close();
   }

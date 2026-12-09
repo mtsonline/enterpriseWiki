@@ -4252,5 +4252,18 @@
  "retention.preview_others": "Also in categories you may not see (counted in the total).",
  "retention.preview_held": "Nothing is removed under a legal hold:",
  "retention.hold_note_needed": "Please give a reason for setting or lifting the legal hold.",
- "demo.busy": "The demo is being built right now …"
+ "demo.busy": "The demo is being built right now …",
+ "plugins.revocations.title": "Revocation list of the project",
+ "plugins.revocations.help": "The project withdraws trust from plugin versions, whole plugins or keys with a signed list. The wiki keeps the newest list and never goes back to an older one. Installed plugins on the list are switched off; their data stays.",
+ "plugins.revocations.none": "The wiki has no revocation list yet.",
+ "plugins.revocations.have": "List {serial}, issued on {issued}, taken on {taken}.",
+ "plugins.revocations.what": "Revoked",
+ "plugins.revocations.reason": "Reason",
+ "plugins.revocations.key": "key {key}",
+ "plugins.revocations.all_versions": "{plugin} (all versions)",
+ "plugins.revocations.file": "Revocation list (JSON file)",
+ "plugins.revocations.file_help": "The file from the project. The wiki checks its signature and that it is newer than the list it has.",
+ "plugins.revocations.take": "Take the list",
+ "plugins.revocations.taken": "Revocation list {serial} taken.",
+ "plugins.revocations.taken_off": "Revocation list {serial} taken. Switched off: {plugins}."
 }
