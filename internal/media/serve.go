@@ -17,6 +17,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/toolrun"
 )
 
 func imageConfig(b []byte) (image.Config, string, error) {
@@ -256,6 +257,18 @@ func (s *Service) userName(ctx context.Context, id *int64) string {
 
 // ---- PDF (poppler) ----
 
+// Limits of the poppler tools reading uploaded PDFs (security review
+// N12): memory, CPU time, size of the files they write, wall time and
+// output.
+var (
+	pdfinfoLimits = toolrun.Limits{Memory: 512 << 20, CPUSeconds: 30, FileBytes: 1 << 20, Output: 1 << 20, Timeout: 30 * time.Second}
+	pdfPageLimits = toolrun.Limits{Memory: 1 << 30, CPUSeconds: 60, FileBytes: 1 << 20, Output: 32 << 20, Timeout: 60 * time.Second}
+	markPDFLimits = toolrun.Limits{Memory: 1 << 30, CPUSeconds: 300, FileBytes: 16 << 20, Output: 1 << 20, Timeout: 5 * time.Minute}
+)
+
+// markPDFEdge is the longer side of a page rendered for a protected copy.
+const markPDFEdge = 1300
+
 func pdfTool(name string) (string, error) {
 	p, err := exec.LookPath(name)
 	if err != nil {
@@ -290,9 +303,7 @@ func pdfPageCount(ctx context.Context, s *Service, hash string, data []byte) (in
 	}
 	n := 0
 	err = withTempPDF(data, func(p string) error {
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		out, err := exec.CommandContext(cctx, bin, p).Output() // #nosec G204 -- fixed tool, generated temp path
+		out, err := toolrun.Output(ctx, pdfinfoLimits, false, bin, p) // generated temp path
 		if err != nil {
 			return apperr.BadRequest("cannot read the PDF")
 		}
@@ -324,11 +335,9 @@ func pdfPage(ctx context.Context, data []byte, page, width int) (image.Image, er
 	}
 	var img image.Image
 	err = withTempPDF(data, func(p string) error {
-		cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		defer cancel()
 		pg := strconv.Itoa(page)
-		out, err := exec.CommandContext(cctx, bin, "-f", pg, "-l", pg, "-scale-to-x", strconv.Itoa(width), "-scale-to-y", "-1", // #nosec G204 -- fixed tool and numeric arguments
-			"-jpeg", "-singlefile", p, "-").Output()
+		out, err := toolrun.Output(ctx, pdfPageLimits, false, bin, "-f", pg, "-l", pg, "-scale-to-x", strconv.Itoa(width), "-scale-to-y", "-1",
+			"-jpeg", "-singlefile", p, "-") // numeric arguments, generated temp path
 		if err != nil {
 			return apperr.BadRequest("cannot render the page")
 		}
@@ -349,10 +358,10 @@ func markPDF(ctx context.Context, data []byte, text []string) ([]byte, error) {
 	var pages [][]byte
 	var sizes [][2]int
 	err = withTempPDF(data, func(p string) error {
-		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
 		dir := filepath.Dir(p)
-		if err := exec.CommandContext(cctx, bin, "-r", "110", "-jpeg", p, filepath.Join(dir, "page")).Run(); err != nil { // #nosec G204 -- fixed tool, generated temp paths
+		// each page at most markPDFEdge pixels on its longer side (about
+		// 110 dpi for A4): a huge page size gives no huge image
+		if err := toolrun.Run(ctx, markPDFLimits, bin, "-scale-to", strconv.Itoa(markPDFEdge), "-jpeg", p, filepath.Join(dir, "page")); err != nil { // generated temp paths
 			return apperr.BadRequest("cannot render the PDF")
 		}
 		files, _ := filepath.Glob(filepath.Join(dir, "page-*.jpg"))

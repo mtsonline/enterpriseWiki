@@ -5314,4 +5314,32 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "pdf.text-budget", About: "the built-in PDF extractor collects text without limit (a small PDF inflates to gigabytes)",
+		File: "internal/storage/text.go",
+		Old:  "\t\tif ctx.Err() != nil || out.Len() >= pdfMaxCollected || inflated >= pdfMaxInflated {",
+		New:  "\t\tif ctx.Err() != nil {",
+		Pkg:  "./internal/storage/", Tests: "^TestPDFTextBomb$",
+	},
+	{
+		ID: "pdf.cancel", About: "the built-in PDF extractor goes on after the request was cancelled",
+		File: "internal/storage/text.go",
+		Old:  "\t\tif ctx.Err() != nil || out.Len() >= pdfMaxCollected || inflated >= pdfMaxInflated {",
+		New:  "\t\tif out.Len() >= pdfMaxCollected || inflated >= pdfMaxInflated {",
+		Pkg:  "./internal/storage/", Tests: "^TestPDFTextBomb$",
+	},
+	{
+		ID: "toolrun.rlimits", About: "an external tool reading an uploaded file runs without the kernel's limits",
+		File: "internal/toolrun/launch_linux.go",
+		Old:  "\t\tif err := unix.Setrlimit(rl.resource, &unix.Rlimit{Cur: rl.value, Max: rl.value}); err != nil {",
+		New:  "\t\tif err := error(nil); rl.value == 1 && err != nil {",
+		Pkg:  "./internal/toolrun/", Tests: "^TestLimitsHold$",
+	},
+	{
+		ID: "toolrun.output", About: "an external tool writes unlimited output into the wiki's memory",
+		File: "internal/toolrun/toolrun.go",
+		Old:  "\tif room := c.max - int64(c.buf.Len()); int64(len(p)) > room {",
+		New:  "\tif room := c.max - int64(c.buf.Len()); false && int64(len(p)) > room {",
+		Pkg:  "./internal/toolrun/", Tests: "^TestOutputLimit$",
+	},
 }
