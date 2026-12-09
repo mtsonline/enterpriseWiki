@@ -101,7 +101,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		if err := host.Auth.RequireUserAdmin(r.Context(), id); err != nil {
+		if err := host.Auth.RequireUserAdminView(r.Context(), id); err != nil {
 			return nil, err
 		}
 		nets, err := m.networks(r.Context(), id)
