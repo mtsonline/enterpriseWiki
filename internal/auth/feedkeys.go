@@ -171,6 +171,9 @@ func (s *Service) DeleteUserFeedKeys(ctx context.Context, uid int64) (int64, err
 	if err := s.requireUserAdmin(ctx); err != nil {
 		return 0, err
 	}
+	if err := s.guardTarget(ctx, s.pool, uid); err != nil {
+		return 0, err
+	}
 	return s.deleteFeedKeysOf(ctx, uid)
 }
 
