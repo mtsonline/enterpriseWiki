@@ -5328,4 +5328,11 @@ var traps = []trap{
 		New:  "\tif len(l.hits) > limiterKeys {\n\t\tl.hits = map[string][]time.Time{}\n\t}",
 		Pkg:  "./internal/auth/", Tests: "^TestLimiterTrim$",
 	},
+	{
+		ID: "limits.account-key", About: "the user name, alias and addresses of one account count apart (the limit per account is multiplied)",
+		File: "internal/auth/service.go",
+		Old:  "\tif err == nil && n == 1 && id != nil {",
+		New:  "\tif err == nil && n == 1 && id != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestLoginLimitAccount$",
+	},
 }
