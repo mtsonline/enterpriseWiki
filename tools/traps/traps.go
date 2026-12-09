@@ -5231,6 +5231,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInbox$",
 	},
 	{
+		ID: "package.install-sync", About: "the sync of the installing process removes a plugin being installed",
+		File: "internal/app/sdkinstall.go",
+		Old:  "\ta.Instance.sdkSyncMu.Lock()\n\tdefer a.Instance.sdkSyncMu.Unlock()\n\tit := installedOf(",
+		New:  "\tit := installedOf(",
+		Pkg:  "./internal/server/", Tests: "^TestSDKInstallWhileSyncing$",
+	},
+	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
 		File: "internal/app/sdkinstall.go",
 		Old:  "\t\tcase failed != \"\":\n",

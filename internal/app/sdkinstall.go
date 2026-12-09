@@ -135,6 +135,12 @@ func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageV
 			return err
 		}
 	}
+	// From adding the plugin until its record is active, this process does
+	// not sync: the sync would see a loaded plugin without an active record
+	// and remove it. Taken only after the nodes' check, which needs the
+	// sync of this process.
+	a.Instance.sdkSyncMu.Lock()
+	defer a.Instance.sdkSyncMu.Unlock()
 	it := installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in)
 	if _, err := a.Instance.SDK.Add(it); err != nil {
 		return err
@@ -280,6 +286,11 @@ func (a *App) SetSDKPackageActive(ctx context.Context, id int64, on bool) (*SDKP
 	if rec.State != from {
 		return nil, wrongState()
 	}
+	// no sync of this process between changing the manager and the record:
+	// it would add the plugin just switched off again, or remove the one
+	// just switched on
+	a.Instance.sdkSyncMu.Lock()
+	defer a.Instance.sdkSyncMu.Unlock()
 	if !on {
 		a.Instance.SDK.Remove(rec.PluginID)
 	} else {

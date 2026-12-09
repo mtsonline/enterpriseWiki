@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -639,24 +640,7 @@ func readFile(t *testing.T, p string) string {
 // is one node (it reports itself and its follower checks the package); a
 // second node is simulated through the database.
 func TestSDKCluster(t *testing.T) {
-	src := t.TempDir()
-	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
-	build := exec.Command("go", "build", "-o", prog, "./examples/hello")
-	build.Dir = "../../sdk"
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
-	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
-	var data bytes.Buffer
-	if err := pkg.PackDir(src, &data); err != nil {
-		t.Fatal(err)
-	}
+	data := helloPackage(t)
 	ctx := context.Background()
 	const other = "node-b 10.0.0.2:8080"
 	// install sets up a cluster of this process and node-b, hands the
@@ -675,7 +659,7 @@ func TestSDKCluster(t *testing.T) {
 		if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1, 'instance', $2)`, other, strings.Repeat("0", 64)); err != nil {
 			t.Fatal(err)
 		}
-		code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data.Bytes())
+		code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data)
 		if code != 201 {
 			t.Fatalf("submit: %d %v", code, v)
 		}
@@ -713,4 +697,74 @@ func TestSDKCluster(t *testing.T) {
 			t.Fatalf("a silent node: %v", rec)
 		}
 	})
+}
+
+// helloPackage packs the example plugin example.hello (unsigned, with its
+// bill of materials).
+func helloPackage(t *testing.T) []byte {
+	t.Helper()
+	src := t.TempDir()
+	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
+	build := exec.Command("go", "build", "-o", prog, "./examples/hello")
+	build.Dir = "../../sdk"
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
+	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
+	var data bytes.Buffer
+	if err := pkg.PackDir(src, &data); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+// TestSDKInstallWhileSyncing: the sync of the installing process (here
+// set off every 20 ms by notifications) never removes a plugin being
+// installed or switched on, and never adds one being switched off.
+func TestSDKInstallWhileSyncing(t *testing.T) {
+	data := helloPackage(t)
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	e.app.Instance.StartSDKPlugins()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for ctx.Err() == nil {
+			_, _ = e.app.Instance.Shared.Exec(ctx, `SELECT pg_notify('ewiki_sdk_packages', 'test')`)
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	defer wg.Wait()
+	defer stop()
+	code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data)
+	if code != 201 {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	id := int64(v["id"].(float64))
+	var rec map[string]any
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), map[string]any{}, &rec, 200)
+	if rec["state"] != "active" {
+		t.Fatalf("installed while syncing: %v", rec)
+	}
+	for _, step := range []struct{ path, state string }{{"disable", "disabled"}, {"enable", "active"}} {
+		admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/%s", id, step.path), map[string]any{}, &rec, 200)
+		if rec["state"] != step.state {
+			t.Fatalf("%s while syncing: %v", step.path, rec)
+		}
+		// a few more syncs: the plugin stays as the record says
+		time.Sleep(200 * time.Millisecond)
+		if loaded, _ := e.app.Instance.SDK.Loaded("example.hello"); loaded != (step.state == "active") {
+			t.Fatalf("after %s the plugin is loaded: %v", step.path, loaded)
+		}
+	}
 }
