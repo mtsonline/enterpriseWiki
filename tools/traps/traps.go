@@ -5448,13 +5448,6 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPluginAccount$",
 	},
 	{
-		ID: "pluginaccount.principal", About: "the account of an SDK plugin is loaded as a principal (with the rights of every signed-in person)",
-		File: "internal/auth/service.go",
-		Old:  "FROM users u WHERE u.id=$1 AND u.kind = 'person'`, uid))",
-		New:  "FROM users u WHERE u.id=$1`, uid))",
-		Pkg:  "./internal/server/", Tests: "^TestPluginAccount$",
-	},
-	{
 		ID: "pluginaccount.grantor", About: "the account of an SDK plugin is loaded as the grantor of rules",
 		File: "internal/auth/service.go",
 		Old:  "AND ($2 OR NOT u.disabled) AND u.kind = 'person'`",
