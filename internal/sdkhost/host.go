@@ -591,9 +591,17 @@ const maxSocketPath = 107
 
 // longestRunSocket is the longest path a socket of a run gets below dir:
 // the run's directory (os.MkdirTemp adds at most ten digits) and the
-// longest socket name.
+// longest name in it. That is the plugin's own socket while the SDK makes
+// it: listenPrivate (sdk/plugin) binds it as s in a new directory .l<digits>
+// and then moves it to plugin.sock; it is longer than the database's
+// socket.
 func longestRunSocket(dir string) string {
-	return filepath.Join(dir, "run-4294967295", databaseSocketName)
+	run := filepath.Join(dir, "run-4294967295")
+	sdkBind := filepath.Join(run, ".l4294967295", "s")
+	if db := filepath.Join(run, databaseSocketName); len(db) > len(sdkBind) {
+		return db
+	}
+	return sdkBind
 }
 
 // checkSocketRoom refuses a plugin directory too long for the sockets of
