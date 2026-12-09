@@ -763,7 +763,8 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   }
   assert.ok(entry, `audit entry of note ${id}`);
   assert.equal(entry.via, 'plugin');
-  assert.equal(entry.user_id, null, 'the entry acts as the plugin, never as a person');
+  assert.equal(entry.actor, 'example.notes@plugin', 'the entry acts as the plugin\'s account, never as a person');
+  assert.notEqual(entry.user_id, null, 'the plugin\'s account is named');
   // the outbox in the panel: nothing waits, nothing failed, one taken over
   await page.reload();
   await idle();

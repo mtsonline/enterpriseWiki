@@ -49,6 +49,9 @@ CREATE TABLE instance_admins (
     user_id    bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- never the account of an SDK plugin (refuse_plugin_account)
+CREATE TRIGGER instance_admins_no_plugin BEFORE INSERT OR UPDATE ON instance_admins
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
 
 
 -- The own database of each SDK plugin (internal/plugindb): a PostgreSQL

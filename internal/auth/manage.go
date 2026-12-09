@@ -137,10 +137,17 @@ const approverRoles = `SELECT 1 FROM roles r WHERE (r.is_admin OR 'core.keys.app
 // (decision of the project owner, 09.12.2026): someone who approves as
 // well could otherwise take it over and approve twice, which defeats the
 // four-eyes principle (security review R3).
+//
+// The account of an SDK plugin is changed by nobody here: the wiki keeps
+// it (created on installing, deleted with the plugin's data).
 func (s *Service) checkTarget(ctx context.Context, q db.Querier, uid int64) (bool, error) {
-	var approver bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND EXISTS (`+approverRoles+`))`, uid).Scan(&approver); err != nil {
+	var approver, plugin bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND EXISTS (`+approverRoles+`)),
+		EXISTS (SELECT 1 FROM users WHERE id=$1 AND kind='plugin')`, uid).Scan(&approver, &plugin); err != nil {
 		return false, err
+	}
+	if plugin {
+		return false, apperr.Conflict("this is the account of an SDK plugin; the wiki keeps it with the plugin")
 	}
 	if identity.From(ctx).Admin() {
 		return approver, nil
@@ -242,8 +249,8 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
 			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source
-		FROM users u WHERE $1 = '' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
-			OR u.alias ILIKE '%'||$1||'%'
+		FROM users u WHERE u.kind = 'person' AND ($1 = '' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
+			OR u.alias ILIKE '%'||$1||'%')
 		ORDER BY u.username, u.provider LIMIT $2 OFFSET $3`, q, limit, offset)
 	if err != nil {
 		return nil, err
@@ -426,6 +433,9 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 	before, err := s.GetUser(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if before.Provider == PluginProvider { // also refused by checkTarget; plainly before the update
+		return nil, apperr.Conflict("this is the account of an SDK plugin; the wiki keeps it with the plugin")
 	}
 	var hash *string
 	if in.Password != nil {

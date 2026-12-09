@@ -1219,3 +1219,27 @@ CREATE TABLE consents (
     PRIMARY KEY (user_id, kind, version)
 );
 CREATE INDEX consents_version ON consents (kind, version, accepted_at);
+
+-- ---------------------------------------------------------------- plugin accounts
+-- the account of an SDK plugin gets no session, role, key or rule here
+-- (refuse_plugin_account, created with the accounts)
+CREATE TRIGGER sessions_no_plugin BEFORE INSERT OR UPDATE ON sessions
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_enroll_no_plugin BEFORE INSERT OR UPDATE ON mfa_enroll
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER auth_challenges_no_plugin BEFORE INSERT OR UPDATE ON auth_challenges
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_pending_no_plugin BEFORE INSERT OR UPDATE ON mfa_pending
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER user_roles_no_plugin BEFORE INSERT OR UPDATE ON user_roles
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER api_keys_no_plugin BEFORE INSERT OR UPDATE ON api_keys
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER acl_rules_no_plugin BEFORE INSERT OR UPDATE ON acl_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER element_rules_no_plugin BEFORE INSERT OR UPDATE ON element_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER instance_rules_no_plugin BEFORE INSERT OR UPDATE ON instance_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER media_acl_no_plugin BEFORE INSERT OR UPDATE ON media_acl
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');

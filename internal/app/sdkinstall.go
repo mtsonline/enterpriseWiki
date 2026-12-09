@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -162,6 +163,11 @@ func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageV
 	}
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE sdk_packages SET state='active', dir=$2, error='' WHERE id=$1 AND state='installing'`, rec.ID, dir); err != nil {
+			return err
+		}
+		// the plugin's own account, visible from the start (sites with
+		// accounts of their own get it on first use)
+		if _, err := auth.PluginAccount(ctx, tx, view.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, view.ID)

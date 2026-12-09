@@ -17,6 +17,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -59,10 +60,20 @@ func (in *Instance) pluginGranted(pluginID, grant string) bool {
 	return false
 }
 
-// pluginPrincipal is who an entry of a plugin's outbox acts as: the
-// plugin's own account, never an administrator.
-func pluginPrincipal(pluginID string) *identity.Principal {
-	return &identity.Principal{Username: "plugin:" + pluginID, Provider: "plugin", DisplayName: pluginID, Via: "plugin"}
+// pluginActor is the context an entry of a plugin's outbox acts in on
+// site: as the plugin's own account (created on first use in the
+// accounts of the site, in the entry's transaction), never as an
+// administrator or a person. The audit log names the account (actor
+// "<id>@plugin", via "plugin"); the account has no permissions of the
+// wiki, only the grants the administrator confirmed (checked for each
+// entry before).
+func pluginActor(ctx context.Context, tx pgx.Tx, pluginID, site string) (context.Context, error) {
+	id, err := auth.PluginAccount(ctx, tx, pluginID)
+	if err != nil {
+		return nil, fmt.Errorf("the account of the plugin: %w", err)
+	}
+	p := &identity.Principal{UserID: id, Username: pluginID, Provider: auth.PluginProvider, DisplayName: pluginID, Via: "plugin"}
+	return identity.WithSite(identity.With(ctx, p), site), nil
 }
 
 // applyOutbox makes the consequence of one outbox entry, exactly once:
@@ -96,10 +107,13 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 			return fmt.Errorf("the site %q is not open", b.Site)
 		}
 		detail["plugin"] = pluginID
-		actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), b.Site)
 		return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 			first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
 			if err != nil || !first {
+				return err
+			}
+			actx, err := pluginActor(ctx, tx, pluginID, b.Site)
+			if err != nil {
 				return err
 			}
 			return audit.Log(actx, tx, b.Action, b.EntityType, b.EntityID, nil, detail)
@@ -180,10 +194,13 @@ func (in *Instance) applyNotification(ctx context.Context, pluginID string, e pl
 		return fmt.Errorf("the site %q is not open", n.Site)
 	}
 	max := int(limits.Value(in.Config.Get(), limits.SDKNotifyRecipients)) // #nosec G115 -- bounded limit
-	actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), n.Site)
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
 		if err != nil || !first {
+			return err
+		}
+		actx, err := pluginActor(ctx, tx, pluginID, n.Site)
+		if err != nil {
 			return err
 		}
 		ids, err := recipients(ctx, tx, n.People, n.Groups, max, limits.SDKNotifyRecipients)
@@ -447,7 +464,6 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 	if len(m.Addresses) > max {
 		return fmt.Errorf("%w: %d addresses, more than %d (%s)", plugindb.ErrInvalid, len(m.Addresses), max, limits.SDKMailRecipients)
 	}
-	actx := identity.WithSite(identity.With(ctx, pluginPrincipal(pluginID)), m.Site)
 	message := func(to, lang string) mail.Message {
 		msg := mail.Message{To: []string{to}, Subject: pickLang(m.Subject, lang), Text: pickLang(m.Body, lang), Attachments: m.Attachments,
 			Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}
@@ -459,6 +475,10 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
 		if err != nil || !first {
+			return err
+		}
+		actx, err := pluginActor(ctx, tx, pluginID, m.Site)
+		if err != nil {
 			return err
 		}
 		// the addresses count towards the limit as well

@@ -143,7 +143,7 @@ func (s *Service) CreateScimClient(ctx context.Context, in ScimClient) (*ScimCli
 // knownProvider reports whether id is a sign-in provider people can use
 // (not the local accounts: those have passwords, not a directory).
 func (s *Service) knownProvider(id string) bool {
-	if id == "" || id == "local" || id == InviteProvider {
+	if id == "" || id == "local" || id == InviteProvider || id == PluginProvider {
 		return false
 	}
 	for _, p := range s.Providers() {

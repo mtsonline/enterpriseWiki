@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
@@ -36,6 +37,8 @@ type SDKPluginData struct {
 	Files    bool   `json:"files"`
 	Settings bool   `json:"settings"`
 	Events   int64  `json:"events"`
+	// Account: the plugin's own account (users.kind = 'plugin') is left
+	Account bool `json:"account"`
 }
 
 // SDKDataDeletion tells what deleting the data of a plugin did.
@@ -84,11 +87,15 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 	}
 	rows, err := a.Instance.Shared.Query(ctx, `SELECT plugin_id, 'db', 0::bigint FROM sdk_plugin_db
 		UNION ALL SELECT plugin_id, 'events', count(*) FROM sdk_events GROUP BY plugin_id
-		UNION ALL SELECT DISTINCT plugin_id, 'package', 0 FROM sdk_packages`)
+		UNION ALL SELECT DISTINCT plugin_id, 'package', 0 FROM sdk_packages
+		UNION ALL SELECT subject, 'account', 0 FROM users WHERE kind = 'plugin'
+		UNION ALL SELECT DISTINCT plugin_id, 'in-use', 0 FROM sdk_packages
+			WHERE state IN ('installing', 'updating', 'active', 'disabled', 'previous')`)
 	if err != nil {
 		return nil, err
 	}
 	var known []string
+	inUse := map[string]bool{}
 	for rows.Next() {
 		var id, kind string
 		var n int64
@@ -101,8 +108,12 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 			at(id).Database = true
 		case "events":
 			at(id).Events = n
+		case "account":
+			at(id).Account = true
 		case "package":
 			known = append(known, id)
+		case "in-use":
+			inUse[id] = true
 		}
 	}
 	rows.Close()
@@ -137,14 +148,10 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 	}
 	out := []SDKPluginData{}
 	for id, d := range found {
-		if !d.Database && !d.Files && !d.Settings && d.Events == 0 {
+		if !d.Database && !d.Files && !d.Settings && d.Events == 0 && !d.Account {
 			continue
 		}
-		inUse, err := a.sdkPluginInUse(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if !inUse {
+		if loaded, _ := a.Instance.SDK.Loaded(id); !loaded && !inUse[id] {
 			out = append(out, *d)
 		}
 	}
@@ -244,6 +251,16 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 	}
 	for _, q := range []string{`DELETE FROM sdk_event_resync WHERE plugin_id=$1`, `DELETE FROM sdk_outbox_done WHERE plugin_id=$1`} {
 		if _, err := a.Instance.Shared.Exec(ctx, q, pluginID); err != nil {
+			return nil, err
+		}
+	}
+	// the plugin's account, in the shared accounts and in those of every
+	// site with accounts of its own
+	if err := auth.DeletePluginAccount(ctx, a.Instance.Shared, pluginID); err != nil {
+		return nil, err
+	}
+	for _, s := range a.Instance.Sites() {
+		if err := auth.DeletePluginAccount(ctx, s.DB, pluginID); err != nil {
 			return nil, err
 		}
 	}

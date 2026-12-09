@@ -361,9 +361,12 @@ func TestSDKPluginDatabase(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	var plugAudit int
-	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'example.notes.%' AND user_id IS NOT NULL`).Scan(&plugAudit); err != nil || plugAudit != 0 {
-		t.Fatalf("an outbox entry acted as a person: %d %v", plugAudit, err)
+	// they name the plugin's own account, never a person
+	var asPerson, asPlugin int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE u.kind IS DISTINCT FROM 'plugin'),
+		count(*) FILTER (WHERE u.kind = 'plugin' AND u.subject = 'example.notes' AND a.actor = 'example.notes@plugin')
+		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.action LIKE 'example.notes.%'`).Scan(&asPerson, &asPlugin); err != nil || asPerson != 0 || asPlugin != 2 {
+		t.Fatalf("outbox entries: %d as a person, %d as the plugin's account, %v", asPerson, asPlugin, err)
 	}
 
 	// an administrator looks after failed entries: here the two done ones,
@@ -431,7 +434,8 @@ func TestSDKPluginDatabase(t *testing.T) {
 	inbox := func(title string) int {
 		t.Helper()
 		var n int
-		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'example.notes.for_you' AND title = $2 AND actor_id IS NULL`,
+		if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'example.notes.for_you' AND title = $2
+			AND actor_id = (SELECT id FROM users WHERE kind = 'plugin' AND subject = 'example.notes')`,
 			plainUser.ID, title).Scan(&n); err != nil {
 			t.Fatal(err)
 		}

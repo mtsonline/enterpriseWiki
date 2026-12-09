@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,6 +29,11 @@ func TestSDKDeleteData(t *testing.T) {
 	}
 	id := int64(v["id"].(float64))
 	admin.must("POST", fmt.Sprintf("%s/packages/%d/install", base, id), map[string]any{"data_change": true}, nil, 200)
+	// installing made the plugin's own account
+	var account int64
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT id FROM users WHERE kind = 'plugin' AND subject = 'example.hello' AND disabled`).Scan(&account); err != nil {
+		t.Fatalf("the plugin's account: %v", err)
+	}
 	storage := e.app.Config.Get().Storage.Path
 	file := filepath.Join(storage, "sdk-plugins", "example.hello", "keep.txt")
 	if err := os.WriteFile(file, []byte("data"), 0o600); err != nil {
@@ -55,13 +61,14 @@ func TestSDKDeleteData(t *testing.T) {
 		Database bool   `json:"database"`
 		Files    bool   `json:"files"`
 		Settings bool   `json:"settings"`
+		Account  bool   `json:"account"`
 	}
 	leftovers := func() []left {
 		var l []left
 		admin.must("GET", base+"/leftovers", nil, &l, 200)
 		return l
 	}
-	if l := leftovers(); len(l) != 1 || l[0].PluginID != "example.hello" || !l[0].Database || !l[0].Files || !l[0].Settings {
+	if l := leftovers(); len(l) != 1 || l[0].PluginID != "example.hello" || !l[0].Database || !l[0].Files || !l[0].Settings || !l[0].Account {
 		t.Fatalf("left behind: %+v", l)
 	}
 	// only instance administrators, the id typed again
@@ -118,6 +125,10 @@ func TestSDKDeleteData(t *testing.T) {
 	}
 	if l := leftovers(); len(l) != 0 {
 		t.Fatalf("left behind after deleting: %+v", l)
+	}
+	var accounts int
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM users WHERE kind = 'plugin' AND subject = 'example.hello'`).Scan(&accounts); err != nil || accounts != 0 {
+		t.Fatalf("the plugin's account after deleting its data: %d %v", accounts, err)
 	}
 	// installed again, it starts afresh
 	code, v = admin.upload2(t, base+"/packages", "package", helloPackageWith(t, "1.0.0", "1.0.0", true, true))

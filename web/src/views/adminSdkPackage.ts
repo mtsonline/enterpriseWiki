@@ -278,7 +278,7 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       : h('p', null, t('plugins.packages.empty')));
 }
 
-interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number }
+interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number; account: boolean }
 
 /** What SDK plugins that are not installed left behind, and deleting it
  * after a backup (instance administrators; the server checks everything). */
@@ -304,7 +304,8 @@ export async function packageLeftovers(reload: () => Promise<void>): Promise<HTM
     });
   };
   const what = (x: Leftover): string => [x.database ? t('plugins.leftovers.database') : '', x.files ? t('plugins.leftovers.files') : '',
-    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : ''].filter(Boolean).join(', ');
+    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : '',
+    x.account ? t('plugins.leftovers.account') : ''].filter(Boolean).join(', ');
   return h('section', { class: 'ew-panel', 'aria-labelledby': 'leftovers-h' },
     h('h2', { id: 'leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
     list.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.leftovers.title')),
