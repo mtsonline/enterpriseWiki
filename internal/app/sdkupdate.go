@@ -160,12 +160,13 @@ func checkNewer(view *SDKPackageView, sum string, cur *SDKPackage) error {
 	return nil
 }
 
-// withUpdates fills in Update for the waiting packages of installed
-// plugins (one query for the whole list).
-func (a *App) withUpdates(ctx context.Context, list []*SDKPackage) error {
+// withVersions fills in Update for the waiting packages of installed
+// plugins and Rollback for installed packages with a previous version
+// (one query for the whole list).
+func (a *App) withVersions(ctx context.Context, list []*SDKPackage) error {
 	var ids []string
 	for _, p := range list {
-		if p.State == "pending" {
+		if p.State == "pending" || p.State == "active" || p.State == "disabled" {
 			ids = append(ids, p.PluginID)
 		}
 	}
@@ -173,37 +174,45 @@ func (a *App) withUpdates(ctx context.Context, list []*SDKPackage) error {
 		return nil
 	}
 	rows, err := a.DB.Query(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages
-		WHERE plugin_id = ANY($1) AND state IN ('installing', 'active', 'disabled')`, ids)
+		WHERE plugin_id = ANY($1) AND state IN ('installing', 'active', 'disabled', 'previous')`, ids)
 	if err != nil {
 		return err
 	}
-	cur := map[string]*SDKPackage{}
+	cur, prev := map[string]*SDKPackage{}, map[string]*SDKPackage{}
 	for rows.Next() {
 		p, err := scanSDKPackage(rows)
 		if err != nil {
 			rows.Close()
 			return err
 		}
-		cur[p.PluginID] = p
+		if p.State == "previous" {
+			prev[p.PluginID] = p
+		} else {
+			cur[p.PluginID] = p
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, p := range list {
-		c := cur[p.PluginID]
-		if p.State != "pending" || c == nil {
-			continue
-		}
-		p.Update = &SDKUpdateInfo{FromID: c.ID, FromVersion: c.Version, FromState: c.State,
-			Grants: c.Grants, Net: c.Net, AllowInternal: c.AllowInternal,
-			Migrations: newMigrations(c.View, p.View), Newer: compareSemver(p.Version, c.Version) > 0,
-			FromLevel: c.Level}
-		if c.View != nil && p.View != nil {
-			p.Update.SignerChanged = c.View.Signature.Level != p.View.Signature.Level || c.View.Signature.Key != p.View.Signature.Key
-		}
-		if p.Update.Migrations == nil {
-			p.Update.Migrations = []string{}
+		switch c, b := cur[p.PluginID], prev[p.PluginID]; {
+		case p.State == "pending" && c != nil:
+			p.Update = &SDKUpdateInfo{FromID: c.ID, FromVersion: c.Version, FromState: c.State,
+				Grants: c.Grants, Net: c.Net, AllowInternal: c.AllowInternal,
+				Migrations: newMigrations(c.View, p.View), Newer: compareSemver(p.Version, c.Version) > 0,
+				FromLevel: c.Level}
+			if p.Update.Migrations == nil {
+				p.Update.Migrations = []string{}
+			}
+			if c.View != nil && p.View != nil {
+				p.Update.SignerChanged = c.View.Signature.Level != p.View.Signature.Level || c.View.Signature.Key != p.View.Signature.Key
+			}
+		case (p.State == "active" || p.State == "disabled") && b != nil:
+			p.Rollback = &SDKRollbackInfo{ToID: b.ID, ToVersion: b.Version, Migrations: newMigrations(b.View, p.View)}
+			if p.Rollback.Migrations == nil {
+				p.Rollback.Migrations = []string{}
+			}
 		}
 	}
 	return nil
@@ -243,7 +252,7 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 	if tag.RowsAffected() == 0 {
 		return nil, apperr.Conflict("only a waiting package can be installed")
 	}
-	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256)
+	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256, rec.ID)
 	retired, err := a.switchSDK(ctx, rec, cur, view, in, dir, prog, progSum)
 	if err != nil {
 		a.failUpdate(ctx, rec, cur, view, dir, len(added) > 0, err)

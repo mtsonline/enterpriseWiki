@@ -106,6 +106,8 @@ interface HandedIn {
   /** For a waiting package of an installed plugin: what installing it changes (plan P5d). */
   update?: { from_version: string; from_state: string; grants: string[]; net: string[]; allow_internal: boolean; migrations: string[]; newer: boolean;
     signer_changed: boolean; from_level: string };
+  /** For an installed package: the previous version it can go back to. */
+  rollback?: { to_id: number; to_version: string; migrations: string[] };
 }
 
 /** Grants that see all data of an area (only for signed packages). */
@@ -216,16 +218,34 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       await reload();
     } catch (e) { toast(errorText(e), 'error'); }
   };
+  const rollback = (p: HandedIn): void => {
+    const to = p.rollback?.to_version ?? '';
+    formDialog(t('plugins.packages.rollback_title', { id: p.plugin_id, version: p.version, to }),
+      h('p', null, t('plugins.packages.rollback_help', { version: p.version, to })), t('plugins.packages.rollback'), async () => {
+        await api.post(`admin/plugins/sdk/packages/${p.id}/rollback`, {});
+        toast(t('plugins.packages.rolled_back', { id: p.plugin_id, to }));
+        await reload();
+      });
+  };
   const label = (key: string, p: HandedIn) => t(key, { id: p.plugin_id, version: p.version });
+  /** Going back: a button, or why it is possible only through the backup. */
+  const back = (p: HandedIn): HTMLElement[] => {
+    if (!p.rollback) return [];
+    if (p.rollback.migrations.length) {
+      return [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_backup', { to: p.rollback.to_version }))];
+    }
+    return [button(t('plugins.packages.rollback'), () => rollback(p), {
+      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) })];
+  };
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
         return [button(t('plugins.packages.install'), () => installDialog(p, reload), { ariaLabel: label('plugins.packages.install_label', p) }),
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
-        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) })];
+        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p)];
       case 'disabled':
-        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) })];
+        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p)];
     }
     return [];
   };

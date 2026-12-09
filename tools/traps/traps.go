@@ -5212,9 +5212,16 @@ var traps = []trap{
 	{
 		ID: "package.install-instance", About: "an administrator who is not an instance administrator installs a package",
 		File: "internal/server/api_sdkpackages.go",
-		Old:  "\t\tif err := requireInstance(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tif err := requireRecentSignIn(r); err != nil {",
-		New:  "\t\tif err := requireRecentSignIn(r); err != nil {",
+		Old:  "/install\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n",
+		New:  "/install\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInstall$",
+	},
+	{
+		ID: "package.rollback-instance", About: "an administrator who is not an instance administrator takes an installed plugin back to its previous version",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "/rollback\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n",
+		New:  "/rollback\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
 	},
 	{
 		ID: "package.inbox-link", About: "a link in the folder inbox is followed and the file it points to handed in",
@@ -5257,6 +5264,27 @@ var traps = []trap{
 		Old:  "\t\tif changesData && cur.State == \"active\" {",
 		New:  "\t\tif false && changesData && cur.State == \"active\" {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKUpdate$",
+	},
+	{
+		ID: "package.rollback-migrations", About: "an installed plugin goes back to its previous version although its version changed stored data",
+		File: "internal/app/sdkrollback.go",
+		Old:  "\tif len(cur.Rollback.Migrations) > 0 {",
+		New:  "\tif false && len(cur.Rollback.Migrations) > 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
+	},
+	{
+		ID: "package.rollback-restore", About: "when the previous version does not start, the installed one stays stopped",
+		File: "internal/app/sdkrollback.go",
+		Old:  "\t\trestore()\n\t\treturn apperr.BadRequest(\"version %s does not start",
+		New:  "\t\treturn apperr.BadRequest(\"version %s does not start",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
+	},
+	{
+		ID: "package.install-dir-unique", About: "two records of the same package share a directory, and pruning one removes the files of the other",
+		File: "internal/app/sdkpackages.go",
+		Old:  "fmt.Sprintf(\"%s-%s-%d\", version, sum[:12], id)",
+		New:  "fmt.Sprintf(\"%s-%s\", version, sum[:12])",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
 	},
 	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",

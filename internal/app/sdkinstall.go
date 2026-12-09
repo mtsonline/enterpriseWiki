@@ -121,7 +121,7 @@ func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInpu
 	if tag.RowsAffected() == 0 {
 		return nil, apperr.Conflict("only a waiting package can be installed")
 	}
-	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256)
+	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256, rec.ID)
 	if err := a.installSDK(ctx, rec, view, in, dir, prog, progSum); err != nil {
 		a.Instance.SDK.Remove(view.ID)
 		_ = os.RemoveAll(dir)

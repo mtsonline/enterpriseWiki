@@ -527,6 +527,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/install` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/disable` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/enable` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/rollback` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/outbox` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}` |

@@ -710,6 +710,17 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.1.0' });
   await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(previous version|vorige version)/i }).first().waitFor();
+
+  // and back to 1.0.0: it runs again, 1.1.0 is replaced
+  await panel.getByRole('button', { name: /^(go back from example\.package to version 1\.0\.0|example\.package auf version 1\.0\.0 zurücksetzen)$/i }).click();
+  const back = page.locator('dialog[open]');
+  await back.getByText(/(version 1\.0\.0 runs again|version 1\.0\.0 läuft wieder)/i).waitFor();
+  await a11y('going back to the previous version');
+  await back.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (runs again in version 1\.0\.0|läuft wieder in version 1\.0\.0)/i }).first().waitFor();
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+  await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).filter({ hasText: /(replaced|ersetzt)/i }).first().waitFor();
 });
 
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {

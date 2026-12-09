@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -868,6 +869,140 @@ func TestSDKUpdate(t *testing.T) {
 	dirs, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "*"))
 	if len(dirs) != 2 || running() != "1.4.0" {
 		t.Fatalf("kept versions: %v, running %q", dirs, running())
+	}
+}
+
+// TestSDKRollback (plan P5d, part 2): an installed plugin goes back to its
+// previous version unless its version changed stored data; if the previous
+// version does not start, the installed one keeps running; installing the
+// same version again after going back and pruning the retired record
+// leaves the new installation intact.
+func TestSDKRollback(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	e.app.Instance.StartSDKPlugins()
+	ctx := context.Background()
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	install := func(data []byte, body map[string]any) int64 {
+		t.Helper()
+		code, v := admin.upload2(t, base, "package", data)
+		if code != 201 {
+			t.Fatalf("submit: %d %v", code, v)
+		}
+		id := int64(v["id"].(float64))
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, id), body, &rec, 200)
+		if rec["state"] != "active" {
+			t.Fatalf("install: %v", rec)
+		}
+		return id
+	}
+	record := func(id int64) map[string]any {
+		t.Helper()
+		var list struct {
+			Packages []map[string]any `json:"packages"`
+		}
+		admin.must("GET", base, nil, &list, 200)
+		for _, r := range list.Packages {
+			if int64(r["id"].(float64)) == id {
+				return r
+			}
+		}
+		t.Fatalf("no record %d", id)
+		return nil
+	}
+	running := func() string {
+		for _, p := range e.app.Instance.SDK.List() {
+			if p.ID == "example.hello" {
+				return p.Version
+			}
+		}
+		return ""
+	}
+	rollback := func(id int64, want int) map[string]any {
+		t.Helper()
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/rollback", base, id), map[string]any{}, &rec, want)
+		return rec
+	}
+
+	v100 := install(helloPackage(t), map[string]any{})
+	rollback(v100, 409) // nothing to go back to
+	v110 := install(helloPackageOf(t, "1.1.0", "1.1.0", false), map[string]any{})
+	// only instance administrators
+	other := csUser(t, e, admin, "pkgroller", "core.plugins.manage")
+	other.must("POST", fmt.Sprintf("%s/%d/rollback", base, v110), map[string]any{}, nil, 403)
+	if rb, _ := record(v110)["rollback"].(map[string]any); rb == nil || rb["to_version"] != "1.0.0" || len(rb["migrations"].([]any)) != 0 {
+		t.Fatalf("rollback info: %v", record(v110)["rollback"])
+	}
+
+	// the previous version does not start (its program changed on disk):
+	// 1.1.0 keeps running
+	prog, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", fmt.Sprintf("1.0.0-*-%d", v100), "bin", "*", "example.hello"))
+	if len(prog) != 1 {
+		t.Fatalf("program of 1.0.0: %v", prog)
+	}
+	orig, err := os.ReadFile(prog[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chmod(prog[0], 0o700)
+	if err := os.WriteFile(prog[0], append(slices.Clone(orig), 0), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rollback(v110, 400)
+	if record(v110)["state"] != "active" || record(v100)["state"] != "previous" || running() != "1.1.0" {
+		t.Fatalf("after a failed going back: %v %v, running %q", record(v110)["state"], record(v100)["state"], running())
+	}
+	if err := os.WriteFile(prog[0], orig, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	// back to 1.0.0: it runs again, 1.1.0 is retired
+	if rec := rollback(v110, 200); rec["state"] != "active" || rec["version"] != "1.0.0" || running() != "1.0.0" {
+		t.Fatalf("went back: %v, running %q", rec, running())
+	}
+	if record(v110)["state"] != "retired" {
+		t.Fatalf("1.1.0 after going back: %v", record(v110)["state"])
+	}
+	rollback(v100, 409) // only one step back
+
+	// 1.1.0 again: its own directory; pruning the retired record keeps the
+	// new installation and the package file both name
+	again := install(helloPackageOf(t, "1.1.0", "1.1.0", false), map[string]any{})
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET decided_at = now() - interval '400 days' WHERE id=$1`, v110); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(ctx, "sdk.packages.prune"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM sdk_packages WHERE id=$1`, v110).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("retired record pruned: %d %v", n, err)
+	}
+	var file string
+	if err := e.app.DB.QueryRow(ctx, `SELECT sha256 FROM sdk_packages WHERE id=$1`, again).Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "files", file[:2], file+".ewp")); err != nil {
+		t.Fatalf("the package file of the installed version: %v", err)
+	}
+	admin.must("POST", fmt.Sprintf("%s/%d/disable", base, again), nil, nil, 200)
+	var rec map[string]any
+	admin.must("POST", fmt.Sprintf("%s/%d/enable", base, again), nil, &rec, 200)
+	if rec["state"] != "active" || running() != "1.1.0" {
+		t.Fatalf("the installation after pruning: %v, running %q", rec, running())
+	}
+
+	// a version with migrations: going back only through the backup
+	v120 := install(helloPackageOf(t, "1.2.0", "1.2.0", true), map[string]any{"data_change": true})
+	if rb := record(v120)["rollback"].(map[string]any); len(rb["migrations"].([]any)) != 1 {
+		t.Fatalf("rollback info with migrations: %v", rb)
+	}
+	rollback(v120, 409)
+	if running() != "1.2.0" {
+		t.Fatalf("after a refused going back: %q", running())
 	}
 }
 
