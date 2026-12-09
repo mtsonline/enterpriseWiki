@@ -446,7 +446,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.request.large_parallel` | Anfragen über 1 MB, die zugleich verarbeitet werden (Uploads werden durchgereicht und zählen nicht) | 4 |
 | `core.request.large_wait_s` | so lange wartet eine große Anfrage auf einen freien Platz, dann `503` (nichts gespeichert, wiederholbar) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |
-| `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung | 20 / 200 |
+| `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung (IPv6 je /64-Netz) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | zusätzlich für Suche, Vorschau, Export und Upload | 5 / 50 |
 | `core.auth.passkey_autofill_per_5min` | Passkey-Anfragen des Benutzernamen-Felds je Adresse in 5 Minuten (Anmeldeseite) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | Registrierungen je Adresse in einer Stunde; gleichzeitig wartende Registrierungen | 10 / 10 000 |

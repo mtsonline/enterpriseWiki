@@ -5336,6 +5336,27 @@ var traps = []trap{
 		Pkg:  "./plugins/macro_http/", Tests: "^TestInternal$",
 	},
 	{
+		ID: "limits.ipv6-login", About: "failed sign-ins from the addresses of one IPv6 /64 network are counted apart (the limit is bypassed)",
+		File: "internal/auth/service.go",
+		Old:  "\tif s.limiter.exceeded(\"ip:\"+LimitAddr(ip), loginFailsIP, 5*time.Minute) ||",
+		New:  "\tif s.limiter.exceeded(\"ip:\"+ip, loginFailsIP, 5*time.Minute) ||",
+		Pkg:  "./internal/server/", Tests: "^TestLoginLimitIPv6$",
+	},
+	{
+		ID: "limits.trim", About: "keys made at will reset the counters of an attack in progress",
+		File: "internal/auth/service.go",
+		Old:  "\tif len(l.hits) > limiterKeys {\n\t\tl.trim(now)\n\t}",
+		New:  "\tif len(l.hits) > limiterKeys {\n\t\tl.hits = map[string][]time.Time{}\n\t}",
+		Pkg:  "./internal/auth/", Tests: "^TestLimiterTrim$",
+	},
+	{
+		ID: "limits.account-key", About: "the user name, alias and addresses of one account count apart (the limit per account is multiplied)",
+		File: "internal/auth/service.go",
+		Old:  "\tif err == nil && n == 1 && id != nil {",
+		New:  "\tif err == nil && n == 1 && id != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestLoginLimitAccount$",
+	},
+	{
 		ID: "signin.mfa-account-lock", About: "the code of a second factor can be guessed by signing in again and again (no lock per account)",
 		File: "internal/auth/mfaflow.go",
 		Old:  "\tif err := s.checkMFALock(ctx, p.uid); err != nil {\n\t\treturn nil, err\n\t}\n",
