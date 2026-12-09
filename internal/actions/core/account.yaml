@@ -424,7 +424,7 @@ actions:
         en: Add an SSH key for signing in
         de: SSH-Schlüssel für die Anmeldung hinzufügen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, recent_sign_in: true}
     cli: {command: [me, ssh-keys, add]}
     ui: {entry: /app/profile}
     examples:
