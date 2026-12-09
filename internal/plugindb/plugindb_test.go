@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -638,7 +639,7 @@ func TestEnsureWithCreateRole(t *testing.T) {
 	})
 	s := pgx.Identifier{e.schema}.Sanitize()
 	_ = database
-	if _, err := e.pool.Exec(ctx, `GRANT USAGE ON SCHEMA `+s+` TO `+c+`; GRANT SELECT, INSERT, UPDATE ON `+s+`.sdk_plugin_db TO `+c); err != nil {
+	if _, err := e.pool.Exec(ctx, `GRANT USAGE ON SCHEMA `+s+` TO `+c+`; GRANT SELECT, INSERT, UPDATE, DELETE ON `+s+`.sdk_plugin_db TO `+c); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := pgxpool.ParseConfig(e.url)
@@ -668,6 +669,27 @@ func TestEnsureWithCreateRole(t *testing.T) {
 	var inherits bool
 	if err := pool.QueryRow(ctx, `SELECT pg_has_role($1, 'USAGE')`, acct.Role).Scan(&inherits); err != nil || inherits {
 		t.Fatalf("creator inherits the plugin's rights: %v %v", inherits, err)
+	}
+	// such a creator also backs up and deletes the database (plan P5d,
+	// part 3b): it acts as the plugin's roles for the backup
+	conn.Close(ctx)
+	u, err := neturl.Parse(e.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = neturl.UserPassword(creator, password)
+	files, err := Dump(ctx, pool, u.String(), acct.PluginID, filepath.Join(t.TempDir(), "backup"))
+	switch {
+	case errors.Is(err, ErrNoPgDump):
+	case err != nil || len(files) != 2:
+		t.Fatalf("backup by the creator: %v %v", files, err)
+	}
+	if err := Drop(ctx, pool, acct.PluginID); err != nil {
+		t.Fatalf("deleting by the creator: %v", err)
+	}
+	var left int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)`, acct.Role, outboxRoleName(acct.Role)).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("roles left: %d %v", left, err)
 	}
 }
 

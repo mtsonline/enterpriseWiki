@@ -114,6 +114,10 @@ func (c *checker) own(name string) bool {
 	return name == c.id || strings.HasPrefix(name, c.id+".")
 }
 
+// ValidID reports whether id is a valid plugin id (lower case words
+// joined by dots, at least two, at most 64 characters).
+func ValidID(id string) bool { return pluginID.MatchString(id) && len(id) <= 64 }
+
 func (c *checker) identity(m *pluginv1.Manifest) {
 	switch {
 	case m.GetManifestVersion() != "1":
