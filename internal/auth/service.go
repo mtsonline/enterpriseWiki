@@ -311,13 +311,13 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 	username = strings.TrimSpace(username)
 	// only failed attempts count (S-05: offices behind one address)
 	failed := func() (*LoginResult, error) {
-		s.limiter.allow("ip:"+ip, loginFailsIP, 5*time.Minute)
+		s.limiter.allow("ip:"+LimitAddr(ip), loginFailsIP, 5*time.Minute)
 		if len(username) <= maxUsername {
 			s.limiter.allow("user:"+strings.ToLower(username), loginFailsUser, 5*time.Minute)
 		}
 		return nil, apperr.ErrInvalidLogin
 	}
-	if s.limiter.exceeded("ip:"+ip, loginFailsIP, 5*time.Minute) ||
+	if s.limiter.exceeded("ip:"+LimitAddr(ip), loginFailsIP, 5*time.Minute) ||
 		(len(username) <= maxUsername && s.limiter.exceeded("user:"+strings.ToLower(username), loginFailsUser, 5*time.Minute)) {
 		return nil, apperr.TooMany("too many login attempts, try again later")
 	}
@@ -929,6 +929,41 @@ type limiter struct {
 	hits map[string][]time.Time
 }
 
+// limiterKeys bounds the memory of the limiter; limiterWindow is the
+// longest window a limit uses.
+const (
+	limiterKeys   = 100000
+	limiterWindow = time.Hour
+)
+
+// trim makes room when the limiter holds too many keys (security review
+// N3): first it drops keys whose hits are all older than any window, then
+// the keys with the fewest hits. Clearing all would reset the counters of
+// an attack in progress – and an attacker can make keys at will (user
+// names, addresses).
+func (l *limiter) trim(now time.Time) {
+	for k, h := range l.hits {
+		if len(h) == 0 || now.Sub(h[len(h)-1]) > limiterWindow {
+			delete(l.hits, k)
+		}
+	}
+	if len(l.hits) <= limiterKeys*9/10 {
+		return
+	}
+	type entry struct {
+		key  string
+		hits int
+	}
+	all := make([]entry, 0, len(l.hits))
+	for k, h := range l.hits {
+		all = append(all, entry{k, len(h)})
+	}
+	slices.SortFunc(all, func(a, b entry) int { return a.hits - b.hits })
+	for _, e := range all[:len(all)-limiterKeys*9/10] {
+		delete(l.hits, e.key)
+	}
+}
+
 func newLimiter() *limiter { return &limiter{hits: map[string][]time.Time{}} }
 
 // exceeded reports whether key has max hits in window, without counting.
@@ -953,8 +988,8 @@ func (l *limiter) allow(key string, max int, window time.Duration) bool {
 	for ; i < len(h) && now.Sub(h[i]) > window; i++ {
 	}
 	h = h[i:]
-	if len(l.hits) > 100000 { // memory guard
-		l.hits = map[string][]time.Time{}
+	if len(l.hits) > limiterKeys {
+		l.trim(now)
 	}
 	if len(h) >= max {
 		l.hits[key] = h

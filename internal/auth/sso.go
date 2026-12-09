@@ -116,7 +116,7 @@ func (s *Service) SSOStart(ctx context.Context, provider string, r *http.Request
 	if p == nil {
 		return "", nil, apperr.NotFound("sign-in method " + provider)
 	}
-	if !s.limiter.allow("sso:"+ip, 60, 5*time.Minute) {
+	if !s.limiter.allow("sso:"+LimitAddr(ip), 60, 5*time.Minute) {
 		return "", nil, apperr.TooMany("too many login attempts, try again later")
 	}
 	// the state is the SAML RelayState (at most 80 bytes); the PKCE verifier

@@ -5314,4 +5314,18 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "limits.ipv6-login", About: "failed sign-ins from the addresses of one IPv6 /64 network are counted apart (the limit is bypassed)",
+		File: "internal/auth/service.go",
+		Old:  "\tif s.limiter.exceeded(\"ip:\"+LimitAddr(ip), loginFailsIP, 5*time.Minute) ||",
+		New:  "\tif s.limiter.exceeded(\"ip:\"+ip, loginFailsIP, 5*time.Minute) ||",
+		Pkg:  "./internal/server/", Tests: "^TestLoginLimitIPv6$",
+	},
+	{
+		ID: "limits.trim", About: "keys made at will reset the counters of an attack in progress",
+		File: "internal/auth/service.go",
+		Old:  "\tif len(l.hits) > limiterKeys {\n\t\tl.trim(now)\n\t}",
+		New:  "\tif len(l.hits) > limiterKeys {\n\t\tl.hits = map[string][]time.Time{}\n\t}",
+		Pkg:  "./internal/auth/", Tests: "^TestLimiterTrim$",
+	},
 }

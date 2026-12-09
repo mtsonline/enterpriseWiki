@@ -49,7 +49,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, ip string) er
 	if addr == "" {
 		return apperr.BadRequest("e-mail address is required")
 	}
-	if !s.limiter.allow("reset:"+ip, int(limits.Value(c, limits.ResetPerHour)), time.Hour) ||
+	if !s.limiter.allow("reset:"+LimitAddr(ip), int(limits.Value(c, limits.ResetPerHour)), time.Hour) ||
 		!s.limiter.allow("reset-addr:"+addr, resetPerAddress, time.Hour) {
 		return apperr.TooMany("too many requests, try again later")
 	}

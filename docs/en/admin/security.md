@@ -12,7 +12,7 @@ Every identity is stored internally and uniquely as `name@provider` (`admin@loca
 ### Local accounts
 - Passwords are hashed with **Argon2id** (19 MiB, t=2, p=1, OWASP recommendation).
 - Password rule: minimum length `auth.min_password_length`, at least three of four character classes.
-- After `auth.max_login_failures` failed attempts the account is locked for `auth.lockout_duration`. There is also a rate limit for **failed** attempts per IP (30 in 5 minutes) and per user name (20) – successful sign-ins do not count, so offices behind one address are not locked out. User names over 255 characters and passwords over 1024 characters are not processed at all.
+- After `auth.max_login_failures` failed attempts the account is locked for `auth.lockout_duration`. There is also a rate limit for **failed** attempts per IP (30 in 5 minutes; IPv6 addresses count per /64 network, because one connection usually has a whole /64) and per user name (20) – successful sign-ins do not count, so offices behind one address are not locked out. User names over 255 characters and passwords over 1024 characters are not processed at all.
 - Response times do not reveal whether an account exists.
 - Several factors as plugins (authenticator app, code by e-mail, security keys/passkeys, allowed networks) in a freely selectable chain per sign-in method, see [authentication.md](authentication.md#several-factors-the-factor-chain).
 - If an administrator resets a password or disables an account, all sessions of this account end.
