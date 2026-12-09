@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -259,7 +260,7 @@ type SDKPackage struct {
 	SHA256      string          `json:"sha256"`
 	Size        int64           `json:"size"`
 	Level       string          `json:"level"`
-	State       string          `json:"state"` // pending, refused, installing, active, disabled, failed
+	State       string          `json:"state"` // pending, refused, installing, updating, active, disabled, previous, retired, removed, failed
 	Reason      string          `json:"reason,omitempty"`
 	Source      string          `json:"source"` // upload, inbox
 	View        *SDKPackageView `json:"view"`
@@ -273,7 +274,12 @@ type SDKPackage struct {
 	AllowInternal bool     `json:"allow_internal"`
 	// Error: why the installation failed
 	Error string `json:"error,omitempty"`
-	dir   string
+	// Update: what installing a waiting package of an installed plugin
+	// changes; Rollback: the previous version an installed one can go back
+	// to (plan P5d)
+	Update   *SDKUpdateInfo   `json:"update,omitempty"`
+	Rollback *SDKRollbackInfo `json:"rollback,omitempty"`
+	dir      string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
@@ -283,8 +289,11 @@ func (a *App) sdkPackageDir() string {
 }
 
 // sdkInstallDir is where an installed package is unpacked.
-func (a *App) sdkInstallDir(pluginID, version, sum string) string {
-	return filepath.Join(a.sdkPackageDir(), "installed", pluginID, version+"-"+sum[:12])
+// The record's id makes it unique: the same package can be installed
+// again (after going back) while an older record of it still names its
+// directory.
+func (a *App) sdkInstallDir(pluginID, version, sum string, id int64) string {
+	return filepath.Join(a.sdkPackageDir(), "installed", pluginID, fmt.Sprintf("%s-%s-%d", version, sum[:12], id))
 }
 
 // sdkPackagePath is the file of a package, named by its SHA-256.
@@ -354,6 +363,14 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 		}
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
+	// an update must be newer than the installed version (plan P5d)
+	if cur, err := a.installedSDKRecord(ctx, a.DB, view.ID); err != nil {
+		return nil, err
+	} else if cur != nil {
+		if err := checkNewer(view, sum, cur); err != nil {
+			return nil, err
+		}
+	}
 	dst := a.sdkPackagePath(sum)
 	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
@@ -409,7 +426,13 @@ func (a *App) SDKPackage(ctx context.Context, id int64) (*SDKPackage, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("package")
 	}
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	if err := a.withVersions(ctx, []*SDKPackage{p}); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // SDKPackages lists the packages handed in, newest first.
@@ -427,7 +450,11 @@ func (a *App) SDKPackages(ctx context.Context) ([]*SDKPackage, error) {
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, a.withVersions(ctx, out)
 }
 
 // RefuseSDKPackage refuses a waiting package with a reason; it stays
@@ -451,50 +478,70 @@ func (a *App) RefuseSDKPackage(ctx context.Context, id int64, reason string, by 
 	return a.SDKPackage(ctx, id)
 }
 
-// pruneSDKPackages deletes refused and failed packages after the days of
-// the expert setting, and their files when no other record names them. An
-// installation that was cut off (the process ended while it ran; it takes
-// at most sdkInstallWait) is marked failed and its directory removed.
+// pruneSDKPackages deletes refused, failed, retired and removed packages after the
+// days of the expert setting, and their files when no other record names
+// them. An installation or update that was cut off (the process ended
+// while it ran; it takes at most sdkInstallWait) is marked failed and its
+// directory removed; the version before an update stays as it was
+// recorded.
 func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 	rows, err := a.DB.Query(ctx, `UPDATE sdk_packages SET state='failed', error='the installation was interrupted'
-		WHERE state='installing' AND decided_at < now() - interval '10 minutes' RETURNING plugin_id, version, sha256`)
+		WHERE state IN ('installing', 'updating') AND decided_at < now() - interval '10 minutes' RETURNING plugin_id, version, sha256, id`)
 	if err != nil {
 		return 0, err
 	}
-	cut, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([3]string, error) {
-		var x [3]string
-		err := row.Scan(&x[0], &x[1], &x[2])
-		return x, err
+	cut, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+		var id, version, sum string
+		var n int64
+		err := row.Scan(&id, &version, &sum, &n)
+		return a.sdkInstallDir(id, version, sum, n), err
 	})
 	if err != nil {
 		return 0, err
 	}
-	for _, x := range cut {
-		_ = os.RemoveAll(a.sdkInstallDir(x[0], x[1], x[2]))
+	for _, d := range cut {
+		a.removeInstallDir(d)
 	}
 	days := limits.Value(a.Config.Get(), limits.SDKPackageKeepDays)
-	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages p WHERE state IN ('refused', 'failed') AND decided_at < now() - make_interval(days => $1)
-		RETURNING sha256, NOT EXISTS (SELECT 1 FROM sdk_packages o WHERE o.sha256=p.sha256 AND o.id<>p.id)`, days)
+	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages WHERE state IN ('refused', 'failed', 'retired', 'removed')
+		AND decided_at < now() - make_interval(days => $1) RETURNING sha256, dir`, days)
 	if err != nil {
 		return 0, err
 	}
-	sums, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([2]any, error) {
-		var s string
-		var last bool
-		err := row.Scan(&s, &last)
-		return [2]any{s, last}, err
+	gone, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([2]string, error) {
+		var x [2]string
+		err := row.Scan(&x[0], &x[1])
+		return x, err
 	})
-	if err != nil {
+	if err != nil || len(gone) == 0 {
 		return 0, err
 	}
-	for _, x := range sums {
-		if x[1].(bool) {
-			if err := os.Remove(a.sdkPackagePath(x[0].(string))); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return len(sums), fmt.Errorf("sdk package file: %w", err)
-			}
+	// a file goes once no record names it any more (asked after the
+	// delete: two deleted records of the same package see each other in
+	// their own statement)
+	sums := make([]string, 0, len(gone))
+	for _, x := range gone {
+		sums = append(sums, x[0])
+		// directories are unique per record (sdkInstallDir)
+		a.removeInstallDir(x[1])
+	}
+	rows, err = a.DB.Query(ctx, `SELECT DISTINCT sha256 FROM sdk_packages WHERE sha256 = ANY($1)`, sums)
+	if err != nil {
+		return len(gone), err
+	}
+	kept, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return len(gone), err
+	}
+	for _, sum := range sums {
+		if slices.Contains(kept, sum) {
+			continue
+		}
+		if err := os.Remove(a.sdkPackagePath(sum)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return len(gone), fmt.Errorf("sdk package file: %w", err)
 		}
 	}
-	return len(sums), nil
+	return len(gone), nil
 }
 
 // registerSDKPackageJobs deletes refused packages after their days and

@@ -691,6 +691,49 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await row().getByRole('button', { name: /^(switch on|einschalten)/i }).click();
   await page.locator('.ew-toast', { hasText: /example\.package (runs again|läuft wieder)/i }).first().waitFor();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+
+  // the update to 1.1.0 (plan P5d): handed in like any package, marked as
+  // an update; installing it replaces 1.0.0, which is kept as the previous
+  // version
+  await idle();
+  await panel.getByLabel(/^(package to hand in|einzureichendes paket)/i).setInputFiles(file.replace(/\.ewp$/, '-1.1.0.ewp'));
+  await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package 1\.1\.0/ }).first().waitFor();
+  await idle();
+  await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).getByText(/(update of the installed version 1\.0\.0|update der installierten version 1\.0\.0)/i).waitFor();
+  await panel.getByRole('button', { name: /^(install|installieren:) example\.package 1\.1\.0$/i }).click();
+  const upd = page.locator('dialog[open]');
+  await upd.getByText(/(version 1\.0\.0 is installed|version 1\.0\.0 ist installiert)/i).waitFor();
+  await a11y('consent to an update');
+  await upd.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.1.0' });
+  await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(previous version|vorige version)/i }).first().waitFor();
+
+  // and back to 1.0.0: it runs again, 1.1.0 is replaced
+  await panel.getByRole('button', { name: /^(go back from example\.package to version 1\.0\.0|example\.package auf version 1\.0\.0 zurücksetzen)$/i }).click();
+  const back = page.locator('dialog[open]');
+  await back.getByText(/(version 1\.0\.0 runs again|version 1\.0\.0 läuft wieder)/i).waitFor();
+  await a11y('going back to the previous version');
+  await back.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (runs again in version 1\.0\.0|läuft wieder in version 1\.0\.0)/i }).first().waitFor();
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+  await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).filter({ hasText: /(replaced|ersetzt)/i }).first().waitFor();
+
+  // removed: it stops, its data stays
+  await panel.getByRole('button', { name: /^(remove example\.package 1\.0\.0|example\.package 1\.0\.0 entfernen)$/i }).click();
+  const rm = page.locator('dialog[open]');
+  await rm.getByText(/(its data stays|seine daten bleiben)/i).waitFor();
+  await a11y('removing an SDK plugin');
+  await rm.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is removed|ist entfernt)/i }).first().waitFor();
+  await idle();
+  await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(removed \(data kept\)|entfernt \(daten bleiben\))/i }).first().waitFor();
+  const gone = errors.length;
+  await assert.rejects(call('GET', '/api/v1/x/example.package/status'), /: 404 /, 'removed: its actions are gone');
+  errors.splice(gone, errors.length - gone, ...errors.slice(gone).filter((e) => !/status of 404/.test(e)));
 });
 
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {

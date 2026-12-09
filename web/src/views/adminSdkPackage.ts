@@ -103,6 +103,11 @@ export async function packageKeys(reload: () => Promise<void>): Promise<HTMLElem
 interface HandedIn {
   id: number; plugin_id: string; version: string; level: string; state: string; reason?: string; source: string;
   submitted_at: string; view: PackageView; grants: string[]; net: string[]; allow_internal: boolean; error?: string;
+  /** For a waiting package of an installed plugin: what installing it changes (plan P5d). */
+  update?: { from_version: string; from_state: string; grants: string[]; net: string[]; allow_internal: boolean; migrations: string[]; newer: boolean;
+    signer_changed: boolean; from_level: string };
+  /** For an installed package: the previous version it can go back to. */
+  rollback?: { to_id: number; to_version: string; migrations: string[] };
 }
 
 /** Grants that see all data of an area (only for signed packages). */
@@ -113,33 +118,57 @@ const providerGrants = ['auth.provide', 'content.index', 'content.inspect', 'fil
  * The consent to an installation: every grant and network target the
  * package asks for, each to confirm on its own (what is left out the
  * plugin does not get), grants that see all data of an area set apart.
+ * For an update, what the installed version had is checked already, new
+ * grants are marked, dropped ones named, and a change of stored data needs
+ * its own confirmation.
  */
 function installDialog(p: HandedIn, reload: () => Promise<void>): void {
   const lang = document.documentElement.lang || 'en';
   const pick = (m: Record<string, string>) => m[lang] ?? m.en ?? Object.values(m)[0] ?? '';
   const grants = p.view.grants.filter((g) => !g.key.startsWith('net:'));
   const targets = p.view.grants.filter((g) => g.key.startsWith('net:'));
-  const boxes = grants.map((g) => ({ key: g.key, cb: checkbox(g.key, false, { help: pick(g.reason) }) }));
-  const nets = targets.map((g) => ({ key: g.key.slice(4), cb: checkbox(g.key.slice(4), false, { help: pick(g.reason) }) }));
-  const internal = checkbox(t('plugins.packages.allow_internal'), false, { help: t('plugins.packages.allow_internal_help') });
+  const up = p.update;
+  const had = new Set([...(up?.grants ?? []), ...(up?.net ?? []).map((n) => `net:${n.toLowerCase()}`)]);
+  const box = (key: string, text: string, reason: Record<string, string>) => {
+    const isNew = !!up && !had.has(key.startsWith('net:') ? key.toLowerCase() : key);
+    return checkbox(isNew ? t('plugins.packages.new_grant', { key: text }) : text, !!up && !isNew, { help: pick(reason) });
+  };
+  const boxes = grants.map((g) => ({ key: g.key, cb: box(g.key, g.key, g.reason) }));
+  const nets = targets.map((g) => ({ key: g.key.slice(4), cb: box(g.key, g.key.slice(4), g.reason) }));
+  const internal = checkbox(t('plugins.packages.allow_internal'), !!up?.allow_internal, { help: t('plugins.packages.allow_internal_help') });
+  const asked = new Set(p.view.grants.map((g) => g.key.startsWith('net:') ? g.key.toLowerCase() : g.key));
+  const dropped = [...had].filter((k) => !asked.has(k)).map((k) => k.startsWith('net:') ? k.slice(4) : k);
+  const dataChange = checkbox(t('plugins.packages.data_change'), false);
+  const changesData = !!up && up.migrations.length > 0;
   const plain = boxes.filter((b) => !providerGrants.includes(b.key));
   const provider = boxes.filter((b) => providerGrants.includes(b.key));
   const group = (legend: string, items: { cb: { el: HTMLElement } }[], note?: HTMLElement) => h('fieldset', { class: 'ew-fieldset' },
     h('legend', null, legend), note ?? null, ...items.map((b) => b.cb.el));
-  formDialog(t('plugins.packages.install_title', { id: p.plugin_id, version: p.version }), h('div', null,
+  formDialog(t(up ? 'plugins.packages.update_title' : 'plugins.packages.install_title', { id: p.plugin_id, version: p.version, from: up?.from_version ?? '' }), h('div', null,
     h('p', { class: p.level === 'unsigned' ? 'ew-notice ew-notice--warning' : 'ew-notice ew-notice--info' },
       t(`plugins.package.level_${p.level}`, { partner: p.view.signature.partner ?? '', expires: p.view.signature.expires ?? '' })),
+    up ? h('p', null, t('plugins.packages.update_help', { from: up.from_version })) : null,
+    up?.signer_changed ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.signer_changed', {
+      from: up.from_version, level: t(`plugins.package.level_short.${up.from_level}`) })) : null,
     h('p', null, t('plugins.packages.install_help')),
+    dropped.length ? h('p', null, t('plugins.packages.dropped', { list: dropped.join(', ') })) : null,
+    changesData ? h('div', { class: 'ew-notice ew-notice--warning' },
+      h('p', null, t('plugins.packages.changes_data', { from: up.from_version, list: up.migrations.join(', ') })), dataChange.el) : null,
     p.view.database ? h('p', null, t('plugins.packages.own_database')) : null,
     plain.length ? group(t('plugins.packages.grants'), plain) : null,
     provider.length ? group(t('plugins.packages.provider_grants'), provider, h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.provider_help'))) : null,
     nets.length ? group(t('plugins.packages.targets'), [...nets, { cb: internal }]) : null,
     !boxes.length && !nets.length ? h('p', null, t('plugins.packages.no_grants')) : null),
-  t('plugins.packages.install'), async () => {
+  t(up ? 'plugins.packages.update' : 'plugins.packages.install'), async () => {
+    if (changesData && !dataChange.input.checked) {
+      dataChange.input.focus();
+      throw new Error(t('plugins.packages.data_change_needed'));
+    }
     const res = await api.post<HandedIn>(`admin/plugins/sdk/packages/${p.id}/install`, {
       grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key),
       net: nets.filter((b) => b.cb.input.checked).map((b) => b.key),
       allow_internal: nets.length > 0 && internal.input.checked,
+      data_change: changesData && dataChange.input.checked,
     });
     toast(t(res.state === 'active' ? 'plugins.packages.installed' : 'plugins.packages.install_failed', { id: res.plugin_id, error: res.error ?? '' }),
       res.state === 'active' ? 'ok' : 'error');
@@ -189,16 +218,44 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       await reload();
     } catch (e) { toast(errorText(e), 'error'); }
   };
+  const rollback = (p: HandedIn): void => {
+    const to = p.rollback?.to_version ?? '';
+    formDialog(t('plugins.packages.rollback_title', { id: p.plugin_id, version: p.version, to }),
+      h('p', null, t('plugins.packages.rollback_help', { version: p.version, to })), t('plugins.packages.rollback'), async () => {
+        await api.post(`admin/plugins/sdk/packages/${p.id}/rollback`, {});
+        toast(t('plugins.packages.rolled_back', { id: p.plugin_id, to }));
+        await reload();
+      });
+  };
+  const remove = (p: HandedIn): void => {
+    formDialog(t('plugins.packages.remove_title', { id: p.plugin_id, version: p.version }),
+      h('p', null, t('plugins.packages.remove_help', { id: p.plugin_id })), t('plugins.packages.remove'), async () => {
+        await api.post(`admin/plugins/sdk/packages/${p.id}/remove`, {});
+        toast(t('plugins.packages.removed', { id: p.plugin_id }));
+        await reload();
+      });
+  };
   const label = (key: string, p: HandedIn) => t(key, { id: p.plugin_id, version: p.version });
+  /** Going back: a button, or why it is possible only through the backup. */
+  const back = (p: HandedIn): HTMLElement[] => {
+    if (!p.rollback) return [];
+    if (p.rollback.migrations.length) {
+      return [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_backup', { to: p.rollback.to_version }))];
+    }
+    return [button(t('plugins.packages.rollback'), () => rollback(p), {
+      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) })];
+  };
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
         return [button(t('plugins.packages.install'), () => installDialog(p, reload), { ariaLabel: label('plugins.packages.install_label', p) }),
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
-        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) })];
+        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p),
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
       case 'disabled':
-        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) })];
+        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p),
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
     }
     return [];
   };
@@ -207,7 +264,8 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
     packages.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.packages.title')),
       h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
       h('tbody', null, ...packages.map((p) => h('tr', null,
-        h('td', null, h('code', null, p.plugin_id), ` ${p.version}`, p.source === 'inbox' ? h('div', { class: 'ew-help' }, t('plugins.packages.from_inbox')) : null),
+        h('td', null, h('code', null, p.plugin_id), ` ${p.version}`, p.source === 'inbox' ? h('div', { class: 'ew-help' }, t('plugins.packages.from_inbox')) : null,
+          p.update ? h('div', { class: 'ew-help' }, t(p.update.newer ? 'plugins.packages.update_of' : 'plugins.packages.not_newer', { from: p.update.from_version })) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
           p.error ? h('div', { class: 'ew-help' }, p.error) : null),

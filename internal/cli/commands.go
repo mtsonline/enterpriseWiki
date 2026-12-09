@@ -517,8 +517,8 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk install FILE.ewp
        ewiki plugin sdk packages
        ewiki plugin sdk refuse PACKAGE-ID REASON
-       ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal]
-       ewiki plugin sdk disable|enable PACKAGE-ID
+       ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal] [--data-change]
+       ewiki plugin sdk disable|enable|rollback|remove PACKAGE-ID
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
@@ -562,11 +562,16 @@ func (e *env) pluginSDK(args []string) error {
 			Grants        []string `json:"grants"`
 			Net           []string `json:"net"`
 			AllowInternal bool     `json:"allow_internal"`
+			DataChange    bool     `json:"data_change"`
 		}{Grants: []string{}, Net: []string{}}
 		for i := 2; i < len(args); i++ {
 			switch {
 			case args[i] == "--allow-internal":
 				in.AllowInternal = true
+			case args[i] == "--data-change":
+				// an update that changes stored data: going back only
+				// through the backup
+				in.DataChange = true
 			case (args[i] == "--grant" || args[i] == "--net") && i+1 < len(args):
 				if args[i] == "--grant" {
 					in.Grants = append(in.Grants, args[i+1])
@@ -584,7 +589,7 @@ func (e *env) pluginSDK(args []string) error {
 		}
 		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), body, "")
 	}
-	if (args[0] == "disable" || args[0] == "enable") && len(args) == 2 {
+	if (args[0] == "disable" || args[0] == "enable" || args[0] == "rollback" || args[0] == "remove") && len(args) == 2 {
 		id, err := strconv.ParseInt(args[1], 10, 64)
 		if err != nil || id <= 0 {
 			return errors.New(pluginSDKUsage)

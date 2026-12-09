@@ -161,10 +161,15 @@ Plugins
                                 administrator's decision (never active by itself)
   plugin sdk packages           the packages handed in: waiting and refused
   plugin sdk refuse ID REASON   refuse a waiting package
-  plugin sdk approve ID [--grant G]... [--net TARGET]... [--allow-internal]
+  plugin sdk approve ID [--grant G]... [--net TARGET]... [--allow-internal] [--data-change]
                                 install a waiting package with the grants and
-                                targets you confirm (what you leave out it does not get)
+                                targets you confirm (what you leave out it does not get);
+                                a newer version updates the installed one, --data-change
+                                confirms that it changes stored data
   plugin sdk disable|enable ID  switch an installed plugin off (its data stays) or on
+  plugin sdk rollback ID        go back from an installed plugin to its previous version
+                                (not after a version that changed stored data)
+  plugin sdk remove ID          remove an installed plugin; its data stays
   plugin sdk keys               the keys the wiki trusts for packages (change them with a
                                 request of the action core.plugins.sdk.keys: keys request)
   plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID
