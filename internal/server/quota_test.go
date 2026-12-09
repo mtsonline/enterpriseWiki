@@ -2,9 +2,12 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -136,5 +139,59 @@ func TestUploadQuota(t *testing.T) {
 	wg.Wait()
 	if q := mine(); ok != 2 || q.Used > q.Limit {
 		t.Fatalf("at the same time: %d uploads passed, %+v", ok, q)
+	}
+
+	// deterministic: while another upload of the account holds the lock
+	// (here a transaction of the test that also stores a file of the
+	// account), an upload waits, and then sees that file
+	ctx := context.Background()
+	other, err := e.app.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('upload-quota:' || $1::bigint, 0))`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	var holder int
+	if err := other.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"upload_quota_mb": 10}, nil, 200)
+	done := make(chan int, 1)
+	go func() {
+		code, _ := c.upload(t, "waits.bin", file(kb400, 'w'))
+		done <- code
+	}()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var waiting bool
+		if err := e.app.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks w JOIN pg_locks h ON h.locktype = 'advisory' AND h.granted AND h.pid = $1
+				AND w.database = h.database AND w.classid = h.classid AND w.objid = h.objid AND w.objsubid = h.objsubid
+			WHERE w.locktype = 'advisory' AND NOT w.granted)`, holder).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case code := <-done:
+			t.Fatalf("the upload did not wait for the other one: %d", code)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the upload never waited")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := other.Exec(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1, $2, 'application/octet-stream', 'other.bin', $3)`,
+		strings.Repeat("e", 64), int64(10<<20), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != 413 {
+		t.Fatalf("after the other upload: %d, want 413", code)
 	}
 }
