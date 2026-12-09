@@ -5336,6 +5336,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestLoginLimitAccount$",
 	},
 	{
+		ID: "signin.mfa-account-lock", About: "the code of a second factor can be guessed by signing in again and again (no lock per account)",
+		File: "internal/auth/mfaflow.go",
+		Old:  "\tif err := s.checkMFALock(ctx, p.uid); err != nil {\n\t\treturn nil, err\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestMFAAccountLock$",
+	},
+	{
+		ID: "signin.csrf-invalid-cookie", About: "a planted invalid session cookie skips the CSRF check of a sign-in (login CSRF)",
+		File: "internal/server/middleware.go",
+		Old:  "\t\ts.clearCookie(w)\n\t\treturn ctx, guestCSRF(r)\n",
+		New:  "\t\ts.clearCookie(w)\n\t\treturn ctx, nil\n",
+		Pkg:  "./internal/server/", Tests: "^TestCSRFInvalidCookie$",
+	},
+	{
+		ID: "signin.sso-browser", About: "a callback link of a single sign-on signs in another browser (login CSRF)",
+		File: "internal/auth/sso.go",
+		Old:  "WHERE state=$1 AND provider=$2 AND browser_hash=$3 AND expires_at > now()",
+		New:  "WHERE state=$1 AND provider=$2 AND (browser_hash=$3 OR true) AND expires_at > now()",
+		Pkg:  "./internal/server/", Tests: "^TestOIDCLogin$",
+	},
+	{
 		ID: "pdf.text-budget", About: "the built-in PDF extractor collects text without limit (a small PDF inflates to gigabytes)",
 		File: "internal/storage/text.go",
 		Old:  "\t\tif ctx.Err() != nil || out.Len() >= pdfMaxCollected || inflated >= pdfMaxInflated {",
@@ -5352,8 +5373,8 @@ var traps = []trap{
 	{
 		ID: "toolrun.rlimits", About: "an external tool reading an uploaded file runs without the kernel's limits",
 		File: "internal/toolrun/launch_linux.go",
-		Old:  "\t\tif err := unix.Setrlimit(rl.resource, &unix.Rlimit{Cur: rl.value, Max: rl.value}); err != nil {",
-		New:  "\t\tif err := error(nil); rl.value == 1 && err != nil {",
+		Old:  "\t\tif err := unix.Setrlimit(limits[i].resource, &limits[i].value); err != nil {",
+		New:  "\t\tif err := error(nil); limits[i].resource == -1 && err != nil {",
 		Pkg:  "./internal/toolrun/", Tests: "^TestLimitsHold$",
 	},
 	{
