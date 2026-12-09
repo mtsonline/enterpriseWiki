@@ -514,6 +514,9 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk inspect FILE.ewp
        ewiki plugin sdk keys
+       ewiki plugin sdk install FILE.ewp
+       ewiki plugin sdk packages
+       ewiki plugin sdk refuse PACKAGE-ID REASON
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
@@ -526,6 +529,27 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
 func (e *env) pluginSDK(args []string) error {
 	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+	}
+	if args[0] == "install" && len(args) == 2 {
+		body, ct, err := multipartBody(nil, [][2]string{{"package", args[1]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/packages", body, ct, "")
+	}
+	if args[0] == "packages" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/packages", nil, "")
+	}
+	if args[0] == "refuse" && len(args) == 3 {
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New(pluginSDKUsage)
+		}
+		body, err := json.Marshal(map[string]string{"reason": args[2]})
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/refuse", id), body, "")
 	}
 	if args[0] == "keys" && len(args) == 1 {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/keys", nil, "")

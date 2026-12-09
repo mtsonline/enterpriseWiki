@@ -239,6 +239,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		return err
 	}})
 	a.Mail.Kick = func() { time.AfterFunc(300*time.Millisecond, func() { a.Workers.Trigger("mail") }) } // after the commit
+	a.registerSDKPackageJobs()
 	a.Workers.Register(worker.Job{Name: "mail.bounces", Interval: 5 * time.Minute, Run: func(ctx context.Context) error {
 		n, err := a.Mail.ProcessBounces(ctx)
 		if n > 0 {

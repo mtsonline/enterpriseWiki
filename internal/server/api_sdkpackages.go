@@ -1,58 +1,28 @@
 package server
 
-// The packages of SDK plugins (.ewp, sdk/pkg): an administrator can read
-// one as the wiki will before installing it. Nothing is stored or
-// started here.
+// The packages of SDK plugins (.ewp, sdk/pkg): an administrator reads one
+// as the wiki will before installing it, hands it in for installation
+// (it then waits for a decision, plan P5c), and refuses one. The checks
+// are in internal/app (sdkpackages.go).
 
 import (
-	"errors"
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
-	"github.com/mtsonline/enterprisewiki/sdk/manifest"
-	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
 func init() {
 	// a package is streamed through the reader with its own limits
 	limits.RouteBody("POST /api/v1/admin/plugins/sdk/package/inspect", limits.SDKPackageMB)
-}
-
-// packageFile is one file of a package in the answer.
-type packageFile struct {
-	Path   string `json:"path"`
-	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
-}
-
-// packageGrant is a grant the plugin asks for, with its reason per language.
-type packageGrant struct {
-	Key    string            `json:"key"`
-	Reason map[string]string `json:"reason"`
-}
-
-// packageView is what an administrator sees of a package.
-type packageView struct {
-	ID          string            `json:"id"`
-	Version     string            `json:"version"`
-	Name        map[string]string `json:"name"`
-	Description map[string]string `json:"description"`
-	License     string            `json:"license"`
-	Programs    map[string]string `json:"programs"`
-	Database    bool              `json:"database"`
-	Grants      []packageGrant    `json:"grants"`
-	Events      []string          `json:"events"`
-	Permissions []string          `json:"permissions"`
-	Files       []packageFile     `json:"files"`
-	// Signature is the level of trust and who signed (an unsigned package
-	// runs only in the development mode).
-	Signature pkg.Verdict `json:"signature"`
+	limits.RouteBody("POST /api/v1/admin/plugins/sdk/packages", limits.SDKPackageMB)
 }
 
 func (s *Server) routesSDKPackages() {
@@ -79,59 +49,74 @@ func (s *Server) routesSDKPackages() {
 		if err := requireInstance(r); err != nil {
 			return nil, err
 		}
-		c := s.app.Config.Get()
-		lim := pkg.Limits{Files: int(limits.Value(c, limits.SDKPackageFiles)), // #nosec G115 -- bounded limit
-			FileBytes: limits.Bytes(c, limits.SDKPackageFileMB), Bytes: limits.Bytes(c, limits.SDKPackageMB)}
 		part, err := packagePart(r)
 		if err != nil {
 			return nil, err
 		}
 		defer part.Close()
-		p, err := pkg.Read(part, lim, nil)
-		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				return nil, apperr.TooLarge("the package is larger than the limit core.plugins.sdk_package_mb")
-			}
-			return nil, apperr.BadRequest("%s", err.Error())
+		return s.app.ReadSDKPackage(r.Context(), part)
+	})
+	// action: core.plugins.sdk.packages.list (packages handed in for installation: waiting and refused)
+	s.handle("GET /api/v1/admin/plugins/sdk/packages", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
 		}
-		mf, err := manifest.Load(p.Manifest)
-		if err != nil {
-			return nil, apperr.BadRequest("%s", err.Error())
-		}
-		if err := p.CheckID(mf.GetId()); err != nil {
-			return nil, apperr.BadRequest("%s", err.Error())
-		}
-		// a signature that does not hold refuses the package, as installing will
-		trust, err := sdkplugins.PackageTrust(r.Context(), s.app.DB, time.Now())
+		ps, err := s.app.SDKPackages(r.Context())
 		if err != nil {
 			return nil, err
 		}
-		verdict, err := p.Verify(mf.GetId(), mf.GetVersion(), trust)
-		if err != nil {
-			return nil, apperr.BadRequest("%s", err.Error())
-		}
-		v := packageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: texts(mf.GetName().GetText()), Description: texts(mf.GetDescription().GetText()),
-			License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []packageGrant{}, Events: []string{},
-			Permissions: []string{}, Files: []packageFile{}, Signature: verdict}
-		for _, g := range mf.GetGrants() {
-			v.Grants = append(v.Grants, packageGrant{Key: g.GetKey(), Reason: texts(g.GetReason().GetText())})
-		}
-		for _, ev := range mf.GetEvents() {
-			v.Events = append(v.Events, ev.GetType())
-		}
-		for _, d := range mf.GetPermissions() {
-			v.Permissions = append(v.Permissions, d.GetKey())
-		}
-		v.Files = append(v.Files, packageFile{Path: pkg.ManifestSums, Size: int64(len(p.SumsFile))})
-		if p.SigFile != nil {
-			v.Files = append(v.Files, packageFile{Path: pkg.ManifestSig, Size: int64(len(p.SigFile))})
-		}
-		for _, path := range p.Paths() {
-			v.Files = append(v.Files, packageFile{Path: path, Size: p.Sizes[path], SHA256: p.Sums[path]})
-		}
-		return v, nil
+		return map[string]any{"packages": ps}, nil
 	})
+	// action: core.plugins.sdk.packages.submit (hand in a package; it waits for an administrator's decision)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		part, err := packagePart(r)
+		if err != nil {
+			return nil, err
+		}
+		defer part.Close()
+		by := identity.From(r.Context()).ID()
+		p, err := s.app.SubmitSDKPackage(r.Context(), part, "upload", optionalID(by))
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.package.submit", "sdk_package", p.ID, nil,
+			map[string]any{"plugin": p.PluginID, "version": p.Version, "sha256": p.SHA256, "level": p.Level})
+		return h.Created{V: p}, nil
+	})
+	// action: core.plugins.sdk.packages.refuse (refuse a waiting package, with a reason)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/refuse", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Reason string `json:"reason"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		p, err := s.app.RefuseSDKPackage(r.Context(), id, in.Reason, optionalID(identity.From(r.Context()).ID()))
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.package.refuse", "sdk_package", p.ID, nil,
+			map[string]any{"plugin": p.PluginID, "version": p.Version, "sha256": p.SHA256, "reason": p.Reason})
+		return p, nil
+	})
+}
+
+// optionalID is a user id, or nil for the command line on the server.
+func optionalID(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
 }
 
 // packagePart returns the file field "package" of a multipart/form-data
@@ -151,12 +136,4 @@ func packagePart(r *http.Request) (*multipart.Part, error) {
 		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
 	}
 	return part, nil
-}
-
-// texts is a text per language, never null in the answer.
-func texts(m map[string]string) map[string]string {
-	if m == nil {
-		return map[string]string{}
-	}
-	return m
 }

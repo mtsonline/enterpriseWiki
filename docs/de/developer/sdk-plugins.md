@@ -205,7 +205,7 @@ Das Verzeichnis darf nur diese Dateien enthalten; alles andere wird abgelehnt, n
 | `locales/<sprache>.json` | Übersetzungen |
 | `docs/<sprache>/…` | Dokumentation |
 | `LICENSES/…` | Lizenztexte |
-| `sbom.cdx.json` | die Stückliste (CycloneDX) |
+| `sbom.cdx.json` | die Stückliste (CycloneDX, JSON); zum Installieren nötig: jede Komponente mit einer Lizenz der erlaubten Liste (MIT, BSD, 0BSD, Apache-2.0, ISC, Zlib, Unlicense, CC0, Unicode-3.0, OFL-1.1). Für ein Go-Plugin zum Beispiel: `cyclonedx-gomod app -json -licenses -output sbom.cdx.json`. Sie muss jedes Go-Modul nennen, das im Programm steckt (über den Namen oder die purl `pkg:golang/`); das Wiki liest sie aus dem Programm |
 
 `MANIFEST.sha256` steht als erste Datei im Archiv und enthält die SHA-256 jeder anderen Datei; `plugin.yaml` steht an zweiter Stelle. Das Packen ist reproduzierbar: Dasselbe Verzeichnis ergibt immer dieselben Bytes (sortiert, feste Zeiten, Eigentümer und Rechte). Der Leser lehnt Verknüpfungen, Geräte, absolute Pfade, `..`, doppelte Pfade, in `MANIFEST.sha256` fehlende oder zusätzliche Dateien und jede nicht passende Prüfsumme ab. Grenzen (Experteneinstellungen des Wikis): das ganze Paket (`core.plugins.sdk_package_mb`, 256 MB), eine Datei (`core.plugins.sdk_package_file_mb`, 128 MB) und die Zahl der Dateien (`core.plugins.sdk_package_files`, 1000). Das Installieren von Paketen folgt (Plan P5c); bis dahin läuft ein Paket nur im Entwicklungsmodus. **Administration → Plugins → Paket eines SDK-Plugins prüfen**, `ewiki plugin sdk inspect DATEI.ewp` und `POST /api/v1/admin/plugins/sdk/package/inspect` zeigen, was das Wiki aus einem Paket liest, ohne es zu installieren.
 

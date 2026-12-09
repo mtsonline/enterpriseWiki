@@ -124,3 +124,28 @@ CREATE TABLE sdk_package_keys (
     added_by    bigint,
     request_id  bigint                                                -- the request of the main site
 );
+
+-- Packages of SDK plugins handed in for installation (plan P5c). The file
+-- lies in the file storage (<storage.path>/sdk-packages/files, by its
+-- SHA-256); view is what the wiki read from it (manifest, files, level).
+-- A package waits for an instance administrator; it never becomes active
+-- by itself. Refused ones are deleted after core.plugins.sdk_package_keep_days.
+CREATE TABLE sdk_packages (
+    id           bigserial PRIMARY KEY,
+    plugin_id    text NOT NULL,
+    version      text NOT NULL,
+    sha256       text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size         bigint NOT NULL CHECK (size > 0),
+    level        text NOT NULL CHECK (level IN ('official', 'verified', 'organization', 'unsigned')),
+    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused')),
+    reason       text NOT NULL DEFAULT '',
+    source       text NOT NULL CHECK (source IN ('upload', 'inbox')),
+    view         jsonb NOT NULL,
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    submitted_by bigint,
+    decided_at   timestamptz,
+    decided_by   bigint
+);
+-- the same package waits at most once
+CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';
+CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state = 'refused';
