@@ -517,6 +517,7 @@
  "plugins.packages.enabled": "{id} runs again.",
  "plugins.packages.file": "Package to hand in (.ewp)",
  "plugins.packages.file_help": "Unsigned packages only where config.yaml allows them (plugins.sdk_unsigned).",
+ "plugins.packages.from_inbox": "From the folder inbox",
  "plugins.packages.grants": "Grants",
  "plugins.packages.help": "A package handed in is checked like a package check and then waits for the decision of an instance administrator. It never becomes active by itself. A refused package stays visible for the days of the expert setting core.plugins.sdk_package_keep_days.",
  "plugins.packages.install": "Install",

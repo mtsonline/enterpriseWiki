@@ -497,8 +497,9 @@ func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 	return len(sums), nil
 }
 
-// registerSDKPackageJobs deletes refused packages after their days (main
-// site only: the packages belong to the whole instance).
+// registerSDKPackageJobs deletes refused packages after their days and
+// takes in the packages of the folder inbox every minute (main site only:
+// the packages belong to the whole instance).
 func (a *App) registerSDKPackageJobs() {
 	if a.Site != "main" {
 		return
@@ -508,6 +509,10 @@ func (a *App) registerSDKPackageJobs() {
 		if n > 0 {
 			a.Log.Info("refused packages of SDK plugins deleted", "packages", n)
 		}
+		return err
+	}})
+	a.Workers.Register(worker.Job{Name: "sdk.packages.inbox", Interval: time.Minute, Run: func(ctx context.Context) error {
+		_, _, err := a.takeSDKInbox(ctx)
 		return err
 	}})
 }

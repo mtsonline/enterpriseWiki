@@ -207,7 +207,7 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
     packages.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.packages.title')),
       h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
       h('tbody', null, ...packages.map((p) => h('tr', null,
-        h('td', null, h('code', null, p.plugin_id), ` ${p.version}`),
+        h('td', null, h('code', null, p.plugin_id), ` ${p.version}`, p.source === 'inbox' ? h('div', { class: 'ew-help' }, t('plugins.packages.from_inbox')) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
           p.error ? h('div', { class: 'ew-help' }, p.error) : null),
