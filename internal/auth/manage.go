@@ -108,7 +108,12 @@ func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error 
 	return rows.Err()
 }
 
-// guardTarget prevents changes to administrators by non-administrators.
+// guardTarget: who is not an administrator changes another account only
+// if it is no administrator (nor instance administrator) and has no
+// permission the caller lacks. Taking over an account (its password, its
+// addresses, its sign-ins, its second factor) must never give the caller
+// more rights than it has: the same rule as for assigning roles
+// (guardRoles). Every function that changes another account calls it.
 // With shared accounts, instance administrators count as administrators
 // of every site as well (they are, see principalCols).
 func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) error {
@@ -124,6 +129,28 @@ func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) erro
 	}
 	if admin {
 		return apperr.Forbidden("only administrators can change administrators")
+	}
+	// the permissions of the account: of its roles and of its groups' roles
+	rows, err := q.Query(ctx, `SELECT DISTINCT unnest(r.permissions) FROM roles r WHERE
+			r.id IN (SELECT role_id FROM user_roles WHERE user_id=$1) OR
+			r.id IN (SELECT gr.role_id FROM group_roles gr JOIN user_groups ug ON ug.group_id=gr.group_id WHERE ug.user_id=$1)`, uid)
+	if err != nil {
+		return err
+	}
+	perms, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	p := identity.From(ctx)
+	for _, k := range perms {
+		// a permission no longer declared (of a removed plugin) grants
+		// nothing
+		if d, ok := perm.Lookup(k); !ok || d.Scope != perm.Global {
+			continue
+		}
+		if !perm.HasP(p, k) {
+			return apperr.Forbidden("the account has the permission %s, which you do not have; only who has every permission of an account can change it", k)
+		}
 	}
 	return nil
 }
@@ -1406,6 +1433,12 @@ func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (*SSHKe
 	p := identity.From(ctx)
 	if p == nil || p.UserID == 0 {
 		return nil, apperr.ErrUnauthorized
+	}
+	// an SSH key signs in with a full session: added only in the browser
+	// after a recent sign-in, never with a key (an API key would become a
+	// session) and never from an SSH session itself
+	if err := RequireFreshSession(ctx); err != nil {
+		return nil, err
 	}
 	_, fp, err := ParseAuthorizedKey(publicKey)
 	if err != nil {

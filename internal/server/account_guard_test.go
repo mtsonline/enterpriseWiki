@@ -1,0 +1,147 @@
+package server_test
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/mtsonline/enterprisewiki/internal/auth"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/server"
+)
+
+// TestAccountTakeover (security review N11, N13): who only manages
+// accounts cannot change an account that has a permission it lacks – not
+// its password, addresses, sign-ins, feed keys, profile or directory id –
+// so it cannot take the account over (for example with a password reset
+// to an address of its own). An account with no more rights stays
+// manageable.
+func TestAccountTakeover(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	manager := csUser(t, e, admin, "usermanager", "core.users.manage")
+	// the target: may manage plugins (run code), which the manager may not
+	var role, target, plain struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "plugin keepers", "permissions": []string{"core.plugins.manage"}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "keeper", "password": "Keeper-Pw-123456", "display_name": "Keeper"}, &target, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", target.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "plain", "password": "Plain-Pw-1234567", "display_name": "Plain"}, &plain, 201)
+
+	var mail struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/users/%d/emails", target.ID), map[string]any{"email": "keeper@example.com", "verified": true}, &mail, 201)
+	u := fmt.Sprintf("/api/v1/admin/users/%d", target.ID)
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PUT", u, map[string]any{"password": "Taken-Over-123456"}},
+		{"POST", u + "/emails", map[string]any{"email": "attacker@example.com", "verified": true}},
+		{"POST", fmt.Sprintf("%s/emails/%d/primary", u, mail.ID), nil},
+		{"DELETE", fmt.Sprintf("%s/emails/%d", u, mail.ID), nil},
+		{"DELETE", u + "/identities?" + url.Values{"provider": {"oidc"}, "subject": {"x"}}.Encode(), nil},
+		{"DELETE", u + "/feed-keys", nil},
+		{"PUT", u + "/profile", map[string]any{"phone": "+43 1 234"}},
+	} {
+		if code := manager.do(c.method, c.path, c.body, nil); code != 403 {
+			t.Errorf("%s %s on an account with more rights: %d, want 403", c.method, c.path, code)
+		}
+	}
+	// nothing changed
+	var addrs []map[string]any
+	admin.must("GET", u+"/emails", nil, &addrs, 200)
+	if len(addrs) != 1 || addrs[0]["email"] != "keeper@example.com" {
+		t.Fatalf("addresses after the refused changes: %v", addrs)
+	}
+	// an account without more rights stays manageable
+	manager.must("POST", fmt.Sprintf("/api/v1/admin/users/%d/emails", plain.ID), map[string]any{"email": "plain@example.com", "verified": true}, nil, 201)
+	manager.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", plain.ID), map[string]any{"display_name": "Plain Person"}, nil, 200)
+
+	// the directory id of such an account (whoever signs in with it gets
+	// the account)
+	ctx := t.Context()
+	if _, err := e.app.Auth.SyncDirectory(ctx, auth.DirectorySync{Provider: "ldap", CreateUsers: true, MaxDisablePercent: 100,
+		Entries: []*auth.ExternalIdentity{{Provider: "ldap", Subject: "s1", Username: "lena"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var lena int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE provider='ldap' AND username='lena'`).Scan(&lena); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", lena), map[string]any{"roles": []int64{role.ID}}, nil, 200)
+	asManager := identity.With(ctx, &identity.Principal{UserID: 2, Username: "usermanager", Via: "session", Perms: []string{"core.users.manage"}})
+	if err := e.app.Auth.AdoptDirectoryIdentity(asManager, "ldap", "lena", "s9"); err == nil || !strings.Contains(err.Error(), "core.plugins.manage") {
+		t.Fatalf("adopting a directory id onto an account with more rights: %v", err)
+	}
+}
+
+// TestKeysManageNoAccount (security review N15): a key never manages the
+// account – a read-only API key cannot add an SSH key (a full session),
+// change the profile, addresses or alias, or revoke other keys; everyday
+// changes (notifications) still work with it. An SSH key is added only
+// in the browser.
+func TestKeysManageNoAccount(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var key, other struct {
+		ID    int64  `json:"id"`
+		Token string `json:"token"`
+	}
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "read", "permissions": 1}, &key, 201)
+	admin.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "other", "permissions": 1}, &other, 201)
+	kc := e.client()
+	kc.token, kc.csrf = key.Token, false
+	const sshKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test@example.com"
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/api/v1/me/ssh-keys", map[string]any{"name": "mine", "public_key": sshKey}},
+		{"PUT", "/api/v1/me", map[string]any{"display_name": "Changed"}},
+		{"PUT", "/api/v1/me/alias", map[string]any{"alias": "changed"}},
+		{"POST", "/api/v1/me/emails", map[string]any{"email": "key@example.com"}},
+		{"DELETE", fmt.Sprintf("/api/v1/me/api-keys/%d", other.ID), nil},
+		{"DELETE", "/api/v1/me/identities?provider=oidc&subject=x", nil},
+		{"PUT", "/api/v1/me/profile", map[string]any{"phone": "+43 1 234"}},
+	} {
+		if code := kc.do(c.method, c.path, c.body, nil); code != 403 {
+			t.Errorf("%s %s with an API key: %d, want 403", c.method, c.path, code)
+		}
+	}
+	if code := kc.do("PUT", "/api/v1/me/notifications", map[string]any{}, nil); code >= 300 && code != 400 {
+		t.Errorf("everyday change with a key: %d", code)
+	}
+	// in the browser, freshly signed in, it works
+	admin.must("POST", "/api/v1/me/ssh-keys", map[string]any{"name": "mine", "public_key": sshKey}, nil, 201)
+}
+
+// TestMeRoutesClassified: every changing route of /api/v1/me is either
+// account management (never with a key) or everyday work; a new route has
+// to be put in one of the two lists, and the lists name only routes that
+// exist.
+func TestMeRoutesClassified(t *testing.T) {
+	setup(t)
+	recorded := map[string]bool{}
+	for _, r := range h.Routes() {
+		recorded[r] = true
+		method, path, ok := strings.Cut(r, " ")
+		if !ok || method == "GET" || method == "HEAD" || (path != "/api/v1/me" && !strings.HasPrefix(path, "/api/v1/me/")) {
+			continue
+		}
+		if account, everyday := server.MeRouteClass(r); !account && !everyday {
+			t.Errorf("%s is neither in meAccount nor in meEveryday (internal/server/api.go)", r)
+		}
+	}
+	for _, r := range server.MeRoutesListed() {
+		if !recorded[r] {
+			t.Errorf("%s is listed but no such route exists", r)
+		}
+	}
+}

@@ -5314,4 +5314,32 @@ var traps = []trap{
 		New:  "\t\t\tcase ok == nil:\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
+	{
+		ID: "account.guard-perms", About: "who only manages accounts takes over an account with a permission it lacks",
+		File: "internal/auth/manage.go",
+		Old:  "\t\tif !perm.HasP(p, k) {\n\t\t\treturn apperr.Forbidden(\"the account has the permission %s",
+		New:  "\t\tif false && !perm.HasP(p, k) {\n\t\t\treturn apperr.Forbidden(\"the account has the permission %s",
+		Pkg:  "./internal/server/", Tests: "^TestAccountTakeover$",
+	},
+	{
+		ID: "account.email-guard", About: "who only manages accounts adds a confirmed address to an account with more rights (password reset to it)",
+		File: "internal/auth/emails.go",
+		Old:  "\t// a confirmed address receives the password reset of the account\n\tif err := s.guardTarget(ctx, s.pool, uid); err != nil {\n\t\treturn nil, err\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestAccountTakeover$",
+	},
+	{
+		ID: "account.adopt-guard", About: "who only manages accounts gives an account with more rights a directory id it controls",
+		File: "internal/auth/directory.go",
+		Old:  "\t\t// whoever signs in with the new id gets the account and its rights\n\t\tif err := s.guardTarget(ctx, tx, id); err != nil {\n\t\t\treturn err\n\t\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestAccountTakeover$",
+	},
+	{
+		ID: "account.me-keys", About: "an API key manages the account (adds an SSH key, changes addresses, revokes other keys)",
+		File: "internal/server/api.go",
+		Old:  "\tif meAccount[pattern] {\n\t\tfn = accountOnly(fn)\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestKeysManageNoAccount$",
+	},
 }
