@@ -5216,4 +5216,18 @@ var traps = []trap{
 		New:  "\t\tif err := requireRecentSignIn(r); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInstall$",
 	},
+	{
+		ID: "package.inbox-link", About: "a link in the folder inbox is followed and the file it points to handed in",
+		File: "internal/app/sdkinbox.go",
+		Old:  "\tif !st.Mode().IsRegular() {",
+		New:  "\tif false && !st.Mode().IsRegular() {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInbox$",
+	},
+	{
+		ID: "package.inbox-settle", About: "a package still being copied into the folder inbox is taken half",
+		File: "internal/app/sdkinbox.go",
+		Old:  "\tif time.Since(st.ModTime()) < sdkInboxSettle {",
+		New:  "\tif false && time.Since(st.ModTime()) < sdkInboxSettle {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInbox$",
+	},
 }

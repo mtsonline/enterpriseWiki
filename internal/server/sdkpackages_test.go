@@ -561,3 +561,75 @@ func writeSBOM(t *testing.T, prog, file, skip string) {
 		t.Fatal(err)
 	}
 }
+
+// TestSDKPackageInbox (plan P5c, part 3): a package put into the folder
+// inbox is handed in and waits; one that is refused moves to refused with
+// its reason; a link is never followed; a file still being copied waits.
+func TestSDKPackageInbox(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	inbox := filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "inbox")
+	if err := os.MkdirAll(inbox, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	good := map[string]string{"plugin.yaml": inspectManifest, "bin/linux-amd64/acme.inspect": "\x7fELF",
+		"sbom.cdx.json": `{"bomFormat": "CycloneDX", "components": []}`}
+	old := time.Now().Add(-time.Minute)
+	put := func(name string, data []byte, at time.Time) {
+		t.Helper()
+		p := filepath.Join(inbox, name)
+		if err := os.WriteFile(p, data, 0o640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("good.ewp", packageOf(t, good), old)
+	put("bad.ewp", []byte("not a package"), old)
+	put("fresh.ewp", packageOf(t, good), time.Now())
+	put("notes.txt", []byte("not for the wiki"), old)
+	target := filepath.Join(t.TempDir(), "elsewhere.ewp")
+	_ = os.WriteFile(target, packageOf(t, good), 0o640)
+	if err := os.Symlink(target, filepath.Join(inbox, "link.ewp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(context.Background(), "sdk.packages.inbox"); err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Packages []struct {
+			PluginID string `json:"plugin_id"`
+			State    string `json:"state"`
+			Source   string `json:"source"`
+		} `json:"packages"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/packages", nil, &list, 200)
+	if len(list.Packages) != 1 || list.Packages[0].Source != "inbox" || list.Packages[0].State != "pending" {
+		t.Fatalf("packages %+v", list)
+	}
+	exists := func(rel string) bool { _, err := os.Lstat(filepath.Join(inbox, rel)); return err == nil }
+	if !exists("taken/good.ewp") || exists("good.ewp") {
+		t.Fatal("the package taken in was not moved to taken")
+	}
+	reason, err := os.ReadFile(filepath.Join(inbox, "refused", "bad.ewp.txt"))
+	if err != nil || !exists("refused/bad.ewp") || !strings.Contains(string(reason), "bad.ewp") {
+		t.Fatalf("the refused package and its reason: %q %v", reason, err)
+	}
+	if !exists("refused/link.ewp") || !strings.Contains(readFile(t, filepath.Join(inbox, "refused", "link.ewp.txt")), "not a regular file") {
+		t.Fatal("a link was not refused")
+	}
+	if !exists("fresh.ewp") || !exists("notes.txt") {
+		t.Fatal("a file still being copied, or one that is no package, was touched")
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

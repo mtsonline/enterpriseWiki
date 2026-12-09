@@ -517,6 +517,7 @@
  "plugins.packages.enabled": "{id} läuft wieder.",
  "plugins.packages.file": "Einzureichendes Paket (.ewp)",
  "plugins.packages.file_help": "Nicht signierte Pakete nur, wo config.yaml sie erlaubt (plugins.sdk_unsigned).",
+ "plugins.packages.from_inbox": "Aus dem Ordner inbox",
  "plugins.packages.grants": "Freigaben",
  "plugins.packages.help": "Ein eingereichtes Paket wird wie beim Prüfen eines Pakets geprüft und wartet dann auf die Entscheidung eines Instanz-Administrators. Es wird nie von selbst aktiv. Ein abgelehntes Paket bleibt so viele Tage sichtbar, wie die Experteneinstellung core.plugins.sdk_package_keep_days sagt.",
  "plugins.packages.install": "Installieren",
