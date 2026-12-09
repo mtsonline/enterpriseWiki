@@ -518,7 +518,7 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk packages
        ewiki plugin sdk refuse PACKAGE-ID REASON
        ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal] [--data-change]
-       ewiki plugin sdk disable|enable|rollback PACKAGE-ID
+       ewiki plugin sdk disable|enable|rollback|remove PACKAGE-ID
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
@@ -589,7 +589,7 @@ func (e *env) pluginSDK(args []string) error {
 		}
 		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), body, "")
 	}
-	if (args[0] == "disable" || args[0] == "enable" || args[0] == "rollback") && len(args) == 2 {
+	if (args[0] == "disable" || args[0] == "enable" || args[0] == "rollback" || args[0] == "remove") && len(args) == 2 {
 		id, err := strconv.ParseInt(args[1], 10, 64)
 		if err != nil || id <= 0 {
 			return errors.New(pluginSDKUsage)

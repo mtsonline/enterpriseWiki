@@ -14,6 +14,7 @@
  "key not found": "Schlüssel nicht gefunden",
  "only a waiting package can be installed": "Nur ein wartendes Paket kann installiert werden",
  "only a waiting package can be refused": "Nur ein wartendes Paket kann abgelehnt werden",
+ "only an installed plugin can be removed": "Nur ein installiertes Plugin kann entfernt werden.",
  "only an installed plugin can go back to its previous version": "Nur ein installiertes Plugin kann auf seine vorige Version zurück.",
  "only instance administrators on the main site can change the keys for plugin packages": "Nur Instanz-Administratoren auf der Hauptwebsite können die Schlüssel für Plugin-Pakete ändern",
  "outbox not found": "Ausgang nicht gefunden",

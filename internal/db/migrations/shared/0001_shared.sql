@@ -134,7 +134,8 @@ CREATE TABLE sdk_package_keys (
 -- installing, active or disabled. A newer version of an installed plugin
 -- is updating while it is installed over it (plan P5d); the version before
 -- is then kept as previous (one per plugin, for going back), the one
--- before that is retired. Refused, failed and retired ones are deleted
+-- before that is retired. A removed plugin keeps its data; its record is
+-- removed. Refused, failed, retired and removed ones are deleted
 -- after core.plugins.sdk_package_keep_days.
 CREATE TABLE sdk_packages (
     id           bigserial PRIMARY KEY,
@@ -143,7 +144,7 @@ CREATE TABLE sdk_packages (
     sha256       text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     size         bigint NOT NULL CHECK (size > 0),
     level        text NOT NULL CHECK (level IN ('official', 'verified', 'organization', 'unsigned')),
-    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused', 'installing', 'updating', 'active', 'disabled', 'previous', 'retired', 'failed')),
+    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused', 'installing', 'updating', 'active', 'disabled', 'previous', 'retired', 'removed', 'failed')),
     reason       text NOT NULL DEFAULT '',
     source       text NOT NULL CHECK (source IN ('upload', 'inbox')),
     view         jsonb NOT NULL,
@@ -159,7 +160,7 @@ CREATE TABLE sdk_packages (
 );
 -- the same package waits at most once
 CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';
-CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state IN ('refused', 'failed', 'retired');
+CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state IN ('refused', 'failed', 'retired', 'removed');
 -- one installed package per plugin
 CREATE UNIQUE INDEX sdk_packages_installed ON sdk_packages(plugin_id) WHERE state IN ('installing', 'active', 'disabled');
 -- at most one update of a plugin at a time, one previous version kept

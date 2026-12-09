@@ -1006,6 +1006,64 @@ func TestSDKRollback(t *testing.T) {
 	}
 }
 
+// TestSDKRemove (plan P5d, part 3): removing stops an installed plugin and
+// deletes its files and those of its previous version; its data stays,
+// and it can be installed again.
+func TestSDKRemove(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	e.app.Instance.StartSDKPlugins()
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	install := func(data []byte) int64 {
+		t.Helper()
+		code, v := admin.upload2(t, base, "package", data)
+		if code != 201 {
+			t.Fatalf("submit: %d %v", code, v)
+		}
+		id := int64(v["id"].(float64))
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, id), map[string]any{}, &rec, 200)
+		if rec["state"] != "active" {
+			t.Fatalf("install: %v", rec)
+		}
+		return id
+	}
+	loaded := func() bool { ok, _ := e.app.Instance.SDK.Loaded("example.hello"); return ok }
+	installed := filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "*")
+	v100 := install(helloPackage(t))
+	v110 := install(helloPackageOf(t, "1.1.0", "1.1.0", false))
+	// data of the plugin: a file in its own directory
+	data := filepath.Join(e.app.Config.Get().Storage.Path, "sdk-plugins", "example.hello", "keep.txt")
+	if err := os.WriteFile(data, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// only instance administrators
+	other := csUser(t, e, admin, "pkgremover", "core.plugins.manage")
+	other.must("POST", fmt.Sprintf("%s/%d/remove", base, v110), map[string]any{}, nil, 403)
+	admin.must("POST", fmt.Sprintf("%s/%d/remove", base, v100), map[string]any{}, nil, 409) // the previous version, not installed
+
+	var rec map[string]any
+	admin.must("POST", fmt.Sprintf("%s/%d/remove", base, v110), map[string]any{}, &rec, 200)
+	if dirs, _ := filepath.Glob(installed); rec["state"] != "removed" || loaded() || len(dirs) != 0 {
+		t.Fatalf("removed: %v, loaded %v, files %v", rec["state"], loaded(), dirs)
+	}
+	admin.must("GET", "/api/v1/x/example.hello/greeting", nil, nil, 404)
+	if b, err := os.ReadFile(data); err != nil || string(b) != "data" {
+		t.Fatalf("the plugin's data: %q %v", b, err)
+	}
+	admin.must("POST", fmt.Sprintf("%s/%d/remove", base, v110), map[string]any{}, nil, 409) // only once
+
+	// installed again: it runs and finds its data
+	install(helloPackageOf(t, "1.1.0", "1.1.0", false))
+	if !loaded() {
+		t.Fatal("installed again: not loaded")
+	}
+	if _, err := os.Stat(data); err != nil {
+		t.Fatalf("the plugin's data after installing again: %v", err)
+	}
+}
+
 // TestSDKInstallWhileSyncing: the sync of the installing process (here
 // set off every 20 ms by notifications) never removes a plugin being
 // installed or switched on, and never adds one being switched off.

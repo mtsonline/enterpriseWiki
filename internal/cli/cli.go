@@ -169,6 +169,7 @@ Plugins
   plugin sdk disable|enable ID  switch an installed plugin off (its data stays) or on
   plugin sdk rollback ID        go back from an installed plugin to its previous version
                                 (not after a version that changed stored data)
+  plugin sdk remove ID          remove an installed plugin; its data stays
   plugin sdk keys               the keys the wiki trusts for packages (change them with a
                                 request of the action core.plugins.sdk.keys: keys request)
   plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID

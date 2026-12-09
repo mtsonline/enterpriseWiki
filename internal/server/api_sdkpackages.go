@@ -165,6 +165,26 @@ func (s *Server) routesSDKPackages() {
 			map[string]any{"plugin": p.PluginID, "version": p.Version, "from_package": id})
 		return p, nil
 	})
+	// action: core.plugins.sdk.packages.remove (critical: remove an installed plugin; its data stays; needs a recent sign-in)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/remove", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		p, err := s.app.RemoveSDKPackage(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.package.remove", "sdk_package", p.ID, nil,
+			map[string]any{"plugin": p.PluginID, "version": p.Version})
+		return p, nil
+	})
 }
 
 // optionalID is a user id, or nil for the command line on the server.

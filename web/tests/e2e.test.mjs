@@ -721,6 +721,19 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
   await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).filter({ hasText: /(replaced|ersetzt)/i }).first().waitFor();
+
+  // removed: it stops, its data stays
+  await panel.getByRole('button', { name: /^(remove example\.package 1\.0\.0|example\.package 1\.0\.0 entfernen)$/i }).click();
+  const rm = page.locator('dialog[open]');
+  await rm.getByText(/(its data stays|seine daten bleiben)/i).waitFor();
+  await a11y('removing an SDK plugin');
+  await rm.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is removed|ist entfernt)/i }).first().waitFor();
+  await idle();
+  await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(removed \(data kept\)|entfernt \(daten bleiben\))/i }).first().waitFor();
+  const gone = errors.length;
+  await assert.rejects(call('GET', '/api/v1/x/example.package/status'), /: 404 /, 'removed: its actions are gone');
+  errors.splice(gone, errors.length - gone, ...errors.slice(gone).filter((e) => !/status of 404/.test(e)));
 });
 
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {

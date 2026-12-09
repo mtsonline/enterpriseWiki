@@ -227,6 +227,14 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
         await reload();
       });
   };
+  const remove = (p: HandedIn): void => {
+    formDialog(t('plugins.packages.remove_title', { id: p.plugin_id, version: p.version }),
+      h('p', null, t('plugins.packages.remove_help', { id: p.plugin_id })), t('plugins.packages.remove'), async () => {
+        await api.post(`admin/plugins/sdk/packages/${p.id}/remove`, {});
+        toast(t('plugins.packages.removed', { id: p.plugin_id }));
+        await reload();
+      });
+  };
   const label = (key: string, p: HandedIn) => t(key, { id: p.plugin_id, version: p.version });
   /** Going back: a button, or why it is possible only through the backup. */
   const back = (p: HandedIn): HTMLElement[] => {
@@ -243,9 +251,11 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
         return [button(t('plugins.packages.install'), () => installDialog(p, reload), { ariaLabel: label('plugins.packages.install_label', p) }),
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
-        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p)];
+        return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p),
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
       case 'disabled':
-        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p)];
+        return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p),
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
     }
     return [];
   };

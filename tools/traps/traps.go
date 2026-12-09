@@ -5287,6 +5287,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
 	},
 	{
+		ID: "package.remove-instance", About: "an administrator who is not an instance administrator removes an installed plugin",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "/remove\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n",
+		New:  "/remove\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRemove$",
+	},
+	{
 		ID: "package.cluster-failed", About: "in a cluster a package is switched on although a node reports it cannot run it",
 		File: "internal/app/sdkinstall.go",
 		Old:  "\t\tcase failed != \"\":\n",

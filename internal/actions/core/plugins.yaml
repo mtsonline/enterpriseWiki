@@ -227,6 +227,30 @@ actions:
         as: outsider
         path_params_json: '{"id": "1"}'
         status: 403
+  - id: core.plugins.sdk.packages.remove
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/packages/{id}/remove
+    summary:
+      text:
+        en: Remove an installed SDK plugin; its data stays
+        de: Ein installiertes SDK-Plugin entfernen; seine Daten bleiben
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.sdk.package.remove}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, remove], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "1"}'
+        status: 403
   - id: core.plugins.sdk.package.inspect
     category: CATEGORY_ACTION
     method: POST

@@ -260,7 +260,7 @@ type SDKPackage struct {
 	SHA256      string          `json:"sha256"`
 	Size        int64           `json:"size"`
 	Level       string          `json:"level"`
-	State       string          `json:"state"` // pending, refused, installing, updating, active, disabled, previous, retired, failed
+	State       string          `json:"state"` // pending, refused, installing, updating, active, disabled, previous, retired, removed, failed
 	Reason      string          `json:"reason,omitempty"`
 	Source      string          `json:"source"` // upload, inbox
 	View        *SDKPackageView `json:"view"`
@@ -478,7 +478,7 @@ func (a *App) RefuseSDKPackage(ctx context.Context, id int64, reason string, by 
 	return a.SDKPackage(ctx, id)
 }
 
-// pruneSDKPackages deletes refused, failed and retired packages after the
+// pruneSDKPackages deletes refused, failed, retired and removed packages after the
 // days of the expert setting, and their files when no other record names
 // them. An installation or update that was cut off (the process ended
 // while it ran; it takes at most sdkInstallWait) is marked failed and its
@@ -503,7 +503,7 @@ func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 		a.removeInstallDir(d)
 	}
 	days := limits.Value(a.Config.Get(), limits.SDKPackageKeepDays)
-	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages WHERE state IN ('refused', 'failed', 'retired')
+	rows, err = a.DB.Query(ctx, `DELETE FROM sdk_packages WHERE state IN ('refused', 'failed', 'retired', 'removed')
 		AND decided_at < now() - make_interval(days => $1) RETURNING sha256, dir`, days)
 	if err != nil {
 		return 0, err
