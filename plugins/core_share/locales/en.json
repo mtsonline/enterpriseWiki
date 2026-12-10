@@ -22,5 +22,9 @@
  "core.share.mail_message": "Message: {message}",
  "perm.core.share.use": "Share pages",
  "perm.core.share.use_help": "Notify users, groups and roles about a page or category they may see.",
- "plugin.name.core.share": "Share"
+ "plugin.name.core.share": "Share",
+ "limit.core.share.max_recipients": "People of one share",
+ "limit.core.share.max_recipients.help": "With how many people one share may go out at most.",
+ "limit.core.share.recipients_per_hour": "Shares per person and hour",
+ "limit.core.share.recipients_per_hour.help": "With how many people in all one person may share within an hour. This stops mass mail through sharing."
 }

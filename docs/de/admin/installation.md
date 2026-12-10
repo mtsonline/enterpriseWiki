@@ -274,9 +274,9 @@ Die XSS- und SQL-Regeln der WAF bringen für diese Felder deshalb wenig, und ohn
 
 - **Betrieb:** *Sperren* (Vorgabe) lehnt einen Angriff mit `403` ab (`waf_blocked`), sobald das Plugin eingeschaltet ist; *Nur protokollieren* lässt ihn durch und schreibt ihn nur ins Protokoll des Servers (`waf:` mit den Regeln, dem Pfad und der Adresse), zum Beispiel um neue Regeln oder eine strengere Stufe erst auszuprobieren. Beide Betriebsarten protokollieren, was sie finden.
 - **Strenge:** Paranoia-Stufe 1 (Vorgabe) oder 2.
-- **Nicht geprüft:** statische Dateien (`/assets/`) und hochgeladene Dateien; von anderen Inhalten höchstens `core.waf.body_kb` (Experteneinstellungen, Vorgabe 512 KB), der Rest geht ungeprüft weiter.
+- **Nicht geprüft:** statische Dateien (`/assets/`) und hochgeladene Dateien (bei Formularen mit Dateien prüft sie die Felder); von anderen Inhalten höchstens `core.waf.body_kb` (Experteneinstellungen, Vorgabe 512 KB), der Rest geht ungeprüft weiter.
 - **Aufwand** (gemessen mit 2 Kernen): etwa 1,5 ms je Seitenaufruf und 2–4 ms je gespeicherter Seite, etwa 20 MB Speicher; das Programm ist etwa 15 MB größer, ob das Plugin an ist oder nicht.
-- Lassen sich die Regeln nicht laden, läuft das Wiki ohne Firewall weiter und protokolliert das.
+- **Wenn eine Anfrage nicht geprüft werden kann** (die Regeln laden nicht, ein Fehler der Prüfung): Vorgabe *Ablehnen* (`403`, `waf_unchecked`), wahlweise *Durchlassen und protokollieren* (Einstellung `on_error: pass` des Plugins). Laden die Regeln nicht, lehnt das Wiki mit *Ablehnen* auch die Administration ab. Schalten Sie das Plugin dann mit `ewiki plugin disable core.waf` ab; die Kommandozeile geht an der Firewall vorbei.
 - Getestet in `internal/server/waf_plugin_test.go`: anfangs aus; eingeschaltet sperrt sie sofort; *Nur protokollieren* lässt Angriffe durch; *Sperren* lehnt Angriffe in Adressen von Seiten und der API ab; Seiten mit Code, SQL und HTML lassen sich weiter speichern (auch mit `PUT`) und suchen; statische Dateien werden nicht geprüft.
 
 **Wenn das Wiki trotzdem gesperrt wird.** Das Log der WAF nennt die Regel (`[id "…"]`), zum Beispiel `/var/log/apache2/modsec_audit.log`. Bitte melden Sie sie.

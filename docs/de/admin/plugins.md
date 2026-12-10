@@ -388,7 +388,7 @@ Core-Plugins sind vollwertiger Code mit Zugriff auf Datenbank und Server. Instal
 | `macro.shell` | Makro | Ausgabe eines Shell-Befehls, nur nach exakter Freigabe durch einen Superadmin, standardmäßig aus |
 | `macro.http` | Makro | Ergebnis eines HTTP-Abrufs, nur Adressen aus der Allow-Liste |
 | `core.comments` | Allgemein | Kommentare und Antworten unter Seiten |
-| `core.share` | Allgemein | Seiten und Kategorien mit Personen, Gruppen und Rollen teilen (ändert keine Rechte) |
+| `core.share` | Allgemein | Seiten und Kategorien mit Personen, Gruppen und Rollen teilen (ändert keine Rechte; höchstens `core.share.max_recipients` Personen je Teilen und `core.share.recipients_per_hour` je Person und Stunde, Experteneinstellungen) |
 | `core.mentions` | Allgemein | @Erwähnungen in Seiten und Kommentaren mit Vorschlägen beim Tippen |
 | `core.reactions` | Allgemein | Emoji-Reaktionen auf Seiten, Kategorien und Kommentare; jedes Emoji, Sperrliste unter *Administration → Reaktionen*; Benachrichtigung des Autors (E-Mail standardmäßig aus) |
 | `core.favorites` | Allgemein | persönliche Favoriten (Stern bei Seiten und Kategorien), Liste als Baustein der Platzierung (Vorgabe: Seitenleiste; dort ausgeblendet nur im Profil) und im Profil |
