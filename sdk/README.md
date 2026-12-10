@@ -55,6 +55,7 @@ The tool of the SDK runs without a wiki. The SDK is not published as a module ye
 ewiki-plugin new --sdk PATH/TO/sdk acme.timesheet   # builds and passes lint and its tests
 cd acme.timesheet && go mod tidy && go test ./...
 ewiki-plugin lint .                       # check it like the wiki, and the rules of the project
+ewiki-plugin test .                       # run it as the wiki does
 mkdir -p dist/bin/linux-amd64 && cp plugin.yaml dist/
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/bin/linux-amd64/acme.timesheet .
 ewiki-plugin pack dist acme.timesheet.ewp
@@ -67,6 +68,10 @@ ewiki-plugin sign acme.timesheet.ewp YOUR.key   # ewiki-plugin keygen YOUR makes
   German (also the titles of the settings), a permissive licence, migrations numbered without a gap and only with a
   database of their own, no key or token in the directory, `gofmt` and `go vet`. Texts and licence are warnings for
   plugins of others; `--strict` makes them errors.
+- `test` builds the plugin and starts it as the wiki does: handshake with the SHA-256 of `plugin.yaml`, `Start`,
+  `Ping`, every `GET` action without parameters as a signed-in person (status and response schema as the manifest
+  says), `Stop`, and the end of the process when its standard input closes. Package `plugintest` does the same in
+  the plugin's own Go tests.
 
 The SDK will be the stable interface for plugins that run as their own, isolated process next to Enterprise Wiki:
 a versioned contract (`ewiki.plugin.v1`, Protobuf over gRPC on a Unix socket), signed packages, permissions that an

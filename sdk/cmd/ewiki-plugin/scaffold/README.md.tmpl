@@ -8,6 +8,7 @@ An SDK plugin of Enterprise Wiki, made with `ewiki-plugin new`.
 go mod tidy                      # fetch the dependencies
 go test ./...                    # the tests of the plugin
 ewiki-plugin lint .              # check the manifest and the code like the wiki
+ewiki-plugin test .              # run it as the wiki does: handshake, Start, Ping, GET actions
 ```
 
 The package holds the program, not the source: build it for Linux into

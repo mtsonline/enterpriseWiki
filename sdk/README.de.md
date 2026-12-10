@@ -57,6 +57,7 @@ auf den Checkout zeigen:
 ewiki-plugin new --sdk PFAD/ZU/sdk acme.timesheet   # baut, besteht lint und seine Tests
 cd acme.timesheet && go mod tidy && go test ./...
 ewiki-plugin lint .                       # prüft wie das Wiki und nach den Regeln des Projekts
+ewiki-plugin test .                       # startet es wie das Wiki
 mkdir -p dist/bin/linux-amd64 && cp plugin.yaml dist/
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/bin/linux-amd64/acme.timesheet .
 ewiki-plugin pack dist acme.timesheet.ewp
@@ -69,6 +70,10 @@ ewiki-plugin sign acme.timesheet.ewp IHR.key    # den Schlüssel macht ewiki-plu
   Deutsch (auch die Titel der Einstellungen), eine freizügige Lizenz, Migrationen ohne Lücke nummeriert und nur mit
   eigener Datenbank, kein Schlüssel und kein Token im Ordner, `gofmt` und `go vet`. Texte und Lizenz sind bei fremden
   Plugins Warnungen; `--strict` macht sie zu Fehlern.
+- `test` baut das Plugin und startet es wie das Wiki: Handschlag mit der SHA-256 von `plugin.yaml`, `Start`, `Ping`,
+  jede `GET`-Aktion ohne Parameter als angemeldete Person (Status und Antwort-Schema wie im Manifest), `Stop` und das
+  Ende des Prozesses, wenn seine Standardeingabe schließt. Das Paket `plugintest` macht dasselbe in den eigenen
+  Go-Tests des Plugins.
 
 Das SDK wird die stabile Schnittstelle für Plugins, die als eigener, abgeschotteter Prozess neben Enterprise Wiki
 laufen: ein versionierter Vertrag (`ewiki.plugin.v1`, Protobuf über gRPC auf einem Unix-Socket), signierte Pakete,

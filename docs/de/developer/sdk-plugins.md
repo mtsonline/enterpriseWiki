@@ -19,6 +19,7 @@ Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und sprich
 ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
 cd ../acme.timesheet && go mod tidy && go test ./...
 ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als Fehler
+ewiki-plugin test .           # startet das Plugin wie das Wiki
 ```
 
 - **`new`** schreibt `plugin.yaml` (ein Recht, eine Aktion `GET hello`, alle Texte auf Englisch und Deutsch), `main.go`, `main_test.go`, `go.mod` (mit `replace` auf das SDK, solange es nicht veröffentlicht ist) und eine `README.md` mit den nächsten Schritten. Es schreibt nie in einen Ordner, der nicht leer ist; die ID muss der Namensraum-Regel folgen, `core.` ist dem Kern vorbehalten.
@@ -30,6 +31,13 @@ ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als 
   - `gofmt` und `go vet`.
 
   Texte und Lizenz sind bei Plugins anderer Anbieter Warnungen; `--strict` macht sie zu Fehlern (so gelten sie für die Plugins des Projekts).
+- **`test`** baut das Plugin (oder nimmt das Programm aus `--program`) und startet es als echten Prozess wie das Wiki. Es prüft:
+  - den Handschlag: Startgeheimnis, Plugin-ID und die SHA-256 von `plugin.yaml` (ein Programm, das mit einer anderen `plugin.yaml` gebaut wurde, wird abgewiesen);
+  - `Start` und `Ping` (der Zustand muss OK sein);
+  - jede `GET`-Aktion ohne Pfad- und Pflicht-Parameter, aufgerufen als angemeldete Person: Der Status muss `success_status` sein, die Antwort muss zum Antwort-Schema passen;
+  - `Stop` und das Ende des Prozesses, wenn seine Standardeingabe schließt.
+
+  Aktionen, die Daten ändern oder Parameter brauchen, prüfen die eigenen Tests des Plugins; dafür gibt es das Paket [`plugintest`](../../../sdk/plugintest/plugintest.go) (`Start`, `Do`, `Close`). Rechte, Proxy und die Dienste des Wirts prüft nur ein Wiki. Ein Plugin mit eigener Datenbank bekommt mit `--database URL` ein Schema, in dem die Migrationen schon angewendet sind.
 - Das Paket baut `pack` aus dem Programm, nicht aus den Quellen (siehe [Paket bauen](#paket-bauen)); die `README.md` des neuen Plugins nennt die Befehle.
 
 ## Das Beispiel-Plugin

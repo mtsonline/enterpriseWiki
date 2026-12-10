@@ -6021,4 +6021,25 @@ var traps = []trap{
 		New:  "\tif entries, err := os.ReadDir(dir); err == nil && len(entries) > 99 {",
 		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestNewRefuses$",
 	},
+	{
+		ID: "sdk.plugintest-manifest", About: "plugintest starts a program built with another plugin.yaml",
+		File: "sdk/plugintest/plugintest.go",
+		Old:  "\tcase !bytes.Equal(req.GetManifestSha256(), h.sum[:]):",
+		New:  "\tcase !bytes.Equal(req.GetManifestSha256(), h.sum[:]) && false:",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/plugintest", Tests: "^TestHandshakeRefused$",
+	},
+	{
+		ID: "sdk.test-schema", About: "ewiki-plugin test accepts an answer outside the response schema",
+		File: "sdk/cmd/ewiki-plugin/test.go",
+		Old:  "\tif err := schema.Validate(doc); err != nil {",
+		New:  "\tif err := schema.Validate(doc); err != nil && false {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestTestCommand$",
+	},
+	{
+		ID: "sdk.test-status", About: "ewiki-plugin test accepts a status other than the manifest promises",
+		File: "sdk/cmd/ewiki-plugin/test.go",
+		Old:  "\tif res.Status != want {",
+		New:  "\tif res.Status != want && false {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestTestCommand$",
+	},
 }

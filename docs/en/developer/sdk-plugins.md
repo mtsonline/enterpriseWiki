@@ -19,6 +19,7 @@ An **SDK plugin** runs as a process of its own, confined by the wiki, and talks 
 ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
 cd ../acme.timesheet && go mod tidy && go test ./...
 ewiki-plugin lint .           # with --strict the rules of the project are errors
+ewiki-plugin test .           # starts the plugin as the wiki does
 ```
 
 - **`new`** writes `plugin.yaml` (a permission, an action `GET hello`, every text in English and German), `main.go`, `main_test.go`, `go.mod` (with a `replace` to the SDK while it is not published) and a `README.md` with the next steps. It never writes into a directory that is not empty; the id must follow the namespace rule, `core.` is the core's.
@@ -30,6 +31,13 @@ ewiki-plugin lint .           # with --strict the rules of the project are error
   - `gofmt` and `go vet`.
 
   Texts and licence are warnings for plugins of other vendors; `--strict` makes them errors (as they are for the project's own plugins).
+- **`test`** builds the plugin (or takes the program from `--program`) and starts it as a real process, as the wiki does. It checks:
+  - the handshake: start secret, plugin id and the SHA-256 of `plugin.yaml` (a program built with another `plugin.yaml` is refused);
+  - `Start` and `Ping` (the state must be OK);
+  - every `GET` action without path or required parameters, called as a signed-in person: the status must be `success_status`, the answer must match the response schema;
+  - `Stop` and the end of the process when its standard input closes.
+
+  Actions that change data or need parameters are checked by the plugin's own tests; package [`plugintest`](../../../sdk/plugintest/plugintest.go) (`Start`, `Do`, `Close`) is made for that. Permissions, the proxy and the host's services are checked only by a wiki. A plugin with its own database gets a schema with `--database URL` in which the migrations have already run.
 - `pack` builds the package from the program, not from the sources (see [Packaging](#packaging)); the `README.md` of the new plugin names the commands.
 
 ## The example plugin

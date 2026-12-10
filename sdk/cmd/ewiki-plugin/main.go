@@ -9,6 +9,11 @@
 //	                                 rules of the project (texts in English
 //	                                 and German, permissive licence, numbered
 //	                                 migrations, no secrets, gofmt, go vet)
+//	ewiki-plugin test [--program FILE] [--database URL] DIR
+//	                                 run the plugin as the wiki does:
+//	                                 handshake, Start, Ping, every GET
+//	                                 action without parameters against the
+//	                                 manifest, Stop, end
 //	ewiki-plugin pack DIR OUT.ewp    pack a plugin laid out in DIR
 //	ewiki-plugin check FILE.ewp      read a package as the wiki does
 //	ewiki-plugin keygen NAME         make a signing key: NAME.key (secret), NAME.pub
@@ -45,6 +50,7 @@ import (
 
 const usage = `usage: ewiki-plugin new [--module PATH] [--author NAME] [--sdk DIR] ID [DIR]
        ewiki-plugin lint [--strict] DIR
+       ewiki-plugin test [--program FILE] [--database URL] DIR
        ewiki-plugin pack DIR OUT.ewp
        ewiki-plugin check FILE.ewp
        ewiki-plugin keygen NAME
@@ -65,6 +71,8 @@ func run(args []string, out io.Writer) error {
 		return newPlugin(args[1:], out)
 	case len(args) >= 1 && args[0] == "lint":
 		return lint(args[1:], out)
+	case len(args) >= 1 && args[0] == "test":
+		return testPlugin(args[1:], out)
 	case len(args) == 3 && args[0] == "pack":
 		return packTo(args[1], args[2], out)
 	case len(args) == 2 && args[0] == "check":
