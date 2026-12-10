@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"sync"
@@ -124,6 +126,10 @@ Include @owasp_crs/*.conf
 `, level, bodyLimit, Exclusions)
 }
 
+// BuildWAF builds the firewall from its configuration (a variable, so tests
+// can make loading the rules fail).
+var BuildWAF = coraza.NewWAF
+
 // get returns the WAF for the current settings, built once per change.
 func (p *Plugin) get() (coraza.WAF, error) {
 	_, level := p.settings()
@@ -134,12 +140,30 @@ func (p *Plugin) get() (coraza.WAF, error) {
 	if p.built == key && (p.waf != nil || p.err != nil) {
 		return p.waf, p.err
 	}
-	p.waf, p.err = coraza.NewWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(Directives(level, limit)))
+	p.waf, p.err = BuildWAF(coraza.NewWAFConfig().WithRootFS(coreruleset.FS).WithDirectives(Directives(level, limit)))
 	p.built = key
 	if p.err != nil {
 		p.host.Log.Error("waf: rules not loaded", "err", p.err)
 	}
 	return p.waf, p.err
+}
+
+// passOnError reports whether a request the firewall could not check
+// passes (setting on_error "pass"); by default it is refused (decision of
+// the project owner, 09.12.2026, security review R7).
+func (p *Plugin) passOnError() bool {
+	v, _ := p.host.Settings()["on_error"].(string)
+	return v == "pass"
+}
+
+// unchecked answers a request the firewall could not check.
+func (p *Plugin) unchecked(r *http.Request, clientIP string, err error) error {
+	pass := p.passOnError()
+	p.host.Log.Warn("waf: request not checked", "err", err, "passed", pass, "ip", clientIP, "method", r.Method, "path", r.URL.Path)
+	if pass {
+		return nil
+	}
+	return &apperr.Error{Status: http.StatusForbidden, Code: "waf_unchecked", Msg: "the web application firewall could not check this request"}
 }
 
 // FilterRequest implements coreplugin.RequestFilter.
@@ -149,9 +173,9 @@ func (p *Plugin) FilterRequest(r *http.Request, clientIP string) error {
 	}
 	waf, err := p.get()
 	if err != nil {
-		// the rules are compiled in; if they cannot load, the wiki keeps
-		// working (it checks every input itself) and the error is logged
-		return nil
+		// the rules are compiled in and normally load; if not, the setting
+		// on_error decides (logged either way)
+		return p.unchecked(r, clientIP, err)
 	}
 	mode, _ := p.settings()
 	limit := p.host.Limit("core.waf.body_kb") << 10
@@ -174,19 +198,25 @@ func (p *Plugin) FilterRequest(r *http.Request, clientIP string) error {
 	it := tx.ProcessRequestHeaders()
 	if it == nil {
 		ct := strings.ToLower(r.Header.Get("Content-Type"))
-		if r.Body != nil && r.Body != http.NoBody && !strings.HasPrefix(ct, "multipart/") {
+		if r.Body != nil && r.Body != http.NoBody {
 			buf, err := io.ReadAll(io.LimitReader(r.Body, limit))
 			// the handler reads the same bytes, then the rest
 			r.Body = readCloser{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
 			if err != nil {
 				return err // e.g. the body is larger than the request limit
 			}
-			if _, _, err := tx.WriteRequestBody(buf); err != nil {
-				return nil
+			if strings.HasPrefix(ct, "multipart/") {
+				// the fields of a form with files, not the files: those the
+				// wiki checks by their content
+				for _, f := range multipartFields(r.Header.Get("Content-Type"), buf, limit) {
+					tx.AddPostRequestArgument(f[0], f[1])
+				}
+			} else if _, _, err := tx.WriteRequestBody(buf); err != nil {
+				return p.unchecked(r, clientIP, err)
 			}
 		}
 		if it, err = tx.ProcessRequestBody(); err != nil {
-			return nil
+			return p.unchecked(r, clientIP, err)
 		}
 	}
 	if it == nil {
@@ -204,6 +234,28 @@ func (p *Plugin) FilterRequest(r *http.Request, clientIP string) error {
 		return nil
 	}
 	return &apperr.Error{Status: http.StatusForbidden, Code: "waf_blocked", Msg: "the web application firewall refused this request"}
+}
+
+// multipartFields are the fields without a file name in the first bytes
+// (buf) of a multipart body, as name and value; a field cut off at the end
+// of buf counts with the part that is there.
+func multipartFields(contentType string, buf []byte, limit int64) [][2]string {
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil || params["boundary"] == "" {
+		return nil
+	}
+	mr := multipart.NewReader(bytes.NewReader(buf), params["boundary"])
+	var out [][2]string
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return out // the end, or the end of the bytes read
+		}
+		if part.FileName() == "" {
+			v, _ := io.ReadAll(io.LimitReader(part, limit))
+			out = append(out, [2]string{part.FormName(), string(v)})
+		}
+	}
 }
 
 type readCloser struct {

@@ -24,7 +24,7 @@
       "min": 16,
       "max": 10240,
       "label": "Request body checked by the firewall",
-      "help": "The firewall checks at most this much of a request body; the rest is passed on unchecked (the wiki checks every input itself). File uploads are not checked by the firewall."
+      "help": "The firewall checks at most this much of a request body; the rest is passed on unchecked (the wiki checks every input itself). Of a form with files it checks the fields, not the files."
     }
   ]
 }

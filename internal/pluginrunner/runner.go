@@ -69,6 +69,7 @@ const (
 	maxMemory    = 64 << 30
 	maxFile      = 1 << 40
 	maxOpenFiles = 65536
+	maxProcesses = 1 << 20
 	maxStdin     = 64 << 10
 	// requests older or newer than this are refused (clock of one host)
 	maxSkew = 30 * time.Second
@@ -109,6 +110,7 @@ type SpawnRequest struct {
 	OpenFiles   uint64 `json:"open_files"`
 	MemoryBytes uint64 `json:"memory_bytes"`
 	FileBytes   uint64 `json:"file_bytes"`
+	Processes   uint64 `json:"processes"`
 }
 
 // SpawnResponse names the run.
@@ -281,7 +283,7 @@ func (s *Server) checkSpawn(req SpawnRequest) error {
 		return errors.New("directory: not the plugin's own below the data directory")
 	}
 	if req.MemoryBytes == 0 || req.MemoryBytes > maxMemory || req.FileBytes == 0 || req.FileBytes > maxFile ||
-		req.OpenFiles == 0 || req.OpenFiles > maxOpenFiles {
+		req.OpenFiles == 0 || req.OpenFiles > maxOpenFiles || req.Processes == 0 || req.Processes > maxProcesses {
 		return errors.New("limits outside their ranges")
 	}
 	return nil
@@ -320,7 +322,7 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 	}
 	prog, _ := within(s.cfg.Programs, req.Program)
 	lim := sdkhost.DefaultLimits()
-	lim.OpenFiles, lim.MemoryBytes, lim.FileBytes = req.OpenFiles, req.MemoryBytes, req.FileBytes
+	lim.OpenFiles, lim.MemoryBytes, lim.FileBytes, lim.Processes = req.OpenFiles, req.MemoryBytes, req.FileBytes, req.Processes
 	p, err := sdkhost.LocalSpawner{}.Spawn(sdkhost.SpawnSpec{ID: req.ID, Binary: prog, Dir: req.Dir,
 		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff}, Limits: lim})
 	if err != nil {

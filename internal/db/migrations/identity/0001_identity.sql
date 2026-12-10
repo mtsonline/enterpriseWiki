@@ -33,6 +33,10 @@ CREATE TABLE users (
     disabled_by    text NOT NULL DEFAULT '' CHECK (disabled_by IN ('', 'directory')),
     failed_logins  int NOT NULL DEFAULT 0,
     locked_until   timestamptz,
+    -- wrong answers of a second factor, counted per account (a correct
+    -- password does not reset them, a correct answer does)
+    mfa_failures     int NOT NULL DEFAULT 0,
+    mfa_locked_until timestamptz,
     attributes     jsonb NOT NULL DEFAULT '{}',
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),

@@ -115,8 +115,10 @@ func (c *imapClient) cmd(format string, args ...any) ([]response, error) {
 			if err != nil {
 				break
 			}
-			if n > 50<<20 {
-				return nil, errors.New("IMAP literal too large")
+			if n < 0 || n > 50<<20 {
+				// a negative length would end the process (make panics):
+				// the server of the mailbox is not trusted (security review T3)
+				return nil, errors.New("IMAP literal of an invalid size")
 			}
 			buf := make([]byte, n)
 			if _, err := io.ReadFull(c.r, buf); err != nil {

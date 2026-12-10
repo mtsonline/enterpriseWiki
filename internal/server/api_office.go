@@ -356,6 +356,26 @@ func formCSP(cfg *config.Config) string {
 	return b.String()
 }
 
+// imageCSP returns the img-src additions: https: when every server is
+// allowed, else media.image_allow (each entry checked again, the file can
+// be edited by hand). Images from elsewhere would tell those servers who
+// reads a page and when.
+func imageCSP(cfg *config.Config) string {
+	if cfg.Media.ImageAllowAll {
+		return " https:"
+	}
+	var b strings.Builder
+	for i, o := range cfg.Media.ImageAllow {
+		if i >= config.MaxEmbedOrigins {
+			break
+		}
+		if config.EmbedOrigin(o) {
+			b.WriteString(" " + o)
+		}
+	}
+	return b.String()
+}
+
 // validOrigin accepts only scheme://host[:port] (https or http) without paths
 // or characters that could break the header.
 func validOrigin(o string) bool {

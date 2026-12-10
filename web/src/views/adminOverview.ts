@@ -127,7 +127,7 @@ function securityTile(sec: NonNullable<Overview['security']>, st: Overview): HTM
     sec.providers.length ? h('ul', { class: 'ew-ov-list' }, ...sec.providers.map((p) => h('li', null, `${p.name} (${p.id}): `,
       p.required >= 2 ? badge('ok', t('overview.mfa_required', { n: p.required })) : badge('info', t('overview.mfa_one'))))) : h('p', null, '–'),
     sec.factors === 0 ? h('p', { class: 'ew-help' }, t('overview.mfa_no_factors')) : null,
-    statusList(st, ['logins', 'forward']));
+    statusList(st, ['logins', 'transport', 'forward']));
 }
 
 function pluginsTile(pl: NonNullable<Overview['plugins']>, st: Overview): HTMLElement {

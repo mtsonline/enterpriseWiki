@@ -665,7 +665,8 @@ func (v *vu) editor(st *sharedState, joined *[5]bool) {
 		_ = r.JSON(&vs)
 		v.ok("media", "both versions are kept", r.Status == 200 && len(vs) == 2, "status %d, %d versions: %s", r.Status, len(vs), r.Text(120))
 		v.want("media", "where a medium is used", c.DoOp("read: medium usage", "GET", p("/api/v1/media/%d/usage", m.ID), nil), 200)
-		v.want("media", "deleting a medium needs the right to manage (editors are refused)", c.DoOp("denied: medium delete", "DELETE", p("/api/v1/media/%d", m.ID), nil), 403)
+		// deleting is a right of its own (core.files.delete), which editors have
+		v.want("media", "editors may delete a medium (core.files.delete)", c.DoOp("write: medium delete", "DELETE", p("/api/v1/media/%d", m.ID), nil), 204, 200)
 	}
 
 	// ---- blog, FAQ, calendar

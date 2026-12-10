@@ -34,7 +34,7 @@ type User struct {
 	Email       string     `json:"email"`
 	Language    string     `json:"language"`
 	Disabled    bool       `json:"disabled"`
-	LockedUntil *time.Time `json:"locked_until"`
+	LockedUntil *time.Time `json:"locked_until"` // after failed passwords or answers of a second factor
 	CreatedAt   time.Time  `json:"created_at"`
 	LastLoginAt *time.Time `json:"last_login_at"`
 	Groups      []int64    `json:"groups"`
@@ -242,7 +242,7 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
 			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
@@ -280,7 +280,7 @@ func (s *Service) GetUser(ctx context.Context, id int64) (*User, error) {
 	if err := perm.Require(ctx, "core.users.manage"); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
 			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
@@ -466,6 +466,8 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 				password_hash = COALESCE($5, password_hash),
 				failed_logins = CASE WHEN $6 THEN 0 ELSE failed_logins END,
 				locked_until = CASE WHEN $6 THEN NULL ELSE locked_until END,
+				mfa_failures = CASE WHEN $6 THEN 0 ELSE mfa_failures END,
+				mfa_locked_until = CASE WHEN $6 THEN NULL ELSE mfa_locked_until END,
 				upload_quota_mb = CASE WHEN $7::bigint IS NULL THEN upload_quota_mb WHEN $7 < 0 THEN NULL ELSE $7 END,
 				updated_at = now()
 			WHERE id=$1`, id, in.DisplayName, in.Language, in.Disabled, hash, in.Unlock, in.UploadQuotaMB); err != nil {
