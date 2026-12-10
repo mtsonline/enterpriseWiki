@@ -6717,6 +6717,48 @@ test('newsletter sign-up (external): the browser sends the address straight to a
   }
 });
 
+test('images of other servers: a note with a link until the administration allows the server', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.media ?? {};
+  // the other server, answered here (the test runs without the internet)
+  let asked = 0;
+  await page.route('https://img.example.com/**', async (r) => {
+    asked++;
+    await r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  });
+  try {
+    const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Pictures ${run}` } })).id;
+    const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Pictures ${run}`, lang: 'en',
+      body: { format: 'markdown', source: 'Our team: ![The team](https://img.example.com/team.png)\n' } });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    // not allowed: a note with a link, and the browser never asked the server
+    const note = page.locator('.ew-ext-img');
+    await note.waitFor();
+    assert.match(await note.innerText(), /The team/);
+    assert.equal(await note.getByRole('link').getAttribute('href'), 'https://img.example.com/team.png');
+    assert.equal(await page.locator('img[src^="https://img.example.com"]').count(), 0);
+    assert.equal(asked, 0, 'the other server was asked before it was allowed');
+    await a11y('note for an image of another server');
+    // an administrator allows the server in the settings (Media)
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    await page.getByLabel(/^(servers allowed for images in content|erlaubte server für bilder in inhalten)/i).fill('https://img.example.com');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
+    assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.image_allow, ['https://img.example.com']);
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const img = page.getByRole('img', { name: 'The team' });
+    await img.waitFor();
+    await page.waitForFunction(() => [...document.images].some((i) => i.src.startsWith('https://img.example.com') && i.complete && i.naturalWidth > 0));
+    assert.equal(await page.locator('.ew-ext-img').count(), 0);
+  } finally {
+    await page.unroute('https://img.example.com/**');
+    await page.goto(`${BASE}/`);
+    await call('PUT', '/api/v1/admin/settings', { media: { ...before, image_allow: before.image_allow ?? [], image_allow_all: false } });
+  }
+});
+
 test('blocks B, part 6: the sign-in box leads guests to the sign-in page and back, and signs out', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Members ${run}` } })).id;
   await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });

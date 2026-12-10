@@ -56,6 +56,8 @@ Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-ut
 | `token_ttl` | Gültigkeit des Zugangsschlüssels eines Office-Programms für eine Datei (1m–24h) | `10h` |
 | `embed_allow` | Dienste, deren Videos und Seiten im Inhalt eingebettet werden dürfen (Baustein *Externes Video oder Einbettung*), als Origin (`https://player.vimeo.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `frame-src` für sie. Auch unter *Administration → Einstellungen → Medien* | leer (nichts von außen) |
 | `form_allow` | Dienste, an die der Baustein *Newsletter-Anmeldung (extern)* die E-Mail-Adresse der lesenden Person senden darf, als Origin (`https://news.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `form-action` für sie. Auch unter *Administration → Einstellungen → Medien* | leer (kein Formular sendet etwas nach außen) |
+| `image_allow` | Server, deren Bilder Inhalte zeigen dürfen, als Origin (`https://images.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `img-src` für sie. Ein Bild eines anderen Servers zeigt stattdessen einen Hinweis mit Link: Ein Browser, der es lädt, verrät dem Server, wer die Seite liest und wann. Auch unter *Administration → Einstellungen → Medien* | leer (Bilder nur aus dem Wiki) |
+| `image_allow_all` | Bilder aller Server erlauben (`img-src https:`); nicht empfohlen | `false` |
 
 Details: [Office-Programme](office.md).
 

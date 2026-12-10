@@ -690,7 +690,7 @@ interface Settings {
     i18n: { default_language: string; languages: string[] };
     auth: { order: string[]; session_ttl: string; session_idle?: string; photo_visibility?: string; photo_visibility_max?: string; photo_visibility_fixed?: boolean; api_key_max_ttl: string; ssh_token_ttl: string; max_login_failures: number; lockout_duration: string; min_password_length: number };
     retention: { revisions_keep_days: number; revisions_keep_min: number; revisions_all_days: number; revisions_daily_days: number; revisions_weekly_days: number; trash_days: number; audit_days: number };
-    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null };
+    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null; image_allow?: string[] | null; image_allow_all?: boolean };
     lists?: { max_items?: number };
     people?: { email_visibility?: string; email_hide_allowed?: boolean; mention_display?: string };
     mode: string;
@@ -789,6 +789,9 @@ async function settings(panel: HTMLElement): Promise<void> {
   embedAllow.placeholder = 'https://www.youtube-nocookie.com';
   const formAllow = textArea({ value: (mediaCfg.form_allow ?? []).join('\n'), rows: 3 });
   formAllow.placeholder = 'https://news.example.com';
+  const imageAllow = textArea({ value: (mediaCfg.image_allow ?? []).join('\n'), rows: 3 });
+  imageAllow.placeholder = 'https://images.example.com';
+  const imageAllowAll = checkbox(t('settings.image_allow_all'), !!mediaCfg.image_allow_all, { help: t('settings.image_allow_all_help') });
   // people: who sees e-mail addresses, and whether a person may hide their own
   const mailVis = select(['users', 'permission', 'nobody'].map((v) => ({ value: v, label: t(`settings.email_vis_${v}`) })), c.people?.email_visibility || 'users');
   const mailHide = checkbox(t('settings.email_hide_allowed'), c.people?.email_hide_allowed !== false, { help: t('settings.email_hide_allowed_help') });
@@ -821,7 +824,8 @@ async function settings(panel: HTMLElement): Promise<void> {
     fs(t('settings.media'), field(t('settings.viewer'), viewer, { help: t('settings.viewer_help') }), openExternal.el,
       field(t('settings.office_token_ttl'), tokenTTL, { help: t('settings.office_token_ttl_help') }),
       field(t('settings.embed_allow'), embedAllow, { help: t('settings.embed_allow_help') }),
-      field(t('settings.form_allow'), formAllow, { help: t('settings.form_allow_help') })),
+      field(t('settings.form_allow'), formAllow, { help: t('settings.form_allow_help') }),
+      field(t('settings.image_allow'), imageAllow, { help: t('settings.image_allow_help') }), imageAllowAll.el),
     fs(t('settings.readability'), h('p', { class: 'ew-help' }, t('settings.readability_help')), field(t('settings.readability_mode'), rhMode),
       field(t('settings.readability_sentence_words'), rhWords, { help: t('settings.readability_sentence_words_help') }),
       field(t('settings.readability_word_letters'), rhLetters, { help: t('settings.readability_word_letters_help') })),
@@ -855,7 +859,8 @@ async function settings(panel: HTMLElement): Promise<void> {
         auth: { ...c.auth, order: order.value.split(',').map((x) => x.trim()).filter(Boolean), session_ttl: sessionTTL.value, session_idle: sessionIdle.value.trim(),
           photo_visibility: photoDef.value, photo_visibility_max: photoMax.value, photo_visibility_fixed: photoFixed.input.checked, api_key_max_ttl: keyTTL.value, ssh_token_ttl: sshTTL.value, max_login_failures: Number(fails.value), lockout_duration: lockout.value, min_password_length: Number(minPw.value) },
         retention: { ...c.retention, revisions_keep_days: Number(keepDays.value), revisions_keep_min: Number(keepMin.value), revisions_all_days: thin[0], revisions_daily_days: thin[1], revisions_weekly_days: thin[2], trash_days: Number(trashDays.value), audit_days: Number(auditDays.value) },
-        media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean) },
+        media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean),
+          image_allow: imageAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), image_allow_all: imageAllowAll.input.checked },
         lists: { ...c.lists, max_items: Number(listsMax.value) || 0 },
         people: { ...c.people, email_visibility: mailVis.value, email_hide_allowed: mailHide.input.checked, mention_display: mentionShow.value },
       });
