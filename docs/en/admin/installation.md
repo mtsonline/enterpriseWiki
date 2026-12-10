@@ -20,6 +20,7 @@ docker compose up -d     # start – and for updates
   `./data/wiki` (`config.yaml`, uploaded files). Other places: change the paths in `docker-compose.yml`.
 - **Access to Docker:** the user who installs and later starts the wiki must be able to use Docker: as a member of the group `docker` or with rootless Docker. `./docker-setup.sh` checks this with `docker info` and otherwise stops with an explanation. Fix: `sudo usermod -aG docker USER`, then log out and in again (the new group only applies to a new login) and run `./docker-setup.sh` again.
 - **Wiki, database and proxy never run as root:** they always run as `EWIKI_UID:EWIKI_GID` from `.env` (`user:` in `docker-compose.yml`), also when someone starts `docker compose up -d` as root (tested in `scripts/test-docker-setup-root.sh`). Only the optional CrowdSec, Collabora and OnlyOffice need root inside their own container; they are reachable only through the proxy. `./data` belongs to this user. Existing installations: run `./docker-setup.sh` again; it enters missing IDs and corrects the owners in `./data` (with `sudo` if needed). Then `docker compose up -d`.
+- **The wiki's container is locked down:** the file system is read-only except `/data`, `/plugins` and `/tmp` (in memory). The container has no capabilities, never gains new ones (`no-new-privileges`) and at most `EWIKI_PIDS` processes and threads (default 4096). The wiki is reachable only on this computer (`127.0.0.1`), unless `./docker-setup.sh` entered another address in `EWIKI_PORT`.
 - **Automatic updates:** `./docker-setup.sh` asks whether new releases are installed automatically (default yes, daily at 03:30, with a database backup first). `scripts/update-docker.sh` on the server does this, not the wiki itself; details in [operations.md](operations.md#docker-automatic-updates-with-the-update-helper).
 - The ready-made image `ghcr.io/mtsonline/enterprisewiki:${EWIKI_IMAGE_TAG}` (amd64 and arm64, the newest version on every
   `docker compose up -d`) and the official image
@@ -273,9 +274,9 @@ The XSS and SQL rules of the WAF therefore add little for these fields, and with
 
 - **Mode:** *Block* (default) refuses an attack with `403` (`waf_blocked`) as soon as the plugin is switched on; *Log only* lets it pass and only writes it to the server log (`waf:` with the rules, path and address), for example to try new rules or a stricter level first. Both modes log what they find.
 - **Strictness:** paranoia level 1 (default) or 2.
-- **Not checked:** static files (`/assets/`) and uploaded files; of other bodies at most `core.waf.body_kb` (expert settings, default 512 KB), the rest passes unchecked.
+- **Not checked:** static files (`/assets/`) and uploaded files (of a form with files it checks the fields); of other bodies at most `core.waf.body_kb` (expert settings, default 512 KB), the rest passes unchecked.
 - **Cost** (measured on 2 cores): about 1.5 ms per page request and 2–4 ms per saved page, about 20 MB of memory; the program is about 15 MB larger whether the plugin is on or not.
-- If the rules cannot be loaded, the wiki keeps working without the firewall and logs it.
+- **When a request cannot be checked** (the rules do not load, an error of the check): default *Refuse* (`403`, `waf_unchecked`), optionally *Let pass and log* (setting `on_error: pass` of the plugin). If the rules do not load, *Refuse* refuses the administration too. Switch the plugin off with `ewiki plugin disable core.waf` then; the command line passes by the firewall.
 - Tested in `internal/server/waf_plugin_test.go`: off by default; switched on, it blocks at once; log only lets attacks pass; blocking refuses attacks in addresses of pages and the API; pages with code, SQL and HTML can still be saved (also with `PUT`) and searched for; static files are not checked.
 
 **If the wiki still gets blocked.** The log of the WAF names the rule (`[id "…"]`), for example `/var/log/apache2/modsec_audit.log`. Please report it.

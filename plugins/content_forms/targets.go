@@ -128,23 +128,28 @@ func (p *Plugin) deliverOne(ctx context.Context) (bool, error) {
 func (p *Plugin) deliverTargets(ctx context.Context, d *due) ([]string, string) {
 	var owner int64
 	var cat int64
-	var created *int64
-	// acl: the creator's view is checked below (load: ElementCategory)
-	if err := p.host.DB.QueryRow(ctx, `SELECT category_id, created_by FROM elements WHERE id=$1 AND deleted_at IS NULL`, d.element).Scan(&cat, &created); err != nil {
+	var saver *int64
+	// The targets run as the person who saved the form's current version
+	// in this language: saving checked that person's rights for every
+	// target (CheckChange). The creator's rights were never checked for
+	// targets someone else set (security review T2). acl: that person's
+	// view is checked below (load: ElementCategory).
+	if err := p.host.DB.QueryRow(ctx, `SELECT e.category_id, (SELECT r.created_by FROM element_revisions r WHERE r.element_id=e.id AND r.lang=$2 ORDER BY r.rev DESC LIMIT 1)
+		FROM elements e WHERE e.id=$1 AND e.deleted_at IS NULL`, d.element, d.lang).Scan(&cat, &saver); err != nil {
 		return d.pending, "the form was deleted"
 	}
-	if created != nil {
-		owner = *created
+	if saver != nil {
+		owner = *saver
 	}
 	op, err := p.host.Auth.LoadPrincipal(ctx, owner)
 	if err != nil {
-		return d.pending, "the creator of the form is no longer active"
+		return d.pending, "the person who last saved the form is no longer active"
 	}
 	op.Via = "form"
 	octx := identity.With(ctx, op)
 	f, _, _, title, err := p.load(octx, d.element, d.lang)
 	if err != nil {
-		return d.pending, "the creator of the form can no longer see it"
+		return d.pending, "the person who last saved the form can no longer see it"
 	}
 	left := []string{}
 	var failure string
@@ -210,7 +215,7 @@ func (p *Plugin) sendWebhook(ctx context.Context, f *Form, cat int64, d *due, ti
 		return nil
 	}
 	if !can(ctx, p.host, d.element, cat, permExternal) {
-		return errors.New("the creator of the form may no longer send submissions outside")
+		return errors.New("the person who last saved the form may no longer send submissions outside")
 	}
 	if p.host.ACL.ElementClassification(ctx, d.element, cat) >= acl.Confidential {
 		return errors.New("confidential forms are not sent to webhooks")
@@ -416,7 +421,7 @@ func (p *Plugin) addMedia(ctx context.Context, f *Form, d *due) error {
 			continue
 		}
 		if !p.host.ACL.Can(ctx, identity.From(ctx), x.MediaCategory, acl.Edit) {
-			return fmt.Errorf("the creator of the form may no longer upload into category %d", x.MediaCategory)
+			return fmt.Errorf("the person who last saved the form may no longer upload into category %d", x.MediaCategory)
 		}
 		fh, err := p.host.Files.Open(fl.Hash)
 		if err != nil {
@@ -468,14 +473,14 @@ func (f *Form) record(d *due) [][2]string {
 }
 
 // storeFiles stores the submission as PDF, JSON, CSV or text in the media
-// library (with the rights of the creator of the form).
+// library (with the rights of the person who last saved the form).
 func (p *Plugin) storeFiles(ctx context.Context, f *Form, d *due, title string) error {
 	t := f.Targets.Files
 	if t == nil {
 		return nil
 	}
 	if !p.host.ACL.Can(ctx, identity.From(ctx), t.Category, acl.Edit) {
-		return fmt.Errorf("the creator of the form may no longer upload into category %d", t.Category)
+		return fmt.Errorf("the person who last saved the form may no longer upload into category %d", t.Category)
 	}
 	vars := f.vars(title, "", "", d.data, d.files, d.author)
 	base := safeName(render(t.Name, vars, true))

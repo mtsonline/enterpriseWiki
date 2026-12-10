@@ -149,5 +149,5 @@ func (s *Service) RenderMacroPage(ctx context.Context, id int64, index, page int
 	if _, err := s.GetElement(ctx, id, lang, false); err != nil {
 		return "", err
 	}
-	return out, nil
+	return externalImages(s.cfg.Get(), out, lang), nil
 }

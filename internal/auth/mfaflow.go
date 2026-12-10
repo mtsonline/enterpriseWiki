@@ -86,6 +86,13 @@ type PasswordlessMethod interface {
 	Finish(ctx context.Context, state string, answer json.RawMessage) (uid int64, err error)
 }
 
+// Availability is implemented by a password-less method that cannot work
+// in every setup (WebAuthn needs a domain name, not an IP address): the
+// sign-in page offers it only where it works.
+type Availability interface {
+	Available() bool
+}
+
 // KeyProof is what a security key or passkey returned when it signed a
 // given challenge: enough to verify the signature later without the wiki.
 type KeyProof struct {
@@ -856,6 +863,9 @@ func (s *Service) PasswordlessMethods() []string {
 	out := []string{}
 	for _, f := range s.MFAFactors() {
 		if _, ok := f.m.(PasswordlessMethod); ok && f.Enabled && f.Factor == 1 {
+			if a, can := f.m.(Availability); can && !a.Available() {
+				continue
+			}
 			out = append(out, f.ID)
 		}
 	}
@@ -882,9 +892,9 @@ func (s *Service) PasswordlessBegin(ctx context.Context, method, ip string, auto
 	if m == nil {
 		return "", nil, apperr.NotFound("sign-in method " + method)
 	}
-	key, max := "pwless:"+ip, 60
+	key, max := "pwless:"+LimitAddr(ip), 60
 	if autofill {
-		key, max = "pwless-autofill:"+ip, int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
+		key, max = "pwless-autofill:"+LimitAddr(ip), int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
 	}
 	if !s.limiter.allow(key, max, 5*time.Minute) {
 		return "", nil, apperr.TooMany("too many login attempts, try again later")
@@ -917,7 +927,7 @@ func (s *Service) PasswordlessFinish(ctx context.Context, token string, answer j
 	}
 	uid, err := m.Finish(ctx, state, answer)
 	if err != nil {
-		s.limiter.allow("pwless:"+ip, 60, 5*time.Minute)
+		s.limiter.allow("pwless:"+LimitAddr(ip), 60, 5*time.Minute)
 		return nil, apperr.ErrInvalidLogin
 	}
 	var provider string
