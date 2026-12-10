@@ -351,6 +351,17 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Cache = pagecache.New(pool, cfg, log)
 	a.Content.OnChange(func(ctx context.Context, event, etype string, id int64) { a.Cache.Invalidate(ctx, etype+"."+event) })
 	a.Media = media.New(pool, a.ACL, a.Files, log)
+	// changing an account, or giving it a group or role, never gives more
+	// than the caller has: the rights from rules on categories, elements,
+	// instances and media are compared (package auth, guardTarget)
+	ruleGuard := func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error) {
+		if where, err := a.ACL.Exceeds(ctx, caller, target, within); where != "" || err != nil {
+			return where, err
+		}
+		return a.Media.ExceedsOwn(ctx, caller, target, within)
+	}
+	a.Auth.SetRuleGuard(ruleGuard)
+	a.Content.SetRuleGuard(ruleGuard)
 	a.Media.UserName = func(ctx context.Context, id int64) string {
 		var n string
 		_ = pool.QueryRow(ctx, `SELECT coalesce(nullif(display_name, ''), username) FROM users WHERE id=$1`, id).Scan(&n)

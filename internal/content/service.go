@@ -60,6 +60,8 @@ type Service struct {
 	// subjectInView tells whether the caller may choose a person, group or
 	// role for a rule (see SetSubjectCheck)
 	subjectInView func(ctx context.Context, kind string, id int64) bool
+	// ruleGuard compares the rights from rules (SetRuleGuard)
+	ruleGuard func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)
 
 	views     viewCounter
 	resolvers map[string]SourceResolver
@@ -86,6 +88,13 @@ func (s *Service) SetTemplateFunc(f func(string) bool) { s.templateOK = f }
 // that exists may be chosen.
 func (s *Service) SetSubjectCheck(f func(ctx context.Context, kind string, id int64) bool) {
 	s.subjectInView = f
+}
+
+// SetRuleGuard sets how the rights from permission rules are compared
+// (packages acl and media): a place where target has more than caller, or
+// "". Without it, only administrators add members to groups of categories.
+func (s *Service) SetRuleGuard(f func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)) {
+	s.ruleGuard = f
 }
 
 // SetTemplatePositionsFunc wires the positions of template plugins.

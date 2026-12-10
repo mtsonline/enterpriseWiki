@@ -115,6 +115,8 @@ type registered struct {
 type Service struct {
 	// freezeGrants keeps the rules of a deleted person (SetGrantFreezer).
 	freezeGrants GrantFreezer
+	// ruleGuard compares the rights from rules (SetRuleGuard).
+	ruleGuard RuleGuard
 	// approverNotice tells the approvers of key actions that an
 	// administrator changes one of them (SetApproverNotice).
 	approverNotice ApproverNotice
