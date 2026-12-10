@@ -6000,4 +6000,18 @@ var traps = []trap{
 		New:  "		if false {",
 		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
 	},
+	{
+		ID: "template.lines-unchecked", About: "the lines of a designed row or area are not checked (edges a row cannot have, twice)",
+		File: "plugins/core_template/design.go",
+		Old:  "\t\tif !slices.Contains(allowed, l) || seen[l] {",
+		New:  "\t\tif false {",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
+	},
+	{
+		ID: "template.heading-style-unchecked", About: "any style of headings of a designed template is accepted",
+		File: "plugins/core_template/design.go",
+		Old:  "\tif !slices.Contains(limits.HeadingStyles, t.HeadingStyle) {",
+		New:  "\tif false {",
+		Pkg:  "./plugins/core_template/", Tests: "^TestDesignProblems$",
+	},
 }

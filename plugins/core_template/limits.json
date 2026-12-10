@@ -46,6 +46,8 @@
   "fonts": ["system", "inter", "poppins", "source-sans", "serif", "mono"],
   "headings_comment": "size of the headings in the content: normal (like the wiki), large (like the website); the first is the default",
   "headings": ["normal", "large"],
+  "heading_styles_comment": "how the headings of the second level in the content look: plain, underline (a line in the colour of the headings), bar (a bar in the main colour, the text in its colour); the first is the default",
+  "heading_styles": ["plain", "underline", "bar"],
   "page_positions_comment": "the positions of an element page (read and edited): the areas of the page hold these, each at most once",
   "page_positions": ["element-header", "element-toolbar", "element-info", "element-format", "element-content", "element-properties", "element-aside", "element-fields", "element-footer", "element-controls"],
   "page_comment": "the layout of an element page (design \"page\"): rows, the least width of an area beside others and of the area with the content (the same numbers as PAGE_BLOCK_MIN_REM and PAGE_CONTENT_MIN_REM of the core)",
