@@ -147,8 +147,11 @@ func (p *Plugin) checkFile(ctx context.Context, x *Field, name, path string) err
 	return p.virusScan(ctx, f, name)
 }
 
-// checkZip refuses macros (vbaProject.bin, ODF Basic), nested archives and
-// zip bombs.
+// checkZip refuses macros (vbaProject.bin, ODF Basic and scripts), nested
+// archives and zip bombs. Macros are found by their file names and by the
+// parts that declare them ([Content_Types].xml, the .rels files, the ODF
+// manifest), so a renamed vbaProject.bin is found as well (security review
+// S14). A basic protection, not a virus scanner.
 func checkZip(f *os.File, size int64, allowMacros bool) error {
 	zr, err := zip.NewReader(f, size)
 	if err != nil {
@@ -167,15 +170,59 @@ func checkZip(f *os.File, size int64, allowMacros bool) error {
 		if strings.Contains(n, "..") || strings.HasPrefix(n, "/") {
 			return errors.New("archive")
 		}
-		if !allowMacros && (strings.HasSuffix(n, "vbaproject.bin") || strings.HasPrefix(n, "basic/") || strings.HasSuffix(n, ".bas") ||
-			strings.HasSuffix(n, "vbadata.xml") || strings.Contains(n, "activex")) {
+		if !allowMacros && (strings.HasSuffix(n, "vbaproject.bin") || strings.HasPrefix(n, "basic/") || strings.HasPrefix(n, "scripts/") ||
+			strings.HasSuffix(n, ".bas") || strings.HasSuffix(n, "vbadata.xml") || strings.Contains(n, "activex")) {
 			return errors.New("macros")
+		}
+		if !allowMacros && declaresParts(n) {
+			found, err := declaresMacros(e)
+			if err != nil {
+				return errors.New("archive")
+			}
+			if found {
+				return errors.New("macros")
+			}
 		}
 		if ext := filepath.Ext(n); slices.Contains([]string{".exe", ".dll", ".js", ".vbs", ".bat", ".cmd", ".ps1", ".scr", ".jar", ".hta", ".lnk", ".msi"}, ext) {
 			return errors.New("archive") // executables inside
 		}
 	}
 	return nil
+}
+
+// declaresParts reports whether a zip entry declares the parts of an
+// Office document: their content types, relationships or the ODF manifest.
+func declaresParts(name string) bool {
+	return name == "[content_types].xml" || strings.HasSuffix(name, ".rels") || name == "meta-inf/manifest.xml"
+}
+
+// macroDeclarations are content types and relationship types of macros and
+// ActiveX controls, and the folders of ODF macros, in lower case.
+var macroDeclarations = []string{"vbaproject", "macroenabled", "activex", "vnd.ms-office.vbaproject", "vbadata",
+	`full-path="basic/`, `full-path="scripts/`}
+
+// declaresMacros reads a declaring part (at most 4 MB: larger ones cannot
+// be checked and are refused) and looks for macroDeclarations.
+func declaresMacros(e *zip.File) (bool, error) {
+	if e.UncompressedSize64 > 4<<20 {
+		return false, errors.New("declaration too large")
+	}
+	rc, err := e.Open()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rc.Close() }()
+	b, err := io.ReadAll(io.LimitReader(rc, 4<<20+1))
+	if err != nil || len(b) > 4<<20 {
+		return false, errors.New("declaration unreadable")
+	}
+	low := bytes.ToLower(b)
+	for _, d := range macroDeclarations {
+		if bytes.Contains(low, []byte(d)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // oleHasMacros looks for the VBA storage names of Office 97–2003 files
@@ -189,12 +236,6 @@ func oleHasMacros(f *os.File) (bool, error) {
 		return b
 	}
 	return contains(f, [][]byte{u16("_VBA_PROJECT"), u16("VBA"), u16("Macros")})
-}
-
-// pdfActive finds JavaScript, launch actions and embedded files in a PDF.
-func pdfActive(f *os.File) (bool, error) {
-	return contains(f, [][]byte{[]byte("/JavaScript"), []byte("/JS"), []byte("/Launch"), []byte("/EmbeddedFile"),
-		[]byte("/RichMedia"), []byte("/XFA"), []byte("/AA"), []byte("/SubmitForm"), []byte("/ImportData")})
 }
 
 // contains searches the whole file for any of the needles.

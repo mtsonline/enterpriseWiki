@@ -16,9 +16,7 @@ func TestPanicEndsOnlyTheRun(t *testing.T) {
 	runs := 0
 	r.Register(Job{Name: "bad", Interval: time.Minute, Run: func(context.Context) error {
 		runs++
-		var m map[string]int
-		m["x"] = 1 // a nil map: panics
-		return nil
+		panic("boom")
 	}})
 	ok := false
 	r.Register(Job{Name: "good", Interval: time.Minute, Run: func(context.Context) error { ok = true; return nil }})

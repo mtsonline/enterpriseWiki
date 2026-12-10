@@ -1455,11 +1455,11 @@ func TestWorkflowStepTypes(t *testing.T) {
 		hook.Lock()
 		defer hook.Unlock()
 		if r.Header.Get("X-Ewiki-Signature") != "sha256="+hex.EncodeToString(m.Sum(nil)) {
-			http.Error(w, "bad signature", 401)
+			http.Error(w, "bad signature", http.StatusUnauthorized)
 			return
 		}
 		if hook.fail {
-			http.Error(w, "down", 503)
+			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
 		hook.bodies = append(hook.bodies, string(b))

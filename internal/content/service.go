@@ -270,17 +270,6 @@ func (s *Service) CanElementAction(ctx context.Context, id, cat int64, action st
 	return s.acl.CanElementAction(ctx, identity.From(ctx), id, cat, action)
 }
 
-func requireAdmin(ctx context.Context) error {
-	p := identity.From(ctx)
-	if p == nil {
-		return apperr.ErrUnauthorized
-	}
-	if !p.Admin() {
-		return apperr.ErrForbidden
-	}
-	return nil
-}
-
 // Languages returns the configured content languages.
 func (s *Service) Languages() []string { return s.cfg.Get().I18n.Languages }
 

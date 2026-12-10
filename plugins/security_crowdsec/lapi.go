@@ -154,11 +154,6 @@ func (c *lapi) do(ctx context.Context, method, path, token string, body []byte, 
 	return nil
 }
 
-// health reports whether the Local API answers (no sign-in needed).
-func (c *lapi) health(ctx context.Context) error {
-	return c.do(ctx, http.MethodGet, "/health", "", nil, nil)
-}
-
 // ---------------------------------------------------------------- data of the Local API
 
 type lapiDecision struct {

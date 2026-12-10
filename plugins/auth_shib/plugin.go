@@ -277,7 +277,10 @@ func (p *Provider) HandleLogout(ctx context.Context, r *http.Request, base strin
 		return nil, nil, apperr.BadRequest("invalid form")
 	}
 	if r.Form.Get("SAMLResponse") != "" {
-		// the answer to our LogoutRequest: the wiki session ended before
+		// the answer to our LogoutRequest: the wiki session ended before,
+		// so the answer changes nothing whatever it says: it only leads
+		// to the sign-in page and is checked for the log.
+		//lint:ignore SA1019 ParseLogoutResponse also needs the ids of the LogoutRequests sent (stored per cluster); a replayed answer only shows the sign-in page
 		if err := sp.ValidateLogoutResponseRequest(r); err != nil {
 			var ire *saml.InvalidResponseError
 			if errors.As(err, &ire) {

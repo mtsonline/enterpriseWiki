@@ -103,7 +103,7 @@ func (p *Plugin) checkRevocationOf(ctx context.Context, id int64) error {
 		if err := keys.AppendLog(ctx, tx, keys.EventRevoked, ref, map[string]any{"source": r.Source, "revoked_at": r.RevokedAt}); err != nil {
 			return err
 		}
-		to := []int64{}
+		var to []int64
 		link := "/app/admin/smime"
 		if userID != nil {
 			to, link = []int64{*userID}, "/app/profile#smime"

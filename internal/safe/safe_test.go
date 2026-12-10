@@ -39,7 +39,9 @@ func TestGo(t *testing.T) {
 		panic("boom")
 	})
 	wg.Wait()
-	mu.Lock() // released by the deferred call
+	if !mu.TryLock() {
+		t.Fatal("the lock was not released by the deferred call")
+	}
 	mu.Unlock()
 
 	done := make(chan error, 1)

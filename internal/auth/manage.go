@@ -53,17 +53,6 @@ type User struct {
 	Networks []string `json:"networks"`
 }
 
-func requireAdmin(ctx context.Context) error {
-	p := identity.From(ctx)
-	if p == nil {
-		return apperr.ErrUnauthorized
-	}
-	if !p.Admin() {
-		return apperr.ErrForbidden
-	}
-	return nil
-}
-
 func (s *Service) bump(ctx context.Context) { s.bus.Publish(ctx, "auth", "") }
 
 // ErrInstanceOnly is returned when someone who is not an instance

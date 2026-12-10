@@ -91,8 +91,7 @@ type entry struct {
 	body    string
 	typ     byte
 	link    string
-	size    int64 // 0: len(body)
-	rawSums bool  // body is MANIFEST.sha256 as given
+	rawSums bool // body is MANIFEST.sha256 as given
 }
 
 func sum(s string) string {

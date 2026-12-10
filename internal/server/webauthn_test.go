@@ -235,10 +235,8 @@ func (a *authenticator) authData(attested bool) []byte {
 		buf.Write(make([]byte, 16)) // AAGUID
 		_ = binary.Write(&buf, binary.BigEndian, uint16(len(a.credID)))
 		buf.Write(a.credID)
-		pub := a.key.PublicKey
-		x, y := make([]byte, 32), make([]byte, 32)
-		pub.X.FillBytes(x)
-		pub.Y.FillBytes(y)
+		raw, _ := a.key.PublicKey.Bytes() // 0x04 || X || Y (P-256)
+		x, y := raw[1:33], raw[33:65]
 		cose, _ := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: x, -3: y})
 		buf.Write(cose)
 	}

@@ -3,6 +3,7 @@ package content_forms
 import (
 	"archive/zip"
 	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -370,5 +371,75 @@ func TestNotBefore(t *testing.T) {
 	// only one side given: nothing to compare
 	if _, errs := f.CheckValues(in(`{"to":"2020-01-01"}`), nil); len(errs) != 0 {
 		t.Fatalf("one side: %+v", errs)
+	}
+}
+
+// zipWithContent is zipWith with the content of each entry.
+func zipWithContent(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for n, c := range files {
+		w, _ := z.Create(n)
+		_, _ = w.Write([]byte(c))
+	}
+	_ = z.Close()
+	return b.Bytes()
+}
+
+// pdfWithObjStm is a PDF whose object stream (compressed) holds body.
+func pdfWithObjStm(t *testing.T, body []byte) []byte {
+	t.Helper()
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	_, _ = zw.Write(body)
+	_ = zw.Close()
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "%%PDF-1.7\n1 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length %d >>\nstream\r\n", z.Len())
+	b.Write(z.Bytes())
+	b.WriteString("\r\nendstream\nendobj\n2 0 obj << /Type /Catalog >> endobj\n%%EOF\n")
+	return b.Bytes()
+}
+
+// TestCheckFileHidden (security review S14): active content and macros
+// are found also when hidden – a name with #xx escapes, a dictionary in a
+// compressed object stream, a renamed vbaProject.bin declared in
+// [Content_Types].xml, ODF macros named in the manifest – and names that
+// only begin like an active one are no reason to refuse. An object stream
+// that inflates beyond the limit cannot be checked and is refused.
+func TestCheckFileHidden(t *testing.T) {
+	p := &Plugin{}
+	x := &Field{ID: "up", Type: "file", Accept: []string{"pdf", "office"}}
+	cases := []struct {
+		label, name string
+		data        []byte
+		code        string
+	}{
+		{"escaped name", "a.pdf", []byte("%PDF-1.7\n1 0 obj << /OpenAction << /S /J#61vaScript /J#53 (app.alert(1)) >> >> endobj"), "pdf_active"},
+		{"a longer name", "a.pdf", []byte("%PDF-1.7\n1 0 obj << /JSON 1 /AAA 2 /Type /Catalog >> endobj"), ""},
+		{"stream data", "a.pdf", []byte("%PDF-1.7\n1 0 obj << /Length 9 >>\nstream\n/JS (x) \nendstream\nendobj"), ""},
+		{"object stream", "a.pdf", pdfWithObjStm(t, []byte("5 0 << /S /JavaScript /JS (app.alert(1)) >>")), "pdf_active"},
+		{"clean object stream", "a.pdf", pdfWithObjStm(t, []byte("5 0 << /Type /Page /MediaBox [0 0 612 792] >>")), ""},
+		{"object stream bomb", "a.pdf", pdfWithObjStm(t, bytes.Repeat([]byte{' '}, pdfInflateMax+1)), "pdf_active"},
+		{"renamed vbaProject", "a.docx", zipWithContent(t, map[string]string{
+			"[Content_Types].xml": `<Types><Override PartName="/word/data.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>`,
+			"word/data.bin":       "x"}), "macros"},
+		{"ODF macros in the manifest", "a.odt", zipWithContent(t, map[string]string{
+			"META-INF/manifest.xml": `<manifest:file-entry manifest:full-path="Basic/Standard/Module1.xml"/>`}), "macros"},
+		{"plain docx", "a.docx", zipWithContent(t, map[string]string{
+			"[Content_Types].xml": `<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+			"word/document.xml":   "<w:document/>"}), ""},
+	}
+	for _, c := range cases {
+		err := p.checkFile(t.Context(), x, c.name, writeFile(t, c.name, c.data))
+		got := ""
+		if r, ok := err.(*ErrRejected); ok {
+			got = r.Code
+		} else if err != nil {
+			got = err.Error()
+		}
+		if got != c.code {
+			t.Errorf("%s: %q, want %q", c.label, got, c.code)
+		}
 	}
 }

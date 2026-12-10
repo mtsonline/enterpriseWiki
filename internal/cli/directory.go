@@ -10,7 +10,7 @@ import (
 const directoryUsage = `usage: ewiki directory sync PROVIDER [--dry-run] [--force] [--as USER]
        ewiki directory runs PROVIDER [--as USER]
        ewiki directory adopt PROVIDER USERNAME [--as USER]
-PROVIDER is the sign-in provider, e.g. ldap or ldap-corp.`
+PROVIDER is the sign-in provider, for example ldap or ldap-corp`
 
 // directoryCmd runs and lists the directory sync through the API of the
 // sign-in plugin (same checks and audit as in the browser).

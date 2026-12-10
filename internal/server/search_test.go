@@ -236,11 +236,11 @@ func (f *fakeEngine) meili() http.Handler {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if f.down {
-			http.Error(w, "down", 503)
+			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer "+f.auth {
-			http.Error(w, `{"message":"invalid key"}`, 403)
+			http.Error(w, `{"message":"invalid key"}`, http.StatusForbidden)
 			return
 		}
 		task := func() { w.WriteHeader(202); w.Write([]byte(`{"taskUid":1}`)) }
@@ -307,11 +307,11 @@ func (f *fakeEngine) opensearch() http.Handler {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if f.down {
-			http.Error(w, "down", 503)
+			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
 		if u, p, _ := r.BasicAuth(); u != "elastic" || p != f.auth {
-			http.Error(w, "unauthorized", 401)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		data, _ := io.ReadAll(r.Body)

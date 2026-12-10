@@ -12,7 +12,7 @@ import (
 //	ewiki perm overview user|group|role|authenticated|guest [ID|NAME]
 //	ewiki perm defaults set KEY...          global permissions of every signed-in user
 func (e *env) permCmd(args []string) error {
-	usage := errors.New("usage: ewiki perm list | overview TYPE [ID|NAME] | defaults set KEY...")
+	usage := errors.New("usage: ewiki perm list | overview TYPE [ID|NAME] | defaults set KEY [KEY ...]")
 	flags, pos, err := flagArgs(args)
 	if err != nil {
 		return err
