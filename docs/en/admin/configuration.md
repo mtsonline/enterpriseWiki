@@ -155,7 +155,7 @@ plugins:
 ```
 
 - **Shell macro:** a command only runs once a superadmin has approved exactly this command text (bound to its SHA-256 hash). Every change needs a new approval. Only signed-in administrators listed in `shell_approvers` (not with an API key) and the local command line may approve: `ewiki api POST /api/v1/x/macro.shell/commands '{"command":"uptime","approve":true}'`. Open and approved commands are under *Administration → Shell commands*.
-- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Connections to internal addresses are blocked after DNS resolution, as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
+- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Where an entry restricts the path, paths that the server could resolve differently are refused: `.` and `..` (also encoded like `%2e%2e` or with `;`), encoded slashes (`%2f`, `%5c`), backslashes and `%25`. Connections to internal addresses are blocked after DNS resolution (also reserved ranges and NAT64 and 6to4 addresses that lead to internal IPv4 addresses), as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
 
 ### `mail`
 Outgoing e-mails (notifications, workflow e-mails). Also settable under *Administration → E-mail*, where there is a test message, the outbox and "send now".
@@ -446,7 +446,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.large_wait_s` | a large request waits this long for a free slot, then `503` (nothing stored, can be repeated) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |
-| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in | 20 / 200 |
+| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in (IPv6 per /64 network) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | additionally for search, preview, export and upload | 5 / 50 |
 | `core.auth.passkey_autofill_per_5min` | passkey requests of the user name field per address in 5 minutes (sign-in page) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | registrations per address in one hour; registrations waiting at the same time | 10 / 10,000 |
