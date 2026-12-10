@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -127,12 +128,16 @@ func (p *netProxy) serve() {
 // handle answers one connection of the plugin: one request.
 func (p *netProxy) handle(c net.Conn) {
 	_ = c.SetReadDeadline(time.Now().Add(proxyHeadTimeout))
-	br := bufio.NewReaderSize(io.LimitReader(c, maxProxyHead), 4096)
+	// the limit holds for the head only; the body of a plain request is
+	// passed on as it comes (security review N8: it was cut at 16 KB)
+	head := &io.LimitedReader{R: c, N: maxProxyHead}
+	br := bufio.NewReaderSize(head, 4096)
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		answer(c, http.StatusBadRequest)
 		return
 	}
+	head.N = math.MaxInt64
 	if !p.authorized(req) {
 		_, _ = io.WriteString(c, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"ewiki\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
 		return

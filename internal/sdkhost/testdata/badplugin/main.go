@@ -40,6 +40,13 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
+// RLIMIT_NPROC and RLIMIT_NICE (the same on amd64 and arm64; the package
+// syscall does not name them).
+const (
+	rlimitNproc = 6
+	rlimitNice  = 13
+)
+
 var mode = "good"
 
 // Manifest is what the tests give the host as the installed manifest.
@@ -160,12 +167,20 @@ func probe(query string) string {
 		err = syscall.Kill(pid, syscall.SIGCONT) // harmless, but only allowed inside the sandbox
 	case "limits":
 		// not an error: the limits it runs with, for the test to compare
-		var n, d, f, c syscall.Rlimit
+		var n, d, f, c, p, ni syscall.Rlimit
 		_ = syscall.Getrlimit(syscall.RLIMIT_NOFILE, &n)
 		_ = syscall.Getrlimit(syscall.RLIMIT_DATA, &d)
 		_ = syscall.Getrlimit(syscall.RLIMIT_FSIZE, &f)
 		_ = syscall.Getrlimit(syscall.RLIMIT_CORE, &c)
-		err = fmt.Errorf("nofile=%d/%d data=%d/%d fsize=%d/%d core=%d/%d gomemlimit=%s", n.Cur, n.Max, d.Cur, d.Max, f.Cur, f.Max, c.Cur, c.Max, os.Getenv("GOMEMLIMIT"))
+		_ = syscall.Getrlimit(rlimitNproc, &p)
+		_ = syscall.Getrlimit(rlimitNice, &ni)
+		// the kernel answers 20 minus the nice value
+		prio, _ := syscall.Getpriority(syscall.PRIO_PROCESS, 0)
+		err = fmt.Errorf("nofile=%d/%d data=%d/%d fsize=%d/%d core=%d/%d nproc=%d/%d nice=%d/%d prio=%d gomemlimit=%s", n.Cur, n.Max, d.Cur, d.Max,
+			f.Cur, f.Max, c.Cur, c.Max, p.Cur, p.Max, ni.Cur, ni.Max, prio, os.Getenv("GOMEMLIMIT"))
+	case "unnice":
+		// a higher priority than the sandbox gave
+		err = syscall.Setpriority(syscall.PRIO_PROCESS, 0, 0)
 	case "raise":
 		// a limit cannot be raised again
 		err = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &syscall.Rlimit{Cur: 1 << 20, Max: 1 << 20})

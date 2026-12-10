@@ -882,9 +882,9 @@ func (s *Service) PasswordlessBegin(ctx context.Context, method, ip string, auto
 	if m == nil {
 		return "", nil, apperr.NotFound("sign-in method " + method)
 	}
-	key, max := "pwless:"+ip, 60
+	key, max := "pwless:"+LimitAddr(ip), 60
 	if autofill {
-		key, max = "pwless-autofill:"+ip, int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
+		key, max = "pwless-autofill:"+LimitAddr(ip), int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
 	}
 	if !s.limiter.allow(key, max, 5*time.Minute) {
 		return "", nil, apperr.TooMany("too many login attempts, try again later")
@@ -917,7 +917,7 @@ func (s *Service) PasswordlessFinish(ctx context.Context, token string, answer j
 	}
 	uid, err := m.Finish(ctx, state, answer)
 	if err != nil {
-		s.limiter.allow("pwless:"+ip, 60, 5*time.Minute)
+		s.limiter.allow("pwless:"+LimitAddr(ip), 60, 5*time.Minute)
 		return nil, apperr.ErrInvalidLogin
 	}
 	var provider string
