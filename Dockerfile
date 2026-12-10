@@ -58,7 +58,7 @@ FROM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c800
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata poppler-utils git bash libstdc++ libgcc libatomic \
+ && apk add --no-cache ca-certificates tzdata poppler-utils postgresql19-client git bash libstdc++ libgcc libatomic \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -128,7 +128,7 @@ FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25d
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata poppler-utils \
+ && apk add --no-cache ca-certificates tzdata poppler-utils postgresql19-client \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki

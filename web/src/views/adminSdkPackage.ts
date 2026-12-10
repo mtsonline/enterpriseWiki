@@ -148,8 +148,6 @@ function installDialog(p: HandedIn, reload: () => Promise<void>): void {
     h('p', { class: p.level === 'unsigned' ? 'ew-notice ew-notice--warning' : 'ew-notice ew-notice--info' },
       t(`plugins.package.level_${p.level}`, { partner: p.view.signature.partner ?? '', expires: p.view.signature.expires ?? '' })),
     up ? h('p', null, t('plugins.packages.update_help', { from: up.from_version })) : null,
-    up?.signer_changed ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.signer_changed', {
-      from: up.from_version, level: t(`plugins.package.level_short.${up.from_level}`) })) : null,
     h('p', null, t('plugins.packages.install_help')),
     dropped.length ? h('p', null, t('plugins.packages.dropped', { list: dropped.join(', ') })) : null,
     changesData ? h('div', { class: 'ew-notice ew-notice--warning' },
@@ -248,6 +246,11 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
+        // an update that is not newer, or signed by another key, cannot be
+        // installed (the server refuses it too); the row says why
+        if (p.update && (!p.update.newer || p.update.signer_changed)) {
+          return [button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
+        }
         return [button(t('plugins.packages.install'), () => installDialog(p, reload), { ariaLabel: label('plugins.packages.install_label', p) }),
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
@@ -265,11 +268,49 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
       h('tbody', null, ...packages.map((p) => h('tr', null,
         h('td', null, h('code', null, p.plugin_id), ` ${p.version}`, p.source === 'inbox' ? h('div', { class: 'ew-help' }, t('plugins.packages.from_inbox')) : null,
-          p.update ? h('div', { class: 'ew-help' }, t(p.update.newer ? 'plugins.packages.update_of' : 'plugins.packages.not_newer', { from: p.update.from_version })) : null),
+          p.update ? h('div', { class: 'ew-help' }, t(p.update.newer ? 'plugins.packages.update_of' : 'plugins.packages.not_newer', { from: p.update.from_version })) : null,
+          p.update?.signer_changed ? h('div', { class: 'ew-help' }, t('plugins.packages.signer_changed', { from: p.update.from_version })) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
           p.error ? h('div', { class: 'ew-help' }, p.error) : null),
         h('td', null, fmtDate(p.submitted_at, state.lang)),
         h('td', { class: 'ew-actions' }, ...actions(p))))))
       : h('p', null, t('plugins.packages.empty')));
+}
+
+interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number }
+
+/** What SDK plugins that are not installed left behind, and deleting it
+ * after a backup (instance administrators; the server checks everything). */
+export async function packageLeftovers(reload: () => Promise<void>): Promise<HTMLElement> {
+  const list = await api.get<Leftover[]>('admin/plugins/sdk/leftovers');
+  const del = (x: Leftover): void => {
+    const confirm = textInput({ name: 'confirm', autocomplete: 'off' });
+    const own = checkbox(t('plugins.leftovers.own_backup'), false, { help: t('plugins.leftovers.own_backup_help') });
+    own.el.hidden = true;
+    formDialog(t('plugins.leftovers.delete_title', { id: x.plugin_id }), h('div', null,
+      h('p', null, t('plugins.leftovers.delete_help', { id: x.plugin_id })),
+      field(t('plugins.leftovers.confirm', { id: x.plugin_id }), confirm, { required: true }), own.el), t('plugins.leftovers.delete'), async () => {
+      try {
+        const res = await api.post<{ backup: string[] }>(`admin/plugins/sdk/${encodeURIComponent(x.plugin_id)}/data/delete`,
+          { confirm: confirm.value.trim(), own_backup: own.input.checked });
+        toast(res.backup.length ? t('plugins.leftovers.deleted_backup', { id: x.plugin_id, files: res.backup.join(', ') }) : t('plugins.leftovers.deleted', { id: x.plugin_id }));
+      } catch (e) {
+        // pg_dump is missing: the administrator may confirm an own backup
+        if (errorText(e).includes('pg_dump')) own.el.hidden = false;
+        throw e;
+      }
+      await reload();
+    });
+  };
+  const what = (x: Leftover): string => [x.database ? t('plugins.leftovers.database') : '', x.files ? t('plugins.leftovers.files') : '',
+    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : ''].filter(Boolean).join(', ');
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'leftovers-h' },
+    h('h2', { id: 'leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
+    list.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.leftovers.title')),
+      h('thead', null, h('tr', null, ...['plugin', 'what', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.leftovers.col.${c}`))))),
+      h('tbody', null, ...list.map((x) => h('tr', null, h('td', null, h('code', null, x.plugin_id)), h('td', null, what(x)),
+        h('td', { class: 'ew-actions' }, button(t('plugins.leftovers.delete'), () => del(x), {
+          variant: 'secondary', ariaLabel: t('plugins.leftovers.delete_label', { id: x.plugin_id }) }))))))
+      : h('p', null, t('plugins.leftovers.empty')));
 }

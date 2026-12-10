@@ -23,6 +23,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
 // SDKUpdateInfo tells, for a waiting package of an installed plugin, what
@@ -40,8 +41,9 @@ type SDKUpdateInfo struct {
 	// Newer: the package's version is newer than the installed one (only
 	// then can it be installed).
 	Newer bool `json:"newer"`
-	// SignerChanged: another key (or level) signed the new version than
-	// the installed one; the administrator sees a warning.
+	// SignerChanged: another key signed the new version than the
+	// installed one, and it is not the project's: it cannot be installed
+	// as an update (checkSigner).
 	SignerChanged bool   `json:"signer_changed"`
 	FromLevel     string `json:"from_level"`
 }
@@ -160,6 +162,20 @@ func checkNewer(view *SDKPackageView, sum string, cur *SDKPackage) error {
 	return nil
 }
 
+// checkSigner refuses an update signed by another key than the installed
+// version (decision of the project owner, 09.12.2026: security first),
+// unless the project signed it (level official). Another key may be a new
+// key of the publisher, or someone else's trusted key trying to replace
+// the plugin; the deliberate way is removing the plugin (its data stays)
+// and installing the new package, with consent to every grant again.
+func checkSigner(view *SDKPackageView, cur *SDKPackage) error {
+	if cur.View == nil || view.Signature.Key == cur.View.Signature.Key || view.Signature.Level == pkg.LevelOfficial {
+		return nil
+	}
+	return apperr.Conflict("version %s of %s is signed by another key than the installed version %s; an update must come from the same key or from the project. To change the key, remove the plugin (its data stays) and install the new package",
+		view.Version, view.ID, cur.Version)
+}
+
 // withVersions fills in Update for the waiting packages of installed
 // plugins and Rollback for installed packages with a previous version
 // (one query for the whole list).
@@ -206,7 +222,7 @@ func (a *App) withVersions(ctx context.Context, list []*SDKPackage) error {
 				p.Update.Migrations = []string{}
 			}
 			if c.View != nil && p.View != nil {
-				p.Update.SignerChanged = c.View.Signature.Level != p.View.Signature.Level || c.View.Signature.Key != p.View.Signature.Key
+				p.Update.SignerChanged = checkSigner(p.View, c) != nil
 			}
 		case (p.State == "active" || p.State == "disabled") && b != nil:
 			p.Rollback = &SDKRollbackInfo{ToID: b.ID, ToVersion: b.Version, Migrations: newMigrations(b.View, p.View)}
@@ -230,15 +246,13 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 	if err := checkNewer(view, rec.SHA256, cur); err != nil {
 		return nil, err
 	}
+	if err := checkSigner(view, cur); err != nil {
+		return nil, err
+	}
 	added := newMigrations(cur.View, view)
 	if len(added) > 0 {
 		if !in.DataChange {
 			return nil, apperr.BadRequest("this version changes stored data (%s); afterwards going back to version %s is possible only through the backup. Confirm this (data_change)", strings.Join(added, ", "), cur.Version)
-		}
-		if a.Config.Get().Mode == "cluster" {
-			// open question of plan P5d (all nodes stop the version before
-			// first): until it is decided, refused instead of half done
-			return nil, apperr.Conflict("in a cluster, updates that change stored data come in a later version")
 		}
 	}
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='updating', decided_at=now(), decided_by=$2,
@@ -253,9 +267,12 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 		return nil, apperr.Conflict("only a waiting package can be installed")
 	}
 	dir := a.sdkInstallDir(view.ID, view.Version, rec.SHA256, rec.ID)
-	retired, err := a.switchSDK(ctx, rec, cur, view, in, dir, prog, progSum)
+	retired, err := a.switchSDK(ctx, rec, cur, view, in, dir, prog, progSum, len(added) > 0)
 	if err != nil {
-		a.failUpdate(ctx, rec, cur, view, dir, len(added) > 0, err)
+		// migrations run only when the new version starts: a failure
+		// before that changed no stored data
+		var early beforeStart
+		a.failUpdate(ctx, rec, cur, view, dir, len(added) > 0 && !errors.As(err, &early), err)
 		return a.SDKPackage(ctx, rec.ID)
 	}
 	for _, d := range retired {
@@ -266,14 +283,22 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 
 // switchSDK unpacks the new version, lets the nodes check it (cluster),
 // stops the version before, starts the new one and records the switch.
-// It returns the directories of retired versions, to be removed.
-func (a *App) switchSDK(ctx context.Context, rec, cur *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string) ([]string, error) {
+// In a cluster, an update with migrations (changesData) first has every
+// node stop the version before (decision of the project owner,
+// 09.12.2026): no node may run it on data the new version migrates. It
+// returns the directories of retired versions, to be removed.
+func (a *App) switchSDK(ctx context.Context, rec, cur *SDKPackage, view *SDKPackageView, in SDKInstallInput, dir, prog, progSum string, changesData bool) ([]string, error) {
 	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), dir); err != nil {
-		return nil, fmt.Errorf("unpacking: %w", err)
+		return nil, beforeStart{fmt.Errorf("unpacking: %w", err)}
 	}
 	if a.Config.Get().Mode == "cluster" {
 		if err := a.waitSDKNodes(ctx, rec.ID, dir); err != nil {
-			return nil, err
+			return nil, beforeStart{err}
+		}
+		if changesData {
+			if err := a.stopSDKEverywhere(ctx, rec.ID); err != nil {
+				return nil, beforeStart{err}
+			}
 		}
 	}
 	// no sync of this process between changing the manager and the records
@@ -371,3 +396,26 @@ func (a *App) removeInstallDir(dir string) {
 		a.Log.Warn("removing a retired SDK package", "dir", dir, "err", err)
 	}
 }
+
+// stopSDKEverywhere (cluster, an update with migrations): marks the
+// update so that every node's sync leaves out the version before
+// (installedSDKPlugins) and stops it, and waits until every running node
+// reports it stopped. Until the switch is recorded the plugin runs
+// nowhere; if a node does not answer in time, the update fails before any
+// migration ran, and the version before starts again everywhere.
+func (a *App) stopSDKEverywhere(ctx context.Context, id int64) error {
+	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET stop_before=true WHERE id=$1 AND state='updating'`, id); err != nil {
+		return err
+	}
+	if _, err := a.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, "stop"); err != nil {
+		return err
+	}
+	return a.waitNodesReport(ctx, id, "stopped", "did not stop the version before in time")
+}
+
+// beforeStart marks a failed update before the new version was started:
+// its migrations did not run, stored data is unchanged.
+type beforeStart struct{ err error }
+
+func (e beforeStart) Error() string { return e.err.Error() }
+func (e beforeStart) Unwrap() error { return e.err }

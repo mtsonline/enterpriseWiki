@@ -36,6 +36,7 @@ version: 2.1.0
 name: {text: {en: Inspect, de: Prüfen}}
 license: Apache-2.0
 sdk: ">=1.0"
+database: true
 grants:
   - key: audit.write
     reason: {text: {en: Records its changes, de: Protokolliert seine Änderungen}}
@@ -703,6 +704,87 @@ func TestSDKCluster(t *testing.T) {
 	})
 }
 
+// TestSDKClusterUpdate (decision of 09.12.2026): in a cluster an update
+// with migrations first has every node stop the version before; a node
+// that does not stop it in time makes the update fail before any
+// migration ran, and the version before runs again.
+func TestSDKClusterUpdate(t *testing.T) {
+	v1, v2 := helloPackage(t), helloPackageOf(t, "1.1.0", "1.1.0", true)
+	ctx := context.Background()
+	const other = "node-b 10.0.0.2:8080"
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	run := func(t *testing.T, otherStops bool) (*env, map[string]any) {
+		t.Helper()
+		e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true; c.Mode = "cluster" })
+		admin := e.client()
+		admin.login("admin", adminPW)
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_cluster_wait_seconds": 10}}, nil, 200)
+		if err := e.app.ReportConfig(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e.app.Instance.StartSDKPlugins()
+		if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1, 'instance', $2)`, other, strings.Repeat("0", 64)); err != nil {
+			t.Fatal(err)
+		}
+		// node-b checks each package (and, if otherStops, stops the
+		// version before when asked)
+		submit := func(data []byte) int64 {
+			code, v := admin.upload2(t, base, "package", data)
+			if code != 201 {
+				t.Fatalf("submit: %d %v", code, v)
+			}
+			id := int64(v["id"].(float64))
+			if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,$3)`, id, other, otherStops); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, submit(v1)), map[string]any{}, &rec, 200)
+		if rec["state"] != "active" {
+			t.Fatalf("1.0.0: %v", rec)
+		}
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, submit(v2)), map[string]any{"data_change": true}, &rec, 200)
+		return e, rec
+	}
+	running := func(e *env) string {
+		for _, p := range e.app.Instance.SDK.List() {
+			if p.ID == "example.hello" {
+				return p.Version
+			}
+		}
+		return ""
+	}
+	t.Run("stopped", func(t *testing.T) {
+		e, rec := run(t, true)
+		if rec["state"] != "active" || running(e) != "1.1.0" {
+			t.Fatalf("updated: %v, running %q", rec, running(e))
+		}
+		// this node stopped the version before and said so
+		var stopped bool
+		if err := e.app.Instance.Shared.QueryRow(ctx, `SELECT stopped FROM sdk_package_nodes WHERE package_id=$1 AND node <> $2`, int64(rec["id"].(float64)), other).Scan(&stopped); err != nil || !stopped {
+			t.Fatalf("this node's report: %v %v", stopped, err)
+		}
+	})
+	t.Run("silent", func(t *testing.T) {
+		e, rec := run(t, false)
+		if rec["state"] != "failed" || !strings.Contains(fmt.Sprint(rec["error"]), "did not stop") {
+			t.Fatalf("a node that does not stop: %v", rec)
+		}
+		// no migration ran: 1.0.0 is active and runs again
+		var state string
+		if err := e.app.DB.QueryRow(ctx, `SELECT state FROM sdk_packages WHERE version='1.0.0'`).Scan(&state); err != nil || state != "active" {
+			t.Fatalf("1.0.0 after the failed update: %q %v", state, err)
+		}
+		for i := 0; i < 100 && running(e) != "1.0.0"; i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if running(e) != "1.0.0" {
+			t.Fatalf("1.0.0 does not run again: %q", running(e))
+		}
+	})
+}
+
 // helloPackage packs the example plugin example.hello (unsigned, with its
 // bill of materials).
 func helloPackage(t *testing.T) []byte {
@@ -712,15 +794,29 @@ func helloPackage(t *testing.T) []byte {
 
 // helloPackageOf packs example.hello with the manifest of version
 // manifest, a program built with the manifest of version program (another
-// version: the program refuses to start) and, with migration, a migration.
+// version: the program refuses to start) and, with migration, a migration
+// and a database of its own.
 func helloPackageOf(t *testing.T, manifest, program string, migration bool) []byte {
+	t.Helper()
+	return helloPackageWith(t, manifest, program, migration, migration)
+}
+
+// helloPackageWith is helloPackageOf with the manifest's database: true
+// set apart from the migration.
+func helloPackageWith(t *testing.T, manifest, program string, migration, database bool) []byte {
 	t.Helper()
 	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// with a migration the plugin asks for a database of its own (else
+	// the package is refused: the migration would never run)
 	withVersion := func(v string) []byte {
-		return regexp.MustCompile(`(?m)^version: .*$`).ReplaceAll(raw, []byte("version: "+v))
+		out := regexp.MustCompile(`(?m)^version: .*$`).ReplaceAll(raw, []byte("version: "+v))
+		if database {
+			out = append(out, []byte("database: true\n")...)
+		}
+		return out
 	}
 	src, work := t.TempDir(), t.TempDir()
 	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
@@ -813,8 +909,10 @@ func TestSDKUpdate(t *testing.T) {
 	if rec := install(v100, map[string]any{}, 200); rec["state"] != "active" {
 		t.Fatalf("1.0.0: %v", rec)
 	}
-	// the same package and an older version are refused
+	// the same package and an older version are refused, and one with a
+	// migration but no database of its own (it would never run)
 	submit(helloPackage(t), 409)
+	submit(helloPackageWith(t, "1.5.0", "1.5.0", true, false), 400)
 	submit(helloPackageOf(t, "0.9.0", "0.9.0", false), 400)
 
 	v110 := submit(helloPackageOf(t, "1.1.0", "1.1.0", false), 201)
@@ -870,6 +968,62 @@ func TestSDKUpdate(t *testing.T) {
 	if len(dirs) != 2 || running() != "1.4.0" {
 		t.Fatalf("kept versions: %v, running %q", dirs, running())
 	}
+}
+
+// TestSDKUpdateKey: an update must come from the key of the installed
+// version or from the project (decision of 09.12.2026); another trusted
+// key is refused already when the package is handed in.
+func TestSDKUpdateKey(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	e.app.Instance.StartSDKPlugins()
+	project, partnerA, partnerB := newPackageKey(t), newPackageKey(t), newPackageKey(t)
+	old := sdkplugins.OfficialPackageKeys
+	sdkplugins.OfficialPackageKeys = []pkg.PublicKey{project.Public()}
+	t.Cleanup(func() { sdkplugins.OfficialPackageKeys = old })
+	endorse := func(k *pkg.PrivateKey, name string) *pkg.Endorsement {
+		en, err := pkg.Endorse(project, name, k.Public(), []string{"example"}, time.Now().AddDate(0, 1, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return en
+	}
+	endA, endB := endorse(partnerA, "Partner A"), endorse(partnerB, "Partner B")
+	signed := func(version string, k *pkg.PrivateKey, en *pkg.Endorsement) []byte {
+		var out bytes.Buffer
+		if err := pkg.Sign(bytes.NewReader(helloPackageOf(t, version, version, false)), &out, "example.hello", version, k, en, pkg.DefaultLimits()); err != nil {
+			t.Fatal(err)
+		}
+		return out.Bytes()
+	}
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	submit := func(data []byte, want int) map[string]any {
+		t.Helper()
+		code, v := admin.upload2(t, base, "package", data)
+		if code != want {
+			t.Fatalf("submit: %d (want %d) %v", code, want, v)
+		}
+		return v
+	}
+	install := func(v map[string]any) {
+		t.Helper()
+		var rec map[string]any
+		admin.must("POST", fmt.Sprintf("%s/%d/install", base, int64(v["id"].(float64))), map[string]any{}, &rec, 200)
+		if rec["state"] != "active" {
+			t.Fatalf("install: %v", rec)
+		}
+	}
+	install(submit(signed("1.0.0", partnerA, endA), 201))
+	// another partner's key: refused, and the reason names the way
+	if v := submit(signed("1.1.0", partnerB, endB), 409); !strings.Contains(fmt.Sprint(v), "remove the plugin") {
+		t.Fatalf("another key: %v", v)
+	}
+	// the same key, then the project's
+	install(submit(signed("1.1.0", partnerA, endA), 201))
+	install(submit(signed("1.2.0", project, nil), 201))
+	// after the project's key, the partner's is another key again
+	submit(signed("1.3.0", partnerA, endA), 409)
 }
 
 // TestSDKRollback (plan P5d, part 2): an installed plugin goes back to its

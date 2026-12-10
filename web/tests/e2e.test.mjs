@@ -745,6 +745,33 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   const gone = errors.length;
   await assert.rejects(call('GET', '/api/v1/x/example.package/status'), /: 404 /, 'removed: its actions are gone');
   errors.splice(gone, errors.length - gone, ...errors.slice(gone).filter((e) => !/status of 404/.test(e)));
+
+  // what it left behind: backed up, then deleted (typing its id again)
+  await page.reload();
+  await idle();
+  const left = page.locator('section', { has: page.getByRole('heading', { name: /^(data of removed sdk plugins|daten entfernter sdk-plugins)$/i }) });
+  const leftRow = left.getByRole('row', { name: /example\.package/ });
+  await leftRow.waitFor();
+  await a11y('data of removed SDK plugins');
+  await leftRow.getByRole('button', { name: /^(delete data|daten löschen): example\.package$/i }).click();
+  const delDlg = page.locator('dialog[open]');
+  await delDlg.getByLabel(/^(type example\.package to confirm|zur bestätigung example\.package eingeben)/i).fill('example.package');
+  await a11y('deleting the data of a removed SDK plugin');
+  await delDlg.locator('button[type=submit]').click();
+  // without pg_dump on the server (or one older than the database), the
+  // wiki asks for a backup of the administrator's own
+  const deleted = page.locator('.ew-toast', { hasText: /(the data of example\.package is deleted|die daten von example\.package sind gelöscht)/i }).first();
+  const ownBackup = delDlg.getByRole('checkbox', { name: /^(i backed up the plugin's database myself|ich habe die datenbank des plugins selbst gesichert)/i });
+  const before = errors.length;
+  await Promise.race([deleted.waitFor(), ownBackup.waitFor()]);
+  if (await ownBackup.isVisible()) {
+    await ownBackup.check();
+    await delDlg.locator('button[type=submit]').click();
+    // the refused first attempt is expected here
+    errors.splice(before, errors.length - before, ...errors.slice(before).filter((e) => !/status of (409|412|500)/.test(e)));
+  }
+  await deleted.waitFor();
+  assert.ok(!(await call('GET', '/api/v1/admin/plugins/sdk/leftovers')).some((x) => x.plugin_id === 'example.package'), 'nothing of example.package left');
 });
 
 test('SDK plugin with a database: a note and its audit entry in one transaction, through the outbox', async () => {

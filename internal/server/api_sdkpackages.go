@@ -185,6 +185,37 @@ func (s *Server) routesSDKPackages() {
 			map[string]any{"plugin": p.PluginID, "version": p.Version})
 		return p, nil
 	})
+	// action: core.plugins.sdk.leftovers (what SDK plugins that are not installed left behind: database, files, settings, events)
+	s.handle("GET /api/v1/admin/plugins/sdk/leftovers", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		return s.app.SDKPluginLeftovers(r.Context())
+	})
+	// action: core.plugins.sdk.data.delete (critical: back up and delete what a plugin that is not installed left behind; needs a recent sign-in)
+	s.handle("POST /api/v1/admin/plugins/sdk/{plugin}/data/delete", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			Confirm   string `json:"confirm"`
+			OwnBackup bool   `json:"own_backup"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		id := r.PathValue("plugin")
+		res, err := s.app.DeleteSDKPluginData(r.Context(), id, in.Confirm, in.OwnBackup)
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.data.delete", "plugin", 0, nil,
+			map[string]any{"plugin": id, "backup": res.Backup, "own_backup": in.OwnBackup})
+		return res, nil
+	})
 }
 
 // optionalID is a user id, or nil for the command line on the server.

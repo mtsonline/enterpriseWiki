@@ -529,6 +529,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/enable` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/rollback` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/remove` |
+| `GET` | `/api/v1/admin/plugins/sdk/leftovers` |
+| `POST` | `/api/v1/admin/plugins/sdk/{plugin}/data/delete` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/outbox` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}` |

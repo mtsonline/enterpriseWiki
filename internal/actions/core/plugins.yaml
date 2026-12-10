@@ -251,6 +251,50 @@ actions:
         as: outsider
         path_params_json: '{"id": "1"}'
         status: 403
+  - id: core.plugins.sdk.leftovers
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/leftovers
+    summary:
+      text:
+        en: List what SDK plugins that are not installed left behind (database, files, settings, events)
+        de: Auflisten, was nicht installierte SDK-Plugins hinterlassen haben (Datenbank, Dateien, Einstellungen, Ereignisse)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    success_status: 200
+    cli: {command: [plugin, sdk, leftovers], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.plugins.sdk.data.delete
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{plugin}/data/delete
+    summary:
+      text:
+        en: Back up and delete what an SDK plugin that is not installed left behind
+        de: Sichern und löschen, was ein nicht installiertes SDK-Plugin hinterlassen hat
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.sdk.data.delete}
+    path_params:
+      json: '{"type": "object", "required": ["plugin"], "properties": {"plugin": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "properties": {"confirm": {"type": "string"}, "own_backup": {"type": "boolean"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, delete-data], args: [plugin], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"plugin": "example.none"}'
+        body_json: '{"confirm": "example.other"}'
+        status: 400
+      - name: refused
+        as: outsider
+        path_params_json: '{"plugin": "example.none"}'
+        body_json: '{"confirm": "example.none"}'
+        status: 403
   - id: core.plugins.sdk.package.inspect
     category: CATEGORY_ACTION
     method: POST

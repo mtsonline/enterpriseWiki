@@ -524,7 +524,9 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk outbox retry|discard PLUGIN UID
        ewiki plugin sdk events list PLUGIN [--state open|failed]
        ewiki plugin sdk events retry|discard PLUGIN EVENT
-       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]`
+       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]
+       ewiki plugin sdk leftovers
+       ewiki plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]`
 
 // pluginSDK: the SDK plugins of the development mode, and calling their
 // actions through the API (the same checks as from the browser).
@@ -611,6 +613,22 @@ func (e *env) pluginSDK(args []string) error {
 	}
 	if args[0] == "options" {
 		return e.pluginSDKOptions(args[1:])
+	}
+	if args[0] == "leftovers" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/leftovers", nil, "")
+	}
+	if args[0] == "delete-data" && len(args) >= 2 {
+		fs := flag.NewFlagSet("plugin sdk delete-data", flag.ContinueOnError)
+		confirm := fs.String("confirm", "", "the plugin id once more")
+		own := fs.Bool("own-backup", false, "you backed up the plugin's database yourself (only where pg_dump is missing)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		body, err := json.Marshal(map[string]any{"confirm": *confirm, "own_backup": *own})
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/data/delete", body, "")
 	}
 	if args[0] != "call" || len(args) < 4 {
 		return errors.New(pluginSDKUsage)

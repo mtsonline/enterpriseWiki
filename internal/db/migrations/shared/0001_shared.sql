@@ -156,6 +156,7 @@ CREATE TABLE sdk_packages (
     net          text[] NOT NULL DEFAULT '{}',   -- confirmed network targets
     allow_internal boolean NOT NULL DEFAULT false,
     dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
+    stop_before  boolean NOT NULL DEFAULT false, -- updating in a cluster with migrations: every node stops the version before first
     error        text NOT NULL DEFAULT ''        -- why the installation failed
 );
 -- the same package waits at most once
@@ -175,6 +176,7 @@ CREATE TABLE sdk_package_nodes (
     package_id bigint NOT NULL REFERENCES sdk_packages(id) ON DELETE CASCADE,
     node       text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
     ok         boolean NOT NULL,
+    stopped    boolean NOT NULL DEFAULT false,  -- the node stopped the version before (stop_before)
     error      text NOT NULL DEFAULT '',
     at         timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (package_id, node)

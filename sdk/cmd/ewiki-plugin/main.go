@@ -117,6 +117,9 @@ func check(file string, out io.Writer) error {
 	if err := p.CheckID(mf.GetId()); err != nil {
 		return err
 	}
+	if err := p.CheckMigrations(mf.GetDatabase()); err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "%s %s\n", mf.GetId(), mf.GetVersion())
 	s, key, err := p.Signer(mf.GetId(), mf.GetVersion())
 	switch {

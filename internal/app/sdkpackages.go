@@ -118,6 +118,9 @@ func (a *App) ReadSDKPackage(ctx context.Context, r io.Reader) (*SDKPackageView,
 	if err := p.CheckID(mf.GetId()); err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
+	if err := p.CheckMigrations(mf.GetDatabase()); err != nil {
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
 	// a signature that does not hold refuses the package
 	trust, err := sdkplugins.PackageTrust(ctx, a.DB, time.Now())
 	if err != nil {
@@ -368,6 +371,9 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 		return nil, err
 	} else if cur != nil {
 		if err := checkNewer(view, sum, cur); err != nil {
+			return nil, err
+		}
+		if err := checkSigner(view, cur); err != nil {
 			return nil, err
 		}
 	}
