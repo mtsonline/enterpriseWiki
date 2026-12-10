@@ -677,19 +677,19 @@ actions:
       text:
         en: Create a SCIM client (the token is shown once)
         de: SCIM-Zugang anlegen (das Token wird einmal gezeigt)
-    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [scim, create], builtin: true}
     ui: {entry: /app/admin/scim}
     examples:
       - name: ldap
-        as: member
+        as: admin
         requires: [ldap]
         given: [core.settings.update#ldap]
         body_json: '{"name": "Directory ${unique}", "provider": "ldap", "subject_from": "externalId", "on_delete": "disable"}'
         expect_json: '{"client": {"provider": "ldap", "subject_from": "externalId"}}'
       - name: unknown_provider
-        as: member
+        as: admin
         body_json: '{"name": "Directory ${unique}", "provider": "nowhere"}'
         status: 400
   - id: core.scim.clients.token
@@ -701,13 +701,13 @@ actions:
       text:
         en: Create a new token for a SCIM client
         de: Neues Token für einen SCIM-Zugang erzeugen
-    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    permission: {key: core.admin, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     cli: {command: [scim, token], builtin: true}
     ui: {entry: /app/admin/scim}
     examples:
       - name: ldap
-        as: member
+        as: admin
         requires: [ldap]
         given: [core.scim.clients.create#ldap]
         path_params_json: '{"id": ${given.core.scim.clients.create#ldap.client.id}}'
