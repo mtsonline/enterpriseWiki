@@ -157,6 +157,10 @@ func sandboxExec(args []string) error {
 		}
 		nums[i] = n
 	}
+	// Linux keeps the priority, Landlock and "no new privileges" per
+	// thread: everything below runs on the one thread that starts the
+	// program, else the program could start on a thread without them
+	runtime.LockOSThread()
 	// the limits first: they hold for the plugin from its first instruction
 	// the priority before the limits: RLIMIT_NICE 0 still allows a lower
 	// priority, never a higher one
@@ -168,9 +172,6 @@ func sandboxExec(args []string) error {
 			return fmt.Errorf("resource limit %d: %w", rl.resource, err)
 		}
 	}
-	// Landlock and "no new privileges" hold for the thread that sets them;
-	// the program is started from the same thread, so they hold for it.
-	runtime.LockOSThread()
 	if err := confine(dir, program); err != nil {
 		return err
 	}
