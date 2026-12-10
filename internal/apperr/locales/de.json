@@ -1,11 +1,15 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
  "%q is not a plugin id": "%q ist keine Plugin-ID",
+ "this is the account of an SDK plugin; the wiki keeps it with the plugin": "Das ist das Konto eines SDK-Plugins; das Wiki verwaltet es mit dem Plugin",
  "pg_dump is not installed on this server, so the wiki cannot back up the plugin's database itself; install pg_dump, or back it up yourself and confirm that (own_backup)": "pg_dump ist auf diesem Server nicht installiert, daher kann das Wiki die Datenbank des Plugins nicht selbst sichern; installieren Sie pg_dump oder sichern Sie sie selbst und bestätigen Sie das (own_backup)",
  "the data of SDK plugins belongs to the main site": "Die Daten von SDK-Plugins gehören zur Haupt-Site",
  "the plugin %s is installed or runs; remove it first": "Das Plugin %s ist installiert oder läuft; entfernen Sie es zuerst",
  "type the plugin id %s to confirm": "Geben Sie zur Bestätigung die Plugin-ID %s ein",
  "the account approves key actions; only an administrator can change it": "Das Konto gibt Schlüsselaktionen frei; nur ein Administrator kann es ändern",
+ "only administrators can set the upload quota": "Nur Administratoren können das Upload-Kontingent festlegen",
+ "the upload quota must be between %d and %d MB": "Das Upload-Kontingent muss zwischen %d und %d MB liegen",
+ "the upload quota of your account is used up (%d of %d MB); delete files you no longer need or ask an administrator": "Das Upload-Kontingent Ihres Kontos ist aufgebraucht (%d von %d MB). Löschen Sie Dateien, die Sie nicht mehr brauchen, oder fragen Sie eine Administratorin oder einen Administrator",
  "this key may not change anything": "Dieser Schlüssel darf nichts ändern",
  "%s is not a CycloneDX bill of materials in JSON": "%s ist keine Stückliste im Format CycloneDX (JSON)",
  "action not found": "Aktion nicht gefunden",
@@ -28,7 +32,8 @@
  "packages of SDK plugins are handed in on the main site": "Pakete von SDK-Plugins werden auf der Hauptwebsite eingereicht",
  "packages of SDK plugins are installed on the main site": "Pakete von SDK-Plugins werden auf der Hauptwebsite installiert",
  "plugin database not found": "Datenbank des Plugins nicht gefunden",
- "send the package as the file field \"package\" of multipart/form-data": "Senden Sie das Paket als Datei-Feld „package“ in multipart/form-data",
+ "send the file as the field %q of multipart/form-data": "Senden Sie die Datei als Feld %q in multipart/form-data",
+ "the wiki has the revocation list %d already; this one is %d (a list never goes back)": "Das Wiki hat schon die Sperrliste %d; diese ist %d (eine Liste geht nie zurück)",
  "state is open or failed": "state ist open oder failed",
  "the account has the permission %s, which you do not have; only who has every permission of an account can change it": "Das Konto hat das Recht %s, das Sie nicht haben. Ein Konto ändert nur, wer jedes seiner Rechte selbst hat.",
  "the account is managed only when signed in as the person, never with a key": "Das Konto wird nur verwaltet, wenn Sie als Person angemeldet sind, nie mit einem Schlüssel.",
@@ -1522,5 +1527,9 @@
  "please give your name (2 to 80 characters, without < > @)": "Bitte geben Sie Ihren Namen an (2 bis 80 Zeichen, ohne < > @)",
  "the comment does not wait for approval": "Der Kommentar wartet nicht auf eine Freigabe",
  "too many comments from your network, please try again later": "Zu viele Kommentare aus Ihrem Netz, bitte versuchen Sie es später noch einmal",
- "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern"
+ "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern",
+ "only administrators create SCIM accesses and renew their tokens": "Nur Administratoren legen SCIM-Zugänge an und erneuern ihre Tokens.",
+ "the account has rights in %s that you do not have; only who has them can change it": "Das Konto hat Rechte, die Sie nicht haben (%s). Ein Konto ändert nur, wer diese Rechte selbst hat.",
+ "the group gives rights in %s that you do not have": "Die Gruppe gibt Rechte, die Sie nicht haben (%s).",
+ "the group or role gives rights in %s that you do not have": "Die Gruppe oder Rolle gibt Rechte, die Sie nicht haben (%s)."
 }

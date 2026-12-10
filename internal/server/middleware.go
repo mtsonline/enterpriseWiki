@@ -18,6 +18,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 const (
@@ -208,11 +209,11 @@ func (s *Server) noteUntrustedForward(r *http.Request) {
 	}
 	s.log.Warn("forwarding header from an address that is not a trusted proxy: ignored (server.trusted_proxies)", "peer", peer, "header", name)
 	ctx := identity.WithScope(identity.WithSite(context.Background(), s.app.Site), s.app.Scope) // the system reports, not the visitor
-	go func() {
+	safe.Go(s.log, "audit of an untrusted proxy", func() {
 		if err := audit.Log(ctx, s.app.DB, "server.proxy_untrusted", "server", 0, nil, map[string]any{"peer": peer, "header": name}); err != nil {
 			s.log.Warn("audit: untrusted proxy", "err", err)
 		}
-	}()
+	})
 }
 
 // isTrusted reports whether ip is one of the trusted proxies (IPs or CIDRs).

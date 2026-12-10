@@ -26,6 +26,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 
 	_ "embed"
 )
@@ -359,11 +360,12 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), host.DB, "search.reindex", "settings", 0, nil, nil)
-		go func() {
+		// RunOnce recovers a panic of the job itself
+		safe.Go(host.Log, "search rebuild", func() {
 			if err := host.Workers.RunOnce(context.WithoutCancel(r.Context()), p.Manifest().ID+".sync"); err != nil && !errors.Is(err, context.Canceled) {
 				host.Log.Error("search rebuild failed", "err", err)
 			}
-		}()
+		})
 		return h.NoContent{}, nil
 	})
 	return nil

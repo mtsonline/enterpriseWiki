@@ -92,6 +92,40 @@ func TestDraftsAndTemplates(t *testing.T) {
 	if sch.Scheduled == nil {
 		t.Fatal("not scheduled")
 	}
+	// the scheduled publication runs as frank: frank's own changes keep
+	// it, a change by anyone else ends it (security review U3), by both
+	// ways of saving
+	scheduled := func() bool {
+		t.Helper()
+		var got struct {
+			PublishAt *time.Time `json:"publish_at"`
+		}
+		frank.must("GET", fmt.Sprintf("/api/v1/drafts/%d", d.ID), nil, &got, 200)
+		return got.PublishAt != nil
+	}
+	frank.must("PUT", fmt.Sprintf("/api/v1/drafts/%d", d.ID), map[string]any{"title": "Draft news", "body": htmlBody("<p>new version</p>")}, nil, 200)
+	if !scheduled() {
+		t.Fatal("the change by the person who scheduled it ended the publication")
+	}
+	for i, change := range []func(){
+		func() {
+			gina.must("PUT", fmt.Sprintf("/api/v1/drafts/%d", d.ID), map[string]any{"title": "Draft news", "body": htmlBody("<p>new version</p>")}, nil, 200)
+		},
+		func() {
+			gina.must("POST", "/api/v1/drafts", map[string]any{"element_id": elID, "lang": "en", "title": "Draft news", "body": htmlBody("<p>new version</p>"), "base_rev": 1}, nil, 201)
+		},
+	} {
+		frank.must("POST", fmt.Sprintf("/api/v1/drafts/%d/publish", d.ID), map[string]any{"at": at, "notify": false}, &sch, 200)
+		change()
+		if scheduled() {
+			t.Fatalf("change %d by someone else kept the publication scheduled as frank", i)
+		}
+		var ended int
+		if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM audit_log WHERE action='draft.schedule_ended' AND entity_id=$1`, d.ID).Scan(&ended); err != nil || ended != i+1 {
+			t.Fatalf("audit entries of ended schedules: %d %v", ended, err)
+		}
+	}
+	frank.must("POST", fmt.Sprintf("/api/v1/drafts/%d/publish", d.ID), map[string]any{"at": at, "notify": false}, &sch, 200)
 	if _, err := e.app.DB.Exec(context.Background(), `UPDATE element_drafts SET publish_at = now() - interval '1 minute' WHERE id=$1`, d.ID); err != nil {
 		t.Fatal(err)
 	}

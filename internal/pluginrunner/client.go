@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 )
 
@@ -145,7 +146,13 @@ func (c *Client) Spawn(s sdkhost.SpawnSpec) (sdkhost.Process, error) {
 		return nil, err
 	}
 	p := &remoteProcess{c: c, handle: res.Handle, uid: st.UID, exited: make(chan error, 1), ended: make(chan struct{})}
-	go p.watch()
+	// a panic while waiting must still end the run for the wiki
+	safe.Go(nil, "plugin runner: waiting", func() {
+		if err := safe.Do(nil, "plugin runner: waiting", func() error { p.watch(); return nil }); err != nil {
+			close(p.ended)
+			p.exited <- err
+		}
+	})
 	return p, nil
 }
 

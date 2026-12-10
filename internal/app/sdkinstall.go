@@ -24,9 +24,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
@@ -162,6 +164,11 @@ func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageV
 	}
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE sdk_packages SET state='active', dir=$2, error='' WHERE id=$1 AND state='installing'`, rec.ID, dir); err != nil {
+			return err
+		}
+		// the plugin's own account, visible from the start (sites with
+		// accounts of their own get it on first use)
+		if _, err := auth.PluginAccount(ctx, tx, view.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, view.ID)
@@ -469,12 +476,13 @@ func idOf(m *sdkplugins.Manager, pkgID int64) string {
 func (in *Instance) followSDKPackages() {
 	ctx := in.pluginsCtx
 	sync := func() {
-		if err := in.syncSDKNow(ctx); err != nil && ctx.Err() == nil {
+		// a panic ends this round only: the next comes with the next tick
+		if err := safe.Do(in.Log, "SDK packages: syncing", func() error { return in.syncSDKNow(ctx) }); err != nil && ctx.Err() == nil {
 			in.Log.Warn("SDK packages: syncing failed", "err", err)
 		}
 	}
 	in.pluginsWG.Add(2)
-	go func() {
+	safe.Go(in.Log, "SDK packages: syncing", func() {
 		defer in.pluginsWG.Done()
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -486,11 +494,11 @@ func (in *Instance) followSDKPackages() {
 			case <-t.C:
 			}
 		}
-	}()
-	go func() {
+	})
+	safe.Go(in.Log, "SDK packages: listening", func() {
 		defer in.pluginsWG.Done()
 		for ctx.Err() == nil {
-			err := func() error {
+			err := safe.Do(in.Log, "SDK packages: listening", func() error {
 				c, err := in.Shared.Acquire(ctx)
 				if err != nil {
 					return err
@@ -506,7 +514,7 @@ func (in *Instance) followSDKPackages() {
 					}
 					sync()
 				}
-			}()
+			})
 			if err != nil && ctx.Err() == nil {
 				in.Log.Warn("SDK packages: listening failed, trying again", "err", err)
 				select {
@@ -515,7 +523,7 @@ func (in *Instance) followSDKPackages() {
 				}
 			}
 		}
-	}()
+	})
 }
 
 // waitSDKNodes (cluster, plan P5c, part 4): the package lies unpacked in

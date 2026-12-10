@@ -88,3 +88,22 @@ func TestStepTypesAndConditions(t *testing.T) {
 		}
 	}
 }
+
+// TestSameDefinition (security review U1): only the description and the
+// label of the start button are texts that keep the person the steps run
+// as; any other change makes the saver that person.
+func TestSameDefinition(t *testing.T) {
+	base := `{"description":"A","start_label":"Go","fields":[],"steps":[{"id":"s","name":"Page","type":"create"}]}`
+	for body, same := range map[string]bool{
+		`{"description":"B","start_label":"Start","fields":[],"steps":[{"id":"s","name":"Page","type":"create"}]}`:               true,
+		`{"steps":[{"type":"create","name":"Page","id":"s"}],"fields":[],"description":"A"}`:                                     true,
+		`{"description":"A","start_label":"Go","fields":[],"steps":[{"id":"s","name":"Page 2","type":"create"}]}`:                false,
+		`{"description":"A","start_label":"Go","fields":[],"steps":[]}`:                                                          false,
+		`{"description":"A","start_label":"Go","fields":[],"steps":[{"id":"s","name":"Page","type":"create"}],"no_manual":true}`: false,
+		`not json`: false,
+	} {
+		if got := (Type{}).SameDefinition(json.RawMessage(base), json.RawMessage(body)); got != same {
+			t.Errorf("SameDefinition(%s) = %v, want %v", body, got, same)
+		}
+	}
+}

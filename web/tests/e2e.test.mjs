@@ -638,6 +638,22 @@ test('keys for plugin packages: an instance administrator trusts a key through a
     await p.locator('dialog[open]').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
     await p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
     assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/keys')).keys.length, 0);
+    // removing the key reloads the panels: wait until they show it gone,
+    // so the alert below is not drawn into a panel about to be replaced
+    // (failed in CI)
+    await keys.getByRole('row', { name: new RegExp(`Build team ${run}`) }).waitFor({ state: 'detached' });
+    await p.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
+
+    // the revocation list of the project: none yet; a list not signed by
+    // the project is refused with the reason
+    const rev = p.locator('section', { has: p.getByRole('heading', { name: /^(revocation list of the project|sperrliste des projekts)$/i }) });
+    await rev.getByText(/^(the wiki has no revocation list yet|das wiki hat noch keine sperrliste)/i).waitFor();
+    await rev.getByLabel(/^(revocation list \(json file\)|sperrliste \(json-datei\))/i).setInputFiles({ name: 'revocations.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'ewiki-plugin-revocations-v1', serial: 1, issued: '2026-12-09T00:00:00Z', by: '', entries: [] })) });
+    await rev.getByRole('button', { name: /^(take the list|liste übernehmen)$/i }).click();
+    await rev.locator('.ew-form-alert').getByText(/not signed with a key of the project|schlüssel des projekts/i).waitFor();
+    await a11y('revocation list of the project', p);
+    assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/revocations')).serial, 0);
   } finally {
     await ctx.close();
   }
@@ -801,7 +817,8 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   }
   assert.ok(entry, `audit entry of note ${id}`);
   assert.equal(entry.via, 'plugin');
-  assert.equal(entry.user_id, null, 'the entry acts as the plugin, never as a person');
+  assert.equal(entry.actor, 'example.notes@plugin', 'the entry acts as the plugin\'s account, never as a person');
+  assert.notEqual(entry.user_id, null, 'the plugin\'s account is named');
   // the outbox in the panel: nothing waits, nothing failed, one taken over
   await page.reload();
   await idle();
@@ -10154,6 +10171,17 @@ test('users, groups and roles: created in the administration, the permissions ta
     assert.equal(await audit(), 200, 'the role given directly applies');
     const me = await p2.evaluate(async () => (await (await __e2eFetch('/api/v1/auth/me')).json()).user);
     assert.equal(me.display_name, `Administered renamed ${run}`);
+
+    // an upload quota of its own: the person sees it in the profile
+    await page.getByRole('button', { name: new RegExp(`^(edit ${name}@local|${name}@local bearbeiten)$`, 'i') }).click();
+    await dialog().getByText(/(of 5\.0 GB used \(limit of the site\)|von 5\.0 GB belegt \(grenze der website\))/i).waitFor();
+    await dialog().getByLabel(/^(upload quota \(mb\)|upload-kontingent \(mb\))/i).fill('300');
+    await save();
+    assert.equal((await call('GET', `/api/v1/admin/users/${me.id}`)).upload_quota_mb, 300);
+    await p2.goto(`${BASE}/app/profile`);
+    const quota = p2.locator('section', { has: p2.getByRole('heading', { name: /^(storage for uploads|speicher für uploads)$/i }) });
+    await quota.getByText(/(0 B of 300\.0 MB used \(limit of your account\)|0 B von 300\.0 MB belegt \(grenze ihres kontos\))/i).waitFor();
+    await quota.getByRole('meter').waitFor();
 
     // business card of the person
     await page.getByRole('button', { name: new RegExp(`^(business card|visitenkarte): ${name}@local$`, 'i') }).click();

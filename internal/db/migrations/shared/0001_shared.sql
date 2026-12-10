@@ -49,6 +49,9 @@ CREATE TABLE instance_admins (
     user_id    bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- never the account of an SDK plugin (refuse_plugin_account)
+CREATE TRIGGER instance_admins_no_plugin BEFORE INSERT OR UPDATE ON instance_admins
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
 
 
 -- The own database of each SDK plugin (internal/plugindb): a PostgreSQL
@@ -93,7 +96,7 @@ CREATE TABLE sdk_events (
     plugin_id   text NOT NULL,
     site        text NOT NULL,                  -- the site of the change
     type        text NOT NULL,                  -- core.element.updated ...
-    object_kind text NOT NULL,                  -- element | category
+    object_kind text NOT NULL,                  -- element | category | person
     object_id   bigint NOT NULL,
     actor_id    bigint,                         -- no reference: the account may be gone
     occurred_at timestamptz NOT NULL DEFAULT now(),
@@ -137,6 +140,19 @@ CREATE TABLE sdk_package_keys (
 -- before that is retired. A removed plugin keeps its data; its record is
 -- removed. Refused, failed, retired and removed ones are deleted
 -- after core.plugins.sdk_package_keep_days.
+-- The newest revocation list of the project the wiki took (plan P5b,
+-- part 3): one row; a list with a serial number not above this one is
+-- refused, so the wiki never goes back to an older list. The signature is
+-- checked again whenever the list is read.
+CREATE TABLE sdk_revocations (
+    id        int PRIMARY KEY CHECK (id = 1),
+    serial    bigint NOT NULL CHECK (serial >= 1),
+    issued    timestamptz NOT NULL,
+    list      bytea NOT NULL,
+    taken_at  timestamptz NOT NULL DEFAULT now(),
+    taken_by  bigint
+);
+
 CREATE TABLE sdk_packages (
     id           bigserial PRIMARY KEY,
     plugin_id    text NOT NULL,

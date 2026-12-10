@@ -6,6 +6,7 @@ package server
 // are in internal/app (sdkpackages.go).
 
 import (
+	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -23,6 +24,7 @@ func init() {
 	// a package is streamed through the reader with its own limits
 	limits.RouteBody("POST /api/v1/admin/plugins/sdk/package/inspect", limits.SDKPackageMB)
 	limits.RouteBody("POST /api/v1/admin/plugins/sdk/packages", limits.SDKPackageMB)
+	limits.RouteBody("POST /api/v1/admin/plugins/sdk/revocations", limits.RequestImportMB)
 }
 
 func (s *Server) routesSDKPackages() {
@@ -66,6 +68,29 @@ func (s *Server) routesSDKPackages() {
 			return nil, err
 		}
 		return map[string]any{"packages": ps}, nil
+	})
+	// action: core.plugins.sdk.revocations.list (the revocation list of the project the wiki has)
+	s.handle("GET /api/v1/admin/plugins/sdk/revocations", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		return s.app.SDKRevocationList(r.Context())
+	})
+	// action: core.plugins.sdk.revocations.take (take a newer revocation list signed by the project; revoked plugins are switched off)
+	s.handle("POST /api/v1/admin/plugins/sdk/revocations", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		part, err := filePart(r, "list")
+		if err != nil {
+			return nil, err
+		}
+		defer part.Close()
+		data, err := io.ReadAll(io.LimitReader(part, 4<<20+1))
+		if err != nil {
+			return nil, err
+		}
+		return s.app.TakeSDKRevocations(r.Context(), data)
 	})
 	// action: core.plugins.sdk.packages.submit (hand in a package; it waits for an administrator's decision)
 	s.handle("POST /api/v1/admin/plugins/sdk/packages", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -229,18 +254,22 @@ func optionalID(id int64) *int64 {
 // packagePart returns the file field "package" of a multipart/form-data
 // request, streamed (nothing is buffered on disk). It must be the only
 // part: anything else is refused rather than ignored.
-func packagePart(r *http.Request) (*multipart.Part, error) {
+func packagePart(r *http.Request) (*multipart.Part, error) { return filePart(r, "package") }
+
+// filePart is the file of the request in the field of multipart/form-data
+// (the only part read).
+func filePart(r *http.Request, field string) (*multipart.Part, error) {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "multipart/form-data" {
-		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
+		return nil, apperr.BadRequest("send the file as the field %q of multipart/form-data", field)
 	}
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
+		return nil, apperr.BadRequest("send the file as the field %q of multipart/form-data", field)
 	}
 	part, err := mr.NextPart()
-	if err != nil || part.FormName() != "package" || part.FileName() == "" {
-		return nil, apperr.BadRequest("send the package as the file field \"package\" of multipart/form-data")
+	if err != nil || part.FormName() != field || part.FileName() == "" {
+		return nil, apperr.BadRequest("send the file as the field %q of multipart/form-data", field)
 	}
 	return part, nil
 }

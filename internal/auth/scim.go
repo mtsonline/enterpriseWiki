@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -108,7 +109,7 @@ func (s *Service) ScimClients(ctx context.Context) ([]ScimClient, error) {
 
 // CreateScimClient adds a client and returns its token (shown only once).
 func (s *Service) CreateScimClient(ctx context.Context, in ScimClient) (*ScimClient, string, error) {
-	if err := s.requireUserAdmin(ctx); err != nil {
+	if err := s.requireScimAdmin(ctx); err != nil {
 		return nil, "", err
 	}
 	in.Name = strings.TrimSpace(in.Name)
@@ -143,7 +144,7 @@ func (s *Service) CreateScimClient(ctx context.Context, in ScimClient) (*ScimCli
 // knownProvider reports whether id is a sign-in provider people can use
 // (not the local accounts: those have passwords, not a directory).
 func (s *Service) knownProvider(id string) bool {
-	if id == "" || id == "local" || id == InviteProvider {
+	if id == "" || id == "local" || id == InviteProvider || id == PluginProvider {
 		return false
 	}
 	for _, p := range s.Providers() {
@@ -161,7 +162,7 @@ func (s *Service) knownProvider(id string) bool {
 
 // RenewScimToken replaces the token of a client (the old one stops working).
 func (s *Service) RenewScimToken(ctx context.Context, id int64) (string, error) {
-	if err := s.requireUserAdmin(ctx); err != nil {
+	if err := s.requireScimAdmin(ctx); err != nil {
 		return "", err
 	}
 	tok := NewToken(scimTokenPrefix)
@@ -176,8 +177,24 @@ func (s *Service) RenewScimToken(ctx context.Context, id int64) (string, error) 
 	return tok, nil
 }
 
+// requireScimAdmin: only administrators issue a SCIM token. The token
+// changes the addresses and the state of every account of its sign-in
+// method, also of accounts with permissions the issuer lacks, or that
+// approve key actions; guardTarget would refuse that to a user manager
+// who is no administrator (security review U2).
+func (s *Service) requireScimAdmin(ctx context.Context) error {
+	if err := s.requireUserAdmin(ctx); err != nil {
+		return err
+	}
+	if !identity.From(ctx).Admin() {
+		return apperr.Forbidden("only administrators create SCIM accesses and renew their tokens")
+	}
+	return nil
+}
+
 // DeleteScimClient removes a client; the people and groups it provisioned
-// stay (and can be managed by administrators).
+// stay (and can be managed by administrators). User managers may delete
+// one (when its token became known): that ends rights, it gives none.
 func (s *Service) DeleteScimClient(ctx context.Context, id int64) error {
 	if err := s.requireUserAdmin(ctx); err != nil {
 		return err
@@ -426,6 +443,9 @@ func (s *Service) ScimReplaceUser(ctx context.Context, c *ScimClient, id int64, 
 		return nil, err
 	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.scimNoticeApprover(ctx, tx, id, &u); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE users SET username=$2, subject=$3, scim_client=$4 WHERE id=$1`, id, u.UserName, sub, c.ID); err != nil {
 			if db.IsUniqueViolation(err) {
 				return apperr.Conflict("the user %s exists", u.UserName)
@@ -442,6 +462,46 @@ func (s *Service) ScimReplaceUser(ctx context.Context, c *ScimClient, id int64, 
 	}
 	s.bump(ctx)
 	return s.ScimUser(ctx, c, id)
+}
+
+// scimNoticeApprover tells the other approvers of key actions, in tx, when
+// the directory changes an account that approves them: its user name, its
+// addresses or its state (u nil: it is locked or deleted). The same notice
+// as when an administrator changes such an account (guardTarget): a SCIM
+// token acts with an administrator's authority (requireScimAdmin). A sync
+// that changes nothing tells nobody.
+func (s *Service) scimNoticeApprover(ctx context.Context, tx pgx.Tx, id int64, u *ScimUser) error {
+	var approver, disabled bool
+	var name string
+	var confirmed, fromSCIM []string
+	err := tx.QueryRow(ctx, `SELECT EXISTS (`+approverRoles+`), u.disabled, u.username,
+			COALESCE((SELECT array_agg(e.email) FROM user_emails e WHERE e.user_id=u.id AND e.verified), '{}'),
+			COALESCE((SELECT array_agg(e.email) FROM user_emails e WHERE e.user_id=u.id AND e.scim), '{}')
+		FROM users u WHERE u.id=$1 FOR UPDATE`, id).Scan(&approver, &disabled, &name, &confirmed, &fromSCIM)
+	if err != nil || !approver {
+		return err
+	}
+	if u != nil && u.Active == !disabled && u.UserName == name {
+		// the addresses change if one is new, or one the directory sent
+		// before is missing now (scimWriteUser)
+		same := true
+		want := make([]string, 0, len(u.Emails))
+		for _, e := range u.Emails {
+			a, err := NormalizeEmail(e.Value)
+			if err != nil {
+				return apperr.BadRequest("invalid e-mail address %q", e.Value)
+			}
+			want = append(want, a)
+			same = same && slices.Contains(confirmed, a) && slices.Contains(fromSCIM, a)
+		}
+		for _, a := range fromSCIM {
+			same = same && slices.Contains(want, a)
+		}
+		if same {
+			return nil
+		}
+	}
+	return s.noticeApprover(ctx, tx, id)
 }
 
 // scimWriteUser stores the attributes and addresses of a provisioned person.
@@ -498,6 +558,9 @@ func (s *Service) ScimDeleteUser(ctx context.Context, c *ScimClient, id int64) e
 		return err
 	}
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.scimNoticeApprover(ctx, tx, id, nil); err != nil {
+			return err
+		}
 		if c.OnDelete == "delete" {
 			// the rules the person gave stay as they are
 			if err := s.keepGrants(ctx, tx, id); err != nil {

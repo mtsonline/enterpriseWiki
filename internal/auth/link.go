@@ -321,7 +321,7 @@ func (s *Service) InviteUser(ctx context.Context, in Invite) (*User, error) {
 		if _, err := adoptEmail(ctx, tx, id, addr, true); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
+		if err := s.guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
 			return err
 		}
 		if err := setMembership(ctx, tx, id, in.Groups, in.Roles); err != nil {

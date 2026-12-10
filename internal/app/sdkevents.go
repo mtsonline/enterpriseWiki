@@ -19,6 +19,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -50,7 +51,16 @@ func sdkEventType(event, etype string) string {
 // plugin asks for details with its own rights.
 func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, id int64) error {
 	typ := sdkEventType(event, etype)
-	if typ == "" || a.Instance == nil || a.Instance.SDK == nil {
+	if typ == "" {
+		return nil
+	}
+	return a.sdkEmit(ctx, q, typ, etype, id)
+}
+
+// sdkEmit writes the event typ about the object kind/id for every SDK
+// plugin that subscribed to it, in the transaction q (see sdkEvents).
+func (a *App) sdkEmit(ctx context.Context, q db.Querier, typ, kind string, id int64) error {
+	if a.Instance == nil || a.Instance.SDK == nil {
 		return nil
 	}
 	plugins := a.Instance.SDK.Subscribers(typ)
@@ -66,7 +76,7 @@ func (a *App) sdkEvents(ctx context.Context, q db.Querier, event, etype string, 
 	}
 	_, err := q.Exec(ctx, `WITH added AS (
 			INSERT INTO sdk_events (plugin_id, site, type, object_kind, object_id, actor_id) SELECT unnest($1::text[]), $2, $3, $4, $5, $6 RETURNING 1)
-		SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, plugins, a.Site, typ, etype, id, actor)
+		SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, plugins, a.Site, typ, kind, id, actor)
 	return err
 }
 
@@ -229,18 +239,19 @@ func (s *sdkEventStore) notify() {
 func (s *sdkEventStore) listen() {
 	s.once.Do(func() {
 		s.wg.Add(1)
-		go func() {
+		safe.Go(s.log, "SDK events: listening", func() {
 			defer s.wg.Done()
 			ctx := s.ctx
 			// events that waited too long: hourly, on every node (the same
 			// statement twice does no harm)
 			s.wg.Add(1)
-			go func() {
+			safe.Go(s.log, "SDK events: removing old events", func() {
 				defer s.wg.Done()
 				t := time.NewTicker(time.Hour)
 				defer t.Stop()
 				for {
-					if err := s.expire(ctx); err != nil && ctx.Err() == nil {
+					// a panic ends this round only, the next comes in an hour
+					if err := safe.Do(s.log, "SDK events: removing old events", func() error { return s.expire(ctx) }); err != nil && ctx.Err() == nil {
 						s.log.Warn("SDK events: removing old events failed", "err", err)
 					}
 					select {
@@ -249,9 +260,10 @@ func (s *sdkEventStore) listen() {
 					case <-t.C:
 					}
 				}
-			}()
+			})
 			for ctx.Err() == nil {
-				if err := s.waitNotifications(ctx); err != nil && ctx.Err() == nil {
+				// a panic ends this round only: listening starts again
+				if err := safe.Do(s.log, "SDK events: listening", func() error { return s.waitNotifications(ctx) }); err != nil && ctx.Err() == nil {
 					s.log.Warn("SDK events: listening failed, trying again", "err", err)
 					select {
 					case <-ctx.Done():
@@ -259,7 +271,7 @@ func (s *sdkEventStore) listen() {
 					}
 				}
 			}
-		}()
+		})
 	})
 }
 

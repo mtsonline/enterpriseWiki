@@ -5,9 +5,11 @@ package content
 import (
 	"context"
 	"encoding/json"
-	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"reflect"
 	"sort"
 	"sync"
+
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -69,6 +71,33 @@ type Guard interface {
 	// element is deleted or moved away (newBody nil). oldBody is the latest
 	// body of the language (nil for a new translation).
 	CheckChange(ctx context.Context, svc *Service, el *Element, oldBody, newBody json.RawMessage) error
+}
+
+// Definer is implemented by element types whose body holds a definition
+// that later runs with the rights of a person (workflow steps, form
+// targets). That person is the one who last changed the definition
+// (element_revisions.definer_id), not whoever last saved the element: a
+// change of the title or of a text by an administrator must not make the
+// steps of a less privileged author run as administrator (security review
+// U1). Saving a body with the same definition keeps the person.
+type Definer interface {
+	// SameDefinition reports whether two bodies hold the same definition.
+	SameDefinition(a, b json.RawMessage) bool
+}
+
+// SameBodyExcept reports whether two JSON object bodies are equal when the
+// top-level keys texts are left out (texts that never run as anyone).
+// Bodies that are no objects are equal only if they are the same.
+func SameBodyExcept(a, b json.RawMessage, texts ...string) bool {
+	var ma, mb map[string]any
+	if json.Unmarshal(a, &ma) != nil || json.Unmarshal(b, &mb) != nil || ma == nil || mb == nil {
+		return false
+	}
+	for _, k := range texts {
+		delete(ma, k)
+		delete(mb, k)
+	}
+	return reflect.DeepEqual(ma, mb)
 }
 
 // Unlisted is implemented by element types whose elements are never listed:

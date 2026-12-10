@@ -57,6 +57,53 @@ actions:
       - name: refused
         as: outsider
         status: 403
+  - id: core.plugins.sdk.revocations.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/revocations
+    summary:
+      text:
+        en: Show the revocation list of the project the wiki has (serial 0 means none yet)
+        de: Die Sperrliste des Projekts anzeigen, die das Wiki hat (Nummer 0 heißt noch keine)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    success_status: 200
+    cli: {command: [plugin, sdk, revocations], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"serial": 0}'
+      - name: refused
+        as: outsider
+        status: 403
+  # Not in the browser test with success: until the first release the
+  # program holds no key of the project, so every list is refused (plan
+  # P5b, part 3). In internal/actions/ui-missing.txt by decision of the
+  # project owner, 10.12.2026; out again with the key of the project.
+  - id: core.plugins.sdk.revocations.take
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/revocations
+    summary:
+      text:
+        en: "Take a newer revocation list signed by the project (file field list); installed plugins on it are switched off, their data stays"
+        de: "Eine neuere, vom Projekt signierte Sperrliste übernehmen (Datei-Feld list); installierte Plugins darauf werden abgeschaltet, ihre Daten bleiben"
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: plugin.sdk.revocations}
+    success_status: 200
+    cli: {command: [plugin, sdk, revocations, import], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: not_signed
+        as: admin
+        status: 400
+        files:
+          - {field: list, name: 'revocations.json', content_type: 'application/json', text: '{"format": "ewiki-plugin-revocations-v1", "serial": 1, "issued": "2026-12-09T00:00:00Z", "by": "", "entries": []}'}
+      - name: refused
+        as: outsider
+        status: 403
+        files:
+          - {field: list, name: 'revocations.json', content_type: 'application/json', text: '{}'}
   - id: core.plugins.sdk.packages.list
     category: CATEGORY_ACTION
     method: GET

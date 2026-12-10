@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -71,7 +72,7 @@ func Start(spec Spec, log *slog.Logger) (*Plugin, error) {
 	}
 	p := &Plugin{spec: spec, log: log.With("plugin", spec.ID), stop: make(chan struct{}), done: make(chan struct{}),
 		status: Status{State: StateStarting, Since: time.Now(), Sandbox: sandbox}}
-	go p.supervise()
+	safe.Go(log, "plugin supervision", p.supervise)
 	return p, nil
 }
 
@@ -120,7 +121,8 @@ func (p *Plugin) supervise() {
 	backoff := p.spec.Limits.BackoffMin
 	for {
 		started := time.Now()
-		err := p.runOnce()
+		// a panic in a run counts as a crash of the plugin
+		err := safe.Do(p.log, "plugin run "+p.spec.ID, p.runOnce)
 		if p.stopping() {
 			p.set(func(s *Status) { s.State, s.Since, s.PID = StateStopped, time.Now(), 0 })
 			return
@@ -278,11 +280,13 @@ func (p *Plugin) runOnce() error {
 	hello := make(chan helloResult, 1)
 	refuse := make(chan error, 1)
 	srv := grpc.NewServer(grpc.MaxRecvMsgSize(lim.MaxMessage), grpc.MaxSendMsgSize(lim.MaxMessage),
-		grpc.UnaryInterceptor(p.hostAuth(sess)), grpc.StreamInterceptor(hostStreamAuth(sess)))
+		grpc.ChainUnaryInterceptor(recoverUnary(p.log), p.hostAuth(sess)), grpc.ChainStreamInterceptor(recoverStream(p.log), hostStreamAuth(sess)))
 	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
 		netSocket: netSock, netToken: netToken, databaseURL: dbURL})
 	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
-	go func() { _ = srv.Serve(lis) }()
+	// gRPC runs each call in a goroutine of its own and does not recover
+	// panics: recoverUnary and recoverStream do
+	safe.Go(p.log, "plugin calls", func() { _ = srv.Serve(lis) })
 	defer srv.Stop()
 
 	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock,
@@ -434,9 +438,32 @@ func (p *Plugin) dial(sock string, peer Peer, session string) (*grpc.ClientConn,
 				<-sem
 				return nil, err
 			}
-			go func() { <-s.Context().Done(); cancel(); <-sem }()
+			safe.Go(nil, "plugin stream: end", func() { <-s.Context().Done(); cancel(); <-sem })
 			return s, nil
 		}))
+}
+
+// recoverUnary turns a panic in a call of the plugin into an error of that
+// call: gRPC does not recover the panics of its handlers, and the plugin
+// must not be able to end the wiki with a call. The plugin learns nothing
+// of the panic.
+func recoverUnary(log *slog.Logger) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (resp any, err error) {
+		if perr := safe.Do(log, "plugin call "+info.FullMethod, func() error { resp, err = h(ctx, req); return nil }); perr != nil {
+			return nil, status.Error(codes.Internal, "internal error")
+		}
+		return resp, err
+	}
+}
+
+// recoverStream is recoverUnary for streams.
+func recoverStream(log *slog.Logger) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) (err error) {
+		if perr := safe.Do(log, "plugin stream "+info.FullMethod, func() error { err = h(srv, ss); return nil }); perr != nil {
+			return status.Error(codes.Internal, "internal error")
+		}
+		return err
+	}
 }
 
 // hostAuth: every call but Hello carries the session of the handshake.

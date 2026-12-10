@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -335,6 +336,30 @@ func (s *Service) DeleteCategoryGroup(ctx context.Context, id int64) error {
 	return nil
 }
 
+// guardGroupRules: a group of a category can get rules elsewhere (scope
+// subtree or global): whoever adds a member must have every right those
+// rules give outside the category, or an addition would give more than
+// they have (decision of the project owner, 10.12.2026). Inside the
+// category, the members of its groups are theirs to choose (04.12.2026).
+// Administrators have all.
+func (s *Service) guardGroupRules(ctx context.Context, groupID, categoryID int64) error {
+	p := identity.From(ctx)
+	if p.Admin() {
+		return nil
+	}
+	where := "the permission rules (not checked)"
+	if s.ruleGuard != nil {
+		var err error
+		if where, err = s.ruleGuard(ctx, p, &identity.Principal{UserID: math.MaxInt64, Groups: []int64{groupID}}, categoryID); err != nil {
+			return err
+		}
+	}
+	if where != "" {
+		return apperr.Forbidden("the group gives rights in %s that you do not have", where)
+	}
+	return nil
+}
+
 // SetCategoryGroupMember adds (member) or removes a person. A new member
 // must be someone the caller may choose (the rules for finding people).
 func (s *Service) SetCategoryGroupMember(ctx context.Context, id, userID int64, member bool) error {
@@ -344,6 +369,9 @@ func (s *Service) SetCategoryGroupMember(ctx context.Context, id, userID int64, 
 	}
 	if member {
 		if err := s.subjectChoosable(ctx, place{cat: g.CategoryID}, "user", userID); err != nil {
+			return err
+		}
+		if err := s.guardGroupRules(ctx, id, g.CategoryID); err != nil {
 			return err
 		}
 	}

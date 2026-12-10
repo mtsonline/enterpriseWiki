@@ -9,6 +9,7 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // routesUsers registers the routes of administration of users, groups and roles.
@@ -32,7 +33,19 @@ func (s *Server) routesUsers() {
 		if err != nil {
 			return nil, err
 		}
-		return s.app.Auth.GetUser(r.Context(), id)
+		u, err := s.app.Auth.GetUser(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		// with what the account uses of its upload quota on this site
+		q, err := s.app.Files.QuotaOf(r.Context(), s.app.DB, id)
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			*auth.User
+			Upload *storage.Quota `json:"upload"`
+		}{u, q}, nil
 	})
 	// action: core.users.update
 	s.handle("PUT /api/v1/admin/users/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {

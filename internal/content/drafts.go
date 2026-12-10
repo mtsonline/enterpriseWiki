@@ -20,6 +20,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
@@ -205,31 +206,76 @@ func (s *Service) SaveDraft(ctx context.Context, id int64, in DraftInput) (*Draf
 		}
 	}
 	uid := nullID(ctx)
-	switch {
-	case id != 0:
-		_, err = s.pool.Exec(ctx, `UPDATE element_drafts SET title=$2, body=$3, tags=$4, comment=$5, base_rev=GREATEST(base_rev, $6), lang=$7, updated_by=$8, updated_at=now(),
-			fields = CASE WHEN $9::jsonb IS NULL THEN fields ELSE fields || $9::jsonb END WHERE id=$1`,
-			id, in.Title, body, tags, in.Comment, in.BaseRev, in.Lang, uid, draftFields(in.Fields, checked))
-	case in.ElementID != nil:
-		err = s.pool.QueryRow(ctx, `INSERT INTO element_drafts(element_id, category_id, type, lang, title, body, tags, comment, base_rev, created_by, updated_by, fields)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,COALESCE($11::jsonb, '{}'))
-			ON CONFLICT (element_id, lang) WHERE element_id IS NOT NULL DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, tags=EXCLUDED.tags,
-				comment=EXCLUDED.comment, updated_by=EXCLUDED.updated_by, updated_at=now(),
-				fields = CASE WHEN $11::jsonb IS NULL THEN element_drafts.fields ELSE element_drafts.fields || $11::jsonb END
-			RETURNING id`, *in.ElementID, in.CategoryID, in.Type, in.Lang, in.Title, body, tags, in.Comment, in.BaseRev, uid, draftFields(in.Fields, checked)).Scan(&id)
-	default:
-		var via *int64
-		if in.Via != 0 {
-			via = &in.Via
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := endForeignSchedule(ctx, tx, id, in.ElementID, in.Lang, uid); err != nil {
+			return err
 		}
-		err = s.pool.QueryRow(ctx, `INSERT INTO element_drafts(category_id, type, lang, title, body, tags, comment, created_by, updated_by, fields, via)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,COALESCE($9::jsonb, '{}'),$10) RETURNING id`, in.CategoryID, in.Type, in.Lang, in.Title, body, tags, in.Comment, uid, draftFields(in.Fields, checked), via).Scan(&id)
-	}
+		return writeDraft(ctx, tx, &id, in, body, tags, uid, draftFields(in.Fields, checked))
+	})
 	if err != nil {
 		return nil, err
 	}
 	_ = audit.Log(ctx, s.pool, "draft.save", "draft", id, nil, map[string]any{"element_id": in.ElementID, "category_id": in.CategoryID, "lang": in.Lang, "title": in.Title})
 	return s.GetDraft(ctx, id)
+}
+
+// endForeignSchedule ends the scheduled publication of the draft (id, or
+// the draft of element and lang) in tx if someone other than uid scheduled
+// it. A scheduled publication runs as the person who scheduled it; were a
+// change by someone else published with that person's rights, it could do
+// what only that person may, such as steps of a workflow that then run
+// with their rights (security review U3). The draft row stays locked until
+// tx ends, so scheduling and saving do not overlap.
+func endForeignSchedule(ctx context.Context, tx pgx.Tx, id int64, element *int64, lang string, uid *int64) error {
+	where, args := `id=$1`, []any{id}
+	switch {
+	case id != 0:
+	case element != nil:
+		where, args = `element_id=$1 AND lang=$2`, []any{*element, lang}
+	default:
+		return nil // a new draft has no schedule
+	}
+	var did int64
+	var by *int64
+	var at *time.Time
+	err := tx.QueryRow(ctx, `SELECT id, publish_by, publish_at FROM element_drafts WHERE `+where+` FOR UPDATE`, args...).Scan(&did, &by, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || at == nil || (by != nil && uid != nil && *by == *uid) {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE element_drafts SET publish_at=NULL, publish_by=NULL WHERE id=$1`, did); err != nil {
+		return err
+	}
+	return audit.Log(ctx, tx, "draft.schedule_ended", "draft", did, map[string]any{"at": at, "by": by}, map[string]any{"reason": "changed by another person"})
+}
+
+// writeDraft stores the draft in tx (*id 0: by element and language, or a
+// new one; *id is set).
+func writeDraft(ctx context.Context, tx pgx.Tx, id *int64, in DraftInput, body json.RawMessage, tags []string, uid *int64, fields []byte) error {
+	var err error
+	switch {
+	case *id != 0:
+		_, err = tx.Exec(ctx, `UPDATE element_drafts SET title=$2, body=$3, tags=$4, comment=$5, base_rev=GREATEST(base_rev, $6), lang=$7, updated_by=$8, updated_at=now(),
+			fields = CASE WHEN $9::jsonb IS NULL THEN fields ELSE fields || $9::jsonb END WHERE id=$1`,
+			*id, in.Title, body, tags, in.Comment, in.BaseRev, in.Lang, uid, fields)
+	case in.ElementID != nil:
+		err = tx.QueryRow(ctx, `INSERT INTO element_drafts(element_id, category_id, type, lang, title, body, tags, comment, base_rev, created_by, updated_by, fields)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,COALESCE($11::jsonb, '{}'))
+			ON CONFLICT (element_id, lang) WHERE element_id IS NOT NULL DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, tags=EXCLUDED.tags,
+				comment=EXCLUDED.comment, updated_by=EXCLUDED.updated_by, updated_at=now(),
+				fields = CASE WHEN $11::jsonb IS NULL THEN element_drafts.fields ELSE element_drafts.fields || $11::jsonb END
+			RETURNING id`, *in.ElementID, in.CategoryID, in.Type, in.Lang, in.Title, body, tags, in.Comment, in.BaseRev, uid, fields).Scan(id)
+	default:
+		var via *int64
+		if in.Via != 0 {
+			via = &in.Via
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO element_drafts(category_id, type, lang, title, body, tags, comment, created_by, updated_by, fields, via)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,COALESCE($9::jsonb, '{}'),$10) RETURNING id`, in.CategoryID, in.Type, in.Lang, in.Title, body, tags, in.Comment, uid, fields, via).Scan(id)
+	}
+	return err
 }
 
 // GetDraft returns a draft the caller may see.

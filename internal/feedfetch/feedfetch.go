@@ -28,6 +28,7 @@ import (
 	nethtml "golang.org/x/net/html"
 
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
@@ -148,14 +149,14 @@ func (c *Cache) refreshAsync(kind, feed string) {
 	}
 	c.running[key] = true
 	c.mu.Unlock()
-	go func() {
+	safe.Go(c.log, "feed refresh", func() {
 		defer func() { c.mu.Lock(); delete(c.running, key); c.mu.Unlock() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := c.Refresh(ctx, kind, feed); err != nil {
 			c.log.Info("feed", "url", feed, "err", err)
 		}
-	}()
+	})
 }
 
 // Calendar returns the cached iCalendar document of an address (empty

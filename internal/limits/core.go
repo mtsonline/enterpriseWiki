@@ -24,6 +24,7 @@ const (
 	LivePerPerson       = "core.live.connections_per_person"
 	AuditSearchDays     = "core.audit.search_days"
 	FeedKeysPerUser     = "core.feeds.keys_per_user"
+	UploadQuotaMB       = "core.accounts.upload_quota_mb"
 	PasskeyAutofill     = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
 	RegisterPerHour     = "core.auth.register_per_hour"
 	RegisterPending     = "core.auth.registrations_pending"
@@ -152,6 +153,8 @@ func init() {
 			Label: "Rules per page", Help: "How many own permission rules one page (element) may have."},
 		Def{Key: CategoryGroups, Group: "database", Unit: "count", Default: 50, Min: 1, Max: 1000,
 			Label: "Groups per category", Help: "How many groups of its own one category may have."},
+		Def{Key: UploadQuotaMB, Group: "accounts", Unit: "mb", Default: 5120, Min: 0, Max: 1048576,
+			Label: "Upload quota per account", Help: "How much one account may upload on a site (0: no limit). Roles and single accounts can have their own value."},
 		Def{Key: FeedKeysPerUser, Group: "accounts", Unit: "count", Default: 50, Min: 1, Max: 1000,
 			Label: "Feed keys per person", Help: "Personal feed links a person may have at the same time (one per feed reader or calendar app). Beyond it, an old one must be deleted first."},
 		Def{Key: KeysApprovals, Group: "keys", Unit: "count", Default: 20, Min: 1, Max: 100,

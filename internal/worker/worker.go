@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Job is a periodic job.
@@ -168,7 +169,8 @@ func (r *Registry) Start(ctx context.Context) {
 		r.mu.Lock()
 		kick := r.kick[j.Name]
 		r.mu.Unlock()
-		go func(j *Job) {
+		// RunOnce recovers a panic of the job; safe.Go one of the loop
+		safe.Go(r.log, "job loop "+j.Name, func() {
 			// small initial delay so the server is up first
 			select {
 			case <-ctx.Done():
@@ -191,6 +193,6 @@ func (r *Registry) Start(ctx context.Context) {
 				case <-kick:
 				}
 			}
-		}(j)
+		})
 	}
 }

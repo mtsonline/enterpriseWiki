@@ -439,8 +439,11 @@ func (pl *Plugin) definition(ctx context.Context, element int64, lang string) (*
 	return d, shown, err
 }
 
-// definitionBy is definition with the person who saved that version (the
-// "definer": automatic steps act with their rights).
+// definitionBy is definition with the person who last changed the
+// definition of that version (the "definer": automatic steps act with
+// their rights; element_revisions.definer_id, content.Definer). Who only
+// changes the title, the description or the label of the start button
+// does not lend the steps their rights (security review U1).
 func (pl *Plugin) definitionBy(ctx context.Context, element int64, lang string) (*Definition, string, int64, error) {
 	return definitionByQ(ctx, pl.host.DB, element, lang)
 }
@@ -453,7 +456,7 @@ func definitionByQ(ctx context.Context, q db.Querier, element int64, lang string
 	var by *int64
 	var rev int
 	// acl: callers check the workflow (ElementCategory)
-	err := q.QueryRow(ctx, `SELECT r.body, r.lang, r.created_by, r.rev FROM element_revisions r JOIN elements e ON e.id=r.element_id
+	err := q.QueryRow(ctx, `SELECT r.body, r.lang, r.definer_id, r.rev FROM element_revisions r JOIN elements e ON e.id=r.element_id
 		WHERE r.element_id=$1 AND e.type='workflow.process' AND e.deleted_at IS NULL
 		ORDER BY (r.lang=$2) DESC, (r.lang=e.original_lang) DESC, r.rev DESC LIMIT 1`, element, lang).Scan(&raw, &shown, &by, &rev)
 	if err != nil {

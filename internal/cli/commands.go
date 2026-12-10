@@ -514,6 +514,7 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk inspect FILE.ewp
        ewiki plugin sdk keys
+       ewiki plugin sdk revocations [import FILE]
        ewiki plugin sdk install FILE.ewp
        ewiki plugin sdk packages
        ewiki plugin sdk refuse PACKAGE-ID REASON
@@ -600,6 +601,16 @@ func (e *env) pluginSDK(args []string) error {
 	}
 	if args[0] == "keys" && len(args) == 1 {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/keys", nil, "")
+	}
+	if args[0] == "revocations" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/revocations", nil, "")
+	}
+	if args[0] == "revocations" && len(args) == 3 && args[1] == "import" {
+		body, ct, err := multipartBody(nil, [][2]string{{"list", args[2]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/revocations", body, ct, "")
 	}
 	if args[0] == "inspect" && len(args) == 2 {
 		body, ct, err := multipartBody(nil, [][2]string{{"package", args[1]}})

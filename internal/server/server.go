@@ -24,6 +24,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Server is the HTTP server.
@@ -79,11 +80,12 @@ func (s *Server) Run(ctx context.Context) error {
 		MaxHeaderBytes:    1 << 20,
 	}
 	errc := make(chan error, 1)
-	go s.app.Cache.Poll(ctx)
-	go func() {
+	safe.Go(s.log, "page cache", func() { s.app.Cache.Poll(ctx) })
+	// the HTTP server recovers the panics of its handlers itself
+	safe.GoErr(s.log, "HTTP server", errc, func() error {
 		s.log.Info("listening", "addr", srv.Addr)
-		errc <- srv.ListenAndServe()
-	}()
+		return srv.ListenAndServe()
+	})
 	select {
 	case err := <-errc:
 		return err

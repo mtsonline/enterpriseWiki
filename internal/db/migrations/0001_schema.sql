@@ -251,11 +251,15 @@ CREATE TABLE element_revisions (
     comment     text NOT NULL DEFAULT '',
     restored_from int,
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- whose rights the definition in the body runs with (workflow steps,
+    -- form targets): who last changed it, not who last saved (content.Definer)
+    definer_id  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     UNIQUE (element_id, lang, rev)
 );
 CREATE INDEX element_revisions_time ON element_revisions(element_id, created_at);
 CREATE INDEX element_revisions_author ON element_revisions(created_by, created_at DESC); -- pages edited by a person (dashboard)
+CREATE INDEX element_revisions_definer ON element_revisions(definer_id) WHERE definer_id IS NOT NULL; -- deleting a person (ON DELETE SET NULL)
 
 -- Secrets of element bodies (signing keys of webhooks of workflows and
 -- forms), kept outside of the body; sealed as secrets.mode says. A secret
@@ -609,6 +613,8 @@ CREATE TABLE files (
     created_by bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- the upload quota sums the files an account uploaded first
+CREATE INDEX files_created_by ON files (created_by) WHERE created_by IS NOT NULL;
 
 -- ---------------------------------------------------------------- media library
 -- A medium is a file in a category with versions (image editor, new uploads),
@@ -1243,3 +1249,27 @@ CREATE TABLE consents (
     PRIMARY KEY (user_id, kind, version)
 );
 CREATE INDEX consents_version ON consents (kind, version, accepted_at);
+
+-- ---------------------------------------------------------------- plugin accounts
+-- the account of an SDK plugin gets no session, role, key or rule here
+-- (refuse_plugin_account, created with the accounts)
+CREATE TRIGGER sessions_no_plugin BEFORE INSERT OR UPDATE ON sessions
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_enroll_no_plugin BEFORE INSERT OR UPDATE ON mfa_enroll
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER auth_challenges_no_plugin BEFORE INSERT OR UPDATE ON auth_challenges
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_pending_no_plugin BEFORE INSERT OR UPDATE ON mfa_pending
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER user_roles_no_plugin BEFORE INSERT OR UPDATE ON user_roles
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER api_keys_no_plugin BEFORE INSERT OR UPDATE ON api_keys
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER acl_rules_no_plugin BEFORE INSERT OR UPDATE ON acl_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER element_rules_no_plugin BEFORE INSERT OR UPDATE ON element_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER instance_rules_no_plugin BEFORE INSERT OR UPDATE ON instance_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER media_acl_no_plugin BEFORE INSERT OR UPDATE ON media_acl
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');

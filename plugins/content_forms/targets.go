@@ -129,12 +129,14 @@ func (p *Plugin) deliverTargets(ctx context.Context, d *due) ([]string, string) 
 	var owner int64
 	var cat int64
 	var saver *int64
-	// The targets run as the person who saved the form's current version
-	// in this language: saving checked that person's rights for every
-	// target (CheckChange). The creator's rights were never checked for
-	// targets someone else set (security review T2). acl: that person's
-	// view is checked below (load: ElementCategory).
-	if err := p.host.DB.QueryRow(ctx, `SELECT e.category_id, (SELECT r.created_by FROM element_revisions r WHERE r.element_id=e.id AND r.lang=$2 ORDER BY r.rev DESC LIMIT 1)
+	// The targets run as the person who last changed the form's definition
+	// in this language (content.Definer): saving checked that person's
+	// rights for every target (CheckChange). The creator's rights were never
+	// checked for targets someone else set (security review T2), and who
+	// changes only the introduction or the title does not lend the targets
+	// their rights (security review U1). acl: that person's view is checked
+	// below (load: ElementCategory).
+	if err := p.host.DB.QueryRow(ctx, `SELECT e.category_id, (SELECT r.definer_id FROM element_revisions r WHERE r.element_id=e.id AND r.lang=$2 ORDER BY r.rev DESC LIMIT 1)
 		FROM elements e WHERE e.id=$1 AND e.deleted_at IS NULL`, d.element, d.lang).Scan(&cat, &saver); err != nil {
 		return d.pending, "the form was deleted"
 	}

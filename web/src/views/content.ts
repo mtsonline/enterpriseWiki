@@ -1190,7 +1190,8 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       // the info bar: problems before saving, the notices of the editing
       notices: h('div', { class: 'ew-editor-notices' }, alert,
         draft?.publish_at ? h('p', { class: 'ew-notice ew-notice--info' }, t('draft.scheduled_for', { date: fmtDate(draft.publish_at, state.lang) }), ' ',
-          button(t('draft.unschedule'), async () => { await api.del(`drafts/${draft.id}/schedule`); toast(t('draft.unscheduled')); navigate(location.pathname, { replace: true }); }, { variant: 'link' })) : null),
+          button(t('draft.unschedule'), async () => { await api.del(`drafts/${draft.id}/schedule`); toast(t('draft.unscheduled')); navigate(location.pathname, { replace: true }); }, { variant: 'link' }),
+          ' ', t('draft.schedule_ends_on_change')) : null),
       format: formatHost,
       tags: field(t('common.tags'), tags, { help: t('common.tags_help') }),
       fields: fields.el,

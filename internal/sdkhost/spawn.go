@@ -13,6 +13,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // LocalSpawner starts plugins as child processes of the wiki.
@@ -61,11 +63,11 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 		return nil, fmt.Errorf("%w: start: %v", ErrSpawnRefused, err)
 	}
 	p := &localProcess{stdin: stdin, lines: lines, pid: cmd.Process.Pid, exited: make(chan error, 1), ended: make(chan struct{})}
-	go func() {
+	safe.Go(nil, "plugin process: waiting", func() {
 		err := cmd.Wait()
 		close(p.ended)
 		p.exited <- err
-	}()
+	})
 	if s.Sandbox.Off {
 		// without the launcher the limits come a moment after the start;
 		// a limit that cannot be set ends the plugin (the priority needs

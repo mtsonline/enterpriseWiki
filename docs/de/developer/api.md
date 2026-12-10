@@ -196,6 +196,7 @@ actions:
 |---|---|
 | `PUT` | `/api/v1/me` |
 | `GET` | `/api/v1/me/prefs` |
+| `GET` | `/api/v1/me/quota` |
 | `PUT` | `/api/v1/scheme` |
 | `PUT` | `/api/v1/me/password` |
 | `GET` | `/api/v1/me/api-keys` |
@@ -521,6 +522,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/plugins/sdk` |
 | `POST` | `/api/v1/admin/plugins/sdk/package/inspect` |
 | `GET` | `/api/v1/admin/plugins/sdk/keys` |
+| `GET` | `/api/v1/admin/plugins/sdk/revocations` |
+| `POST` | `/api/v1/admin/plugins/sdk/revocations` |
 | `GET` | `/api/v1/admin/plugins/sdk/packages` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/refuse` |

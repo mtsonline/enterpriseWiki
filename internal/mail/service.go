@@ -20,6 +20,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
@@ -425,16 +426,20 @@ func (s *Service) Process(ctx context.Context) (int, error) {
 	var wg sync.WaitGroup
 	for w := 0; w < conc; w++ {
 		wg.Add(1)
-		go func() {
+		safe.Go(s.log, "mail sending", func() {
 			defer wg.Done()
-			n, err := s.work(ctx, t, lim)
+			var n int
+			err := safe.Do(s.log, "mail sending", func() (err error) {
+				n, err = s.work(ctx, t, lim)
+				return err
+			})
 			mu.Lock()
 			total += n
 			if err != nil && firstErr == nil && ctx.Err() == nil {
 				firstErr = err
 			}
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 	return total, firstErr

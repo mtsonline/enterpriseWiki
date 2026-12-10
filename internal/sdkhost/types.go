@@ -43,10 +43,15 @@ type Status struct {
 // Backend is the wiki's side of the Host service. The host has checked a
 // call before it reaches the backend: the session of the process, the
 // call token, the namespaces and the limits below. What only the wiki
-// knows stays the backend's duty, above all the rule of the rights: a
-// call for a person gets the intersection of the person's rights and the
-// rights confirmed for the plugin (like --as), a call without a person the
-// rights of the plugin account plugin:<id>, never more.
+// knows stays the backend's duty, above all the rule of the rights
+// (decision of the project owner, 09.12.2026): what the plugin does
+// through the host for a person needs both the person's permission and
+// the grant the administrator confirmed for the plugin, else it is
+// refused with an error; without a person only the confirmed grants
+// count. The plugin's account (<id>@plugin) has no permissions of the wiki
+// (no roles, groups or rules), only these grants. CheckPermissions is no
+// action but an answer about the person of the call token (without one:
+// about the plugin's account, so always "no").
 type Backend interface {
 	CheckPermissions(ctx context.Context, q PermissionQuery) ([]bool, error)
 	// Settings returns the plugin's settings as JSON and its limits.

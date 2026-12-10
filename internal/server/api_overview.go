@@ -228,8 +228,8 @@ type directoryRun struct {
 func userCounts(ctx context.Context, q db.Querier) (map[string]any, error) {
 	var active, disabled, invited int
 	if err := q.QueryRow(ctx, `SELECT
-		count(*) FILTER (WHERE NOT disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite')),
-		count(*) FILTER (WHERE disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite')),
+		count(*) FILTER (WHERE NOT disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite') AND kind = 'person'),
+		count(*) FILTER (WHERE disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite') AND kind = 'person'),
 		count(*) FILTER (WHERE provider = 'invite')
 		FROM users`).Scan(&active, &disabled, &invited); err != nil {
 		return nil, err

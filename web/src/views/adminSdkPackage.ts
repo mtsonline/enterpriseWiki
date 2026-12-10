@@ -100,6 +100,54 @@ export async function packageKeys(reload: () => Promise<void>): Promise<HTMLElem
     h('div', { class: 'ew-actions' }, button(t('plugins.package_keys.add'), add, { variant: 'secondary' })));
 }
 
+interface Revocations {
+  serial: number; issued?: string; taken_at?: string; switched_off?: string[];
+  entries: { plugin?: string; versions?: string[]; key?: string; reason: string }[];
+}
+
+/**
+ * The revocation list of the project: what the wiki has, and taking a
+ * newer one as a file (signed by the project; the server checks it and
+ * switches off the installed plugins on it, their data stays).
+ */
+export async function packageRevocations(reload: () => Promise<void>): Promise<HTMLElement> {
+  const r = await api.get<Revocations>('admin/plugins/sdk/revocations');
+  const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+  const status = h('div', { role: 'status', 'aria-live': 'polite' });
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    field(t('plugins.revocations.file'), input, { help: t('plugins.revocations.file_help') }),
+    h('div', { class: 'ew-form-actions' }, button(t('plugins.revocations.take'), () => undefined, { type: 'submit' })), status);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const file = input.files?.[0];
+    if (!file) { input.focus(); return; }
+    try {
+      const body = new FormData();
+      body.append('list', file);
+      const res = await postForm<Revocations>('admin/plugins/sdk/revocations', body);
+      toast(res.switched_off?.length
+        ? t('plugins.revocations.taken_off', { serial: res.serial, plugins: res.switched_off.join(', ') })
+        : t('plugins.revocations.taken', { serial: res.serial }));
+      await reload();
+    } catch (e) {
+      status.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+    }
+  });
+  const what = (e: Revocations['entries'][number]): string => e.key
+    ? t('plugins.revocations.key', { key: e.key })
+    : e.versions?.length ? `${e.plugin} ${e.versions.join(', ')}` : t('plugins.revocations.all_versions', { plugin: e.plugin ?? '' });
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-rev-h' },
+    h('h2', { id: 'pkg-rev-h' }, t('plugins.revocations.title')), h('p', { class: 'ew-help' }, t('plugins.revocations.help')),
+    r.serial
+      ? h('p', null, t('plugins.revocations.have', { serial: r.serial, issued: fmtDate(r.issued ?? '', state.lang), taken: fmtDate(r.taken_at ?? '', state.lang) }))
+      : h('p', null, t('plugins.revocations.none')),
+    r.entries.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.revocations.title')),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('plugins.revocations.what')), h('th', { scope: 'col' }, t('plugins.revocations.reason')))),
+      h('tbody', null, ...r.entries.map((e) => h('tr', null, h('td', null, h('code', { class: 'ew-break' }, what(e))), h('td', null, e.reason)))))
+      : null,
+    form);
+}
+
 interface HandedIn {
   id: number; plugin_id: string; version: string; level: string; state: string; reason?: string; source: string;
   submitted_at: string; view: PackageView; grants: string[]; net: string[]; allow_internal: boolean; error?: string;
@@ -278,7 +326,7 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
       : h('p', null, t('plugins.packages.empty')));
 }
 
-interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number }
+interface Leftover { plugin_id: string; database: boolean; files: boolean; settings: boolean; events: number; account: boolean }
 
 /** What SDK plugins that are not installed left behind, and deleting it
  * after a backup (instance administrators; the server checks everything). */
@@ -304,7 +352,8 @@ export async function packageLeftovers(reload: () => Promise<void>): Promise<HTM
     });
   };
   const what = (x: Leftover): string => [x.database ? t('plugins.leftovers.database') : '', x.files ? t('plugins.leftovers.files') : '',
-    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : ''].filter(Boolean).join(', ');
+    x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : '',
+    x.account ? t('plugins.leftovers.account') : ''].filter(Boolean).join(', ');
   return h('section', { class: 'ew-panel', 'aria-labelledby': 'leftovers-h' },
     h('h2', { id: 'leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
     list.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.leftovers.title')),

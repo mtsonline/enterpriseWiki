@@ -115,6 +115,8 @@ type registered struct {
 type Service struct {
 	// freezeGrants keeps the rules of a deleted person (SetGrantFreezer).
 	freezeGrants GrantFreezer
+	// ruleGuard compares the rights from rules (SetRuleGuard).
+	ruleGuard RuleGuard
 	// approverNotice tells the approvers of key actions that an
 	// administrator changes one of them (SetApproverNotice).
 	approverNotice ApproverNotice
@@ -760,7 +762,11 @@ func (s *Service) LoadPrincipal(ctx context.Context, uid int64) (*identity.Princ
 
 // LoadPrincipalQ loads a user with q: inside a transaction pass the
 // transaction, never take a second connection of the pool while one is
-// held (all connections could wait on each other).
+// held (all connections could wait on each other). The account of an SDK
+// plugin is never loaded as a principal: it has no permissions of the
+// wiki, and as a principal it would get those of every signed-in person.
+// Here it is refused as every disabled account (the database keeps it
+// disabled); loadPrincipals leaves it out also for grantors.
 func (s *Service) LoadPrincipalQ(ctx context.Context, q db.Querier, uid int64) (*identity.Principal, error) {
 	p, err := s.scanPrincipal(q.QueryRow(ctx, `SELECT `+s.principalCols()+` FROM users u WHERE u.id=$1`, uid))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -788,7 +794,7 @@ func (s *Service) loadPrincipals(ctx context.Context, q db.Querier, ids []int64,
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.Query(ctx, `SELECT `+s.principalCols()+` FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled)`, ids, withDisabled)
+	rows, err := q.Query(ctx, `SELECT `+s.principalCols()+` FROM users u WHERE u.id = ANY($1) AND ($2 OR NOT u.disabled) AND u.kind = 'person'`, ids, withDisabled)
 	if err != nil {
 		return nil, err
 	}

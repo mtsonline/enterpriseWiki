@@ -4,7 +4,7 @@ import { api } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { t } from '../core/i18n';
 import { navigate, type RouteCtx } from '../core/router';
-import { state } from '../core/state';
+import { isAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, select, textInput } from '../components/ui';
 import { setContext } from '../components/widgets';
@@ -261,7 +261,8 @@ export async function scimAdmin(panel: HTMLElement): Promise<void> {
     h('td', null, c.subject_from), h('td', null, t(`scim.on_delete.${c.on_delete}`)),
     h('td', null, c.last_used_at ? fmtDate(c.last_used_at, state.lang) : t('scim.never')),
     h('td', { class: 'ew-actions' },
-      button(t('scim.renew'), async () => {
+      // a token acts for many accounts: only administrators issue one
+      !isAdmin() ? null : button(t('scim.renew'), async () => {
         if (!(await confirmDialog(t('scim.renew_confirm', { name: c.name }), t('scim.renew'), true))) return;
         try {
           const r = await api.post<{ token: string; url: string }>(`admin/scim/clients/${c.id}/token`);
@@ -289,6 +290,7 @@ export async function scimAdmin(panel: HTMLElement): Promise<void> {
     });
   }, { variant: 'primary' });
   mount(panel, h('h1', null, t('admin.scim')), h('p', { class: 'ew-help' }, t('scim.help')),
-    providers.length ? add : h('p', { class: 'ew-notice ew-notice--info' }, t('scim.no_provider')),
+    !isAdmin() ? h('p', { class: 'ew-notice ew-notice--info' }, t('scim.admins_only'))
+      : providers.length ? add : h('p', { class: 'ew-notice ew-notice--info' }, t('scim.no_provider')),
     table(t('admin.scim'), [t('scim.name'), t('scim.provider'), t('scim.subject_from'), t('scim.on_delete'), t('scim.last_used'), t('common.actions')], rows, t('scim.none')));
 }

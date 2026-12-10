@@ -25,8 +25,11 @@ type sdkBackend struct{ in *Instance }
 var errNotYet = status.Error(codes.Unimplemented, "the wiki does not offer this to SDK plugins yet")
 
 // CheckPermissions answers for exactly the identity of the request the
-// call token belongs to (an API key's limits and --as hold). The plugin
-// account has no permissions yet: every check is "no", never admin.
+// call token belongs to (an API key's limits and --as hold): it tells the
+// plugin what the person may, and does nothing itself. Without a call
+// token it answers for the plugin's own account, which has no permissions
+// of the wiki (only the grants the administrator confirmed, which the
+// plugin knows from its manifest): every check is "no", never admin.
 // A check with an object asks on that category or element of the
 // request's site; what the person cannot see is "no".
 func (b sdkBackend) CheckPermissions(ctx context.Context, q sdkhost.PermissionQuery) ([]bool, error) {
