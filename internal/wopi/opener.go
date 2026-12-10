@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/media"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Settings of a WOPI office program (from the plugin settings).
@@ -171,7 +172,7 @@ func (o *Opener) VerifyProof(ctx context.Context, r *http.Request, token, fullUR
 // all hosts of the program before the first file is opened). Office
 // servers often start after the wiki: it retries for ten minutes.
 func (o *Opener) Warm() {
-	go func() {
+	safe.Go(nil, "office server discovery", func() {
 		for i := 0; i < 40; i++ {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			c := o.Client()
@@ -185,7 +186,7 @@ func (o *Opener) Warm() {
 			}
 			time.Sleep(15 * time.Second)
 		}
-	}()
+	})
 }
 
 // ExtendFileInfo implements media.FileInfoExtender.

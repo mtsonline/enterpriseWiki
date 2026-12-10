@@ -28,6 +28,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 	"github.com/mtsonline/enterprisewiki/internal/version"
 	"github.com/mtsonline/enterprisewiki/web"
@@ -356,20 +357,20 @@ func (e *env) serve(args []string) error {
 		Publish: a.Bus.Publish, Subscribe: a.Bus.Subscribe}, e.log)
 	srv := server.NewInstance(in, web.FS(), pm)
 	srv.Background = func(ctx context.Context, a *app.App) {
-		go a.Bus.Run(ctx)
-		go e.jobs(ctx, a)
+		safe.Go(e.log, "events", func() { a.Bus.Run(ctx) })
+		safe.Go(e.log, "maintenance", func() { e.jobs(ctx, a) })
 		a.Workers.Start(ctx)
 		if a.Site != "main" {
-			go e.watchConfig(ctx, a)
+			safe.Go(e.log, "watching the configuration", func() { e.watchConfig(ctx, a) })
 		}
 	}
 	a.PGVersion.LogStatus(ctx)
 	in.StartSDKPlugins() // stopped by in.Close
-	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
-	go pm.Watch(ctx, 10*time.Second)
-	go in.ListenConfig(ctx) // changes of the settings in the database, at once
-	go e.watchConfig(ctx, a)
-	go in.RunSync(ctx, 15*time.Second)
+	safe.Go(e.log, "restart lease", func() { pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen) })
+	safe.Go(e.log, "watching the plugin folder", func() { pm.Watch(ctx, 10*time.Second) })
+	safe.Go(e.log, "listening for settings", func() { in.ListenConfig(ctx) }) // changes of the settings in the database, at once
+	safe.Go(e.log, "watching the configuration", func() { e.watchConfig(ctx, a) })
+	safe.Go(e.log, "site sync", func() { in.RunSync(ctx, 15*time.Second) })
 	if err := srv.Run(ctx); err != nil {
 		return err
 	}
@@ -470,7 +471,10 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 func (e *env) jobs(ctx context.Context, a *app.App) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
-	run := func() {
+	// round: a panic ends this round only, the next comes in an hour
+	var run func()
+	round := func() { _ = safe.Do(e.log, "maintenance", func() error { run(); return nil }) }
+	run = func() {
 		if a.Workers.Paused != nil && a.Workers.Paused() {
 			return // maintenance: nothing is cleaned up or deleted now
 		}
@@ -509,14 +513,14 @@ func (e *env) jobs(ctx context.Context, a *app.App) {
 	case <-ctx.Done():
 		return
 	case <-time.After(30 * time.Second):
-		run()
+		round()
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			run()
+			round()
 		}
 	}
 }

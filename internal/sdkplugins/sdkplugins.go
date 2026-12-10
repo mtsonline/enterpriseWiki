@@ -31,6 +31,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -574,7 +575,7 @@ func (m *Manager) Stop() {
 	for _, e := range entries {
 		if e.plugin != nil {
 			wg.Add(1)
-			go func() { defer wg.Done(); e.plugin.Stop() }()
+			safe.Go(m.log, "plugin stop", func() { defer wg.Done(); e.plugin.Stop() })
 		}
 	}
 	wg.Wait()

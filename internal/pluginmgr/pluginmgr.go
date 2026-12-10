@@ -28,6 +28,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // ModulePath is the Go module path of the core.
@@ -488,9 +489,9 @@ func (m *Manager) StartBuild(_ context.Context, trigger string) (*BuildStatus, e
 	m.takeTrigger()
 	m.fp = fingerprint(m.PluginsDir())
 	if m.layout.Image() {
-		go m.runImageBuild(trigger) // #nosec G118 -- the build outlives the request on purpose
+		safe.Go(m.log, "plugin build", func() { m.runImageBuild(trigger) }) // #nosec G118 -- the build outlives the request on purpose
 	} else {
-		go m.runBuild(exe, trigger) // #nosec G118 -- the build outlives the request on purpose
+		safe.Go(m.log, "plugin build", func() { m.runBuild(exe, trigger) }) // #nosec G118 -- the build outlives the request on purpose
 	}
 	st := m.build
 	return &st, nil
@@ -609,10 +610,10 @@ func (m *Manager) ScheduleRestart() error {
 	if m.restart == nil {
 		return apperr.BadRequest("restart is not supported in this mode")
 	}
-	go func() {
+	safe.Go(m.log, "restart", func() {
 		time.Sleep(300 * time.Millisecond)
 		m.restart()
-	}()
+	})
 	return nil
 }
 

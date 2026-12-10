@@ -10,6 +10,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Instance serves all sites of an instance on one listener; the host name
@@ -57,7 +58,7 @@ func (si *Instance) start(ctx context.Context, s *Server) {
 		delete(si.servers, s.app.Site)
 		si.mu.Unlock()
 	})
-	go s.app.Cache.Poll(sctx)
+	safe.Go(s.log, "page cache", func() { s.app.Cache.Poll(sctx) })
 	if si.Background != nil {
 		si.Background(sctx, s.app)
 	}
@@ -109,10 +110,11 @@ func (si *Instance) Run(ctx context.Context) error {
 		MaxHeaderBytes:    1 << 20,
 	}
 	errc := make(chan error, 1)
-	go func() {
+	// the HTTP server recovers the panics of its handlers itself
+	safe.GoErr(si.in.Log, "HTTP server", errc, func() error {
 		si.in.Log.Info("listening", "addr", srv.Addr, "sites", len(list))
-		errc <- srv.ListenAndServe()
-	}()
+		return srv.ListenAndServe()
+	})
 	select {
 	case err := <-errc:
 		return err

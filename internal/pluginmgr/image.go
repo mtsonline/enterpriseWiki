@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/version"
 )
 
@@ -450,7 +451,8 @@ func servePlaceholder(addr string, log *slog.Logger) func() {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(page))
 	})}
-	go func() { _ = srv.Serve(ln) }()
+	// the HTTP server recovers the panics of its handlers itself
+	safe.Go(nil, "update page", func() { _ = srv.Serve(ln) })
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

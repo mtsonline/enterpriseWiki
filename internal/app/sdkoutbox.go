@@ -23,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // startOutbox starts the worker that takes over the outbox of an SDK
@@ -42,10 +43,10 @@ func (in *Instance) startOutbox(acct plugindb.Account, lim plugindb.Limits) {
 		Log:    in.Log,
 	}
 	in.pluginsWG.Add(1)
-	go func() {
+	safe.Go(in.Log, "plugin outbox", func() {
 		defer in.pluginsWG.Done()
 		o.Run(in.pluginsCtx)
-	}()
+	})
 }
 
 // pluginGranted reports whether the administrator confirmed grant for

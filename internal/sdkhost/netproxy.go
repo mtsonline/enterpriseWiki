@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // The plugin's way out. The sandbox forbids TCP, so a plugin reaches other
@@ -85,7 +86,7 @@ func startNetProxy(socket string, mode os.FileMode, pluginID, token string, poli
 			return net.DefaultResolver.LookupIP(ctx, "ip", host)
 		}}
 	p.wg.Add(1)
-	go p.serve()
+	safe.Go(log, "plugin network: accepting", p.serve)
 	return p, nil
 }
 
@@ -115,13 +116,14 @@ func (p *netProxy) serve() {
 		}
 		conns.Store(c, nil)
 		p.wg.Add(1)
-		go func() {
+		// a request of the plugin: a panic ends only this connection
+		safe.Go(p.log, "plugin network: connection", func() {
 			defer p.wg.Done()
 			defer func() { <-p.slots }()
 			defer conns.Delete(c)
 			defer c.Close()
 			p.handle(c)
-		}()
+		})
 	}
 }
 
@@ -288,7 +290,8 @@ func answer(c net.Conn, code int) {
 
 // tunnel copies both ways until one side ends or is idle too long.
 func tunnel(a, b net.Conn) {
-	done := make(chan struct{}, 2)
+	// each direction reports its end, also after a panic (safe.GoErr)
+	done := make(chan error, 2)
 	cp := func(dst, src net.Conn) {
 		buf := make([]byte, 32<<10)
 		for {
@@ -306,10 +309,9 @@ func tunnel(a, b net.Conn) {
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
 		}
-		done <- struct{}{}
 	}
-	go cp(a, b)
-	go cp(b, a)
+	safe.GoErr(nil, "plugin network: tunnel", done, func() error { cp(a, b); return nil })
+	safe.GoErr(nil, "plugin network: tunnel", done, func() error { cp(b, a); return nil })
 	<-done
 	// the other direction gets until its next read to finish
 	_ = a.SetReadDeadline(time.Now().Add(time.Second))

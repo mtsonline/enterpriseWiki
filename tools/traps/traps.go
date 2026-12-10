@@ -5629,4 +5629,25 @@ var traps = []trap{
 		New:  "\tif false && !p.KeyMayWrite() {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
+	{
+		ID: "safe.no-recover", About: "a panic in background work ends the whole wiki",
+		File: "internal/safe/safe.go",
+		Old:  "		if v := recover(); v != nil {",
+		New:  "		if v := any(nil); v != nil {",
+		Pkg:  "./internal/safe/", Tests: "^(TestDo|TestGo)$",
+	},
+	{
+		ID: "safe.raw-goroutine", About: "a goroutine that reads what a plugin sends starts without recover",
+		File: "internal/sdkhost/netproxy.go",
+		Old:  "	safe.Go(log, \"plugin network: accepting\", p.serve)",
+		New:  "	go p.serve()",
+		Pkg:  "./internal/safe/", Tests: "^TestGoroutines$",
+	},
+	{
+		ID: "sdkhost.call-panic-detail", About: "a panic in a call of a plugin tells the plugin its detail",
+		File: "internal/sdkhost/host.go",
+		Old:  "			return nil, status.Error(codes.Internal, \"internal error\")",
+		New:  "			return nil, status.Error(codes.Internal, perr.Error())",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestRecoverCalls$",
+	},
 }

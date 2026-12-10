@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Limits of "Forgot your password?".
@@ -88,13 +89,13 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, ip string) er
 	send := s.SendPasswordReset
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendTime)
 	s.background.Add(1)
-	go func() {
+	safe.Go(s.log, "password reset mail", func() {
 		defer s.background.Done()
 		defer cancel()
 		if err := send(bg, addr, name, lang, link, provider); err != nil {
 			s.log.Warn("password reset mail", "user", uid, "err", err)
 		}
-	}()
+	})
 	return nil
 }
 

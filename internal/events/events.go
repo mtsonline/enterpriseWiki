@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 const sharedChannel = "ewiki_events"
@@ -119,7 +121,8 @@ func (b *Bus) Run(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		if err := b.listen(ctx); err != nil && ctx.Err() == nil {
+		// a panic in a subscriber ends this round only: listening starts again
+		if err := safe.Do(b.log, "events", func() error { return b.listen(ctx) }); err != nil && ctx.Err() == nil {
 			b.log.Error("event listener", "err", err)
 			// Missed events while disconnected: invalidate everything.
 			b.dispatch("*", "")

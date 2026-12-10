@@ -18,6 +18,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Limits of the proxy itself.
@@ -78,7 +80,9 @@ func asPlugin(cfg *pgconn.Config, acct Account) {
 // too.
 func (s *Server) Serve(lis net.Listener, token string) {
 	slots := make(chan struct{}, max(s.lim.Connections, 1))
-	go func() {
+	// everything here reads what the plugin sends: a panic ends only the
+	// connection (or the accepting, which closes the open connections)
+	safe.Go(s.log, "plugin database: accepting", func() {
 		var mu sync.Mutex
 		open := map[net.Conn]struct{}{}
 		defer func() {
@@ -99,13 +103,13 @@ func (s *Server) Serve(lis net.Listener, token string) {
 				// like PostgreSQL: read the start before answering, else the
 				// plugin may only see a broken connection; on its own, so
 				// accepting goes on
-				go refuseAtStart(c, "53300", "too many connections of this plugin to its database")
+				safe.Go(s.log, "plugin database: refusing", func() { refuseAtStart(c, "53300", "too many connections of this plugin to its database") })
 				continue
 			}
 			mu.Lock()
 			open[c] = struct{}{}
 			mu.Unlock()
-			go func() {
+			safe.Go(s.log, "plugin database: connection", func() {
 				defer func() {
 					mu.Lock()
 					delete(open, c)
@@ -116,9 +120,9 @@ func (s *Server) Serve(lis net.Listener, token string) {
 				if err := s.handle(c, token); err != nil {
 					s.log.Debug("plugin database connection ended", "err", err)
 				}
-			}()
+			})
 		}
-	}()
+	})
 }
 
 // refuse answers the plugin with an error and closes the connection.
@@ -292,10 +296,17 @@ type state struct {
 func (s *Server) pipe(client, server net.Conn, canceller *pgconn.PgConn, tx byte) error {
 	st := &state{tx: tx, readyAt: time.Now()}
 	done := make(chan error, 2)
-	go func() { done <- copyFrames(server, client, st.sent) }()
-	go func() { done <- copyFrames(client, server, st.ready) }()
+	safe.GoErr(s.log, "plugin database: to the server", done, func() error { return copyFrames(server, client, st.sent) })
+	safe.GoErr(s.log, "plugin database: to the plugin", done, func() error { return copyFrames(client, server, st.ready) })
 	stop := make(chan struct{})
-	go s.watch(st, canceller, stop, func() { _ = client.Close(); _ = server.Close() })
+	end := func() { _ = client.Close(); _ = server.Close() }
+	safe.Go(s.log, "plugin database: limits", func() {
+		// without the watch the limits would no longer hold: a panic in it
+		// ends the connection
+		if err := safe.Do(s.log, "plugin database: limits", func() error { s.watch(st, canceller, stop, end); return nil }); err != nil {
+			end()
+		}
+	})
 	err := <-done
 	close(stop)
 	_ = client.Close()

@@ -19,6 +19,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -229,18 +230,19 @@ func (s *sdkEventStore) notify() {
 func (s *sdkEventStore) listen() {
 	s.once.Do(func() {
 		s.wg.Add(1)
-		go func() {
+		safe.Go(s.log, "SDK events: listening", func() {
 			defer s.wg.Done()
 			ctx := s.ctx
 			// events that waited too long: hourly, on every node (the same
 			// statement twice does no harm)
 			s.wg.Add(1)
-			go func() {
+			safe.Go(s.log, "SDK events: removing old events", func() {
 				defer s.wg.Done()
 				t := time.NewTicker(time.Hour)
 				defer t.Stop()
 				for {
-					if err := s.expire(ctx); err != nil && ctx.Err() == nil {
+					// a panic ends this round only, the next comes in an hour
+					if err := safe.Do(s.log, "SDK events: removing old events", func() error { return s.expire(ctx) }); err != nil && ctx.Err() == nil {
 						s.log.Warn("SDK events: removing old events failed", "err", err)
 					}
 					select {
@@ -249,9 +251,10 @@ func (s *sdkEventStore) listen() {
 					case <-t.C:
 					}
 				}
-			}()
+			})
 			for ctx.Err() == nil {
-				if err := s.waitNotifications(ctx); err != nil && ctx.Err() == nil {
+				// a panic ends this round only: listening starts again
+				if err := safe.Do(s.log, "SDK events: listening", func() error { return s.waitNotifications(ctx) }); err != nil && ctx.Err() == nil {
 					s.log.Warn("SDK events: listening failed, trying again", "err", err)
 					select {
 					case <-ctx.Done():
@@ -259,7 +262,7 @@ func (s *sdkEventStore) listen() {
 					}
 				}
 			}
-		}()
+		})
 	})
 }
 
