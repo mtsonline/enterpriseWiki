@@ -265,6 +265,21 @@ actions:
     examples:
       - name: default
         as: self
+  - id: core.me.quota
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/quota
+    success_status: 200
+    summary:
+      text:
+        en: "Show how much of your upload quota on this site you use (bytes; limit 0: no limit; source: account, role or default)"
+        de: "Anzeigen, wie viel Ihres Upload-Kontingents auf dieser Website belegt ist (Bytes; Grenze 0: ohne Grenze; Quelle: Konto, Rolle oder Vorgabe)"
+    signed_in: true
+    cli: {command: [me, quota]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
   - id: core.scheme.set
     category: CATEGORY_ACTION
     method: PUT

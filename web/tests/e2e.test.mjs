@@ -10156,6 +10156,17 @@ test('users, groups and roles: created in the administration, the permissions ta
     const me = await p2.evaluate(async () => (await (await __e2eFetch('/api/v1/auth/me')).json()).user);
     assert.equal(me.display_name, `Administered renamed ${run}`);
 
+    // an upload quota of its own: the person sees it in the profile
+    await page.getByRole('button', { name: new RegExp(`^(edit ${name}@local|${name}@local bearbeiten)$`, 'i') }).click();
+    await dialog().getByText(/(of 5\.0 GB used \(limit of the site\)|von 5\.0 GB belegt \(grenze der website\))/i).waitFor();
+    await dialog().getByLabel(/^(upload quota \(mb\)|upload-kontingent \(mb\))/i).fill('300');
+    await save();
+    assert.equal((await call('GET', `/api/v1/admin/users/${me.id}`)).upload_quota_mb, 300);
+    await p2.goto(`${BASE}/app/profile`);
+    const quota = p2.locator('section', { has: p2.getByRole('heading', { name: /^(storage for uploads|speicher für uploads)$/i }) });
+    await quota.getByText(/(0 B of 300\.0 MB used \(limit of your account\)|0 B von 300\.0 MB belegt \(grenze ihres kontos\))/i).waitFor();
+    await quota.getByRole('meter').waitFor();
+
     // business card of the person
     await page.getByRole('button', { name: new RegExp(`^(business card|visitenkarte): ${name}@local$`, 'i') }).click();
     await dialog().getByRole('button', { name: /^(save|speichern)$/i }).waitFor();

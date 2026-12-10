@@ -563,6 +563,7 @@ Je nach Einrichtung melden Sie sich mit Benutzername und Passwort an (lokales Ko
 
 - Anzeigename und bevorzugte Sprache, **E-Mail-Adressen** (mehrere möglich, eine davon die Hauptadresse) und **verknüpfte Anmeldungen**,
 - Passwort ändern (lokale Konten), optional einen **Benutzernamen** eintragen und unter **Anmeldefaktoren** die eigene Faktorkette sehen und Faktoren einrichten: Authenticator-App, Code per E-Mail, **Sicherheitsschlüssel** oder **Passkey**, **erlaubte Netze**,
+- **Speicher für Uploads**: wie viel Ihres Upload-Kontingents auf dieser Website belegt ist und woher die Grenze kommt (`ewiki me quota`). Es zählen die Dateien, die Sie als Erste hochladen; eine Datei, die schon gespeichert ist, kostet nichts,
 - **Sitzungen**: wo Sie angemeldet sind; einzelne Sitzungen beenden oder „Überall sonst abmelden“,
 - **API-Keys** für Skripte: Rechte, Kategorie und Ablaufdatum wählen. Der Schlüssel wird nur einmal angezeigt,
 - **SSH-Schlüssel** für die passwortlose Anmeldung an der API,

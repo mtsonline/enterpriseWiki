@@ -359,7 +359,10 @@ export interface Group {
   category_id?: number; category?: Record<string, string>; scope?: string;
 }
 /** A role; members and permissions only for people with core.roles.manage. */
-export interface Role { id: number; name: string; description: string; is_admin: boolean; members?: number; permissions?: string[] }
+export interface Role { id: number; name: string; description: string; is_admin: boolean; members?: number; permissions?: string[]; upload_quota_mb?: number | null }
+
+/** The upload quota of an account on a site (bytes; limit 0: no limit). */
+export interface Quota { used_bytes: number; limit_bytes: number; source: 'account' | 'role' | 'default' }
 
 export interface AuditEntry {
   id: number;

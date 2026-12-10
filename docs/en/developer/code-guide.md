@@ -91,7 +91,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`server`](../../../internal/server/) | the REST API (`/api/v1`) and delivery of the frontend; routes by area, see below |
 | [`shellcmd`](../../../internal/shellcmd/) | shell commands of the macro and of workflow steps: approval by exact text, safe running |
 | [`signature`](../../../internal/signature/) | signing records with methods of plugins, verifiable evidence |
-| [`storage`](../../../internal/storage/) | files stored by their SHA-256, safe delivery; text of PDFs for search (`PDFText` with limits for inflated bytes and text) |
+| [`storage`](../../../internal/storage/) | files stored by their SHA-256, safe delivery; text of PDFs for search (`PDFText` with limits for inflated bytes and text); the upload quota per account (default, roles, account; checked when storing under a lock per account) in [`quota.go`](../../../internal/storage/quota.go) and `checkQuota` in `storage.go`, shown with [`web/src/components/quota.ts`](../../../web/src/components/quota.ts) |
 | [`toolrun`](../../../internal/toolrun/) | external tools reading untrusted files (poppler for PDFs) with the kernel's limits (memory, CPU time, file size, no core dumps) through the wiki's program as launcher, plus time and output limits |
 | [`tlsutil`](../../../internal/tlsutil/) | TLS for mail and directory servers, with an own certificate authority |
 | [`version`](../../../internal/version/) | build information |

@@ -609,6 +609,8 @@ CREATE TABLE files (
     created_by bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- the upload quota sums the files an account uploaded first
+CREATE INDEX files_created_by ON files (created_by) WHERE created_by IS NOT NULL;
 
 -- ---------------------------------------------------------------- media library
 -- A medium is a file in a category with versions (image editor, new uploads),

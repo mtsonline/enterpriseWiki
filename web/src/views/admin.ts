@@ -26,7 +26,8 @@ import { globalEditor, loadCatalog, permLabel } from '../components/permissions'
 import { permissionsAdmin } from './adminPermissions';
 import { auditAdmin } from './adminAudit';
 import { adminIdentityDialog, inviteDialog, scimAdmin } from './identity';
-import type { Group, MediaViewers, Role } from '../core/types';
+import type { Group, MediaViewers, Quota, Role } from '../core/types';
+import { quotaText } from '../components/quota';
 import { groupName } from '../components/subjects';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
@@ -45,7 +46,7 @@ import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDeta
 import { sdkPlugins } from './adminSdkPlugins';
 import { packageInspect, packageKeys, packageLeftovers, packagesHandedIn } from './adminSdkPackage';
 
-interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
+interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
 const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
 
@@ -327,6 +328,9 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
   const disabled = checkbox(t('admin.disabled'), u?.disabled ?? false);
   const unlock = checkbox(t('admin.unlock'), false);
   const resetMFA = checkbox(t('admin.reset_mfa'), false, { help: t('admin.reset_mfa_help') });
+  // the account's own upload quota (empty: from its roles or the default);
+  // only administrators set it
+  const quota = quotaInput(u?.upload_quota_mb);
   // parts of plugins (e.g. allowed networks)
   const extra = u ? listUserAdminFields().map((f) => f.render(u.id)) : [];
   const shared = sharedEditable();
@@ -336,7 +340,8 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
     ? [h('p', null, h('strong', null, u.handle)), field(t('profile.display_name'), display),
       field(t('alias.label'), alias, { help: u.alias_source ? t('alias.managed', { provider: u.alias_source }) : t('alias.help') }), field(t('profile.email'), email),
       u.provider === 'local' ? field(t('admin.new_password'), pw, { help: t('admin.new_password_help') }) : null, g.el, r.el, disabled.el, unlock.el,
-      u.mfa ? resetMFA.el : null, ...extra.map((x) => x.el)]
+      u.mfa ? resetMFA.el : null,
+      field(t('quota.account'), quota, { help: `${u.upload ? `${quotaText(u.upload)} ` : ''}${t('quota.account_help')}` }), ...extra.map((x) => x.el)]
     : [field(t('auth.username'), username, { required: true }), field(t('profile.display_name'), display), field(t('profile.email'), email),
       field(t('auth.password'), pw, { required: true, help: t('profile.password_rules') }), g.el, r.el];
   formDialog(u ? t('admin.user_edit') : t('admin.user_create'), fields, t('common.save'), async () => {
@@ -344,7 +349,9 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
       await api.put(`admin/users/${u.id}`, { roles: r.get() });
     } else if (u) {
       if (alias.value.trim() !== (u.alias ?? '')) await api.put(`admin/users/${u.id}/alias`, { alias: alias.value.trim() });
-      await api.put(`admin/users/${u.id}`, { display_name: display.value, email: email.value, groups: g.get(), roles: r.get(), disabled: disabled.input.checked, unlock: unlock.input.checked, password: pw.value || undefined, reset_mfa: resetMFA.input.checked });
+      const q = quotaValue(quota);
+      await api.put(`admin/users/${u.id}`, { display_name: display.value, email: email.value, groups: g.get(), roles: r.get(), disabled: disabled.input.checked, unlock: unlock.input.checked, password: pw.value || undefined, reset_mfa: resetMFA.input.checked,
+        ...(isAdmin() && q !== (u.upload_quota_mb ?? null) ? { upload_quota_mb: q ?? -1 } : {}) });
       for (const x of extra) await x.save();
     } else {
       await api.post('admin/users', { username: username.value, password: pw.value, display_name: display.value, email: email.value, groups: g.get(), roles: r.get() });
@@ -439,12 +446,14 @@ async function roles(panel: HTMLElement): Promise<void> {
     const adm = checkbox(t('admin.is_admin'), r?.is_admin ?? false, { help: t('admin.is_admin_help') });
     if (!isAdmin()) adm.input.disabled = true;
     const perms = await globalEditor(r?.permissions ?? [], mine);
+    const quota = quotaInput(r?.upload_quota_mb);
     const permBox = h('fieldset', null, h('legend', null, t('admin.role_permissions')), h('p', { class: 'ew-help' }, t('admin.role_permissions_help')), perms.el);
     const sync = () => { permBox.hidden = adm.input.checked; };
     adm.input.addEventListener('change', sync);
     sync();
-    formDialog(r ? t('admin.role_edit') : t('admin.role_create'), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), adm.el, permBox], t('common.save'), async () => {
-      const body = { name: name.value, description: desc.value, is_admin: adm.input.checked, permissions: perms.value() };
+    formDialog(r ? t('admin.role_edit') : t('admin.role_create'), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), adm.el, permBox,
+      field(t('quota.role'), quota, { help: t('quota.role_help') })], t('common.save'), async () => {
+      const body = { name: name.value, description: desc.value, is_admin: adm.input.checked, permissions: perms.value(), ...(isAdmin() ? { upload_quota_mb: quotaValue(quota) ?? -1 } : {}) };
       if (r) await api.put(`admin/roles/${r.id}`, body);
       else await api.post('admin/roles', body);
       toast(t('common.saved'));
@@ -1228,4 +1237,20 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     };
     window.setTimeout(() => void wait(), 3000);
   }
+}
+
+/** quotaInput edits an upload quota in MB (empty: none of its own; 0: no limit); only administrators may change it. */
+function quotaInput(mb: number | null | undefined): HTMLInputElement {
+  const input = textInput({ value: mb == null ? '' : String(mb), type: 'number' });
+  input.min = '0';
+  input.step = '1';
+  input.inputMode = 'numeric';
+  if (!isAdmin()) input.disabled = true;
+  return input;
+}
+
+/** quotaValue reads a quotaInput: null when empty. */
+function quotaValue(input: HTMLInputElement): number | null {
+  const v = input.value.trim();
+  return v === '' ? null : Math.max(0, Math.floor(Number(v)));
 }
