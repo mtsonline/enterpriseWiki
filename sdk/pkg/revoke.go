@@ -139,6 +139,13 @@ func ParseRevocations(b []byte, official []PublicKey) (*Revocations, error) {
 	return &r, nil
 }
 
+// Reason returns the reason why the package of plugin id in version,
+// signed with the keys (ids), is revoked, or "" (a wiki checks its
+// installed plugins with it when it takes a new list).
+func (r *Revocations) Reason(id, version string, keys ...string) string {
+	return r.revoked(id, version, keys...)
+}
+
 // revoked returns the reason why the package of plugin id in version,
 // signed with the keys (ids), is revoked, or "".
 func (r *Revocations) revoked(id, version string, keys ...string) string {

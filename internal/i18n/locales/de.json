@@ -4295,5 +4295,18 @@
  "quota.account": "Upload-Kontingent (MB)",
  "quota.account_help": "Leer: aus den Rollen oder der Grenze der Website. 0: ohne Grenze. Nur Administratoren können es ändern.",
  "quota.role": "Upload-Kontingent der Mitglieder (MB)",
- "quota.role_help": "Leer: Diese Rolle legt keines fest. 0: ohne Grenze. Der größte Wert der Rollen einer Person zählt. Nur Administratoren können es ändern."
+ "quota.role_help": "Leer: Diese Rolle legt keines fest. 0: ohne Grenze. Der größte Wert der Rollen einer Person zählt. Nur Administratoren können es ändern.",
+ "plugins.revocations.title": "Sperrliste des Projekts",
+ "plugins.revocations.help": "Mit einer signierten Liste entzieht das Projekt Plugin-Versionen, ganzen Plugins oder Schlüsseln das Vertrauen. Das Wiki behält die neueste Liste und geht nie auf eine ältere zurück. Installierte Plugins auf der Liste werden abgeschaltet; ihre Daten bleiben.",
+ "plugins.revocations.none": "Das Wiki hat noch keine Sperrliste.",
+ "plugins.revocations.have": "Liste {serial}, ausgestellt am {issued}, übernommen am {taken}.",
+ "plugins.revocations.what": "Gesperrt",
+ "plugins.revocations.reason": "Grund",
+ "plugins.revocations.key": "Schlüssel {key}",
+ "plugins.revocations.all_versions": "{plugin} (alle Versionen)",
+ "plugins.revocations.file": "Sperrliste (JSON-Datei)",
+ "plugins.revocations.file_help": "Die Datei des Projekts. Das Wiki prüft ihre Signatur und ob sie neuer ist als die Liste, die es hat.",
+ "plugins.revocations.take": "Liste übernehmen",
+ "plugins.revocations.taken": "Sperrliste {serial} übernommen.",
+ "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}."
 }

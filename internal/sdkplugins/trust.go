@@ -2,6 +2,7 @@ package sdkplugins
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -58,5 +59,28 @@ func PackageTrust(ctx context.Context, q db.Querier, now time.Time) (pkg.Trust, 
 		}
 		org = append(org, pk)
 	}
-	return pkg.Trust{Official: OfficialPackageKeys, Organization: org, Now: now}, nil
+	revoked, err := Revocations(ctx, q)
+	if err != nil {
+		return pkg.Trust{}, err
+	}
+	return pkg.Trust{Official: OfficialPackageKeys, Organization: org, Now: now, Revoked: revoked}, nil
+}
+
+// Revocations is the newest revocation list of the project the wiki took
+// (nil: none), its signature checked again: a changed row is an error,
+// never a list.
+func Revocations(ctx context.Context, q db.Querier) (*pkg.Revocations, error) {
+	var b []byte
+	err := q.QueryRow(ctx, `SELECT list FROM sdk_revocations WHERE id = 1`).Scan(&b)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r, err := pkg.ParseRevocations(b, OfficialPackageKeys)
+	if err != nil {
+		return nil, fmt.Errorf("sdkplugins: the stored revocation list does not hold: %w", err)
+	}
+	return r, nil
 }

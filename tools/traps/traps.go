@@ -5121,7 +5121,7 @@ var traps = []trap{
 	{
 		ID: "package.inspect-field", About: "the wiki reads a package from any field of a form, not only from the file field package",
 		File: "internal/server/api_sdkpackages.go",
-		Old:  "if err != nil || part.FormName() != \"package\" || part.FileName() == \"\" {",
+		Old:  "if err != nil || part.FormName() != field || part.FileName() == \"\" {",
 		New:  "if err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPackageInspect$",
 	},
@@ -5810,5 +5810,33 @@ var traps = []trap{
 		Old:  "\t\tif !p.Admin() && !sameQuota(old, quota) {\n",
 		New:  "\t\tif false && !sameQuota(old, quota) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestUploadQuota$",
+	},
+	{
+		ID: "revocations.same-serial", About: "the wiki takes a revocation list again with the same serial number",
+		File: "internal/app/sdkrevocations.go",
+		Old:  "\t\tif r.Serial <= have {\n",
+		New:  "\t\tif r.Serial < have {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRevocations$",
+	},
+	{
+		ID: "revocations.keeps-running", About: "an installed plugin on the revocation list keeps running",
+		File: "internal/app/sdkrevocations.go",
+		Old:  "\t\tif why := r.Reason(plugin, version, keys...); why != \"\" {\n",
+		New:  "\t\tif why := r.Reason(plugin, version, keys...); why != \"\" && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRevocations$",
+	},
+	{
+		ID: "revocations.not-checked", About: "packages are read without the revocation list",
+		File: "internal/sdkplugins/trust.go",
+		Old:  "\trevoked, err := Revocations(ctx, q)\n",
+		New:  "\t_, err = Revocations(ctx, q)\n\tvar revoked *pkg.Revocations\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRevocations$",
+	},
+	{
+		ID: "revocations.not-instance", About: "an administrator of plugins who is not an instance administrator takes a revocation list",
+		File: "internal/server/api_sdkpackages.go",
+		Old:  "\ts.handle(\"POST /api/v1/admin/plugins/sdk/revocations\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil {\n",
+		New:  "\ts.handle(\"POST /api/v1/admin/plugins/sdk/revocations\", func(w http.ResponseWriter, r *http.Request) (any, error) {\n\t\tif err := requireInstance(r); err != nil && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRevocations$",
 	},
 }

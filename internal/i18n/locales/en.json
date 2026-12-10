@@ -4295,5 +4295,18 @@
  "quota.account": "Upload quota (MB)",
  "quota.account_help": "Empty: from the roles or the limit of the site. 0: no limit. Only administrators can change it.",
  "quota.role": "Upload quota of the members (MB)",
- "quota.role_help": "Empty: this role sets none. 0: no limit. The largest value of a person's roles counts. Only administrators can change it."
+ "quota.role_help": "Empty: this role sets none. 0: no limit. The largest value of a person's roles counts. Only administrators can change it.",
+ "plugins.revocations.title": "Revocation list of the project",
+ "plugins.revocations.help": "The project withdraws trust from plugin versions, whole plugins or keys with a signed list. The wiki keeps the newest list and never goes back to an older one. Installed plugins on the list are switched off; their data stays.",
+ "plugins.revocations.none": "The wiki has no revocation list yet.",
+ "plugins.revocations.have": "List {serial}, issued on {issued}, taken on {taken}.",
+ "plugins.revocations.what": "Revoked",
+ "plugins.revocations.reason": "Reason",
+ "plugins.revocations.key": "key {key}",
+ "plugins.revocations.all_versions": "{plugin} (all versions)",
+ "plugins.revocations.file": "Revocation list (JSON file)",
+ "plugins.revocations.file_help": "The file from the project. The wiki checks its signature and that it is newer than the list it has.",
+ "plugins.revocations.take": "Take the list",
+ "plugins.revocations.taken": "Revocation list {serial} taken.",
+ "plugins.revocations.taken_off": "Revocation list {serial} taken. Switched off: {plugins}."
 }
