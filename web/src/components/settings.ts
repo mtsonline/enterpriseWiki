@@ -10,7 +10,8 @@ import { button, checkbox, errorText, field, select, textArea, textInput } from 
 export interface SettingField {
   key: string;
   label: string;
-  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color';
+  /** notice: no value, a warning (label) shown while `when` holds. */
+  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice';
   /** Default for color fields (string) and bool fields (boolean). */
   default?: string | boolean;
   help?: string;
@@ -102,6 +103,11 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
     const v = stored[f.key];
     let el: HTMLElement;
     switch (f.type ?? 'text') {
+      case 'notice': {
+        // a warning about the values entered (e.g. passwords without TLS)
+        el = h('p', { class: 'ew-notice ew-notice--warning', role: 'status' }, f.label);
+        break;
+      }
       case 'bool': {
         const cb = checkbox(f.label, v === undefined ? f.default === true || f.key === 'keep_unmapped_groups' : v === true, { help: f.help });
         if (f.disabled && !cb.input.checked) cb.input.disabled = true;

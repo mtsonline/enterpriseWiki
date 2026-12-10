@@ -5315,6 +5315,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
 	{
+		ID: "ldap.plaintext-warning", About: "the administration does not warn about LDAP without TLS",
+		File: "plugins/auth_ldap/plugin.go",
+		Old:  "\tif err != nil || !strings.EqualFold(u.Scheme, \"ldap\") || startTLS {",
+		New:  "\tif true || err != nil || !strings.EqualFold(u.Scheme, \"ldap\") || startTLS {",
+		Pkg:  "./internal/server/", Tests: "^TestLDAPPlaintextWarning$",
+	},
+	{
 		ID: "csp.images-open", About: "the browser loads images of every server (tracking of readers)",
 		File: "internal/server/api_office.go",
 		Old:  "\tif cfg.Media.ImageAllowAll {\n\t\treturn \" https:\"\n\t}",

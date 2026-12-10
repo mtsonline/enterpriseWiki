@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	neturl "net/url"
 	"strconv"
@@ -146,6 +147,29 @@ func (p *Provider) ID() string { return p.id }
 // Name implements auth.PasswordProvider.
 func (p *Provider) Name() string { return auth.Setting(p.settings(), "name", "LDAP") }
 
+// PlainTransport implements auth.PlainTransport: ldap:// without StartTLS
+// to another computer sends passwords and directory data unencrypted.
+func (p *Provider) PlainTransport() bool {
+	s := p.settings()
+	return Plaintext(auth.Setting(s, "url", ""), auth.BoolSetting(s, "start_tls", false))
+}
+
+// Plaintext reports whether url with startTLS sends passwords over the
+// network unencrypted: the scheme ldap without StartTLS, to a host that is
+// not this computer (ldaps and ldapi are encrypted or local).
+func Plaintext(url string, startTLS bool) bool {
+	u, err := neturl.Parse(strings.TrimSpace(url))
+	if err != nil || !strings.EqualFold(u.Scheme, "ldap") || startTLS {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	if h == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(h)
+	return ip == nil || !ip.IsLoopback()
+}
+
 func (p *Provider) dial(ctx context.Context, s map[string]any) (*ldap.Conn, error) {
 	url := auth.Setting(s, "url", "")
 	if url == "" {
@@ -175,6 +199,11 @@ func (p *Provider) dial(ctx context.Context, s map[string]any) (*ldap.Conn, erro
 		return nil, fmt.Errorf("connect %s: %w", url, err)
 	}
 	conn.SetTimeout(timeout)
+	if Plaintext(url, auth.BoolSetting(s, "start_tls", false)) && p.log != nil {
+		// allowed (some directories have no TLS), but never silently
+		p.log.Warn("LDAP connection without TLS: passwords and directory data go over the network unencrypted (use ldaps:// or start_tls)",
+			"provider", p.id, "url", url)
+	}
 	if auth.BoolSetting(s, "start_tls", false) {
 		if err := conn.StartTLS(tlsConf); err != nil {
 			_ = conn.Close()
