@@ -10230,7 +10230,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
     const guestRow = page.getByRole('row', { name: /^(guests|gäste)/i });
     await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).waitFor();
-    await guestRow.getByRole('button', { name: /^(keep the rule|regel für)/i }).click();
+    await guestRow.getByRole('button', { name: /^(keep it: the rule|regel für)/i }).click();
     assert.equal(await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).count(), 0, 'kept again');
     await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
     await saveSettings();
@@ -10275,7 +10275,7 @@ test('category administration: a permission for a person takes effect and ends, 
     // rule there (saved at once, each its own action)
     await page.goto(`${BASE}/app/admin/permissions?subject_type=user&subject_id=${u.id}&user=${encodeURIComponent(name)}`);
     await idle();
-    await page.getByRole('button', { name: new RegExp(`^(grant permissions in Admin ${run}|rechte in Admin ${run} vergeben)$`, 'i') }).click();
+    await page.getByRole('button', { name: new RegExp(`^(grant permissions in Admin ${run}|rechte vergeben in Admin ${run})$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(grant permissions|rechte vergeben)$/i }).click();
     await toastOn(/permission added|berechtigung hinzugefügt/i);
     assert.equal(await sees(top), 200, 'granted in the overview');
@@ -10638,7 +10638,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await dlg.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
     await p2.getByRole('rowheader', { name: `Key ${run}`, exact: true }).waitFor();
     assert.equal((await p2.content()).includes(token), false, 'the token is not shown again');
-    await p2.getByRole('button', { name: new RegExp(`^(change the limit of|grenze von) .Key ${run}`, 'i') }).click();
+    await p2.getByRole('button', { name: new RegExp(`^(edit the limit of|grenze von) .Key ${run}`, 'i') }).click();
     dlg = p2.getByRole('dialog');
     await dlg.getByLabel(/^(requests per second|anfragen pro sekunde)/i).fill('7');
     await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
