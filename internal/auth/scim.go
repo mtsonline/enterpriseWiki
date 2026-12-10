@@ -197,11 +197,11 @@ func (s *Service) DeleteScimClient(ctx context.Context, id int64) error {
 // in 5 minutes, ip is refused for a while.
 func (s *Service) ScimAuthenticate(ctx context.Context, token, ip string) (*ScimClient, context.Context, error) {
 	const maxFail, window = 30, 5 * time.Minute
-	if s.limiter.exceeded("scim:"+ip, maxFail, window) {
+	if s.limiter.exceeded("scim:"+LimitAddr(ip), maxFail, window) {
 		return nil, ctx, apperr.TooMany("too many failed attempts")
 	}
 	if !IsScimToken(token) || len(token) > 200 {
-		s.limiter.allow("scim:"+ip, maxFail, window)
+		s.limiter.allow("scim:"+LimitAddr(ip), maxFail, window)
 		return nil, ctx, apperr.ErrUnauthorized
 	}
 	var c ScimClient
@@ -209,7 +209,7 @@ func (s *Service) ScimAuthenticate(ctx context.Context, token, ip string) (*Scim
 		RETURNING id, name, provider, subject_from, on_delete, created_at, last_used_at`, HashToken(token)).
 		Scan(&c.ID, &c.Name, &c.Provider, &c.SubjectFrom, &c.OnDelete, &c.CreatedAt, &c.LastUsedAt)
 	if err != nil {
-		s.limiter.allow("scim:"+ip, maxFail, window)
+		s.limiter.allow("scim:"+LimitAddr(ip), maxFail, window)
 		return nil, ctx, apperr.ErrUnauthorized
 	}
 	// shared accounts are provisioned on the main site only

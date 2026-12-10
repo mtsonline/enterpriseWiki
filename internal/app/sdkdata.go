@@ -277,48 +277,52 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 
 // tarDir writes the regular files and folders below dir into a tar file
 // (readable only by the wiki's user); links, sockets and devices are left
-// out. No dir: no file, written false.
+// out. No dir: no file, written false. The plugin could have swapped a
+// file for a link while the walk runs: everything is opened through an
+// os.Root of dir, which never leaves it.
 func tarDir(dir, file string) (written bool, err error) {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
 	f, err := os.OpenFile(filepath.Clean(file), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return false, err
 	}
 	tw := tar.NewWriter(f)
-	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !d.Type().IsRegular() && !d.IsDir() {
+		if p == "." || (!d.Type().IsRegular() && !d.IsDir()) {
 			return nil
 		}
 		info, err := d.Info()
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil || rel == "." {
-			return err
-		}
 		h, err := tar.FileInfoHeader(info, "")
 		if err != nil {
 			return err
 		}
-		h.Name = filepath.ToSlash(rel)
+		h.Name = p
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
 		if d.IsDir() {
 			return nil
 		}
-		src, err := os.Open(p) // #nosec G304 -- a file below the plugin's own directory, found by walking it
+		src, err := root.Open(p)
 		if err != nil {
 			return err
 		}
 		defer src.Close()
-		_, err = io.Copy(tw, src)
+		// no more than the header says, should the file have grown since
+		_, err = io.CopyN(tw, src, h.Size)
 		return err
 	})
 	if cerr := tw.Close(); err == nil {

@@ -1,6 +1,16 @@
 // Admin page for LDAP / Active Directory (several directories possible).
 import { api, button, confirmDialog, errorText, field, fmtDate, h, MAPPING_FIELDS, mount, registerAdminPage, renderAuthProviderPage, t, textInput, toast, uiLang } from '@ewiki/coreplugin';
 
+/** Passwords go over the network unencrypted: ldap:// without StartTLS to
+ * another computer (the server says the same in the overview). */
+export function plaintextLDAP(url: string, startTLS: boolean): boolean {
+  let u: URL;
+  try { u = new URL(url.trim()); } catch { return false; }
+  if (u.protocol !== 'ldap:' || startTLS) return false;
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return !(host === 'localhost' || host === '::1' || /^127\./.test(host));
+}
+
 export function register(): void {
   registerAdminPage({
     permission: 'core.settings.manage',
@@ -11,6 +21,7 @@ export function register(): void {
         { key: 'name', label: t('auth.oidc.name'), placeholder: 'LDAP' },
         { key: 'url', label: t('auth.ldap.url'), help: t('auth.ldap.url_help'), placeholder: 'ldaps://ldap.example.com:636' },
         { key: 'start_tls', label: t('auth.ldap.start_tls'), type: 'bool' },
+        { key: 'plaintext_warning', label: t('auth.ldap.plaintext_warning'), type: 'notice', when: (v) => plaintextLDAP(String(v.url ?? ''), v.start_tls === true) },
         { key: 'ca_cert', label: t('auth.ldap.ca_cert'), type: 'textarea', help: t('auth.ldap.ca_cert_help') },
         { key: 'insecure_skip_verify', label: t('auth.ldap.insecure'), type: 'bool', warning: t('auth.ldap.insecure_warning') },
         { key: 'bind_dn', label: t('auth.ldap.bind_dn'), placeholder: 'cn=wiki,ou=services,dc=example,dc=com' },

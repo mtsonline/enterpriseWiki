@@ -139,7 +139,7 @@ func (c *Client) Spawn(s sdkhost.SpawnSpec) (sdkhost.Process, error) {
 		return nil, errors.New("runner: its sandbox setting differs from the wiki's (plugins.sandbox)")
 	}
 	body, _ := json.Marshal(SpawnRequest{ID: s.ID, Program: s.Binary, Dir: s.Dir,
-		OpenFiles: s.Limits.OpenFiles, MemoryBytes: s.Limits.MemoryBytes, FileBytes: s.Limits.FileBytes})
+		OpenFiles: s.Limits.OpenFiles, MemoryBytes: s.Limits.MemoryBytes, FileBytes: s.Limits.FileBytes, Processes: s.Limits.Processes})
 	var res SpawnResponse
 	if _, err := c.call(ctx, http.MethodPost, "/v1/spawn", body, &res); err != nil {
 		return nil, err

@@ -282,6 +282,17 @@ func contains(l []int64, v int64) bool {
 // Perms returns the rights of the caller on m (see docs/en/developer/media.md).
 func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 	p := identity.From(ctx)
+	if p != nil && p.Ceiling != nil {
+		// only what the ceiling may as well (identity.Capped)
+		own := *p
+		own.Ceiling = nil
+		a, err := s.Perms(identity.With(ctx, &own), m)
+		if err != nil {
+			return 0, err
+		}
+		b, err := s.Perms(identity.With(ctx, p.Ceiling), m)
+		return a & b, err
+	}
 	fromCat, _, err := s.inCategory(ctx, p, m.CategoryID)
 	if err != nil {
 		return 0, err

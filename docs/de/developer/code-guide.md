@@ -63,7 +63,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`feedfetch`](../../../internal/feedfetch/) | externe Feeds lesen, mit Schutz vor internen Adressen |
 | [`httpx`](../../../internal/httpx/) | kleine HTTP-Helfer: JSON-Antworten, Abfrageparameter |
 | [`i18n`](../../../internal/i18n/) | Texte von Kern und Plugins, Vollständigkeit, Import und Export von Übersetzungen |
-| [`identity`](../../../internal/identity/) | die Person hinter einer Anfrage (`Principal`) |
+| [`identity`](../../../internal/identity/) | die Person hinter einer Anfrage (`Principal`); `Capped` begrenzt eine Person auf das, was eine zweite ebenfalls darf (`Ceiling`: ein Workflow-Schritt als startende Person, begrenzt durch die Person, die den Workflow gespeichert hat), geprüft in `perm.HasP`, den Rechten von `acl` und von `media` |
 | [`kernel`](../../../internal/kernel/) | welche Plugins aktiv sind, ihre Reihenfolge und Abhängigkeiten |
 | [`license`](../../../internal/license/) | Offline-Prüfung von Lizenzschlüsseln |
 | [`limits`](../../../internal/limits/) | Register der technischen Grenzwerte (Experteneinstellungen) |
@@ -91,7 +91,8 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`server`](../../../internal/server/) | die REST-API (`/api/v1`) und die Auslieferung des Frontends; Routen nach Bereich, siehe unten |
 | [`shellcmd`](../../../internal/shellcmd/) | Shell-Befehle von Makro und Workflow-Schritten: Freigabe nach genauem Text, sicheres Ausführen |
 | [`signature`](../../../internal/signature/) | Nachweise mit Verfahren von Plugins signieren, prüfbare Belege |
-| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung |
+| [`storage`](../../../internal/storage/) | Dateien nach ihrem SHA-256 gespeichert, sichere Auslieferung; Text aus PDFs für die Suche (`PDFText` mit Grenzen für entpackte Bytes und Text) |
+| [`toolrun`](../../../internal/toolrun/) | externe Werkzeuge, die fremde Dateien lesen (poppler für PDFs), mit Grenzen des Kernels (Speicher, CPU-Zeit, Dateigröße, keine Speicherabbilder) über das Programm des Wikis als Starter, dazu Zeit- und Ausgabegrenze |
 | [`tlsutil`](../../../internal/tlsutil/) | TLS für Mail- und Verzeichnisserver, mit eigener Zertifizierungsstelle |
 | [`version`](../../../internal/version/) | Build-Informationen |
 | [`watch`](../../../internal/watch/) | Kategorien und Elemente beobachten, E-Mails über Änderungen |

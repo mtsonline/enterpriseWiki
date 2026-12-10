@@ -13,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,26 @@ type PasswordProvider interface {
 	ID() string   // short id used in name@id handles, e.g. "local", "ldap"
 	Name() string // human readable
 	Authenticate(ctx context.Context, username, password string) (*ExternalIdentity, error)
+}
+
+// PlainTransport is implemented by a sign-in method that can be set up to
+// send passwords over the network unencrypted (LDAP without TLS); the
+// administration warns about it (decision of the project owner,
+// 09.12.2026).
+type PlainTransport interface {
+	PlainTransport() bool
+}
+
+// PlainProviders names the configured sign-in methods that send passwords
+// unencrypted.
+func (s *Service) PlainProviders() []string {
+	var out []string
+	for _, p := range s.Providers() {
+		if pt, ok := p.(PlainTransport); ok && pt.PlainTransport() {
+			out = append(out, p.Name()+" ("+p.ID()+")")
+		}
+	}
+	return out
 }
 
 type registered struct {
@@ -312,16 +333,20 @@ const (
 // pending sign-in (see mfaflow.go).
 func (s *Service) Login(ctx context.Context, username, password, ip, ua string) (*LoginResult, error) {
 	username = strings.TrimSpace(username)
+	userKey := ""
+	if username != "" && len(username) <= maxUsername {
+		userKey = s.loginKey(ctx, username)
+	}
 	// only failed attempts count (S-05: offices behind one address)
 	failed := func() (*LoginResult, error) {
-		s.limiter.allow("ip:"+ip, loginFailsIP, 5*time.Minute)
-		if len(username) <= maxUsername {
-			s.limiter.allow("user:"+strings.ToLower(username), loginFailsUser, 5*time.Minute)
+		s.limiter.allow("ip:"+LimitAddr(ip), loginFailsIP, 5*time.Minute)
+		if userKey != "" {
+			s.limiter.allow(userKey, loginFailsUser, 5*time.Minute)
 		}
 		return nil, apperr.ErrInvalidLogin
 	}
-	if s.limiter.exceeded("ip:"+ip, loginFailsIP, 5*time.Minute) ||
-		(len(username) <= maxUsername && s.limiter.exceeded("user:"+strings.ToLower(username), loginFailsUser, 5*time.Minute)) {
+	if s.limiter.exceeded("ip:"+LimitAddr(ip), loginFailsIP, 5*time.Minute) ||
+		(userKey != "" && s.limiter.exceeded(userKey, loginFailsUser, 5*time.Minute)) {
 		return nil, apperr.TooMany("too many login attempts, try again later")
 	}
 	// S-03: never process (or log) oversized names and passwords
@@ -375,6 +400,33 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 		}
 	}
 	return failed()
+}
+
+// loginKey is the key of the limit per account (security review N3): the
+// user name, the alias, "name@provider" and every confirmed address of one
+// account share one counter, so trying them in turn does not multiply the
+// attempts. A name that is no account's, or several accounts' (the same
+// user name with two providers), counts by itself.
+func (s *Service) loginKey(ctx context.Context, name string) string {
+	low := strings.ToLower(name)
+	user, prov := low, ""
+	if i := strings.LastIndex(low, "@"); i > 0 {
+		for _, p := range s.Providers() {
+			if p.ID() == low[i+1:] {
+				user, prov = low[:i], p.ID()
+			}
+		}
+	}
+	var n int
+	var id *int64
+	err := s.pool.QueryRow(ctx, `SELECT count(DISTINCT id), min(id) FROM (
+			SELECT id FROM users WHERE lower(username)=$1 AND ($2='' OR provider=$2)
+			UNION ALL SELECT id FROM users WHERE $2='' AND lower(alias)=$1
+			UNION ALL SELECT user_id FROM user_emails WHERE $2='' AND email=$3 AND verified) a`, user, prov, low).Scan(&n, &id)
+	if err == nil && n == 1 && id != nil {
+		return "acct:" + strconv.FormatInt(*id, 10)
+	}
+	return "user:" + low
 }
 
 type tryOutcome int
@@ -936,6 +988,41 @@ type limiter struct {
 	hits map[string][]time.Time
 }
 
+// limiterKeys bounds the memory of the limiter; limiterWindow is the
+// longest window a limit uses.
+const (
+	limiterKeys   = 100000
+	limiterWindow = time.Hour
+)
+
+// trim makes room when the limiter holds too many keys (security review
+// N3): first it drops keys whose hits are all older than any window, then
+// the keys with the fewest hits. Clearing all would reset the counters of
+// an attack in progress – and an attacker can make keys at will (user
+// names, addresses).
+func (l *limiter) trim(now time.Time) {
+	for k, h := range l.hits {
+		if len(h) == 0 || now.Sub(h[len(h)-1]) > limiterWindow {
+			delete(l.hits, k)
+		}
+	}
+	if len(l.hits) <= limiterKeys*9/10 {
+		return
+	}
+	type entry struct {
+		key  string
+		hits int
+	}
+	all := make([]entry, 0, len(l.hits))
+	for k, h := range l.hits {
+		all = append(all, entry{k, len(h)})
+	}
+	slices.SortFunc(all, func(a, b entry) int { return a.hits - b.hits })
+	for _, e := range all[:len(all)-limiterKeys*9/10] {
+		delete(l.hits, e.key)
+	}
+}
+
 func newLimiter() *limiter { return &limiter{hits: map[string][]time.Time{}} }
 
 // exceeded reports whether key has max hits in window, without counting.
@@ -960,8 +1047,8 @@ func (l *limiter) allow(key string, max int, window time.Duration) bool {
 	for ; i < len(h) && now.Sub(h[i]) > window; i++ {
 	}
 	h = h[i:]
-	if len(l.hits) > 100000 { // memory guard
-		l.hits = map[string][]time.Time{}
+	if len(l.hits) > limiterKeys {
+		l.trim(now)
 	}
 	if len(h) >= max {
 		l.hits[key] = h

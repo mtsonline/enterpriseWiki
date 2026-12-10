@@ -46,7 +46,7 @@ PostgreSQL ends a transaction that waits for the application for longer than 60 
 | `path` | directory for uploaded files (`<path>/files/ab/cd/<sha256>`). In cluster mode a shared volume | `./data` |
 | `max_upload_mb` | maximum size of an uploaded file | `100` |
 
-For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Files no version refers to any more are deleted automatically after one day.
+For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Both read untrusted files and therefore have fixed limits, so that a crafted PDF cannot overload the server: the poppler tools (`pdftotext`, `pdfinfo`, `pdftoppm`) run with limited memory, CPU time and file size and without core dumps (the wiki's program sets the kernel's limits before it starts the tool), with a time limit and limited output. The built-in extractor inflates at most 64 MB and collects at most twice the text the search index keeps. For protected copies every page is rendered with at most 1300 pixels on its longer side. Files no version refers to any more are deleted automatically after one day.
 
 ### `media`
 | Key | Meaning | Default |
@@ -56,6 +56,8 @@ For the best PDF text extraction install `pdftotext` (package `poppler-utils`, i
 | `token_ttl` | validity of the access key of an office program for a file (1m–24h) | `10h` |
 | `embed_allow` | services whose videos and pages may be embedded in content (block *External video or embed*), as origins (`https://player.vimeo.com`; https, lower case, no path, at most 30); the same list opens the CSP `frame-src` for them. Also in *Administration → Settings → Media* | empty (nothing from outside) |
 | `form_allow` | services that the block *Newsletter sign-up (external)* may send the reader's e-mail address to, as origins (`https://news.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `form-action` for them. Also in *Administration → Settings → Media* | empty (no form sends anything outside the wiki) |
+| `image_allow` | servers whose images content may show, as origins (`https://images.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `img-src` for them. An image of another server shows a note with a link instead: a browser that loads it tells that server who reads the page and when. Also in *Administration → Settings → Media* | empty (images only from the wiki) |
+| `image_allow_all` | allow images of all servers (`img-src https:`); not recommended | `false` |
 
 Details: [office programs](office.md).
 
@@ -155,7 +157,7 @@ plugins:
 ```
 
 - **Shell macro:** a command only runs once a superadmin has approved exactly this command text (bound to its SHA-256 hash). Every change needs a new approval. Only signed-in administrators listed in `shell_approvers` (not with an API key) and the local command line may approve: `ewiki api POST /api/v1/x/macro.shell/commands '{"command":"uptime","approve":true}'`. Open and approved commands are under *Administration → Shell commands*.
-- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Connections to internal addresses are blocked after DNS resolution, as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
+- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Where an entry restricts the path, paths that the server could resolve differently are refused: `.` and `..` (also encoded like `%2e%2e` or with `;`), encoded slashes (`%2f`, `%5c`), backslashes and `%25`. Connections to internal addresses are blocked after DNS resolution (also reserved ranges and NAT64 and 6to4 addresses that lead to internal IPv4 addresses), as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
 
 ### `mail`
 Outgoing e-mails (notifications, workflow e-mails). Also settable under *Administration → E-mail*, where there is a test message, the outbox and "send now".
@@ -208,7 +210,7 @@ With `transport: auto`:
 
 `log` only writes messages to the server log (test), `none` keeps everything in the outbox. With `enabled: false` **no** messages are created (not even in the outbox). Notifications, watches and workflow e-mails are then left out, and the interface points this out.
 
-**Bounces.** Many mail servers first accept a message and only report later by e-mail that it could not be delivered. With `bounce` the bounce address is used as the envelope sender (Return-Path), with `verp: true` unambiguously per recipient (`bounces+m<message>r<recipient>@…`). The wiki reads the mailbox every 5 minutes through IMAP, recognises delivery reports (DSN, RFC 3464) and marks the recipient as failed; the sender is informed as with 5xx. The bounce address must be allowed as a sender at the mail server (with VERP: plus addresses or a catch-all for `bounces+*`).
+**Bounces.** Many mail servers first accept a message and only report later by e-mail that it could not be delivered. With `bounce` the bounce address is used as the envelope sender (Return-Path), with `verp: true` unambiguously per recipient (`bounces+m<message>r<recipient>t<mark>@…`). The wiki reads the mailbox every 5 minutes through IMAP, recognises delivery reports (DSN, RFC 3464) and marks the recipient as failed. It matches only by a mark the wiki signs with a key of its own (in the VERP address and the header `X-Ewiki-Message`); a bounce without a valid mark or with only an address changes nothing, so forged bounces cannot mark a delivery as failed; the sender is informed as with 5xx. The bounce address must be allowed as a sender at the mail server (with VERP: plus addresses or a catch-all for `bounces+*`).
 
 **S/MIME (plugin `signature.smime`).** Outgoing e-mails are signed when a valid certificate fits the sender address: first a personal certificate of the person the address belongs to (confirmed address), otherwise one of the organisation. Certificates are uploaded under *Administration → S/MIME* or *My profile → S/MIME certificate* (PKCS#12 with a password or PEM; the password is not stored, the private key is stored in the database like all secrets with `secrets.mode`). Several certificates per address are possible: the newest valid one always applies, so a renewed certificate takes over from the start of its validity. *Details* shows subject, issuer, serial number and SHA-256 fingerprint of a certificate, for example to compare it with the one of the issuer. 60, 30, 14, 7 and 1 day before it expires and once afterwards, administrators (or the person) get a notification in the wiki and by e-mail. Settings:
 
@@ -446,7 +448,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.large_wait_s` | a large request waits this long for a free slot, then `503` (nothing stored, can be repeated) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |
-| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in | 20 / 200 |
+| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in (IPv6 per /64 network) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | additionally for search, preview, export and upload | 5 / 50 |
 | `core.auth.passkey_autofill_per_5min` | passkey requests of the user name field per address in 5 minutes (sign-in page) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | registrations per address in one hour; registrations waiting at the same time | 10 / 10,000 |

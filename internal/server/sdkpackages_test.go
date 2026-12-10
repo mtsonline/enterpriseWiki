@@ -36,6 +36,7 @@ version: 2.1.0
 name: {text: {en: Inspect, de: Prüfen}}
 license: Apache-2.0
 sdk: ">=1.0"
+database: true
 grants:
   - key: audit.write
     reason: {text: {en: Records its changes, de: Protokolliert seine Änderungen}}

@@ -181,6 +181,11 @@ Plugins
   plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]
                                 what an SDK plugin may do beyond its grants: e-mail to other
                                 addresses, HTML and attachments in e-mails (audit log)
+  plugin sdk leftovers          what removed SDK plugins left behind: database, files,
+                                settings, events
+  plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]
+                                back up and delete what a removed SDK plugin left behind
+                                (instance administrators, recent sign-in)
   plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)

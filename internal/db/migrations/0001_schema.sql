@@ -75,9 +75,13 @@ CREATE TABLE sso_replay (
 );
 
 -- Pending single sign-on logins (OIDC, SAML): state, nonce, PKCE verifier.
+-- browser_hash binds the login to the browser that started it (the hash
+-- of a token in a cookie of that browser): a callback URL taken from one
+-- browser does not sign in another one (login CSRF).
 CREATE TABLE sso_states (
     state      text PRIMARY KEY,
     provider   text NOT NULL,
+    browser_hash bytea NOT NULL,
     nonce      text NOT NULL,
     verifier   text NOT NULL,
     next       text NOT NULL DEFAULT '/',
@@ -931,6 +935,13 @@ CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
 
 -- One row per recipient: delivered, still pending (temporary errors are
 -- retried without limit) or failed permanently (5xx or bounce).
+-- Key of the marks of bounces (VERP address and X-Ewiki-Message carry an
+-- HMAC; mail/bouncekey.go). One row, sealed, shared by all nodes.
+CREATE TABLE mail_secret (
+    id      int PRIMARY KEY CHECK (id = 1),
+    secret  bytea NOT NULL
+);
+
 CREATE TABLE mail_recipients (
     id              bigserial PRIMARY KEY,
     message_id      bigint NOT NULL REFERENCES mail_outbox(id) ON DELETE CASCADE,
@@ -1168,6 +1179,19 @@ CREATE TABLE feed_cache (
     error      text NOT NULL DEFAULT '',
     PRIMARY KEY (kind, url)                        -- one address may serve as feed and as calendar
 );
+
+-- Images of feeds, loaded by the wiki when it fetches the feed and kept in
+-- the file storage (hash): pages show them from the wiki
+-- (/api/v1/files/HASH), a reader's browser never asks the feed's server
+-- (feedfetch/images.go). Forgotten after a week unused; the file storage
+-- then deletes the file.
+CREATE TABLE feed_images (
+    url     text PRIMARY KEY,
+    hash    text NOT NULL,
+    used_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX feed_images_hash ON feed_images(hash);
+CREATE INDEX feed_images_used ON feed_images(used_at);
 
 -- Data of blocks and plugins for reports (content/data.go): one entry per
 -- use of a block with data (source "macro") or written by a plugin (source:

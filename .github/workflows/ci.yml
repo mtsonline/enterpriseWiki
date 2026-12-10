@@ -55,6 +55,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         if: ${{ inputs.latest }}
         with: { go-version: stable, check-latest: true }
+      # pg_dump of the same major version as the database (the backups of
+      # the data of removed SDK plugins run the real pg_dump; an older one
+      # refuses a newer server)
+      - name: PostgreSQL client of the server's version
+        run: |
+          major=$(docker exec ${{ job.services.postgres.id }} postgres --version | sed -E 's/.* ([0-9]+)(\.[0-9]+)?.*/\1/')
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq "postgresql-client-$major" >/dev/null
+          sudo ln -sf "/usr/lib/postgresql/$major/bin/pg_dump" /usr/local/bin/pg_dump
+          pg_dump --version
       - name: upgrade all Go modules to the newest versions (canary)
         if: ${{ inputs.latest }}
         run: go get -u -t ./... && go mod tidy && git diff --stat go.mod
@@ -157,6 +169,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         if: ${{ inputs.latest }}
         with: { go-version: stable, check-latest: true }
+      # pg_dump of the same major version as the database (the backups of
+      # the data of removed SDK plugins run the real pg_dump; an older one
+      # refuses a newer server)
+      - name: PostgreSQL client of the server's version
+        run: |
+          major=$(docker exec ${{ job.services.postgres.id }} postgres --version | sed -E 's/.* ([0-9]+)(\.[0-9]+)?.*/\1/')
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq "postgresql-client-$major" >/dev/null
+          sudo ln -sf "/usr/lib/postgresql/$major/bin/pg_dump" /usr/local/bin/pg_dump
+          pg_dump --version
       - name: upgrade all Go modules to the newest versions (canary)
         if: ${{ inputs.latest }}
         run: go get -u -t ./... && go mod tidy && git diff --stat go.mod

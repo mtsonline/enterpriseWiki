@@ -157,12 +157,13 @@ type Options struct {
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
-// open files) on top of the host's defaults.
+// open files, processes) on top of the host's defaults.
 func LimitsFrom(c *config.Config) sdkhost.Limits {
 	l := sdkhost.DefaultLimits()
 	l.MemoryBytes = uint64(limits.Bytes(c, limits.SDKMemoryMB)) // #nosec G115 -- a positive limit
 	l.FileBytes = uint64(limits.Bytes(c, limits.SDKFileMB))     // #nosec G115 -- a positive limit
 	l.OpenFiles = uint64(limits.Value(c, limits.SDKOpenFiles))  // #nosec G115 -- a positive limit
+	l.Processes = uint64(limits.Value(c, limits.SDKProcesses))  // #nosec G115 -- a positive limit
 	return l
 }
 

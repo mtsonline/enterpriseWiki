@@ -93,21 +93,25 @@ Status: 2.0.0
 --X
 Content-Type: message/rfc822
 
-X-Ewiki-Message: 77
+X-Ewiki-Message: 77.0123456789abcdef
 Subject: Hi
 
 body
 --X--
 `, "\n", "\r\n")
 	bs := ParseBounce([]byte(raw))
-	if len(bs) != 1 || bs[0].Addr != "a@example.com" || bs[0].MessageID != 77 || bs[0].Status != "5.2.2" || !strings.Contains(bs[0].Diagnosis, "please try again") {
+	if len(bs) != 1 || bs[0].Addr != "a@example.com" || bs[0].MessageID != 77 || bs[0].Tag != "0123456789abcdef" || bs[0].Status != "5.2.2" || !strings.Contains(bs[0].Diagnosis, "please try again") {
 		t.Fatalf("%+v", bs)
 	}
 	// VERP only, plain text bounce
-	raw = "From: x@y\r\nTo: bounces+m5r9@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n"
+	raw = "From: x@y\r\nTo: bounces+m5r9tfedcba9876543210@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n"
 	bs = ParseBounce([]byte(raw))
-	if len(bs) != 1 || bs[0].MessageID != 5 || bs[0].RcptID != 9 {
+	if len(bs) != 1 || bs[0].MessageID != 5 || bs[0].RcptID != 9 || bs[0].Tag != "fedcba9876543210" {
 		t.Fatalf("%+v", bs)
+	}
+	// a VERP address without the mark is no VERP address of the wiki
+	if bs := ParseBounce([]byte("From: x@y\r\nTo: bounces+m5r9@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n")); len(bs) != 0 {
+		t.Fatalf("unmarked VERP address: %+v", bs)
 	}
 	if len(ParseBounce([]byte("From: a@b\r\nSubject: Hello\r\n\r\nnot a bounce"))) != 0 {
 		t.Fatal("normal mail treated as bounce")
@@ -171,5 +175,31 @@ func TestBuildAttachments(t *testing.T) {
 	want := []string{"multipart/alternative ", "application/pdf ..Bericht März.pdf", "application/octet-stream evilBcc: x@example.com"}
 	if strings.Join(parts, "|") != strings.Join(want, "|") {
 		t.Fatalf("parts %q", parts)
+	}
+}
+
+// TestBounceTag (security review T4): the mark of a bounce belongs to its
+// message and recipient and to the wiki's key; another number or key does
+// not fit, and no mark fits nothing.
+func TestBounceTag(t *testing.T) {
+	key, other := []byte("0123456789abcdef0123456789abcdef"), []byte("fedcba9876543210fedcba9876543210")
+	tag := bounceTag(key, 7, 3)
+	if len(tag) != 16 || !validTag(key, 7, 3, tag) {
+		t.Fatalf("own mark: %q", tag)
+	}
+	for _, c := range []struct {
+		key        []byte
+		msg, rcpt  int64
+		tag, about string
+	}{
+		{key, 7, 4, tag, "another recipient"},
+		{key, 8, 3, tag, "another message"},
+		{key, 7, 0, tag, "the header mark of the message"},
+		{other, 7, 3, tag, "another key"},
+		{key, 7, 3, "", "no mark"},
+	} {
+		if validTag(c.key, c.msg, c.rcpt, c.tag) {
+			t.Errorf("%s fits", c.about)
+		}
 	}
 }

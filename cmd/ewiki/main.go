@@ -10,6 +10,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/cli"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	"github.com/mtsonline/enterprisewiki/internal/toolrun"
 	_ "github.com/mtsonline/enterprisewiki/plugins/all" // compiled-in plugins
 )
 
@@ -19,5 +20,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == sdkhost.SandboxArg {
 		os.Exit(sdkhost.SandboxMain(os.Args[2:]))
 	}
+	// Not a command either: the launcher of external tools that read
+	// untrusted files, with the kernel's limits (toolrun.Main).
+	if len(os.Args) > 1 && os.Args[1] == toolrun.Arg {
+		os.Exit(toolrun.Main(os.Args[2:]))
+	}
+	toolrun.Enable()
 	os.Exit(cli.Main(os.Args[1:]))
 }

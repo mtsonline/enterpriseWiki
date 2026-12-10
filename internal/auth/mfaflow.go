@@ -86,6 +86,13 @@ type PasswordlessMethod interface {
 	Finish(ctx context.Context, state string, answer json.RawMessage) (uid int64, err error)
 }
 
+// Availability is implemented by a password-less method that cannot work
+// in every setup (WebAuthn needs a domain name, not an IP address): the
+// sign-in page offers it only where it works.
+type Availability interface {
+	Available() bool
+}
+
 // KeyProof is what a security key or passkey returned when it signed a
 // given challenge: enough to verify the signature later without the wiki.
 type KeyProof struct {
@@ -636,11 +643,58 @@ func (s *Service) CompleteMFA(ctx context.Context, token, method string, answer 
 	if err := s.countAttempt(ctx, token); err != nil {
 		return nil, err
 	}
+	if err := s.checkMFALock(ctx, p.uid); err != nil {
+		return nil, err
+	}
 	if err := f.m.Verify(ctx, p.uid, p.data[method], answer); err != nil {
+		s.countMFAFailure(ctx, p.uid, method)
+		return nil, err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE users SET mfa_failures=0, mfa_locked_until=NULL WHERE id=$1`, p.uid); err != nil {
 		return nil, err
 	}
 	delete(p.data, method)
 	return s.advance(ctx, p, f, ip, ua)
+}
+
+// ErrMFALocked: the second factor of the account is locked for a while
+// after repeated wrong answers.
+var ErrMFALocked = apperr.TooMany("the second factor is locked after repeated wrong answers; try again later")
+
+// checkMFALock refuses answers while the account's second factor is
+// locked (security review N10). The attempts of one sign-in (countAttempt)
+// alone do not stop guessing: whoever knows the password could sign in
+// again and again and guess 5 codes each time.
+func (s *Service) checkMFALock(ctx context.Context, uid int64) error {
+	var locked bool
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(mfa_locked_until > now(), false) FROM users WHERE id=$1`, uid).Scan(&locked); err != nil {
+		return err
+	}
+	if locked {
+		return ErrMFALocked
+	}
+	return nil
+}
+
+// countMFAFailure counts a wrong answer for the account; at
+// auth.max_login_failures the second factor is locked for
+// auth.lockout_duration (the same limits as for passwords).
+func (s *Service) countMFAFailure(ctx context.Context, uid int64, method string) {
+	cfg := s.cfg.Get().Auth
+	var nowLocked bool
+	// when the lock starts, counting starts over: at most
+	// auth.max_login_failures guesses per lockout
+	err := s.pool.QueryRow(ctx, `UPDATE users SET
+			mfa_locked_until = CASE WHEN mfa_failures + 1 >= $2 THEN now() + make_interval(secs => $3) ELSE mfa_locked_until END,
+			mfa_failures = CASE WHEN mfa_failures + 1 >= $2 THEN 0 ELSE mfa_failures + 1 END
+		WHERE id=$1 RETURNING COALESCE(mfa_locked_until > now(), false)`, uid, cfg.MaxLoginFails, config.Duration(cfg.LockoutDuration, 15*time.Minute).Seconds()).Scan(&nowLocked)
+	if err != nil {
+		s.log.Warn("counting a wrong answer of a second factor", "user", uid, "err", err)
+		return
+	}
+	if nowLocked {
+		_ = audit.Log(identity.With(ctx, &identity.Principal{UserID: uid}), s.pool, "user.mfa_locked", "user", uid, nil, map[string]string{"method": method})
+	}
 }
 
 // MFAEnrollBegin starts setting up a factor during a sign-in that needs
@@ -809,6 +863,9 @@ func (s *Service) PasswordlessMethods() []string {
 	out := []string{}
 	for _, f := range s.MFAFactors() {
 		if _, ok := f.m.(PasswordlessMethod); ok && f.Enabled && f.Factor == 1 {
+			if a, can := f.m.(Availability); can && !a.Available() {
+				continue
+			}
 			out = append(out, f.ID)
 		}
 	}
@@ -835,9 +892,9 @@ func (s *Service) PasswordlessBegin(ctx context.Context, method, ip string, auto
 	if m == nil {
 		return "", nil, apperr.NotFound("sign-in method " + method)
 	}
-	key, max := "pwless:"+ip, 60
+	key, max := "pwless:"+LimitAddr(ip), 60
 	if autofill {
-		key, max = "pwless-autofill:"+ip, int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
+		key, max = "pwless-autofill:"+LimitAddr(ip), int(limits.Value(s.cfg.Get(), limits.PasskeyAutofill))
 	}
 	if !s.limiter.allow(key, max, 5*time.Minute) {
 		return "", nil, apperr.TooMany("too many login attempts, try again later")
@@ -870,7 +927,7 @@ func (s *Service) PasswordlessFinish(ctx context.Context, token string, answer j
 	}
 	uid, err := m.Finish(ctx, state, answer)
 	if err != nil {
-		s.limiter.allow("pwless:"+ip, 60, 5*time.Minute)
+		s.limiter.allow("pwless:"+LimitAddr(ip), 60, 5*time.Minute)
 		return nil, apperr.ErrInvalidLogin
 	}
 	var provider string

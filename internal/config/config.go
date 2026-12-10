@@ -662,6 +662,16 @@ type Media struct {
 	// same list opens the Content-Security-Policy (form-action) for them.
 	// Empty (default): no form sends anything outside the wiki.
 	FormAllow []string `yaml:"form_allow,omitempty" json:"form_allow"`
+	// ImageAllow lists the servers whose images content may show, as
+	// origins (https://images.example.com). The same list opens the
+	// Content-Security-Policy (img-src) for them. Empty (default): images
+	// come only from the wiki; an image from elsewhere shows a note with a
+	// link instead, because loading it would tell that server who reads the
+	// page and when (decision of the project owner, 09.12.2026).
+	ImageAllow []string `yaml:"image_allow,omitempty" json:"image_allow"`
+	// ImageAllowAll lets content show images from every server (https:),
+	// with the tracking that brings.
+	ImageAllowAll bool `yaml:"image_allow_all,omitempty" json:"image_allow_all,omitempty"`
 }
 
 // I18n configures UI and content languages.
@@ -1706,6 +1716,14 @@ func Validate(c *Config) error {
 			return fmt.Errorf("media.form_allow: %q is not an origin like https://news.example.com (https, lower case, no path)", o)
 		}
 	}
+	if len(c.Media.ImageAllow) > MaxEmbedOrigins {
+		return fmt.Errorf("media.image_allow: at most %d servers", MaxEmbedOrigins)
+	}
+	for _, o := range c.Media.ImageAllow {
+		if !EmbedOrigin(o) {
+			return fmt.Errorf("media.image_allow: %q is not an origin like https://images.example.com (https, lower case, no path)", o)
+		}
+	}
 	if err := ValidateConsent(c.Consent); err != nil {
 		return err
 	}
@@ -1821,6 +1839,30 @@ func clone(c *Config) (*Config, error) {
 // MaxEmbedOrigins bounds media.embed_allow (each entry goes into every
 // Content-Security-Policy header).
 const MaxEmbedOrigins = 30
+
+// ImageAllowed reports whether pages may show an image from src: one of
+// the wiki itself (a relative address, data:) or of a server of
+// media.image_allow (all https servers with media.image_allow_all). The
+// Content-Security-Policy (img-src) says the same to the browser.
+func (c *Config) ImageAllowed(src string) bool {
+	src = strings.TrimSpace(src)
+	if strings.HasPrefix(src, "//") {
+		src = "https:" + src // relative to the scheme: another server
+	}
+	u, err := url.Parse(src)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "":
+		return u.Host == "" // a path of the wiki
+	case "data":
+		return true
+	case "https":
+		return c.Media.ImageAllowAll || slices.Contains(c.Media.ImageAllow, "https://"+strings.ToLower(u.Host))
+	}
+	return false // http: never (the policy allows https only), anything else neither
+}
 
 // EmbedOrigin reports whether o is an origin media.embed_allow accepts:
 // https://, a host name of lower-case letters, digits, dots and dashes
