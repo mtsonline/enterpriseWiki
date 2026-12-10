@@ -1517,5 +1517,6 @@
  "please give your name (2 to 80 characters, without < > @)": "Bitte geben Sie Ihren Namen an (2 bis 80 Zeichen, ohne < > @)",
  "the comment does not wait for approval": "Der Kommentar wartet nicht auf eine Freigabe",
  "too many comments from your network, please try again later": "Zu viele Kommentare aus Ihrem Netz, bitte versuchen Sie es später noch einmal",
- "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern"
+ "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern",
+ "only administrators create SCIM accesses and renew their tokens": "Nur Administratoren legen SCIM-Zugänge an und erneuern ihre Tokens."
 }
