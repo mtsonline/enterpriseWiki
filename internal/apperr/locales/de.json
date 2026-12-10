@@ -1517,5 +1517,8 @@
  "please give your name (2 to 80 characters, without < > @)": "Bitte geben Sie Ihren Namen an (2 bis 80 Zeichen, ohne < > @)",
  "the comment does not wait for approval": "Der Kommentar wartet nicht auf eine Freigabe",
  "too many comments from your network, please try again later": "Zu viele Kommentare aus Ihrem Netz, bitte versuchen Sie es später noch einmal",
- "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern"
+ "this key cannot be renewed here": "Dieser Schlüssel lässt sich hier nicht erneuern",
+ "the account has rights in %s that you do not have; only who has them can change it": "Das Konto hat Rechte, die Sie nicht haben (%s). Ein Konto ändert nur, wer diese Rechte selbst hat.",
+ "the group gives rights in %s that you do not have": "Die Gruppe gibt Rechte, die Sie nicht haben (%s).",
+ "the group or role gives rights in %s that you do not have": "Die Gruppe oder Rolle gibt Rechte, die Sie nicht haben (%s)."
 }
