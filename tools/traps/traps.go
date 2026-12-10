@@ -5315,6 +5315,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
 	{
+		ID: "netguard.dot-segments", About: "a path with dot segments leaves the allowed prefix",
+		File: "internal/netguard/netguard.go",
+		Old:  "\t\tif !whole && movablePath(path) {",
+		New:  "\t\tif false && movablePath(path) {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestAllowed$",
+	},
+	{
+		ID: "netguard.embedded-v4", About: "NAT64 and 6to4 addresses reach internal IPv4 addresses",
+		File: "internal/netguard/netguard.go",
+		Old:  "\tif v4, ok := embeddedIPv4(a); ok {",
+		New:  "\tif v4, ok := embeddedIPv4(a); ok && false {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestInternal$",
+	},
+	{
+		ID: "netguard.reserved", About: "reserved and special ranges count as public",
+		File: "internal/netguard/netguard.go",
+		Old:  "\t\tif p.Contains(a) {",
+		New:  "\t\tif p.Contains(a) && false {",
+		Pkg:  "./plugins/macro_http/", Tests: "^TestInternal$",
+	},
+	{
 		ID: "limits.ipv6-login", About: "failed sign-ins from the addresses of one IPv6 /64 network are counted apart (the limit is bypassed)",
 		File: "internal/auth/service.go",
 		Old:  "\tif s.limiter.exceeded(\"ip:\"+LimitAddr(ip), loginFailsIP, 5*time.Minute) ||",
