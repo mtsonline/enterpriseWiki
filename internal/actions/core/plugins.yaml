@@ -76,6 +76,10 @@ actions:
       - name: refused
         as: outsider
         status: 403
+  # Not in the browser test with success: until the first release the
+  # program holds no key of the project, so every list is refused (plan
+  # P5b, part 3). In internal/actions/ui-missing.txt by decision of the
+  # project owner, 10.12.2026; out again with the key of the project.
   - id: core.plugins.sdk.revocations.take
     category: CATEGORY_ACTION
     method: POST
