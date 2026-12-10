@@ -638,6 +638,11 @@ test('keys for plugin packages: an instance administrator trusts a key through a
     await p.locator('dialog[open]').getByRole('button', { name: /^(remove|entfernen)$/i }).click();
     await p.locator('.ew-toast', { hasText: /^(done|erledigt)\.?$/i }).first().waitFor();
     assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/keys')).keys.length, 0);
+    // removing the key reloads the panels: wait until they show it gone,
+    // so the alert below is not drawn into a panel about to be replaced
+    // (failed in CI)
+    await keys.getByRole('row', { name: new RegExp(`Build team ${run}`) }).waitFor({ state: 'detached' });
+    await p.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
 
     // the revocation list of the project: none yet; a list not signed by
     // the project is refused with the reason
