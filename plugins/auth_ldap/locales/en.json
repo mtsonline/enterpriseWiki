@@ -4,6 +4,7 @@
  "auth.ldap.url": "Server URL",
  "auth.ldap.url_help": "ldaps://ldap.example.com:636 or ldap://ldap.example.com:389",
  "auth.ldap.start_tls": "Use StartTLS (for ldap://)",
+ "auth.ldap.plaintext_warning": "Without TLS: passwords and directory data go over the network unencrypted. Use ldaps:// or switch on StartTLS.",
  "auth.ldap.insecure": "Do not verify the TLS certificate (insecure)",
  "auth.ldap.bind_dn": "Service account DN",
  "auth.ldap.bind_password": "Service account password",

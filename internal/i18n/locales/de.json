@@ -3240,6 +3240,8 @@
  "dashboard.st_mail_n": "{failed} fehlgeschlagen, {queued} wartend",
  "dashboard.st_queue": "Warteschlange",
  "dashboard.st_queue_n": "{n} offen",
+ "dashboard.st_transport": "Anmeldung über das Netz",
+ "dashboard.st_transport_plain": "Passwörter unverschlüsselt: {list}",
  "dashboard.st_logins": "Fehlgeschlagene Anmeldungen",
  "dashboard.st_logins_n": "{n} in den letzten 24 Stunden",
  "dashboard.st_forward": "Weiterleitung des Protokolls",

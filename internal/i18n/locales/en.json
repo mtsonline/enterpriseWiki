@@ -3240,6 +3240,8 @@
  "dashboard.st_mail_n": "{failed} failed, {queued} waiting",
  "dashboard.st_queue": "Queue",
  "dashboard.st_queue_n": "{n} open",
+ "dashboard.st_transport": "Sign-in over the network",
+ "dashboard.st_transport_plain": "Passwords unencrypted: {list}",
  "dashboard.st_logins": "Failed sign-ins",
  "dashboard.st_logins_n": "{n} in the last 24 hours",
  "dashboard.st_forward": "Forwarding of the audit log",
