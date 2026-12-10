@@ -5315,6 +5315,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKCluster$",
 	},
 	{
+		ID: "mail.bounce-mark", About: "a forged bounce with guessed numbers marks a delivery as failed",
+		File: "internal/mail/bounce.go",
+		Old:  "\tif !validTag(key, b.MessageID, b.RcptID, b.Tag) {",
+		New:  "\tif false && !validTag(key, b.MessageID, b.RcptID, b.Tag) {",
+		Pkg:  "./internal/server/", Tests: "^TestMailBounces$",
+	},
+	{
+		ID: "mail.bounce-tag", About: "the mark of a bounce does not depend on the recipient",
+		File: "internal/mail/bouncekey.go",
+		Old:  "\tm.Write([]byte(\"ewiki-bounce:\" + strconv.FormatInt(msg, 10) + \":\" + strconv.FormatInt(rcpt, 10)))",
+		New:  "\tm.Write([]byte(\"ewiki-bounce:\" + strconv.FormatInt(msg, 10) + \":\" + strconv.FormatInt(rcpt*0, 10)))",
+		Pkg:  "./internal/mail/", Tests: "^TestBounceTag$",
+	},
+	{
 		ID: "workflow.starter-uncapped", About: "a step that runs as the starter lends the workflow's author the starter's rights",
 		File: "plugins/workflow_process/actions.go",
 		Old:  "\t\tp = identity.Capped(starter, p)",

@@ -1593,6 +1593,7 @@
  "keys.action.core.keys.trust.core.mail": "Vertrauensliste der Mail-Server ändern",
  "keys.action.core.keys.trust.auth.ldap": "Vertrauensliste der Verzeichnisdienste ändern",
  "keys.action.core.keys.trust.signature.smime": "Vertrauensliste von S/MIME ändern",
+ "keys.purpose.mail_bounce": "Signiert die Marken, mit denen Rückläufer den E-Mails zugeordnet werden",
  "keys.purpose.mail_ca": "CA der Mail-Einstellungen",
  "keys.purpose.openbao_ca": "CA des Schlüsselspeichers OpenBao (config.yaml)",
  "keys.purpose.ldap_ca": "CA der LDAP-Einstellungen",
