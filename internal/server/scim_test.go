@@ -153,6 +153,59 @@ func TestSCIM(t *testing.T) {
 		t.Fatalf("local account changed by SCIM: %d", got)
 	}
 
+	// carol approves key actions: a change by the directory tells the
+	// other approvers like a change by an administrator; a sync that
+	// changes nothing tells nobody (security review U2)
+	var approvers struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "approvers", "permissions": []string{"core.keys.approve"}}, &approvers, 201)
+	admin.must("PUT", "/api/v1/admin/users/"+uid, map[string]any{"roles": []int64{approvers.ID}}, nil, 200)
+	notices := func() int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action='user.approver_changed' AND entity_id=$1`, uid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := notices()
+	same := map[string]any{"Operations": []any{map[string]any{"op": "replace", "value": map[string]any{"active": true, "displayName": "Carol Clark"}}}}
+	sc.must("PATCH", "/Users/"+uid, same, 200)
+	if n := notices(); n != before {
+		t.Fatalf("a sync without change told the approvers: %d -> %d", before, n)
+	}
+	sc.must("PATCH", "/Users/"+uid, map[string]any{"Operations": []any{
+		map[string]any{"op": "replace", "path": `emails[type eq "work"].value`, "value": "carol.c@example.com"}}}, 200)
+	if n := notices(); n != before+1 {
+		t.Fatalf("a new address of an approver told nobody: %d -> %d", before, n)
+	}
+	sc.must("PATCH", "/Users/"+uid, map[string]any{"Operations": []any{map[string]any{"op": "replace", "path": "active", "value": false}}}, 200)
+	if n := notices(); n != before+2 {
+		t.Fatalf("locking an approver told nobody: %d -> %d", before, n)
+	}
+	sc.must("PATCH", "/Users/"+uid, map[string]any{"Operations": []any{map[string]any{"op": "replace", "path": "active", "value": true}}}, 200)
+
+	// a user manager who is no administrator issues no token: it would
+	// change accounts beyond the manager's own rights; deleting an access
+	// (when its token became known) gives no rights and stays allowed
+	um := csUser(t, e, admin, "usermanager", "core.users.manage")
+	clientPath := "/api/v1/admin/scim/clients/" + strconv.FormatInt(created.Client.ID, 10)
+	if got := um.do("POST", "/api/v1/admin/scim/clients", map[string]any{"name": "Mine", "provider": "oidc"}, nil); got != 403 {
+		t.Fatalf("SCIM access by a user manager: %d", got)
+	}
+	if got := um.do("POST", clientPath+"/token", nil, nil); got != 403 {
+		t.Fatalf("SCIM token renewed by a user manager: %d", got)
+	}
+	um.must("GET", "/api/v1/admin/scim/clients", nil, nil, 200)
+	var spare struct {
+		Client struct {
+			ID int64 `json:"id"`
+		} `json:"client"`
+	}
+	admin.must("POST", "/api/v1/admin/scim/clients", map[string]any{"name": "Spare", "provider": "oidc"}, &spare, 201)
+	um.must("DELETE", "/api/v1/admin/scim/clients/"+strconv.FormatInt(spare.Client.ID, 10), nil, nil, 204)
+
 	// delete: disabled by default; the group is deleted
 	sc.must("DELETE", "/Groups/"+gid, nil, 204)
 	sc.must("DELETE", "/Users/"+uid, nil, 204)

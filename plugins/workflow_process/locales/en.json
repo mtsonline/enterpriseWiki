@@ -335,7 +335,7 @@
  "workflow.props_values": "Properties",
  "workflow.row_n": "Row {n}",
  "workflow.run_as": "Acts with the rights of",
- "workflow.run_as_help": "Never with the rights of an administrator who only changed the workflow: the person who saved the version of the case counts.",
+ "workflow.run_as_help": "Never with the rights of an administrator who only changed the title or the description: the person who last changed the steps or settings of the case's version counts.",
  "workflow.set_field": "Value (name)",
  "workflow.set_field_help": "A field of the start form or a new name (a-z, 0-9, _): later steps use it as {{field.NAME}}.",
  "workflow.set_formula": "Formula",

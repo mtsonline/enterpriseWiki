@@ -137,6 +137,12 @@ func (Type) Prepare(ctx context.Context, _ *content.Service, _ int64, _, _ strin
 	return json.Marshal(f)
 }
 
+// SameDefinition (content.Definer): the targets run as the person who last
+// changed anything but the introduction.
+func (Type) SameDefinition(a, b json.RawMessage) bool {
+	return content.SameBodyExcept(a, b, "intro")
+}
+
 // SecretRefs implements content.SecretHolder.
 func (Type) SecretRefs(body json.RawMessage) []string {
 	f, err := Decode(body)

@@ -518,8 +518,12 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id`, in.CategoryID, in.Type, pos, in.Lang, map[string]string{in.Lang: title}, tags, uid, owner, s.unlisted(in.Type)).Scan(&id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, title, body, comment, created_by) VALUES ($1,$2,1,$3,$4,$5,$6)`,
-			id, in.Lang, title, body, in.Comment, uid); err != nil {
+		var definer *int64
+		if s.definerType(in.Type) {
+			definer = uid
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, title, body, comment, created_by, definer_id) VALUES ($1,$2,1,$3,$4,$5,$6,$7)`,
+			id, in.Lang, title, body, in.Comment, uid, definer); err != nil {
 			return err
 		}
 		// the data of the blocks (reports), with the revision
@@ -725,8 +729,12 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			src = &v
 		}
 		uid := nullID(ctx)
-		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, in.Lang, cur+1, src, title, body, in.Comment, uid); err != nil {
+		definer, err := s.definerOf(ctx, tx, e.Type, id, in.Lang, cur, body, uid)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by, definer_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, in.Lang, cur+1, src, title, body, in.Comment, uid, definer); err != nil {
 			return err
 		}
 		if err := s.writeMacroData(ctx, tx, id, e.Type, in.Lang, cur+1, body); err != nil {
@@ -948,7 +956,7 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 			suffix = " (copy)"
 		}
 		var err error
-		if nid, err = copyElement(ctx, tx, id, categoryID, suffix, withRights); err != nil {
+		if nid, err = copyElement(ctx, tx, id, categoryID, suffix, withRights, s.definerType(e.Type)); err != nil {
 			return err
 		}
 		if err := s.writeMacroDataAll(ctx, tx, nid); err != nil {
@@ -1137,6 +1145,37 @@ func (s *Service) RestoreRevision(ctx context.Context, id int64, lang string, re
 	return s.GetElement(ctx, id, lang, true)
 }
 
+// definerType reports whether elements of typ hold a definition that runs
+// with the rights of a person (Definer).
+func (s *Service) definerType(typ string) bool {
+	_, ok := s.Type(typ).(Definer)
+	return ok
+}
+
+// definerOf returns the person whose rights the definition in body runs
+// with once it is saved as the revision after cur of lang (nil for types
+// without a definition): the latest revision's person if the definition
+// stays the same, otherwise uid, who saves it (security review U1). In the
+// transaction of the change, with the element locked.
+func (s *Service) definerOf(ctx context.Context, tx pgx.Tx, typ string, id int64, lang string, cur int, body json.RawMessage, uid *int64) (*int64, error) {
+	d, ok := s.Type(typ).(Definer)
+	if !ok {
+		return nil, nil
+	}
+	if cur == 0 {
+		return uid, nil // a new language version: whoever writes it
+	}
+	var prevBody json.RawMessage
+	var prev *int64
+	if err := tx.QueryRow(ctx, `SELECT body, definer_id FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, id, lang, cur).Scan(&prevBody, &prev); err != nil {
+		return nil, err
+	}
+	if prev != nil && d.SameDefinition(prevBody, body) {
+		return prev, nil
+	}
+	return uid, nil
+}
+
 // restoreRev copies revision rev of lang to a new latest revision. It returns
 // false if rev already is the latest revision.
 func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang string, rev int, comment string) (bool, error) {
@@ -1169,8 +1208,12 @@ func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang st
 		}
 	}
 	uid := nullID(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, restored_from, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, e.ID, lang, cur+1, src, title, body, comment, rev, uid); err != nil {
+	definer, err := s.definerOf(ctx, tx, e.Type, e.ID, lang, cur, body, uid)
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, restored_from, created_by, definer_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, e.ID, lang, cur+1, src, title, body, comment, rev, uid, definer); err != nil {
 		return false, err
 	}
 	if err := s.writeMacroData(ctx, tx, e.ID, e.Type, lang, cur+1, body); err != nil {
