@@ -307,7 +307,7 @@ ewiki file upload --file file=@notizen.txt  # Hochladen (multipart): --form NAME
 ## Demo-Inhalte und Zurücksetzen
 
 Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** einen Bereich „Demo: Enterprise Wiki“
-(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
+(Schlüssel `DEMO`, Kurz-URL `/demo`) mit drei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
 angelegt …“; nach einigen Sekunden sagt ein Hinweis, dass es etwas dauert, mit *OK* zum Schließen – die Demo wird auf
 jeden Fall angelegt):
 
@@ -330,6 +330,12 @@ jeden Fall angelegt):
   stehen in seiner Navigation, am Ende jeder Station führen *Zurück* und *Weiter* zur vorigen und nächsten. Die Station
   *Menüs, Platzierung und Karussell* sagt für jeden Teil außerhalb der Seiten (Menü, Baustein „Empfang“, Hell und
   dunkel, Karussell, Handbuch), was er zeigt, wo er platziert ist und wo man ihn ändert.
+- **Hochschule (Beispiel)**: das Beschäftigten-Portal einer erfundenen Hochschule im mitgelieferten Template aus Daten
+  „Wiki / Hochschule“ (Menüleiste in der Hauptfarbe, Überschriften als Balken, die Seiten des Bereichs neben dem
+  Inhalt): Startseite mit Mitteilungen, Schnellzugriff, Terminen und den letzten Änderungen, ein Organisationshandbuch
+  mit Suche und den Themen als Karten und eine Anleitung mit Inhaltsverzeichnis. Für das Template bekommt der Bereich
+  die Bausteine des Rahmens der Website (Menü, Suche, Benutzermenü, Seitenbaum, Fuß) als Platzierungen der Kategorie;
+  **Demo entfernen** löscht sie mit dem Bereich.
 
 Was ein deaktiviertes Plugin braucht, wird ausgelassen (auch die Station dazu); die Meldung nach dem Anlegen nennt
 die ausgelassenen Teile (in der API das Feld `skipped` der Antwort auf `POST /api/v1/admin/demo`). Ein Test prüft
@@ -340,7 +346,7 @@ Browser-Tests prüfen jede Seite mit axe, hell und dunkel.
 - **Startseite:** Die Demo setzt ihre Seite *Enterprise Wiki auf einen Blick* als Startseite der Website (Kurz-URL
   `/willkommen`, in einem Wiki mit Englisch als Grundsprache `/welcome`, Template „CMS modern“): was neugierig
   macht, Einsatzbereiche (Intranet, Handbuch, Wissensdatenbank, Abläufe und Formulare, Hochschule, Website) als
-  Einstieg in die passende Stelle der Demo, die Highlights und die beiden Wege in die Demo – ohne Pfad, Seitendetails
+  Einstieg in die passende Stelle der Demo, die Highlights und die drei Wege in die Demo – ohne Pfad, Seitendetails
   und Kommentare. **Demo entfernen** stellt die vorige Startseite wieder her, außer sie wurde inzwischen unter
   *Administration → Einstellungen* geändert.
 - Die **Demo-Konten** (`demo-anna`, `demo-ben`, …) haben keine Anmeldung (Anbieter `demo`), keine E-Mail-Adresse
