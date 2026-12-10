@@ -6000,4 +6000,25 @@ var traps = []trap{
 		New:  "		if false {",
 		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
 	},
+	{
+		ID: "sdk.lint-texts", About: "ewiki-plugin lint lets a manifest text without German through",
+		File: "sdk/cmd/ewiki-plugin/lint.go",
+		Old:  "\t\t\tif t.GetText()[\"en\"] == \"\" || t.GetText()[\"de\"] == \"\" {",
+		New:  "\t\t\tif t.GetText()[\"en\"] == \"\" {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestLintRules$",
+	},
+	{
+		ID: "sdk.lint-secrets", About: "ewiki-plugin lint lets a private key in the plugin's directory through",
+		File: "sdk/cmd/ewiki-plugin/lint.go",
+		Old:  "\t\tif err == nil && reSecret.Match(b) {",
+		New:  "\t\tif err == nil && reSecret.Match(b) && false {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestLintRules$",
+	},
+	{
+		ID: "sdk.new-overwrites", About: "ewiki-plugin new writes into a directory that is not empty",
+		File: "sdk/cmd/ewiki-plugin/new.go",
+		Old:  "\tif entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {",
+		New:  "\tif entries, err := os.ReadDir(dir); err == nil && len(entries) > 99 {",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestNewRefuses$",
+	},
 }

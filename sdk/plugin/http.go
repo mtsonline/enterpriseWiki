@@ -30,6 +30,13 @@ func Call(ctx context.Context) *pluginv1.CallContext {
 	return c
 }
 
+// WithCall returns ctx carrying c as the context of a request, as
+// ServeHTTP does: for the tests of a plugin's handlers (see the tests made
+// by ewiki-plugin new).
+func WithCall(ctx context.Context, c *pluginv1.CallContext) context.Context {
+	return context.WithValue(ctx, callKey{}, c)
+}
+
 // ForCall makes ctx carry the call token of the request: calls to the host
 // with it act for the person who asked (with the intersection of the
 // person's and the plugin's rights). Without it, the plugin acts with its
