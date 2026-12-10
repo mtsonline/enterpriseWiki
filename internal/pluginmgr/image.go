@@ -258,6 +258,12 @@ func BuildImage(ctx context.Context, root string, l Layout, trigger string, w io
 	}
 	sort.Strings(ids)
 	_, _ = fmt.Fprintf(w, "==> plugins: %s\n", strings.Join(ids, ", "))
+	// the go command runs programs it builds (go run) from its temporary
+	// directory: below the cache, since /tmp of the container may forbid
+	// running programs (noexec)
+	if err := os.MkdirAll(filepath.Join(l.Cache, "go-tmp"), 0o750); err != nil {
+		return "", nil, false, err
+	}
 	env := buildEnv(l)
 	tmp := final + ".tmp"
 	run := func(name string, args ...string) error {
@@ -295,7 +301,7 @@ func buildEnv(l Layout) []string {
 	for _, e := range os.Environ() {
 		k, _, _ := strings.Cut(e, "=")
 		switch k {
-		case "GOCACHE", "GOMODCACHE", "GOPROXY", "GOFLAGS", "GOTOOLCHAIN", "EWIKI_GO_TIDY", "HOME", "npm_config_cache", "EWIKI_BUILD_OUT", "EWIKI_VERSION", "EWIKI_CHILD":
+		case "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOFLAGS", "GOTOOLCHAIN", "EWIKI_GO_TIDY", "HOME", "npm_config_cache", "EWIKI_BUILD_OUT", "EWIKI_VERSION", "EWIKI_CHILD":
 			continue
 		}
 		env = append(env, e)
@@ -306,7 +312,7 @@ func buildEnv(l Layout) []string {
 		proxy = "file://" + p + "," + proxy
 	}
 	return append(env,
-		"GOCACHE="+filepath.Join(l.Cache, "go-build"), "GOMODCACHE="+filepath.Join(l.Cache, "go-mod"),
+		"GOCACHE="+filepath.Join(l.Cache, "go-build"), "GOMODCACHE="+filepath.Join(l.Cache, "go-mod"), "GOTMPDIR="+filepath.Join(l.Cache, "go-tmp"),
 		"GOPROXY="+proxy, "GOFLAGS=-mod=mod", "GOTOOLCHAIN=local", "EWIKI_GO_TIDY=1",
 		"HOME="+filepath.Join(l.Cache, "home"), "npm_config_cache="+filepath.Join(l.Cache, "npm"),
 		"EWIKI_VERSION="+version.Version, "EWIKI_COMMIT="+version.Commit)

@@ -51,6 +51,15 @@ services:
     pull_policy: always
     user: "${EWIKI_UID:?run ./docker-setup.sh}:${EWIKI_GID:?run ./docker-setup.sh}"
     restart: unless-stopped
+    # the wiki writes only to /data, /plugins and /tmp; it needs no
+    # capability and never gains one (no setuid programs)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # processes and threads of the wiki and of SDK plugins started without
+    # the runner: no fork bomb takes the host down
+    pids_limit: ${EWIKI_PIDS:-4096}
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,7 +99,8 @@ services:
     extra_hosts:
       - "${EWIKI_ONLYOFFICE_HOST:-onlyoffice.invalid}:${EWIKI_PROXY_IP:-172.30.80.250}"
     ports:
-      - "${EWIKI_PORT:-8080}:8080"
+      # only this computer unless ./docker-setup.sh chose another address
+      - "${EWIKI_PORT:-127.0.0.1:8080}:8080"
     volumes:
       - ./data/wiki:/data
       # SDK plugins: their programs (the wiki puts them there), their data

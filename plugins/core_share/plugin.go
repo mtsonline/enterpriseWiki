@@ -13,10 +13,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
@@ -31,6 +34,12 @@ var locales embed.FS
 
 // Plugin is the share plugin.
 type Plugin struct{ host *coreplugin.Host }
+
+// Limits of sharing (expert settings, declared in plugin.json).
+const (
+	limitRecipients = "core.share.max_recipients" // people of one share
+	limitPerHour    = "core.share.recipients_per_hour"
+)
 
 func init() { coreplugin.Register(&Plugin{}) }
 
@@ -146,8 +155,8 @@ func (p *Plugin) share(ctx context.Context, in Input, send bool) (*Result, error
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) > 2000 {
-		return nil, apperr.BadRequest("too many recipients (max. 2000)")
+	if max := p.host.Limit(limitRecipients); int64(len(ids)) > max {
+		return nil, apperr.BadRequest("too many recipients (max. %d)", max)
 	}
 	me := identity.From(ctx)
 	res := &Result{WithoutAccess: []string{}}
@@ -173,19 +182,40 @@ func (p *Plugin) share(ctx context.Context, in Input, send bool) (*Result, error
 		by = me.Handle()
 	}
 	msg := strings.TrimSpace(in.Message)
-	n, err := p.host.Notify.Send(ctx, ok, notify.Message{Kind: "share", EntityType: in.TargetType, EntityID: in.TargetID, Link: t.link,
-		Text: func(lang string) (string, string) {
-			params := map[string]string{"by": by, "title": t.title, "message": msg}
-			body := p.host.T(ctx, lang, "core.share.mail_body", params)
-			if msg != "" {
-				body += "\n\n" + p.host.T(ctx, lang, "core.share.mail_message", params)
-			}
-			return p.host.T(ctx, lang, "core.share.mail_subject", params), body
-		}})
+	var n int
+	// the notifications, their e-mails, the audit entry and the count per
+	// hour go together (security review R7: no budget per person before);
+	// the lock keeps two shares of one person from both passing the budget
+	err = db.Tx(ctx, p.host.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('core.share.hour'), $1::int)`, int32(me.ID()%(1<<31))); err != nil { // #nosec G115 -- a lock key, collisions only wait
+			return err
+		}
+		var sent int64
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum((after->>'recipients')::bigint), 0) FROM audit_log
+			WHERE user_id=$1 AND action='share.send' AND at > now() - interval '1 hour'`, me.ID()).Scan(&sent); err != nil {
+			return err
+		}
+		if per := p.host.Limit(limitPerHour); sent+int64(len(ok)) > per {
+			return apperr.TooMany("you shared with too many people in the last hour (max. %d)", per)
+		}
+		var err error
+		n, err = p.host.Notify.SendQ(ctx, tx, ok, notify.Message{Kind: "share", EntityType: in.TargetType, EntityID: in.TargetID, Link: t.link,
+			Text: func(lang string) (string, string) {
+				params := map[string]string{"by": by, "title": t.title, "message": msg}
+				body := p.host.T(ctx, lang, "core.share.mail_body", params)
+				if msg != "" {
+					body += "\n\n" + p.host.T(ctx, lang, "core.share.mail_message", params)
+				}
+				return p.host.T(ctx, lang, "core.share.mail_subject", params), body
+			}})
+		if err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "share.send", in.TargetType, in.TargetID, nil, map[string]any{"users": in.Users, "groups": in.Groups, "roles": in.Roles, "recipients": n, "without_access": len(res.WithoutAccess)})
+	})
 	if err != nil {
 		return nil, err
 	}
 	res.Recipients, res.Sent = n, true
-	_ = audit.Log(ctx, p.host.DB, "share.send", in.TargetType, in.TargetID, nil, map[string]any{"users": in.Users, "groups": in.Groups, "roles": in.Roles, "recipients": n, "without_access": len(res.WithoutAccess)})
 	return res, nil
 }

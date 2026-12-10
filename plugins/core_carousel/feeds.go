@@ -40,6 +40,10 @@ func (p *Plugin) fetchCarousel(ctx context.Context, c Carousel) error {
 	for _, f := range c.Feeds {
 		items, err := feedfetch.Fetch(ctx, f, allowPrivate)
 		err = netguard.Hint(err, `feeds.allow_private: true in config.yaml together with "Allow feeds on internal addresses" in the carousel settings`)
+		if err == nil {
+			// the images are shown from the wiki, never from the feed's server
+			items = feedfetch.LocalImages(ctx, p.host.DB, p.host.Files, items, allowPrivate)
+		}
 		msg := ""
 		if err != nil {
 			msg = err.Error()

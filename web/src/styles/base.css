@@ -471,6 +471,10 @@ progress { width: 8rem; vertical-align: middle; }
 .ew-notice--success { background: var(--ew-ok-bg); color: var(--ew-ok-text); border-color: var(--ew-ok-border); }
 .ew-notice--warning { background: var(--ew-warn-bg); color: var(--ew-warn-text); border-color: var(--ew-warn-border); }
 .ew-notice--danger { background: var(--ew-danger-bg); color: var(--ew-danger-text); border-color: var(--ew-danger); }
+/* an image of a server that is not allowed (content: external images); the
+   colours of the info notice keep the contrast in light and dark */
+.ew-ext-img { display: inline-block; max-width: 100%; padding: .25rem .5rem; border: 1px dashed var(--ew-info-border); border-radius: var(--ew-radius); background: var(--ew-info-bg); color: var(--ew-info-text); font-size: .9em; }
+.ew-ext-img a { color: inherit; text-decoration: underline; }
 
 /* ---------------------------------------------------------------- tree */
 .ew-tree-title { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ew-text-muted); margin: 0 0 .5rem; }

@@ -291,7 +291,7 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 			s.log.Error("render failed", "element", id, "err", err)
 			html = `<p role="alert">This element could not be rendered.</p>`
 		}
-		v.HTML = html
+		v.HTML = externalImages(s.cfg.Get(), html, v.ShownLang)
 	default:
 		v.HTML = `<p role="note">The element type "` + htmlEscape(e.Type) + `" is not available (plugin disabled or not installed).</p>`
 	}
@@ -1202,7 +1202,11 @@ func (s *Service) Preview(ctx context.Context, typ, lang string, body json.RawMe
 	if err != nil {
 		return "", apperr.BadRequest("invalid body: %v", err)
 	}
-	return t.Render(s.withIncludeBudget(ctx), RenderContext{Lang: lang, Principal: identity.From(ctx), Service: s}, norm)
+	out, err := t.Render(s.withIncludeBudget(ctx), RenderContext{Lang: lang, Principal: identity.From(ctx), Service: s}, norm)
+	if err != nil {
+		return "", err
+	}
+	return externalImages(s.cfg.Get(), out, lang), nil
 }
 
 // guardChange asks the element type whether the element may be deleted or

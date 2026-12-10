@@ -95,13 +95,18 @@ func TestSandbox(t *testing.T) {
 	allowed("selfsignal", "")
 
 	// the resource limits, set by the launcher before the plugin runs:
-	// open files, memory, file size, no core dumps; none can be raised
-	want := fmt.Sprintf("nofile=%d/%d data=%d/%d fsize=%d/%d core=0/0 gomemlimit=%d", lim.OpenFiles, lim.OpenFiles,
-		lim.MemoryBytes, lim.MemoryBytes, lim.FileBytes, lim.FileBytes, lim.MemoryBytes/10*9)
+	// open files, memory, file size, processes, no core dumps, a lower
+	// priority (nice 10, the kernel reports 20-10); none can be raised
+	want := fmt.Sprintf("nofile=%d/%d data=%d/%d fsize=%d/%d core=0/0 nproc=%d/%d nice=0/0 prio=10 gomemlimit=%d", lim.OpenFiles, lim.OpenFiles,
+		lim.MemoryBytes, lim.MemoryBytes, lim.FileBytes, lim.FileBytes, lim.Processes, lim.Processes, lim.MemoryBytes/10*9)
 	if got := probe("limits", ""); got != want {
 		t.Fatalf("limits %q, want %q", got, want)
 	}
 	denied("raise", "")
+	if os.Geteuid() != 0 {
+		// root may raise its priority whatever RLIMIT_NICE says
+		denied("unnice", "")
+	}
 	if e := probe("bigfile", strconv.FormatUint(lim.FileBytes, 10)); !strings.Contains(e, "file too large") {
 		t.Fatalf("a file over the limit: %q", e)
 	}

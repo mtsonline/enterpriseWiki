@@ -522,7 +522,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     h('td', null, k.category_id ? `#${k.category_id}` : t('apikey.all_categories')),
     h('td', null, k.rate_per_second ? t('apikey.rate_value', { n: k.rate_per_second }) : t('apikey.rate_account'),
       // a budget granted by the administration is not the owner's to change
-      k.revoked_at || k.rate_own ? null : h('span', null, ' ', button(t('common.edit'), () => keyRateDialog(k), { variant: 'link', ariaLabel: t('apikey.rate_edit', { name: k.name }) }))),
+      k.revoked_at || k.rate_own ? null : h('span', null, ' ', button(t('common.edit'), () => keyRateDialog(k), { variant: 'link', ariaLabel: t('apikey.rate_edit_named', { name: k.name }) }))),
     h('td', null, fmtDate(k.expires_at, state.lang)),
     h('td', null, k.revoked_at ? t('apikey.revoked') : (k.last_used_at ? fmtDate(k.last_used_at, state.lang) : t('apikey.never'))),
     h('td', null, k.revoked_at ? null : button(t('apikey.revoke'), async () => {

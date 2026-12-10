@@ -157,6 +157,7 @@ type Limits struct {
 	OpenFiles     uint64        // rlimit of open files
 	MemoryBytes   uint64        // rlimit of the data segment (heap, writable mappings); 0: none
 	FileBytes     uint64        // rlimit of the size of one file it writes; 0: none
+	Processes     uint64        // rlimit of the processes and threads of its Linux user; 0: none
 	MaxMessage    int           // bytes of one message
 	MaxConcurrent int           // calls of the host to the plugin at the same time
 	CallTimeout   time.Duration // time of one call
@@ -174,7 +175,7 @@ type Limits struct {
 
 // DefaultLimits are the defaults of the expert settings.
 func DefaultLimits() Limits {
-	return Limits{OpenFiles: 1024, MemoryBytes: 1 << 30, FileBytes: 1 << 30, MaxMessage: plugin.MaxMessage, MaxConcurrent: 32, CallTimeout: 30 * time.Second,
+	return Limits{OpenFiles: 1024, MemoryBytes: 1 << 30, FileBytes: 1 << 30, Processes: 4096, MaxMessage: plugin.MaxMessage, MaxConcurrent: 32, CallTimeout: 30 * time.Second,
 		StartTimeout: 30 * time.Second, PingInterval: 10 * time.Second, PingTimeout: 5 * time.Second, PingFailures: 3,
 		StopGrace: 10 * time.Second, MaxCrashes: 5, CrashWindow: 10 * time.Minute, BackoffMin: time.Second, BackoffMax: 2 * time.Minute,
 		CallTokenTTL: 5 * time.Minute}

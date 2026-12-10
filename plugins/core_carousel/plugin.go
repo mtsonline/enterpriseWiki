@@ -598,6 +598,15 @@ func (p *Plugin) shown(ctx context.Context, lang string) ([]map[string]any, erro
 		if len(visible) > c.MaxSlides {
 			visible = visible[:c.MaxSlides]
 		}
+		// an image of a server that is not allowed is left out: the browser
+		// would not load it (Content-Security-Policy), and asking that server
+		// would tell it who reads the page (media.image_allow)
+		cfg := p.host.Config.Get()
+		for i := range visible {
+			if visible[i].Image != "" && !cfg.ImageAllowed(visible[i].Image) {
+				visible[i].Image = ""
+			}
+		}
 		if len(visible) == 0 {
 			continue
 		}

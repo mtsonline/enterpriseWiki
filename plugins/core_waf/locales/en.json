@@ -9,6 +9,10 @@
  "waf.paranoia_help": "Level 2 finds more but also blocks harmless requests more often.",
  "waf.paranoia.1": "Level 1 (default)",
  "waf.paranoia.2": "Level 2",
+ "waf.on_error": "When a request cannot be checked",
+ "waf.on_error_help": "Refusing is safer: nothing passes unchecked. If the rules cannot load, the wiki then refuses every request. Switch the plugin off with the command line then (ewiki plugin disable core.waf).",
+ "waf.on_error.block": "Refuse (default)",
+ "waf.on_error.pass": "Let pass and log",
  "waf.status.detect": "Active, log only: {rules}, level {level}.",
  "waf.status.block": "Active, blocking: {rules}, level {level}.",
  "waf.status.error": "The rules could not be loaded: {error}. The wiki keeps running without the firewall.",
@@ -16,6 +20,6 @@
  "perm.core.waf.manage": "Manage the web application firewall",
  "perm.core.waf.manage_help": "Change mode and strictness of the web application firewall.",
  "limit.core.waf.body_kb": "Request body checked by the firewall",
- "limit.core.waf.body_kb.help": "The firewall checks at most this much of a request body; the rest is passed on unchecked (the wiki checks every input itself). Uploaded files are not checked by the firewall.",
+ "limit.core.waf.body_kb.help": "The firewall checks at most this much of a request body; the rest is passed on unchecked (the wiki checks every input itself). Of a form with files it checks the fields, not the files.",
  "plugin.name.core.waf": "Web application firewall"
 }
