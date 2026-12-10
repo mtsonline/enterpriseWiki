@@ -580,7 +580,7 @@
  "plugins.leftovers.settings": "settings",
  "plugins.leftovers.events": "{n} events",
  "plugins.leftovers.delete": "Delete data",
- "plugins.leftovers.delete_label": "Delete the data of {id}",
+ "plugins.leftovers.delete_label": "Delete data: {id}",
  "plugins.leftovers.delete_title": "Delete the data of {id}",
  "plugins.leftovers.delete_help": "The wiki backs up the database, the files and the settings of {id} first, then deletes them. This cannot be undone in the wiki; the backup stays.",
  "plugins.leftovers.confirm": "Type {id} to confirm",

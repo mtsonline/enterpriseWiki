@@ -580,7 +580,7 @@
  "plugins.leftovers.settings": "Einstellungen",
  "plugins.leftovers.events": "{n} Ereignisse",
  "plugins.leftovers.delete": "Daten löschen",
- "plugins.leftovers.delete_label": "Daten von {id} löschen",
+ "plugins.leftovers.delete_label": "Daten löschen: {id}",
  "plugins.leftovers.delete_title": "Daten von {id} löschen",
  "plugins.leftovers.delete_help": "Das Wiki sichert zuerst Datenbank, Dateien und Einstellungen von {id} und löscht sie dann. Im Wiki lässt sich das nicht rückgängig machen; die Sicherung bleibt.",
  "plugins.leftovers.confirm": "Zur Bestätigung {id} eingeben",
