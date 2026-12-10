@@ -302,6 +302,9 @@ func HasP(p *identity.Principal, key string) bool {
 	if p == nil {
 		return false
 	}
+	if p.Ceiling != nil && !HasP(p.Ceiling, key) {
+		return false // only what the ceiling may as well (identity.Capped)
+	}
 	if p.Admin() {
 		return true
 	}

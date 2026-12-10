@@ -136,7 +136,7 @@ func TestRunnerRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok := SpawnRequest{ID: "example.hello", Program: program, Dir: filepath.Join(cfg.Data, "example.hello"),
-		OpenFiles: 64, MemoryBytes: 1 << 28, FileBytes: 1 << 20}
+		OpenFiles: 64, MemoryBytes: 1 << 28, FileBytes: 1 << 20, Processes: 512}
 	for name, change := range map[string]func(r *SpawnRequest){
 		"program outside":      func(r *SpawnRequest) { r.Program = outside },
 		"symlink outside":      func(r *SpawnRequest) { r.Program = link },
@@ -146,12 +146,14 @@ func TestRunnerRefuses(t *testing.T) {
 		"core id":              func(r *SpawnRequest) { r.ID, r.Dir = "core.x", filepath.Join(cfg.Data, "core.x") },
 		"no memory limit":      func(r *SpawnRequest) { r.MemoryBytes = 0 },
 		"huge open files":      func(r *SpawnRequest) { r.OpenFiles = 1 << 30 },
+		"no process limit":     func(r *SpawnRequest) { r.Processes = 0 },
+		"huge process limit":   func(r *SpawnRequest) { r.Processes = 1 << 30 },
 		"not executable":       func(r *SpawnRequest) { r.Program = cfg.Programs },
 	} {
 		r := ok
 		change(&r)
-		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"open_files":%d,"memory_bytes":%d,"file_bytes":%d}`,
-			r.ID, r.Program, r.Dir, r.OpenFiles, r.MemoryBytes, r.FileBytes)
+		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"open_files":%d,"memory_bytes":%d,"file_bytes":%d,"processes":%d}`,
+			r.ID, r.Program, r.Dir, r.OpenFiles, r.MemoryBytes, r.FileBytes, r.Processes)
 		code, err := c.call(context.Background(), http.MethodPost, "/v1/spawn", []byte(body), nil)
 		if err == nil || code != http.StatusForbidden {
 			t.Errorf("%s: %d %v", name, code, err)

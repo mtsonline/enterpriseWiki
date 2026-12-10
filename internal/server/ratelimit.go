@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -80,7 +81,7 @@ func (s *Server) rateLimited(w http.ResponseWriter, r *http.Request, user int64,
 	if rl.Disabled || !strings.HasPrefix(r.URL.Path, "/api/") {
 		return false
 	}
-	key := "ip:" + s.clientIP(r)
+	key := "ip:" + auth.LimitAddr(s.clientIP(r)) // IPv6 by its /64 network
 	rate, burst := float64(limits.Value(cfg, limits.RateGuest)), int(limits.Value(cfg, limits.RateGuestBurst))
 	if user > 0 {
 		key = "u:" + strconv.FormatInt(user, 10)
