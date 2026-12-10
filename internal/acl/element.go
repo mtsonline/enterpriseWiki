@@ -62,6 +62,9 @@ func (s *Service) CanElement(ctx context.Context, p *identity.Principal, element
 }
 
 func (s *Service) elemPerms(sn *snapshot, p *identity.Principal, elementID, categoryID int64) Perm {
+	if p != nil && p.Ceiling != nil {
+		return s.elemPerms(sn, own(p), elementID, categoryID) & s.elemPerms(sn, p.Ceiling, elementID, categoryID)
+	}
 	out := s.perms(sn, p, categoryID)
 	anc, ok := sn.ancestors[categoryID]
 	if !ok {
@@ -135,6 +138,9 @@ func (s *Service) ElementActions(ctx context.Context, p *identity.Principal, ele
 }
 
 func (s *Service) elemActions(sn *snapshot, p *identity.Principal, elementID, categoryID int64) []string {
+	if p != nil && p.Ceiling != nil {
+		return both(s.elemActions(sn, own(p), elementID, categoryID), s.elemActions(sn, p.Ceiling, elementID, categoryID))
+	}
 	ei := sn.elems[elementID]
 	if ei == nil {
 		return s.actions(sn, p, categoryID)
