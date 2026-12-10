@@ -22,7 +22,6 @@ package core_properties
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"io/fs"
@@ -152,12 +151,3 @@ func pick(m map[string]string, lang string) string {
 }
 
 func lm(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
-
-func rawOr(v json.RawMessage, def string) json.RawMessage {
-	if len(v) == 0 {
-		return json.RawMessage(def)
-	}
-	return v
-}
-
-var _ = context.Background

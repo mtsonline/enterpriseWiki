@@ -126,12 +126,10 @@ func TestDemo(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 
 	seats0, _ := db.CountActiveAccounts(context.Background(), e.app.Instance.Shared)
-	before := dbSnapshot(t, e, "audit_log", "worker_jobs", "worker_runs")
 	filesBefore := storedFiles(t, e)
 
 	u := e.client()
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "eve", "password": "Eve-Passw0rd!x", "display_name": "Eve"}, nil, 201)
-	before = dbSnapshot(t, e, "audit_log", "worker_jobs", "worker_runs")
 	u.login("eve", "Eve-Passw0rd!x")
 	if c := u.do("POST", "/api/v1/admin/demo", nil, nil); c != 403 {
 		t.Fatalf("non-admin created the demo: %d", c)
@@ -141,7 +139,7 @@ func TestDemo(t *testing.T) {
 	// identity_changes: change log of accounts (kept a day) – the demo
 	// accounts come and go
 	skip := []string{"audit_log", "worker_jobs", "worker_runs", "sessions", "search_changes", "identity_changes"}
-	before = dbSnapshot(t, e, skip...)
+	before := dbSnapshot(t, e, skip...)
 
 	home0, site0 := sitePages(t, e), e.app.Config.Get().UI.SiteName
 	var tpl0 string

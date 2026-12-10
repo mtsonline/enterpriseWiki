@@ -184,15 +184,14 @@ func (s *Service) SetShortURL(ctx context.Context, etype string, id int64, raw s
 	if err != nil {
 		return "", err
 	}
-	var cat int64
+	// edit permission on the element (its own rights) or the category
 	switch etype {
 	case "element":
-		if cat, err = s.ElementCategory(ctx, id, acl.Edit); err != nil {
+		if _, err = s.ElementCategory(ctx, id, acl.Edit); err != nil {
 			return "", err
 		}
 	case "category":
-		cat = id
-		if err := s.require(ctx, cat, acl.Edit); err != nil {
+		if err := s.require(ctx, id, acl.Edit); err != nil {
 			return "", err
 		}
 	default:

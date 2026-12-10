@@ -46,9 +46,6 @@ var locales embed.FS
 // ID is the plugin id.
 const ID = "signature.smime"
 
-// table holds the certificates; its key column is sealed.
-const table = "plugin_smime_certs"
-
 // Plugin is the S/MIME plugin.
 type Plugin struct {
 	host *coreplugin.Host

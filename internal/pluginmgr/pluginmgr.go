@@ -49,7 +49,6 @@ type Manager struct {
 	log     *slog.Logger
 	// restartPending: a build finished but the server still runs the old binary
 	restartPending bool
-	trigger        string // trigger of the running build
 	fp             string // fingerprint of the plugin folder (watch)
 	// noBuild: never start a build in the background (the command line:
 	// its process ends with the command, it builds itself with --build)

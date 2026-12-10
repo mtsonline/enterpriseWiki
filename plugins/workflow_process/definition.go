@@ -152,12 +152,6 @@ func apiStep(t string) bool {
 	return in(t, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar)
 }
 
-// deferred steps are run by the background worker (they call other
-// systems or the wiki's API and may take a while).
-func (s *Step) deferred() bool {
-	return s.Type == StepWebhook || s.Type == StepParallel || s.Type == StepShell || apiStep(s.Type)
-}
-
 // Rule is a condition on the case data.
 type Rule struct {
 	Field string `json:"field"` // form field id or case.title

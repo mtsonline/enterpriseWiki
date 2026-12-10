@@ -291,7 +291,6 @@ func (s *Service) DataKindOf(kind string) (DataKind, bool) {
 
 // dataRow is a checked entry with its indexed columns.
 type dataRow struct {
-	idx    int
 	data   []byte
 	state  *string
 	day    *time.Time

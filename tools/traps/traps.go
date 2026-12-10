@@ -5972,4 +5972,32 @@ var traps = []trap{
 		New:  "	return \"\", nil",
 		Pkg:  "./internal/server/", Tests: "^TestAccountGuardRules$",
 	},
+	{
+		ID: "forms.pdf-escaped-names", About: "a PDF hides JavaScript behind #xx escapes in its names (review S14)",
+		File: "plugins/content_forms/pdfscan.go",
+		Old:  "				b = hi<<4 | lo",
+		New:  "				b, _, _ = '#', hi, lo",
+		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
+	},
+	{
+		ID: "forms.pdf-object-streams", About: "a PDF hides JavaScript in a compressed object stream (review S14)",
+		File: "plugins/content_forms/pdfscan.go",
+		Old:  "			if slices.Contains(s.recent, \"ObjStm\") && slices.Contains(s.recent, \"FlateDecode\") {",
+		New:  "			if false {",
+		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
+	},
+	{
+		ID: "forms.pdf-inflate-unbounded", About: "an object stream that inflates beyond the limit passes unchecked",
+		File: "plugins/content_forms/pdfscan.go",
+		Old:  "		if lr.N <= 0 {",
+		New:  "		if false {",
+		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
+	},
+	{
+		ID: "forms.office-declared-macros", About: "a renamed vbaProject.bin declared in [Content_Types].xml passes (review S14)",
+		File: "plugins/content_forms/scan.go",
+		Old:  "		if !allowMacros && declaresParts(n) {",
+		New:  "		if false {",
+		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
+	},
 }
