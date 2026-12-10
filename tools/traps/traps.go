@@ -6000,4 +6000,11 @@ var traps = []trap{
 		New:  "		if false {",
 		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
 	},
+	{
+		ID: "carousel.fetch-twice", About: "a refresh while the fetch after saving runs loads the feeds and their images a second time",
+		File: "plugins/core_carousel/feeds.go",
+		Old:  "\t\tif same {\n\t\t\treturn cur.err\n\t\t}",
+		New:  "\t\tif false {\n\t\t\treturn cur.err\n\t\t}",
+		Pkg:  "./plugins/core_carousel/", Tests: "^TestFetchOnceAtATime$",
+	},
 }
