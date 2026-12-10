@@ -67,7 +67,7 @@ There are two kinds of permissions:
 
 Plugins bring their own permissions (e.g. *Create workflows*, *Moderate comments*); they appear automatically in both selection lists, grouped by plugin.
 
-**Changing other accounts:** who has *Manage users* but is no administrator changes an account only if it has no administrator role and no permission the person lacks. This holds for everything that could take over an account: password, roles and groups, e-mail addresses, linked sign-ins, feed keys, profile, second factor, sessions and the directory id. So nobody gets more permissions through another account than they have; it is the same rule as for assigning roles.
+**Changing other accounts:** who has *Manage users* but is no administrator changes an account only if it has no administrator role and no permission the person lacks. This holds for everything that could take over an account: password, roles and groups, e-mail addresses, linked sign-ins, feed keys, profile, second factor, sessions and the directory id. So nobody gets more permissions through another account than they have; it is the same rule as for assigning roles. The same holds for the rights from permission rules: if a rule gives the account (directly, through a group or a role) rights on a category, a page, an instance or a medium, only someone who has at least these rights there changes the account. A category manager is therefore changed only by an administrator or someone who also manages there. Adding someone to a group or giving a role follows the same rule for the rights of the group or role. The members manager of a category fills its groups within the category, but not with rights outside it.
 
 ### Category permissions
 
