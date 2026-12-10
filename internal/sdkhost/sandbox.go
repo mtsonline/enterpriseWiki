@@ -103,16 +103,23 @@ type resourceLimit struct {
 
 // resourceLimits are the limits of a plugin: open files, the data segment
 // (its heap and writable mappings, so the memory it can take), the size
-// of one file it writes (a full disk), and never a core dump (it would
-// hold the plugin's memory, with its secrets, in a file). Soft and hard
+// of one file it writes (a full disk), the processes and threads of its
+// Linux user (no fork bomb; security review N7), never a core dump (it
+// would hold the plugin's memory, with its secrets, in a file) and no
+// higher priority than it starts with (RLIMIT_NICE 0). Soft and hard
 // limit are the same: the plugin cannot raise them. 0 leaves a limit as
-// it is (except core dumps).
-func resourceLimits(openFiles, memoryBytes, fileBytes uint64) []resourceLimit {
-	out := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}}
+// it is (except core dumps and the priority).
+//
+// The kernel counts processes per Linux user: without the runner that is
+// the wiki's user, so the wiki's own threads count too (the wiki itself
+// is not limited by it, only a plugin that wants another one).
+func resourceLimits(lim Limits) []resourceLimit {
+	out := []resourceLimit{{unix.RLIMIT_CORE, unix.Rlimit{}}, {unix.RLIMIT_NICE, unix.Rlimit{}}}
 	for _, l := range []struct {
 		resource int
 		n        uint64
-	}{{unix.RLIMIT_NOFILE, openFiles}, {unix.RLIMIT_DATA, memoryBytes}, {unix.RLIMIT_FSIZE, fileBytes}} {
+	}{{unix.RLIMIT_NOFILE, lim.OpenFiles}, {unix.RLIMIT_DATA, lim.MemoryBytes}, {unix.RLIMIT_FSIZE, lim.FileBytes},
+		{unix.RLIMIT_NPROC, lim.Processes}} {
 		if l.n > 0 {
 			out = append(out, resourceLimit{l.resource, unix.Rlimit{Cur: l.n, Max: l.n}})
 		}
@@ -120,10 +127,16 @@ func resourceLimits(openFiles, memoryBytes, fileBytes uint64) []resourceLimit {
 	return out
 }
 
+// pluginNice is the scheduling priority of a plugin (nice value): below
+// the wiki's, so a plugin that spins cannot take the CPU from the wiki
+// (security review N7). The share of all plugins together is limited by
+// the runner's container or systemd unit.
+const pluginNice = 10
+
 // SandboxMain is the launcher: it confines itself to the plugin's
 // directory and replaces itself with the plugin's program. args are the
 // directory, the program and its limits (open files, memory and file
-// size in bytes); it returns only on an error.
+// size in bytes, processes); it returns only on an error.
 func SandboxMain(args []string) int {
 	if err := sandboxExec(args); err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox:", err)
@@ -132,11 +145,11 @@ func SandboxMain(args []string) int {
 }
 
 func sandboxExec(args []string) error {
-	if len(args) != 5 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
-		return errors.New("usage: directory program open-files memory-bytes file-bytes (paths absolute)")
+	if len(args) != 6 || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
+		return errors.New("usage: directory program open-files memory-bytes file-bytes processes (paths absolute)")
 	}
 	dir, program := args[0], args[1]
-	var nums [3]uint64
+	var nums [4]uint64
 	for i, a := range args[2:] {
 		n, err := strconv.ParseUint(a, 10, 64)
 		if err != nil {
@@ -144,15 +157,21 @@ func sandboxExec(args []string) error {
 		}
 		nums[i] = n
 	}
+	// Linux keeps the priority, Landlock and "no new privileges" per
+	// thread: everything below runs on the one thread that starts the
+	// program, else the program could start on a thread without them
+	runtime.LockOSThread()
 	// the limits first: they hold for the plugin from its first instruction
-	for _, rl := range resourceLimits(nums[0], nums[1], nums[2]) {
+	// the priority before the limits: RLIMIT_NICE 0 still allows a lower
+	// priority, never a higher one
+	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, pluginNice); err != nil {
+		return fmt.Errorf("priority: %w", err)
+	}
+	for _, rl := range resourceLimits(Limits{OpenFiles: nums[0], MemoryBytes: nums[1], FileBytes: nums[2], Processes: nums[3]}) {
 		if err := unix.Setrlimit(rl.resource, &rl.limit); err != nil {
 			return fmt.Errorf("resource limit %d: %w", rl.resource, err)
 		}
 	}
-	// Landlock and "no new privileges" hold for the thread that sets them;
-	// the program is started from the same thread, so they hold for it.
-	runtime.LockOSThread()
 	if err := confine(dir, program); err != nil {
 		return err
 	}

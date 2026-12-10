@@ -935,6 +935,13 @@ CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
 
 -- One row per recipient: delivered, still pending (temporary errors are
 -- retried without limit) or failed permanently (5xx or bounce).
+-- Key of the marks of bounces (VERP address and X-Ewiki-Message carry an
+-- HMAC; mail/bouncekey.go). One row, sealed, shared by all nodes.
+CREATE TABLE mail_secret (
+    id      int PRIMARY KEY CHECK (id = 1),
+    secret  bytea NOT NULL
+);
+
 CREATE TABLE mail_recipients (
     id              bigserial PRIMARY KEY,
     message_id      bigint NOT NULL REFERENCES mail_outbox(id) ON DELETE CASCADE,

@@ -21,12 +21,19 @@ import (
 type Bounce struct {
 	MessageID int64 // 0 if unknown
 	RcptID    int64 // 0 if unknown (VERP gives both)
+	// Tag is the mark the wiki signed for MessageID and RcptID (see
+	// bouncekey.go); a bounce without a valid one matches nothing.
+	Tag       string
 	Addr      string
 	Status    string // e.g. 5.1.1
 	Diagnosis string
 }
 
-var verpRe = regexp.MustCompile(`\+m(\d+)r(\d+)@`)
+var verpRe = regexp.MustCompile(`\+m(\d+)r(\d+)t([0-9a-f]{16})@`)
+
+// headerRe finds the header X-Ewiki-Message (number and mark) in a
+// returned message.
+var headerRe = regexp.MustCompile(`(?mi)^X-Ewiki-Message:\s*(\d+)\.([0-9a-f]{16})`)
 
 // ParseBounce extracts permanent failures from a bounce mail (RFC 3464
 // delivery status notifications, VERP addresses, X-Ewiki-Message header of
@@ -37,15 +44,18 @@ func ParseBounce(raw []byte) []Bounce {
 		return nil
 	}
 	var verpMsg, verpRcpt int64
+	var verpTag string
 	for _, h := range []string{"To", "Delivered-To", "X-Original-To", "Envelope-To", "X-Envelope-To"} {
 		if m := verpRe.FindStringSubmatch(msg.Header.Get(h)); m != nil {
 			verpMsg, _ = strconv.ParseInt(m[1], 10, 64)
 			verpRcpt, _ = strconv.ParseInt(m[2], 10, 64)
+			verpTag = m[3]
 			break
 		}
 	}
 	var out []Bounce
 	var msgID int64
+	var msgTag string
 	var status []Bounce
 	var walk func(ct string, r io.Reader, depth int)
 	walk = func(ct string, r io.Reader, depth int) {
@@ -67,23 +77,25 @@ func ParseBounce(raw []byte) []Bounce {
 			status = append(status, parseDSN(r)...)
 		case mt == "message/rfc822" || mt == "text/rfc822-headers" || mt == "message/rfc822-headers":
 			b, _ := io.ReadAll(io.LimitReader(r, 1<<20))
-			if m := regexp.MustCompile(`(?mi)^X-Ewiki-Message:\s*(\d+)`).FindSubmatch(b); m != nil {
+			if m := headerRe.FindSubmatch(b); m != nil {
 				msgID, _ = strconv.ParseInt(string(m[1]), 10, 64)
+				msgTag = string(m[2])
 			}
 		default:
 			b, _ := io.ReadAll(io.LimitReader(r, 1<<20))
 			if msgID == 0 {
-				if m := regexp.MustCompile(`(?mi)^X-Ewiki-Message:\s*(\d+)`).FindSubmatch(b); m != nil {
+				if m := headerRe.FindSubmatch(b); m != nil {
 					msgID, _ = strconv.ParseInt(string(m[1]), 10, 64)
+					msgTag = string(m[2])
 				}
 			}
 		}
 	}
 	walk(msg.Header.Get("Content-Type"), msg.Body, 0)
 	for _, s := range status {
-		s.MessageID = msgID
+		s.MessageID, s.Tag = msgID, msgTag
 		if verpMsg > 0 {
-			s.MessageID, s.RcptID = verpMsg, verpRcpt
+			s.MessageID, s.RcptID, s.Tag = verpMsg, verpRcpt, verpTag
 		}
 		out = append(out, s)
 	}
@@ -91,7 +103,7 @@ func ParseBounce(raw []byte) []Bounce {
 		// a bounce without a machine readable report, but with VERP: assume failure
 		subj := strings.ToLower(msg.Header.Get("Subject"))
 		if strings.Contains(subj, "undeliver") || strings.Contains(subj, "failure") || strings.Contains(subj, "unzustellbar") || strings.Contains(subj, "returned") {
-			out = append(out, Bounce{MessageID: verpMsg, RcptID: verpRcpt, Status: "5.0.0", Diagnosis: msg.Header.Get("Subject")})
+			out = append(out, Bounce{MessageID: verpMsg, RcptID: verpRcpt, Tag: verpTag, Status: "5.0.0", Diagnosis: msg.Header.Get("Subject")})
 		}
 	}
 	return out
@@ -142,19 +154,27 @@ func parseDSN(r io.Reader) []Bounce {
 }
 
 // ApplyBounce marks the recipient of a bounce as failed and reports it to
-// the owner of the message. It returns false if no recipient matched.
+// the owner of the message. It returns false if no recipient matched: also
+// for a bounce without a valid mark of the wiki (a forgery, or a message
+// sent before the marks), and for one that names only an address.
 func (s *Service) ApplyBounce(ctx context.Context, b Bounce) (bool, error) {
+	if b.MessageID <= 0 {
+		return false, nil
+	}
+	key, err := s.bounceKey(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !validTag(key, b.MessageID, b.RcptID, b.Tag) {
+		s.log.Warn("mail: a bounce without a valid mark of the wiki is ignored", "message", b.MessageID, "recipient", b.RcptID)
+		return false, nil
+	}
 	var rid, mid int64
 	var addr string
-	var err error
-	switch {
-	case b.RcptID > 0:
+	if b.RcptID > 0 {
 		err = s.pool.QueryRow(ctx, `SELECT id, message_id, addr FROM mail_recipients WHERE id=$1 AND message_id=$2`, b.RcptID, b.MessageID).Scan(&rid, &mid, &addr)
-	case b.MessageID > 0:
+	} else {
 		err = s.pool.QueryRow(ctx, `SELECT id, message_id, addr FROM mail_recipients WHERE message_id=$1 AND lower(addr)=lower($2)`, b.MessageID, b.Addr).Scan(&rid, &mid, &addr)
-	default: // only the address: the most recent delivery to it within a week
-		err = s.pool.QueryRow(ctx, `SELECT id, message_id, addr FROM mail_recipients WHERE lower(addr)=lower($1) AND status='sent'
-			AND sent_at > now() - interval '7 days' ORDER BY sent_at DESC LIMIT 1`, b.Addr).Scan(&rid, &mid, &addr)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

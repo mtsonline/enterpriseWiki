@@ -11,10 +11,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+
+	"github.com/mtsonline/enterprisewiki/internal/config"
 )
 
 func TestWebAuthn(t *testing.T) {
@@ -294,3 +297,38 @@ const (
 	flagUV = 0x04
 	flagAT = 0x40
 )
+
+// TestPasskeysNeedDomain (security review round 2, F1): with an IP address
+// as the wiki's address WebAuthn cannot work; the sign-in page does not
+// offer passkeys then, and a start answers without the library's words.
+// With a domain name they are offered.
+func TestPasskeysNeedDomain(t *testing.T) {
+	e := setup(t)
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Server.BaseURL = e.srv.URL; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	offered := func() bool {
+		var providers []map[string]string
+		e.client().must("GET", "/api/v1/auth/providers", nil, &providers, 200)
+		for _, p := range providers {
+			if p["kind"] == "passwordless" && p["id"] == "webauthn" {
+				return true
+			}
+		}
+		return false
+	}
+	if !strings.HasPrefix(e.srv.URL, "http://127.0.0.1:") {
+		t.Fatalf("the test server is not reached by an IP address: %s", e.srv.URL)
+	}
+	if offered() {
+		t.Fatal("passkeys offered with an IP address as the wiki's address")
+	}
+	_, body := e.client().rawJSON("POST", "/api/v1/auth/passwordless/webauthn/begin", nil)
+	if raw := fmt.Sprint(body); strings.Contains(raw, "RPID") || strings.Contains(raw, "valid domain string") {
+		t.Fatalf("the library's words reach the guest: %s", raw)
+	}
+	e.setPluginSettings(t, "mfa.webauthn", map[string]any{"rp_id": "localhost", "origins": []any{"http://localhost:" + mustPort(e.srv.URL)}})
+	if !offered() {
+		t.Fatal("passkeys not offered with a domain name")
+	}
+}
