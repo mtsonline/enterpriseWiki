@@ -5975,7 +5975,7 @@ var traps = []trap{
 	{
 		ID: "forms.pdf-escaped-names", About: "a PDF hides JavaScript behind #xx escapes in its names (review S14)",
 		File: "plugins/content_forms/pdfscan.go",
-		Old:  "				b = byte(hexVal(h1)<<4 | hexVal(h2))",
+		Old:  "				b = hi<<4 | lo",
 		New:  "				b = '#'",
 		Pkg:  "./plugins/content_forms/", Tests: "^TestCheckFileHidden$",
 	},

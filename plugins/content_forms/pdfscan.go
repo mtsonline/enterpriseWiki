@@ -179,8 +179,10 @@ func (s *pdfScanner) readName(read func() (byte, error)) (string, byte, error) {
 		if b == '#' {
 			h1, err1 := read()
 			h2, err2 := read()
-			if err1 == nil && err2 == nil && hexVal(h1) >= 0 && hexVal(h2) >= 0 {
-				b = byte(hexVal(h1)<<4 | hexVal(h2))
+			hi, ok1 := hexVal(h1)
+			lo, ok2 := hexVal(h2)
+			if err1 == nil && err2 == nil && ok1 && ok2 {
+				b = hi<<4 | lo
 			} else {
 				b = '#' // not an escape: kept as it is (and the two bytes lost, as names go)
 			}
@@ -236,14 +238,15 @@ func pdfRegular(b byte) bool {
 	return true
 }
 
-func hexVal(b byte) int {
+// hexVal is the value of a hexadecimal digit.
+func hexVal(b byte) (byte, bool) {
 	switch {
 	case b >= '0' && b <= '9':
-		return int(b - '0')
+		return b - '0', true
 	case b >= 'a' && b <= 'f':
-		return int(b-'a') + 10
+		return b - 'a' + 10, true
 	case b >= 'A' && b <= 'F':
-		return int(b-'A') + 10
+		return b - 'A' + 10, true
 	}
-	return -1
+	return 0, false
 }
