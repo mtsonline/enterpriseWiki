@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -81,8 +82,10 @@ func (s *Service) requireShared(ctx context.Context) error {
 
 // guardRoles prevents privilege escalation: who is not an administrator can
 // only assign roles (directly or through groups) without the admin flag and
-// with permissions they have themselves.
-func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error {
+// with permissions they have themselves, and groups and roles whose
+// permission rules give nothing the caller lacks at their places
+// (decision of the project owner, 10.12.2026).
+func (s *Service) guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error {
 	p := identity.From(ctx)
 	if p.Admin() || (len(roles) == 0 && len(groups) == 0) {
 		return nil
@@ -109,7 +112,25 @@ func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error 
 			}
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// the rules of these groups and roles (and of the roles of the groups),
+	// for a signed-in person who has only them; no user rule names it
+	var withGroupRoles []int64
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT x), '{}') FROM (
+			SELECT unnest($1::bigint[]) x UNION SELECT role_id FROM group_roles WHERE group_id = ANY($2)) r`, roles, groups).Scan(&withGroupRoles); err != nil {
+		return err
+	}
+	given := &identity.Principal{UserID: math.MaxInt64, Groups: groups, Roles: withGroupRoles}
+	where, err := s.exceedsByRules(ctx, given)
+	if err != nil {
+		return err
+	}
+	if where != "" {
+		return apperr.Forbidden("the group or role gives rights in %s that you do not have", where)
+	}
+	return nil
 }
 
 // guardTarget: who is not an administrator changes another account only
@@ -238,6 +259,23 @@ func (s *Service) checkTargetPerms(ctx context.Context, q db.Querier, uid int64)
 			return apperr.Forbidden("the account has the permission %s, which you do not have; only who has every permission of an account can change it", k)
 		}
 	}
+	// and the rights the permission rules give the account: a category
+	// manager is changed only by whoever manages there as well (decision
+	// of the project owner, 10.12.2026); disabled accounts too
+	targets, err := s.loadPrincipals(ctx, q, []int64{uid}, true)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		return nil // no such account: the caller answers 404
+	}
+	where, err := s.exceedsByRules(ctx, targets[0])
+	if err != nil {
+		return err
+	}
+	if where != "" {
+		return apperr.Forbidden("the account has rights in %s that you do not have; only who has them can change it", where)
+	}
 	return nil
 }
 
@@ -364,7 +402,7 @@ func (s *Service) createLocalUser(ctx context.Context, in NewUser) (*User, error
 		if err := setAdminPrimary(ctx, tx, id, in.Email); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
+		if err := s.guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
 			return err
 		}
 		if err := setMembership(ctx, tx, id, in.Groups, in.Roles); err != nil {
@@ -492,7 +530,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 		if err := s.guardTarget(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
+		if err := s.guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
 			return err
 		}
 		if err := setMembership(ctx, tx, id, in.Groups, in.Roles); err != nil {
@@ -600,6 +638,30 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		s.bus.Publish(ctx, "acl", "")
 	}
 	return err
+}
+
+// RuleGuard reports a place where target has more rights than caller from
+// the permission rules that name target (categories, elements, instances,
+// media; packages acl and media); "" when there is none.
+type RuleGuard func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)
+
+// SetRuleGuard sets how the rights from rules are compared (the rules
+// belong to packages acl and media). Without it, no account with rights
+// from rules can be changed by anyone but an administrator: nothing is
+// allowed that could not be checked.
+func (s *Service) SetRuleGuard(f RuleGuard) { s.ruleGuard = f }
+
+// exceedsByRules: target (rules naming it) has rights the caller lacks.
+// Administrators have all.
+func (s *Service) exceedsByRules(ctx context.Context, target *identity.Principal) (string, error) {
+	p := identity.From(ctx)
+	if p.Admin() {
+		return "", nil
+	}
+	if s.ruleGuard == nil {
+		return "the permission rules (not checked)", nil
+	}
+	return s.ruleGuard(ctx, p, target, 0)
 }
 
 // GrantFreezer fixes the permission rules a person gave at what they give
@@ -985,11 +1047,11 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name, description str
 		}
 	}
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := guardRoles(ctx, tx, roles, nil); err != nil {
+		if err := s.guardRoles(ctx, tx, roles, nil); err != nil {
 			return err
 		}
 		if id != 0 {
-			if err := guardRoles(ctx, tx, nil, []int64{id}); err != nil {
+			if err := s.guardRoles(ctx, tx, nil, []int64{id}); err != nil {
 				return err
 			}
 		}
@@ -1106,7 +1168,7 @@ func (s *Service) SetGroupMember(ctx context.Context, group, user int64, member 
 		if err := s.guardTarget(ctx, tx, user); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, nil, []int64{group}); err != nil {
+		if err := s.guardRoles(ctx, tx, nil, []int64{group}); err != nil {
 			return err
 		}
 		var tag pgconn.CommandTag
@@ -1336,7 +1398,7 @@ func (s *Service) DeleteRole(ctx context.Context, id int64) error {
 			if err := tx.QueryRow(ctx, `SELECT is_admin, permissions FROM roles WHERE id=$1`, id).Scan(&admin, &perms); err != nil {
 				return apperr.NotFound("role")
 			}
-			if err := guardRoles(ctx, tx, []int64{id}, nil); err != nil {
+			if err := s.guardRoles(ctx, tx, []int64{id}, nil); err != nil {
 				return err
 			}
 		}

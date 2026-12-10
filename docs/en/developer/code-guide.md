@@ -44,7 +44,7 @@ Each package begins with a package comment that explains it in more detail.
 
 | Package | What it does |
 |---|---|
-| [`acl`](../../../internal/acl/) | permissions of categories and elements, checked from a snapshot in memory; which rules apply and how far their grantor covers them: [`grant.go`](../../../internal/acl/grant.go); checking a permission on categories by its key (access bits `core.category.*`, parts of managing, named permissions of plugins): [`keys.go`](../../../internal/acl/keys.go) |
+| [`acl`](../../../internal/acl/) | permissions of categories and elements, checked from a snapshot in memory; which rules apply and how far their grantor covers them: [`grant.go`](../../../internal/acl/grant.go); checking a permission on categories by its key (access bits `core.category.*`, parts of managing, named permissions of plugins): [`keys.go`](../../../internal/acl/keys.go); whether an account has rights from rules that another person lacks (changing accounts, giving groups): [`covers.go`](../../../internal/acl/covers.go) |
 | [`actions`](../../../internal/actions/) | the action register: one entry per action of the API (core in `core/*.yaml`) |
 | [`app`](../../../internal/app/) | wiring of configuration, database, services and plugins; sites of an instance |
 | [`apperr`](../../../internal/apperr/) | typed errors and their messages in German and English |

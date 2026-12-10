@@ -1223,3 +1223,58 @@ func (s *Service) principalName(ctx context.Context) string {
 	}
 	return p.Username
 }
+
+// ExceedsOwn reports a medium with own rights (own_acl) where target has
+// more than caller from those rights, for a rule that names target (its
+// account, one of its groups or roles); "" when there is none. Part of the
+// rule that changing an account, or giving it a group or role, never gives
+// anyone more than they have (acl.Service.Exceeds, package auth). One
+// query, whatever the number of media.
+//
+// within (not 0) leaves out the media in that category and below (see
+// acl.Service.Exceeds).
+func (s *Service) ExceedsOwn(ctx context.Context, caller, target *identity.Principal, within int64) (string, error) {
+	if target == nil {
+		return "", nil
+	}
+	var cid int64
+	var cgroups, croles []int64
+	// an API key is narrowed by its category limits on media (Perms): its
+	// own rights are not counted here, so a key never takes over more
+	if caller != nil && caller.Via != "apikey" {
+		cid, cgroups, croles = caller.UserID, caller.Groups, caller.Roles
+	}
+	const match = `(a.subject_type = 'guest' OR (a.subject_type = 'authenticated' AND %[1]s > 0)
+		OR (a.subject_type = 'user' AND a.subject_id = %[1]s) OR (a.subject_type = 'group' AND a.subject_id = ANY(%[2]s))
+		OR (a.subject_type = 'role' AND a.subject_id = ANY(%[3]s)))`
+	q := `WITH named AS (
+			SELECT DISTINCT a.media_id FROM media_acl a JOIN media m ON m.id = a.media_id
+			WHERE m.own_acl AND ($7::bigint = 0 OR NOT EXISTS (SELECT 1 FROM categories c, categories w
+				WHERE c.id = m.category_id AND w.id = $7 AND c.path <@ w.path))
+				AND ((a.subject_type = 'user' AND a.subject_id = $1) OR (a.subject_type = 'group' AND a.subject_id = ANY($2))
+				OR (a.subject_type = 'role' AND a.subject_id = ANY($3))))
+		SELECT n.media_id FROM named n JOIN media_acl a ON a.media_id = n.media_id
+		GROUP BY n.media_id
+		HAVING (COALESCE(bit_or(a.perms) FILTER (WHERE ` + fmt.Sprintf(match, "$1", "$2", "$3") + `), 0)
+			& ~COALESCE(bit_or(a.perms) FILTER (WHERE ` + fmt.Sprintf(match, "$4", "$5", "$6") + `), 0)) <> 0
+		LIMIT 1`
+	var id int64
+	// acl: internal – compares the own rights of two people, returns an id only
+	err := s.pool.QueryRow(ctx, q, target.UserID, nonNil(target.Groups), nonNil(target.Roles), cid, nonNil(cgroups), nonNil(croles), within).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("medium %d", id), nil
+}
+
+// nonNil gives an empty list for nil (NULL in ANY gives no match either,
+// but an empty array is clearer).
+func nonNil(l []int64) []int64 {
+	if l == nil {
+		return []int64{}
+	}
+	return l
+}
