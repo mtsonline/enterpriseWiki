@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 )
@@ -93,10 +95,10 @@ func TestExternalImagesPolicy(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
 	_ = png.Encode(&pic, img)
-	asked := 0
+	var asked atomic.Int32 // the feed server answers in goroutines of its own
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/pic.png" {
-			asked++
+			asked.Add(1)
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(pic.Bytes())
 			return
@@ -112,7 +114,6 @@ func TestExternalImagesPolicy(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/x/core.carousel/carousels", map[string]any{"name": "Home", "position": "content-top", "feeds": []string{feed.URL + "/rss"}, "enabled": true, "allow_private": true}, &car, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d/refresh", car.ID), nil, nil, 204)
 	admin.must("POST", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d/slides", car.ID), map[string]any{"title": "Outside", "link": "/search", "image": "https://tracker.example.net/p.png", "image_alt": "A picture"}, nil, 201)
 	var shown []struct {
 		Slides []struct {
@@ -121,20 +122,28 @@ func TestExternalImagesPolicy(t *testing.T) {
 			Image string `json:"image"`
 		} `json:"slides"`
 	}
-	guest.must("GET", "/api/v1/x/core.carousel/shown?lang=en", nil, &shown, 200)
+	// saving the carousel fetches its feeds in the background: wait for
+	// that one fetch (a refresh at the same time could load the image a
+	// second time before either kept it)
 	var feedImg string
-	for _, s := range shown[0].Slides {
-		switch s.Title {
-		case "With picture":
-			feedImg = s.Image
-		case "Outside":
-			if s.Image != "" {
-				t.Fatalf("an image of a server that is not allowed: %q", s.Image)
+	for i := 0; i < 100 && feedImg == ""; i++ {
+		guest.must("GET", "/api/v1/x/core.carousel/shown?lang=en", nil, &shown, 200)
+		for _, s := range shown[0].Slides {
+			switch s.Title {
+			case "With picture":
+				feedImg = s.Image
+			case "Outside":
+				if s.Image != "" {
+					t.Fatalf("an image of a server that is not allowed: %q", s.Image)
+				}
 			}
 		}
+		if feedImg == "" {
+			time.Sleep(50 * time.Millisecond)
+		}
 	}
-	if !strings.HasPrefix(feedImg, "/api/v1/files/") || asked != 1 {
-		t.Fatalf("the feed's image is not kept by the wiki: %q (asked %d times)", feedImg, asked)
+	if !strings.HasPrefix(feedImg, "/api/v1/files/") || asked.Load() != 1 {
+		t.Fatalf("the feed's image is not kept by the wiki: %q (asked %d times)", feedImg, asked.Load())
 	}
 	res, body := guest.raw(feedImg, nil)
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || body != pic.String() {
@@ -142,7 +151,7 @@ func TestExternalImagesPolicy(t *testing.T) {
 	}
 	// fetched again: the kept image is used, not loaded again
 	admin.must("POST", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d/refresh", car.ID), nil, nil, 204)
-	if asked != 1 {
-		t.Fatalf("the image was loaded again: %d", asked)
+	if asked.Load() != 1 {
+		t.Fatalf("the image was loaded again: %d", asked.Load())
 	}
 }
