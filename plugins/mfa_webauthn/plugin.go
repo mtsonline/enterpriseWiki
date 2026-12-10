@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -105,8 +106,8 @@ type WebAuthn struct {
 	site     string
 }
 
-// relyingParty builds the WebAuthn configuration from the settings.
-func (wa *WebAuthn) relyingParty() (*webauthn.WebAuthn, error) {
+// rpConfig is the WebAuthn configuration from the settings.
+func (wa *WebAuthn) rpConfig() (*webauthn.Config, error) {
 	s := wa.settings()
 	base, err := url.Parse(strings.TrimRight(wa.cfg.Get().Server.BaseURL, "/"))
 	if err != nil || base.Host == "" {
@@ -120,18 +121,41 @@ func (wa *WebAuthn) relyingParty() (*webauthn.WebAuthn, error) {
 	if name == "" {
 		name = "Enterprise Wiki"
 	}
-	rp, err := webauthn.New(&webauthn.Config{
+	return &webauthn.Config{
 		RPID: auth.Setting(s, "rp_id", base.Hostname()), RPDisplayName: name, RPOrigins: origins,
 		Timeouts: webauthn.TimeoutsConfig{
 			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 3 * time.Minute, TimeoutUVD: 3 * time.Minute},
 			Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute, TimeoutUVD: 5 * time.Minute},
 		},
-	})
+	}, nil
+}
+
+// relyingParty builds the WebAuthn relying party from the settings.
+func (wa *WebAuthn) relyingParty() (*webauthn.WebAuthn, error) {
+	c, err := wa.rpConfig()
 	if err != nil {
-		// e.g. an IP address as host: WebAuthn needs a domain name
-		return nil, apperr.BadRequest("security keys are not available here: %v", err)
+		return nil, err
+	}
+	rp, err := webauthn.New(c)
+	if err != nil {
+		// e.g. an IP address as host: WebAuthn needs a domain name. The
+		// library's words go to the log, not to the person (R5/F1 of the
+		// security review: shown to every guest on the sign-in page)
+		slog.Warn("security keys are not available", "err", err)
+		return nil, apperr.BadRequest("security keys are not available here: the address of the wiki needs a domain name")
 	}
 	return rp, nil
+}
+
+// Available implements auth.Availability: the sign-in page offers
+// passkeys only where they work.
+func (wa *WebAuthn) Available() bool {
+	c, err := wa.rpConfig()
+	if err != nil {
+		return false
+	}
+	_, err = webauthn.New(c)
+	return err == nil
 }
 
 // user implements webauthn.User.

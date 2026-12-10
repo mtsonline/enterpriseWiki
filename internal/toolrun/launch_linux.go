@@ -7,13 +7,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strconv"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
 
 // launch sets the limits (they hold for the tool from its first
 // instruction, and for everything it starts) and executes the tool.
+// Everything execve needs is prepared before the limits: once the address
+// space is limited, the Go runtime (above all with the race detector,
+// which reserves much address space) must not need new memory, or it dies
+// before the tool starts.
 func launch(args []string) error {
 	if len(args) < 4 || !filepath.IsAbs(args[3]) {
 		return errors.New("usage: memory cpu-seconds file-bytes /path/to/tool [arguments]")
@@ -26,18 +33,48 @@ func launch(args []string) error {
 		}
 		nums[i] = n
 	}
-	for _, rl := range []struct {
+	path, err := unix.BytePtrFromString(args[3])
+	if err != nil {
+		return err
+	}
+	argv, err := cStrings(args[3:])
+	if err != nil {
+		return err
+	}
+	envv, err := cStrings(os.Environ())
+	if err != nil {
+		return err
+	}
+	limits := [...]struct {
 		resource int
-		value    uint64
+		value    unix.Rlimit
 	}{
-		{unix.RLIMIT_AS, nums[0]},
-		{unix.RLIMIT_CPU, nums[1]},
-		{unix.RLIMIT_FSIZE, nums[2]},
-		{unix.RLIMIT_CORE, 0},
-	} {
-		if err := unix.Setrlimit(rl.resource, &unix.Rlimit{Cur: rl.value, Max: rl.value}); err != nil {
-			return fmt.Errorf("resource limit %d: %w", rl.resource, err)
+		{unix.RLIMIT_CORE, unix.Rlimit{}},
+		{unix.RLIMIT_FSIZE, unix.Rlimit{Cur: nums[2], Max: nums[2]}},
+		{unix.RLIMIT_CPU, unix.Rlimit{Cur: nums[1], Max: nums[1]}},
+		{unix.RLIMIT_AS, unix.Rlimit{Cur: nums[0], Max: nums[0]}}, // last: no allocation after it
+	}
+	runtime.LockOSThread()
+	debug.SetGCPercent(-1)
+	for i := range limits {
+		if err := unix.Setrlimit(limits[i].resource, &limits[i].value); err != nil {
+			return fmt.Errorf("resource limit %d: %w", limits[i].resource, err)
 		}
 	}
-	return unix.Exec(args[3], args[3:], os.Environ()) // #nosec G204 -- a fixed tool found on the PATH by the wiki
+	_, _, errno := unix.RawSyscall(unix.SYS_EXECVE, uintptr(unsafe.Pointer(path)), // #nosec G103 -- execve of a fixed tool found on the PATH by the wiki
+		uintptr(unsafe.Pointer(&argv[0])), uintptr(unsafe.Pointer(&envv[0]))) // #nosec G103 -- the prepared argument and environment arrays
+	return fmt.Errorf("executing %s: %w", args[3], errno)
+}
+
+// cStrings is ss as the NULL-terminated array of C strings execve takes.
+func cStrings(ss []string) ([]*byte, error) {
+	out := make([]*byte, len(ss)+1)
+	for i, s := range ss {
+		p, err := unix.BytePtrFromString(s)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = p
+	}
+	return out, nil
 }

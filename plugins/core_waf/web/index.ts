@@ -11,6 +11,8 @@ async function render(el: HTMLElement): Promise<void> {
       { value: 'block', label: t('waf.mode.block') }, { value: 'detect', label: t('waf.mode.detect') }] },
     { key: 'paranoia', label: t('waf.paranoia'), type: 'select', help: t('waf.paranoia_help'), options: [
       { value: '1', label: t('waf.paranoia.1') }, { value: '2', label: t('waf.paranoia.2') }] },
+    { key: 'on_error', label: t('waf.on_error'), type: 'select', help: t('waf.on_error_help'), options: [
+      { value: 'block', label: t('waf.on_error.block') }, { value: 'pass', label: t('waf.on_error.pass') }] },
   ])]);
   mount(el, pageHeader(t('waf.title')), h('p', null, t('waf.help')),
     h('div', { class: ['ew-notice', st.loaded ? (st.mode === 'block' ? 'ew-notice--success' : 'ew-notice--info') : 'ew-notice--warning'], role: 'status' },

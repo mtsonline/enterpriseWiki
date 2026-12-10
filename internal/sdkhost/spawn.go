@@ -42,7 +42,8 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	cmd := exec.Command(s.Binary) // #nosec G204 -- the program of an installed plugin
 	if !s.Sandbox.Off {
 		cmd = exec.Command(s.Sandbox.Launcher, SandboxArg, s.Dir, s.Binary, // #nosec G204 -- the wiki's own program
-			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10))
+			strconv.FormatUint(lim.OpenFiles, 10), strconv.FormatUint(lim.MemoryBytes, 10), strconv.FormatUint(lim.FileBytes, 10),
+			strconv.FormatUint(lim.Processes, 10))
 	}
 	cmd.Dir = s.Dir
 	cmd.Env = pluginEnv(s.Dir, lim)
@@ -67,8 +68,9 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	}()
 	if s.Sandbox.Off {
 		// without the launcher the limits come a moment after the start;
-		// a limit that cannot be set ends the plugin
-		for _, rl := range resourceLimits(lim.OpenFiles, lim.MemoryBytes, lim.FileBytes) {
+		// a limit that cannot be set ends the plugin (the priority needs
+		// the launcher: it holds per thread)
+		for _, rl := range resourceLimits(lim) {
 			if err := unix.Prlimit(p.pid, rl.resource, &rl.limit, nil); err != nil {
 				p.Kill()
 				return nil, fmt.Errorf("%w: resource limit: %v", ErrSpawnRefused, err)

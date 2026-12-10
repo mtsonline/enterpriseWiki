@@ -405,6 +405,9 @@ func (s *Service) Member(ctx context.Context, p *identity.Principal, categoryID 
 	if p == nil || p.UserID <= 0 {
 		return false
 	}
+	if p.Ceiling != nil {
+		return s.Member(ctx, own(p), categoryID) && s.Member(ctx, p.Ceiling, categoryID)
+	}
 	sn, err := s.load(ctx)
 	if err != nil {
 		return false
@@ -496,6 +499,9 @@ func (s *Service) Perms(ctx context.Context, p *identity.Principal, categoryID i
 }
 
 func (s *Service) perms(sn *snapshot, p *identity.Principal, categoryID int64) Perm {
+	if p != nil && p.Ceiling != nil {
+		return s.perms(sn, own(p), categoryID) & s.perms(sn, p.Ceiling, categoryID)
+	}
 	anc, ok := sn.ancestors[categoryID]
 	if !ok {
 		return None
@@ -556,6 +562,9 @@ func (s *Service) Actions(ctx context.Context, p *identity.Principal, categoryID
 }
 
 func (s *Service) actions(sn *snapshot, p *identity.Principal, categoryID int64) []string {
+	if p != nil && p.Ceiling != nil {
+		return both(s.actions(sn, own(p), categoryID), s.actions(sn, p.Ceiling, categoryID))
+	}
 	anc, ok := sn.ancestors[categoryID]
 	if !ok || sn.isArchived(anc) {
 		return nil // archived: no named actions (comments, workflows …)
@@ -619,6 +628,14 @@ func (s *Service) CanPart(ctx context.Context, p *identity.Principal, categoryID
 // Parts returns the parts of managing category id that p may do (all of
 // them with manage; see CanPart).
 func (s *Service) Parts(ctx context.Context, p *identity.Principal, categoryID int64) ([]string, error) {
+	if p != nil && p.Ceiling != nil {
+		a, err := s.Parts(ctx, own(p), categoryID)
+		if err != nil {
+			return nil, err
+		}
+		b, err := s.Parts(ctx, p.Ceiling, categoryID)
+		return both(a, b), err
+	}
 	sn, err := s.load(ctx)
 	if err != nil {
 		return nil, err
@@ -954,6 +971,9 @@ func (s *Service) InstanceActions(ctx context.Context, p *identity.Principal, in
 }
 
 func (s *Service) instanceActions(sn *snapshot, p *identity.Principal, inst Instance) []string {
+	if p != nil && p.Ceiling != nil {
+		return both(s.instanceActions(sn, own(p), inst), s.instanceActions(sn, p.Ceiling, inst))
+	}
 	keys := perm.InstanceKeys(inst.Type)
 	if len(keys) == 0 || p == nil || (p.UserID <= 0 && !p.IsAdmin) {
 		return nil // guests never have instance permissions
@@ -1007,6 +1027,9 @@ func (s *Service) instanceActions(sn *snapshot, p *identity.Principal, inst Inst
 // (not only from the global permission core.categories.admin, which is for
 // the structure of categories, not their content).
 func (s *Service) manageByRule(sn *snapshot, p *identity.Principal, categoryID int64) bool {
+	if p != nil && p.Ceiling != nil {
+		return s.manageByRule(sn, own(p), categoryID) && s.manageByRule(sn, p.Ceiling, categoryID)
+	}
 	anc, ok := sn.ancestors[categoryID]
 	return ok && sn.grantedPerms(p, anc)&Manage != 0
 }
@@ -1019,6 +1042,26 @@ func (s *Service) ManagesByRule(ctx context.Context, p *identity.Principal, cate
 		return false
 	}
 	return s.manageByRule(sn, p, categoryID)
+}
+
+// own is p without its ceiling: its own rights, which perms and the other
+// checks combine with those of the ceiling (identity.Principal.Ceiling).
+func own(p *identity.Principal) *identity.Principal {
+	c := *p
+	c.Ceiling = nil
+	return &c
+}
+
+// both are the names in a and in b (sorted, as the checks return them).
+func both(a, b []string) []string {
+	out := []string{}
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func keysOf(m map[string]bool) []string {

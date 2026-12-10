@@ -400,6 +400,17 @@ test('administration pages are accessible', async () => {
   const warning = page.locator(`[id="${described.split(' ').pop()}"]`);
   assert.match(await warning.innerText(), /read the passwords|passwörter aller personen mitlesen/i);
   assert.ok(await warning.evaluate((el) => el.classList.contains('ew-notice--warning')));
+  // a server without TLS: a warning while the address is ldap:// without StartTLS (not saved)
+  const ldapURL = page.getByRole('textbox', { name: /^(server url|server-url)$/i }).first();
+  const plainNote = page.getByText(/passwords and directory data go over the network unencrypted|passwörter und verzeichnisdaten gehen unverschlüsselt/i).first();
+  const urlBefore = await ldapURL.inputValue();
+  await ldapURL.fill('ldap://ldap.example.com:389');
+  await ldapURL.press('Tab');
+  await plainNote.waitFor();
+  await a11y('LDAP without TLS');
+  await page.getByRole('checkbox', { name: /starttls/i }).first().check();
+  await plainNote.waitFor({ state: 'hidden' });
+  await ldapURL.fill(urlBefore);
   await a11yVariants('licence', '/app/admin/license');
   await page.goto(`${BASE}/app/profile`);
   await idle();
@@ -6728,6 +6739,48 @@ test('newsletter sign-up (external): the browser sends the address straight to a
   }
 });
 
+test('images of other servers: a note with a link until the administration allows the server', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.media ?? {};
+  // the other server, answered here (the test runs without the internet)
+  let asked = 0;
+  await page.route('https://img.example.com/**', async (r) => {
+    asked++;
+    await r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  });
+  try {
+    const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Pictures ${run}` } })).id;
+    const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Pictures ${run}`, lang: 'en',
+      body: { format: 'markdown', source: 'Our team: ![The team](https://img.example.com/team.png)\n' } });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    // not allowed: a note with a link, and the browser never asked the server
+    const note = page.locator('.ew-ext-img');
+    await note.waitFor();
+    assert.match(await note.innerText(), /The team/);
+    assert.equal(await note.getByRole('link').getAttribute('href'), 'https://img.example.com/team.png');
+    assert.equal(await page.locator('img[src^="https://img.example.com"]').count(), 0);
+    assert.equal(asked, 0, 'the other server was asked before it was allowed');
+    await a11y('note for an image of another server');
+    // an administrator allows the server in the settings (Media)
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    await page.getByLabel(/^(servers allowed for images in content|erlaubte server für bilder in inhalten)/i).fill('https://img.example.com');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
+    assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.image_allow, ['https://img.example.com']);
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const img = page.getByRole('img', { name: 'The team' });
+    await img.waitFor();
+    await page.waitForFunction(() => [...document.images].some((i) => i.src.startsWith('https://img.example.com') && i.complete && i.naturalWidth > 0));
+    assert.equal(await page.locator('.ew-ext-img').count(), 0);
+  } finally {
+    await page.unroute('https://img.example.com/**');
+    await page.goto(`${BASE}/`);
+    await call('PUT', '/api/v1/admin/settings', { media: { ...before, image_allow: before.image_allow ?? [], image_allow_all: false } });
+  }
+});
+
 test('blocks B, part 6: the sign-in box leads guests to the sign-in page and back, and signs out', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Members ${run}` } })).id;
   await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
@@ -10241,7 +10294,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
     const guestRow = page.getByRole('row', { name: /^(guests|gäste)/i });
     await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).waitFor();
-    await guestRow.getByRole('button', { name: /^(keep the rule|regel für)/i }).click();
+    await guestRow.getByRole('button', { name: /^(keep it: the rule|regel für)/i }).click();
     assert.equal(await guestRow.getByRole('cell', { name: /^(to be removed|wird entfernt)$/i }).count(), 0, 'kept again');
     await page.getByRole('button', { name: /^(remove rule for|regel für) (guests|gäste)/i }).click();
     await saveSettings();
@@ -10286,7 +10339,7 @@ test('category administration: a permission for a person takes effect and ends, 
     // rule there (saved at once, each its own action)
     await page.goto(`${BASE}/app/admin/permissions?subject_type=user&subject_id=${u.id}&user=${encodeURIComponent(name)}`);
     await idle();
-    await page.getByRole('button', { name: new RegExp(`^(grant permissions in Admin ${run}|rechte in Admin ${run} vergeben)$`, 'i') }).click();
+    await page.getByRole('button', { name: new RegExp(`^(grant permissions in Admin ${run}|rechte vergeben in Admin ${run})$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(grant permissions|rechte vergeben)$/i }).click();
     await toastOn(/permission added|berechtigung hinzugefügt/i);
     assert.equal(await sees(top), 200, 'granted in the overview');
@@ -10649,7 +10702,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await dlg.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
     await p2.getByRole('rowheader', { name: `Key ${run}`, exact: true }).waitFor();
     assert.equal((await p2.content()).includes(token), false, 'the token is not shown again');
-    await p2.getByRole('button', { name: new RegExp(`^(change the limit of|grenze von) .Key ${run}`, 'i') }).click();
+    await p2.getByRole('button', { name: new RegExp(`^(edit the limit of|grenze von) .Key ${run}`, 'i') }).click();
     dlg = p2.getByRole('dialog');
     await dlg.getByLabel(/^(requests per second|anfragen pro sekunde)/i).fill('7');
     await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
