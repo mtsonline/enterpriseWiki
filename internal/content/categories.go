@@ -1339,7 +1339,7 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 			}
 			return err
 		}
-		nid, err := copyElement(ctx, tx, eid, to, "", true)
+		nid, err := copyElement(ctx, tx, eid, to, "", true, s.definerType(it.typ))
 		if err != nil {
 			return err
 		}
@@ -1353,7 +1353,7 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 // copyElement copies the latest revision of every language of element eid
 // (with its classification and hidden flag; with its own rules if
 // withRights, given by whoever copies).
-func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix string, withRights bool) (int64, error) {
+func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix string, withRights, definer bool) (int64, error) {
 	var nid int64
 	uid := nullID(ctx)
 	// acl: internal – copy; callers check the element
@@ -1367,10 +1367,13 @@ func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix stri
 			return 0, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by)
-		SELECT $2, r.lang, 1, CASE WHEN r.source_rev IS NULL THEN NULL ELSE 1 END, r.title || $4::text, r.body, 'Copied from element #' || $1::bigint::text, $3
+	// the definition of a copy runs as whoever copies (content.Definer):
+	// copying needs the same rights as creating it (guardCopy)
+	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by, definer_id)
+		SELECT $2, r.lang, 1, CASE WHEN r.source_rev IS NULL THEN NULL ELSE 1 END, r.title || $4::text, r.body, 'Copied from element #' || $1::bigint::text, $3,
+			CASE WHEN $5 THEN $3::bigint END
 		FROM element_revisions r WHERE r.element_id=$1::bigint AND r.rev = (SELECT max(rev) FROM element_revisions x WHERE x.element_id=$1::bigint AND x.lang=r.lang)`,
-		eid, nid, uid, titleSuffix); err != nil {
+		eid, nid, uid, titleSuffix, definer); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE elements e SET titles = (SELECT jsonb_object_agg(lang, title) FROM element_revisions WHERE element_id=$1 AND rev=1) WHERE id=$1`, nid); err != nil {

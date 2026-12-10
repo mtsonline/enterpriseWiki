@@ -666,8 +666,14 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	}
 
 	// ---- the definer's rights: a page in a category fred may not write
-	wf3 := newWF("Sneaky", map[string]any{"description": "", "fields": []any{}, "steps": steps(
-		map[string]any{"id": "mk", "name": "Page", "type": "create", "next": "done", "create": map[string]any{"category": secret.ID, "title": "Planted"}})})
+	sneaky := map[string]any{"description": "", "fields": []any{}, "steps": steps(
+		map[string]any{"id": "mk", "name": "Page", "type": "create", "next": "done", "create": map[string]any{"category": secret.ID, "title": "Planted"}})}
+	wf3 := newWF("Sneaky", sneaky)
+	// an administrator who changes only the title and the description
+	// does not lend fred's steps the administrator's rights (security
+	// review U1)
+	sneaky["description"] = "Checked by the administrator"
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", wf3.ID), map[string]any{"title": "Sneaky (checked)", "body": sneaky, "base_rev": 1}, nil, 200)
 	c3 := start(fred, wf3.ID, map[string]any{})
 	for i := 0; i < 4; i++ {
 		if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_instances SET wake_at=now() WHERE id=$1 AND wake_at IS NOT NULL`, c3.ID); err != nil {

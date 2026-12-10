@@ -1874,6 +1874,7 @@
  "element.untitled": "(ohne Titel)",
  "draft.exists": "Es gibt einen Entwurf dieser Seite (zuletzt von {user}, {date}).",
  "draft.scheduled_for": "Veröffentlichung geplant: {date}",
+ "draft.schedule_ends_on_change": "Speichert eine andere Person als die, die sie geplant hat, den Entwurf, endet die geplante Veröffentlichung.",
  "draft.load": "Entwurf laden",
  "draft.discard": "Entwurf verwerfen",
  "draft.discarded": "Entwurf verworfen.",

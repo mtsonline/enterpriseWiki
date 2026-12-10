@@ -1874,6 +1874,7 @@
  "element.untitled": "(untitled)",
  "draft.exists": "There is a draft of this page (last changed by {user}, {date}).",
  "draft.scheduled_for": "Publication scheduled: {date}",
+ "draft.schedule_ends_on_change": "If someone other than the person who scheduled it saves the draft, the scheduled publication ends.",
  "draft.load": "Load draft",
  "draft.discard": "Discard draft",
  "draft.discarded": "Draft discarded.",

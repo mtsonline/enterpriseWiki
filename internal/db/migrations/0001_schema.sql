@@ -251,11 +251,15 @@ CREATE TABLE element_revisions (
     comment     text NOT NULL DEFAULT '',
     restored_from int,
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- whose rights the definition in the body runs with (workflow steps,
+    -- form targets): who last changed it, not who last saved (content.Definer)
+    definer_id  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     UNIQUE (element_id, lang, rev)
 );
 CREATE INDEX element_revisions_time ON element_revisions(element_id, created_at);
 CREATE INDEX element_revisions_author ON element_revisions(created_by, created_at DESC); -- pages edited by a person (dashboard)
+CREATE INDEX element_revisions_definer ON element_revisions(definer_id) WHERE definer_id IS NOT NULL; -- deleting a person (ON DELETE SET NULL)
 
 -- Secrets of element bodies (signing keys of webhooks of workflows and
 -- forms), kept outside of the body; sealed as secrets.mode says. A secret

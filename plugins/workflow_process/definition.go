@@ -725,6 +725,12 @@ func (Type) Prepare(ctx context.Context, svc *content.Service, categoryID int64,
 	return json.Marshal(d)
 }
 
+// SameDefinition (content.Definer): the steps run as the person who last
+// changed anything but the description and the label of the start button.
+func (Type) SameDefinition(a, b json.RawMessage) bool {
+	return content.SameBodyExcept(a, b, "description", "start_label")
+}
+
 // SecretRefs implements content.SecretHolder.
 func (Type) SecretRefs(body json.RawMessage) []string {
 	d, err := Decode(body)
