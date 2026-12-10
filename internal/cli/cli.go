@@ -172,6 +172,9 @@ Plugins
   plugin sdk remove ID          remove an installed plugin; its data stays
   plugin sdk keys               the keys the wiki trusts for packages (change them with a
                                 request of the action core.plugins.sdk.keys: keys request)
+  plugin sdk revocations [import FILE]
+                                the revocation list of the project the wiki has; import a
+                                newer one signed by the project (instance administrators)
   plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID
                                 the outbox of an SDK plugin: waiting or failed entries;
                                 try a failed one again or discard it (audit log)
