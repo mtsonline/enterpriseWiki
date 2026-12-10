@@ -257,6 +257,7 @@ The upper bounds are limits of the expert settings (*Administration → Expert s
 - **Database:** no function takes a second connection while it holds a transaction open; additionally PostgreSQL ends transactions that wait for longer than 60 seconds. So many simultaneous comments or case starts cannot block the pool.
 - **Log:** values are limited (without a signed-in user 1 kB, otherwise 64 kB per before/after value, settable as `core.audit.*`; shortened texts note their original length); the free-text search in the before/after states covers the last 90 days without a start date.
 - **Live editing:** at most 5 connections of one person and 50 people per page.
+- **Errors in background work:** a program error (panic) in work that runs on its own – reading feeds, the database connections and network requests of SDK plugins, their calls to the wiki, live editing, sending e-mail, the checks for updates – ends only that work, never the wiki. Loops that run all the time (events, settings, maintenance) start again with the next round. The server log names it as `background work panicked`, with the stack. A plugin learns no details.
 
 ## Log (audit log)
 

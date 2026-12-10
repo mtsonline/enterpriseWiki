@@ -41,6 +41,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 )
 
@@ -178,12 +179,12 @@ func (s *Server) Serve(ctx context.Context) error {
 			return context.WithValue(ctx, connKey{}, c)
 		},
 	}
-	go func() {
+	safe.Go(s.log, "plugin runner: end", func() {
 		<-ctx.Done()
 		_ = srv.Close()
 		s.endAll()
-	}()
-	go s.endOrphans(ctx)
+	})
+	safe.Go(s.log, "plugin runner: orphans", func() { s.endOrphans(ctx) })
 	s.log.Info("plugin runner listening", "socket", s.cfg.Socket, "programs", s.cfg.Programs, "data", s.cfg.Data)
 	err = srv.Serve(lis)
 	if errors.Is(err, http.ErrServerClosed) {
@@ -337,10 +338,10 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 	}
 	handle := hex.EncodeToString(raw)
 	pr := &proc{p: p, id: req.ID, done: make(chan struct{}), asked: time.Now()}
-	go func() {
+	safe.Go(s.log, "plugin runner: waiting", func() {
 		pr.err = <-p.Exited()
 		close(pr.done)
-	}()
+	})
 	s.mu.Lock()
 	s.procs[handle] = pr
 	s.mu.Unlock()

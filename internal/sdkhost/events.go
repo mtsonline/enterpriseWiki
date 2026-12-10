@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -73,7 +74,16 @@ func (s *eventService) Subscribe(stream grpc.BidiStreamingServer[pluginv1.EventF
 	credit := clampCredit(int(start.GetCredit()), limit)
 
 	flows := make(chan flow, 16)
-	go s.read(ctx, stream, flows)
+	// the stream carries what the plugin sends: a panic while reading it
+	// ends this stream with an error, not the wiki
+	safe.Go(nil, "plugin events: reading", func() {
+		if err := safe.Do(nil, "plugin events: reading", func() error { s.read(ctx, stream, flows); return nil }); err != nil {
+			select {
+			case flows <- flow{err: status.Error(codes.Internal, "internal error")}:
+			case <-ctx.Done():
+			}
+		}
+	})
 
 	beat := s.heartbeat
 	if beat <= 0 {

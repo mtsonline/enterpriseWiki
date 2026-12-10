@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // The outbox of a plugin: consequences of its work (an audit event, later
@@ -419,7 +421,9 @@ func (o *Outbox) Run(ctx context.Context) {
 		poll = 30 * time.Second
 	}
 	for ctx.Err() == nil {
-		if err := o.listen(ctx, poll); err != nil && ctx.Err() == nil {
+		// the entries come from the plugin: a panic while taking them over
+		// ends this round only, as an error (with the pause)
+		if err := safe.Do(o.Log, "plugin outbox", func() error { return o.listen(ctx, poll) }); err != nil && ctx.Err() == nil {
 			o.Log.Warn("plugin outbox", "plugin", o.PluginID, "err", err)
 			select {
 			case <-ctx.Done():

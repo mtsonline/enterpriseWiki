@@ -28,6 +28,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
@@ -475,12 +476,13 @@ func idOf(m *sdkplugins.Manager, pkgID int64) string {
 func (in *Instance) followSDKPackages() {
 	ctx := in.pluginsCtx
 	sync := func() {
-		if err := in.syncSDKNow(ctx); err != nil && ctx.Err() == nil {
+		// a panic ends this round only: the next comes with the next tick
+		if err := safe.Do(in.Log, "SDK packages: syncing", func() error { return in.syncSDKNow(ctx) }); err != nil && ctx.Err() == nil {
 			in.Log.Warn("SDK packages: syncing failed", "err", err)
 		}
 	}
 	in.pluginsWG.Add(2)
-	go func() {
+	safe.Go(in.Log, "SDK packages: syncing", func() {
 		defer in.pluginsWG.Done()
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -492,11 +494,11 @@ func (in *Instance) followSDKPackages() {
 			case <-t.C:
 			}
 		}
-	}()
-	go func() {
+	})
+	safe.Go(in.Log, "SDK packages: listening", func() {
 		defer in.pluginsWG.Done()
 		for ctx.Err() == nil {
-			err := func() error {
+			err := safe.Do(in.Log, "SDK packages: listening", func() error {
 				c, err := in.Shared.Acquire(ctx)
 				if err != nil {
 					return err
@@ -512,7 +514,7 @@ func (in *Instance) followSDKPackages() {
 					}
 					sync()
 				}
-			}()
+			})
 			if err != nil && ctx.Err() == nil {
 				in.Log.Warn("SDK packages: listening failed, trying again", "err", err)
 				select {
@@ -521,7 +523,7 @@ func (in *Instance) followSDKPackages() {
 				}
 			}
 		}
-	}()
+	})
 }
 
 // waitSDKNodes (cluster, plan P5c, part 4): the package lies unpacked in

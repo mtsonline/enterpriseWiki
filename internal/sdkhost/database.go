@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // databaseSocketName is the name libpq and pgx look for in the directory
@@ -25,13 +27,13 @@ const databaseSocketName = ".s.PGSQL.5432"
 func (p *Plugin) prepareDatabase() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
+	safe.Go(p.log, "plugin database: stop", func() {
 		select {
 		case <-p.stop:
 			cancel()
 		case <-ctx.Done():
 		}
-	}()
+	})
 	err := p.spec.Database.Prepare(ctx)
 	switch {
 	case errors.Is(err, ErrSpawnRefused):

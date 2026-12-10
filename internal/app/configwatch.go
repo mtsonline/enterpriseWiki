@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Changes of the settings reach every process at once: a save sends a
@@ -70,7 +72,8 @@ func (a *App) ConfigWake() <-chan struct{} { return a.Instance.configWatch.subsc
 func (in *Instance) ListenConfig(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
-		err := in.listenConfig(ctx, func() { wait = time.Second })
+		// a panic ends this round only: listening starts again
+		err := safe.Do(in.Log, "listening for settings", func() error { return in.listenConfig(ctx, func() { wait = time.Second }) })
 		if ctx.Err() != nil {
 			return
 		}

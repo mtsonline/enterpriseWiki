@@ -258,6 +258,7 @@ Die Obergrenzen sind Grenzwerte der Experteneinstellungen (*Administration → E
 - **Datenbank:** Keine Funktion holt eine zweite Verbindung, solange sie eine Transaktion offen hält; zusätzlich beendet PostgreSQL Transaktionen, die länger als 60 Sekunden warten. So können viele gleichzeitige Kommentare oder Vorgangsstarts den Pool nicht blockieren.
 - **Protokoll:** Werte werden begrenzt (ohne angemeldeten Benutzer 1 kB, sonst 64 kB je Vorher-/Nachher-Wert, einstellbar als `core.audit.*`; gekürzte Texte vermerken ihre ursprüngliche Länge), die Freitextsuche in den Zuständen vorher/nachher umfasst ohne Startdatum die letzten 90 Tage.
 - **Live-Bearbeitung:** höchstens 5 Verbindungen einer Person und 50 Personen je Seite.
+- **Fehler in Hintergrundarbeit:** Ein Programmfehler (Panik) in Arbeit, die für sich läuft, beendet nur diese Arbeit, nie das Wiki. Das gilt für das Lesen von Feeds, die Datenbank-Verbindungen und Netzwerk-Anfragen von SDK-Plugins, ihre Aufrufe an das Wiki, die Live-Bearbeitung, den E-Mail-Versand und die Prüfung auf Updates. Schleifen, die ständig laufen (Ereignisse, Einstellungen, Wartung), beginnen mit der nächsten Runde neu. Das Server-Protokoll nennt sie als `background work panicked`, mit dem Stack. Ein Plugin erfährt keine Einzelheiten.
 
 ## Protokoll (Audit-Log)
 

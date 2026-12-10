@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Message types of y-protocols (first byte of a binary message) that are
@@ -223,8 +225,8 @@ func (h *Hub) Serve(ctx context.Context, c *websocket.Conn, key string, u User, 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// writer
-	go func() {
+	// writer; a panic in it ends this connection (cancel), not the wiki
+	safe.Go(nil, "collaborative editing: writer", func() {
 		defer cancel()
 		ping := time.NewTicker(pingEvery)
 		recheck := time.NewTicker(RecheckEvery)
@@ -258,7 +260,7 @@ func (h *Hub) Serve(ctx context.Context, c *websocket.Conn, key string, u User, 
 				}
 			}
 		}
-	}()
+	})
 
 	// reader
 	tokens, last := float64(2*ratePerSec), time.Now()

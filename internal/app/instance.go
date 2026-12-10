@@ -27,6 +27,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
@@ -630,7 +631,8 @@ func (in *Instance) RunSync(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := in.Sync(ctx); err != nil && ctx.Err() == nil {
+			// a panic ends this round only
+			if err := safe.Do(in.Log, "site sync", func() error { return in.Sync(ctx) }); err != nil && ctx.Err() == nil {
 				in.Log.Error("site sync", "err", err)
 			}
 		}

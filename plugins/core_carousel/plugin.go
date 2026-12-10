@@ -35,6 +35,7 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 //go:embed plugin.json
@@ -308,7 +309,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		if len(out.Feeds) > 0 {
-			go func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), *out) }()
+			// the feeds are read from other servers
+			safe.Go(p.host.Log, "carousel feeds", func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), *out) })
 		}
 		if id == 0 {
 			return h.Created{V: out}, nil
