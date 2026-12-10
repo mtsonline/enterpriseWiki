@@ -2576,6 +2576,7 @@
  "scim.url": "Tenant-URL",
  "scim.token": "Token (Secret Token)",
  "scim.no_provider": "Richten Sie zuerst ein Anmeldeverfahren ein (z. B. OpenID Connect).",
+ "scim.admins_only": "Nur Administratoren legen Zugänge an und erneuern ihre Tokens: Ein Token ändert viele Konten. Löschen können Sie einen Zugang, zum Beispiel wenn sein Token bekannt geworden ist.",
  "mfa.step_title": "Anmeldung bestätigen",
  "mfa.step_help": "Bestätigen Sie die Anmeldung mit Faktor {factor}.",
  "mfa.choose": "Womit bestätigen?",

@@ -5678,4 +5678,25 @@ var traps = []trap{
 		New:  "	if err != nil || at == nil {",
 		Pkg:  "./internal/server/", Tests: "^TestDraftsAndTemplates$",
 	},
+	{
+		ID: "scim.manager-issues-token", About: "a user manager who is no administrator issues a SCIM token (review U2)",
+		File: "internal/auth/scim.go",
+		Old:  "	if !identity.From(ctx).Admin() {\n		return apperr.Forbidden(\"only administrators create SCIM accesses and renew their tokens\")",
+		New:  "	if false {\n		return apperr.Forbidden(\"only administrators create SCIM accesses and renew their tokens\")",
+		Pkg:  "./internal/server/", Tests: "^TestSCIM$",
+	},
+	{
+		ID: "scim.approver-silent", About: "the directory changes an approver of key actions without telling the others",
+		File: "internal/auth/scim.go",
+		Old:  "	return s.noticeApprover(ctx, tx, id)\n}",
+		New:  "	return nil\n}",
+		Pkg:  "./internal/server/", Tests: "^TestSCIM$",
+	},
+	{
+		ID: "scim.approver-sync-noise", About: "every sync of the directory tells the approvers, also without change",
+		File: "internal/auth/scim.go",
+		Old:  "		if same {\n			return nil\n		}",
+		New:  "		if same && false {\n			return nil\n		}",
+		Pkg:  "./internal/server/", Tests: "^TestSCIM$",
+	},
 }
