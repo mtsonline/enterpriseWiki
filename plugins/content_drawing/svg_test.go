@@ -50,6 +50,8 @@ func TestCleanSVGRefuses(t *testing.T) {
 	font := "d09GMg==" // "wOF2"
 	for name, in := range map[string]string{
 		"script":           head(`<script>alert(1)</script>`),
+		"empty script":     head(`<script/>`),
+		"animation":        head(`<rect width="1" height="1"><set/></rect>`),
 		"event":            head(`<rect onload="alert(1)" width="1" height="1"/>`),
 		"image":            head(`<image href="https://example.com/x.png"/>`),
 		"xlink":            head(`<use xlink:href="#a" xmlns:xlink="http://www.w3.org/1999/xlink"/>`),
