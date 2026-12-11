@@ -26,6 +26,8 @@ export interface Tokens extends Palette {
   font: string; heading_font: string; scale: number; radius: number; content_width: number; logo: string;
   /** the size of the headings in the content: one of LIMITS.headings */
   headings: string;
+  /** how the headings of the second level look: one of LIMITS.heading_styles */
+  heading_style: string;
 }
 export interface Block {
   id: string; kind: 'content' | 'area' | 'brand'; role: 'navigation' | 'complementary' | 'region' | 'none';
@@ -35,10 +37,14 @@ export interface Block {
   sticky?: boolean; collapsible?: boolean;
   /** the lowest height in rem (0 or none: as high as its content) */
   height?: number;
+  /** lines at the edges of the area */
+  lines?: ('top' | 'bottom' | 'start' | 'end')[];
 }
 export interface View { stack: boolean; hidden?: string[]; drawer?: string[]; widths?: Record<string, number> }
 export interface Row {
-  id: string; role: 'banner' | 'contentinfo' | 'none'; width: 'full' | 'content'; background: 'page' | 'subtle' | 'header' | 'footer';
+  id: string; role: 'banner' | 'contentinfo' | 'none'; width: 'full' | 'content'; background: 'page' | 'subtle' | 'header' | 'footer' | 'primary';
+  /** lines across the row at its top and bottom edge */
+  lines?: ('top' | 'bottom')[];
   blocks: Block[]; desktop?: Pick<View, 'drawer'> & Partial<View>; tablet?: View; mobile?: View;
   /** a footer row whose blocks open and close on the phone */
   collapse_mobile?: boolean;
@@ -148,10 +154,22 @@ export function designCSS(d: Design, cls: string): string {
     out.push(`${s} main h1 { font-size: clamp(${rem(2)}, 3.4vw, ${rem(2.75)}); line-height: 1.2; }`,
       `${s} main h2 { font-size: clamp(${rem(1.45)}, 2.4vw, ${rem(1.9)}); line-height: 1.2; }`, `${s} main h3 { font-size: ${rem(1.25)}; }`);
   }
+  // the headings of the second level: underlined in their colour or as a
+  // bar in the main colour (on_primary on primary: a checked pair)
+  if (k.heading_style === 'underline') {
+    out.push(`${s} main h2 { border-bottom: 1px solid var(--ew-heading); padding-bottom: .15em; }`);
+  } else if (k.heading_style === 'bar') {
+    out.push(`${s} main h2 { background: var(--ew-primary); color: var(--ew-on-primary); padding: .35em .5em .35em .75em; border-radius: var(--ew-radius); }`,
+      `${s} main h2 :is(a, a:visited) { color: inherit; }`);
+  }
   const tablet: string[] = [];
   const mobile: string[] = [];
+  // a line at an edge: in the colour of the borders where it is (header,
+  // footer and primary rows give it the colour of their text)
+  const edge: Record<string, string> = { top: 'border-top', bottom: 'border-bottom', start: 'border-inline-start', end: 'border-inline-end' };
   for (const r of d.rows) {
     const rs = `${s} .ewd-row[data-row="${r.id}"]`;
+    for (const l of r.lines ?? []) if (edge[l]) out.push(`${rs} { ${edge[l]}: 1px solid var(--ew-border); }`);
     // an open drawer takes its own line: on the desktop too, the row wraps then
     if (viewOf(d, r, 'desktop').drawer.length) out.push(`${rs} > .ewd-inner { flex-wrap: wrap; }`);
     for (const b of r.blocks) {
@@ -162,6 +180,7 @@ export function designCSS(d: Design, cls: string): string {
       out.push(`${bs} { ${flex(b.width, 'desktop')} }`);
       // the lowest height (it grows with its content, nothing is cut off)
       if (Number(b.height) > 0) out.push(`${bs} { min-height: ${Number(b.height)}rem; }`);
+      for (const l of b.lines ?? []) if (edge[l]) out.push(`${bs} { ${edge[l]}: 1px solid var(--ew-border); }`);
       // behind a button also on the desktop (and so in every view)
       if (viewOf(d, r, 'desktop').drawer.includes(b.id)) out.push(...drawerRules(r, b, rs, bs));
       for (const [view, list] of [['tablet', tablet], ['mobile', mobile]] as const) {

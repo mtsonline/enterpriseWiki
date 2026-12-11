@@ -191,6 +191,18 @@ func TestDemo(t *testing.T) {
 		if len(st.Skipped) != 0 {
 			t.Fatalf("demo parts left out: %v", st.Skipped)
 		}
+		// the university: in its template of data, with the blocks the demo
+		// places in the frame (light and dark in the footer) for that template
+		var uniTpl string
+		var frame int
+		if err := e.app.DB.QueryRow(context.Background(), `SELECT c.template, (SELECT count(*) FROM placements p WHERE p.level='category' AND p.target=c.id::text
+			AND p.template=c.template AND p.block='core.scheme' AND p.position='footer' AND p.include_pages AND p.include_subcategories)
+			FROM categories c WHERE c.titles->>'en' = 'University (example)'`).Scan(&uniTpl, &frame); err != nil {
+			t.Fatal(err)
+		}
+		if uniTpl != "core.template/example-university" || frame == 0 {
+			t.Errorf("demo university: template %q, %d blocks of the frame", uniTpl, frame)
+		}
 		if c := admin.do("POST", "/api/v1/admin/demo", nil, nil); c != 409 {
 			t.Fatalf("second demo: %d", c)
 		}
