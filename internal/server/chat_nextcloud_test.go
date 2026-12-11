@@ -11,10 +11,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 )
@@ -261,4 +264,130 @@ func nextRandom() int {
 	defer randomSeq.Unlock()
 	randomSeq.n++
 	return randomSeq.n
+}
+
+// TestChatNextcloudReal runs the bot against a real Nextcloud with Talk
+// (tests/nextcloud/start.sh): the bot is installed with occ, alice links
+// her account by sending the code in a conversation, gets a notification
+// there and searches. Without EWIKI_TEST_NEXTCLOUD_URL it is skipped.
+func TestChatNextcloudReal(t *testing.T) {
+	base := os.Getenv("EWIKI_TEST_NEXTCLOUD_URL")
+	if os.Getenv("EWIKI_TEST_DATABASE_URL") == "" || base == "" {
+		t.Skip("needs EWIKI_TEST_DATABASE_URL and EWIKI_TEST_NEXTCLOUD_URL (tests/nextcloud/start.sh)")
+	}
+	container, ncUser, ncPW := os.Getenv("EWIKI_TEST_NEXTCLOUD_CONTAINER"), os.Getenv("EWIKI_TEST_NEXTCLOUD_USER"), os.Getenv("EWIKI_TEST_NEXTCLOUD_PASSWORD")
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	secret := strings.Repeat("0123456789abcdef", 4)
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"chat.nextcloud": map[string]any{"url": base, "bot_secret": secret, "insecure_http": true}}}, nil, 200)
+	admin.must("POST", "/api/v1/x/chat.nextcloud/test", nil, nil, 200)
+
+	occ := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("docker", append([]string{"exec", "-u", "www-data", container, "php", "occ"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("occ %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	// the OCS API of Talk as alice
+	ocs := func(method, path string, form url.Values) map[string]any {
+		t.Helper()
+		req, _ := http.NewRequest(method, base+"/ocs/v2.php/apps/spreed/api/"+path, strings.NewReader(form.Encode()))
+		req.SetBasicAuth(ncUser, ncPW)
+		req.Header.Set("OCS-APIRequest", "true")
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out struct {
+			OCS struct {
+				Data any `json:"data"`
+			} `json:"ocs"`
+		}
+		body, _ := io.ReadAll(res.Body)
+		if res.StatusCode >= 300 || json.Unmarshal(body, &out) != nil {
+			t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, body)
+		}
+		if m, ok := out.OCS.Data.(map[string]any); ok {
+			return m
+		}
+		return map[string]any{"list": out.OCS.Data}
+	}
+	// the bot, installed as the administration of Nextcloud does it
+	hook := e.srv.URL + "/api/v1/x/chat.nextcloud/webhook"
+	var bot struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(occ("talk:bot:install", "--output=json", "--feature", "webhook", "--feature", "response", "Wiki", secret, hook)), &bot); err != nil || bot.ID == 0 {
+		t.Fatalf("bot: %v %+v", err, bot)
+	}
+	room := ocs("POST", "v4/room", url.Values{"roomType": {"3"}, "roomName": {"Wiki test"}})
+	token, _ := room["token"].(string)
+	if token == "" {
+		t.Fatalf("room: %v", room)
+	}
+	occ("talk:bot:setup", fmt.Sprint(bot.ID), token)
+	say := func(text string) { ocs("POST", "v1/chat/"+token, url.Values{"message": {text}}) }
+	// the messages of the bot in the conversation (polled: Talk may send
+	// the webhook in the background)
+	botSaid := func(want string) string {
+		t.Helper()
+		deadline := time.Now().Add(60 * time.Second)
+		for time.Now().Before(deadline) {
+			_ = e.app.Workers.RunOnce(context.Background(), "chat.nextcloud.outbox")
+			list, _ := ocs("GET", "v1/chat/"+token+"?lookIntoFuture=0&limit=50", nil)["list"].([]any)
+			for _, x := range list {
+				m, _ := x.(map[string]any)
+				if m["actorType"] == "bots" && strings.Contains(fmt.Sprint(m["message"]), want) {
+					return fmt.Sprint(m["message"])
+				}
+			}
+			time.Sleep(time.Second)
+		}
+		t.Fatalf("the bot did not say %q", want)
+		return ""
+	}
+
+	// alice links the wiki account rea
+	var rea struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rea", "password": "Passw0rd!Passw0rd"}, &rea, 201)
+	u := e.client()
+	u.login("rea", "Passw0rd!Passw0rd")
+	var code struct {
+		Command string `json:"command"`
+	}
+	u.must("POST", "/api/v1/x/chat.nextcloud/me/code", nil, &code, 201)
+	say(code.Command)
+	botSaid("Wiki test")
+	var link struct {
+		Linked   bool   `json:"linked"`
+		TalkUser string `json:"talk_user"`
+	}
+	u.must("GET", "/api/v1/x/chat.nextcloud/me", nil, &link, 200)
+	if !link.Linked || link.TalkUser != "users/"+ncUser {
+		t.Fatalf("link: %+v", link)
+	}
+	// a notification arrives in Talk
+	if _, err := e.app.Notify.Send(context.Background(), []int64{rea.ID}, notify.Message{Kind: "share", Link: "/e/1",
+		Text: func(string) (string, string) { return "Shared: the real plan", "" }}); err != nil {
+		t.Fatal(err)
+	}
+	botSaid("Shared: the real plan")
+	// search with the rights of rea
+	var cat struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": rea.ID, "permissions": 1}, nil, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Wombat page", "lang": "en",
+		"body": map[string]any{"format": "markdown", "source": "wombat"}}, nil, 201)
+	say("/wiki search wombat")
+	botSaid("Wombat page")
 }

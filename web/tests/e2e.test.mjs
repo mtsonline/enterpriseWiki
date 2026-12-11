@@ -11269,6 +11269,54 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
   }
 });
 
+test('Nextcloud Talk: the administration page, link the Talk account with a code, what notifications carry, end the link', async () => {
+  const secret = `e2e-secret-of-the-bot-${run}-0123456789abcdef`;
+  const cloud = 'https://cloud.example.com';
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['chat.nextcloud'] ?? {};
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': { url: cloud, bot_secret: secret } } });
+  try {
+    await page.goto(`${BASE}/app/admin/talk`);
+    const cmd = page.locator('pre.ew-code code').first();
+    await cmd.waitFor();
+    assert.match(await cmd.innerText(), /occ talk:bot:install .*\/api\/v1\/x\/chat\.nextcloud\/webhook"$/);
+    await page.getByText(/linked accounts: \d+|verbundene konten: \d+/i).waitFor();
+    await a11y('Nextcloud Talk administration');
+    // the profile: a code to send to the bot
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#talk');
+    await sec.getByRole('button', { name: /^(link talk account|talk-konto verbinden)$/i }).click();
+    const code = sec.locator('pre.ew-code code');
+    await code.waitFor();
+    const command = await code.innerText();
+    assert.match(command, /^\/wiki link [A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    await a11y('profile with a code for Nextcloud Talk');
+    // the bot's webhook as Nextcloud Talk sends it (signed with the secret)
+    const body = JSON.stringify({ type: 'Create', actor: { type: 'Person', id: `users/e2e${run}`, name: 'E2E' },
+      object: { type: 'Note', id: '1', name: 'message', content: JSON.stringify({ message: command, parameters: {} }), mediaType: 'text/markdown' },
+      target: { type: 'Collection', id: `room${run}`, name: 'Note to self' } });
+    const random = createHmac('sha256', 'random').update(`${run}${Date.now()}`).digest('hex');
+    // from Talk, not from the interface (globalThis.fetch: not counted)
+    const res = await globalThis.fetch(`${BASE}/api/v1/x/chat.nextcloud/webhook`, { method: 'POST', body, headers: {
+      'Content-Type': 'application/json', 'X-Nextcloud-Talk-Backend': cloud, 'X-Nextcloud-Talk-Random': random,
+      'X-Nextcloud-Talk-Signature': createHmac('sha256', secret).update(random + body).digest('hex') } });
+    assert.equal(res.status, 200);
+    await sec.getByRole('button', { name: /^(check the link|verbindung prüfen)$/i }).click();
+    await sec.getByText(/note to self/i).waitFor();
+    // with the text of the notification: saved at once
+    await sec.getByLabel(/^(with the text of the notification|mit dem text der benachrichtigung)/i).check();
+    await page.getByText(/^(saved|gespeichert)\.$/i).first().waitFor();
+    assert.equal((await call('GET', '/api/v1/x/chat.nextcloud/me')).full_text, true);
+    await a11y('profile with a linked Talk account');
+    // end the link (asks first)
+    await sec.getByRole('button', { name: /^(end the link|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the link|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(link talk account|talk-konto verbinden)$/i }).waitFor();
+    assert.equal((await call('GET', '/api/v1/x/chat.nextcloud/me')).linked, false);
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': before } });
+  }
+});
+
 test('CrowdSec: state, lift a block, allow an address (real Local API)', async (t) => {
   const url = process.env.EWIKI_TEST_CROWDSEC_URL;
   const cscli = process.env.EWIKI_TEST_CROWDSEC_CSCLI;
