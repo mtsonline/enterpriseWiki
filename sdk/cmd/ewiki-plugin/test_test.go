@@ -19,7 +19,7 @@ func newScaffold(t *testing.T) string {
 	if err := run([]string{"new", "--sdk", sdk, "acme.time-sheet", dir}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	goIn(t, dir, "mod", "tidy")
+	prepare(t, dir)
 	return dir
 }
 
