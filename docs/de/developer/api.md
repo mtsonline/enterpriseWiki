@@ -792,6 +792,11 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/x/security.crowdsec/decisions/{id}` |
 | `GET` | `/api/v1/x/security.crowdsec/allowlist` |
 | `PUT` | `/api/v1/x/security.crowdsec/allowlist` |
+| `POST` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls/{id}/join` |
+| `GET` | `/api/v1/x/call.bigbluebutton/status` |
+| `POST` | `/api/v1/x/call.bigbluebutton/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

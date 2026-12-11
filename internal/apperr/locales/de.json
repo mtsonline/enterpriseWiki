@@ -1546,5 +1546,12 @@
  "drawing: the picture has no valid size": "Zeichnung: Das Bild hat keine gültige Größe.",
  "drawing: the scene is no drawing": "Zeichnung: Die Szene ist keine Zeichnung.",
  "drawing: the text alternative may have at most %d characters, the description %d": "Zeichnung: Der Alternativtext darf höchstens %d Zeichen haben, die Beschreibung %d.",
- "the drawing %d is not there or not visible to you": "Die Zeichnung %d gibt es nicht, oder Sie dürfen sie nicht sehen."
+ "the drawing %d is not there or not visible to you": "Die Zeichnung %d gibt es nicht, oder Sie dürfen sie nicht sehen.",
+ "BigBlueButton is not set up: enter the address of its API and the shared secret": "BigBlueButton ist nicht eingerichtet: Tragen Sie die Adresse seiner API und das gemeinsame Geheimnis ein.",
+ "BigBlueButton: %s": "BigBlueButton: %s",
+ "BigBlueButton: the address is not valid": "BigBlueButton: Die Adresse ist nicht gültig.",
+ "BigBlueButton: the address must start with https://": "BigBlueButton: Die Adresse muss mit https:// beginnen.",
+ "at most %d people per call": "höchstens %d Personen je Anruf",
+ "call not found": "Den Anruf gibt es nicht, oder Sie sind nicht eingeladen.",
+ "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf."
 }

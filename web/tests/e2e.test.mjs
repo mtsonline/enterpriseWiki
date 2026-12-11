@@ -11353,6 +11353,44 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
   }
 });
 
+test('BigBlueButton: a video call from the person page, the caller joins as moderator, the invited person gets the link', async () => {
+  // BigBlueButton for the test: answers create and getMeetings (the checksums are checked by the Go test)
+  const made = [];
+  const bbb = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    res.setHeader('Content-Type', 'text/xml');
+    if (u.pathname.endsWith('/create')) made.push(Object.fromEntries(u.searchParams));
+    if (u.pathname.endsWith('/join')) { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Meeting</title><main><h1>Meeting</h1></main>'); return; }
+    res.end('<response><returncode>SUCCESS</returncode><createTime>1765400000000</createTime><version>3.0</version></response>');
+  });
+  await new Promise((r) => bbb.listen(0, '127.0.0.1', r));
+  const api = `http://127.0.0.1:${bbb.address().port}/bigbluebutton/api`;
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['call.bigbluebutton'] ?? {};
+  const person = await call('POST', '/api/v1/admin/users', { username: `callee${run}`, display_name: `Callee ${run}`, password: `Passw0rd!${run}Passw0rd` });
+  try {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': { url: api, shared_secret: `secret-${run}`, insecure_http: true } } });
+    await page.goto(`${BASE}/app/admin/bigbluebutton`);
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.getByText(/bigbluebutton 3\.0 (answers|antwortet)/i).waitFor();
+    await a11y('BigBlueButton administration');
+    await page.goto(`${BASE}/app/people/${person.id}`);
+    const start = page.getByRole('button', { name: /^(video call|videoanruf) \(bigbluebutton\)$/i });
+    await start.waitFor();
+    const [tab] = await Promise.all([page.waitForEvent('popup'), start.click()]);
+    await tab.waitForURL(/\/bigbluebutton\/api\/join\?/);
+    const join = new URL(tab.url());
+    assert.equal(join.searchParams.get('role'), 'MODERATOR');
+    assert.equal(await tab.evaluate(() => window.opener), null, 'the tab of the call has no link to the wiki');
+    await tab.close();
+    assert.equal(made.length, 1);
+    assert.equal(made[0].guestPolicy, 'ALWAYS_DENY');
+    await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': before } });
+    bbb.close();
+  }
+});
+
 test('CrowdSec: state, lift a block, allow an address (real Local API)', async (t) => {
   const url = process.env.EWIKI_TEST_CROWDSEC_URL;
   const cscli = process.env.EWIKI_TEST_CROWDSEC_CSCLI;

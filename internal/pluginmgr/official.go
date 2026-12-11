@@ -9,6 +9,7 @@ var officialPlugins = []string{
 	"auth.local",
 	"auth.oidc",
 	"auth.shib",
+	"call.bigbluebutton",
 	"content.blog",
 	"content.category",
 	"content.drawing",

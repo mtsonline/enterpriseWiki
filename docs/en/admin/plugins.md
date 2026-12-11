@@ -379,6 +379,7 @@ Core plugins are full code with access to the database and the server. Only inst
 | `auth.ldap` | authentication | LDAP / Active Directory |
 | `auth.oidc` | authentication | OpenID Connect (Keycloak, Entra ID, …) |
 | `auth.shib` | authentication | Shibboleth / SAML 2.0 |
+| `call.bigbluebutton` | integration | video calls with BigBlueButton (version 3 or newer) from the menu on names: enter the address of the API (`https://bbb.example.com/bigbluebutton/api`) and the shared secret (`bbb-conf --secret`), checksum SHA-256 or SHA-512; https, http only with *insecure_http* for a test server. The wiki creates a meeting with a random id, guests always denied and no recording, stores who is invited and invites them with a notification of the wiki (by e-mail and in linked chats too, in the same transaction). Joining goes through the wiki, which checks the invitation (valid `call.bigbluebutton.hours`, default 12) and only then makes the signed join address (caller as moderator, the others as viewers); the secret never leaves the server. Only people the caller may find can be invited (at most `call.bigbluebutton.invitees`). Permissions `call.bigbluebutton.call` (every signed-in person by default) and `call.bigbluebutton.manage`; starting a call is audited |
 | `mfa.totp` | sign-in factor | code of an authenticator app (RFC 6238) |
 | `mfa.email` | sign-in factor | one-time code by e-mail to the primary address |
 | `mfa.network` | sign-in factor | allowed networks per person (silent factor, optionally enforced for all sessions, API keys and feed links) |

@@ -2114,6 +2114,34 @@ var traps = []trap{
 	},
 	// ---------------------------------------------------------------- CrowdSec
 	{
+		ID: "bbb.anyone-joins", About: "a person who was not invited joins a video call",
+		File: "plugins/call_bigbluebutton/plugin.go",
+		Old:  "JOIN plugin_bbb_call_members m ON m.call_id=c.id AND m.user_id=$2 WHERE c.id=$1 AND c.expires_at > now()`, callID, pr.UserID)",
+		New:  "LEFT JOIN plugin_bbb_call_members m ON m.call_id=c.id AND m.user_id=$2 WHERE c.id=$1 AND c.expires_at > now()`, callID, pr.UserID)",
+		Pkg:  "./internal/server/", Tests: "^TestBigBlueButton$",
+	},
+	{
+		ID: "bbb.no-expiry", About: "an expired invitation to a video call still lets people join",
+		File: "plugins/call_bigbluebutton/plugin.go",
+		Old:  "AND m.user_id=$2 WHERE c.id=$1 AND c.expires_at > now()`",
+		New:  "AND m.user_id=$2 WHERE c.id=$1`",
+		Pkg:  "./internal/server/", Tests: "^TestBigBlueButton$",
+	},
+	{
+		ID: "bbb.invite-anyone", About: "people the caller may not find can be invited to a video call",
+		File: "plugins/call_bigbluebutton/plugin.go",
+		Old:  "\t\tif !ok[x] {",
+		New:  "\t\tif !ok[x] && false {",
+		Pkg:  "./internal/server/", Tests: "^TestBigBlueButton$",
+	},
+	{
+		ID: "bbb.all-moderators", About: "invited people join a video call as moderators",
+		File: "plugins/call_bigbluebutton/plugin.go",
+		Old:  "SELECT $1, u, u=$2 FROM unnest($3::bigint[]) u",
+		New:  "SELECT $1, u, true FROM unnest($3::bigint[]) u",
+		Pkg:  "./internal/server/", Tests: "^TestBigBlueButton$",
+	},
+	{
 		ID: "crowdsec.stale-session", About: "an API key or an old session changes the allowed addresses of CrowdSec",
 		File: "plugins/security_crowdsec/plugin.go",
 		Old:  "\treturn auth.RequireFreshSession(r.Context())\n}",
