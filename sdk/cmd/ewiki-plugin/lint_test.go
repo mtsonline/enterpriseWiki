@@ -119,7 +119,7 @@ func TestLintGo(t *testing.T) {
 	if err := run([]string{"new", "--sdk", sdk, "acme.sheet", dir}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	goIn(t, dir, "mod", "tidy")
+	prepare(t, dir)
 	write(t, filepath.Join(dir, "extra.go"), "package main\nfunc   extra( )  {}\n")
 	var log bytes.Buffer
 	if err := run([]string{"lint", dir}, &log); err == nil || !strings.Contains(log.String(), "extra.go: error: not formatted") {

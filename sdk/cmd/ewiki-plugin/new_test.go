@@ -9,8 +9,23 @@ import (
 	"testing"
 )
 
-// goIn runs a command of Go in dir without the network: the scaffold
-// needs nothing the SDK does not need itself (its modules are in the cache).
+// prepare makes a new plugin ready to build without the network: the
+// scaffold needs no module the SDK does not need itself, so the checksums
+// of the SDK are enough and the module cache of the SDK tests has them.
+// (go mod tidy would also look for the modules of the tests of every
+// dependency, which are not in the cache.)
+func prepare(t *testing.T, dir string) {
+	t.Helper()
+	sum, err := os.ReadFile("../../go.sum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// goIn runs a command of Go in dir without the network (see prepare).
 func goIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("go", args...)
@@ -40,7 +55,7 @@ func TestNewPlugin(t *testing.T) {
 			t.Fatalf("%s: %v", f, err)
 		}
 	}
-	goIn(t, dir, "mod", "tidy")
+	prepare(t, dir)
 	if out := goIn(t, dir, "test", "./..."); !strings.Contains(out, "ok") {
 		t.Fatalf("go test: %s", out)
 	}
