@@ -139,6 +139,11 @@ func (t *Type) EmptyBody() json.RawMessage {
 	return json.RawMessage(`{"format":"markdown","source":""}`)
 }
 
+// ConvertsFrom implements content.Convertible: shared notes have the same
+// body and may become a page. A type that embeds Type declares its own
+// list (it would inherit this one otherwise).
+func (t *Type) ConvertsFrom() []string { return []string{"content.notes"} }
+
 // Decode parses and validates a body.
 func Decode(raw json.RawMessage) (*Body, error) {
 	var b Body

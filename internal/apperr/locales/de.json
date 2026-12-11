@@ -1572,5 +1572,9 @@
  "the page the link leads to was not found": "Die Seite, zu der der Link führt, wurde nicht gefunden",
  "url: an address starting with https:// (or http://)": "url: eine Adresse, die mit https:// (oder http://) beginnt",
  "url: an address without user name or password": "url: eine Adresse ohne Benutzername und Passwort",
- "url: at most %d characters": "url: höchstens %d Zeichen"
+ "url: at most %d characters": "url: höchstens %d Zeichen",
+ "an element of an instance (a blog post …) keeps its type": "Ein Element einer Instanz (ein Blog-Beitrag …) behält seinen Typ",
+ "the content in %s does not fit the type %q: %v": "Der Inhalt in %s passt nicht zum Typ %q: %v",
+ "the element was changed meanwhile": "Das Element wurde inzwischen geändert",
+ "this element cannot change to the type %q": "Dieses Element kann nicht in den Typ %q wechseln"
 }

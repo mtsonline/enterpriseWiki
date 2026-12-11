@@ -5181,6 +5181,29 @@ test('start page of a category: the box in the properties of a page places it, i
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
+test('change type: a page becomes shared notes from the edit mode, with a new version', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Types ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Round ${run}`, body: { format: 'markdown', source: 'Agenda of the round' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  try {
+    await page.getByRole('button', { name: /^(change type|typ wechseln)$/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(new type|neuer typ)/i).selectOption('content.notes');
+    await a11y('dialog to change the type');
+    await dlg.getByRole('button', { name: /^(change type|typ wechseln)$/i }).click();
+    await page.getByText(/(the type was changed|der typ wurde gewechselt)/i).first().waitFor();
+    await page.locator('.ewn').waitFor();
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).type, 'content.notes');
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}/revisions?lang=en`)).length, 2);
+  } finally {
+    const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+    if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  }
+});
+
 test('page from another category: shows the original, editing goes to the original and comes back, on the start page', async () => {
   const a = await call('POST', '/api/v1/categories', { titles: { en: `Source ${run}` } });
   const b = await call('POST', '/api/v1/categories', { titles: { en: `Shown ${run}` } });

@@ -258,6 +258,28 @@ func (s *Server) routesElements() {
 		}
 		return s.app.Content.GetRevision(r.Context(), id, r.PathValue("lang"), int(rev))
 	})
+	// action: core.elements.types
+	s.handle("GET /api/v1/elements/{id}/types", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.TypeChoices(r.Context(), id)
+	})
+	// action: core.elements.change_type
+	s.handle("PUT /api/v1/elements/{id}/type", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Type string `json:"type"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.ChangeType(r.Context(), id, in.Type)
+	})
 	// action: core.elements.restore
 	s.handle("POST /api/v1/elements/{id}/restore", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

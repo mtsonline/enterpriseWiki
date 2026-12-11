@@ -712,6 +712,15 @@ function manageActions(el: ElementView): HTMLElement | null {
   if (can('edit')) actions.push(button(t('element.properties'), () => void tagsDialog(el), { variant: 'secondary' }));
   if (can('delete')) actions.push(button(t('common.move'), () => moveElementDialog(el), { variant: 'secondary' }));
   actions.push(button(t('common.duplicate'), () => void duplicateElement(el), { variant: 'secondary' }));
+  // change the type: only when the element has a compatible type (asked once in the edit mode)
+  if (can('edit')) {
+    const slot = h('span', { class: 'ew-actions-slot' });
+    actions.push(slot);
+    void api.get<{ id: string; labels: Record<string, string> }[]>(`elements/${el.id}/types`).then((list) => {
+      if (list.length) slot.replaceWith(button(t('element.change_type'), () => changeTypeDialog(el, list), { variant: 'secondary' }));
+      else slot.remove();
+    }).catch(() => slot.remove());
+  }
   if (el.permissions?.includes('grant')) {
     actions.push(button(t('erights.button'), () => void elementRightsDialog(el.id, el.title, () => navigate(location.pathname + location.search, { replace: true })), { variant: 'secondary' }));
   }
@@ -817,6 +826,18 @@ async function startPageBox(el: ElementView): Promise<{ el: HTMLElement; save: (
       invalidatePlacements();
     },
   };
+}
+
+/** Changes the type of an element to a compatible one (each language gets
+ * a new version; the old versions stay). */
+function changeTypeDialog(el: ElementView, list: { id: string; labels: Record<string, string> }[]): void {
+  const label = (x: { id: string; labels: Record<string, string> }) => x.labels[state.lang] ?? x.labels.en ?? x.id;
+  const sel = select(list.map((x) => ({ value: x.id, label: label(x) })), list[0].id);
+  formDialog(t('element.change_type_title', { title: el.title }), [h('p', { class: 'ew-help' }, t('element.change_type_help')), field(t('element.change_type_to'), sel)], t('element.change_type'), async () => {
+    await api.put(`elements/${el.id}/type`, { type: sel.value });
+    toast(t('element.type_changed'));
+    navigate(`/e/${el.id}`, { replace: true });
+  });
 }
 
 function moveElementDialog(el: ElementView): void {

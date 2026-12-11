@@ -6266,4 +6266,18 @@ var traps = []trap{
 		New:  "\tif u.User != nil && false {",
 		Pkg:  "./internal/server/", Tests: "^TestLinkElement$",
 	},
+	{
+		ID: "changetype.reader", About: "someone who may only read an element changes its type",
+		File: "internal/content/changetype.go",
+		Old:  "\tif err := s.requireElement(ctx, e, acl.Edit); err != nil {\n\t\treturn nil, err\n\t}\n\tif e.OwnerInstance != nil {\n\t\treturn nil, apperr.BadRequest(",
+		New:  "\tif err := s.requireElement(ctx, e, acl.View); err != nil {\n\t\treturn nil, err\n\t}\n\tif e.OwnerInstance != nil {\n\t\treturn nil, apperr.BadRequest(",
+		Pkg:  "./internal/server/", Tests: "^TestChangeElementType$",
+	},
+	{
+		ID: "changetype.any-type", About: "an element changes to a type that did not declare itself compatible",
+		File: "internal/content/changetype.go",
+		Old:  "\treturn ok && slices.Contains(c.ConvertsFrom(), from)",
+		New:  "\treturn ok || slices.Contains(c.ConvertsFrom(), from)",
+		Pkg:  "./internal/server/", Tests: "^TestChangeElementType$",
+	},
 }
