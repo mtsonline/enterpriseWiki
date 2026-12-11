@@ -9,7 +9,8 @@ on:
 permissions:
   contents: read
 env:
-  DB_URL: postgres://wiki:wiki@localhost:5432/wiki?sslmode=disable
+  # port 5433: BigBlueButton installs its own PostgreSQL, which expects 5432
+  DB_URL: postgres://wiki:wiki@localhost:5433/wiki?sslmode=disable
 jobs:
   bigbluebutton:
     name: BigBlueButton (real server, bbb-install)
@@ -19,7 +20,7 @@ jobs:
       postgres:
         image: postgres:${{ inputs.latest && 'latest' || '19' }} # renovate: postgres 19
         env: { POSTGRES_USER: wiki, POSTGRES_PASSWORD: wiki, POSTGRES_DB: wiki }
-        ports: ["5432:5432"]
+        ports: ["5433:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

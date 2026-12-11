@@ -1,5 +1,6 @@
 // Widgets hydrate server-rendered placeholders (<div data-ew-widget="name">)
 // inside content, e.g. the interactive part of a workflow element.
+import { hydrateMails } from './mails';
 import { hydrateOptionFrames } from './optionframes';
 import { hydrateIcons } from './icons';
 import { hydrateCode } from './codeblocks';
@@ -20,6 +21,8 @@ export function registerWidget(name: string, factory: WidgetFactory): void {
 /** Activates all widget placeholders below root (each only once). */
 export function hydrate(root: ParentNode): void {
   hydrateOptionFrames(root);
+  // addresses first: everything after sees the text as written
+  hydrateMails(root);
   hydrateIcons(root);
   // formulas first: a ```math code block becomes a formula, not code
   hydrateMath(root);

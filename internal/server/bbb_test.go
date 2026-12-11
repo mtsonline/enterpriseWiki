@@ -37,7 +37,7 @@ func (f *bbbFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	call = strings.TrimPrefix(call, "/")
 	w.Header().Set("Content-Type", "text/xml")
 	if call == "" {
-		_, _ = w.Write([]byte(`<response><returncode>SUCCESS</returncode><version>3.0</version></response>`))
+		_, _ = w.Write([]byte(`<response><returncode>SUCCESS</returncode><version>2.0</version><apiVersion>2.0</apiVersion><bbbVersion>3.0.9</bbbVersion></response>`))
 		return
 	}
 	if !f.ok(call, r.URL.RawQuery) {
@@ -88,7 +88,7 @@ func TestBigBlueButton(t *testing.T) {
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"call.bigbluebutton": map[string]any{"url": api, "shared_secret": fake.secret, "insecure_http": true}}}, nil, 200)
 	var ver map[string]string
 	admin.must("POST", "/api/v1/x/call.bigbluebutton/test", nil, &ver, 200)
-	if ver["version"] != "3.0" {
+	if ver["version"] != "3.0.9" {
 		t.Fatalf("version %v", ver)
 	}
 	b.must("POST", "/api/v1/x/call.bigbluebutton/test", nil, nil, 403)
@@ -110,7 +110,7 @@ func TestBigBlueButton(t *testing.T) {
 	if !strings.HasPrefix(call.JoinURL, api+"/join?") || ju.Query().Get("role") != "MODERATOR" || !fake.ok("join", ju.RawQuery) {
 		t.Fatalf("join of the caller: %s", call.JoinURL)
 	}
-	if len(fake.made) != 1 || fake.made[0].Get("name") != "Plan meeting" || fake.made[0].Get("guestPolicy") != "ALWAYS_DENY" || len(fake.made[0].Get("meetingID")) != 32 {
+	if len(fake.made) != 1 || fake.made[0].Get("name") != "Plan meeting" || fake.made[0].Get("guestPolicy") != "ALWAYS_ACCEPT_AUTH" || len(fake.made[0].Get("meetingID")) != 32 {
 		t.Fatalf("create: %v", fake.made)
 	}
 	// ben is invited (a notification with the link) and joins as viewer

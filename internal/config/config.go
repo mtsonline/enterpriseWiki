@@ -662,6 +662,11 @@ type Media struct {
 	// same list opens the Content-Security-Policy (form-action) for them.
 	// Empty (default): no form sends anything outside the wiki.
 	FormAllow []string `yaml:"form_allow,omitempty" json:"form_allow"`
+	// ImageWidths are the widths in pixels in which images of the media
+	// library in pages are offered (srcset): the browser loads the
+	// smallest that fills its place. Empty: the defaults
+	// (DefaultImageWidths); [0]: off (always the image itself).
+	ImageWidths []int `yaml:"image_widths,omitempty" json:"image_widths"`
 	// ImageAllow lists the servers whose images content may show, as
 	// origins (https://images.example.com). The same list opens the
 	// Content-Security-Policy (img-src) for them. Empty (default): images
@@ -689,6 +694,11 @@ type UI struct {
 	// Prerender embeds the content of a page as plain HTML for guests
 	// (search engines, visitors without JavaScript). Default true.
 	Prerender bool `yaml:"prerender" json:"prerender"`
+	// PlainEmails delivers e-mail addresses in content as they are. Default
+	// false: they are hidden from robots that collect them (encoded in the
+	// HTML, put together by the browser; "name (at) example.com" without
+	// JavaScript, also in feeds).
+	PlainEmails bool `yaml:"plain_emails,omitempty" json:"plain_emails"`
 	// PreviewImage is the image for link previews of pages without an own
 	// image (path like /api/v1/files/… or http(s) URL; "" = none).
 	PreviewImage string `yaml:"preview_image" json:"preview_image"`
@@ -1716,6 +1726,9 @@ func Validate(c *Config) error {
 			return fmt.Errorf("media.form_allow: %q is not an origin like https://news.example.com (https, lower case, no path)", o)
 		}
 	}
+	if err := validImageWidths(c.Media.ImageWidths); err != nil {
+		return err
+	}
 	if len(c.Media.ImageAllow) > MaxEmbedOrigins {
 		return fmt.Errorf("media.image_allow: at most %d servers", MaxEmbedOrigins)
 	}
@@ -1839,6 +1852,44 @@ func clone(c *Config) (*Config, error) {
 // MaxEmbedOrigins bounds media.embed_allow (each entry goes into every
 // Content-Security-Policy header).
 const MaxEmbedOrigins = 30
+
+// DefaultImageWidths are the widths of images in pages when
+// media.image_widths is empty: a phone, a tablet, a large screen.
+var DefaultImageWidths = []int{480, 960, 1600}
+
+// MaxImageWidths is the most widths (each a size kept in the cache).
+const MaxImageWidths = 6
+
+// validImageWidths checks media.image_widths: [0] (off), or up to
+// MaxImageWidths rising widths from 160 to 4000 pixels.
+func validImageWidths(ws []int) error {
+	if len(ws) == 1 && ws[0] == 0 {
+		return nil
+	}
+	if len(ws) > MaxImageWidths {
+		return fmt.Errorf("media.image_widths: at most %d widths", MaxImageWidths)
+	}
+	for i, w := range ws {
+		if w < 160 || w > 4000 {
+			return fmt.Errorf("media.image_widths: %d is not a width from 160 to 4000 pixels (0 alone: off)", w)
+		}
+		if i > 0 && w <= ws[i-1] {
+			return fmt.Errorf("media.image_widths: the widths must rise, %d after %d", w, ws[i-1])
+		}
+	}
+	return nil
+}
+
+// ImageWidths are the widths of images in pages (nil: off).
+func (c *Config) ImageWidths() []int {
+	switch {
+	case len(c.Media.ImageWidths) == 0:
+		return DefaultImageWidths
+	case len(c.Media.ImageWidths) == 1 && c.Media.ImageWidths[0] == 0:
+		return nil
+	}
+	return c.Media.ImageWidths
+}
 
 // ImageAllowed reports whether pages may show an image from src: one of
 // the wiki itself (a relative address, data:) or of a server of

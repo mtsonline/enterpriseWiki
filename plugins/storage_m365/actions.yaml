@@ -1,0 +1,147 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: storage.m365.me
+    category: CATEGORY_ACTION
+    method: GET
+    path: me
+    success_status: 200
+    summary:
+      text:
+        en: Show whether your Microsoft account is connected for files
+        de: Anzeigen, ob Ihr Microsoft-Konto für Dateien verbunden ist
+    signed_in: true
+    cli: {command: [onedrive, me]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"configured": false, "connected": false}'
+  - id: storage.m365.me.connect
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/connect
+    success_status: 201
+    summary:
+      text:
+        en: Start connecting OneDrive and SharePoint (returns the address to sign in at Microsoft)
+        de: Die Verbindung zu OneDrive und SharePoint beginnen (liefert die Adresse zur Anmeldung bei Microsoft)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [onedrive, connect]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: storage.m365.callback
+    category: CATEGORY_PROTOCOL
+    method: GET
+    path: callback
+    summary:
+      text:
+        en: Return address of the sign-in at Microsoft (redirects to the profile)
+        de: Rückkehradresse der Anmeldung bei Microsoft (leitet zum Profil weiter)
+    signed_in: true
+    safety: {changes: true, audit_event: storage.m365.connect}
+  - id: storage.m365.me.disconnect
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: End the connection to OneDrive and SharePoint
+        de: Die Verbindung zu OneDrive und SharePoint beenden
+    signed_in: true
+    safety: {changes: true, audit_event: storage.m365.disconnect}
+    cli: {command: [onedrive, disconnect]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_connected
+        as: self
+        status: 404
+  - id: storage.m365.files
+    category: CATEGORY_ACTION
+    method: GET
+    path: files
+    success_status: 200
+    summary:
+      text:
+        en: List your OneDrive, your SharePoint sites and libraries, or the content of a folder
+        de: Ihr OneDrive, Ihre SharePoint-Websites und -Bibliotheken oder den Inhalt eines Ordners auflisten
+    signed_in: true
+    query:
+      json: '{"type": "object", "properties": {"location": {"type": "string"}}}'
+    cli: {command: [onedrive, list]}
+    ui: {entry: /app/media}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: storage.m365.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: import
+    success_status: 201
+    summary:
+      text:
+        en: Copy a file of OneDrive or SharePoint into the media library
+        de: Eine Datei aus OneDrive oder SharePoint in die Medienbibliothek kopieren
+    signed_in: true
+    safety: {changes: true, audit_event: media.upload}
+    cli: {command: [onedrive, import]}
+    ui: {entry: /app/media}
+    examples:
+      - name: not_set_up
+        as: self
+        body_json: '{"location": "drive:b!example:01EXAMPLE", "category_id": 1}'
+        status: 409
+  - id: storage.m365.export
+    category: CATEGORY_ACTION
+    method: POST
+    path: export
+    success_status: 201
+    summary:
+      text:
+        en: Save a medium in a folder of OneDrive or SharePoint
+        de: Ein Medium in einem Ordner von OneDrive oder SharePoint speichern
+    signed_in: true
+    safety: {changes: true, audit_event: storage.m365.export}
+    cli: {command: [onedrive, export]}
+    ui: {entry: /app/media}
+    examples:
+      - name: unknown_medium
+        as: self
+        body_json: '{"media_id": 999999999, "location": "drive:b!example"}'
+        status: 404
+  - id: storage.m365.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the app registration for OneDrive and SharePoint
+        de: Die App-Registrierung für OneDrive und SharePoint testen
+    permission: {key: storage.m365.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [onedrive, test]}
+    ui: {entry: /app/admin/m365-files}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409
+  - id: storage.m365.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show the redirect address to register at Microsoft Entra and how many accounts are connected
+        de: Die bei Microsoft Entra einzutragende Weiterleitungsadresse und die Zahl der verbundenen Konten anzeigen
+    permission: {key: storage.m365.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [onedrive, status]}
+    ui: {entry: /app/admin/m365-files}
+    examples:
+      - name: default
+        as: admin

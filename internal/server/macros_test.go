@@ -81,6 +81,9 @@ func TestMacros(t *testing.T) {
 	src := `<div data-macro="toc"></div><h2>Intro</h2><p>x</p><h2>Intro</h2>` +
 		`<div data-macro="panel" data-params='{"type":"warning","title":"Careful <b>"}'><p>Hot <script>alert(1)</script></p>` +
 		`<div data-macro="status" data-params='{"text":"done","color":"green"}'></div></div>` +
+		`<div data-macro="panel" data-params='{"type":"neutral","title":"Plain <i>","title_color":"teal"}'><p>Grouped</p></div>` +
+		`<div data-macro="panel" data-params='{"type":"neutral"}'><p>Untitled</p></div>` +
+		`<div data-macro="panel" data-params='{"type":"info","title":"T","title_color":"red;x"}'><p>i</p></div>` +
 		`<div data-macro="children"></div><div data-macro="nope"></div>` +
 		`<div data-macro="hero" data-params='{"title":"Welcome","button":"Go","link":"javascript:alert(1)","height":"half","phone_height":"100vh;x"}'></div>`
 	var el elem
@@ -88,6 +91,10 @@ func TestMacros(t *testing.T) {
 	for _, want := range []string{
 		`<a href="#intro">Intro</a>`, `<a href="#intro-1">Intro</a>`, `id="intro-1"`,
 		`ew-macro-panel--warning`, `Careful &lt;b&gt;`, `ew-status--green">DONE`,
+		// neutral: a named region without the meaning of a note; the title bar in a pair of the palette
+		`<section class="ew-macro-panel ew-macro-panel--neutral" aria-label="Plain &lt;i&gt;"><p class="ew-panel-title ew-panel-title--bar ew-panel-title--teal"><strong>Plain &lt;i&gt;</strong></p><p>Grouped</p>`,
+		`<div class="ew-macro-panel ew-macro-panel--neutral"><p>Untitled</p>`,
+		`<aside class="ew-macro-panel ew-macro-panel--info" role="note"><p class="ew-panel-title"><strong>T</strong></p>`,
 		fmt.Sprintf(`href="/c/%d">Chapter &lt;1&gt;`, child.ID), `block &#34;nope&#34; is not available`,
 		`ewl-hero`, `href="#">Go`, `ewl-hero--h-half ewl-hero--p-auto`,
 	} {

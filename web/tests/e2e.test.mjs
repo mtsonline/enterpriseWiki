@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { createHmac, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -2959,6 +2959,49 @@ test('workflow 3b: a case writes Word, PDF and Excel files and a calendar entry'
   await dlg.getByText(/calendar entry created|kalendereintrag angelegt/i).waitFor();
   await a11y('case with file and calendar steps');
   await page.keyboard.press('Escape');
+});
+
+test('editor: Ctrl+S saves a draft instead of the dialog of the browser, never publishes, once also when pressed quickly', async () => {
+  const cat = await m6Category();
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Keys ${run}`, body: { format: 'html', source: '<p>Before</p>' } });
+  const mine = async () => {
+    const all = await call('GET', '/api/v1/drafts');
+    return (all.items ?? all).filter((x) => x.element_id === el.id);
+  };
+  try {
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    assert.equal(await page.getByRole('button', { name: /^(save as draft|als entwurf speichern)$/i }).getAttribute('aria-keyshortcuts'), 'Control+S Meta+S');
+    await page.locator('.ewe-prose p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(` after${run}`);
+    const here = page.url();
+    // pressed three times quickly: one draft
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.locator('.ew-toast', { hasText: /^(draft saved|entwurf gespeichert)\.$/i }).first().waitFor();
+    await idle();
+    assert.equal(page.url(), here, 'the editor stays open');
+    const drafts = await mine();
+    assert.equal(drafts.length, 1, 'one draft');
+    const d = await call('GET', `/api/v1/drafts/${drafts[0].id}`);
+    assert.match(JSON.stringify(d.body), new RegExp(`after${run}`));
+    // the page itself is unchanged: nothing was published
+    const pub = await call('GET', `/api/v1/elements/${el.id}`);
+    assert.doesNotMatch(pub.html, new RegExp(`after${run}`));
+    // a later change goes into the same draft; leaving does not ask (all is saved)
+    await page.keyboard.type('!');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.locator('.ew-toast', { hasText: /^(draft saved|entwurf gespeichert)\.$/i }).nth(1).waitFor();
+    await idle();
+    assert.equal((await mine()).length, 1, 'still one draft');
+    await page.getByRole('link', { name: /^(cancel|abbrechen)$/i }).click();
+    await page.waitForURL((u) => !/\/edit$/.test(u.pathname));
+  } finally {
+    for (const d of await mine()) await call('DELETE', `/api/v1/drafts/${d.id}`);
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
 });
 
 test('drafts, preview, templates and publishing with options', async () => {
@@ -8913,6 +8956,95 @@ test('a further site on its own host name: separate content, shared account', as
   await page.getByRole('cell', { name: host }).waitFor({ state: 'detached' });
 });
 
+test('images in pages in several sizes: set in the settings, the browser takes a smaller one, the page keeps the room', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Sizes ${run}` } })).id;
+  const pic = await page.evaluate(async ([c]) => {
+    const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 300;
+    const x = cv.getContext('2d'); x.fillStyle = '#3366aa'; x.fillRect(0, 0, 1200, 300);
+    const b = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify({ category_id: c, title: 'Wide', alt: 'A wide blue area' }));
+    fd.append('file', new File([b], 'wide.png', { type: 'image/png' }));
+    const r = await __e2eFetch('/api/v1/media', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'ewiki' } });
+    return (await r.json()).id;
+  }, [cat]);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Wide ${run}`, body: { format: 'html', source: `<p><img src="/api/v1/media/${pic}/view" alt="A wide blue area"></p>` } });
+  const before = (await call('GET', '/api/v1/admin/settings')).config.media ?? {};
+  try {
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    const widths = page.getByLabel(/^(sizes of images in pages|größen der bilder in seiten)/i);
+    await widths.fill('300, 600');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).first().waitFor();
+    assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.image_widths, [300, 600]);
+    // a narrow window: the browser loads a smaller size; width and height keep the room
+    const size = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.goto(`${BASE}/e/${el.id}`);
+      await idle();
+      const img = page.locator('.ew-content img[alt="A wide blue area"]');
+      await img.waitFor();
+      assert.equal(await img.getAttribute('width'), '1200');
+      assert.equal(await img.getAttribute('height'), '300');
+      assert.match(await img.getAttribute('srcset'), new RegExp(`/api/v1/media/${pic}/view\\?w=300 300w, /api/v1/media/${pic}/view\\?w=600 600w, /api/v1/media/${pic}/view 1200w`));
+      await page.waitForFunction((n) => { const i = document.querySelector(`.ew-content img[alt="A wide blue area"]`); return i && i.complete && i.naturalWidth > 0 && n; }, true);
+      const shown = await img.evaluate((i) => ({ current: i.currentSrc, natural: i.naturalWidth }));
+      assert.match(shown.current, /\?w=(300|600)$/, `a smaller size: ${shown.current}`);
+      assert.ok(shown.natural < 1200, `loaded ${shown.natural} pixels wide`);
+    } finally {
+      await page.setViewportSize(size);
+    }
+    // a wrong entry is refused with a message (the 400 is expected)
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    const logged = errors.length;
+    await page.getByLabel(/^(sizes of images in pages|größen der bilder in seiten)/i).fill('600, 300');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-form-alert, .ew-toast', { hasText: /image_widths/ }).first().waitFor();
+    errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { media: { ...before, image_widths: before.image_widths ?? [] } });
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
+});
+
+test('e-mail addresses in pages: hidden in the HTML, shown as written in the browser, also for guests and screen readers', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Contact ${run}` } })).id;
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Contact ${run}`,
+    body: { format: 'html', source: `<p>Write to <a href="mailto:office${run}@example.com?subject=Hello">the office</a> or desk${run}@example.com.</p>` } });
+  try {
+    const raw = await call('GET', `/api/v1/elements/${el.id}`);
+    assert.ok(!raw.html.includes(`@example.com`), 'no address in the HTML');
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const link = page.getByRole('link', { name: 'the office' });
+    await link.waitFor();
+    assert.equal(await link.getAttribute('href'), `mailto:office${run}@example.com?subject=Hello`);
+    await page.locator('.ew-content', { hasText: `desk${run}@example.com` }).first().waitFor();
+    assert.equal(await page.locator('.ew-content [data-ew-mail]').count(), 0, 'all restored');
+    await a11y('page with e-mail addresses');
+    // guests (a contact page for everybody) see the addresses as written too
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const g = await ctx.newPage();
+    try {
+      await g.goto(`${BASE}/e/${el.id}`);
+      // the page for guests comes first; the wiki then shows the content with the addresses
+      await g.waitForFunction(() => !!document.querySelector('.ew-content a[href^="mailto:"]'));
+      const gl = g.getByRole('link', { name: 'the office' });
+      assert.equal(await gl.getAttribute('href'), `mailto:office${run}@example.com?subject=Hello`);
+      await g.locator('.ew-content', { hasText: `desk${run}@example.com` }).first().waitFor();
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+    await call('DELETE', `/api/v1/categories/${cat}`);
+  }
+});
+
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
   await page.goto(`${BASE}/app/media`);
@@ -11559,7 +11691,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     res.setHeader('Content-Type', 'text/xml');
     if (u.pathname.endsWith('/create')) made.push(Object.fromEntries(u.searchParams));
     if (u.pathname.endsWith('/join')) { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Meeting</title><main><h1>Meeting</h1></main>'); return; }
-    res.end('<response><returncode>SUCCESS</returncode><createTime>1765400000000</createTime><version>3.0</version></response>');
+    res.end('<response><returncode>SUCCESS</returncode><createTime>1765400000000</createTime><version>2.0</version><bbbVersion>3.0.9</bbbVersion></response>');
   });
   await new Promise((r) => bbb.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${bbb.address().port}/bigbluebutton/api`;
@@ -11569,7 +11701,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': { url: api, shared_secret: `secret-${run}`, insecure_http: true } } });
     await page.goto(`${BASE}/app/admin/bigbluebutton`);
     await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
-    await page.getByText(/bigbluebutton 3\.0 (answers|antwortet)/i).waitFor();
+    await page.getByText(/bigbluebutton 3\.0\.9 (answers|antwortet)/i).waitFor();
     await a11y('BigBlueButton administration');
     await page.goto(`${BASE}/app/people/${person.id}`);
     const start = page.getByRole('button', { name: /^(video call|videoanruf) \(bigbluebutton\)$/i });
@@ -11581,7 +11713,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     assert.equal(await tab.evaluate(() => window.opener), null, 'the tab of the call has no link to the wiki');
     await tab.close();
     assert.equal(made.length, 1);
-    assert.equal(made[0].guestPolicy, 'ALWAYS_DENY');
+    assert.equal(made[0].guestPolicy, 'ALWAYS_ACCEPT_AUTH');
     await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
     // the profile lists the call with the link of the invitation (opens in a new tab)
     await page.goto(`${BASE}/app/profile`);
@@ -11599,6 +11731,249 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': before } });
     bbb.close();
+  }
+});
+
+test('Nextcloud Files: connect in the profile, take a file into the media library, save a medium, end the connection', async () => {
+  // Nextcloud for the test: Login Flow v2, WebDAV of one person, removal of the app password
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
+  const files = new Map([['/Photos/', null], [`/Photos/cloud-${run}.png`, png]]);
+  let granted = false;
+  let appPassword = '';
+  const nc = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const base = `http://127.0.0.1:${nc.address().port}`;
+    const auth = Buffer.from((req.headers.authorization ?? '').replace(/^Basic /, ''), 'base64').toString();
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      if (u.pathname === '/status.php') { res.end('{"installed":true,"maintenance":false,"versionstring":"32.0.1"}'); return; }
+      if (u.pathname === '/index.php/login/v2' && req.method === 'POST') {
+        res.end(JSON.stringify({ login: `${base}/login/v2/flow/e2e`, poll: { token: `poll-${run}`, endpoint: `${base}/login/v2/poll` } }));
+        return;
+      }
+      if (u.pathname === '/login/v2/flow/e2e') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Nextcloud</title><main><h1>Connect to your account</h1></main>'); return; }
+      if (u.pathname === '/login/v2/poll' && granted && new URLSearchParams(body.toString()).get('token') === `poll-${run}`) {
+        appPassword = `app-password-${run}`;
+        res.end(JSON.stringify({ server: base, loginName: 'alice', appPassword }));
+        return;
+      }
+      if (u.pathname === '/ocs/v2.php/core/apppassword' && req.method === 'DELETE') { if (auth === `alice:${appPassword}`) appPassword = ''; res.end('{}'); return; }
+      const dav = '/remote.php/dav/files/alice';
+      if (u.pathname.startsWith(dav)) {
+        if (!appPassword || auth !== `alice:${appPassword}`) { res.statusCode = 401; res.end(); return; }
+        const p = decodeURIComponent(u.pathname.slice(dav.length)) || '/';
+        if (req.method === 'PROPFIND') {
+          const dir = p.endsWith('/') ? p : `${p}/`;
+          const items = [...files.entries()].filter(([k]) => k.startsWith(dir) && k !== dir && !k.slice(dir.length).replace(/\/$/, '').includes('/'));
+          const entry = (href, folder, size) => `<d:response><d:href>${encodeURI(dav + href)}</d:href><d:propstat><d:prop><d:resourcetype>${folder ? '<d:collection/>' : ''}</d:resourcetype>${folder ? '' : `<d:getcontentlength>${size}</d:getcontentlength><d:getcontenttype>image/png</d:getcontenttype>`}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+          res.statusCode = 207;
+          res.end(`<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${entry(dir, true, 0)}${items.map(([k, v]) => entry(k, !v, v?.length ?? 0)).join('')}</d:multistatus>`);
+          return;
+        }
+        if (req.method === 'GET' && files.get(p)) { res.end(files.get(p)); return; }
+        if (req.method === 'PUT') {
+          if (files.has(p)) { res.statusCode = 412; res.end(); return; }
+          files.set(p, body);
+          res.statusCode = 201;
+          res.end();
+          return;
+        }
+      }
+      res.statusCode = 404;
+      res.end();
+    });
+  });
+  await new Promise((r) => nc.listen(0, '127.0.0.1', r));
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['storage.nextcloud'] ?? {};
+  try {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.nextcloud': { url: `http://127.0.0.1:${nc.address().port}`, insecure_http: true } } });
+    await page.goto(`${BASE}/app/admin/nextcloud-files`);
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.getByText(/nextcloud 32\.0\.1 (answers|antwortet)/i).first().waitFor();
+    await a11y('Nextcloud Files administration');
+
+    // connect: the sign-in opens in a new tab without a link back to the wiki
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#nextcloud-files');
+    const [tab] = await Promise.all([page.waitForEvent('popup'), sec.getByRole('button', { name: /^(connect nextcloud|nextcloud verbinden)$/i }).click()]);
+    await tab.waitForURL(/\/login\/v2\/flow\/e2e$/);
+    assert.equal(await tab.evaluate(() => window.opener), null, 'the sign-in tab has no link to the wiki');
+    await tab.close();
+    const finish = sec.getByRole('button', { name: /^(i have signed in|ich habe mich angemeldet)$/i });
+    await finish.click();
+    await page.locator('.ew-toast', { hasText: /not finished yet|noch nicht abgeschlossen/i }).first().waitFor();
+    await a11y('profile while connecting Nextcloud');
+    granted = true;
+    await finish.click();
+    await sec.getByText(/(connected as|verbunden als) alice/i).waitFor();
+    await a11y('profile with Nextcloud connected');
+
+    // take a file of Nextcloud into the media library
+    await page.goto(`${BASE}/app/media`);
+    await idle();
+    await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const dlg = page.getByRole('dialog', { name: /^(upload|hochladen)/i });
+    await dlg.getByRole('button', { name: /^Nextcloud$/ }).click();
+    const pick = page.getByRole('dialog', { name: /(choose a file in nextcloud|datei in nextcloud wählen)/i });
+    await pick.getByRole('button', { name: /^(folder|ordner) Photos$/i }).click();
+    await a11y('choosing a file in Nextcloud');
+    await pick.getByRole('button', { name: new RegExp(`cloud-${run}\\.png`) }).click();
+    await pick.waitFor({ state: 'detached' });
+    await dlg.getByText(new RegExp(`cloud-${run}\\.png`)).first().waitFor();
+    const cat = dlg.locator('select').first();
+    const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+    await cat.selectOption(values[0]);
+    await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Test pattern from Nextcloud');
+    await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const tile = page.getByRole('button', { name: new RegExp(`^cloud-${run}`) });
+    await tile.waitFor();
+
+    // save it to another folder of Nextcloud
+    await tile.click();
+    const details = page.getByRole('dialog', { name: `cloud-${run}` });
+    await details.getByRole('button', { name: /^(save to nextcloud|in nextcloud speichern)$/i }).click();
+    const where = page.getByRole('dialog', { name: /(save to which folder|in welchem ordner)/i });
+    await where.getByText(/(folder|ordner): \//i).waitFor();
+    await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).click();
+    await page.locator('.ew-toast', { hasText: new RegExp(`/cloud-${run}\\.png`) }).first().waitFor();
+    assert.ok(files.get(`/cloud-${run}.png`)?.equals(png), 'the medium arrived in Nextcloud');
+    await page.keyboard.press('Escape');
+
+    // end the connection: asks first, removes the app password in Nextcloud
+    await page.goto(`${BASE}/app/profile`);
+    await sec.getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(connect nextcloud|nextcloud verbinden)$/i }).waitFor();
+    assert.equal(appPassword, '', 'the app password was removed in Nextcloud');
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.nextcloud': before } });
+    nc.close();
+  }
+});
+
+test('OneDrive and SharePoint: connect at Microsoft and back, take a file from OneDrive, save a medium in a SharePoint library, end the connection', async () => {
+  // Microsoft Entra and Graph for the test: authorization code with PKCE, OneDrive with a photo, one followed site with a library
+  const tenant = '11111111-2222-3333-4444-555555555555';
+  const client = '66666666-7777-8888-9999-000000000000';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
+  const saved = new Map();
+  let challenge = '';
+  let code = '';
+  let access = '';
+  const ms = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const base = `http://127.0.0.1:${ms.address().port}`;
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const json = (status, v) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(v)); };
+      if (u.pathname === `/${tenant}/oauth2/v2.0/authorize`) {
+        // the person signs in and allows the access: back to the wiki with a code
+        challenge = u.searchParams.get('code_challenge') ?? '';
+        code = `code-${run}-${Date.now()}`;
+        res.statusCode = 302;
+        res.setHeader('Location', `${u.searchParams.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(u.searchParams.get('state') ?? '')}`);
+        res.end();
+        return;
+      }
+      if (u.pathname === `/${tenant}/oauth2/v2.0/token`) {
+        const f = new URLSearchParams(body.toString());
+        if (f.get('client_id') !== client || f.get('client_secret') !== `secret-${run}`) { json(401, { error: 'invalid_client' }); return; }
+        if (f.get('grant_type') === 'client_credentials') { json(200, { token_type: 'Bearer', access_token: 'app', expires_in: 3600 }); return; }
+        const verifier = f.get('code_verifier') ?? '';
+        if (f.get('grant_type') === 'authorization_code' && (f.get('code') !== code || createHash('sha256').update(verifier).digest('base64url') !== challenge)) { json(400, { error: 'invalid_grant' }); return; }
+        access = `at-${run}-${Date.now()}`;
+        json(200, { token_type: 'Bearer', access_token: access, refresh_token: `rt-${run}`, expires_in: 3600 });
+        return;
+      }
+      if (u.pathname.startsWith('/download/')) { res.end(png); return; }
+      if (!u.pathname.startsWith('/v1.0/') || req.headers.authorization !== `Bearer ${access}`) { json(401, { error: { code: 'InvalidAuthenticationToken' } }); return; }
+      const p = decodeURIComponent(u.pathname.slice('/v1.0'.length));
+      const value = (v) => json(200, { value: v });
+      if (p === '/me') { json(200, { id: 'aaaaaaaa-0000-0000-0000-000000000001', userPrincipalName: 'rea@example.com', displayName: 'Rea' }); return; }
+      if (p === '/me/drive') { json(200, { id: 'b!own' }); return; }
+      if (p === '/me/followedSites') { value([{ id: 'example.sharepoint.com,1,2', displayName: 'Team site' }]); return; }
+      if (p === '/sites/example.sharepoint.com,1,2/drives') { value([{ id: 'b!lib', name: 'Documents' }]); return; }
+      if (p === '/drives/b!own/root/children') { value([{ id: 'F1', name: 'Photos', folder: { childCount: 1 } }]); return; }
+      if (p === '/drives/b!own/items/F1/children') { value([{ id: 'P1', name: `ms-${run}.png`, size: png.length, file: { mimeType: 'image/png' } }]); return; }
+      if (p === '/drives/b!own/items/P1') { json(200, { id: 'P1', name: `ms-${run}.png`, file: { mimeType: 'image/png' }, '@microsoft.graph.downloadUrl': `${base}/download/P1` }); return; }
+      if (p === '/drives/b!lib/root/children') { value([]); return; }
+      const put = p.match(/^\/drives\/b!lib\/root:\/(.+):\/content$/);
+      if (put && req.method === 'PUT' && u.searchParams.get('@microsoft.graph.conflictBehavior') === 'fail') {
+        if (saved.has(put[1])) { json(409, { error: { code: 'nameAlreadyExists' } }); return; }
+        saved.set(put[1], body);
+        json(201, { id: 'NEW', name: put[1] });
+        return;
+      }
+      json(404, { error: { code: 'itemNotFound' } });
+    });
+  });
+  await new Promise((r) => ms.listen(0, '127.0.0.1', r));
+  const msBase = `http://127.0.0.1:${ms.address().port}`;
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['storage.m365'] ?? {};
+  try {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.m365': {
+      tenant_id: tenant, client_id: client, client_secret: `secret-${run}`, login_url: msBase, graph_url: `${msBase}/v1.0`, insecure_http: true } } });
+    await page.goto(`${BASE}/app/admin/m365-files`);
+    await page.getByText(/\/api\/v1\/x\/storage\.m365\/callback$/).first().waitFor();
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /accepts the app registration|nimmt die app-registrierung an/i }).first().waitFor();
+    await a11y('OneDrive and SharePoint administration');
+
+    // connect: to Microsoft and back to the profile
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#m365-files');
+    await sec.getByRole('button', { name: /^(connect onedrive and sharepoint|onedrive und sharepoint verbinden)$/i }).click();
+    await page.waitForURL(/\/app\/profile/);
+    await sec.getByText(/(onedrive and sharepoint are connected|onedrive und sharepoint sind verbunden)/i).waitFor();
+    await sec.getByText(/(connected as|verbunden als) rea@example\.com/i).waitFor();
+    assert.ok(!page.url().includes('storage.m365='), 'the result is taken out of the address');
+    await a11y('profile with OneDrive and SharePoint connected');
+
+    // take a file of OneDrive into the media library
+    await page.goto(`${BASE}/app/media`);
+    await idle();
+    await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const dlg = page.getByRole('dialog', { name: /^(upload|hochladen)/i });
+    await dlg.getByRole('button', { name: /^(onedrive or sharepoint|onedrive oder sharepoint)$/i }).click();
+    const pick = page.getByRole('dialog', { name: /(choose a file in onedrive|datei in onedrive)/i });
+    await pick.getByRole('button', { name: /^(open onedrive|onedrive öffnen)$/i }).click();
+    await pick.getByRole('button', { name: /^(open photos|photos öffnen)$/i }).click();
+    await a11y('choosing a file in OneDrive');
+    await pick.getByRole('button', { name: new RegExp(`ms-${run}\\.png`) }).click();
+    await pick.waitFor({ state: 'detached' });
+    const cat = dlg.locator('select').first();
+    const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+    await cat.selectOption(values[0]);
+    await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Test pattern from OneDrive');
+    await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const tile = page.getByRole('button', { name: new RegExp(`^ms-${run}`) });
+    await tile.waitFor();
+
+    // save it in the library of the site
+    await tile.click();
+    const details = page.getByRole('dialog', { name: `ms-${run}` });
+    await details.getByRole('button', { name: /^(save to onedrive or sharepoint|in onedrive oder sharepoint speichern)$/i }).click();
+    const where = page.getByRole('dialog', { name: /(save to which folder|in welchem ordner)/i });
+    assert.equal(await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).isDisabled(), true, 'not at the start');
+    await where.getByRole('button', { name: /^(site|website) team site$/i }).click();
+    await where.getByRole('button', { name: /^(open documents|documents öffnen)$/i }).click();
+    await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).click();
+    await page.locator('.ew-toast', { hasText: new RegExp(`ms-${run}\\.png`) }).first().waitFor();
+    assert.ok(saved.get(`ms-${run}.png`)?.equals(png), 'the medium arrived in SharePoint');
+    await page.keyboard.press('Escape');
+
+    // end the connection (asks first)
+    await page.goto(`${BASE}/app/profile`);
+    await sec.getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(connect onedrive and sharepoint|onedrive und sharepoint verbinden)$/i }).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.m365': before } });
+    ms.close();
   }
 });
 

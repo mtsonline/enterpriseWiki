@@ -317,8 +317,11 @@ func (s *Server) fileVisible(r *http.Request, hash string) (bool, int) {
 	refs, ok := s.legacy.get(s.app.Site + "|" + hash)
 	if !ok {
 		// acl: checked per element below (CanElement)
-		rows, err := s.app.DB.Query(ctx, `SELECT DISTINCT e.id, e.category_id FROM element_revisions v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND strpos(v.body::text, $1) > 0 LIMIT 100`, hash)
+		// embedded in an element, or its image for link previews and feeds
+		rows, err := s.app.DB.Query(ctx, `SELECT e.id, e.category_id FROM element_revisions v JOIN elements e ON e.id = v.element_id
+			WHERE e.deleted_at IS NULL AND strpos(v.body::text, $1) > 0
+			UNION SELECT e.id, e.category_id FROM elements e WHERE e.deleted_at IS NULL AND e.preview_image = '/api/v1/files/' || $1
+			LIMIT 100`, hash)
 		if err != nil {
 			return false, 0
 		}

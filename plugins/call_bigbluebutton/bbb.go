@@ -57,7 +57,8 @@ type response struct {
 	MessageKey string `xml:"messageKey"`
 	Message    string `xml:"message"`
 	CreateTime int64  `xml:"createTime"`
-	Version    string `xml:"version"`
+	Version    string `xml:"version"`    // the version of the API (2.0 also on BigBlueButton 3)
+	BBBVersion string `xml:"bbbVersion"` // the version of the server, empty unless the server reveals it
 }
 
 // get calls the API and reads its answer.
@@ -86,8 +87,11 @@ func (c *client) get(ctx context.Context, call string, q url.Values) (*response,
 func (c *client) create(ctx context.Context, meetingID, name, logout string) (int64, error) {
 	q := url.Values{
 		"meetingID": {meetingID}, "name": {name}, "record": {"false"},
-		// without passwords (BigBlueButton 3): the role is given with each join
-		"guestPolicy": {"ALWAYS_DENY"},
+		// without passwords (BigBlueButton 3): the role is given with each join.
+		// Only the invited people get a join address, never as a guest;
+		// ALWAYS_ACCEPT_AUTH lets them in and keeps any guest in the lobby
+		// (ALWAYS_DENY would turn away everyone but the moderators).
+		"guestPolicy": {"ALWAYS_ACCEPT_AUTH"},
 	}
 	if logout != "" {
 		q.Set("logoutURL", logout)
@@ -106,13 +110,14 @@ func (c *client) join(meetingID string, createTime int64, userID int64, name str
 		role = "MODERATOR"
 	}
 	return c.address("join", url.Values{
-		"meetingID": {meetingID}, "fullName": {name}, "role": {role},
+		"meetingID": {meetingID}, "fullName": {name}, "role": {role}, "guest": {"false"},
 		"userID": {strconv.FormatInt(userID, 10)}, "createTime": {strconv.FormatInt(createTime, 10)}, "redirect": {"true"},
 	})
 }
 
 // version checks the connection and the secret (getMeetings needs the
-// checksum; the version comes from the root of the API).
+// checksum; the version comes from the root of the API): the version of the
+// server where it is revealed, otherwise the version of the API.
 func (c *client) version(ctx context.Context) (string, error) {
 	if _, err := c.get(ctx, "getMeetings", url.Values{}); err != nil {
 		return "", err
@@ -128,5 +133,11 @@ func (c *client) version(ctx context.Context) (string, error) {
 	defer res.Body.Close()
 	var r response
 	_ = xml.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&r)
-	return r.Version, nil
+	if r.BBBVersion != "" {
+		return r.BBBVersion, nil
+	}
+	if r.Version != "" {
+		return "API " + r.Version, nil
+	}
+	return "", nil
 }

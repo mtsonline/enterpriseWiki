@@ -291,7 +291,11 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 			s.log.Error("render failed", "element", id, "err", err)
 			html = `<p role="alert">This element could not be rendered.</p>`
 		}
-		v.HTML = externalImages(s.cfg.Get(), html, v.ShownLang)
+		cfg := s.cfg.Get()
+		v.HTML = s.sizedImages(ctx, externalImages(cfg, html, v.ShownLang))
+		if !cfg.UI.PlainEmails {
+			v.HTML = HideMails(v.HTML)
+		}
 	default:
 		v.HTML = `<p role="note">The element type "` + htmlEscape(e.Type) + `" is not available (plugin disabled or not installed).</p>`
 	}

@@ -1177,6 +1177,38 @@ func (s *Service) HashRestricted(ctx context.Context, hash string) bool {
 	return err != nil || restricted // fail closed
 }
 
+// RestrictedHashes are the files of hashes that belong to a medium with
+// settings of its own (own permissions, view only, watermark): such files
+// are delivered only through the media library. One query for all; on an
+// error every hash counts as restricted (fail closed).
+func (s *Service) RestrictedHashes(ctx context.Context, hashes []string) map[string]bool {
+	out := make(map[string]bool, len(hashes))
+	if len(hashes) == 0 {
+		return out
+	}
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT v.hash FROM media_versions v JOIN media m ON m.id = v.media_id
+		WHERE v.hash = ANY($1) AND m.deleted_at IS NULL AND (m.own_acl OR NOT m.download OR COALESCE(m.watermark->>'mode', 'none') <> 'none')`, hashes)
+	if err != nil {
+		for _, h := range hashes {
+			out[h] = true
+		}
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h string
+		if rows.Scan(&h) == nil {
+			out[h] = true
+		}
+	}
+	if rows.Err() != nil {
+		for _, h := range hashes {
+			out[h] = true
+		}
+	}
+	return out
+}
+
 func cleanName(n string) string {
 	n = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(n, "/", "_"), `\`, "_"))
 	n = strings.Map(func(r rune) rune {

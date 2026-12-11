@@ -130,6 +130,15 @@
   -webkit-mask: var(--ew-icon, none) center / contain no-repeat; mask: var(--ew-icon, none) center / contain no-repeat; }
 .ewl-iconlist--s li::before { inline-size: 1em; block-size: 1em; } .ewl-iconlist--l li { padding-inline-start: 2.5em; } .ewl-iconlist--l li::before { inline-size: 2em; block-size: 2em; top: 0; }
 @media (forced-colors: active) { .ewl-iconlist li::before { background: CanvasText; } }
+/* icons in a color of the palette (the variables of the text colors; without
+   them the color of the text) */
+.ew-icon.ewl-color--red, .ewl-iconlist.ewl-color--red li::before { background: var(--ew-style-red, currentColor); }
+.ew-icon.ewl-color--orange, .ewl-iconlist.ewl-color--orange li::before { background: var(--ew-style-orange, currentColor); }
+.ew-icon.ewl-color--green, .ewl-iconlist.ewl-color--green li::before { background: var(--ew-style-green, currentColor); }
+.ew-icon.ewl-color--blue, .ewl-iconlist.ewl-color--blue li::before { background: var(--ew-style-blue, currentColor); }
+.ew-icon.ewl-color--purple, .ewl-iconlist.ewl-color--purple li::before { background: var(--ew-style-purple, currentColor); }
+.ew-icon.ewl-color--grey, .ewl-iconlist.ewl-color--grey li::before { background: var(--ew-style-grey, currentColor); }
+@media (forced-colors: active) { .ew-icon[class*="ewl-color--"], .ewl-iconlist[class*="ewl-color--"] li::before { background: CanvasText; } }
 .ewl-cta .ew-icon { vertical-align: -0.125em; }
 
 /* ---- blocks B, part 1 */

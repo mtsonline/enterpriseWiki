@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Starts a real Nextcloud with Talk for the test of the bot
-# (TestChatNextcloudReal in internal/server):
+# Starts a real Nextcloud with Talk for the tests of the Talk bot and of
+# Nextcloud Files (TestChatNextcloudReal and TestStorageNextcloudReal in
+# internal/server):
 #
 #   - Nextcloud with SQLite on http://127.0.0.1:${EWIKI_NEXTCLOUD_PORT:-8090}
 #     in the network of the host (so its webhooks reach the test server of

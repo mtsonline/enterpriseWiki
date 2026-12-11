@@ -38,7 +38,7 @@ func TestPeopleBlocks(t *testing.T) {
 			HTML string `json:"html"`
 		}
 		cl.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", el.ID), nil, &v, 200)
-		return v.HTML
+		return revealMails(t, v.HTML)
 	}
 	h := view(e.client())
 	if strings.Contains(h, "Okapi") || strings.Contains(h, "Walrus") || strings.Contains(h, "example.com") || !strings.Contains(h, "signed-in people only") {

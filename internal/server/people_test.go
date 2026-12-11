@@ -97,7 +97,7 @@ func TestPeople(t *testing.T) {
 			HTML string `json:"html"`
 		}
 		cl.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", id), nil, &v, 200)
-		return v.HTML
+		return revealMails(t, v.HTML)
 	}
 	if h := html(mate, blocks.ID); strings.Contains(h, "carla@example.com") || !strings.Contains(h, "mate@example.com") || !strings.Contains(h, "Head of Lynx") {
 		t.Fatalf("people blocks with a hidden address: %s", h)

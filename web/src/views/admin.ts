@@ -699,11 +699,11 @@ async function updates(panel: HTMLElement, force: boolean): Promise<void> {
 
 interface Settings {
   config: {
-    ui: { site_name: string; template: string; prerender: boolean; preview_image: string; readable_urls: boolean; editor?: string; collaboration?: boolean; personal_placement?: boolean; custom_css?: boolean; editor_tools?: string[]; dashboard_home?: boolean; choice_checkboxes?: number; not_found_element?: number; forbidden_element?: number; readability?: { mode?: string; sentence_words?: number; word_letters?: number } };
+    ui: { site_name: string; template: string; prerender: boolean; plain_emails?: boolean; preview_image: string; readable_urls: boolean; editor?: string; collaboration?: boolean; personal_placement?: boolean; custom_css?: boolean; editor_tools?: string[]; dashboard_home?: boolean; choice_checkboxes?: number; not_found_element?: number; forbidden_element?: number; readability?: { mode?: string; sentence_words?: number; word_letters?: number } };
     i18n: { default_language: string; languages: string[] };
     auth: { order: string[]; session_ttl: string; session_idle?: string; photo_visibility?: string; photo_visibility_max?: string; photo_visibility_fixed?: boolean; api_key_max_ttl: string; ssh_token_ttl: string; max_login_failures: number; lockout_duration: string; min_password_length: number };
     retention: { revisions_keep_days: number; revisions_keep_min: number; revisions_all_days: number; revisions_daily_days: number; revisions_weekly_days: number; trash_days: number; audit_days: number };
-    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null; image_allow?: string[] | null; image_allow_all?: boolean };
+    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null; image_allow?: string[] | null; image_allow_all?: boolean; image_widths?: number[] | null };
     lists?: { max_items?: number };
     people?: { email_visibility?: string; email_hide_allowed?: boolean; mention_display?: string };
     mode: string;
@@ -731,6 +731,8 @@ async function settings(panel: HTMLElement): Promise<void> {
   const tpls = listTemplates().filter((x) => x.layout || x.extends);
   const tpl = select(tpls.map((x) => ({ value: x.id, label: `${templateLabel(x.id)} (${x.id})` })), c.ui.template);
   const prerender = checkbox(t('settings.prerender'), c.ui.prerender, { help: t('settings.prerender_help') });
+  // e-mail addresses in content: hidden from robots unless switched off
+  const hideMails = checkbox(t('settings.hide_emails'), !c.ui.plain_emails, { help: t('settings.hide_emails_help') });
   const readable = checkbox(t('settings.readable_urls'), c.ui.readable_urls, { help: t('settings.readable_urls_help') });
   const editorSel = select([{ value: 'visual', label: t('editor.kind.visual') }, { value: 'simple', label: t('editor.kind.simple') }], c.ui.editor || 'visual');
   const collabBox = checkbox(t('settings.collaboration'), c.ui.collaboration !== false, { help: t('settings.collaboration_help') });
@@ -805,6 +807,8 @@ async function settings(panel: HTMLElement): Promise<void> {
   const imageAllow = textArea({ value: (mediaCfg.image_allow ?? []).join('\n'), rows: 3 });
   imageAllow.placeholder = 'https://images.example.com';
   const imageAllowAll = checkbox(t('settings.image_allow_all'), !!mediaCfg.image_allow_all, { help: t('settings.image_allow_all_help') });
+  // widths of images in pages (srcset): empty the defaults, 0 off
+  const imageWidths = textInput({ value: (mediaCfg.image_widths ?? []).join(', '), placeholder: '480, 960, 1600' });
   // people: who sees e-mail addresses, and whether a person may hide their own
   const mailVis = select(['users', 'permission', 'nobody'].map((v) => ({ value: v, label: t(`settings.email_vis_${v}`) })), c.people?.email_visibility || 'users');
   const mailHide = checkbox(t('settings.email_hide_allowed'), c.people?.email_hide_allowed !== false, { help: t('settings.email_hide_allowed_help') });
@@ -829,7 +833,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   const fs = (legend: string, ...kids: HTMLElement[]) => h('fieldset', null, h('legend', null, legend), ...kids);
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,
     fs(t('settings.site'), field(t('settings.site_name'), siteName, { required: true }), field(t('settings.template'), tpl, { help: t('settings.template_help') }), dashHome, nfPage.el, fbPage.el,
-      field(t('settings.default_language'), defLang, { help: t('settings.languages_help') }), prerender.el, readable.el, field(t('settings.editor'), editorSel, { help: t('settings.editor_help') }), collabBox.el, toolsField.el, personalBox.el, cssBox.el, sitePreview.el, field(t('settings.guest_view_path'), guestPath, { help: t('settings.guest_view_help') }), guestView),
+      field(t('settings.default_language'), defLang, { help: t('settings.languages_help') }), prerender.el, hideMails.el, readable.el, field(t('settings.editor'), editorSel, { help: t('settings.editor_help') }), collabBox.el, toolsField.el, personalBox.el, cssBox.el, sitePreview.el, field(t('settings.guest_view_path'), guestPath, { help: t('settings.guest_view_help') }), guestView),
     fs(t('settings.auth'), field(t('settings.auth_order'), order, { help: t('settings.auth_order_help') }), field(t('settings.session_ttl'), sessionTTL, { help: t('settings.duration_help') }),
       field(t('settings.session_idle'), sessionIdle, { help: t('settings.session_idle_help') }),
       field(t('settings.api_key_max_ttl'), keyTTL), field(t('settings.ssh_token_ttl'), sshTTL), field(t('settings.max_login_failures'), fails), field(t('settings.lockout_duration'), lockout), field(t('settings.min_password_length'), minPw),
@@ -838,7 +842,8 @@ async function settings(panel: HTMLElement): Promise<void> {
       field(t('settings.office_token_ttl'), tokenTTL, { help: t('settings.office_token_ttl_help') }),
       field(t('settings.embed_allow'), embedAllow, { help: t('settings.embed_allow_help') }),
       field(t('settings.form_allow'), formAllow, { help: t('settings.form_allow_help') }),
-      field(t('settings.image_allow'), imageAllow, { help: t('settings.image_allow_help') }), imageAllowAll.el),
+      field(t('settings.image_allow'), imageAllow, { help: t('settings.image_allow_help') }), imageAllowAll.el,
+      field(t('settings.image_widths'), imageWidths, { help: t('settings.image_widths_help') })),
     fs(t('settings.readability'), h('p', { class: 'ew-help' }, t('settings.readability_help')), field(t('settings.readability_mode'), rhMode),
       field(t('settings.readability_sentence_words'), rhWords, { help: t('settings.readability_sentence_words_help') }),
       field(t('settings.readability_word_letters'), rhLetters, { help: t('settings.readability_word_letters_help') })),
@@ -866,14 +871,15 @@ async function settings(panel: HTMLElement): Promise<void> {
     try {
       await api.put('admin/settings', {
         // each section complete: fields this form does not show are kept
-        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, prerender: prerender.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
+        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, prerender: prerender.input.checked, plain_emails: !hideMails.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
           readability: { mode: rhMode.value, sentence_words: Number(rhWords.value) || 0, word_letters: Number(rhLetters.value) || 0 } },
         i18n: { default_language: defLang.value, languages: c.i18n.languages },
         auth: { ...c.auth, order: order.value.split(',').map((x) => x.trim()).filter(Boolean), session_ttl: sessionTTL.value, session_idle: sessionIdle.value.trim(),
           photo_visibility: photoDef.value, photo_visibility_max: photoMax.value, photo_visibility_fixed: photoFixed.input.checked, api_key_max_ttl: keyTTL.value, ssh_token_ttl: sshTTL.value, max_login_failures: Number(fails.value), lockout_duration: lockout.value, min_password_length: Number(minPw.value) },
         retention: { ...c.retention, revisions_keep_days: Number(keepDays.value), revisions_keep_min: Number(keepMin.value), revisions_all_days: thin[0], revisions_daily_days: thin[1], revisions_weekly_days: thin[2], trash_days: Number(trashDays.value), audit_days: Number(auditDays.value) },
         media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean),
-          image_allow: imageAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), image_allow_all: imageAllowAll.input.checked },
+          image_allow: imageAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), image_allow_all: imageAllowAll.input.checked,
+          image_widths: imageWidths.value.split(/[\s,;]+/).filter(Boolean).map(Number) },
         lists: { ...c.lists, max_items: Number(listsMax.value) || 0 },
         people: { ...c.people, email_visibility: mailVis.value, email_hide_allowed: mailHide.input.checked, mention_display: mentionShow.value },
       });

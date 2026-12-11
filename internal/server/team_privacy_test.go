@@ -45,7 +45,7 @@ func TestTeamPrivacy(t *testing.T) {
 			} `json:"sections"`
 		}
 		cl.must("GET", fmt.Sprintf("/api/v1/x/content.team/elements/%d/members", team.ID), nil, &m, 200)
-		out := v.HTML
+		out := revealMails(t, v.HTML)
 		for _, s := range m.Sections {
 			for _, x := range s.Members {
 				out += fmt.Sprint(x.Fields)
