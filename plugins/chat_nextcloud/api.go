@@ -64,7 +64,7 @@ func (p *Plugin) routes() {
 	// action: chat.nextcloud.me
 	host.Handle("GET", "/me", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		pr := identity.From(r.Context())
-		if pr.UserID == 0 {
+		if pr.ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		c, _ := p.client()
@@ -86,7 +86,7 @@ func (p *Plugin) routes() {
 	// action: chat.nextcloud.me.code
 	host.Handle("POST", "/me/code", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		pr := identity.From(r.Context())
-		if pr.UserID == 0 {
+		if pr.ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		if _, err := p.connected(); err != nil {
@@ -106,7 +106,7 @@ func (p *Plugin) routes() {
 	// action: chat.nextcloud.me.update
 	host.Handle("PUT", "/me", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		pr := identity.From(r.Context())
-		if pr.UserID == 0 {
+		if pr.ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		var in struct {
@@ -131,7 +131,7 @@ func (p *Plugin) routes() {
 	// action: chat.nextcloud.me.unlink
 	host.Handle("DELETE", "/me", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		pr := identity.From(r.Context())
-		if pr.UserID == 0 {
+		if pr.ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		err := pgx.BeginFunc(r.Context(), host.DB, func(tx pgx.Tx) error {
