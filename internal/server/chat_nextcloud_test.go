@@ -320,11 +320,26 @@ func TestChatNextcloudReal(t *testing.T) {
 	}
 	// the bot, installed as the administration of Nextcloud does it
 	hook := e.srv.URL + "/api/v1/x/chat.nextcloud/webhook"
-	var bot struct {
-		ID int `json:"id"`
+	// talk:bot:install answers in words ("Bot installed", "ID: 3"), some
+	// versions also as JSON; the list of bots says it for sure
+	installed := occ("talk:bot:install", "--feature", "webhook", "--feature", "response", "Wiki", secret, hook)
+	var bots []struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+		URL  string `json:"url"`
 	}
-	if err := json.Unmarshal([]byte(occ("talk:bot:install", "--output=json", "--feature", "webhook", "--feature", "response", "Wiki", secret, hook)), &bot); err != nil || bot.ID == 0 {
-		t.Fatalf("bot: %v %+v", err, bot)
+	list := occ("talk:bot:list", "--output=json")
+	if err := json.Unmarshal([]byte(list), &bots); err != nil {
+		t.Fatalf("bots: %v\n%s", err, list)
+	}
+	var bot struct{ ID int }
+	for _, b := range bots {
+		if b.URL == hook || b.Name == "Wiki" {
+			bot.ID = b.ID
+		}
+	}
+	if bot.ID == 0 {
+		t.Fatalf("bot not installed: %s\n%s", installed, list)
 	}
 	room := ocs("POST", "v4/room", url.Values{"roomType": {"3"}, "roomName": {"Wiki test"}})
 	token, _ := room["token"].(string)

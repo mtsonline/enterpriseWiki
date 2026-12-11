@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11539,17 +11539,28 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
   }
 });
 
-test('Nextcloud Talk: the administration page, link the Talk account with a code, what notifications carry, end the link', async () => {
+test('Nextcloud Talk: the administration page with the test, link the Talk account with a code, what notifications carry, end the link', async () => {
   const secret = `e2e-secret-of-the-bot-${run}-0123456789abcdef`;
-  const cloud = 'https://cloud.example.com';
+  // Nextcloud for the test: status.php and the bot's messages (the Go test runs against a real Nextcloud)
+  const nc = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/status.php') { res.end(JSON.stringify({ installed: true, maintenance: false, versionstring: '32.0.0' })); return; }
+    req.resume();
+    res.statusCode = 201;
+    res.end('{"ocs":{"meta":{"status":"ok","statuscode":201},"data":[]}}');
+  });
+  await new Promise((r) => nc.listen(0, '127.0.0.1', r));
+  const cloud = `http://127.0.0.1:${nc.address().port}`;
   const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['chat.nextcloud'] ?? {};
-  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': { url: cloud, bot_secret: secret } } });
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': { url: cloud, bot_secret: secret, insecure_http: true } } });
   try {
     await page.goto(`${BASE}/app/admin/talk`);
     const cmd = page.locator('pre.ew-code code').first();
     await cmd.waitFor();
     assert.match(await cmd.innerText(), /occ talk:bot:install .*\/api\/v1\/x\/chat\.nextcloud\/webhook"$/);
     await page.getByText(/linked accounts: \d+|verbundene konten: \d+/i).waitFor();
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.getByText(/nextcloud 32\.0\.0 (answers|antwortet)/i).first().waitFor();
     await a11y('Nextcloud Talk administration');
     // the profile: a code to send to the bot
     await page.goto(`${BASE}/app/profile`);
@@ -11584,33 +11595,89 @@ test('Nextcloud Talk: the administration page, link the Talk account with a code
     assert.equal((await call('GET', '/api/v1/x/chat.nextcloud/me')).linked, false);
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': before } });
+    nc.close();
   }
 });
 
-test('Microsoft Teams: the administration page with the messaging endpoint, a code to link the account, call and chat in the menu on names', async () => {
+test('Microsoft Teams: the administration page with the messaging endpoint and the test, link the account with a code, what notifications carry, end the link, call and chat in the menu on names', async () => {
+  const appID = '11111111-2222-3333-4444-555555555555', tenant = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', appSecret = `secret-${run}`;
+  // the Bot Framework for the test: OpenID metadata, a key endorsed for Teams, the token
+  // endpoint of Entra and the Bot Connector (the Go test checks every rule of the tokens)
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const sent = [];
+  const bf = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      const base = `http://127.0.0.1:${bf.address().port}`;
+      if (req.url === '/metadata') { res.end(JSON.stringify({ issuer: 'https://api.botframework.com', jwks_uri: `${base}/keys` })); return; }
+      if (req.url === '/keys') { res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'teams', alg: 'RS256', use: 'sig', endorsements: ['msteams'] }] })); return; }
+      if (req.url === '/token') {
+        const f = new URLSearchParams(body);
+        if (f.get('client_id') !== appID || f.get('client_secret') !== appSecret) { res.statusCode = 401; res.end('{}'); return; }
+        res.end(JSON.stringify({ access_token: 'bot-token', expires_in: 3600 })); return;
+      }
+      sent.push(req.url);
+      res.statusCode = 201;
+      res.end('{"id":"1"}');
+    });
+  });
+  await new Promise((r) => bf.listen(0, '127.0.0.1', r));
+  const bfBase = `http://127.0.0.1:${bf.address().port}`;
+  const service = `${bfBase}/teams/`;
+  const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
+  const botToken = () => {
+    const now = Math.floor(Date.now() / 1000);
+    const data = `${b64({ alg: 'RS256', typ: 'JWT', kid: 'teams' })}.${b64({ iss: 'https://api.botframework.com', aud: appID, nbf: now - 60, exp: now + 3600, serviceurl: service })}`;
+    return `${data}.${cryptoSign('sha256', Buffer.from(data), privateKey).toString('base64url')}`;
+  };
   const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['chat.teams'] ?? {};
   const person = await call('POST', '/api/v1/admin/users', { username: `teamsmate${run}`, display_name: `Teams Mate ${run}`, email: `teamsmate${run}@example.com`, password: `Passw0rd!${run}Passw0rd` });
   await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.teams': {
-    app_id: '11111111-2222-3333-4444-555555555555', app_password: `secret-${run}`, tenant_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } } });
+    app_id: appID, app_password: appSecret, tenant_id: tenant, openid_metadata: `${bfBase}/metadata`, token_url: `${bfBase}/token`,
+    service_urls: service, insecure_http: true } } });
   try {
     await page.goto(`${BASE}/app/admin/teams`);
     const endpoint = page.locator('pre.ew-code code').first();
     await endpoint.waitFor();
     assert.match(await endpoint.innerText(), /\/api\/v1\/x\/chat\.teams\/messages$/);
+    await page.getByRole('button', { name: /^(test the app registration|app-registrierung testen)$/i }).click();
+    await page.getByText(/(the bot got a token|der bot hat ein token)/i).first().waitFor();
     await a11y('Microsoft Teams administration');
     await page.goto(`${BASE}/app/profile`);
     const sec = page.locator('section#teams');
     await sec.getByRole('button', { name: /^(link teams account|teams-konto verbinden)$/i }).click();
     const code = sec.locator('pre.ew-code code');
     await code.waitFor();
-    assert.match(await code.innerText(), /^link [A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    const command = await code.innerText();
+    assert.match(command, /^link [A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
     await a11y('profile with a code for Microsoft Teams');
+    // the code from the personal chat with the bot, as Teams sends it (globalThis.fetch: not counted)
+    const res = await globalThis.fetch(`${BASE}/api/v1/x/chat.teams/messages`, { method: 'POST', headers: {
+      'Content-Type': 'application/json', Authorization: `Bearer ${botToken()}` }, body: JSON.stringify({
+      type: 'message', id: `act-${run}`, channelId: 'msteams', serviceUrl: service, text: command,
+      from: { id: '29:e2e', aadObjectId: '99999999-8888-7777-6666-555555555555', name: 'E2E' },
+      conversation: { id: `a:personal-${run}`, conversationType: 'personal', tenantId: tenant } }) });
+    assert.ok(res.status < 300, `the activity was taken (${res.status})`);
+    await sec.getByRole('button', { name: /^(check the link|verbindung prüfen)$/i }).click();
+    // with the text of the notification: saved at once
+    await sec.getByLabel(/^(with the text of the notification|mit dem text der benachrichtigung)/i).check();
+    await page.getByText(/^(saved|gespeichert)\.$/i).first().waitFor();
+    assert.equal((await call('GET', '/api/v1/x/chat.teams/me')).full_text, true);
+    await a11y('profile with a linked Teams account');
+    // end the link (asks first)
+    await sec.getByRole('button', { name: /^(end the link|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the link|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(link teams account|teams-konto verbinden)$/i }).waitFor();
+    assert.equal((await call('GET', '/api/v1/x/chat.teams/me')).linked, false);
     // the person page offers a call and a chat in Teams (the address is visible to the administrator)
     await page.goto(`${BASE}/app/people/${person.id}`);
     await page.getByRole('button', { name: /^(call in microsoft teams|in microsoft teams anrufen)$/i }).waitFor();
     await page.getByRole('button', { name: /^(chat in microsoft teams|in microsoft teams chatten)$/i }).waitFor();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.teams': before } });
+    bf.close();
   }
 });
 
@@ -11646,6 +11713,19 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     assert.equal(made.length, 1);
     assert.equal(made[0].guestPolicy, 'ALWAYS_DENY');
     await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
+    // the profile lists the call with the link of the invitation (opens in a new tab)
+    await page.goto(`${BASE}/app/profile`);
+    const calls = page.locator('section#bbb-calls');
+    const joinLink = calls.locator("a").first();
+    await joinLink.waitFor();
+    assert.match(await joinLink.getAttribute("href"), /^\/api\/v1\/x\/call\.bigbluebutton\/calls\/\d+\/join\?redirect=1$/);
+    assert.equal(await joinLink.getAttribute("target"), "_blank");
+    await a11y('profile with the video calls one is invited to');
+    // the link joins the call again (a new tab without a link to the wiki)
+    const [again] = await Promise.all([page.waitForEvent('popup'), joinLink.click()]);
+    await again.waitForURL(/\/bigbluebutton\/api\/join\?/);
+    assert.equal(await again.evaluate(() => window.opener), null, 'the tab of the call has no link to the wiki');
+    await again.close();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': before } });
     bbb.close();

@@ -1,13 +1,14 @@
-// BigBlueButton: the entry "Video call" in the menu on names and the admin
-// page (settings, connection test).
+// BigBlueButton: the entry "Video call" in the menu on names, the open calls
+// one is invited to (profile) and the admin page (settings, connection test).
 import {
-  api, button, errorText, h, mount, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, registerPersonAction, state, t, toast, type Person,
+  api, button, errorText, fmtDate, h, mount, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, registerPersonAction, registerProfileSection, state, t, toast, type Person,
 } from '@ewiki/coreplugin';
 
 const ID = 'call.bigbluebutton';
 const BASE = `x/${ID}`;
 
 interface Status { configured: boolean; may_call: boolean }
+interface Call { id: number; name: string; moderator: boolean; created_at: string; expires_at: string }
 
 // whether the entry is offered (read once per page load, after signing in)
 let status: Status | null = null;
@@ -38,6 +39,20 @@ async function call(p: Person): Promise<void> {
   }
 }
 
+/** The calls one is invited to and may still join (the link of the
+ * invitation: it opens the call in a new tab). */
+async function callsSection(): Promise<Node | null> {
+  if (!state.user) return null;
+  let calls: Call[];
+  try { calls = await api.get<Call[]>(`${BASE}/calls`); } catch { return null; }
+  if (!calls.length) return null;
+  return h('section', { class: 'ew-subsection', id: 'bbb-calls', 'aria-labelledby': 'bbb-calls-title' },
+    h('h2', { id: 'bbb-calls-title' }, t('call.bigbluebutton.my_calls')),
+    h('ul', null, ...calls.map((c) => h('li', null,
+      h('a', { href: `/api/v1/${BASE}/calls/${c.id}/join?redirect=1`, target: '_blank', rel: 'noopener noreferrer' }, t('call.bigbluebutton.join', { name: c.name })),
+      ' ', h('span', { class: 'ew-help' }, t('call.bigbluebutton.until', { date: fmtDate(c.expires_at, state.lang) }))))));
+}
+
 async function adminPage(el: HTMLElement): Promise<void> {
   const form = await pluginSettingsForm(ID, [
     { key: 'url', label: t('call.bigbluebutton.url'), placeholder: 'https://bbb.example.com/bigbluebutton/api', help: t('call.bigbluebutton.url_help') },
@@ -63,5 +78,6 @@ export function register(): void {
     visible: (p) => !p.self && !!status?.configured && !!status.may_call,
     run: call,
   });
+  registerProfileSection({ id: ID, order: 56, render: callsSection });
   registerAdminPage({ id: 'bigbluebutton', area: 'integrations', permission: `${ID}.manage`, label: () => t('call.bigbluebutton.title'), order: 72, render: adminPage });
 }

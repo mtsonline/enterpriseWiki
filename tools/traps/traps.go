@@ -2123,8 +2123,8 @@ var traps = []trap{
 	{
 		ID: "talk.any-backend", About: "a webhook is taken from another Nextcloud than the one set up",
 		File: "plugins/chat_nextcloud/webhook.go",
-		Old:  "\tif strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\") != c.base {",
-		New:  "\tif strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\") != c.base && false {",
+		Old:  "\tif b := strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\"); b != c.base {",
+		New:  "\tif b := strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\"); b != c.base && false {",
 		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
 	},
 	{

@@ -608,7 +608,7 @@ You may open the people you may find: yourself, the members of your own groups a
 
 **Your e-mail address:** the administration decides who sees addresses (everybody signed in, only with a permission, or nobody). If it allows it, you can hide your own address in your profile (*Business card* → *Hide my e-mail address*); then nobody else sees it on your page and in the menu. Team pages are not affected: whoever builds a team page chooses there what it shows.
 
-**Video calls:** if BigBlueButton is set up, the menu on a name offers *Video call (BigBlueButton)*. The call opens in a new tab with you as moderator; the person gets an invitation (in the wiki, by e-mail and in a linked chat) whose link lets only them join, for 12 hours by default.
+**Video calls:** if BigBlueButton is set up, the menu on a name offers *Video call (BigBlueButton)*. The call opens in a new tab with you as moderator; the person gets an invitation (in the wiki, by e-mail and in a linked chat) whose link lets only them join, for 12 hours by default. *My profile* lists the calls you are invited to and may still join.
 
 ## Accessibility
 
