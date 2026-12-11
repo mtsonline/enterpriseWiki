@@ -22,7 +22,7 @@ ewiki-plugin lint .           # with --strict the rules of the project are error
 ewiki-plugin test .           # starts the plugin as the wiki does
 ```
 
-- **`new`** writes `plugin.yaml` (a permission, an action `GET hello`, every text in English and German), `main.go`, `main_test.go`, `go.mod` (with a `replace` to the SDK while it is not published) and a `README.md` with the next steps. It never writes into a directory that is not empty; the id must follow the namespace rule, `core.` is the core's.
+- **`new`** writes `plugin.yaml` (a permission, an action `GET hello`, every text in English and German), `main.go`, `main_test.go` (also a test that builds the plugin and starts it as the wiki does, with `plugintest`), `go.mod` (with a `replace` to the SDK while it is not published) and a `README.md` with the next steps. It never writes into a directory that is not empty; the id must follow the namespace rule, `core.` is the core's.
 - **`lint`** reads `plugin.yaml` exactly as the wiki does (`manifest.Load`) and names every finding with its file and what to do. It also checks:
   - every text in English and German, also the titles of the settings (`x-ewiki-i18n`);
   - a permissive licence;

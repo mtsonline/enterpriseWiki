@@ -131,7 +131,7 @@ func (p *Plugin) connected() (*nc, error) {
 
 // account returns the login and app password of the calling person.
 func (p *Plugin) account(ctx context.Context) (*nc, string, string, error) {
-	uid := identity.From(ctx).UserID
+	uid := identity.From(ctx).ID()
 	if uid == 0 {
 		return nil, "", "", apperr.ErrUnauthorized
 	}
@@ -184,7 +184,7 @@ type Account struct {
 func (p *Plugin) routes() {
 	host := p.host
 	me := func(r *http.Request) (int64, error) {
-		uid := identity.From(r.Context()).UserID
+		uid := identity.From(r.Context()).ID()
 		if uid == 0 {
 			return 0, apperr.ErrUnauthorized
 		}

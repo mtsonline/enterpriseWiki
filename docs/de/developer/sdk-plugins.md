@@ -22,7 +22,7 @@ ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als 
 ewiki-plugin test .           # startet das Plugin wie das Wiki
 ```
 
-- **`new`** schreibt `plugin.yaml` (ein Recht, eine Aktion `GET hello`, alle Texte auf Englisch und Deutsch), `main.go`, `main_test.go`, `go.mod` (mit `replace` auf das SDK, solange es nicht veröffentlicht ist) und eine `README.md` mit den nächsten Schritten. Es schreibt nie in einen Ordner, der nicht leer ist; die ID muss der Namensraum-Regel folgen, `core.` ist dem Kern vorbehalten.
+- **`new`** schreibt `plugin.yaml` (ein Recht, eine Aktion `GET hello`, alle Texte auf Englisch und Deutsch), `main.go`, `main_test.go` (auch ein Test, der das Plugin baut und wie das Wiki startet, mit `plugintest`), `go.mod` (mit `replace` auf das SDK, solange es nicht veröffentlicht ist) und eine `README.md` mit den nächsten Schritten. Es schreibt nie in einen Ordner, der nicht leer ist; die ID muss der Namensraum-Regel folgen, `core.` ist dem Kern vorbehalten.
 - **`lint`** liest `plugin.yaml` genau wie das Wiki (`manifest.Load`) und nennt jeden Fund mit Datei und dem, was zu tun ist. Dazu prüft es:
   - jeden Text auf Englisch und Deutsch, auch die Titel der Einstellungen (`x-ewiki-i18n`);
   - eine freizügige Lizenz;
