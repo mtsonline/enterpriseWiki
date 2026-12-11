@@ -96,6 +96,9 @@ func TestBigBlueButton(t *testing.T) {
 	admin.must("POST", "/api/v1/x/call.bigbluebutton/calls", map[string]any{"users": []int64{}}, nil, 400)
 	admin.must("POST", "/api/v1/x/call.bigbluebutton/calls", map[string]any{"users": []int64{999999}}, nil, 404)
 
+	// ben may not find carl (people of other groups): carl cannot be called
+	b.must("POST", "/api/v1/x/call.bigbluebutton/calls", map[string]any{"users": []int64{carl.ID}}, nil, 404)
+
 	// a call with ben: the caller joins as moderator
 	var call struct {
 		ID      int64  `json:"id"`

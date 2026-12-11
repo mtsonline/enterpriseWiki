@@ -2138,7 +2138,7 @@ var traps = []trap{
 		ID: "bbb.all-moderators", About: "invited people join a video call as moderators",
 		File: "plugins/call_bigbluebutton/plugin.go",
 		Old:  "SELECT $1, u, u=$2 FROM unnest($3::bigint[]) u",
-		New:  "SELECT $1, u, true FROM unnest($3::bigint[]) u",
+		New:  "SELECT $1, u, u=$2 OR true FROM unnest($3::bigint[]) u",
 		Pkg:  "./internal/server/", Tests: "^TestBigBlueButton$",
 	},
 	{
