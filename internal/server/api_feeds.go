@@ -97,6 +97,12 @@ func (s *Server) routesFeeds() {
 		f := feed.Feed{ID: fmt.Sprintf("%s/c/%d", base, id), Title: feed.Pick(c.Titles, lang) + " – " + s.app.Config.Get().UI.SiteName,
 			Subtitle: feed.Pick(c.Descriptions, lang), Link: fmt.Sprintf("%s/c/%d", base, id), Self: feed.SelfURL(base, r), Lang: lang, Updated: c.UpdatedAt}
 		f.Entries = feed.FromListing(base, list)
+		if !s.app.Config.Get().UI.PlainEmails {
+			// feed readers have no JavaScript: addresses only as "name (at) example.com"
+			for i := range f.Entries {
+				f.Entries[i].Summary = content.HideMailsText(f.Entries[i].Summary)
+			}
+		}
 		if err := feed.Write(w, r, f, q.Get("format"), private); err != nil {
 			return nil, apperr.BadRequest("%v", err)
 		}

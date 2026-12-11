@@ -8913,6 +8913,26 @@ test('a further site on its own host name: separate content, shared account', as
   await page.getByRole('cell', { name: host }).waitFor({ state: 'detached' });
 });
 
+test('e-mail addresses in pages: hidden in the HTML, shown as written in the browser, also for screen readers', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Contact ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Contact ${run}`,
+    body: { format: 'html', source: `<p>Write to <a href="mailto:office${run}@example.com?subject=Hello">the office</a> or desk${run}@example.com.</p>` } });
+  try {
+    const raw = await call('GET', `/api/v1/elements/${el.id}`);
+    assert.ok(!raw.html.includes(`@example.com`), 'no address in the HTML');
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const link = page.getByRole('link', { name: 'the office' });
+    await link.waitFor();
+    assert.equal(await link.getAttribute('href'), `mailto:office${run}@example.com?subject=Hello`);
+    await page.locator('.ew-content', { hasText: `desk${run}@example.com` }).first().waitFor();
+    assert.equal(await page.locator('.ew-content [data-ew-mail]').count(), 0, 'all restored');
+    await a11y('page with e-mail addresses');
+  } finally {
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
+});
+
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
   await page.goto(`${BASE}/app/media`);

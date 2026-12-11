@@ -4310,5 +4310,7 @@
  "plugins.revocations.file_help": "Die Datei des Projekts. Das Wiki prüft ihre Signatur und ob sie neuer ist als die Liste, die es hat.",
  "plugins.revocations.take": "Liste übernehmen",
  "plugins.revocations.taken": "Sperrliste {serial} übernommen.",
- "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}."
+ "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}.",
+ "settings.hide_emails": "E-Mail-Adressen in Inhalten vor Robotern verbergen",
+ "settings.hide_emails_help": "Adressen stehen verschlüsselt in der Seite und werden vom Browser zusammengesetzt. Lesende sehen sie wie geschrieben; Roboter, die Adressen sammeln, und Feed-Reader sehen „name (at) example.com“."
 }

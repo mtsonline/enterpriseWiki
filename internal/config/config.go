@@ -689,6 +689,11 @@ type UI struct {
 	// Prerender embeds the content of a page as plain HTML for guests
 	// (search engines, visitors without JavaScript). Default true.
 	Prerender bool `yaml:"prerender" json:"prerender"`
+	// PlainEmails delivers e-mail addresses in content as they are. Default
+	// false: they are hidden from robots that collect them (encoded in the
+	// HTML, put together by the browser; "name (at) example.com" without
+	// JavaScript, also in feeds).
+	PlainEmails bool `yaml:"plain_emails,omitempty" json:"plain_emails"`
 	// PreviewImage is the image for link previews of pages without an own
 	// image (path like /api/v1/files/… or http(s) URL; "" = none).
 	PreviewImage string `yaml:"preview_image" json:"preview_image"`
