@@ -76,7 +76,7 @@ func (g *graph) do(ctx context.Context, token, method, path string, body io.Read
 	if !strings.HasPrefix(path, g.base+"/") {
 		u = g.base + path
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, body)
+	req, err := http.NewRequestWithContext(ctx, method, u, body) // #nosec G704 -- always below the Graph address the administration set (see above)
 	if err != nil {
 		return err
 	}
@@ -315,7 +315,7 @@ func (g *graph) download(ctx context.Context, token string, l location) (string,
 		return "", nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		res.Body.Close()
+		_ = res.Body.Close()
 		return "", nil, fmt.Errorf("the download answered %d", res.StatusCode)
 	}
 	return it.Name, res.Body, nil
@@ -390,20 +390,20 @@ func (g *graph) upload(ctx context.Context, token string, l location, name strin
 		}
 		if res.StatusCode >= 300 {
 			err := graphError(res)
-			res.Body.Close()
+			_ = res.Body.Close()
 			g.cancel(session.URL)
 			return "", err
 		}
 		if end == len(data) {
 			var it driveItem
 			err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&it)
-			res.Body.Close()
+			_ = res.Body.Close()
 			if err != nil {
 				return "", err
 			}
 			return it.Name, nil
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 	return "", errors.New("the upload did not finish")
 }
@@ -414,7 +414,7 @@ func (g *graph) cancel(sessionURL string) {
 	defer stop()
 	if req, err := http.NewRequestWithContext(ctx, http.MethodDelete, sessionURL, nil); err == nil {
 		if res, err := g.http.Do(req); err == nil { // #nosec G704 -- the upload address Graph gave for this session
-			res.Body.Close()
+			_ = res.Body.Close()
 		}
 	}
 }

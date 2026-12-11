@@ -106,7 +106,7 @@ func (c *nc) revoke(ctx context.Context, login, password string) {
 	req.SetBasicAuth(login, password)
 	req.Header.Set("OCS-APIRequest", "true")
 	if res, err := c.http.Do(req); err == nil { // #nosec G704 -- the Nextcloud server the administration set
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 }
 
@@ -242,7 +242,7 @@ func (c *nc) get(ctx context.Context, login, password, p string) (io.ReadCloser,
 		return nil, err
 	}
 	if err := davStatus(res.StatusCode, http.StatusOK); err != nil {
-		res.Body.Close()
+		_ = res.Body.Close()
 		return nil, err
 	}
 	return res.Body, nil
@@ -263,7 +263,7 @@ func (c *nc) put(ctx context.Context, login, password, p string, data []byte, mi
 	if err != nil {
 		return err
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode == http.StatusPreconditionFailed {
 		return errExists
 	}
