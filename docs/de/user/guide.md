@@ -107,7 +107,7 @@ Im Markdown-Quelltext stehen Bausteine als Direktiven: `::toc{levels=3}` (ohne I
 | Inhaltsverzeichnis | listet die Überschriften der Seite mit Sprungmarken |
 | Unterseiten | Unterkategorien und Seiten dieser (oder einer anderen) Kategorie |
 | Zuletzt geändert | die zuletzt geänderten Seiten |
-| Hinweis-Box | Info, Notiz, Tipp, Warnung oder Erfolg, mit Titel |
+| Hinweis-Box | Info, Notiz, Tipp, Warnung oder Erfolg, mit Titel; Screenreader kündigen sie als Hinweis an. *Neutral* ist ein einfacher Kasten ohne diese Bedeutung (mit Titel ein benannter Bereich); Hintergrund und Rahmen kommen aus den Optionen des Bausteins. *Farbe der Titelzeile* setzt den Titel auf eine farbige Leiste, in Paaren aus Hintergrund- und Textfarbe der Palette, im hellen und dunklen Schema auf Kontrast geprüft |
 | Aufklappbereich | Inhalt, der erst nach einem Klick erscheint |
 | Status-Label | farbiges Label wie ERLEDIGT |
 | Textfarbe und Schrift | Textfarbe, Hervorhebung, Schriftart und -größe aus der Palette der Site (alle Kombinationen gut lesbar) |

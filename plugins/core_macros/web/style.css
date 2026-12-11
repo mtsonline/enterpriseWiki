@@ -13,6 +13,19 @@
 .ew-macro-panel--tip, .ew-macro-panel--success { border-color: var(--ew-ok-border); background: var(--ew-ok-bg); color: var(--ew-ok-text); }
 .ew-macro-panel--warning { border-color: var(--ew-warn-border); background: var(--ew-warn-bg); color: var(--ew-warn-text); }
 .ew-panel-title { margin: 0 0 .35rem; }
+/* neutral: no meaning, no accent; background and border from the block options */
+.ew-macro-panel--neutral { border: 1px solid var(--ew-border); background: var(--ew-bg-raised); color: var(--ew-text); }
+/* a colored title bar across the top of the box (pairs of the palette) */
+.ew-panel-title--bar { margin: -.75rem -1rem .75rem; padding: .4rem 1rem; border-start-start-radius: 3px; border-start-end-radius: 3px; }
+.ew-panel-title--grey { background: var(--ew-status-grey-bg); color: var(--ew-status-grey-text); }
+.ew-panel-title--blue { background: var(--ew-status-blue-bg); color: var(--ew-status-blue-text); }
+.ew-panel-title--green { background: var(--ew-status-green-bg); color: var(--ew-status-green-text); }
+.ew-panel-title--yellow { background: var(--ew-status-yellow-bg); color: var(--ew-status-yellow-text); }
+.ew-panel-title--red { background: var(--ew-status-red-bg); color: var(--ew-status-red-text); }
+.ew-panel-title--orange { background: var(--ew-status-orange-bg); color: var(--ew-status-orange-text); }
+.ew-panel-title--purple { background: var(--ew-status-purple-bg); color: var(--ew-status-purple-text); }
+.ew-panel-title--teal { background: var(--ew-status-teal-bg); color: var(--ew-status-teal-text); }
+@media (forced-colors: active) { .ew-panel-title--bar { border-block-end: 1px solid CanvasText; } }
 .ew-expand { border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; }
 .ew-expand summary { cursor: pointer; font-weight: 600; }
 .ew-expand-body { margin-top: .5rem; }
