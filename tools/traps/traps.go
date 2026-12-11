@@ -6344,7 +6344,7 @@ var traps = []trap{
 		ID: "lifecycle.without-rights", About: "the action of an expiry date runs with the rights of the system, not of the person who set it",
 		File: "internal/content/lifecycle.go",
 		Old:  "\tpctx := identity.With(ctx, p)",
-		New:  "\tpctx := identity.With(ctx, identity.CLI())",
+		New:  "\tpctx := identity.With(ctx, identity.CLI())\n\t_ = p",
 		Pkg:  "./internal/server/", Tests: "^TestElementExpiry$",
 	},
 	{
