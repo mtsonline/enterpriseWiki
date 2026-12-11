@@ -17,3 +17,8 @@
 .ewdraw-surface { position: relative; flex: 1; min-height: 20rem; border: 1px solid var(--ew-border); }
 .ewdraw-texts { display: grid; gap: 0.5rem; grid-template-columns: 1fr 1fr; }
 @media (max-width: 40rem) { .ewdraw-texts { grid-template-columns: 1fr; } }
+
+/* drawing together: who draws now (name with the color and shape of the pointer) */
+.ewdraw-peers { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.95em; }
+.ewdraw-peer-mark { font-weight: 700; }
+.ewdraw-peer-alone { color: var(--ew-text-muted, inherit); }

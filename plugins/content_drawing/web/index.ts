@@ -3,13 +3,15 @@
 // shown). Both open the drawing surface in a dialog; Excalidraw is loaded
 // only then (canvas.ts).
 import {
-  api, button, confirmDialog, errorText, EXCALIDRAW_BASE, field, h, openDialog, registerEditor, registerMacroParamControl, state, t, textArea, textInput,
-  type EditorInstance, type MacroParamContext,
+  announce, api, button, confirmDialog, errorText, EXCALIDRAW_BASE, field, h, loadCollab, openDialog, registerEditor, registerMacroParamControl, state, t,
+  textArea, textInput, toast, type Collab, type CollabPeer, type EditorContext, type EditorInstance, type MacroParamContext,
 } from '@ewiki/coreplugin';
 import type { Drawn } from './canvas';
 import './style.css';
 
 const TYPE = 'content.drawing';
+/** How often changes of others are announced at most (ms). */
+const NOTICE_EVERY = 10_000;
 const MAX_ALT = 500;
 
 interface Body { alt: string; description?: string; scene?: unknown; svg?: string; width?: number; height?: number }
@@ -52,6 +54,90 @@ function picture(b: Body | null): HTMLElement | null {
   });
 }
 
+// ---------------------------------------------------------------- drawing together
+
+/**
+ * A room of live drawing: the connection to the others who edit the same
+ * drawing (the relay of live editing, its rights and limits). It lives as
+ * long as its owner (the element editor, or one change of a block), so the
+ * others hear when a new version is saved.
+ */
+class Room {
+  peers: CollabPeer[] = [];
+  closed = false;
+  private listeners = new Set<() => void>();
+  private constructor(readonly collab: Collab, readonly markerOf: (id: number) => { color: string; shape: string }) {}
+
+  /** The color of a person, as in the list. */
+  readonly color = (id: number): string => this.markerOf(id).color;
+
+  /** Opens the room of a drawing; null when live editing is off. */
+  static async open(elementId: number, lang: string, onSaved: (rev: number, by?: string) => void): Promise<Room | null> {
+    if (!state.user || state.site.collaboration === false) return null;
+    const mod = await loadCollab();
+    let room: Room | null = null;
+    const c = new mod.Collab(mod.collabURL(elementId, lang), {
+      onPeers: (peers) => {
+        if (!room) return;
+        const before = new Set(room.peers.map((p) => p.id));
+        const now = new Set(peers.map((p) => p.id));
+        for (const p of peers) if (!before.has(p.id)) announce(t('content.drawing.live_joined', { name: p.name }));
+        for (const p of room.peers) if (!now.has(p.id)) announce(t('content.drawing.live_left', { name: p.name }));
+        room.peers = peers;
+        room.changed();
+      },
+      onSaved: (rev, by) => onSaved(rev, by?.name),
+      onClosed: () => { if (room) { room.closed = true; room.peers = []; room.changed(); } },
+    });
+    room = new Room(c, mod.markerOf);
+    const r = room;
+    c.ready.catch(() => { r.closed = true; r.changed(); });
+    return room;
+  }
+
+  /** The list of the people drawing (name, color and shape of each). */
+  list(): HTMLElement {
+    const ul = h('ul', { class: 'ewdraw-peers', 'aria-label': t('content.drawing.live_people') });
+    let shown = false;
+    const draw = () => {
+      // a list of a dialog that closed stops listening
+      if (shown && !ul.isConnected) { this.listeners.delete(draw); return; }
+      shown ||= ul.isConnected;
+      if (this.closed) { ul.replaceChildren(h('li', null, t('content.drawing.live_lost'))); return; }
+      const chip = (id: number, name: string) => {
+        const m = this.markerOf(id);
+        // the color as a property (the CSP allows no style attributes)
+        const mark = h('span', { class: 'ewdraw-peer-mark', 'aria-hidden': 'true' }, m.shape);
+        mark.style.color = m.color;
+        return h('li', null, mark, ' ', name);
+      };
+      ul.replaceChildren(chip(state.user?.id ?? 0, t('content.drawing.live_you')),
+        ...(this.peers.length ? this.peers.map((p) => chip(p.id, p.name)) : [h('li', { class: 'ewdraw-peer-alone' }, t('content.drawing.live_alone'))]));
+    };
+    this.listeners.add(draw);
+    draw();
+    return ul;
+  }
+
+  private changed(): void { for (const l of this.listeners) l(); }
+
+  private lastNotice = 0;
+
+  /** Tells screen readers that others changed the drawing (at most every
+   * NOTICE_EVERY ms, so drawing together does not flood them). */
+  changedByOthers(): void {
+    const now = Date.now();
+    if (now - this.lastNotice < NOTICE_EVERY) return;
+    this.lastNotice = now;
+    announce(t('content.drawing.live_changed'));
+  }
+
+  /** Tells the others that revision rev is saved. */
+  saved(rev: number): void { if (!this.closed && state.user) this.collab.saved(rev, state.user.id); }
+
+  close(): void { this.listeners.clear(); this.collab.destroy(); }
+}
+
 // ---------------------------------------------------------------- dialog
 
 /**
@@ -61,7 +147,7 @@ function picture(b: Body | null): HTMLElement | null {
  * cancelled. Leaving with changes asks first: nothing drawn is lost by a
  * slip of Escape.
  */
-function drawDialog(start: Body | null, withTexts: boolean): Promise<(Drawn & { alt: string; description: string }) | null> {
+function drawDialog(start: Body | null, withTexts: boolean, room: Room | null): Promise<(Drawn & { alt: string; description: string }) | null> {
   return new Promise((resolve) => {
     let result: (Drawn & { alt: string; description: string }) | null = null;
     const surface = h('div', { class: 'ewdraw-surface' }, h('p', { class: 'ewdraw-loading', role: 'status' }, t('content.drawing.loading')));
@@ -81,7 +167,8 @@ function drawDialog(start: Body | null, withTexts: boolean): Promise<(Drawn & { 
       result = { ...drawn, alt: alt.value.trim(), description: desc.value.trim() };
       d.close();
     }, { variant: 'primary', disabled: true });
-    const d = openDialog(t('content.drawing.title'), h('div', { class: 'ewdraw-dialog-body' }, surface, texts, err),
+    const people = room ? room.list() : null;
+    const d = openDialog(t('content.drawing.title'), h('div', { class: 'ewdraw-dialog-body' }, people, surface, texts, err),
       [button(t('common.cancel'), () => void ask()), save], {
         wide: true,
         onClose: () => { canvas?.destroy(); resolve(result); },
@@ -101,7 +188,10 @@ function drawDialog(start: Body | null, withTexts: boolean): Promise<(Drawn & { 
     }
     loadCanvas().then((m) => {
       surface.textContent = '';
-      canvas = m.mountCanvas(surface, { scene: start?.scene, lang: state.lang, dark: dark(), label: t('content.drawing.surface') });
+      canvas = m.mountCanvas(surface, {
+        scene: start?.scene, lang: state.lang, dark: dark(), label: t('content.drawing.surface'), menuLabel: t('content.drawing.menu'),
+        live: room && !room.closed ? { collab: room.collab, color: room.color, changedByOthers: () => room.changedByOthers() } : undefined,
+      });
       save.disabled = false;
     }).catch(() => { surface.textContent = t('content.drawing.load_failed'); });
   });
@@ -109,14 +199,19 @@ function drawDialog(start: Body | null, withTexts: boolean): Promise<(Drawn & { 
 
 // ---------------------------------------------------------------- element editor
 
-function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
+function createEditor(container: HTMLElement, raw: unknown, ctx: EditorContext): EditorInstance {
   let b: Body = { ...(raw as Body) };
+  // the others who edit this drawing at the same time (existing drawings)
+  let room: Promise<Room | null> | null = null;
+  const joinRoom = () => (room ??= ctx.elementId
+    ? Room.open(ctx.elementId, ctx.lang, (rev, by) => ctx.onRemoteSave?.(rev, by)).catch(() => null)
+    : Promise.resolve(null));
   b.alt = b.alt ?? '';
   const view = h('div', { class: 'ewdraw-preview' });
   const alt = textInput({ value: b.alt, maxlength: MAX_ALT });
   const desc = textArea({ value: b.description ?? '', rows: 3 });
   const draw = button('', async () => {
-    const r = await drawDialog(b, false);
+    const r = await drawDialog(b, false, await joinRoom());
     if (r) { b = { ...b, scene: r.scene, svg: r.svg }; show(); }
   }, { variant: 'primary' });
   function show(): void {
@@ -131,6 +226,8 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   return {
     getBody: () => ({ alt: alt.value.trim(), description: desc.value.trim(), scene: b.scene, svg: b.svg }),
     validate: () => (b.svg && !alt.value.trim() ? t('content.drawing.alt_missing') : null),
+    saved: (rev: number) => { void room?.then((r) => r?.saved(rev)); },
+    destroy: () => { void room?.then((r) => r?.close()); },
   };
 }
 
@@ -163,13 +260,27 @@ function drawingControl(value: string, ctx: MacroParamContext): { el: HTMLElemen
   }
   async function edit(): Promise<void> {
     err.textContent = '';
-    const r = await drawDialog(current?.body ?? null, true);
+    // drawing together on an existing drawing; the room stays open until
+    // the new version is saved, so the others hear of it
+    const room = current ? await Room.open(current.id, state.lang, (rev, by) => {
+      if (current) current.rev = rev;
+      toast(t('content.drawing.live_saved_by', { name: by ?? '?' }));
+    }).catch(() => null) : null;
+    try {
+      await change(room);
+    } finally {
+      room?.close();
+    }
+  }
+  async function change(room: Room | null): Promise<void> {
+    const r = await drawDialog(current?.body ?? null, true, room);
     if (!r) return;
     const body: Body = { alt: r.alt, description: r.description, scene: r.scene, svg: r.svg };
     const title = r.alt.slice(0, 200);
     try {
       if (current) {
-        await api.put(`/api/v1/elements/${current.id}`, { lang: state.lang, title, body, base_rev: current.rev });
+        const put = await api.put<{ rev: number }>(`/api/v1/elements/${current.id}`, { lang: state.lang, title, body, base_rev: current.rev });
+        room?.saved(put.rev);
       } else {
         if (!ctx.categoryId) { err.textContent = t('content.drawing.no_category'); return; }
         const made = await api.post<{ id: number }>('/api/v1/elements', { category_id: ctx.categoryId, type: TYPE, lang: state.lang, title, body });

@@ -26,6 +26,10 @@ import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
 import { closableFrame, styleFrame } from './core/optionframes';
 export { tile } from './components/tile';
+/** Live editing over the relay of the server (Yjs), loaded only when used,
+ * so pages that nobody edits together do not load it. */
+export const loadCollab = (): Promise<typeof import('./editor/collab')> => import('./editor/collab');
+export type { Collab, Peer as CollabPeer } from './editor/collab';
 export { registerTaskSection, type TaskSection } from './views/tasks';
 export { logout } from './components/widgets';
 export { h, mount, append, trustedHTML, uid, fmtDate, srOnly } from './core/dom';

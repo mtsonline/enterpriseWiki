@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	"github.com/mtsonline/enterprisewiki/sdk/plugintest"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -37,5 +40,40 @@ func TestHello(t *testing.T) {
 	}
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Hello != "anna" {
 		t.Fatalf("GET hello: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestAsInTheWiki: the program starts as the wiki starts it (handshake
+// with plugin.yaml, Start, Ping), answers GET hello for the person who
+// asks and ends when its standard input closes. Left out with -short.
+func TestAsInTheWiki(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and starts the program")
+	}
+	program := filepath.Join(t.TempDir(), "plugin")
+	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	ctx := context.Background()
+	p, err := plugintest.Start(ctx, program, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if _, err := p.Client.Start(ctx, &pluginv1.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := p.Client.Ping(ctx, &pluginv1.PingRequest{}); err != nil || res.GetState() != pluginv1.PingResponse_STATE_OK {
+		t.Fatalf("ping: %v %v", res, err)
+	}
+	res, err := p.Do(ctx, "GET", "hello", "", nil, plugintest.Person("anna"))
+	var out struct {
+		Hello string `json:"hello"`
+	}
+	if err != nil || res.Status != 200 || json.Unmarshal(res.Body, &out) != nil || out.Hello != "anna" {
+		t.Fatalf("GET hello: %v %+v", err, res)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
