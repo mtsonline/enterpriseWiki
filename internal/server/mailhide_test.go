@@ -1,10 +1,37 @@
 package server_test
 
 import (
+	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// hiddenMailRe finds an encoded address and an address shown for robots.
+var hiddenMailRe = regexp.MustCompile(`data-ew-mail="([A-Za-z0-9+/=]+)"|([A-Za-z0-9._%+\-]+) \(at\) ([A-Za-z0-9.\-]+)`)
+
+// revealMails puts the hidden e-mail addresses of HTML back as plain text,
+// as the browser does. Tests of who may see an address check the revealed
+// HTML, so an address that is only encoded still counts as visible.
+func revealMails(t *testing.T, h string) string {
+	t.Helper()
+	return hiddenMailRe.ReplaceAllStringFunc(h, func(m string) string {
+		p := hiddenMailRe.FindStringSubmatch(m)
+		if p[1] == "" {
+			return p[2] + "@" + p[3]
+		}
+		b, err := base64.StdEncoding.DecodeString(p[1])
+		if err != nil {
+			t.Fatalf("encoded address %q: %v", p[1], err)
+		}
+		r := []rune(string(b))
+		for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 {
+			r[i], r[j] = r[j], r[i]
+		}
+		return m + ` data-revealed="` + string(r) + `"`
+	})
+}
 
 // TestHiddenMails: e-mail addresses in pages, in the page for guests and in
 // feeds are not readable for robots; the setting ui.plain_emails shows them.
