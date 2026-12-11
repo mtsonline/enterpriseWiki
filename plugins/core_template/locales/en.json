@@ -335,5 +335,17 @@
  "template.d_wish_position": "Position",
  "template.d_wish_add": "Add a default block",
  "template.d_wish_remove": "Remove",
- "template.d_wish_remove_named": "Remove the default block {name}"
+ "template.d_wish_remove_named": "Remove the default block {name}",
+ "template.d_rowbg_primary": "Main colour (e.g. a menu bar)",
+ "template.d_lines": "Lines",
+ "template.d_line_top": "at the top",
+ "template.d_line_bottom": "at the bottom",
+ "template.d_line_start": "at the start (left)",
+ "template.d_line_end": "at the end (right)",
+ "template.d_lines_help": "A thin line at the edge, in the colour of the borders; on the header, footer and main colour in the colour of their text.",
+ "template.d_heading_style": "Style of headings",
+ "template.d_heading_style_help": "For the headings of the second level in the content. Bar: the main colour with the text in its colour.",
+ "template.d_heading_style_plain": "Plain",
+ "template.d_heading_style_underline": "Underlined",
+ "template.d_heading_style_bar": "Bar"
 }

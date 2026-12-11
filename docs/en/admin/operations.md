@@ -306,7 +306,7 @@ ewiki file upload --file file=@notes.txt    # upload (multipart): --form NAME=VA
 ## Demo content and reset
 
 Under *Administration → Demo* (administrators only) **Create demo** creates a space "Demo: Enterprise Wiki"
-(key `DEMO`, short URL `/demo`) with two ways into the wiki (while it is built, the page says "The demo is being created …";
+(key `DEMO`, short URL `/demo`) with three ways into the wiki (while it is built, the page says "The demo is being created …";
 after a few seconds a note says that it takes a while, with *OK* to close it – the demo is created in any case):
 
 - **Example company** ("Enterprise IT Services", a fictional IT service company): an intranet the way a company uses it – start
@@ -327,6 +327,12 @@ after a few seconds a note says that it takes a while, with *OK* to close it –
   its navigation, and *Previous* and *Next* at the end of every station lead to the station before and after. The station *Menus,
   placement and carousel* says for every part outside the pages (menu, block "Reception", light and dark, carousel,
   handbook) what it shows, where it is placed and where to change it.
+- **University (example)**: the staff portal of a fictional university in the shipped template of data "Wiki /
+  University" (a menu bar in the main colour, headings as bars, the pages of the area beside the content): a start
+  page with announcements, quick access, events and the latest changes, an organisation handbook with a search and
+  its topics as cards, and a guide with a table of contents. For the template the area gets the blocks of the frame of
+  the website (menu, search, user menu, page tree, footer) as placements of the category; **Remove demo** deletes them
+  with the area.
 
 What a disabled plugin needs is left out (also its station); the message after creating names the parts left out
 (in the API the field `skipped` of the answer to `POST /api/v1/admin/demo`). A test checks the minimum rules of the
@@ -337,7 +343,7 @@ and dark.
 - **Start page:** The demo makes its page *Enterprise Wiki at a glance* the start page of the site (short URL
   `/welcome`, in a wiki with German as default language `/willkommen`, template "CMS modern"): what makes visitors
   curious, uses (intranet, handbook, knowledge base, forms and workflows, university, website) as ways into the
-  matching place of the demo, the highlights and the two ways into the demo – without path, page details and
+  matching place of the demo, the highlights and the three ways into the demo – without path, page details and
   comments. **Remove demo** restores the previous start page, unless it was changed meanwhile under
   *Administration → Settings*.
 - The **demo accounts** (`demo-anna`, `demo-ben`, …) have no sign-in (provider `demo`), no e-mail address

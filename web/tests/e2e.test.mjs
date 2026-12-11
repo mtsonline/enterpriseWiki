@@ -4171,7 +4171,7 @@ test('templates: the schematic of each device shows the positions where the page
   const set = (tpl) => call('GET', '/api/v1/admin/settings').then((cur) => call('PUT', '/api/v1/admin/settings', { ui: { ...cur.config.ui, template: tpl } }));
   // the sizes of the devices of the schematic (core/templateSchema.ts)
   const devices = { desktop: [1280, 800], tablet: [820, 1180], phone: [390, 844], 'phone-landscape': [844, 390] };
-  const ids = ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms'];
+  const ids = ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms', 'core.template/example-university'];
   const before = { template: (await call('GET', '/api/v1/admin/settings')).config.ui.template, viewport: page.viewportSize() };
   try {
     // what the schematics say, device by device
@@ -4844,7 +4844,7 @@ test('one layout for reading and editing: empty areas take no room in every temp
     return bad;
   });
   try {
-    for (const tpl of ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms']) {
+    for (const tpl of ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms', 'core.template/example-university']) {
       await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
       for (const width of [1280, 820, 390]) {
         await page.setViewportSize({ width, height: 900 });
@@ -6030,6 +6030,55 @@ test('own CSS of a template: switched off by default, checked while typing, used
     assert.notEqual(await spacing(), '3px');
   } finally {
     await call('PUT', '/api/v1/admin/settings', { ui: before.ui });
+    await call('PUT', `/api/v1/categories/${cat}`, { template: '' }).catch(() => {});
+    await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
+  }
+});
+
+test('designer: a menu bar in the main colour, lines at rows and areas, headings as bars; chosen in the designer, the wiki shows them', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Bars ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Barred ${run}`, body: { format: 'markdown', source: `## Section ${run}\n\nText.` } });
+  const tpl = await call('POST', '/api/v1/x/core.template/templates', { names: { en: `Bars ${run}` }, copy_of: 'core.template/example-wiki' });
+  try {
+    // in the designer: the style of headings and the lines of a row
+    await page.goto(`${BASE}/app/admin/templates?edit=${encodeURIComponent(tpl.id)}&tab=designer`);
+    await idle();
+    await page.locator('.ewd-structure').waitFor();
+    await page.getByLabel(/^(style of headings|art der überschriften)$/i).selectOption('bar');
+    await a11y('designer with the style of headings');
+    const saved = page.waitForResponse((r) => r.url().endsWith(`/api/v1/x/core.template/templates/${tpl.key}`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    assert.equal((await saved).status(), 200);
+    const cur = (await call('GET', `/api/v1/x/core.template/templates/${tpl.key}`)).template;
+    const d = cur.design;
+    assert.equal(d.tokens.heading_style, 'bar', 'saved by the designer');
+    // the row of the menu in the main colour with a line below it; a line at the end of the side column
+    const head = d.rows.find((r) => r.id === 'head');
+    head.background = 'primary';
+    head.lines = ['bottom'];
+    const side = d.rows.find((r) => r.id === 'body').blocks.find((b) => b.id === 'side');
+    side.lines = ['end'];
+    await call('PUT', `/api/v1/x/core.template/templates/${tpl.key}`, { version: cur.version, design: d });
+    // a line the row cannot have is named, with where and why
+    const bad = structuredClone(d);
+    bad.rows.find((r) => r.id === 'head').lines = ['start'];
+    const { problems } = await call('POST', '/api/v1/x/core.template/check', { design: bad });
+    assert.ok(problems.some((x) => /lines: each of \[top bottom\] at most once/.test(x.text)), JSON.stringify(problems));
+    await call('PUT', `/api/v1/categories/${cat}`, { template: tpl.id });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const style = (sel, props) => page.locator(sel).first().evaluate((x, ps) => Object.fromEntries(ps.map((p) => [p, getComputedStyle(x)[p]])), props);
+    const row = await style('.ewd-row[data-row="head"]', ['backgroundColor', 'color', 'borderBottomStyle', 'borderBottomColor']);
+    assert.equal(row.backgroundColor, 'rgb(11, 92, 173)', 'the row in the main colour');
+    assert.equal(row.color, 'rgb(255, 255, 255)', 'its text in the colour on the main colour');
+    assert.equal(row.borderBottomStyle, 'solid', 'a line below the row');
+    assert.equal(row.borderBottomColor, 'rgb(255, 255, 255)', 'on the main colour the line has the colour of its text');
+    const sideCol = await style('.ewd-block[data-block="side"]', ['borderInlineEndStyle', 'borderTopStyle']);
+    assert.deepEqual([sideCol.borderInlineEndStyle, sideCol.borderTopStyle], ['solid', 'none'], 'a line at the end of the side column only');
+    const h2 = await style(`main h2:has-text("Section ${run}")`, ['backgroundColor', 'color']);
+    assert.deepEqual([h2.backgroundColor, h2.color], ['rgb(11, 92, 173)', 'rgb(255, 255, 255)'], 'the heading as a bar');
+    await a11y('a menu bar in the main colour and headings as bars');
+  } finally {
     await call('PUT', `/api/v1/categories/${cat}`, { template: '' }).catch(() => {});
     await call('DELETE', `/api/v1/x/core.template/templates/${tpl.key}`).catch(() => {});
   }

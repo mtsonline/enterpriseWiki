@@ -48,7 +48,11 @@ var migrations embed.FS
 var locales embed.FS
 
 // Plugin is the carousel plugin.
-type Plugin struct{ host *coreplugin.Host }
+type Plugin struct {
+	host *coreplugin.Host
+	// fetching: the fetches of feeds running now, per carousel (feeds.go)
+	fetching inflight
+}
 
 func init() { coreplugin.Register(&Plugin{}) }
 

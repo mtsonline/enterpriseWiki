@@ -96,6 +96,11 @@ type Tokens struct {
 	// Headings: the size of the headings in the content, one of
 	// limits.headings ("normal" like the wiki, "large" like the website)
 	Headings string `json:"headings"`
+	// HeadingStyle: how the headings of the second level in the content
+	// look, one of limits.heading_styles: plain (as they are), underline (a
+	// line in the colour of the headings below them) or bar (a bar in the
+	// main colour, the text in its colour; the pair is checked)
+	HeadingStyle string `json:"heading_style"`
 }
 
 // Row is a row of the page with blocks side by side.
@@ -106,9 +111,14 @@ type Row struct {
 	Role string `json:"role"`
 	// Width: "full" (the whole window) or "content" (limited to ContentWidth)
 	Width string `json:"width"`
-	// Background: page, subtle, header or footer (colors of the tokens)
-	Background string  `json:"background"`
-	Blocks     []Block `json:"blocks"`
+	// Background: page, subtle, header, footer or primary (colors of the
+	// tokens; primary: the main colour with the text in its colour, e.g. a
+	// bar for the menu below the header)
+	Background string `json:"background"`
+	// Lines: lines across the row at its top and/or bottom edge, in the
+	// colour of the borders (of the text on header, footer and primary)
+	Lines  []string `json:"lines,omitempty"`
+	Blocks []Block  `json:"blocks"`
 	// Desktop: only the drawer (blocks behind a button, a menu as "burger"
 	// also on the desktop); what is in it is behind a button in every view
 	Desktop *View `json:"desktop,omitempty"`
@@ -154,6 +164,9 @@ type Block struct {
 	// Height: the lowest height in rem (0: as high as its content; it
 	// always grows with its content, so nothing is cut off)
 	Height int `json:"height,omitempty"`
+	// Lines: lines at the edges of the area (top, bottom, start, end), in
+	// the colour of the borders of its row
+	Lines []string `json:"lines,omitempty"`
 }
 
 // Page is the layout of an element page inside the content: rows of areas
@@ -273,6 +286,7 @@ type Limits struct {
 	ContrastPairs        []ContrastPair `json:"contrast_pairs"`
 	Fonts                []string       `json:"fonts"`
 	Headings             []string       `json:"headings"`
+	HeadingStyles        []string       `json:"heading_styles"`
 	PagePositions        []string       `json:"page_positions"`
 	MaxPageRows          int            `json:"max_page_rows"`
 	PageBlockMinRem      int            `json:"page_block_min_rem"`
@@ -314,7 +328,9 @@ var (
 	rowRoles    = []string{"banner", "contentinfo", "none"}
 	kinds       = []string{"content", "area", "brand"}
 	widths      = []string{"full", "content"}
-	backgrounds = []string{"page", "subtle", "header", "footer"}
+	backgrounds = []string{"page", "subtle", "header", "footer", "primary"}
+	rowLines    = []string{"top", "bottom"}
+	blockLines  = []string{"top", "bottom", "start", "end"}
 	layouts     = []string{"row", "column"}
 	aligns      = []string{"start", "center", "end", "between"}
 )
@@ -352,7 +368,8 @@ func ParseDesign(raw []byte) (*Design, error) {
 
 // normalize gives a design the values that came after it was saved: the
 // colour of headings is its text colour, the headings have their normal
-// size. So every design stored before keeps its look and stays valid.
+// size and style. So every design stored before keeps its look and stays
+// valid.
 func (d *Design) normalize() {
 	for _, p := range []*Palette{&d.Tokens.Palette, d.Tokens.Dark} {
 		if p != nil && p.Heading == "" {
@@ -361,6 +378,9 @@ func (d *Design) normalize() {
 	}
 	if d.Tokens.Headings == "" {
 		d.Tokens.Headings = limits.Headings[0]
+	}
+	if d.Tokens.HeadingStyle == "" {
+		d.Tokens.HeadingStyle = limits.HeadingStyles[0]
 	}
 }
 
@@ -443,6 +463,7 @@ func (d *Design) Problems() []Problem {
 		if !slices.Contains(backgrounds, r.Background) {
 			add(where, "background: one of %v", backgrounds)
 		}
+		linesProblems(where, r.Lines, rowLines, add)
 		if r.CollapseMobile && r.Role != "contentinfo" {
 			add(where, "only a footer row (role contentinfo) opens and closes on the phone")
 		}
@@ -489,6 +510,7 @@ func (d *Design) Problems() []Problem {
 				}
 			}
 			heightProblems(bw, b.Height, add)
+			linesProblems(bw, b.Lines, blockLines, add)
 			if (b.Sticky || b.Collapsible) && (b.Kind == "content" || b.Role != "complementary") {
 				add(bw, "only a side column (role complementary) can be sticky or collapsible")
 			}
@@ -598,6 +620,18 @@ func (d *Design) Problems() []Problem {
 		add("wishes", "%s", err.Error())
 	}
 	return out
+}
+
+// linesProblems checks the edges with a line: each one of allowed, at most once.
+func linesProblems(where string, lines, allowed []string, add func(where, format string, args ...any)) {
+	seen := map[string]bool{}
+	for _, l := range lines {
+		if !slices.Contains(allowed, l) || seen[l] {
+			add(where, "lines: each of %v at most once", allowed)
+			return
+		}
+		seen[l] = true
+	}
 }
 
 // heightProblems checks the lowest height of an area (0: none).
@@ -849,6 +883,9 @@ func (t *Tokens) problems(add func(where, format string, args ...any)) {
 	}
 	if !slices.Contains(limits.Headings, t.Headings) {
 		add("tokens.headings", "one of %v", limits.Headings)
+	}
+	if !slices.Contains(limits.HeadingStyles, t.HeadingStyle) {
+		add("tokens.heading_style", "one of %v", limits.HeadingStyles)
 	}
 	if t.Logo != "" && !logoRe.MatchString(t.Logo) {
 		add("tokens.logo", "a picture of the wiki (/api/v1/files/…) or empty")
