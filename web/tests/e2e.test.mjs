@@ -2961,6 +2961,49 @@ test('workflow 3b: a case writes Word, PDF and Excel files and a calendar entry'
   await page.keyboard.press('Escape');
 });
 
+test('editor: Ctrl+S saves a draft instead of the dialog of the browser, never publishes, once also when pressed quickly', async () => {
+  const cat = await m6Category();
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Keys ${run}`, body: { format: 'html', source: '<p>Before</p>' } });
+  const mine = async () => {
+    const all = await call('GET', '/api/v1/drafts');
+    return (all.items ?? all).filter((x) => x.element_id === el.id);
+  };
+  try {
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    assert.equal(await page.getByRole('button', { name: /^(save as draft|als entwurf speichern)$/i }).getAttribute('aria-keyshortcuts'), 'Control+S Meta+S');
+    await page.locator('.ewe-prose p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(` after${run}`);
+    const here = page.url();
+    // pressed three times quickly: one draft
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.locator('.ew-toast', { hasText: /^(draft saved|entwurf gespeichert)\.$/i }).first().waitFor();
+    await idle();
+    assert.equal(page.url(), here, 'the editor stays open');
+    const drafts = await mine();
+    assert.equal(drafts.length, 1, 'one draft');
+    const d = await call('GET', `/api/v1/drafts/${drafts[0].id}`);
+    assert.match(JSON.stringify(d.body), new RegExp(`after${run}`));
+    // the page itself is unchanged: nothing was published
+    const pub = await call('GET', `/api/v1/elements/${el.id}`);
+    assert.doesNotMatch(pub.html, new RegExp(`after${run}`));
+    // a later change goes into the same draft; leaving does not ask (all is saved)
+    await page.keyboard.type('!');
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.locator('.ew-toast', { hasText: /^(draft saved|entwurf gespeichert)\.$/i }).nth(1).waitFor();
+    await idle();
+    assert.equal((await mine()).length, 1, 'still one draft');
+    await page.getByRole('link', { name: /^(cancel|abbrechen)$/i }).click();
+    await page.waitForURL((u) => !/\/edit$/.test(u.pathname));
+  } finally {
+    for (const d of await mine()) await call('DELETE', `/api/v1/drafts/${d.id}`);
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
+});
+
 test('drafts, preview, templates and publishing with options', async () => {
   const cat = await m6Category();
   await page.goto(`${BASE}/c/${cat}/new`);
