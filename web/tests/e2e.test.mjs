@@ -6595,6 +6595,8 @@ test('drawing: draw in a page with the button of the toolbar, the text alternati
   await surface.locator('canvas').first().waitFor();
   // a rectangle with the tool of the toolbar (key R), drawn with the mouse
   const box = await surface.boundingBox();
+  // the focus starts in the first field; the tool keys work on the surface
+  await page.mouse.click(box.x + 40, box.y + box.height - 120);
   await page.keyboard.press('r');
   await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 40);
   await page.mouse.down();

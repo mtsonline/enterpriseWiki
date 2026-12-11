@@ -64,7 +64,7 @@
       "automerge": true
     },
     {
-      "description": "Excalidraw (drawings) in its own pull request: the build patches its font list (web/build.mjs, drawingFonts) and fails when a new version changed that code. Then only this pull request stays red; all other updates are still merged, and the daily check of outdated components reports it after 7 days.",
+      "description": "Excalidraw (drawings) in its own pull request: the build patches its font list and one event (web/build.mjs, patchExcalidraw) and fails when a new version changed that code. Then only this pull request stays red; all other updates are still merged, and the daily check of outdated components reports it after 7 days.",
       "matchPackageNames": [
         "@excalidraw/excalidraw"
       ],

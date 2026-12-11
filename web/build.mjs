@@ -39,7 +39,8 @@ function noElk() {
   return { name: 'no-elk', setup(b) { b.onResolve({ filter: /^elkjs(\/|$)/ }, () => ({ path: path.join(here, 'src', 'diagram', 'elk-stub.ts') })); } };
 }
 
-// The fonts of the drawing (Excalidraw keeps a fixed list): the fonts that
+// Changes to Excalidraw while building (patchExcalidraw): one event, and
+// the fonts of the drawing (Excalidraw keeps a fixed list): the fonts that
 // may not be shipped are taken out of it (Lilita One and Liberation have
 // reserved names and Excalidraw subsets fonts when it exports a drawing,
 // which makes a modified font under that name; the Cascadia file carries
@@ -57,7 +58,7 @@ const DRAWING_FONTS = [
     files: ['@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-400-normal.woff2'] },
 ];
 const fontDir = (name) => name.replace(/ /g, '');
-function drawingFonts() {
+function patchExcalidraw() {
   const done = new Map();
   const once = (src, label, re, to) => {
     const m = src.match(re);
@@ -66,7 +67,7 @@ function drawingFonts() {
     return src.replace(re, to);
   };
   return {
-    name: 'drawing-fonts',
+    name: 'patch-excalidraw',
     setup(b) {
       b.onLoad({ filter: /[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/]prod[\\/].*\.js$/ }, async (args) => {
         let src = await fs.promises.readFile(args.path, 'utf8');
@@ -76,7 +77,7 @@ function drawingFonts() {
           src = once(src, 'families', fam[0], `${fam[0].slice(0, -1)},${DRAWING_FONTS.map((f) => `${JSON.stringify(f.name)}:${f.id}`).join(',')}}`);
           const icon = (n) => new RegExp(`\\[${F}(?:\\.${n}|\\[${JSON.stringify(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\])\\]:\\{metrics:\\{[^}]*\\},icon:(\\w+)`).exec(src)?.[1];
           const meta = DRAWING_FONTS.map((f) => `[${F}[${JSON.stringify(f.name)}]]:{metrics:${f.metrics},icon:${icon(f.like)}}`).join(',');
-          if (DRAWING_FONTS.some((f) => !icon(f.like))) throw new Error('drawing fonts: an icon of Excalidraw was not found');
+          if (DRAWING_FONTS.some((f) => !icon(f.like))) throw new Error('patch of Excalidraw: an icon of a font was not found');
           src = once(src, 'metadata', new RegExp(`(\\[${F}\\.Nunito\\]:\\{metrics:)`), `${meta},$1`);
         }
         const range = /unicodeRange:(\w+)\.LATIN_EXT/.exec(src)?.[1];
@@ -89,12 +90,16 @@ function drawingFonts() {
           src = once(src, 'liberation', new RegExp(`${n}\\("Liberation Sans",\\.\\.\\.\\w+\\),`), '');
           src = once(src, 'lilita', new RegExp(`${n}\\("Lilita One",\\.\\.\\.\\w+\\),`), add);
         }
+        // "unload" is not allowed in documents of the wiki (browsers retire
+        // it); "pagehide" is its replacement and does the same here (the
+        // editor forgets pressed keys)
+        src = once(src, 'pagehide', /(\w+\(window,)"unload",(this\.onUnload,!1\))/, '$1"pagehide",$2');
         return { contents: src, loader: 'js' };
       });
       b.onEnd((r) => {
         if (r.errors.length || !r.metafile || !Object.keys(r.metafile.inputs).some((i) => i.includes('@excalidraw/excalidraw/'))) return;
-        for (const label of ['families', 'metadata', 'cascadia', 'liberation', 'lilita']) {
-          if (done.get(label) !== 1) throw new Error(`drawing fonts: the change "${label}" matched ${done.get(label) ?? 0} times in Excalidraw (it must match once; Excalidraw changed?)`);
+        for (const label of ['families', 'metadata', 'cascadia', 'liberation', 'lilita', 'pagehide']) {
+          if (done.get(label) !== 1) throw new Error(`patch of Excalidraw: the change "${label}" matched ${done.get(label) ?? 0} times in Excalidraw (it must match once; Excalidraw changed?)`);
         }
       });
     },
@@ -124,7 +129,7 @@ const options = {
   assetNames: '[name]-[hash]',
   logLevel: 'info',
   metafile: true,
-  plugins: [noElk(), drawingFonts()],
+  plugins: [noElk(), patchExcalidraw()],
 };
 
 // The npm packages that end up in the bundle (for the third-party notices:
@@ -272,8 +277,8 @@ function copyEmoji() {
 // the files as Excalidraw ships them (split into parts) and whose notices
 // are in tools/notices: Excalifont, Virgil, Nunito, Assistant (OFL-1.1, no
 // reserved name of their own) and Comic Shanns (MIT), and the fonts added
-// to its list (drawingFonts). Left out: Lilita One, Liberation, Cascadia
-// (see drawingFonts) and Xiaolai (over 10 MB; Chinese text is drawn in a
+// to its list (patchExcalidraw). Left out: Lilita One, Liberation, Cascadia
+// (see patchExcalidraw) and Xiaolai (over 10 MB; Chinese text is drawn in a
 // font of the system).
 const excalidrawPkg = path.join(here, 'node_modules', '@excalidraw', 'excalidraw');
 const EXCALIDRAW_FONTS = ['Excalifont', 'Virgil', 'Nunito', 'Assistant', 'ComicShanns'];

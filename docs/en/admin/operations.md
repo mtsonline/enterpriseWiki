@@ -95,7 +95,7 @@ Enterprise Wiki stays on the newest state of all components (Go, Go modules, Nod
 npm packages, Docker base images, GitHub Actions) without manual intervention:
 
 1. **Renovate** (`renovate.json`) checks daily before 6 a.m. and opens pull requests: smaller updates collected in one,
-   big version jumps one by one. Excalidraw (drawings) always gets its own pull request: the build adapts its font list and stops when a new version changed that code; then only this pull request waits, all others are still merged. New versions are only taken after **3 days** (withdrawn or
+   big version jumps one by one. Excalidraw (drawings) always gets its own pull request: the build adapts its font list and one event and stops when a new version changed that code; then only this pull request waits, all others are still merged. New versions are only taken after **3 days** (withdrawn or
    compromised packages do not reach the product this way), **security updates at once**. **Docker images** (base images and test systems) are taken at once and at any time, as their own pull request: new images carry the security fixes of their packages, and Renovate cannot tell them apart from other updates. Versions and Docker images
    are pinned exactly (images and GitHub Actions with their digest); every update changes them by pull request.
    The lock file is refreshed daily. npm itself then picks only versions at least 3 days old,
