@@ -1,6 +1,7 @@
 {
  "content.drawing.title": "Zeichnung",
  "content.drawing.surface": "Zeichenfläche",
+ "content.drawing.menu": "Menü der Zeichnung",
  "content.drawing.loading": "Die Zeichenwerkzeuge werden geladen …",
  "content.drawing.load_failed": "Die Zeichenwerkzeuge konnten nicht geladen werden. Bitte versuchen Sie es noch einmal.",
  "content.drawing.done": "Fertig",

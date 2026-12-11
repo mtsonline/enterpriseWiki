@@ -40,7 +40,7 @@ export interface LiveOptions {
 
 /** Mounts the drawing surface in host with an earlier scene (if any); with
  * live, the others who edit the drawing draw on it at the same time. */
-export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: string; dark: boolean; label: string; live?: LiveOptions }): Canvas {
+export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: string; dark: boolean; label: string; menuLabel: string; live?: LiveOptions }): Canvas {
   let api: API | null = null;
   let live: Live | null = null;
   const initial = (opts.scene ?? null) as { elements?: unknown[]; appState?: Record<string, unknown> } | null;
@@ -69,6 +69,7 @@ export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: st
   // the surface is an application inside the page: its name for screen readers
   host.setAttribute('role', 'application');
   host.setAttribute('aria-label', opts.label);
+  const unfix = fixNames(host, opts.menuLabel);
   return {
     async get() {
       if (!api) return null;
@@ -81,6 +82,28 @@ export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: st
       return { scene: JSON.parse(serializeAsJSON(elements as never, appState as never, {}, 'local')), svg: svg.outerHTML };
     },
     changed: () => startVersion >= 0 && version() !== startVersion,
-    destroy: () => { live?.stop(); root.unmount(); },
+    destroy: () => { unfix(); live?.stop(); root.unmount(); },
   };
+}
+
+/**
+ * Gives two controls of Excalidraw the accessible names WCAG asks for
+ * (4.1.2 and 2.5.3), also after Excalidraw draws them anew: the button of
+ * the main menu has only an icon (it gets a name), and the button that
+ * resets the zoom shows "100 %" but is named "Reset zoom" (the name moves
+ * to its tooltip, so the name is what one sees).
+ */
+function fixNames(host: HTMLElement, menu: string): () => void {
+  const fix = (): void => {
+    for (const b of host.querySelectorAll<HTMLElement>('.main-menu-trigger:not([aria-label])')) b.setAttribute('aria-label', menu);
+    for (const b of host.querySelectorAll<HTMLElement>('.reset-zoom-button[aria-label]')) {
+      const tip = b.getAttribute('aria-label') ?? '';
+      b.removeAttribute('aria-label');
+      if (!b.title) b.title = tip;
+    }
+  };
+  const mo = new MutationObserver(fix);
+  mo.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label'] });
+  fix();
+  return () => mo.disconnect();
 }
