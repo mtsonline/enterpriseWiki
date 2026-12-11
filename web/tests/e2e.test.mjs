@@ -11353,17 +11353,28 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
   }
 });
 
-test('Nextcloud Talk: the administration page, link the Talk account with a code, what notifications carry, end the link', async () => {
+test('Nextcloud Talk: the administration page with the test, link the Talk account with a code, what notifications carry, end the link', async () => {
   const secret = `e2e-secret-of-the-bot-${run}-0123456789abcdef`;
-  const cloud = 'https://cloud.example.com';
+  // Nextcloud for the test: status.php and the bot's messages (the Go test runs against a real Nextcloud)
+  const nc = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/status.php') { res.end(JSON.stringify({ installed: true, maintenance: false, versionstring: '32.0.0' })); return; }
+    req.resume();
+    res.statusCode = 201;
+    res.end('{"ocs":{"meta":{"status":"ok","statuscode":201},"data":[]}}');
+  });
+  await new Promise((r) => nc.listen(0, '127.0.0.1', r));
+  const cloud = `http://127.0.0.1:${nc.address().port}`;
   const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['chat.nextcloud'] ?? {};
-  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': { url: cloud, bot_secret: secret } } });
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': { url: cloud, bot_secret: secret, insecure_http: true } } });
   try {
     await page.goto(`${BASE}/app/admin/talk`);
     const cmd = page.locator('pre.ew-code code').first();
     await cmd.waitFor();
     assert.match(await cmd.innerText(), /occ talk:bot:install .*\/api\/v1\/x\/chat\.nextcloud\/webhook"$/);
     await page.getByText(/linked accounts: \d+|verbundene konten: \d+/i).waitFor();
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.getByText(/nextcloud 32\.0\.0 (answers|antwortet)/i).first().waitFor();
     await a11y('Nextcloud Talk administration');
     // the profile: a code to send to the bot
     await page.goto(`${BASE}/app/profile`);
@@ -11398,6 +11409,7 @@ test('Nextcloud Talk: the administration page, link the Talk account with a code
     assert.equal((await call('GET', '/api/v1/x/chat.nextcloud/me')).linked, false);
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.nextcloud': before } });
+    nc.close();
   }
 });
 
