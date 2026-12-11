@@ -23,7 +23,7 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   kind.addEventListener('change', show);
   show();
   mount(container, h('div', { class: 'ewo-editor' }, h('fieldset', null, h('legend', null, t('content.link.target')),
-    h('p', { class: 'ew-help' }, t('content.link.help')), field(t('content.link.target'), kind), pageBox, urlBox)));
+    h('p', { class: 'ew-help' }, t('content.link.help')), field(t('content.link.kind'), kind), pageBox, urlBox)));
   return { getBody: () => (kind.value === 'url' ? { url: url.value.trim() } : { element_id: id }) };
 }
 

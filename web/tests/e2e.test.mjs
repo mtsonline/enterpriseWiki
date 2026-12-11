@@ -5216,6 +5216,46 @@ test('page from another category: shows the original, editing goes to the origin
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
 });
 
+test('link element: set the address in the editor, people who may edit see where it leads, readers go to a page or an address directly', async () => {
+  // the address on the internet for the test (http on purpose; the server checks https and http alike)
+  const site = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="en"><title>Elsewhere</title><main><h1>Elsewhere</h1></main></html>'); });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const away = `http://127.0.0.1:${site.address().port}/docs`;
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Links ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const target = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Travel policy ${run}`, body: { format: 'html', source: '<p>Book trains first.</p>' } });
+  const toPage = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.link', title: `Travel ${run}`, body: { element_id: target.id } });
+  const toWeb = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.link', title: `Manual ${run}`, body: {} });
+  const guest = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    // the editor: an address on the internet
+    await page.goto(`${BASE}/e/${toWeb.id}/edit`);
+    await idle();
+    await page.getByLabel(/^(leads to|führt zu)$/i).selectOption('url');
+    await page.getByLabel(/^(address|adresse)/i).fill(away);
+    await a11y('editor of a link');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+    await page.waitForURL((u) => u.pathname === `/e/${toWeb.id}` || u.pathname.endsWith(`manual-${run}`));
+    await idle();
+    // who may edit sees the entry with a note and the target
+    await page.getByText(/this entry is a link|dieser eintrag ist ein link/i).waitFor();
+    assert.equal(await page.locator('.ew-content a.ewl-target').getAttribute('href'), away);
+    await a11y('link element for someone who may edit it');
+    // a reader goes to the address directly
+    await guest.goto(`${BASE}/e/${toWeb.id}`);
+    await guest.waitForURL(away);
+    await guest.getByRole('heading', { name: 'Elsewhere' }).waitFor();
+    // … and to the page of the wiki
+    await guest.goto(`${BASE}/e/${toPage.id}`);
+    await guest.locator('main h1', { hasText: `Travel policy ${run}` }).waitFor();
+    await guest.locator('.ew-content', { hasText: 'Book trains first.' }).first().waitFor();
+    assert.ok(!guest.url().includes(`/e/${toPage.id}`), `the address of the page: ${guest.url()}`);
+  } finally {
+    await guest.close();
+    site.close();
+  }
+});
+
 test('handbook: chapters from categories and pages, read in the handbook with navigation, previous and next, title page, editing goes to the original', async () => {
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Guide ${run}` } });
   const sub = await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Part ${run}` } });

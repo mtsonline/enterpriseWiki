@@ -1,5 +1,6 @@
 {
  "content.link.target": "Wohin der Link führt",
+ "content.link.kind": "Führt zu",
  "content.link.kind_page": "Eine Seite des Wikis",
  "content.link.kind_url": "Eine Adresse im Internet",
  "content.link.page": "Seite",

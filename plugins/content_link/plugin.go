@@ -200,6 +200,6 @@ func (t Type) Render(ctx context.Context, rc content.RenderContext, raw json.Raw
 		}
 		extra = ` rel="noopener noreferrer"`
 	}
-	return fmt.Sprintf(`<p class="ewl" data-ew-widget="link" data-element="%d">%s <a class="ewl-target" href="%s"%s>%s</a></p>`,
-		rc.ElementID, lead, html.EscapeString(target), extra, html.EscapeString(shown)), nil
+	return fmt.Sprintf(`<p class="ewl">%s <a class="ewl-target" href="%s"%s>%s</a></p>`,
+		lead, html.EscapeString(target), extra, html.EscapeString(shown)), nil
 }

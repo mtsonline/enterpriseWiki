@@ -1,5 +1,6 @@
 {
  "content.link.target": "Where the link leads",
+ "content.link.kind": "Leads to",
  "content.link.kind_page": "A page of the wiki",
  "content.link.kind_url": "An address on the internet",
  "content.link.page": "Page",
