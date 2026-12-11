@@ -25,12 +25,15 @@ func prepare(t *testing.T, dir string) {
 	}
 }
 
-// goIn runs a command of Go in dir without the network (see prepare).
+// goIn runs a command of Go in dir. The modules come from the cache; the
+// go.sum of the SDK (see prepare) pins every version, so a module missing
+// in the cache (such as the go.mod of an old test dependency that only the
+// new plugin's module graph needs) is fetched and checked against it.
 func goIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOFLAGS=-mod=mod")
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
 	b, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, b)
