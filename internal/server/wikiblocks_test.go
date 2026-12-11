@@ -82,6 +82,17 @@ func TestWikiBlocks(t *testing.T) {
 		t.Errorf("unknown excerpt: %s", h)
 	}
 
+	// a hidden excerpt: hidden on its own page (also from screen readers),
+	// shown where another page includes it
+	quiet := page(cat.ID, "Quiet source", "Visible quokka-visible.\n\n:::excerpt{name=\"quiet\" hidden=true}\nOnly elsewhere quokka-quiet.\n:::\n")
+	if h := view(reader, quiet); !strings.Contains(h, `<div class="ew-excerpt" data-excerpt="quiet" hidden="">`) || !strings.Contains(h, "quokka-visible") {
+		t.Errorf("hidden excerpt on its own page: %s", h)
+	}
+	h = view(reader, page(cat.ID, "Shows the quiet part", fmt.Sprintf("::include{page=%d excerpt=true name=\"quiet\"}\n", quiet)))
+	if !strings.Contains(h, "Only elsewhere quokka-quiet") || strings.Contains(h, ` hidden=""`) || strings.Contains(h, "quokka-visible") {
+		t.Errorf("hidden excerpt where it is included: %s", h)
+	}
+
 	// --- classification: stricter content is not shown in a less strict page (not even its title)
 	conf := page(sub.ID, "Merger plans", "Plan okapi-merger.")
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/acl", conf), map[string]any{"classification": 2}, nil, 200)
