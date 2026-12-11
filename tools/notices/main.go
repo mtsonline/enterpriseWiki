@@ -143,6 +143,7 @@ func run(out string, check bool) error {
 		{"Nunito (font of the drawing, via @excalidraw/excalidraw)", "static/font-nunito.txt"},
 		{"Assistant (font of the drawing, via @excalidraw/excalidraw)", "static/font-assistant.txt"},
 		{"Comic Shanns (font of the drawing, via @excalidraw/excalidraw; MIT)", "static/font-comic-shanns.txt"},
+		{"JetBrains Mono (font of the drawing, via @fontsource/jetbrains-mono)", "static/font-jetbrains-mono.txt"},
 	} {
 		t, _ := static.ReadFile(f.file)
 		section(f.name, string(t))

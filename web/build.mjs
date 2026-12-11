@@ -39,6 +39,68 @@ function noElk() {
   return { name: 'no-elk', setup(b) { b.onResolve({ filter: /^elkjs(\/|$)/ }, () => ({ path: path.join(here, 'src', 'diagram', 'elk-stub.ts') })); } };
 }
 
+// The fonts of the drawing (Excalidraw keeps a fixed list): the fonts that
+// may not be shipped are taken out of it (Lilita One and Liberation have
+// reserved names and Excalidraw subsets fonts when it exports a drawing,
+// which makes a modified font under that name; the Cascadia file carries
+// another licence text) and free fonts without a reserved name are added:
+// Inter, Poppins (bold, in the place of Lilita One) and JetBrains Mono (code).
+// Every change must match exactly once, so an update of Excalidraw that
+// moves the code stops the build instead of shipping a list that is wrong.
+const DRAWING_FONTS = [
+  // name, id, metrics, icon of a font of the same kind, files (latin, latin-ext)
+  { name: 'Inter', id: 10, metrics: '{unitsPerEm:2048,ascender:1984,descender:-494,lineHeight:1.25}', like: 'Nunito',
+    files: ['@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2'] },
+  { name: 'Poppins', id: 11, metrics: '{unitsPerEm:1000,ascender:1050,descender:-350,lineHeight:1.4}', like: 'Lilita One',
+    files: ['@fontsource/poppins/files/poppins-latin-700-normal.woff2', '@fontsource/poppins/files/poppins-latin-ext-700-normal.woff2'] },
+  { name: 'JetBrains Mono', id: 12, metrics: '{unitsPerEm:1000,ascender:1020,descender:-300,lineHeight:1.35}', like: 'Comic Shanns',
+    files: ['@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-400-normal.woff2'] },
+];
+const fontDir = (name) => name.replace(/ /g, '');
+function drawingFonts() {
+  const done = new Map();
+  const once = (src, label, re, to) => {
+    const m = src.match(re);
+    if (!m) return src;
+    done.set(label, (done.get(label) ?? 0) + 1);
+    return src.replace(re, to);
+  };
+  return {
+    name: 'drawing-fonts',
+    setup(b) {
+      b.onLoad({ filter: /[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/]prod[\\/].*\.js$/ }, async (args) => {
+        let src = await fs.promises.readFile(args.path, 'utf8');
+        const fam = /(\w+)=\{Virgil:1,Helvetica:2,Cascadia:3,Excalifont:5,Nunito:6,"Lilita One":7,"Comic Shanns":8,"Liberation Sans":9\}/.exec(src);
+        if (fam) {
+          const F = fam[1];
+          src = once(src, 'families', fam[0], `${fam[0].slice(0, -1)},${DRAWING_FONTS.map((f) => `${JSON.stringify(f.name)}:${f.id}`).join(',')}}`);
+          const icon = (n) => new RegExp(`\\[${F}(?:\\.${n}|\\[${JSON.stringify(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\])\\]:\\{metrics:\\{[^}]*\\},icon:(\\w+)`).exec(src)?.[1];
+          const meta = DRAWING_FONTS.map((f) => `[${F}[${JSON.stringify(f.name)}]]:{metrics:${f.metrics},icon:${icon(f.like)}}`).join(',');
+          if (DRAWING_FONTS.some((f) => !icon(f.like))) throw new Error('drawing fonts: an icon of Excalidraw was not found');
+          src = once(src, 'metadata', new RegExp(`(\\[${F}\\.Nunito\\]:\\{metrics:)`), `${meta},$1`);
+        }
+        const range = /unicodeRange:(\w+)\.LATIN_EXT/.exec(src)?.[1];
+        const init = /static init\(\)\{let \w+=\{registered:new Map\},(\w+)=/.exec(src);
+        if (init && range) {
+          const n = init[1];
+          const add = DRAWING_FONTS.map((f) => `${n}(${JSON.stringify(f.name)},` + f.files.map((file, i) =>
+            `{uri:"./fonts/${fontDir(f.name)}/${path.basename(file)}",descriptors:{unicodeRange:${range}.${i ? 'LATIN_EXT' : 'LATIN'}}}`).join(',') + '),').join('');
+          src = once(src, 'cascadia', new RegExp(`${n}\\("Cascadia",\\.\\.\\.\\w+\\),`), '');
+          src = once(src, 'liberation', new RegExp(`${n}\\("Liberation Sans",\\.\\.\\.\\w+\\),`), '');
+          src = once(src, 'lilita', new RegExp(`${n}\\("Lilita One",\\.\\.\\.\\w+\\),`), add);
+        }
+        return { contents: src, loader: 'js' };
+      });
+      b.onEnd((r) => {
+        if (r.errors.length || !r.metafile || !Object.keys(r.metafile.inputs).some((i) => i.includes('@excalidraw/excalidraw/'))) return;
+        for (const label of ['families', 'metadata', 'cascadia', 'liberation', 'lilita']) {
+          if (done.get(label) !== 1) throw new Error(`drawing fonts: the change "${label}" matched ${done.get(label) ?? 0} times in Excalidraw (it must match once; Excalidraw changed?)`);
+        }
+      });
+    },
+  };
+}
+
 const options = {
   entryPoints: [path.join(here, 'src', 'main.ts')],
   bundle: true,
@@ -62,7 +124,7 @@ const options = {
   assetNames: '[name]-[hash]',
   logLevel: 'info',
   metafile: true,
-  plugins: [noElk()],
+  plugins: [noElk(), drawingFonts()],
 };
 
 // The npm packages that end up in the bundle (for the third-party notices:
@@ -209,10 +271,10 @@ function copyEmoji() {
 // never from the servers of others. Only the fonts whose licence allows
 // the files as Excalidraw ships them (split into parts) and whose notices
 // are in tools/notices: Excalifont, Virgil, Nunito, Assistant (OFL-1.1, no
-// reserved name of their own) and Comic Shanns (MIT). Left out: Lilita One
-// and Liberation (reserved names), Cascadia (licence text in the file is
-// not the OFL), Xiaolai (over 10 MB); text in them is drawn in a font of
-// the system.
+// reserved name of their own) and Comic Shanns (MIT), and the fonts added
+// to its list (drawingFonts). Left out: Lilita One, Liberation, Cascadia
+// (see drawingFonts) and Xiaolai (over 10 MB; Chinese text is drawn in a
+// font of the system).
 const excalidrawPkg = path.join(here, 'node_modules', '@excalidraw', 'excalidraw');
 const EXCALIDRAW_FONTS = ['Excalifont', 'Virgil', 'Nunito', 'Assistant', 'ComicShanns'];
 function excalidrawVersion() {
@@ -229,6 +291,10 @@ function copyExcalidraw() {
   fs.copyFileSync(path.join(from, 'index.css'), path.join(out, 'index.css'));
   for (const font of EXCALIDRAW_FONTS) {
     fs.cpSync(path.join(from, 'fonts', font), path.join(out, 'fonts', font), { recursive: true });
+  }
+  for (const f of DRAWING_FONTS) {
+    fs.mkdirSync(path.join(out, 'fonts', fontDir(f.name)), { recursive: true });
+    for (const file of f.files) fs.copyFileSync(path.join(here, 'node_modules', file), path.join(out, 'fonts', fontDir(f.name), path.basename(file)));
   }
 }
 
