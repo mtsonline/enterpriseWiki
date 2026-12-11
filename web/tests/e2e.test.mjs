@@ -8913,8 +8913,9 @@ test('a further site on its own host name: separate content, shared account', as
   await page.getByRole('cell', { name: host }).waitFor({ state: 'detached' });
 });
 
-test('e-mail addresses in pages: hidden in the HTML, shown as written in the browser, also for screen readers', async () => {
+test('e-mail addresses in pages: hidden in the HTML, shown as written in the browser, also for guests and screen readers', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Contact ${run}` } })).id;
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Contact ${run}`,
     body: { format: 'html', source: `<p>Write to <a href="mailto:office${run}@example.com?subject=Hello">the office</a> or desk${run}@example.com.</p>` } });
   try {
@@ -8928,8 +8929,22 @@ test('e-mail addresses in pages: hidden in the HTML, shown as written in the bro
     await page.locator('.ew-content', { hasText: `desk${run}@example.com` }).first().waitFor();
     assert.equal(await page.locator('.ew-content [data-ew-mail]').count(), 0, 'all restored');
     await a11y('page with e-mail addresses');
+    // guests (a contact page for everybody) see the addresses as written too
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const g = await ctx.newPage();
+    try {
+      await g.goto(`${BASE}/e/${el.id}`);
+      // the page for guests comes first; the wiki then shows the content with the addresses
+      await g.waitForFunction(() => !!document.querySelector('.ew-content a[href^="mailto:"]'));
+      const gl = g.getByRole('link', { name: 'the office' });
+      assert.equal(await gl.getAttribute('href'), `mailto:office${run}@example.com?subject=Hello`);
+      await g.locator('.ew-content', { hasText: `desk${run}@example.com` }).first().waitFor();
+    } finally {
+      await ctx.close();
+    }
   } finally {
     await call('DELETE', `/api/v1/elements/${el.id}`);
+    await call('DELETE', `/api/v1/categories/${cat}`);
   }
 });
 
