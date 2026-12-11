@@ -1564,5 +1564,8 @@
  "BigBlueButton: the address must start with https://": "BigBlueButton: Die Adresse muss mit https:// beginnen.",
  "at most %d people per call": "höchstens %d Personen je Anruf",
  "call not found": "Den Anruf gibt es nicht, oder Sie sind nicht eingeladen.",
- "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf."
+ "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf.",
+ "cannot read the text of the page": "Der Text der Seite kann nicht gelesen werden",
+ "only a PDF has pages": "Nur ein PDF hat Seiten",
+ "the text of this file is protected; it is shown only as page images": "Der Text dieser Datei ist geschützt; sie wird nur als Seitenbilder gezeigt"
 }
