@@ -11466,6 +11466,125 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
   }
 });
 
+test('Nextcloud Files: connect in the profile, take a file into the media library, save a medium, end the connection', async () => {
+  // Nextcloud for the test: Login Flow v2, WebDAV of one person, removal of the app password
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
+  const files = new Map([['/Photos/', null], [`/Photos/cloud-${run}.png`, png]]);
+  let granted = false;
+  let appPassword = '';
+  const nc = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const base = `http://127.0.0.1:${nc.address().port}`;
+    const auth = Buffer.from((req.headers.authorization ?? '').replace(/^Basic /, ''), 'base64').toString();
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      if (u.pathname === '/status.php') { res.end('{"installed":true,"maintenance":false,"versionstring":"32.0.1"}'); return; }
+      if (u.pathname === '/index.php/login/v2' && req.method === 'POST') {
+        res.end(JSON.stringify({ login: `${base}/login/v2/flow/e2e`, poll: { token: `poll-${run}`, endpoint: `${base}/login/v2/poll` } }));
+        return;
+      }
+      if (u.pathname === '/login/v2/flow/e2e') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Nextcloud</title><main><h1>Connect to your account</h1></main>'); return; }
+      if (u.pathname === '/login/v2/poll' && granted && new URLSearchParams(body.toString()).get('token') === `poll-${run}`) {
+        appPassword = `app-password-${run}`;
+        res.end(JSON.stringify({ server: base, loginName: 'alice', appPassword }));
+        return;
+      }
+      if (u.pathname === '/ocs/v2.php/core/apppassword' && req.method === 'DELETE') { if (auth === `alice:${appPassword}`) appPassword = ''; res.end('{}'); return; }
+      const dav = '/remote.php/dav/files/alice';
+      if (u.pathname.startsWith(dav)) {
+        if (!appPassword || auth !== `alice:${appPassword}`) { res.statusCode = 401; res.end(); return; }
+        const p = decodeURIComponent(u.pathname.slice(dav.length)) || '/';
+        if (req.method === 'PROPFIND') {
+          const dir = p.endsWith('/') ? p : `${p}/`;
+          const items = [...files.entries()].filter(([k]) => k.startsWith(dir) && k !== dir && !k.slice(dir.length).replace(/\/$/, '').includes('/'));
+          const entry = (href, folder, size) => `<d:response><d:href>${encodeURI(dav + href)}</d:href><d:propstat><d:prop><d:resourcetype>${folder ? '<d:collection/>' : ''}</d:resourcetype>${folder ? '' : `<d:getcontentlength>${size}</d:getcontentlength><d:getcontenttype>image/png</d:getcontenttype>`}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+          res.statusCode = 207;
+          res.end(`<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${entry(dir, true, 0)}${items.map(([k, v]) => entry(k, !v, v?.length ?? 0)).join('')}</d:multistatus>`);
+          return;
+        }
+        if (req.method === 'GET' && files.get(p)) { res.end(files.get(p)); return; }
+        if (req.method === 'PUT') {
+          if (files.has(p)) { res.statusCode = 412; res.end(); return; }
+          files.set(p, body);
+          res.statusCode = 201;
+          res.end();
+          return;
+        }
+      }
+      res.statusCode = 404;
+      res.end();
+    });
+  });
+  await new Promise((r) => nc.listen(0, '127.0.0.1', r));
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['storage.nextcloud'] ?? {};
+  try {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.nextcloud': { url: `http://127.0.0.1:${nc.address().port}`, insecure_http: true } } });
+    await page.goto(`${BASE}/app/admin/nextcloud-files`);
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.getByText(/nextcloud 32\.0\.1 (answers|antwortet)/i).first().waitFor();
+    await a11y('Nextcloud Files administration');
+
+    // connect: the sign-in opens in a new tab without a link back to the wiki
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#nextcloud-files');
+    const [tab] = await Promise.all([page.waitForEvent('popup'), sec.getByRole('button', { name: /^(connect nextcloud|nextcloud verbinden)$/i }).click()]);
+    await tab.waitForURL(/\/login\/v2\/flow\/e2e$/);
+    assert.equal(await tab.evaluate(() => window.opener), null, 'the sign-in tab has no link to the wiki');
+    await tab.close();
+    const finish = sec.getByRole('button', { name: /^(i have signed in|ich habe mich angemeldet)$/i });
+    await finish.click();
+    await page.locator('.ew-toast', { hasText: /not finished yet|noch nicht abgeschlossen/i }).first().waitFor();
+    await a11y('profile while connecting Nextcloud');
+    granted = true;
+    await finish.click();
+    await sec.getByText(/(connected as|verbunden als) alice/i).waitFor();
+    await a11y('profile with Nextcloud connected');
+
+    // take a file of Nextcloud into the media library
+    await page.goto(`${BASE}/app/media`);
+    await idle();
+    await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const dlg = page.getByRole('dialog', { name: /^(upload|hochladen)/i });
+    await dlg.getByRole('button', { name: /^Nextcloud$/ }).click();
+    const pick = page.getByRole('dialog', { name: /(choose a file in nextcloud|datei in nextcloud wählen)/i });
+    await pick.getByRole('button', { name: /^(folder|ordner) Photos$/i }).click();
+    await a11y('choosing a file in Nextcloud');
+    await pick.getByRole('button', { name: new RegExp(`cloud-${run}\\.png`) }).click();
+    await pick.waitFor({ state: 'detached' });
+    await dlg.getByText(new RegExp(`cloud-${run}\\.png`)).first().waitFor();
+    const cat = dlg.locator('select').first();
+    const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+    await cat.selectOption(values[0]);
+    await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Test pattern from Nextcloud');
+    await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const tile = page.getByRole('button', { name: new RegExp(`^cloud-${run}`) });
+    await tile.waitFor();
+
+    // save it to another folder of Nextcloud
+    await tile.click();
+    const details = page.getByRole('dialog', { name: `cloud-${run}` });
+    await details.getByRole('button', { name: /^(save to nextcloud|in nextcloud speichern)$/i }).click();
+    const where = page.getByRole('dialog', { name: /(save to which folder|in welchem ordner)/i });
+    await where.getByText(/(folder|ordner): \//i).waitFor();
+    await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).click();
+    await page.locator('.ew-toast', { hasText: new RegExp(`/cloud-${run}\\.png`) }).first().waitFor();
+    assert.ok(files.get(`/cloud-${run}.png`)?.equals(png), 'the medium arrived in Nextcloud');
+    await page.keyboard.press('Escape');
+
+    // end the connection: asks first, removes the app password in Nextcloud
+    await page.goto(`${BASE}/app/profile`);
+    await sec.getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(connect nextcloud|nextcloud verbinden)$/i }).waitFor();
+    assert.equal(appPassword, '', 'the app password was removed in Nextcloud');
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.nextcloud': before } });
+    nc.close();
+  }
+});
+
 test('CrowdSec: state, lift a block, allow an address (real Local API)', async (t) => {
   const url = process.env.EWIKI_TEST_CROWDSEC_URL;
   const cscli = process.env.EWIKI_TEST_CROWDSEC_CSCLI;

@@ -608,7 +608,7 @@ jobs:
         run: tests/crowdsec/start.sh stop
 
   nextcloud:
-    name: Nextcloud Talk (real server with the bot)
+    name: Nextcloud (Talk bot and files, real server)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -630,8 +630,8 @@ jobs:
           sed -n 's/^export EWIKI_TEST_NEXTCLOUD_PASSWORD=\(.*\)$/::add-mask::\1/p' /tmp/nextcloud.env
           sed 's/^export //' /tmp/nextcloud.env >> "$GITHUB_ENV"
           rm /tmp/nextcloud.env
-      - name: Go tests against Nextcloud Talk (race detector)
-        run: go test -race -count=1 -timeout 20m -run 'TestChatNextcloud' -v ./internal/server/
+      - name: Go tests against Nextcloud (race detector)
+        run: go test -race -count=1 -timeout 20m -run 'TestChatNextcloud|TestStorageNextcloud' -v ./internal/server/
         env:
           EWIKI_TEST_DATABASE_URL: ${{ env.DB_URL }}
       - name: log of Nextcloud after a failed test

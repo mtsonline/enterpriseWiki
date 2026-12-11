@@ -1,0 +1,29 @@
+{
+  "id": "storage.nextcloud",
+  "name": "Nextcloud Files",
+  "version": "1.0.0",
+  "description": "Connects each person's Nextcloud: files are taken from it into the media library and media are saved to it, always with the person's own Nextcloud account (Login Flow v2, an app password only for the wiki) and the rights of the wiki.",
+  "author": "Enterprise Wiki",
+  "kinds": ["storage"],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "storage.nextcloud.manage",
+      "scope": "global",
+      "label": "Manage Nextcloud Files",
+      "description": "Settings and connection test of the Nextcloud for files."
+    }
+  ],
+  "limits": [
+    {
+      "key": "storage.nextcloud.entries",
+      "group": "requests",
+      "unit": "count",
+      "default": 1000,
+      "min": 10,
+      "max": 10000,
+      "label": "Entries of a Nextcloud folder",
+      "help": "At most this many files and folders of one folder are shown."
+    }
+  ]
+}

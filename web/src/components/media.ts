@@ -142,6 +142,56 @@ async function rightsFields(own: boolean, rules: MediaRule[]): Promise<{ el: HTM
 // ---------------------------------------------------------------- upload
 
 /** Upload dialog; resolves with the new medium (null when cancelled). */
+// ---------------------------------------------------------------- file sources and medium actions of plugins
+
+/** What the upload dialog sends with a file (the fields of the medium). */
+export interface UploadMeta { category_id: number; title: string; alt: string; description: string; download: boolean; watermark: unknown; acl: unknown }
+
+/** A place files come from besides this computer (a plugin, e.g. a cloud
+ * drive of the person): the upload dialog offers it as a choice. */
+export interface FileSource {
+  /** "<plugin id>.<name>" */
+  id: string;
+  label: () => string;
+  /** Offered only when true (e.g. the person connected the drive). */
+  available: () => boolean | Promise<boolean>;
+  /** Lets the person choose a file; null when cancelled. */
+  choose: () => Promise<{ name: string; ref: string } | null>;
+  /** Copies the chosen file into the media library (the server checks
+   * rights, size, quota and filters as for an upload). */
+  importTo: (ref: string, meta: UploadMeta) => Promise<Medium>;
+}
+
+/** An action of a plugin on a medium (e.g. save it to a cloud drive). */
+export interface MediumAction {
+  id: string;
+  label: () => string;
+  visible: (m: Medium) => boolean | Promise<boolean>;
+  run: (m: Medium) => void | Promise<void>;
+}
+
+const fileSources: FileSource[] = [];
+const mediumActions: MediumAction[] = [];
+
+/** Adds a file source to the upload dialog. */
+export function registerFileSource(src: FileSource): void {
+  const i = fileSources.findIndex((x) => x.id === src.id);
+  if (i >= 0) fileSources[i] = src; else fileSources.push(src);
+}
+
+/** Adds an action to the details of a medium. */
+export function registerMediumAction(a: MediumAction): void {
+  const i = mediumActions.findIndex((x) => x.id === a.id);
+  if (i >= 0) mediumActions[i] = a; else mediumActions.push(a);
+}
+
+/** The items whose check says yes; a check that fails counts as no (a
+ * plugin never breaks the dialog). */
+async function allowed<T>(items: T[], check: (x: T) => boolean | Promise<boolean>): Promise<T[]> {
+  const ok = await Promise.all(items.map(async (x) => { try { return await check(x); } catch { return false; } }));
+  return items.filter((_, i) => ok[i]);
+}
+
 export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}): Promise<Medium | null> {
   return new Promise((resolve) => {
     void (async () => {
@@ -160,14 +210,30 @@ export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}
         if (f && !title.value) title.value = f.name.replace(/\.[^.]+$/, '');
         altField.hidden = !!f && !f.type.startsWith('image/');
       });
-      formDialog(t('media.upload'), [field(t('media.file'), file, { required: true }), cat.field(t('media.category'), { required: true, help: t('media.category_help') }),
+      // other places the file may come from (plugins, e.g. a cloud drive)
+      const sources = await allowed(fileSources, (x) => x.available());
+      let picked: { src: FileSource; ref: string } | null = null;
+      const fileField = field(t('media.file'), file, { required: !sources.length });
+      const pickedName = h('p', { class: 'ew-help', 'aria-live': 'polite' });
+      const from = sources.length ? h('fieldset', { class: 'ew-fieldset' }, h('legend', null, t('media.from')),
+        h('div', { class: 'ew-actions' }, ...sources.map((src) => button(src.label(), async () => {
+          const c = await src.choose();
+          if (!c) return;
+          picked = { src, ref: c.ref };
+          file.value = '';
+          pickedName.textContent = t('media.picked', { name: c.name, source: src.label() });
+          if (!title.value) title.value = c.name.replace(/\.[^.]+$/, '');
+        }, { variant: 'secondary' }))), pickedName) : null;
+      file.addEventListener('change', () => { picked = null; pickedName.textContent = ''; });
+      formDialog(t('media.upload'), [fileField, from, cat.field(t('media.category'), { required: true, help: t('media.category_help') }),
         field(t('common.title'), title), altField, field(t('common.description'), desc), download.el, wm.el, rights.el], t('media.upload'), async () => {
         const f = file.files?.[0];
-        if (!f) throw new Error(t('media.file'));
+        if (!f && !picked) throw new Error(t('media.file'));
         const catId = cat.value();
         if (!catId) throw new Error(t('media.category'));
-        const m = await uploadMedium(f, { category_id: catId, title: title.value.trim(), alt: alt.value.trim(), description: desc.value.trim(),
-          download: download.input.checked, watermark: wm.value(), acl: rights.value() });
+        const meta: UploadMeta = { category_id: catId, title: title.value.trim(), alt: alt.value.trim(), description: desc.value.trim(),
+          download: download.input.checked, watermark: wm.value(), acl: rights.value() };
+        const m = f ? await uploadMedium(f, meta as unknown as Record<string, unknown>) : await picked!.src.importTo(picked!.ref, meta);
         done = true;
         toast(t('media.uploaded'));
         resolve(m);
@@ -450,6 +516,11 @@ export async function mediaDetails(id: number, changed: () => void): Promise<voi
     const actions = h('div', { class: 'ew-form-actions' });
     actions.append(...await officeButtons(m));
     if (!m.view_only) actions.append(h('a', { href: mediaURL(m, { download: true }), class: 'ew-btn', download: '' }, t('media.download')));
+    for (const a of await allowed(mediumActions, (x) => x.visible(m))) {
+      actions.append(button(a.label(), async () => {
+        try { await a.run(m); } catch (e) { toast(errorText(e), 'error'); }
+      }));
+    }
     if (has(m, 'edit')) {
       actions.append(button(t('media.edit_texts'), () => void editTexts()));
       if (isImage(m)) actions.append(button(t('media.edit_image'), () => imageEditor(m, (n) => { m = n; void draw(); })));

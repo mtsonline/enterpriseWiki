@@ -52,6 +52,7 @@ var officialPlugins = []string{
 	"security.crowdsec",
 	"signature.passkey",
 	"signature.smime",
+	"storage.nextcloud",
 	"theme.cms",
 	"theme.cms.modern",
 	"theme.wiki",

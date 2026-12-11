@@ -6231,4 +6231,40 @@ var traps = []trap{
 		New:  "\tif res.Status != want && false {",
 		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestTestCommand$",
 	},
+	// ---------------------------------------------------------------- Nextcloud Files
+	{
+		ID: "nextcloud-files.foreign-server", About: "an app password from a sign-in that names another server than the configured Nextcloud is taken",
+		File: "plugins/storage_nextcloud/dav.go",
+		Old:  "\tif strings.TrimRight(cr.Server, \"/\") != c.base {",
+		New:  "\tif strings.TrimRight(cr.Server, \"/\") != c.base && false {",
+		Pkg:  "./internal/server/", Tests: "^TestStorageNextcloud$",
+	},
+	{
+		ID: "nextcloud-files.dotdot", About: "a path with \"..\" is taken (it could leave the folder the person chose)",
+		File: "plugins/storage_nextcloud/dav.go",
+		Old:  "\t\tif seg == \"..\" || seg == \".\" {",
+		New:  "\t\tif seg == \".\" {",
+		Pkg:  "./internal/server/", Tests: "^TestStorageNextcloud$",
+	},
+	{
+		ID: "nextcloud-files.overwrite", About: "saving a medium overwrites a file of the same name in Nextcloud",
+		File: "plugins/storage_nextcloud/dav.go",
+		Old:  "\treq.Header.Set(\"If-None-Match\", \"*\")\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestStorageNextcloud$",
+	},
+	{
+		ID: "nextcloud-files.keep-app-password", About: "ending the connection leaves the app password valid in Nextcloud",
+		File: "plugins/storage_nextcloud/plugin.go",
+		Old:  "\t\t\tc.revoke(r.Context(), login, pw)",
+		New:  "\t\t\t_, _, _ = c, login, pw",
+		Pkg:  "./internal/server/", Tests: "^TestStorageNextcloud$",
+	},
+	{
+		ID: "nextcloud-files.other-flow", About: "a person finishes the sign-in another person started",
+		File: "plugins/storage_nextcloud/plugin.go",
+		Old:  "`SELECT token, endpoint FROM plugin_storage_nextcloud_flows WHERE user_id=$1 AND expires_at > now()`",
+		New:  "`SELECT token, endpoint FROM plugin_storage_nextcloud_flows WHERE $1::bigint > 0 AND expires_at > now()`",
+		Pkg:  "./internal/server/", Tests: "^TestStorageNextcloud$",
+	},
 }

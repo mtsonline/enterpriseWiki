@@ -1564,5 +1564,19 @@
  "BigBlueButton: the address must start with https://": "BigBlueButton: Die Adresse muss mit https:// beginnen.",
  "at most %d people per call": "höchstens %d Personen je Anruf",
  "call not found": "Den Anruf gibt es nicht, oder Sie sind nicht eingeladen.",
- "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf."
+ "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf.",
+ "Nextcloud Files is not set up: enter the address of Nextcloud": "Nextcloud-Dateien sind nicht eingerichtet: Geben Sie die Adresse von Nextcloud ein",
+ "Nextcloud Files: %s": "Nextcloud-Dateien: %s",
+ "Nextcloud Files: the address is not valid": "Nextcloud-Dateien: Die Adresse ist ungültig",
+ "Nextcloud Files: the address must start with https://": "Nextcloud-Dateien: Die Adresse muss mit https:// beginnen",
+ "Nextcloud refused the connection: connect your Nextcloud again (profile)": "Nextcloud hat die Verbindung abgelehnt: Verbinden Sie Ihre Nextcloud neu (Profil)",
+ "a file with this name exists in Nextcloud": "In Nextcloud gibt es schon eine Datei mit diesem Namen",
+ "category_id is required": "category_id fehlt",
+ "connect your Nextcloud first (profile)": "Verbinden Sie zuerst Ihre Nextcloud (Profil)",
+ "connection to Nextcloud not found": "Verbindung zu Nextcloud nicht gefunden",
+ "file or folder in Nextcloud not found": "Datei oder Ordner in Nextcloud nicht gefunden",
+ "invalid path": "Ungültiger Pfad",
+ "sign-in in Nextcloud not found": "Anmeldung in Nextcloud nicht gefunden (bitte neu beginnen)",
+ "the sign-in in Nextcloud belongs to another server: start connecting again": "Die Anmeldung in Nextcloud gehört zu einem anderen Server: Beginnen Sie die Verbindung neu",
+ "this medium may only be viewed, not downloaded": "Dieses Medium darf nur angesehen, nicht heruntergeladen werden"
 }

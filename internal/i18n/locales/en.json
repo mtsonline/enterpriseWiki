@@ -2245,6 +2245,8 @@
  "media.editor_steps": "Editing steps",
  "media.editor_title": "Edit image: {name}",
  "media.file": "File",
+ "media.from": "Or take a file from",
+ "media.picked": "Chosen: {name} (from {source})",
  "media.file_name": "File name",
  "media.flip_h": "Mirror horizontally",
  "media.flip_v": "Mirror vertically",

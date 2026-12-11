@@ -59,6 +59,7 @@ export { categorySelect, elementSelect, newCategory, newElement } from './compon
 export type { CategorySelect, ElementSelect } from './components/pickers';
 export { watchButton } from './components/watch';
 export { tagInput } from './components/tags';
+export { registerFileSource, registerMediumAction, type FileSource, type MediumAction, type UploadMeta } from './components/media';
 export { pickMedium, uploadDialog, uploadMedium, mediaURL, mediaViewer, mediaThumb, mediaDetails, openMedium, isImage } from './components/media';
 export { registerOfficeRenderer, officeButtons, officeURL, openOptions, officeAdminRender, officeReady } from './components/office';
 export type { OfficeRenderer } from './components/office';

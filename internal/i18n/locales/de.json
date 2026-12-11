@@ -2245,6 +2245,8 @@
  "media.editor_steps": "Bearbeitungsschritte",
  "media.editor_title": "Bild bearbeiten: {name}",
  "media.file": "Datei",
+ "media.from": "Oder eine Datei holen aus",
+ "media.picked": "Gewählt: {name} (aus {source})",
  "media.file_name": "Dateiname",
  "media.flip_h": "Horizontal spiegeln",
  "media.flip_v": "Vertikal spiegeln",
