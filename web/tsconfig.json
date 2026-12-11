@@ -18,6 +18,15 @@
     "paths": {
       "@ewiki/coreplugin": [
         "./src/coreplugin.ts"
+      ],
+      "@excalidraw/excalidraw": [
+        "./node_modules/@excalidraw/excalidraw"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react-dom/client": [
+        "./node_modules/@types/react-dom/client"
       ]
     },
     "types": []

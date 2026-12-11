@@ -90,6 +90,11 @@ In the editor, the button **Insert image** opens the media library: choose an im
 
 **Images of other servers** (an image address with `https://…` in the text) show on a page only when the administration allowed the server. Otherwise a note with a link to the image appears: a browser that loads the image would tell the other server who reads the page and when. So it is best to upload images to the media library.
 
+### Drawings
+Sketches, shapes, arrows and handwritten notes are drawn right in the wiki. In the editor, the button **Drawing** (✏️) opens the block *Drawing*: **Draw** opens the drawing surface. Enter a **text alternative** that says what the drawing shows for people who cannot see it (required) and optionally a description below it. **Done** saves the drawing in the category of the page, like an uploaded image, and the page shows it. **Change drawing** opens it again; every change is a new version. A drawing is also an element of its own (*New → Drawing*) with its own permissions; the page shows it only to readers who may see it.
+
+Readers see a picture: the drawing tools are loaded only when someone draws. The drawing surface is hard to use with a screen reader; that is why the text alternative is required and the description is there for longer explanations. Fonts: Excalifont (handwriting), Nunito, Inter, Poppins (bold), Comic Shanns and JetBrains Mono (code). Pictures and embedded web pages are not available in drawings.
+
 ### Blocks
 Blocks are filled in when the page is shown (in the code and in Markdown they are called macros). In the visual editor the button **Insert block** (⚙) opens a menu: a search field at the top, below it the blocks in groups (*Text and emphasis*, *Structure and layout*, *Buttons and navigation*, *Media and people*, *Lists and reports*, *Figures and charts*, *Forms*, *Connections and automation*) and the **block templates**. The search finds blocks by name and description, across all groups. With the keyboard: arrow down goes from the search field into the list, arrow right opens a group, arrow left closes it, Enter inserts. Screen readers read the name of a block, and its description only when the choice stays a moment. With text selected, *Save as block template* in the same menu saves it as a template.
 

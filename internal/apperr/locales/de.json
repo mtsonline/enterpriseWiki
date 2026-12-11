@@ -1537,5 +1537,20 @@
  "Nextcloud Talk: the address is not valid": "Nextcloud Talk: Die Adresse ist nicht gültig.",
  "Nextcloud Talk: the address must start with https://": "Nextcloud Talk: Die Adresse muss mit https:// beginnen.",
  "Nextcloud Talk: the message is not valid": "Nextcloud Talk: Die Nachricht ist nicht gültig.",
- "link to Nextcloud Talk not found": "Es gibt keine Verbindung zu Nextcloud Talk."
+ "link to Nextcloud Talk not found": "Es gibt keine Verbindung zu Nextcloud Talk.",
+ "choose the drawing (its number)": "Wählen Sie die Zeichnung (ihre Nummer).",
+ "drawing: describe the drawing in a short text for people who cannot see it": "Zeichnung: Beschreiben Sie die Zeichnung in einem kurzen Text für Menschen, die sie nicht sehen können.",
+ "drawing: invalid content: %v": "Zeichnung: ungültiger Inhalt: %v",
+ "drawing: more than %d shapes": "Zeichnung: mehr als %d Formen",
+ "drawing: pictures in drawings are not supported": "Zeichnung: Bilder in Zeichnungen werden nicht unterstützt.",
+ "drawing: scene and picture belong together": "Zeichnung: Szene und Bild gehören zusammen.",
+ "drawing: shape %d is invalid": "Zeichnung: Form %d ist ungültig.",
+ "drawing: shape %d links to a place that is not allowed": "Zeichnung: Form %d verlinkt auf ein Ziel, das nicht erlaubt ist.",
+ "drawing: shapes of the kind %q are not supported": "Zeichnung: Formen der Art %q werden nicht unterstützt.",
+ "drawing: the drawing is larger than %d KB": "Zeichnung: Die Zeichnung ist größer als %d KB.",
+ "drawing: the picture has no size": "Zeichnung: Das Bild hat keine Größe.",
+ "drawing: the picture has no valid size": "Zeichnung: Das Bild hat keine gültige Größe.",
+ "drawing: the scene is no drawing": "Zeichnung: Die Szene ist keine Zeichnung.",
+ "drawing: the text alternative may have at most %d characters, the description %d": "Zeichnung: Der Alternativtext darf höchstens %d Zeichen haben, die Beschreibung %d.",
+ "the drawing %d is not there or not visible to you": "Die Zeichnung %d gibt es nicht, oder Sie dürfen sie nicht sehen."
 }

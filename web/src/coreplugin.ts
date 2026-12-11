@@ -68,6 +68,8 @@ export type { MarkdownEditor, MarkdownEditorOptions, EditorMode } from './editor
 export type { Peer } from './editor/collab';
 export { formatAttrs, parseAttrs } from './editor/attrs';
 export { macroDialog, loadMacros, registerMacroParamControl, getMacroParamControl } from './editor/macros';
+// where the drawing code (Excalidraw) finds its style sheet and fonts (plugin content.drawing)
+export { EXCALIDRAW_BASE } from './generated/excalidraw';
 export type { MacroParamContext, MacroParamControl } from './editor/macros';
 export { currentCategory } from './components/widgets';
 export { sourcesEditor, registerSourceKind } from './components/sources';

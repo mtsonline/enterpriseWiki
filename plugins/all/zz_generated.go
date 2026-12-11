@@ -11,6 +11,7 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/chat_nextcloud"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_blog"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_category"
+	_ "github.com/mtsonline/enterprisewiki/plugins/content_drawing"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_events"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_faq"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_forms"

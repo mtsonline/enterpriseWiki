@@ -1,0 +1,41 @@
+{
+  "id": "content.drawing",
+  "name": "Drawing",
+  "version": "1.0.0",
+  "description": "Element type for sketches, shapes and freehand drawings, made with Excalidraw in the browser and shown as a picture with a text alternative. The macro ::drawing shows a drawing in pages; the editor makes a new one with the button Drawing.",
+  "author": "Enterprise Wiki",
+  "kinds": ["element", "macro"],
+  "frontend": true,
+  "limits": [
+    {
+      "key": "content.drawing.scene_kb",
+      "group": "drawing",
+      "unit": "kb",
+      "default": 2048,
+      "min": 64,
+      "max": 16384,
+      "label": "Size of a drawing",
+      "help": "The largest drawing (shapes and texts, without the picture) in KB."
+    },
+    {
+      "key": "content.drawing.shapes",
+      "group": "drawing",
+      "unit": "count",
+      "default": 5000,
+      "min": 100,
+      "max": 50000,
+      "label": "Shapes in a drawing",
+      "help": "How many shapes one drawing may hold."
+    },
+    {
+      "key": "content.drawing.svg_kb",
+      "group": "drawing",
+      "unit": "kb",
+      "default": 2048,
+      "min": 64,
+      "max": 16384,
+      "label": "Size of the picture of a drawing",
+      "help": "The largest picture (SVG with its fonts) of a drawing in KB."
+    }
+  ]
+}

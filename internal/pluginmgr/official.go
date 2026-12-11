@@ -12,6 +12,7 @@ var officialPlugins = []string{
 	"chat.nextcloud",
 	"content.blog",
 	"content.category",
+	"content.drawing",
 	"content.events",
 	"content.faq",
 	"content.forms",
