@@ -1275,6 +1275,11 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.faq", "title": "Faq ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "feed": true}}'
         status: 201
+      - name: drawing
+        given: ['core.categories.create#default']
+        as: member
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.drawing", "title": "Drawing ${unique}", "body": {"alt": ""}}'
+        status: 201
       - name: block
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.block", "title": "Contact ${unique}", "body": {"format": "html", "source": "<p>Phone 123</p>"}}'

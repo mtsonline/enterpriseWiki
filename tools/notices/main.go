@@ -110,6 +110,11 @@ func run(out string, check bool) error {
 				continue
 			}
 			texts := licenseFiles(filepath.Join("web", dir))
+			if len(texts) == 0 && lic == "MIT" {
+				if holder := mitWithoutFile(name); holder != "" {
+					texts = []string{mitText(holder)}
+				}
+			}
 			if len(texts) == 0 {
 				return fmt.Errorf("no license file found for npm %s %s", name, version)
 			}
@@ -120,6 +125,13 @@ func run(out string, check bool) error {
 		}
 	} else if npmBad, err = checkNPM("web/package-lock.json", check); err != nil {
 		return err
+	}
+	if check && len(npmBad) == 0 {
+		// the check without a build (as in the lint job of the CI) reads the
+		// lock file: run it here too, so a check after a build finds the same
+		if npmBad, err = checkNPM("web/package-lock.json", false); err != nil {
+			return err
+		}
 	}
 	bad = append(bad, npmBad...)
 	if len(bad) > 0 {
@@ -133,6 +145,12 @@ func run(out string, check bool) error {
 		{"Poppins (font, via @fontsource/poppins)", "static/font-poppins.txt"},
 		{"Source Sans 3 (font, via @fontsource-variable/source-sans-3)", "static/font-source-sans-3.txt"},
 		{"Unicode CLDR (names and keywords of the emoji, via emojibase-data; Unicode-3.0)", "static/unicode-cldr.txt"},
+		{"Excalifont (font of the drawing, via @excalidraw/excalidraw)", "static/font-excalifont.txt"},
+		{"Virgil (font of the drawing, via @excalidraw/excalidraw)", "static/font-virgil.txt"},
+		{"Nunito (font of the drawing, via @excalidraw/excalidraw)", "static/font-nunito.txt"},
+		{"Assistant (font of the drawing, via @excalidraw/excalidraw)", "static/font-assistant.txt"},
+		{"Comic Shanns (font of the drawing, via @excalidraw/excalidraw; MIT)", "static/font-comic-shanns.txt"},
+		{"JetBrains Mono (font of the drawing, via @fontsource/jetbrains-mono)", "static/font-jetbrains-mono.txt"},
 	} {
 		t, _ := static.ReadFile(f.file)
 		section(f.name, string(t))
@@ -173,10 +191,51 @@ var notShipped = map[string]string{
 	"elkjs": "replaced by a stub in web/build.mjs, which fails if it is bundled",
 }
 
+// mitWithoutFile names the copyright holder of npm packages that declare
+// MIT in package.json but ship no license file (the drawing of the plugin
+// content.drawing brings them), as their projects state it; the notice is
+// the MIT text with that line. Others without a file stay an error.
+func mitWithoutFile(name string) string {
+	switch {
+	case strings.HasPrefix(name, "@radix-ui/"):
+		return "Copyright (c) 2022-present WorkOS (https://github.com/radix-ui/primitives)"
+	case name == "@excalidraw/excalidraw":
+		return "Copyright (c) Excalidraw (https://github.com/excalidraw/excalidraw)"
+	case name == "react-remove-scroll-bar":
+		return "Copyright (c) Anton Korzunov (https://github.com/theKashey/react-remove-scroll-bar)"
+	}
+	return ""
+}
+
+// mitText is the MIT License with a copyright line.
+func mitText(holder string) string {
+	return "MIT License\n\n" + holder + `
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`
+}
+
 // knownLicense: packages without a license field in package.json, by the
 // text of their license file (checked again when bundled: see classify).
 var knownLicense = map[string]string{
 	"khroma": "MIT",
+	"fuzzy":  "MIT", // LICENSE-MIT (a dependency of Excalidraw)
 }
 
 // checkNPM checks the licenses of all npm packages of the lock file. Fonts
@@ -228,6 +287,15 @@ func checkNPM(lock string, verbose bool) ([]string, error) {
 // expressions like "MIT OR Apache-2.0".
 func licenseAllowed(lic string) bool {
 	if allowed[lic] || lic == "OFL-1.1" {
+		return true
+	}
+	// all parts must be allowed ("(MIT AND Zlib)": code under both)
+	if strings.Contains(lic, " AND ") && !strings.Contains(lic, " OR ") {
+		for _, x := range strings.Split(strings.Trim(lic, "()"), " AND ") {
+			if !allowed[strings.TrimSpace(x)] {
+				return false
+			}
+		}
 		return true
 	}
 	if strings.Contains(lic, " OR ") {

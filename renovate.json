@@ -64,6 +64,14 @@
       "automerge": true
     },
     {
+      "description": "Excalidraw (drawings) in its own pull request: the build patches its font list and one event (web/build.mjs, patchExcalidraw) and fails when a new version changed that code. Then only this pull request stays red; all other updates are still merged, and the daily check of outdated components reports it after 7 days.",
+      "matchPackageNames": [
+        "@excalidraw/excalidraw"
+      ],
+      "groupName": "excalidraw",
+      "groupSlug": "excalidraw"
+    },
+    {
       "description": "Docker images at once, without the minimum release age and at any time (decision of the project owner, 02.12.2026): new images of the base images carry security fixes of their packages, and Renovate cannot tell them apart from other updates. They stay pinned to their digest; one pull request, merged automatically when CI is green.",
       "matchDatasources": [
         "docker"
