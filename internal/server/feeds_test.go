@@ -87,7 +87,7 @@ func TestFeeds(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With view-only cover", "body": htmlBody("<p>r</p>")}, &restricted, 201)
 	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", restricted.ID), map[string]any{"preview_image": "/api/v1/files/" + onlyHash}, nil, 200)
-	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With text image only", "body": htmlBody(`<p><img src="/api/v1/files/`+photo.Hash+`" alt="x"></p>`)}, &mediaImg, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With text image only", "body": htmlBody(`<p><img src="/api/v1/files/` + photo.Hash + `" alt="x"></p>`)}, &mediaImg, 201)
 	_, body = guest.raw(path+"?format=rss", nil)
 	for _, want := range []string{`xmlns:media="http://search.yahoo.com/mrss/"`, `<media:content url="http`, `/api/v1/files/` + photo.Hash + `" medium="image">`, `<media:content url="https://cdn.example.com/cover.jpg" medium="image">`} {
 		if !strings.Contains(body, want) {
