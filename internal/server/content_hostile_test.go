@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	stdhtml "html"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/plugins/content_drawing"
 )
 
 // hostilePayloads try to break out of every place a parameter can end up
@@ -62,6 +65,21 @@ const dangerousSamplesHTML = `<script>alert(1)</script><img src=x onerror=alert(
 	`<iframe src="https://evil.example/"></iframe><form action="https://evil.example/"><input name=p></form><style>body{background:url(https://evil.example/t)}</style>` +
 	`<div style="background:url(https://evil.example/t)">x</div><base href="https://evil.example/"><meta http-equiv="refresh" content="0;url=https://evil.example/">` +
 	`<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=alert(1)&gt;">` + "\n"
+
+// cleanDrawingSrc reports whether src is the data URL of a drawing whose
+// SVG the sanitizer of drawings returns unchanged.
+func cleanDrawingSrc(src string) bool {
+	b64, ok := strings.CutPrefix(src, "data:image/svg+xml;base64,")
+	if !ok {
+		return false
+	}
+	svg, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return false
+	}
+	clean, err := content_drawing.CleanSVG(svg, len(svg)+1)
+	return err == nil && bytes.Equal(clean, svg)
+}
 
 // dangerousMarkup parses rendered content the way a browser does and lists
 // what could run script, inject markup or load foreign styles. Unlike the
@@ -121,6 +139,9 @@ func dangerousMarkup(doc string) []string {
 			switch {
 			case k == "ewxss" || strings.HasPrefix(k, "on") || k == "srcdoc" || k == "formaction" || strings.Contains(k, "ewxss"):
 				out = append(out, fmt.Sprintf("<%s %s=%q>", t.Data, k, cut(a.Val, 40)))
+			case t.Data == "img" && k == "src" && cleanDrawingSrc(a.Val):
+				// a drawing: an SVG picture that the sanitizer of drawings
+				// leaves as it is (pictures never run script in <img>)
 			case urlAttr[k] && (strings.HasPrefix(v, "javascript:") || strings.HasPrefix(v, "vbscript:") || strings.HasPrefix(v, "data:text") || strings.HasPrefix(v, "data:image/svg")):
 				out = append(out, fmt.Sprintf("<%s %s=%q>", t.Data, k, cut(a.Val, 40)))
 			case urlAttr[k] && t.Data != "a" && t.Data != "img" && strings.Contains(v, "evil.example"):
@@ -324,6 +345,18 @@ func TestContentHostileParams(t *testing.T) {
 		return ""
 	}
 	hostileSamples["http.address"] = upstream.URL + "/x"
+	// the drawing block shows an existing drawing only
+	svg, err := os.ReadFile("../../plugins/content_drawing/testdata/excalidraw.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var drawing struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "content.drawing", "title": "Sketch", "lang": "en",
+		"body": map[string]any{"alt": "A box", "scene": map[string]any{"type": "excalidraw", "version": 2, "elements": []map[string]any{
+			{"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 50}}}, "svg": string(svg)}}, &drawing, 201)
+	hostileSamples["drawing.id"] = itoa(drawing.ID)
 	for mi, m := range macros {
 		if m.Name == "shell" {
 			continue // runs only approved commands; its output: TestShellMacro

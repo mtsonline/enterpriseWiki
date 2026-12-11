@@ -1,0 +1,19 @@
+/* Drawing: the picture in pages and the drawing surface in its dialog. */
+.ewdraw { margin: 1rem 0; }
+.ewdraw-img { display: block; max-width: 100%; height: auto; }
+.ewdraw-caption { margin-top: 0.5rem; color: var(--ew-text-muted, inherit); font-size: 0.95em; }
+.ewdraw-empty { font-style: italic; }
+.ewdraw-preview { margin: 0.5rem 0; padding: 0.5rem; border: 1px solid var(--ew-border); border-radius: var(--ew-radius, 4px); }
+.ewdraw-preview .ewdraw-img { max-height: 16rem; margin: 0 auto; }
+.ewdraw-editor > .ew-btn, .ewdraw-control > .ew-btn { margin-bottom: 1rem; }
+.ewdraw-control > .ew-label { display: block; font-weight: 600; }
+
+/* the dialog uses (almost) the whole window: drawing needs room */
+.ewdraw-dialog.ew-dialog { width: min(96vw, 1600px); max-width: none; height: 94vh; max-height: none; }
+.ewdraw-dialog.ew-dialog[open] { display: flex; flex-direction: column; }
+.ewdraw-dialog .ew-dialog-body { display: flex; flex-direction: column; flex: 1; min-height: 0; max-height: none; overflow: auto; }
+.ewdraw-dialog .ew-dialog-actions { padding: 0 1rem 1rem; }
+.ewdraw-dialog-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0.75rem; }
+.ewdraw-surface { position: relative; flex: 1; min-height: 20rem; border: 1px solid var(--ew-border); }
+.ewdraw-texts { display: grid; gap: 0.5rem; grid-template-columns: 1fr 1fr; }
+@media (max-width: 40rem) { .ewdraw-texts { grid-template-columns: 1fr; } }

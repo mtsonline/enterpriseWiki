@@ -6576,6 +6576,90 @@ test('blocks C, part 1: price table, picture with hotspots, before and after, co
   }
 });
 
+test('drawing: draw in a page with the button of the toolbar, the text alternative, the picture for readers, change it later', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Sketches ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Sketch page ${run}`, body: { format: 'markdown', source: 'Intro' } });
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  // the drawing code is not loaded before anyone draws
+  const loadedBefore = await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.includes('/assets/excalidraw/')));
+  assert.equal(loadedBefore, false, 'the drawing code is loaded only when drawing');
+  await page.locator('.ewe-prose p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  const dlg = await insertBlock('drawing');
+  await a11y('drawing block dialog');
+  await dlg.getByRole('button', { name: /^(draw|zeichnen)$/i }).click();
+  const draw = page.locator('dialog.ewdraw-dialog[open]');
+  const surface = draw.getByRole('application', { name: /^(drawing surface|zeichenfläche)$/i });
+  await surface.locator('canvas').first().waitFor();
+  // a rectangle with the tool of the toolbar (key R), drawn with the mouse
+  const box = await surface.boundingBox();
+  // the focus starts in the first field; the tool keys work on the surface
+  await page.mouse.click(box.x + 40, box.y + box.height - 120);
+  await page.keyboard.press('r');
+  await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 8 });
+  await page.mouse.up();
+  // Escape on the surface belongs to the drawing: the dialog stays open
+  await page.keyboard.press('Escape');
+  assert.equal(await draw.count(), 1, 'Escape on the surface does not close the dialog');
+  // without a text alternative it is not saved
+  await draw.getByRole('button', { name: /^(done|fertig)$/i }).click();
+  await draw.getByRole('alert').filter({ hasText: /people who cannot see it|menschen, die sie nicht sehen/i }).waitFor();
+  await draw.getByLabel(/^(text alternative|alternativtext)/i).fill('A box for the plan');
+  await draw.getByLabel(/^(description|beschreibung)/i).fill('The first step of the plan');
+  await draw.getByRole('button', { name: /^(done|fertig)$/i }).click();
+  await draw.waitFor({ state: 'detached' });
+  // the block shows the new drawing; it is an element of the category
+  await dlg.getByRole('img', { name: 'A box for the plan' }).waitFor();
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href.includes('/assets/excalidraw/'))), 'the style of the drawing came from the wiki');
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForSelector('.ewe-prose .ewe-macro[data-macro="drawing"]');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const fig = page.locator('figure.ewdraw');
+  const img = fig.getByRole('img', { name: 'A box for the plan' });
+  await img.waitFor();
+  assert.match(await img.getAttribute('src'), /^data:image\/svg\+xml;base64,/);
+  assert.ok(Number(await img.getAttribute('width')) > 100 && Number(await img.getAttribute('height')) > 50, 'the picture reserves its size');
+  assert.equal(await fig.locator('figcaption').textContent(), 'The first step of the plan');
+  await a11y('page with a drawing');
+  // reading the page loads no drawing code
+  await page.reload();
+  await idle();
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.includes('/assets/excalidraw/'))), false);
+  // changed later: a new version, the page shows it
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await page.locator('.ewe-macro[data-macro="drawing"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
+  const again = page.locator('dialog[open]').last();
+  await again.getByRole('button', { name: /^(change drawing|zeichnung ändern)$/i }).click();
+  const draw2 = page.locator('dialog.ewdraw-dialog[open]');
+  await draw2.getByRole('application').locator('canvas').first().waitFor();
+  assert.equal(await draw2.getByLabel(/^(text alternative|alternativtext)/i).inputValue(), 'A box for the plan');
+  // closing with changes asks first; keep drawing
+  const box2 = await draw2.getByRole('application').boundingBox();
+  await page.keyboard.press('o');
+  await page.mouse.move(box2.x + 60, box2.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box2.x + 140, box2.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await draw2.getByLabel(/^(text alternative|alternativtext)/i).fill('A box and a circle');
+  await draw2.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  const ask = page.locator('dialog[open]').last();
+  await ask.getByText(/changes will be lost|änderungen gehen verloren/i).waitFor();
+  await ask.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
+  await draw2.getByRole('button', { name: /^(done|fertig)$/i }).click();
+  await draw2.waitFor({ state: 'detached' });
+  await again.getByRole('img', { name: 'A box and a circle' }).waitFor();
+  await again.locator('button[type=submit]').click();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  await page.locator('figure.ewdraw').getByRole('img', { name: 'A box and a circle' }).waitFor();
+});
+
 test('blocks B, part 3: person card, changing words, ticker, slider; pause buttons and reduced motion', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Motion ${run}` } })).id;
   const src = [
