@@ -161,6 +161,16 @@ func TestDesignProblems(t *testing.T) {
 		{"heading format", func(d *Design) { d.Tokens.Heading = "navy" }, "tokens.heading: a color as #rrggbb"},
 		{"large headings", func(d *Design) { d.Tokens.Headings = "large" }, ""},
 		{"unknown size of headings", func(d *Design) { d.Tokens.Headings = "huge" }, "tokens.headings: one of [normal large]"},
+		{"headings as bars", func(d *Design) { d.Tokens.HeadingStyle = "bar" }, ""},
+		{"underlined headings", func(d *Design) { d.Tokens.HeadingStyle = "underline" }, ""},
+		{"unknown style of headings", func(d *Design) { d.Tokens.HeadingStyle = "shadow" }, "tokens.heading_style: one of [plain underline bar]"},
+		{"a menu bar in the main colour", func(d *Design) { d.Rows[1].Background = "primary" }, ""},
+		{"unknown background", func(d *Design) { d.Rows[1].Background = "accent" }, "background: one of"},
+		{"lines of a row", func(d *Design) { d.Rows[1].Lines = []string{"top", "bottom"} }, ""},
+		{"a row has no line at its side", func(d *Design) { d.Rows[1].Lines = []string{"start"} }, "row 2: lines: each of [top bottom] at most once"},
+		{"a line twice", func(d *Design) { d.Rows[1].Lines = []string{"top", "top"} }, "lines: each of [top bottom] at most once"},
+		{"lines of an area", func(d *Design) { d.Rows[1].Blocks[0].Lines = []string{"end", "bottom"} }, ""},
+		{"unknown line of an area", func(d *Design) { d.Rows[1].Blocks[0].Lines = []string{"middle"} }, "lines: each of [top bottom start end] at most once"},
 		{"dark colors", func(d *Design) { d.Tokens.Dark = darkOK() }, ""},
 		{"dark colors with a default", func(d *Design) { d.Tokens.Dark, d.Options.ColorScheme = darkOK(), "dark" }, ""},
 		{"low contrast in the dark", func(d *Design) { d.Tokens.Dark = darkOK(); d.Tokens.Dark.Text = "#333333" }, "tokens.dark.text: text on bg has a contrast of"},
@@ -400,9 +410,9 @@ func TestDesignScheme(t *testing.T) {
 	}
 }
 
-// A design saved before there was a colour and a size of headings keeps its
-// look: the headings get its text colour (in both schemes) and their normal
-// size, and the design stays valid.
+// A design saved before there was a colour, a size and a style of headings
+// keeps its look: the headings get its text colour (in both schemes), their
+// normal size and the plain style, and the design stays valid.
 func TestDesignBeforeHeadings(t *testing.T) {
 	raw, err := examplesFS.ReadFile("examples/cms.json")
 	if err != nil {
@@ -423,6 +433,9 @@ func TestDesignBeforeHeadings(t *testing.T) {
 	}
 	if d.Tokens.Heading != d.Tokens.Text || d.Tokens.Dark.Heading != d.Tokens.Dark.Text || d.Tokens.Headings != "normal" {
 		t.Fatalf("defaults: heading %q (text %q), dark %q (text %q), size %q", d.Tokens.Heading, d.Tokens.Text, d.Tokens.Dark.Heading, d.Tokens.Dark.Text, d.Tokens.Headings)
+	}
+	if d.Tokens.HeadingStyle != "plain" {
+		t.Fatalf("a design saved before the style of headings: %q, want plain", d.Tokens.HeadingStyle)
 	}
 }
 

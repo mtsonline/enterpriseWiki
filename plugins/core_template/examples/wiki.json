@@ -37,7 +37,8 @@
     "radius": 6,
     "content_width": 88,
     "logo": "",
-    "headings": "normal"
+    "headings": "normal",
+    "heading_style": "plain"
   },
   "rows": [
     {
