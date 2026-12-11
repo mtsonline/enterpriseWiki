@@ -1,0 +1,111 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: chat.nextcloud.webhook
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: webhook
+    summary:
+      text:
+        en: Webhook of the bot in Nextcloud Talk (signed with the secret of the bot)
+        de: Webhook des Bots in Nextcloud Talk (mit dem Geheimnis des Bots signiert)
+    safety: {changes: true}
+  - id: chat.nextcloud.me
+    category: CATEGORY_ACTION
+    method: GET
+    path: me
+    success_status: 200
+    summary:
+      text:
+        en: Show whether your account is linked to Nextcloud Talk
+        de: "Anzeigen, ob Ihr Konto mit Nextcloud Talk verbunden ist"
+    signed_in: true
+    cli: {command: [me, talk]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"linked": false}'
+  - id: chat.nextcloud.me.code
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/code
+    success_status: 201
+    summary:
+      text:
+        en: Get a code to link your account in Nextcloud Talk (valid for 10 minutes)
+        de: Einen Code holen, um Ihr Konto in Nextcloud Talk zu verbinden (10 Minuten gültig)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, talk, code]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: chat.nextcloud.me.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: Choose what your notifications in Nextcloud Talk carry
+        de: Wählen, was Ihre Benachrichtigungen in Nextcloud Talk enthalten
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, talk, set]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_linked
+        as: self
+        body_json: '{"notify": false}'
+        status: 404
+  - id: chat.nextcloud.me.unlink
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: End the link of your account to Nextcloud Talk
+        de: Die Verbindung Ihres Kontos zu Nextcloud Talk beenden
+    signed_in: true
+    safety: {changes: true, audit_event: chat.nextcloud.unlink}
+    cli: {command: [me, talk, unlink]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_linked
+        as: self
+        status: 404
+  - id: chat.nextcloud.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show the state of the connection to Nextcloud Talk
+        de: Den Zustand der Verbindung zu Nextcloud Talk anzeigen
+    permission: {key: chat.nextcloud.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [talk, status]}
+    ui: {entry: /app/admin/talk}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"configured": false}'
+  - id: chat.nextcloud.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the connection to Nextcloud
+        de: Die Verbindung zu Nextcloud testen
+    permission: {key: chat.nextcloud.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [talk, test]}
+    ui: {entry: /app/admin/talk}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409

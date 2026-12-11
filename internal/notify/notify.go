@@ -1,13 +1,15 @@
 // Package notify stores notifications in the wiki (the bell in the header)
 // and sends them by e-mail unless the recipient switched that off for the
 // kind of notification in the profile (default: on). Plugins use it through
-// coreplugin.Host.Notify (e.g. mentions, sharing).
+// coreplugin.Host.Notify (e.g. mentions, sharing). Plugins of chat services
+// add channels (RegisterChannel) that deliver notifications to a chat too.
 package notify
 
 import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -73,11 +75,59 @@ func RegisterKindOff(kind, labelKey string) { registerKind(kind, labelKey, false
 
 func registerKind(kind, labelKey string, on bool) { mail.RegisterKind(kind, labelKey, on) }
 
+// Delivery is one notification for one recipient, for a Channel.
+type Delivery struct {
+	UserID int64
+	Lang   string
+	Kind   string
+	Title  string
+	Body   string
+	// Link is the path in the wiki (e.g. /e/12); URL the full address.
+	Link, URL string
+	// KindOn: the recipient has this kind of notification switched on in
+	// the profile (the same switches as for e-mails).
+	KindOn bool
+}
+
+// Channel delivers notifications outside the wiki, e.g. to a chat. Enqueue
+// runs inside the transaction q of the notification: it only stores the
+// delivery (in an outbox of the plugin, sent later with retries), so the
+// notification and its delivery are stored together or not at all. It
+// decides itself whether the recipient gets it (a linked account, the
+// recipient's choice of kinds) and returns nil when not.
+type Channel interface {
+	ChannelID() string
+	Enqueue(ctx context.Context, q db.Querier, d Delivery) error
+}
+
 // Service stores and sends notifications.
 type Service struct {
 	pool *pgxpool.Pool
 	cfg  *config.Store
 	mail *mail.Service
+
+	chMu     sync.RWMutex
+	channels []Channel
+}
+
+// RegisterChannel adds a channel (one per plugin id; a second registration
+// replaces the first).
+func (s *Service) RegisterChannel(c Channel) {
+	s.chMu.Lock()
+	defer s.chMu.Unlock()
+	for i, x := range s.channels {
+		if x.ChannelID() == c.ChannelID() {
+			s.channels[i] = c
+			return
+		}
+	}
+	s.channels = append(s.channels, c)
+}
+
+func (s *Service) channelList() []Channel {
+	s.chMu.RLock()
+	defer s.chMu.RUnlock()
+	return append([]Channel(nil), s.channels...)
 }
 
 // New creates the service.
@@ -130,6 +180,7 @@ func (s *Service) SendQ(ctx context.Context, q db.Querier, userIDs []int64, m Me
 	if actor > 0 {
 		actorID = &actor
 	}
+	channels := s.channelList()
 	n := 0
 	for _, u := range us {
 		title, body := m.Text(u.Lang)
@@ -141,12 +192,21 @@ func (s *Service) SendQ(ctx context.Context, q db.Querier, userIDs []int64, m Me
 			return 0, err
 		}
 		n++
+		url := ""
+		if m.Link != "" {
+			url = base + m.Link
+		}
+		for _, c := range channels {
+			if err := c.Enqueue(ctx, q, Delivery{UserID: u.ID, Lang: u.Lang, Kind: m.Kind, Title: title, Body: body, Link: m.Link, URL: url, KindOn: u.KindOn(m.Kind)}); err != nil {
+				return 0, fmt.Errorf("notification channel %s: %w", c.ChannelID(), err)
+			}
+		}
 		if !u.Wants(m.Kind) || !s.mail.Enabled() {
 			continue
 		}
 		text := body
-		if m.Link != "" {
-			text += "\n\n" + base + m.Link + "\n"
+		if url != "" {
+			text += "\n\n" + url + "\n"
 		}
 		if _, err := s.mail.Enqueue(ctx, q, mail.Message{To: []string{u.Email}, Subject: title, Text: text, Source: "notify", Ref: fmt.Sprintf("%s:%s:%d", m.Kind, m.EntityType, m.EntityID), Owner: -1}); err != nil {
 			return 0, err

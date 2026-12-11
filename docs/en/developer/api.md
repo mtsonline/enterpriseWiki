@@ -792,6 +792,13 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `DELETE` | `/api/v1/x/security.crowdsec/decisions/{id}` |
 | `GET` | `/api/v1/x/security.crowdsec/allowlist` |
 | `PUT` | `/api/v1/x/security.crowdsec/allowlist` |
+| `POST` | `/api/v1/x/chat.nextcloud/webhook` |
+| `GET` | `/api/v1/x/chat.nextcloud/me` |
+| `POST` | `/api/v1/x/chat.nextcloud/me/code` |
+| `PUT` | `/api/v1/x/chat.nextcloud/me` |
+| `DELETE` | `/api/v1/x/chat.nextcloud/me` |
+| `GET` | `/api/v1/x/chat.nextcloud/status` |
+| `POST` | `/api/v1/x/chat.nextcloud/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

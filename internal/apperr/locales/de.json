@@ -1531,5 +1531,11 @@
  "only administrators create SCIM accesses and renew their tokens": "Nur Administratoren legen SCIM-Zugänge an und erneuern ihre Tokens.",
  "the account has rights in %s that you do not have; only who has them can change it": "Das Konto hat Rechte, die Sie nicht haben (%s). Ein Konto ändert nur, wer diese Rechte selbst hat.",
  "the group gives rights in %s that you do not have": "Die Gruppe gibt Rechte, die Sie nicht haben (%s).",
- "the group or role gives rights in %s that you do not have": "Die Gruppe oder Rolle gibt Rechte, die Sie nicht haben (%s)."
+ "the group or role gives rights in %s that you do not have": "Die Gruppe oder Rolle gibt Rechte, die Sie nicht haben (%s).",
+ "Nextcloud Talk is not set up: enter the address of Nextcloud and the secret of the bot": "Nextcloud Talk ist nicht eingerichtet: Tragen Sie die Adresse von Nextcloud und das Geheimnis des Bots ein.",
+ "Nextcloud Talk: %s": "Nextcloud Talk: %s",
+ "Nextcloud Talk: the address is not valid": "Nextcloud Talk: Die Adresse ist nicht gültig.",
+ "Nextcloud Talk: the address must start with https://": "Nextcloud Talk: Die Adresse muss mit https:// beginnen.",
+ "Nextcloud Talk: the message is not valid": "Nextcloud Talk: Die Nachricht ist nicht gültig.",
+ "link to Nextcloud Talk not found": "Es gibt keine Verbindung zu Nextcloud Talk."
 }

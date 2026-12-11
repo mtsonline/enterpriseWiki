@@ -833,13 +833,18 @@ type User struct {
 	Notify map[string]bool `json:"notify"`
 }
 
-// Wants reports whether the user receives notifications of kind (default on).
-func (u User) Wants(kind string) bool {
+// Wants reports whether the user receives notifications of kind by
+// e-mail: the kind is on and the user has an address.
+func (u User) Wants(kind string) bool { return u.Email != "" && u.KindOn(kind) }
+
+// KindOn reports whether the user switched notifications of kind on in the
+// profile (default: as declared with RegisterKind or RegisterKindOff).
+func (u User) KindOn(kind string) bool {
 	v, ok := u.Notify[kind]
 	if !ok {
 		v = DefaultOn(kind)
 	}
-	return u.Email != "" && v
+	return v
 }
 
 // Users loads active users with their address, language and preferences.

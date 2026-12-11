@@ -2114,6 +2114,48 @@ var traps = []trap{
 	},
 	// ---------------------------------------------------------------- CrowdSec
 	{
+		ID: "talk.no-signature", About: "a webhook of Nextcloud Talk is taken without a valid signature",
+		File: "plugins/chat_nextcloud/webhook.go",
+		Old:  "\tif !verify(c.secret, random, r.Header.Get(\"X-Nextcloud-Talk-Signature\"), body) {",
+		New:  "\tif !verify(c.secret, random, r.Header.Get(\"X-Nextcloud-Talk-Signature\"), body) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
+		ID: "talk.any-backend", About: "a webhook is taken from another Nextcloud than the one set up",
+		File: "plugins/chat_nextcloud/webhook.go",
+		Old:  "\tif strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\") != c.base {",
+		New:  "\tif strings.TrimRight(r.Header.Get(\"X-Nextcloud-Talk-Backend\"), \"/\") != c.base && false {",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
+		ID: "talk.replay", About: "the same signed webhook of Nextcloud Talk is taken twice",
+		File: "plugins/chat_nextcloud/webhook.go",
+		Old:  "\tif tag.RowsAffected() == 0 {\n\t\treturn nil, denied",
+		New:  "\tif tag.RowsAffected() == 0 && false {\n\t\treturn nil, denied",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
+		ID: "talk.search-anywhere", About: "the bot answers a search in a conversation other than the linked one (others would read the hits)",
+		File: "plugins/chat_nextcloud/webhook.go",
+		Old:  "\tif room != linkedRoom {",
+		New:  "\tif room != linkedRoom && false {",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
+		ID: "talk.full-text", About: "a notification in Talk carries its text although the person chose title and link only",
+		File: "plugins/chat_nextcloud/channel.go",
+		Old:  "\tif full && strings.TrimSpace(d.Body) != \"\" {",
+		New:  "\tif strings.TrimSpace(d.Body) != \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
+		ID: "talk.code-reuse", About: "a code to link a Talk account can be used more than once",
+		File: "plugins/chat_nextcloud/webhook.go",
+		Old:  "`DELETE FROM plugin_chat_nextcloud_codes WHERE code_hash=$1 AND expires_at > now() RETURNING user_id`",
+		New:  "`SELECT user_id FROM plugin_chat_nextcloud_codes WHERE code_hash=$1 AND expires_at > now()`",
+		Pkg:  "./internal/server/", Tests: "^TestChatNextcloud$",
+	},
+	{
 		ID: "crowdsec.stale-session", About: "an API key or an old session changes the allowed addresses of CrowdSec",
 		File: "plugins/security_crowdsec/plugin.go",
 		Old:  "\treturn auth.RequireFreshSession(r.Context())\n}",

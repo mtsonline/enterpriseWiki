@@ -9,6 +9,7 @@ var officialPlugins = []string{
 	"auth.local",
 	"auth.oidc",
 	"auth.shib",
+	"chat.nextcloud",
 	"content.blog",
 	"content.category",
 	"content.events",

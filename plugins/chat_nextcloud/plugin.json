@@ -1,0 +1,49 @@
+{
+  "id": "chat.nextcloud",
+  "name": "Nextcloud Talk",
+  "version": "1.0.0",
+  "description": "Connects the wiki to Nextcloud Talk as a bot: people link their Talk account, get their notifications of the wiki in a conversation of their choice and search the wiki from the chat with /wiki, always with their own rights.",
+  "author": "Enterprise Wiki",
+  "kinds": ["notification", "integration"],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "chat.nextcloud.manage",
+      "scope": "global",
+      "label": "Manage Nextcloud Talk",
+      "description": "Settings and connection test of the bot for Nextcloud Talk."
+    }
+  ],
+  "limits": [
+    {
+      "key": "chat.nextcloud.body_kb",
+      "group": "requests",
+      "unit": "kb",
+      "default": 64,
+      "min": 4,
+      "max": 1024,
+      "label": "Size of a message from Nextcloud Talk",
+      "help": "Larger messages of the bot's webhook are refused (KB)."
+    },
+    {
+      "key": "chat.nextcloud.attempts",
+      "group": "requests",
+      "unit": "count",
+      "default": 12,
+      "min": 1,
+      "max": 100,
+      "label": "Attempts per message to Nextcloud Talk",
+      "help": "A message the wiki cannot deliver is tried again this often (with growing pauses), then dropped."
+    },
+    {
+      "key": "chat.nextcloud.search_hits",
+      "group": "requests",
+      "unit": "count",
+      "default": 5,
+      "min": 1,
+      "max": 20,
+      "label": "Search hits in Nextcloud Talk",
+      "help": "How many pages /wiki search answers with."
+    }
+  ]
+}
