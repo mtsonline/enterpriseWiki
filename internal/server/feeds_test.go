@@ -69,6 +69,42 @@ func TestFeeds(t *testing.T) {
 	if resp.StatusCode != 200 || xml.Unmarshal([]byte(body), &rss) != nil || len(rss.Channel.Items) != 2 || !strings.Contains(body, "<![CDATA[<p>We launch <strong>today</strong></p>") {
 		t.Fatalf("rss: %d %s", resp.StatusCode, body)
 	}
+	// preview images: only the one set on a page, only if guests may load it
+	_, photo := admin.upload(t, "cover.png", testPNG(40, 20))
+	var withImg, extImg, restricted, mediaImg elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With cover", "body": htmlBody("<p>c</p>")}, &withImg, 201)
+	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", withImg.ID), map[string]any{"preview_image": "/api/v1/files/" + photo.Hash}, nil, 200)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With external cover", "body": htmlBody("<p>e</p>")}, &extImg, 201)
+	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", extImg.ID), map[string]any{"preview_image": "https://cdn.example.com/cover.jpg"}, nil, 200)
+	// a file that belongs to a view-only medium stays out
+	code, m := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": news.ID, "download": false}, "only.png", testPNG(30, 20))
+	if code != 201 {
+		t.Fatalf("medium: %d", code)
+	}
+	var onlyHash string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT hash FROM media_versions WHERE media_id=$1`, m.ID).Scan(&onlyHash); err != nil || onlyHash == "" {
+		t.Fatalf("hash of the medium: %v", err)
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With view-only cover", "body": htmlBody("<p>r</p>")}, &restricted, 201)
+	admin.must("PATCH", fmt.Sprintf("/api/v1/elements/%d", restricted.ID), map[string]any{"preview_image": "/api/v1/files/" + onlyHash}, nil, 200)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "core.html", "title": "With text image only", "body": htmlBody(`<p><img src="/api/v1/files/`+photo.Hash+`" alt="x"></p>`)}, &mediaImg, 201)
+	_, body = guest.raw(path+"?format=rss", nil)
+	for _, want := range []string{`xmlns:media="http://search.yahoo.com/mrss/"`, `<media:content url="http`, `/api/v1/files/` + photo.Hash + `" medium="image">`, `<media:content url="https://cdn.example.com/cover.jpg" medium="image">`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("rss images: missing %q in %s", want, body)
+		}
+	}
+	if strings.Contains(body, onlyHash) || strings.Count(body, "<media:content") != 2 {
+		t.Errorf("rss images: a restricted file or an image of the text: %s", body)
+	}
+	_, body = guest.raw(path, nil)
+	if !strings.Contains(body, `/api/v1/files/`+photo.Hash+`" rel="enclosure">`) {
+		t.Errorf("atom images: %s", body)
+	}
+	// guests load the preview image of a page they may see
+	if c, _, _ := guest.fetch(t, "/api/v1/files/"+photo.Hash); c != 200 {
+		t.Errorf("guest loads the preview image: %d", c)
+	}
 	// personal feed links: each one has a key of its own, shown once
 	type key struct {
 		ID         int64   `json:"id"`
@@ -153,6 +189,10 @@ func TestFeeds(t *testing.T) {
 	}
 	if r, _ := guest.raw(path+"?token="+k2.Token, nil); r.StatusCode != 200 {
 		t.Fatalf("the other key after deleting one: %d", r.StatusCode)
+	}
+	// a personal feed: images of the wiki stay out (a feed reader loads them as a guest)
+	if _, b := guest.raw(path+"?format=rss&token="+k2.Token, nil); strings.Contains(b, photo.Hash) || !strings.Contains(b, "cdn.example.com/cover.jpg") {
+		t.Errorf("personal feed images: %s", b)
 	}
 	// the limit of the expert settings
 	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.feeds.keys_per_user": 2}}, nil, 200)

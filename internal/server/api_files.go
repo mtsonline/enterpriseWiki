@@ -52,7 +52,8 @@ func (s *Server) routesFiles() {
 	})
 	// Images by hash: only settings assets, profile photos, files of media
 	// the caller may see and images embedded in elements the caller may see
-	// (content from before the media library). Other file types are only
+	// (content from before the media library) or set as their preview image
+	// (link previews, feeds). Other file types are only
 	// delivered through their medium or element (permission checked).
 	// action: core.files.get
 	h.RecordRoute("GET /api/v1/files/{hash}")

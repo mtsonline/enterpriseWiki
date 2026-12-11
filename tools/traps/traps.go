@@ -6119,4 +6119,19 @@ var traps = []trap{
 		New:  "\tif res.Status != want && false {",
 		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/cmd/ewiki-plugin", Tests: "^TestTestCommand$",
 	},
+	// ---------------------------------------------------------------- images in feeds
+	{
+		ID: "feed.restricted-image", About: "a feed carries the file of a medium with settings of its own (view only, own permissions, watermark) as an image",
+		File: "internal/server/api_feeds.go",
+		Old:  "\t\t\tif !private && storage.ValidHash(h) && !restricted[h] {",
+		New:  "\t\t\tif !private && storage.ValidHash(h) {",
+		Pkg:  "./internal/server/", Tests: "^TestFeeds$",
+	},
+	{
+		ID: "feed.personal-image", About: "a personal feed carries an image of the wiki that guests may not load",
+		File: "internal/server/api_feeds.go",
+		Old:  "\t\t\tif !private && storage.ValidHash(h) && !restricted[h] {",
+		New:  "\t\t\tif storage.ValidHash(h) && !restricted[h] {",
+		Pkg:  "./internal/server/", Tests: "^TestFeeds$",
+	},
 }
