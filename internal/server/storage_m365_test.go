@@ -50,7 +50,9 @@ func (f *graphFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	gerr := func(code int, c string) { js(code, map[string]any{"error": map[string]string{"code": c, "message": c}}) }
+	gerr := func(code int, c string) {
+		js(code, map[string]any{"error": map[string]string{"code": c, "message": c}})
+	}
 	p := r.URL.Path
 	if p == "/"+msTenant+"/oauth2/v2.0/token" {
 		_ = r.ParseForm()
