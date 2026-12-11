@@ -11401,6 +11401,33 @@ test('Nextcloud Talk: the administration page, link the Talk account with a code
   }
 });
 
+test('Microsoft Teams: the administration page with the messaging endpoint, a code to link the account, call and chat in the menu on names', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['chat.teams'] ?? {};
+  const person = await call('POST', '/api/v1/admin/users', { username: `teamsmate${run}`, display_name: `Teams Mate ${run}`, email: `teamsmate${run}@example.com`, password: `Passw0rd!${run}Passw0rd` });
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.teams': {
+    app_id: '11111111-2222-3333-4444-555555555555', app_password: `secret-${run}`, tenant_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } } });
+  try {
+    await page.goto(`${BASE}/app/admin/teams`);
+    const endpoint = page.locator('pre.ew-code code').first();
+    await endpoint.waitFor();
+    assert.match(await endpoint.innerText(), /\/api\/v1\/x\/chat\.teams\/messages$/);
+    await a11y('Microsoft Teams administration');
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#teams');
+    await sec.getByRole('button', { name: /^(link teams account|teams-konto verbinden)$/i }).click();
+    const code = sec.locator('pre.ew-code code');
+    await code.waitFor();
+    assert.match(await code.innerText(), /^link [A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    await a11y('profile with a code for Microsoft Teams');
+    // the person page offers a call and a chat in Teams (the address is visible to the administrator)
+    await page.goto(`${BASE}/app/people/${person.id}`);
+    await page.getByRole('button', { name: /^(call in microsoft teams|in microsoft teams anrufen)$/i }).waitFor();
+    await page.getByRole('button', { name: /^(chat in microsoft teams|in microsoft teams chatten)$/i }).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'chat.teams': before } });
+  }
+});
+
 test('CrowdSec: state, lift a block, allow an address (real Local API)', async (t) => {
   const url = process.env.EWIKI_TEST_CROWDSEC_URL;
   const cscli = process.env.EWIKI_TEST_CROWDSEC_CSCLI;
