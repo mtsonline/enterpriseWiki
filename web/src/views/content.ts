@@ -703,6 +703,7 @@ function manageActions(el: ElementView): HTMLElement | null {
   if (can('edit')) actions.push(button(t('element.properties'), () => void tagsDialog(el), { variant: 'secondary' }));
   if (can('delete')) actions.push(button(t('common.move'), () => moveElementDialog(el), { variant: 'secondary' }));
   actions.push(button(t('common.duplicate'), () => void duplicateElement(el), { variant: 'secondary' }));
+  if (can('edit')) actions.push(expiryButton(el));
   if (el.permissions?.includes('grant')) {
     actions.push(button(t('erights.button'), () => void elementRightsDialog(el.id, el.title, () => navigate(location.pathname + location.search, { replace: true })), { variant: 'secondary' }));
   }
@@ -808,6 +809,54 @@ async function startPageBox(el: ElementView): Promise<{ el: HTMLElement; save: (
       invalidatePlacements();
     },
   };
+}
+
+interface Lifecycle { due_at: string; action: string; target_category?: number; tag?: string; notify_days: number }
+
+/** The button "Expiry date" (decision of the project owner, 11.12.2026; the
+ * first part of the lifecycle rules): its label names a date that is set. */
+function expiryButton(el: ElementView): HTMLElement {
+  let current: Lifecycle | null = null;
+  const btn = button(t('lifecycle.button'), () => void expiryDialog(el, current, (l) => { current = l; label(); }), { variant: 'secondary' });
+  const label = () => { btn.textContent = current ? t('lifecycle.button_set', { date: fmtDate(current.due_at, state.lang) }) : t('lifecycle.button'); };
+  void api.get<{ lifecycle: Lifecycle | null }>(`elements/${el.id}/lifecycle`).then((r) => { current = r.lifecycle; label(); }).catch(() => undefined);
+  return btn;
+}
+
+/** A local date and time for input type=datetime-local. */
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+async function expiryDialog(el: ElementView, current: Lifecycle | null, done: (l: Lifecycle | null) => void): Promise<void> {
+  const due = textInput({ type: 'datetime-local', value: localInput(current ? new Date(current.due_at) : new Date(Date.now() + 30 * 86400000)), required: true });
+  const action = select(['hide', 'move', 'tag', 'trash'].map((v) => ({ value: v, label: t(`lifecycle.choice_${v}`) })), current?.action ?? 'hide');
+  const target = await categoryPicker('create', current?.target_category ?? el.category_id);
+  const tag = textInput({ value: current?.tag ?? '' });
+  const days = textInput({ type: 'number', value: String(current?.notify_days ?? 7) });
+  days.min = '0';
+  days.max = '365';
+  const targetField = field(t('lifecycle.target'), target);
+  const tagField = field(t('lifecycle.tag'), tag);
+  const show = () => { targetField.hidden = action.value !== 'move'; tagField.hidden = action.value !== 'tag'; };
+  action.addEventListener('change', show);
+  show();
+  const remove = current ? button(t('lifecycle.remove'), async () => {
+    try {
+      await api.del(`elements/${el.id}/lifecycle`);
+      toast(t('lifecycle.removed'));
+      done(null);
+      dlg.close();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'danger' }) : null;
+  const dlg = formDialog(t('lifecycle.title', { title: el.title }), [h('p', { class: 'ew-help' }, t('lifecycle.help')), field(t('lifecycle.due'), due, { required: true }),
+    field(t('lifecycle.action'), action), targetField, tagField, field(t('lifecycle.notify_days'), days), remove ? h('p', null, remove) : null].filter((x): x is HTMLElement => !!x), t('common.save'), async () => {
+    const at = new Date(due.value);
+    const r = await api.put<{ lifecycle: Lifecycle }>(`elements/${el.id}/lifecycle`, {
+      due_at: at.toISOString(), action: action.value, target_category: action.value === 'move' ? Number(target.value) : 0,
+      tag: action.value === 'tag' ? tag.value.trim() : '', notify_days: Number(days.value) || 0,
+    });
+    toast(t('lifecycle.saved'));
+    done(r.lifecycle);
+  });
 }
 
 function moveElementDialog(el: ElementView): void {

@@ -1591,5 +1591,12 @@
  "connect OneDrive and SharePoint first (profile)": "Verbinden Sie zuerst OneDrive und SharePoint (Profil)",
  "connection to OneDrive and SharePoint not found": "Verbindung zu OneDrive und SharePoint nicht gefunden",
  "file or folder in OneDrive or SharePoint not found": "Datei oder Ordner in OneDrive oder SharePoint nicht gefunden",
- "invalid location": "Ungültiger Ort"
+ "invalid location": "Ungültiger Ort",
+ "action: one of hide, move, tag, trash": "action: eines von hide, move, tag, trash",
+ "due_at: a time in the future": "due_at: ein Zeitpunkt in der Zukunft",
+ "due_at: at most 20 years ahead": "due_at: höchstens 20 Jahre voraus",
+ "notify_days: from 0 to %d": "notify_days: von 0 bis %d",
+ "tag: the tag the element gets": "tag: das Schlagwort, das das Element bekommt",
+ "target_category: the category the element moves to": "target_category: die Kategorie, in die das Element verschoben wird",
+ "this element is never listed; hiding changes nothing": "Dieses Element steht nie in Listen; Ausblenden ändert nichts"
 }

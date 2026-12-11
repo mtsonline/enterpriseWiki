@@ -6340,4 +6340,18 @@ var traps = []trap{
 		New:  "\t\t\tif raw >= 0 || !bytes.Contains(text, []byte(\"@\")) {",
 		Pkg:  "./internal/server/", Tests: "^TestHiddenMails$",
 	},
+	{
+		ID: "lifecycle.without-rights", About: "the action of an expiry date runs with the rights of the system, not of the person who set it",
+		File: "internal/content/lifecycle.go",
+		Old:  "\tpctx := identity.With(ctx, p)",
+		New:  "\tpctx := identity.With(ctx, identity.CLI())",
+		Pkg:  "./internal/server/", Tests: "^TestElementExpiry$",
+	},
+	{
+		ID: "lifecycle.notice-twice", About: "the notice before an expiry date is sent on every run",
+		File: "internal/content/lifecycle.go",
+		Old:  "\t\t\ttag, err := tx.Exec(ctx, `UPDATE element_lifecycle SET notified_at=now() WHERE element_id=$1 AND notified_at IS NULL AND due_at=$2`, l.ElementID, l.DueAt)",
+		New:  "\t\t\ttag, err := tx.Exec(ctx, `UPDATE element_lifecycle SET notified_at=NULL WHERE element_id=$1 AND due_at=$2`, l.ElementID, l.DueAt)",
+		Pkg:  "./internal/server/", Tests: "^TestElementExpiry$",
+	},
 }
