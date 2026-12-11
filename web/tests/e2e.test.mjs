@@ -8857,6 +8857,58 @@ test('a further site on its own host name: separate content, shared account', as
   await page.getByRole('cell', { name: host }).waitFor({ state: 'detached' });
 });
 
+test('images in pages in several sizes: set in the settings, the browser takes a smaller one, the page keeps the room', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Sizes ${run}` } })).id;
+  const pic = await page.evaluate(async ([c]) => {
+    const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 300;
+    const x = cv.getContext('2d'); x.fillStyle = '#3366aa'; x.fillRect(0, 0, 1200, 300);
+    const b = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify({ category_id: c, title: 'Wide', alt: 'A wide blue area' }));
+    fd.append('file', new File([b], 'wide.png', { type: 'image/png' }));
+    const r = await __e2eFetch('/api/v1/media', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'ewiki' } });
+    return (await r.json()).id;
+  }, [cat]);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Wide ${run}`, body: { format: 'html', source: `<p><img src="/api/v1/media/${pic}/view" alt="A wide blue area"></p>` } });
+  const before = (await call('GET', '/api/v1/admin/settings')).config.media ?? {};
+  try {
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    const widths = page.getByLabel(/^(sizes of images in pages|größen der bilder in seiten)/i);
+    await widths.fill('300, 600');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).first().waitFor();
+    assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.image_widths, [300, 600]);
+    // a narrow window: the browser loads a smaller size; width and height keep the room
+    const size = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.goto(`${BASE}/e/${el.id}`);
+      await idle();
+      const img = page.locator('.ew-content img[alt="A wide blue area"]');
+      await img.waitFor();
+      assert.equal(await img.getAttribute('width'), '1200');
+      assert.equal(await img.getAttribute('height'), '300');
+      assert.match(await img.getAttribute('srcset'), new RegExp(`/api/v1/media/${pic}/view\\?w=300 300w, /api/v1/media/${pic}/view\\?w=600 600w, /api/v1/media/${pic}/view 1200w`));
+      await page.waitForFunction((n) => { const i = document.querySelector(`.ew-content img[alt="A wide blue area"]`); return i && i.complete && i.naturalWidth > 0 && n; }, true);
+      const shown = await img.evaluate((i) => ({ current: i.currentSrc, natural: i.naturalWidth }));
+      assert.match(shown.current, /\?w=(300|600)$/, `a smaller size: ${shown.current}`);
+      assert.ok(shown.natural < 1200, `loaded ${shown.natural} pixels wide`);
+    } finally {
+      await page.setViewportSize(size);
+    }
+    // a wrong entry is refused with a message
+    await page.goto(`${BASE}/app/admin/settings`);
+    await idle();
+    await page.getByLabel(/^(sizes of images in pages|größen der bilder in seiten)/i).fill('600, 300');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
+    await page.locator('.ew-form-alert, .ew-toast', { hasText: /image_widths/ }).first().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { media: { ...before, image_widths: before.image_widths ?? [] } });
+    await call('DELETE', `/api/v1/elements/${el.id}`);
+  }
+});
+
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
   await page.goto(`${BASE}/app/media`);
