@@ -6332,4 +6332,12 @@ var traps = []trap{
 		New:  "\t\t\tif storage.ValidHash(h) && !restricted[h] {",
 		Pkg:  "./internal/server/", Tests: "^TestFeeds$",
 	},
+	// ---------------------------------------------------------------- hidden e-mail addresses
+	{
+		ID: "mail.readable", About: "an e-mail address in the text of a page stays readable for robots",
+		File: "internal/content/mailhide.go",
+		Old:  "\t\t\tif raw > 0 || !bytes.Contains(text, []byte(\"@\")) {",
+		New:  "\t\t\tif raw >= 0 || !bytes.Contains(text, []byte(\"@\")) {",
+		Pkg:  "./internal/server/", Tests: "^TestHiddenMails$",
+	},
 }
