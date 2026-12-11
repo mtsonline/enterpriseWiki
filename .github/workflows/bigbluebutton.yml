@@ -1,0 +1,44 @@
+# A real BigBlueButton 3.0 on the runner (tests/bbb/install.sh, about 20
+# minutes): the plugin call.bigbluebutton against it. Weekly and by hand,
+# not with every pull request (its length; BigBlueButton wants 4 cores).
+name: BigBlueButton (real server)
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DB_URL: postgres://wiki:wiki@localhost:5432/wiki?sslmode=disable
+jobs:
+  bigbluebutton:
+    name: BigBlueButton (real server, bbb-install)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:${{ inputs.latest && 'latest' || '19' }} # renovate: postgres 19
+        env: { POSTGRES_USER: wiki, POSTGRES_PASSWORD: wiki, POSTGRES_DB: wiki }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Go version from go.mod
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      - name: install BigBlueButton with bbb-install
+        run: |
+          sudo tests/bbb/install.sh > /tmp/bbb.env
+          # the secret never appears in the log
+          sed -n 's/^export EWIKI_TEST_BBB_SECRET=\(.*\)$/::add-mask::\1/p' /tmp/bbb.env
+          sed 's/^export //' /tmp/bbb.env >> "$GITHUB_ENV"
+          rm /tmp/bbb.env
+      - name: Go test against BigBlueButton
+        run: go test -count=1 -timeout 20m -run 'TestBigBlueButton' -v ./internal/server/
+        env:
+          EWIKI_TEST_DATABASE_URL: ${{ env.DB_URL }}
+      - name: state of BigBlueButton after a failure
+        if: failure()
+        run: sudo bbb-conf --check || true

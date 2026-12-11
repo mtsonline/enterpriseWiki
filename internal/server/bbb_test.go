@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -153,5 +154,64 @@ func TestBigBlueButton(t *testing.T) {
 	var n int
 	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM audit_log WHERE action='call.bigbluebutton.start'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("audit: %d %v", n, err)
+	}
+}
+
+// TestBigBlueButtonReal runs a call against a real BigBlueButton server
+// (EWIKI_TEST_BBB_URL: the address of the API, EWIKI_TEST_BBB_SECRET: its
+// shared secret; tests/bbb/install.sh sets one up on a fresh Ubuntu). The
+// meeting exists on the server, and the join address of the invited person
+// is taken by it (no checksum error).
+func TestBigBlueButtonReal(t *testing.T) {
+	api, secret := os.Getenv("EWIKI_TEST_BBB_URL"), os.Getenv("EWIKI_TEST_BBB_SECRET")
+	if os.Getenv("EWIKI_TEST_DATABASE_URL") == "" || api == "" || secret == "" {
+		t.Skip("needs EWIKI_TEST_DATABASE_URL, EWIKI_TEST_BBB_URL and EWIKI_TEST_BBB_SECRET")
+	}
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"call.bigbluebutton": map[string]any{
+		"url": api, "shared_secret": secret, "insecure_http": strings.HasPrefix(api, "http://")}}}, nil, 200)
+	var ver map[string]string
+	admin.must("POST", "/api/v1/x/call.bigbluebutton/test", nil, &ver, 200)
+	t.Logf("BigBlueButton %s", ver["version"])
+	var ben struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ben", "password": "Passw0rd!Passw0rd"}, &ben, 201)
+	var call struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/x/call.bigbluebutton/calls", map[string]any{"users": []int64{ben.ID}, "name": "Real test"}, &call, 201)
+	var meeting string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT meeting_id FROM plugin_bbb_calls WHERE id=$1`, call.ID).Scan(&meeting); err != nil {
+		t.Fatal(err)
+	}
+	// the meeting is there (asked with the secret, like the wiki does)
+	q := "meetingID=" + meeting
+	sum := sha256.Sum256([]byte("getMeetingInfo" + q + secret))
+	res, err := http.Get(api + "/getMeetingInfo?" + q + "&checksum=" + hex.EncodeToString(sum[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(body), "<returncode>SUCCESS</returncode>") || !strings.Contains(string(body), "Real test") {
+		t.Fatalf("getMeetingInfo: %s", body)
+	}
+	// ben's join address is accepted (BigBlueButton sends on to its client)
+	b := e.client()
+	b.login("ben", "Passw0rd!Passw0rd")
+	var j map[string]string
+	b.must("GET", fmt.Sprintf("/api/v1/x/call.bigbluebutton/calls/%d/join", call.ID), nil, &j, 200)
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err = noFollow.Get(j["join_url"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusFound || strings.Contains(string(body), "checksumError") || !strings.Contains(res.Header.Get("Location"), "sessionToken=") {
+		t.Fatalf("join: %d %s %s", res.StatusCode, res.Header.Get("Location"), body)
 	}
 }

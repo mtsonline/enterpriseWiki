@@ -141,7 +141,7 @@
       "customType": "regex",
       "description": "PostgreSQL version of the CI test database",
       "managerFilePatterns": [
-        "/^\\.github/workflows/ci\\.yml$/"
+        "/^\\.github/workflows/(ci|bigbluebutton)\\.yml$/"
       ],
       "matchStrings": [
         "'(?<currentValue>\\d+)' \\}\\} # renovate: postgres"
