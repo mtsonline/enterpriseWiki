@@ -73,7 +73,7 @@ a permitted aggregation and does not affect the license of Enterprise Wiki. Alpi
 On every build the CI checks with `go run ./tools/notices -check` that all built-in Go modules and all npm packages
 of the frontend (`web/package-lock.json`; except pure test tools such as axe-core and Playwright) have an allowed license:
 
-- **Allowed**: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, Zlib, Unlicense/CC0; fonts under OFL-1.1; data under the Unicode License v3 (Unicode-3.0, e.g. the names of emoji from Unicode CLDR).
+- **Allowed**: MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, ISC, Zlib, Unlicense/CC0, BlueOak-1.0.0, Python-2.0, BSL-1.0; data, images and icons also under CC-BY-4.0 (attribution in the notices); fonts under OFL-1.1; data under the Unicode License v3 (Unicode-3.0, e.g. the names of emoji from Unicode CLDR).
 - **Only after review**: MPL-2.0 (changes to these files must be disclosed).
 - **Not allowed** in the program: GPL, LGPL, AGPL (would make the BSL licensing impossible), SSPL, BSL/"source
   available" licenses of third parties, licenses with usage restrictions (e.g. "non-commercial"), code without a license.
