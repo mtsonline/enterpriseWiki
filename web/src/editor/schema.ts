@@ -18,6 +18,17 @@ function macroAttrs(d: HTMLElement): { name: string; params: Record<string, stri
 
 const cellAttrs = { align: { default: null as string | null } };
 
+/** The background colors of table cells: pairs of the palette (background
+ * and text, contrast checked in light and dark, like the status labels);
+ * no free colors. Stored as the class ew-cell--<color>. */
+export const CELL_COLORS = ['grey', 'blue', 'green', 'yellow', 'red', 'orange', 'purple', 'teal'] as const;
+const CELL_COLOR = new RegExp(`(?:^|\\s)ew-cell--(${CELL_COLORS.join('|')})(?:\\s|$)`);
+
+/** The color of a cell from its classes (null: none). */
+export function cellColorOf(d: HTMLElement): string | null {
+  return CELL_COLOR.exec(d.getAttribute('class') ?? '')?.[1] ?? null;
+}
+
 const nodes: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
   paragraph: { group: 'block', content: 'inline*', parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
@@ -83,7 +94,10 @@ const nodes: Record<string, NodeSpec> = {
   },
   ...tableNodes({
     tableGroup: 'block', cellContent: 'inline*',
-    cellAttributes: { align: { default: cellAttrs.align.default, getFromDOM: (d) => (d as HTMLElement).style.textAlign || null, setDOMAttr: (v, a) => { if (v) a.style = `text-align: ${v}`; } } },
+    cellAttributes: {
+      align: { default: cellAttrs.align.default, getFromDOM: (d) => (d as HTMLElement).style.textAlign || null, setDOMAttr: (v, a) => { if (v) a.style = `text-align: ${v}`; } },
+      color: { default: null, getFromDOM: (d) => cellColorOf(d as HTMLElement), setDOMAttr: (v, a) => { if (v && (CELL_COLORS as readonly string[]).includes(v as string)) a.class = `ew-cell--${v}`; } },
+    },
   }),
 };
 

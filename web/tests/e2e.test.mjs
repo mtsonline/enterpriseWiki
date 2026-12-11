@@ -1339,6 +1339,51 @@ test('editor: macros with parts, pictures of blocks, preview keeps the work, lea
   }
 });
 
+test('cell colors: chosen in the editor from the palette, kept in Markdown, shown in the page, the table stays editable', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Colors ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Plan ${run}`,
+    body: { format: 'markdown', source: '| Task | State |\n| --- | --- |\n| Roof | done |\n| Walls | late |\n' } });
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  const ed = page.locator('.ewe-prose');
+  await ed.locator('td', { hasText: 'done' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel(/^(background|hintergrund)/i).selectOption('green');
+  await a11y('dialog of the cell color');
+  await dlg.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('td.ew-cell--green', { hasText: 'done' }).waitFor();
+  await ed.locator('td', { hasText: 'late' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('red');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+  // the page: the colors of the palette (contrast checked by axe)
+  await page.locator('.ew-content td.ew-cell--green', { hasText: 'done' }).waitFor();
+  await page.locator('.ew-content td.ew-cell--red', { hasText: 'late' }).waitFor();
+  await a11y('table with cell colors');
+  // stored as a table in HTML inside the Markdown; read again as a table of the editor
+  const stored = await call('GET', `/api/v1/elements/${el.id}?edit=1`);
+  assert.equal(stored.body.format, 'markdown');
+  assert.match(stored.body.source, /<td class="ew-cell--green">done<\/td>/);
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  assert.equal(await ed.locator('table').count(), 1, 'an editable table, not a block of HTML');
+  // no color: back to a plain cell
+  await ed.locator('td', { hasText: 'done' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  assert.equal(await ed.locator('td.ew-cell--green').count(), 0);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+});
+
 test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () => {
   await newPage('core.html', `Visual ${run}`);
   const ed = page.locator('.ewe-prose');
