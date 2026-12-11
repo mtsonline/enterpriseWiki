@@ -167,8 +167,7 @@
           "sticky": true,
           "lines": [
             "end"
-          ],
-          "collapsible": true
+          ]
         },
         {
           "id": "content",

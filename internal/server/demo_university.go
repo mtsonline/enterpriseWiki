@@ -99,8 +99,9 @@ func universityNews(d *demoRun, r *demoRefs) {
 	}, map[string]any{"position": 2})
 }
 
-// universityHandbook: the topics of the organisation handbook as cards and
-// a start page with a search in the handbook and the topics.
+// universityHandbook: the topics of the organisation handbook as cards (the
+// overview below the start page) and a start page with a search in the
+// handbook.
 func universityHandbook(d *demoRun, r *demoRefs) {
 	topic := func(pos int, en, de, introEN, introDE string, sections ...[4]string) int64 {
 		return d.pageF(r.uniHandbook, en, de, func(tr trf) string {
@@ -137,12 +138,13 @@ func universityHandbook(d *demoRun, r *demoRefs) {
 		[4]string{"Further training", "Weiterbildung", "Every member of staff has five days of further training a year.", "Alle Beschäftigten haben fünf Tage Weiterbildung im Jahr."})
 	r.uniIT = topic(5, "IT services", "IT-Services", "Accounts, devices and help with IT.", "Konten, Geräte und Hilfe bei der IT.",
 		[4]string{"Your account", "Ihr Konto", "One account for the portal, e-mail and the learning platform.", "Ein Konto für Portal, E-Mail und Lernplattform."})
-	d.display(r.uniHandbook, map[string]any{"view": "cards", "excerpt": true})
+	// the topics as compact cards: title and date (the beginning of the text
+	// would run into the headings of the pages)
+	d.display(r.uniHandbook, map[string]any{"view": "cards", "excerpt": false})
 	start := d.pageF(r.uniHandbook, "Organisation handbook", "Organisationshandbuch", func(tr trf) string {
 		return macro("panel", map[string]string{"type": "info", "title": tr("Welcome!", "Herzlich willkommen!")},
 			`<p>`+tr("Find the rules, processes and guides of the university here.", "Hier finden Sie die Regeln, Abläufe und Anleitungen der Hochschule.")+`</p>`+
-				macro("searchbox", map[string]string{"category": itoa(r.uniHandbook), "label": tr("Search in the handbook", "Im Handbuch suchen")}, "")) +
-			`<h2>` + tr("Topics", "Themen") + `</h2>`
+				macro("searchbox", map[string]string{"category": itoa(r.uniHandbook), "label": tr("Search in the handbook", "Im Handbuch suchen")}, ""))
 	}, map[string]any{"position": 0})
 	if start != 0 {
 		// hidden from the list of topics: it is the start page above them
