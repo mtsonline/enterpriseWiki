@@ -283,6 +283,7 @@ type demoRefs struct {
 	media                       int64 // hidden category with the pictures and documents
 	pics                        []string
 	guide, confidential, letter int64 // media: PDF, view-only PDF, Word
+	drawing                     int64 // media: a drawing (plugin content.drawing)
 
 	// people
 	editors, leads int64 // groups: "Verwaltung" (edits the demo), "Teamleitung" (decides requests)
@@ -331,6 +332,7 @@ func buildDemo(d *demoRun) {
 	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "preset": "reader"}, nil)
 	demoPeople(d, r)
 	demoMedia(d, r)
+	demoDrawing(d, r)
 	if d.err != nil {
 		return
 	}

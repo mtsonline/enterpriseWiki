@@ -62,23 +62,24 @@ func CleanScene(raw json.RawMessage, maxBytes, maxShapes int) (json.RawMessage, 
 		out.AppState["viewBackgroundColor"] = in.AppState.Background
 	}
 	for i, e := range in.Elements {
-		var el map[string]json.RawMessage
-		if err := json.Unmarshal(e, &el); err != nil || el == nil {
+		// decoded completely and written anew: no escapes or spacing of
+		// the sender pass on (numbers keep their digits)
+		var el map[string]any
+		dec := json.NewDecoder(bytes.NewReader(e))
+		dec.UseNumber()
+		if err := dec.Decode(&el); err != nil || el == nil {
 			return nil, apperr.BadRequest("drawing: shape %d is invalid", i+1)
 		}
-		var deleted bool
-		_ = json.Unmarshal(el["isDeleted"], &deleted)
-		if deleted {
+		if deleted, _ := el["isDeleted"].(bool); deleted {
 			continue
 		}
-		var kind string
-		_ = json.Unmarshal(el["type"], &kind)
+		kind, _ := el["type"].(string)
 		if !shapeTypes[kind] {
 			return nil, apperr.BadRequest("drawing: shapes of the kind %q are not supported", kind)
 		}
-		if link, ok := el["link"]; ok && string(link) != "null" {
-			var s string
-			if json.Unmarshal(link, &s) != nil || !safeLink(s) {
+		if link, ok := el["link"]; ok && link != nil {
+			s, isText := link.(string)
+			if !isText || !safeLink(s) {
 				return nil, apperr.BadRequest("drawing: shape %d links to a place that is not allowed", i+1)
 			}
 		}

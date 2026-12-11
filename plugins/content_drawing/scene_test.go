@@ -28,6 +28,12 @@ func TestCleanScene(t *testing.T) {
 	if got := sceneText(out); got != "Hello\n" {
 		t.Errorf("text: %q", got)
 	}
+	// escapes of the sender are written as text (a database that is not
+	// UTF-8 refuses them in JSON); numbers keep their digits
+	out, err = CleanScene(json.RawMessage(`{"type":"excalidraw","elements":[{"type":"text","text":"Pr\u00fcfung","x":0.1234567890123}]}`), 1<<20, 10)
+	if err != nil || !strings.Contains(string(out), `"text":"Prüfung"`) || !strings.Contains(string(out), `0.1234567890123`) {
+		t.Errorf("escapes: %s %v", out, err)
+	}
 	for name, in := range map[string]string{
 		"not a scene":   `{"type":"other","elements":[]}`,
 		"files":         `{"type":"excalidraw","elements":[],"files":{"f":{"dataURL":"data:image/png;base64,AA"}}}`,

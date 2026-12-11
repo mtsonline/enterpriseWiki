@@ -6038,8 +6038,8 @@ var traps = []trap{
 	{
 		ID: "drawing.scene-links", About: "a drawing's scene keeps links to scripts",
 		File: "plugins/content_drawing/scene.go",
-		Old:  "\t\t\tif json.Unmarshal(link, &s) != nil || !safeLink(s) {",
-		New:  "\t\t\tif json.Unmarshal(link, &s) != nil {",
+		Old:  "\t\t\tif !isText || !safeLink(s) {",
+		New:  "\t\t\tif !isText {",
 		Pkg:  "github.com/mtsonline/enterprisewiki/plugins/content_drawing", Tests: "^TestCleanScene$",
 	},
 	{
