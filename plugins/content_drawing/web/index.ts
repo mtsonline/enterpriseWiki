@@ -88,6 +88,12 @@ function drawDialog(start: Body | null, withTexts: boolean): Promise<(Drawn & { 
         mayClose: () => ask(false),
       });
     d.dialog.classList.add('ewdraw-dialog');
+    // Escape belongs to the drawing while the focus is on the surface
+    // (it ends a tool or a selection there); elsewhere in the dialog it
+    // closes the dialog, after asking when something changed
+    d.dialog.addEventListener('cancel', (ev) => {
+      if (surface.contains(document.activeElement)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, { capture: true });
     async function ask(close = true): Promise<boolean> {
       const ok = !canvas?.changed() || await confirmDialog(t('content.drawing.discard'), t('content.drawing.discard_yes'), true);
       if (ok && close) d.close();

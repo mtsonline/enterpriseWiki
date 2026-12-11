@@ -6551,6 +6551,9 @@ test('drawing: draw in a page with the button of the toolbar, the text alternati
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 8 });
   await page.mouse.up();
+  // Escape on the surface belongs to the drawing: the dialog stays open
+  await page.keyboard.press('Escape');
+  assert.equal(await draw.count(), 1, 'Escape on the surface does not close the dialog');
   // without a text alternative it is not saved
   await draw.getByRole('button', { name: /^(done|fertig)$/i }).click();
   await draw.getByRole('alert').filter({ hasText: /people who cannot see it|menschen, die sie nicht sehen/i }).waitFor();
