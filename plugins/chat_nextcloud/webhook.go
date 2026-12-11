@@ -33,11 +33,14 @@ func (p *Plugin) webhook(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, apperr.TooLarge("request body too large")
 	}
-	if strings.TrimRight(r.Header.Get("X-Nextcloud-Talk-Backend"), "/") != c.base {
+	// the reason goes to the log of the wiki only (for the administration)
+	if b := strings.TrimRight(r.Header.Get("X-Nextcloud-Talk-Backend"), "/"); b != c.base {
+		p.host.Log.Warn("Nextcloud Talk: webhook of another server refused (the address set in Nextcloud, overwrite.cli.url, must be the one set here)", "backend", b, "set", c.base)
 		return nil, denied
 	}
 	random := r.Header.Get("X-Nextcloud-Talk-Random")
 	if !verify(c.secret, random, r.Header.Get("X-Nextcloud-Talk-Signature"), body) {
+		p.host.Log.Warn("Nextcloud Talk: webhook with a wrong signature refused (check the secret of the bot)")
 		return nil, denied
 	}
 	// a signed request is taken once (a recorded one cannot be sent again)
