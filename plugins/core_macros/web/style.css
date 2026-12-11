@@ -196,6 +196,6 @@ body.ewc-dark {
 .ew-pdfbook-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .ew-pdfbook-bar .ew-field { margin: 0; }
 .ew-pdfbook-bar input[type="number"] { width: 5.5rem; }
-.ew-pdfbook-page { width: 100%; height: auto; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); background: #fff; }
+.ew-pdfbook-page { width: 100%; height: auto; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); }
 .ew-pdfbook-text { padding: .75rem 1rem; border-left: 3px solid var(--ew-border); }
 .ew-pdfbook figcaption, .ew-pdfbook > figcaption { font-size: .9em; }
