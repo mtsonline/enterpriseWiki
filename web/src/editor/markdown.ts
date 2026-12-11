@@ -1,10 +1,10 @@
 // Markdown <-> document: GitHub Flavored Markdown (markdown-it) plus macro
 // directives (::leaf{...}, :::container ... :::, :inline[label]{...}).
 import markdownit, { type MarkdownIt, type StateBlock, type StateCore, type StateInline, type Token } from 'markdown-it';
-import { DOMSerializer, type Node as PMNode } from 'prosemirror-model';
+import { DOMParser as PMDOMParser, DOMSerializer, Fragment, type Node as PMNode } from 'prosemirror-model';
 import { MarkdownParser, MarkdownSerializer, MarkdownSerializerState, defaultMarkdownSerializer } from 'prosemirror-markdown';
 import { NAME, attrEnd, formatAttrs, parseAttrs } from './attrs';
-import { schema } from './schema';
+import { cellColorOf, schema } from './schema';
 
 // ---------------------------------------------------------------- markdown-it plugin
 
@@ -182,10 +182,57 @@ function listIsTight(tokens: readonly Token[], i: number): boolean {
   return false;
 }
 
+/** The elements a table kept as HTML may contain to become a table of the
+ * editor again without losing anything (what the editor writes itself). */
+const TABLE_TAGS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'STRONG', 'B', 'EM', 'I', 'S', 'DEL', 'CODE', 'A', 'BR']);
+
+/** Whether the editor keeps every attribute of an element of such a table. */
+function keepsAttrs(x: Element): boolean {
+  for (const a of Array.from(x.attributes)) {
+    const ok = a.name === 'href' || a.name === 'title' || a.name === 'rel' ? x.tagName === 'A'
+      : a.name === 'colspan' || a.name === 'rowspan' ? x.tagName === 'TD' || x.tagName === 'TH'
+        : a.name === 'style' ? /^\s*text-align:\s*(left|center|right);?\s*$/.test(a.value)
+          : a.name === 'class' ? (x.tagName === 'TD' || x.tagName === 'TH') && /^ew-cell--[a-z]+$/.test(a.value.trim()) && cellColorOf(x as HTMLElement) !== null
+            : false;
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/** A table kept as HTML (merged or colored cells) as a table of the editor,
+ * so it stays editable; null when it holds more than the editor's table can
+ * (lists, pictures …) or its text would change: then it stays an HTML block
+ * as it is, nothing is lost. Needs a DOM (the browser). */
+function tableOf(html: string): PMNode | null {
+  const src = html.trim();
+  if (typeof document === 'undefined' || !/^<table[\s>]/i.test(src) || !/<\/table>$/i.test(src)) return null;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = src;
+  const el = tpl.content.firstElementChild;
+  if (tpl.content.childElementCount !== 1 || el?.tagName !== 'TABLE') return null;
+  for (const x of [el, ...Array.from(el.querySelectorAll('*'))]) if (!TABLE_TAGS.has(x.tagName) || !keepsAttrs(x)) return null;
+  const doc = PMDOMParser.fromSchema(schema).parse(tpl.content);
+  const table = doc.childCount === 1 ? doc.firstChild : null;
+  if (!table || table.type !== schema.nodes.table) return null;
+  const norm = (s: string) => s.replace(/\s+/g, '');
+  if (norm(table.textContent) !== norm(el.textContent ?? '')) return null;
+  return table;
+}
+
+/** Turns the tables kept as HTML into tables of the editor (see tableOf). */
+function htmlTables(n: PMNode): PMNode {
+  if (n.type === schema.nodes.html_block) return tableOf(String(n.attrs.html)) ?? n;
+  if (n.isTextblock || n.isLeaf || n.type === schema.nodes.table) return n;
+  let changed = false;
+  const kids: PMNode[] = [];
+  n.forEach((c) => { const m = htmlTables(c); if (m !== c) changed = true; kids.push(m); });
+  return changed ? n.copy(Fragment.fromArray(kids)) : n;
+}
+
 /** Parses Markdown into a document (never throws: falls back to text). */
 export function parse(src: string): PMNode {
   try {
-    return parser.parse(src) ?? schema.node('doc', null, [schema.node('paragraph')]);
+    return htmlTables(parser.parse(src) ?? schema.node('doc', null, [schema.node('paragraph')]));
   } catch {
     return schema.node('doc', null, [schema.node('code_block', null, src ? schema.text(src) : undefined)]);
   }
@@ -274,9 +321,10 @@ export const serializer = new MarkdownSerializer({
   },
   table(state, node) {
     let merged = false;
-    node.descendants((c) => { if ((c.attrs.colspan ?? 1) > 1 || (c.attrs.rowspan ?? 1) > 1) merged = true; return !merged; });
+    node.descendants((c) => { if ((c.attrs.colspan ?? 1) > 1 || (c.attrs.rowspan ?? 1) > 1 || c.attrs.color) merged = true; return !merged; });
     if (merged) {
-      // GFM tables cannot merge cells: keep the table as HTML
+      // GFM tables cannot merge cells nor color them: keep the table as HTML
+      // (it becomes a table of the editor again when read, see htmlTables)
       state.write(tableHTML(node));
       state.closeBlock(node);
       return;

@@ -425,6 +425,16 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .ew-content { overflow-wrap: anywhere; }
 .ew-content table, .ew-table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
 .ew-content th, .ew-content td, .ew-table th, .ew-table td { border: 1px solid var(--ew-border); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+/* cell colors of tables in pages (editor: "Cell color"): pairs of the palette, contrast checked in light and dark; links take the text color */
+:is(.ew-content, .ewe-prose) .ew-cell--grey { background: var(--ew-status-grey-bg); color: var(--ew-status-grey-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--blue { background: var(--ew-status-blue-bg); color: var(--ew-status-blue-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--green { background: var(--ew-status-green-bg); color: var(--ew-status-green-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--yellow { background: var(--ew-status-yellow-bg); color: var(--ew-status-yellow-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--red { background: var(--ew-status-red-bg); color: var(--ew-status-red-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--orange { background: var(--ew-status-orange-bg); color: var(--ew-status-orange-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--purple { background: var(--ew-status-purple-bg); color: var(--ew-status-purple-text); }
+:is(.ew-content, .ewe-prose) .ew-cell--teal { background: var(--ew-status-teal-bg); color: var(--ew-status-teal-text); }
+:is(.ew-content, .ewe-prose) [class*="ew-cell--"] :is(a, code) { color: inherit; }
 .ew-table thead th, .ew-content thead th { background: var(--ew-bg-subtle); }
 .ew-table caption:not(.sr-only) { text-align: left; font-weight: 700; padding-bottom: .4rem; }
 /* on narrow screens long words wrap in their cell instead of widening the page */

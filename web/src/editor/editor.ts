@@ -14,7 +14,7 @@ import { keymap } from 'prosemirror-keymap';
 import { Fragment, Slice, type MarkType, type Node as PMNode, type NodeType, type ResolvedPos } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { EditorState, NodeSelection, Plugin, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
-import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from 'prosemirror-tables';
+import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, selectedRect, setCellAttr, tableEditing } from 'prosemirror-tables';
 import { dropPoint, findWrapping } from 'prosemirror-transform';
 import { EditorView, type NodeView } from 'prosemirror-view';
 import { api } from '../core/api';
@@ -43,7 +43,7 @@ import { macroPicture } from './macropreview';
 import { hydrateIcons } from '../core/icons';
 import type { MacroInfo, MacroParts } from '../core/types';
 import { parse, serialize } from './markdown';
-import { schema } from './schema';
+import { CELL_COLORS, schema } from './schema';
 import { readabilityPlugin, refreshReadability } from './readability';
 import { debounce, ReadabilityHint, readabilityMaxChars, readabilityRules, textareaItems } from '../components/readability';
 
@@ -757,7 +757,7 @@ class TaskItemView implements NodeView {
  * (content.EditorTools); buttons not listed have their id as name. */
 const TOOL_NAMES: Record<string, string> = {
   row_before: 'table_edit', row_after: 'table_edit', col_before: 'table_edit', col_after: 'table_edit',
-  row_delete: 'table_edit', col_delete: 'table_edit', table_delete: 'table_edit',
+  row_delete: 'table_edit', col_delete: 'table_edit', table_delete: 'table_edit', cell_color: 'table_edit',
   code_settings: 'block',
 };
 
@@ -1182,11 +1182,25 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     { id: 'row_delete', icon: '⊟', key: 'editor.row_delete', run: cmdTool(deleteRow), when: isInTable },
     { id: 'col_delete', icon: '⊠', key: 'editor.col_delete', run: cmdTool(deleteColumn), when: isInTable },
     { id: 'table_delete', icon: '✖', key: 'editor.table_delete', run: cmdTool(deleteTable), when: isInTable },
+    { id: 'cell_color', icon: '◧', key: 'editor.cell_color', run: (v) => void cellColor(v), when: isInTable },
     { id: 'code_settings', icon: '{ }', key: 'editor.code_settings', run: (v) => codeSettings(v), when: (st) => st.selection.$from.parent.type === nodes.code_block },
     '|',
     { id: 'undo', icon: '↶', key: 'editor.undo', shortcut: `${mod}+Z`, run: cmdTool(doUndo), enabled: canUndo },
     { id: 'redo', icon: '↷', key: 'editor.redo', shortcut: `${mod}+Shift+Z`, run: cmdTool(doRedo), enabled: canRedo },
   ];
+
+  // the background of the chosen cells (or of the cell at the cursor), from
+  // the palette of the site
+  async function cellColor(v: EditorView): Promise<void> {
+    if (!isInTable(v.state)) return;
+    const rect = selectedRect(v.state);
+    const first = rect.table.nodeAt(rect.map.map[rect.top * rect.map.width + rect.left]);
+    const sel = select([{ value: '', label: t('editor.cell_color_none') }, ...CELL_COLORS.map((c) => ({ value: c, label: t(`editor.cell_color_${c}`) }))], String(first?.attrs.color ?? ''));
+    const chosen = await ask(t('editor.cell_color'), [h('p', { class: 'ew-help' }, t('editor.cell_color_help')), field(t('editor.cell_color_label'), sel)], t('common.apply'), () => sel.value);
+    if (chosen === null) return;
+    v.focus();
+    setCellAttr('color', chosen || null)(v.state, v.dispatch);
+  }
 
   // language and line numbers of the code block at the cursor
   function codeSettings(v: EditorView): void {
