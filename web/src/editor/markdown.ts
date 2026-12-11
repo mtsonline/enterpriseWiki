@@ -4,7 +4,7 @@ import markdownit, { type MarkdownIt, type StateBlock, type StateCore, type Stat
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, type Node as PMNode } from 'prosemirror-model';
 import { MarkdownParser, MarkdownSerializer, MarkdownSerializerState, defaultMarkdownSerializer } from 'prosemirror-markdown';
 import { NAME, attrEnd, formatAttrs, parseAttrs } from './attrs';
-import { cellColorOf, schema } from './schema';
+import { CELL_BG, cellColorOf, schema } from './schema';
 
 // ---------------------------------------------------------------- markdown-it plugin
 
@@ -186,12 +186,25 @@ function listIsTight(tokens: readonly Token[], i: number): boolean {
  * editor again without losing anything (what the editor writes itself). */
 const TABLE_TAGS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'STRONG', 'B', 'EM', 'I', 'S', 'DEL', 'CODE', 'A', 'BR']);
 
+/** Whether the editor keeps a style of such a table: the alignment, and the
+ * colors of a free cell color (it writes them again from data-ew-bg). */
+function styleKept(x: Element, style: string): boolean {
+  const free = CELL_BG.test(x.getAttribute('data-ew-bg') ?? '');
+  return style.split(';').map((d) => d.trim()).filter(Boolean).every((d) => {
+    const [prop, ...rest] = d.split(':');
+    const p = prop.trim().toLowerCase();
+    const v = rest.join(':').trim();
+    return p === 'text-align' ? /^(left|center|right)$/i.test(v) : (p === 'background-color' || p === 'color') && free;
+  });
+}
+
 /** Whether the editor keeps every attribute of an element of such a table. */
 function keepsAttrs(x: Element): boolean {
   for (const a of Array.from(x.attributes)) {
     const ok = a.name === 'href' || a.name === 'title' || a.name === 'rel' ? x.tagName === 'A'
       : a.name === 'colspan' || a.name === 'rowspan' ? x.tagName === 'TD' || x.tagName === 'TH'
-        : a.name === 'style' ? /^\s*text-align:\s*(left|center|right);?\s*$/.test(a.value)
+        : a.name === 'data-ew-bg' ? (x.tagName === 'TD' || x.tagName === 'TH') && CELL_BG.test(a.value)
+        : a.name === 'style' ? styleKept(x, a.value)
           : a.name === 'class' ? (x.tagName === 'TD' || x.tagName === 'TH') && /^ew-cell--[a-z]+$/.test(a.value.trim()) && cellColorOf(x as HTMLElement) !== null
             : false;
     if (!ok) return false;
@@ -321,7 +334,7 @@ export const serializer = new MarkdownSerializer({
   },
   table(state, node) {
     let merged = false;
-    node.descendants((c) => { if ((c.attrs.colspan ?? 1) > 1 || (c.attrs.rowspan ?? 1) > 1 || c.attrs.color) merged = true; return !merged; });
+    node.descendants((c) => { if ((c.attrs.colspan ?? 1) > 1 || (c.attrs.rowspan ?? 1) > 1 || c.attrs.color || c.attrs.bg) merged = true; return !merged; });
     if (merged) {
       // GFM tables cannot merge cells nor color them: keep the table as HTML
       // (it becomes a table of the editor again when read, see htmlTables)
