@@ -799,6 +799,13 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/x/chat.nextcloud/me` |
 | `GET` | `/api/v1/x/chat.nextcloud/status` |
 | `POST` | `/api/v1/x/chat.nextcloud/test` |
+| `POST` | `/api/v1/x/chat.teams/messages` |
+| `GET` | `/api/v1/x/chat.teams/me` |
+| `POST` | `/api/v1/x/chat.teams/me/code` |
+| `PUT` | `/api/v1/x/chat.teams/me` |
+| `DELETE` | `/api/v1/x/chat.teams/me` |
+| `GET` | `/api/v1/x/chat.teams/status` |
+| `POST` | `/api/v1/x/chat.teams/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

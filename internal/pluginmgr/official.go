@@ -10,6 +10,7 @@ var officialPlugins = []string{
 	"auth.oidc",
 	"auth.shib",
 	"chat.nextcloud",
+	"chat.teams",
 	"content.blog",
 	"content.category",
 	"content.drawing",

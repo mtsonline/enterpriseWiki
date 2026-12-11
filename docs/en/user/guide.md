@@ -469,6 +469,9 @@ Under *My profile → E-mail notifications* you set what you are informed about 
 ## Nextcloud Talk
 If the administration set up Nextcloud Talk, *My profile → Nextcloud Talk* links your Talk account: **Link Talk account** shows a message such as `/wiki link ABCDE-FGHJK`. Send it within 10 minutes to the wiki bot in the conversation that should get your notifications, best your conversation *Note to self* (the bot must be enabled there). From then on your notifications of the wiki also come to this conversation, for the same kinds as switched on for e-mails; by default only the title and the link, the text only if you choose *With the text of the notification*. Everyone in that conversation can read them. In the linked conversation `/wiki search WORDS` answers with pages you may see; `/wiki unlink` or *End the link* in the profile ends the link.
 
+## Microsoft Teams
+If the administration set up Microsoft Teams, *My profile → Microsoft Teams* links your Teams account: **Link Teams account** shows a message such as `link ABCDE-FGHJK`; send it within 10 minutes to the wiki bot in your personal chat in Teams. From then on your notifications of the wiki also come to that chat (the same kinds as for e-mails; title and link, the text only if you choose it), and `search WORDS` there answers with pages you may see. The menu on a name offers *Call* and *Chat in Microsoft Teams* when you may see the address of the person.
+
 ## Comments
 Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one.
 

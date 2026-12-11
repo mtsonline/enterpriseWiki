@@ -467,6 +467,9 @@ Unter *Mein Profil → E-Mail-Benachrichtigungen* legen Sie fest, worüber Sie p
 ## Nextcloud Talk
 Hat die Administration Nextcloud Talk eingerichtet, verbinden Sie unter *Mein Profil → Nextcloud Talk* Ihr Talk-Konto: **Talk-Konto verbinden** zeigt eine Nachricht wie `/wiki link ABCDE-FGHJK`. Senden Sie sie innerhalb von 10 Minuten an den Wiki-Bot in dem Gespräch, das Ihre Benachrichtigungen bekommen soll, am besten in Ihrem Gespräch *Notiz an mich selbst* (der Bot muss dort eingeschaltet sein). Danach kommen Ihre Benachrichtigungen des Wikis auch in dieses Gespräch, für dieselben Arten wie bei E-Mails; standardmäßig nur Titel und Link, den Text nur, wenn Sie *Mit dem Text der Benachrichtigung* wählen. Alle in diesem Gespräch können sie lesen. Im verbundenen Gespräch antwortet `/wiki search WÖRTER` mit Seiten, die Sie sehen dürfen; `/wiki unlink` oder *Verbindung beenden* im Profil beendet die Verbindung.
 
+## Microsoft Teams
+Hat die Administration Microsoft Teams eingerichtet, verbinden Sie unter *Mein Profil → Microsoft Teams* Ihr Teams-Konto: **Teams-Konto verbinden** zeigt eine Nachricht wie `link ABCDE-FGHJK`; senden Sie sie innerhalb von 10 Minuten an den Wiki-Bot in Ihrem persönlichen Chat in Teams. Danach kommen Ihre Benachrichtigungen des Wikis auch in diesen Chat (dieselben Arten wie bei E-Mails; Titel und Link, den Text nur, wenn Sie es wählen), und `search WÖRTER` antwortet dort mit Seiten, die Sie sehen dürfen. Das Menü an einem Namen bietet *In Microsoft Teams anrufen* und *chatten*, wenn Sie die Adresse der Person sehen dürfen.
+
 ## Kommentare
 Unter jeder Seite können angemeldete Benutzer kommentieren und auf Kommentare antworten. Lesen, Schreiben, Bearbeiten und Löschen der eigenen Kommentare sind einzelne Rechte (*Kommentare lesen*, *Kommentieren*, *Eigene Kommentare bearbeiten*, *Eigene Kommentare löschen*); die Vorlage *Leser* enthält alle vier, so lassen sie sich einzeln wegnehmen.
 

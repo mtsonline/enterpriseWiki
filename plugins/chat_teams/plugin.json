@@ -1,0 +1,49 @@
+{
+  "id": "chat.teams",
+  "name": "Microsoft Teams",
+  "version": "1.0.0",
+  "description": "Connects the wiki to Microsoft Teams as a bot (Bot Framework): people link their Teams account in the personal chat with the bot, get their notifications of the wiki there and search the wiki with their own rights; the menu on names offers a call in Teams.",
+  "author": "Enterprise Wiki",
+  "kinds": ["notification", "integration"],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "chat.teams.manage",
+      "scope": "global",
+      "label": "Manage Microsoft Teams",
+      "description": "Settings and connection test of the bot for Microsoft Teams."
+    }
+  ],
+  "limits": [
+    {
+      "key": "chat.teams.body_kb",
+      "group": "requests",
+      "unit": "kb",
+      "default": 64,
+      "min": 4,
+      "max": 1024,
+      "label": "Size of a message from Microsoft Teams",
+      "help": "Larger messages to the bot are refused (KB)."
+    },
+    {
+      "key": "chat.teams.attempts",
+      "group": "requests",
+      "unit": "count",
+      "default": 12,
+      "min": 1,
+      "max": 100,
+      "label": "Attempts per message to Microsoft Teams",
+      "help": "A message the wiki cannot deliver is tried again this often (with growing pauses), then dropped. The notification stays in the wiki."
+    },
+    {
+      "key": "chat.teams.search_hits",
+      "group": "requests",
+      "unit": "count",
+      "default": 5,
+      "min": 1,
+      "max": 20,
+      "label": "Search hits in Microsoft Teams",
+      "help": "How many pages the bot answers a search with."
+    }
+  ]
+}

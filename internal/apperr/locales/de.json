@@ -1552,5 +1552,10 @@
  "drawing: the picture has no valid size": "Zeichnung: Das Bild hat keine gültige Größe.",
  "drawing: the scene is no drawing": "Zeichnung: Die Szene ist keine Zeichnung.",
  "drawing: the text alternative may have at most %d characters, the description %d": "Zeichnung: Der Alternativtext darf höchstens %d Zeichen haben, die Beschreibung %d.",
- "the drawing %d is not there or not visible to you": "Die Zeichnung %d gibt es nicht, oder Sie dürfen sie nicht sehen."
+ "the drawing %d is not there or not visible to you": "Die Zeichnung %d gibt es nicht, oder Sie dürfen sie nicht sehen.",
+ "Microsoft Teams is not set up: enter the app id, the client secret and the tenant of the bot": "Microsoft Teams ist nicht eingerichtet: Tragen Sie die App-ID, das Client-Geheimnis und den Mandanten des Bots ein.",
+ "Microsoft Teams: %s": "Microsoft Teams: %s",
+ "Microsoft Teams: the address %s must start with https://": "Microsoft Teams: Die Adresse %s muss mit https:// beginnen.",
+ "Microsoft Teams: the app id and the tenant id are GUIDs": "Microsoft Teams: App-ID und Mandanten-ID sind GUIDs.",
+ "link to Microsoft Teams not found": "Es gibt keine Verbindung zu Microsoft Teams."
 }
