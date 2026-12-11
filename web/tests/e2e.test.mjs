@@ -11689,7 +11689,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     res.setHeader('Content-Type', 'text/xml');
     if (u.pathname.endsWith('/create')) made.push(Object.fromEntries(u.searchParams));
     if (u.pathname.endsWith('/join')) { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Meeting</title><main><h1>Meeting</h1></main>'); return; }
-    res.end('<response><returncode>SUCCESS</returncode><createTime>1765400000000</createTime><version>3.0</version></response>');
+    res.end('<response><returncode>SUCCESS</returncode><createTime>1765400000000</createTime><version>2.0</version><bbbVersion>3.0.9</bbbVersion></response>');
   });
   await new Promise((r) => bbb.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${bbb.address().port}/bigbluebutton/api`;
@@ -11699,7 +11699,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': { url: api, shared_secret: `secret-${run}`, insecure_http: true } } });
     await page.goto(`${BASE}/app/admin/bigbluebutton`);
     await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
-    await page.getByText(/bigbluebutton 3\.0 (answers|antwortet)/i).waitFor();
+    await page.getByText(/bigbluebutton 3\.0\.9 (answers|antwortet)/i).waitFor();
     await a11y('BigBlueButton administration');
     await page.goto(`${BASE}/app/people/${person.id}`);
     const start = page.getByRole('button', { name: /^(video call|videoanruf) \(bigbluebutton\)$/i });
@@ -11711,7 +11711,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     assert.equal(await tab.evaluate(() => window.opener), null, 'the tab of the call has no link to the wiki');
     await tab.close();
     assert.equal(made.length, 1);
-    assert.equal(made[0].guestPolicy, 'ALWAYS_DENY');
+    assert.equal(made[0].guestPolicy, 'ALWAYS_ACCEPT_AUTH');
     await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
     // the profile lists the call with the link of the invitation (opens in a new tab)
     await page.goto(`${BASE}/app/profile`);
