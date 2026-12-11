@@ -5299,6 +5299,65 @@ test('link element: set the address in the editor, people who may edit see where
   }
 });
 
+test('PDF as a flip book: pages as pictures, turned with buttons and keys, the text of the page for screen readers', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Reports ${run}` } })).id;
+  // a PDF with two pages of text (uncompressed content streams)
+  const pdf = (texts) => {
+    let b = '%PDF-1.4\n';
+    const offs = [];
+    const obj = (x) => { offs.push(b.length); b += x; };
+    obj('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
+    obj(`2 0 obj << /Type /Pages /Kids [${texts.map((_, i) => `${4 + 2 * i} 0 R`).join(' ')}] /Count ${texts.length} >> endobj\n`);
+    obj('3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n');
+    texts.forEach((x, i) => {
+      const cs = `BT /F1 18 Tf 72 720 Td (${x}) Tj ET`;
+      obj(`${4 + 2 * i} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj\n`);
+      obj(`${5 + 2 * i} 0 obj << /Length ${cs.length} >> stream\n${cs}\nendstream endobj\n`);
+    });
+    const xref = b.length;
+    b += `xref\n0 ${offs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+    b += `trailer << /Size ${offs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return b;
+  };
+  const book = await page.evaluate(async ([c, data]) => {
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify({ category_id: c, title: 'Annual report' }));
+    fd.append('file', new File([data], 'report.pdf', { type: 'application/pdf' }));
+    const r = await __e2eFetch('/api/v1/media', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'ewiki' } });
+    return (await r.json()).id;
+  }, [cat, pdf(['First page about otters', 'Second page about beavers'])]);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Report ${run}`, body: { format: 'markdown', source: `::pdf{medium=${book}}\n` } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const fb = page.locator('.ew-pdfbook');
+  const img = fb.locator('img.ew-pdfbook-page');
+  await img.waitFor();
+  const loaded = () => page.waitForFunction(() => { const i = document.querySelector('.ew-pdfbook img.ew-pdfbook-page'); return i && i.complete && i.naturalWidth > 0; });
+  await loaded();
+  assert.match(await img.getAttribute('alt'), /annual report, (page|seite) 1 (of|von) 2/i);
+  // the next page with the button; the last page has no next
+  await fb.getByRole('button', { name: /^(next page|nächste seite)$/i }).click();
+  await page.waitForFunction(() => /2/.test(document.querySelector('.ew-pdfbook img.ew-pdfbook-page')?.getAttribute('alt') ?? ''));
+  await loaded();
+  assert.equal(await fb.getByRole('button', { name: /^(next page|nächste seite)$/i }).isDisabled(), true);
+  // the text of the page, for screen readers
+  const toggle = fb.getByRole('button', { name: /^(show the text of the page|text der seite anzeigen)$/i });
+  await toggle.click();
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('Second page about beavers').waitFor();
+  assert.equal(await fb.getByRole('button', { name: /^(hide the text of the page|text der seite ausblenden)$/i }).getAttribute('aria-expanded'), 'true');
+  await a11y('PDF as a flip book with the text of the page');
+  // the arrow keys turn the pages while the focus is in the book; the text follows
+  await fb.focus();
+  await page.keyboard.press('ArrowLeft');
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('First page about otters').waitFor();
+  assert.match(await img.getAttribute('alt'), /(page|seite) 1 (of|von) 2/i);
+  // the page number
+  const num = fb.getByLabel(/^(page|seite)$/i);
+  await num.fill('2');
+  await num.press('Enter');
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('Second page about beavers').waitFor();
+});
+
 test('handbook: chapters from categories and pages, read in the handbook with navigation, previous and next, title page, editing goes to the original', async () => {
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Guide ${run}` } });
   const sub = await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Part ${run}` } });

@@ -57,4 +57,5 @@ Sperren: `media_locks`. Im Browser startet `registerOfficeRenderer(kind, fn)` da
 - Medienbibliothek (Kategorien-Baum inkl. unsichtbarer, Raster/Liste, Suche, Filter nach Typ), Hochladen mit Rechten, Download-Schalter und Wasserzeichen-Optionen, Detailansicht mit Versionen und Verwendungen, Bildeditor.
 - Einfügen im Editor über die Medienbibliothek (auch Hochladen direkt dorthin, Standard: Kategorie der Seite).
 - Makro `gallery` (Medien einer Kategorie oder ausgewählte, Lightbox, Tastatur, barrierefrei).
-- CLI: `ewiki media list|upload|info|versions|edit|delete|acl|viewers|programs|open`.
+- Makro `pdf` (Blätterbuch in [`pdfbook.go`](../../../plugins/core_macros/pdfbook.go)): die Seiten als Bilder über `GET /api/v1/media/{id}/view?pages=1&page=N&w=…` (auch für PDFs, die als Datei gehen dürfen), der Text einer Seite über `GET /api/v1/media/{id}/text?page=N` (`media.Service.PageText`, poppler `pdftotext`, gekürzt auf `MaxPageText`). Eine geschützte Datei (nur ansehen, Wasserzeichen oder markierte Kategorie) gibt keinen Text (403 `protected`), weil er ohne Einschränkung oder Zeichen hinausginge.
+- CLI: `ewiki media list|upload|info|versions|edit|delete|acl|viewers|programs|open|text`.

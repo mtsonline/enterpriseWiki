@@ -1599,5 +1599,8 @@
  "the page the link leads to was not found": "Die Seite, zu der der Link führt, wurde nicht gefunden",
  "url: an address starting with https:// (or http://)": "url: eine Adresse, die mit https:// (oder http://) beginnt",
  "url: an address without user name or password": "url: eine Adresse ohne Benutzername und Passwort",
- "url: at most %d characters": "url: höchstens %d Zeichen"
+ "url: at most %d characters": "url: höchstens %d Zeichen",
+ "cannot read the text of the page": "Der Text der Seite kann nicht gelesen werden",
+ "only a PDF has pages": "Nur ein PDF hat Seiten",
+ "the text of this file is protected; it is shown only as page images": "Der Text dieser Datei ist geschützt; sie wird nur als Seitenbilder gezeigt"
 }

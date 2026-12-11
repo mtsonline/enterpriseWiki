@@ -44,7 +44,7 @@ func (p *Plugin) Setup(h *coreplugin.Host) error {
 	h.RegisterDataKind(DateDataKind)
 	// reading the wiki with the rights of the editor, nothing else: the
 	// editor shows what they show
-	for _, m := range []content.Macro{recent{}, gallery{svc: h.Media}, include{}, pagetree{}, searchbox{}, newpage{}, tagcloud{}, spacelist{}, spacedetails{}, decisions{}, tasks{}, dates{loc: wikiLoc}} {
+	for _, m := range []content.Macro{recent{}, gallery{svc: h.Media}, pdfBook{svc: h.Media}, include{}, pagetree{}, searchbox{}, newpage{}, tagcloud{}, spacelist{}, spacedetails{}, decisions{}, tasks{}, dates{loc: wikiLoc}} {
 		h.RegisterPictureMacro(m)
 	}
 	return nil

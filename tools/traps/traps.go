@@ -6375,4 +6375,18 @@ var traps = []trap{
 		New:  "\tif u.User != nil && false {",
 		Pkg:  "./internal/server/", Tests: "^TestLinkElement$",
 	},
+	{
+		ID: "pdfbook.text-protected", About: "the text of a view-only or watermarked PDF leaves without the restriction or the mark",
+		File: "internal/media/pdftext.go",
+		Old:  "\tif perms&Download == 0 || (m.Watermark.Mode != \"\" && m.Watermark.Mode != WMNone) || s.marked(ctx, m.CategoryID) {",
+		New:  "\tif perms&0 != 0 || s.marked(ctx, m.CategoryID) {",
+		Pkg:  "./internal/server/", Tests: "^TestPDFBook$",
+	},
+	{
+		ID: "pdfbook.view-only-link", About: "the flip book of a view-only PDF links to the file",
+		File: "plugins/core_macros/pdfbook.go",
+		Old:  "\tif !m.ViewOnly {",
+		New:  "\tif true {",
+		Pkg:  "./internal/server/", Tests: "^TestPDFBook$",
+	},
 }
