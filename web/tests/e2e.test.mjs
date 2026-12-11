@@ -11385,6 +11385,14 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     assert.equal(made.length, 1);
     assert.equal(made[0].guestPolicy, 'ALWAYS_DENY');
     await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
+    // the profile lists the call with the link of the invitation (opens in a new tab)
+    await page.goto(`${BASE}/app/profile`);
+    const calls = page.locator('section#bbb-calls');
+    const joinLink = calls.locator("a").first();
+    await joinLink.waitFor();
+    assert.match(await joinLink.getAttribute("href"), /^\/api\/v1\/x\/call\.bigbluebutton\/calls\/\d+\/join\?redirect=1$/);
+    assert.equal(await joinLink.getAttribute("target"), "_blank");
+    await a11y('profile with the video calls one is invited to');
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': before } });
     bbb.close();

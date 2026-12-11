@@ -24,5 +24,8 @@
  "call.bigbluebutton.call": "Video call (BigBlueButton)",
  "call.bigbluebutton.started": "The call has started in a new tab; {name} is invited.",
  "call.bigbluebutton.popup_blocked": "The browser blocked the new tab. Open the call here:",
- "call.bigbluebutton.open": "Join the call"
+ "call.bigbluebutton.open": "Join the call",
+ "call.bigbluebutton.my_calls": "Video calls you are invited to",
+ "call.bigbluebutton.join": "Join {name}",
+ "call.bigbluebutton.until": "(valid until {date})"
 }
