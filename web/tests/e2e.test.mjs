@@ -4171,7 +4171,7 @@ test('templates: the schematic of each device shows the positions where the page
   const set = (tpl) => call('GET', '/api/v1/admin/settings').then((cur) => call('PUT', '/api/v1/admin/settings', { ui: { ...cur.config.ui, template: tpl } }));
   // the sizes of the devices of the schematic (core/templateSchema.ts)
   const devices = { desktop: [1280, 800], tablet: [820, 1180], phone: [390, 844], 'phone-landscape': [844, 390] };
-  const ids = ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms'];
+  const ids = ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms', 'core.template/example-university'];
   const before = { template: (await call('GET', '/api/v1/admin/settings')).config.ui.template, viewport: page.viewportSize() };
   try {
     // what the schematics say, device by device
@@ -4844,7 +4844,7 @@ test('one layout for reading and editing: empty areas take no room in every temp
     return bad;
   });
   try {
-    for (const tpl of ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms']) {
+    for (const tpl of ['theme.wiki', 'theme.cms', 'theme.cms.modern', 'core.template/example-wiki', 'core.template/example-cms', 'core.template/example-university']) {
       await call('PUT', '/api/v1/admin/settings', { ui: { ...before, template: tpl } });
       for (const width of [1280, 820, 390]) {
         await page.setViewportSize({ width, height: 900 });
