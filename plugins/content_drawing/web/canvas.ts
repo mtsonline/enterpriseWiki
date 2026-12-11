@@ -3,9 +3,12 @@
 // this. What Excalidraw could fetch from elsewhere is switched off (fonts
 // come from the wiki, no pictures, no embedded web pages, no AI), and the
 // page's CSP would block it anyway.
-import { Excalidraw, exportToSvg, serializeAsJSON } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, Excalidraw, exportToSvg, serializeAsJSON } from '@excalidraw/excalidraw';
+import type { Collab } from '@ewiki/coreplugin';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { bindLive, type Live, type LiveAPI } from './live';
+import type { Shape } from './shapes';
 
 /** What a drawing stores: the scene (to change it later) and its picture. */
 export interface Drawn { scene: unknown; svg: string }
@@ -19,7 +22,7 @@ export interface Canvas {
 }
 
 // Excalidraw's API object, only what is used here.
-interface API {
+interface API extends LiveAPI {
   getSceneElements(): readonly { isDeleted?: boolean; version: number }[];
   getAppState(): Record<string, unknown>;
   getFiles(): Record<string, unknown>;
@@ -27,16 +30,33 @@ interface API {
 
 const LANGS: Record<string, string> = { de: 'de-DE', en: 'en' };
 
-/** Mounts the drawing surface in host with an earlier scene (if any). */
-export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: string; dark: boolean; label: string }): Canvas {
+/** Drawing together: the shared document and the color of a person. */
+export interface LiveOptions {
+  collab: Collab;
+  color: (userId: number) => string;
+  /** Shapes of others arrived. */
+  changedByOthers: () => void;
+}
+
+/** Mounts the drawing surface in host with an earlier scene (if any); with
+ * live, the others who edit the drawing draw on it at the same time. */
+export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: string; dark: boolean; label: string; live?: LiveOptions }): Canvas {
   let api: API | null = null;
+  let live: Live | null = null;
   const initial = (opts.scene ?? null) as { elements?: unknown[]; appState?: Record<string, unknown> } | null;
   let startVersion = -1;
   const version = () => (api ? api.getSceneElements().reduce((n, e) => n + e.version, 0) : 0);
   const root = createRoot(host);
   root.render(createElement(Excalidraw, {
     initialData: { elements: initial?.elements ?? [], appState: { ...(initial?.appState ?? {}) }, files: {} },
-    excalidrawAPI: (a: unknown) => { api = a as API; queueMicrotask(() => { startVersion = version(); }); },
+    excalidrawAPI: (a: unknown) => {
+      api = a as API;
+      queueMicrotask(() => { startVersion = version(); });
+      if (opts.live && !live) live = bindLive(api, opts.live.collab, opts.live.color, CaptureUpdateAction.NEVER, opts.live.changedByOthers);
+    },
+    isCollaborating: !!opts.live,
+    onChange: (elements: readonly Shape[]) => live?.changed(elements),
+    onPointerUpdate: (p: { pointer: { x: number; y: number; tool: 'pointer' | 'laser' }; button: 'up' | 'down' }) => live?.pointer(p.pointer, p.button),
     langCode: LANGS[opts.lang] ?? 'en',
     theme: opts.dark ? 'dark' : 'light',
     aiEnabled: false,
@@ -61,6 +81,6 @@ export function mountCanvas(host: HTMLElement, opts: { scene?: unknown; lang: st
       return { scene: JSON.parse(serializeAsJSON(elements as never, appState as never, {}, 'local')), svg: svg.outerHTML };
     },
     changed: () => startVersion >= 0 && version() !== startVersion,
-    destroy: () => root.unmount(),
+    destroy: () => { live?.stop(); root.unmount(); },
   };
 }
