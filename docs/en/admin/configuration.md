@@ -60,6 +60,7 @@ For the best PDF text extraction install `pdftotext` (package `poppler-utils`, i
 | `form_allow` | services that the block *Newsletter sign-up (external)* may send the reader's e-mail address to, as origins (`https://news.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `form-action` for them. Also in *Administration → Settings → Media* | empty (no form sends anything outside the wiki) |
 | `image_allow` | servers whose images content may show, as origins (`https://images.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `img-src` for them. An image of another server shows a note with a link instead: a browser that loads it tells that server who reads the page and when. Also in *Administration → Settings → Media* | empty (images only from the wiki) |
 | `image_allow_all` | allow images of all servers (`img-src https:`); not recommended | `false` |
+| `image_widths` | widths in pixels in which images of the media library in pages are offered (`srcset`): the browser loads the smallest that fills its place, the page keeps the room of the image before it loads (width and height from the media library). Up to 6 rising widths from 160 to 4000; `[0]` switches it off. Each width is a size kept in the cache per image. Also in *Administration → Settings → Media* | `[480, 960, 1600]` |
 
 Details: [office programs](office.md).
 
