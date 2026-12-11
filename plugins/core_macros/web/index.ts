@@ -112,7 +112,7 @@ async function pdfBook(root: HTMLElement): Promise<void> {
   const caption = root.querySelector('figcaption');
   root.replaceChildren(
     h('div', { class: 'ew-pdfbook-bar' }, prev, field(t('pdfbook.page'), num, { inline: true }), h('span', { class: 'ew-pdfbook-of' }, t('pdfbook.of', { pages: String(pages) })), next, toggle),
-    status, img, textBox, caption ?? '');
+    status, textBox, img, caption ?? '');
   go(page);
 }
 
