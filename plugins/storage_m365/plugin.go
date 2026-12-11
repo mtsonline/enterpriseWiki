@@ -218,7 +218,7 @@ func (p *Plugin) forget(uid int64) {
 // kept in memory while valid, otherwise a new one from the sealed refresh
 // token (Microsoft may hand out a new refresh token; it replaces the old).
 func (p *Plugin) token(ctx context.Context) (*graph, string, error) {
-	uid := identity.From(ctx).UserID
+	uid := identity.From(ctx).ID()
 	if uid == 0 {
 		return nil, "", apperr.ErrUnauthorized
 	}
@@ -314,7 +314,7 @@ func randomString() (string, error) {
 func (p *Plugin) routes() {
 	host := p.host
 	me := func(r *http.Request) (int64, error) {
-		uid := identity.From(r.Context()).UserID
+		uid := identity.From(r.Context()).ID()
 		if uid == 0 {
 			return 0, apperr.ErrUnauthorized
 		}

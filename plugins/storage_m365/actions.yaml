@@ -110,10 +110,10 @@ actions:
     cli: {command: [onedrive, export]}
     ui: {entry: /app/media}
     examples:
-      - name: not_set_up
+      - name: unknown_medium
         as: self
-        body_json: '{"media_id": 1, "location": "drive:b!example"}'
-        status: 409
+        body_json: '{"media_id": 999999999, "location": "drive:b!example"}'
+        status: 404
   - id: storage.m365.test
     category: CATEGORY_ACTION
     method: POST
