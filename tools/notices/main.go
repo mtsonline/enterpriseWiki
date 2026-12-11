@@ -126,6 +126,13 @@ func run(out string, check bool) error {
 	} else if npmBad, err = checkNPM("web/package-lock.json", check); err != nil {
 		return err
 	}
+	if check && len(npmBad) == 0 {
+		// the check without a build (as in the lint job of the CI) reads the
+		// lock file: run it here too, so a check after a build finds the same
+		if npmBad, err = checkNPM("web/package-lock.json", false); err != nil {
+			return err
+		}
+	}
 	bad = append(bad, npmBad...)
 	if len(bad) > 0 {
 		return fmt.Errorf("licenses not allowed in the product (see LICENSING.md):\n  %s", strings.Join(bad, "\n  "))
@@ -228,6 +235,7 @@ SOFTWARE.
 // text of their license file (checked again when bundled: see classify).
 var knownLicense = map[string]string{
 	"khroma": "MIT",
+	"fuzzy":  "MIT", // LICENSE-MIT (a dependency of Excalidraw)
 }
 
 // checkNPM checks the licenses of all npm packages of the lock file. Fonts
