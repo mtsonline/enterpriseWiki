@@ -468,6 +468,12 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 ## E-mail notifications
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
+## Nextcloud Talk
+If the administration set up Nextcloud Talk, *My profile → Nextcloud Talk* links your Talk account: **Link Talk account** shows a message such as `/wiki link ABCDE-FGHJK`. Send it within 10 minutes to the wiki bot in the conversation that should get your notifications, best your conversation *Note to self* (the bot must be enabled there). From then on your notifications of the wiki also come to this conversation, for the same kinds as switched on for e-mails; by default only the title and the link, the text only if you choose *With the text of the notification*. Everyone in that conversation can read them. In the linked conversation `/wiki search WORDS` answers with pages you may see; `/wiki unlink` or *End the link* in the profile ends the link.
+
+## Microsoft Teams
+If the administration set up Microsoft Teams, *My profile → Microsoft Teams* links your Teams account: **Link Teams account** shows a message such as `link ABCDE-FGHJK`; send it within 10 minutes to the wiki bot in your personal chat in Teams. From then on your notifications of the wiki also come to that chat (the same kinds as for e-mails; title and link, the text only if you choose it), and `search WORDS` there answers with pages you may see. The menu on a name offers *Call* and *Chat in Microsoft Teams* when you may see the address of the person.
+
 ## Comments
 Below every page, signed-in users can comment and answer comments. Reading, writing, editing and deleting your own comments are single permissions (*Read comments*, *Comment*, *Edit own comments*, *Delete own comments*); the template *Reader* includes all four, so they can be taken away one by one.
 
@@ -595,6 +601,8 @@ With the keyboard: Tab to the name, Enter, Space or the arrow keys open the menu
 You may open the people you may find: yourself, the members of your own groups and – with the permission *List all users* – everybody. The administration can take the permission *Open people* away from everybody or give it only to certain roles. Where you may not open a person, the name is plain text. Guests never see people.
 
 **Your e-mail address:** the administration decides who sees addresses (everybody signed in, only with a permission, or nobody). If it allows it, you can hide your own address in your profile (*Business card* → *Hide my e-mail address*); then nobody else sees it on your page and in the menu. Team pages are not affected: whoever builds a team page chooses there what it shows.
+
+**Video calls:** if BigBlueButton is set up, the menu on a name offers *Video call (BigBlueButton)*. The call opens in a new tab with you as moderator; the person gets an invitation (in the wiki, by e-mail and in a linked chat) whose link lets only them join, for 12 hours by default. *My profile* lists the calls you are invited to and may still join.
 
 ## Accessibility
 

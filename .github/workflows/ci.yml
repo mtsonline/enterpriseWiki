@@ -607,6 +607,40 @@ jobs:
         if: always()
         run: tests/crowdsec/start.sh stop
 
+  nextcloud:
+    name: Nextcloud Talk (real server with the bot)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:${{ inputs.latest && 'latest' || '19' }} # renovate: postgres 19
+        env: { POSTGRES_USER: wiki, POSTGRES_PASSWORD: wiki, POSTGRES_DB: wiki }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Go version from go.mod
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      - name: start Nextcloud with Talk
+        run: |
+          tests/nextcloud/start.sh > /tmp/nextcloud.env
+          # the generated password never appears in the log
+          sed -n 's/^export EWIKI_TEST_NEXTCLOUD_PASSWORD=\(.*\)$/::add-mask::\1/p' /tmp/nextcloud.env
+          sed 's/^export //' /tmp/nextcloud.env >> "$GITHUB_ENV"
+          rm /tmp/nextcloud.env
+      - name: Go tests against Nextcloud Talk (race detector)
+        run: go test -race -count=1 -timeout 20m -run 'TestChatNextcloud' -v ./internal/server/
+        env:
+          EWIKI_TEST_DATABASE_URL: ${{ env.DB_URL }}
+      - name: log of Nextcloud after a failed test
+        if: failure()
+        run: docker exec -u www-data ewiki-test-nextcloud sh -c 'tail -n 60 data/nextcloud.log' || true
+      - name: stop Nextcloud
+        if: always()
+        run: tests/nextcloud/start.sh stop
+
   plugins:
     name: Plugin lifecycle (private source, build, restart, update)
     runs-on: ubuntu-latest

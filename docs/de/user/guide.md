@@ -466,6 +466,12 @@ In den *Kategorie-Einstellungen* lässt sich ein **Atom/RSS-Feed** einschalten (
 ## E-Mail-Benachrichtigungen
 Unter *Mein Profil → E-Mail-Benachrichtigungen* legen Sie fest, worüber Sie per E-Mail informiert werden: neue Aufgaben und Erinnerungen, Abschluss Ihrer Vorgänge, Kommentare zu Ihren Seiten und Antworten in Diskussionen sowie Änderungen an beobachteten Inhalten. Voraussetzung ist eine E-Mail-Adresse im Profil. Ist der E-Mail-Versand vom Betrieb abgeschaltet, weist das Profil darauf hin.
 
+## Nextcloud Talk
+Hat die Administration Nextcloud Talk eingerichtet, verbinden Sie unter *Mein Profil → Nextcloud Talk* Ihr Talk-Konto: **Talk-Konto verbinden** zeigt eine Nachricht wie `/wiki link ABCDE-FGHJK`. Senden Sie sie innerhalb von 10 Minuten an den Wiki-Bot in dem Gespräch, das Ihre Benachrichtigungen bekommen soll, am besten in Ihrem Gespräch *Notiz an mich selbst* (der Bot muss dort eingeschaltet sein). Danach kommen Ihre Benachrichtigungen des Wikis auch in dieses Gespräch, für dieselben Arten wie bei E-Mails; standardmäßig nur Titel und Link, den Text nur, wenn Sie *Mit dem Text der Benachrichtigung* wählen. Alle in diesem Gespräch können sie lesen. Im verbundenen Gespräch antwortet `/wiki search WÖRTER` mit Seiten, die Sie sehen dürfen; `/wiki unlink` oder *Verbindung beenden* im Profil beendet die Verbindung.
+
+## Microsoft Teams
+Hat die Administration Microsoft Teams eingerichtet, verbinden Sie unter *Mein Profil → Microsoft Teams* Ihr Teams-Konto: **Teams-Konto verbinden** zeigt eine Nachricht wie `link ABCDE-FGHJK`; senden Sie sie innerhalb von 10 Minuten an den Wiki-Bot in Ihrem persönlichen Chat in Teams. Danach kommen Ihre Benachrichtigungen des Wikis auch in diesen Chat (dieselben Arten wie bei E-Mails; Titel und Link, den Text nur, wenn Sie es wählen), und `search WÖRTER` antwortet dort mit Seiten, die Sie sehen dürfen. Das Menü an einem Namen bietet *In Microsoft Teams anrufen* und *chatten*, wenn Sie die Adresse der Person sehen dürfen.
+
 ## Kommentare
 Unter jeder Seite können angemeldete Benutzer kommentieren und auf Kommentare antworten. Lesen, Schreiben, Bearbeiten und Löschen der eigenen Kommentare sind einzelne Rechte (*Kommentare lesen*, *Kommentieren*, *Eigene Kommentare bearbeiten*, *Eigene Kommentare löschen*); die Vorlage *Leser* enthält alle vier, so lassen sie sich einzeln wegnehmen.
 
@@ -593,6 +599,8 @@ Mit der Tastatur: Mit Tab zum Namen, Enter, Leertaste oder die Pfeiltasten öffn
 Sie öffnen die Personen, die Sie finden dürfen: sich selbst, die Mitglieder Ihrer Gruppen und – mit dem Recht *Alle Benutzer auflisten* – alle. Die Administration kann das Recht *Personen öffnen* allen nehmen oder nur bestimmten Rollen geben. Wo Sie eine Person nicht öffnen dürfen, ist der Name einfacher Text. Gäste sehen nie Personen.
 
 **Ihre E-Mail-Adresse:** Die Administration legt fest, wer Adressen sieht (alle Angemeldeten, nur mit einem Recht oder niemand). Wenn sie es erlaubt, können Sie Ihre eigene Adresse im Profil verbergen (*Visitenkarte* → *Meine E-Mail-Adresse verbergen*); dann sieht sie niemand sonst auf Ihrer Seite und im Menü. Team-Seiten sind davon nicht betroffen: Dort wählt, wer die Team-Seite gestaltet, was sie zeigt.
+
+**Videoanrufe:** Ist BigBlueButton eingerichtet, bietet das Menü an einem Namen *Videoanruf (BigBlueButton)*. Der Anruf öffnet sich in einem neuen Tab mit Ihnen als Moderation; die Person bekommt eine Einladung (im Wiki, per E-Mail und in einem verbundenen Chat), deren Link nur sie beitreten lässt, standardmäßig 12 Stunden lang. *Mein Profil* zeigt die Anrufe, zu denen Sie eingeladen sind und denen Sie noch beitreten können.
 
 ## Barrierefreiheit
 

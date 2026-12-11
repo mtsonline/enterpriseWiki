@@ -1,0 +1,111 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: chat.teams.messages
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: messages
+    summary:
+      text:
+        en: Activities of Microsoft Teams for the bot (with a token of the Bot Connector)
+        de: Aktivitäten von Microsoft Teams für den Bot (mit einem Token des Bot Connectors)
+    safety: {changes: true}
+  - id: chat.teams.me
+    category: CATEGORY_ACTION
+    method: GET
+    path: me
+    success_status: 200
+    summary:
+      text:
+        en: Show whether your account is linked to Microsoft Teams
+        de: "Anzeigen, ob Ihr Konto mit Microsoft Teams verbunden ist"
+    signed_in: true
+    cli: {command: [me, teams, show]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"linked": false}'
+  - id: chat.teams.me.code
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/code
+    success_status: 201
+    summary:
+      text:
+        en: Get a code to link your account in Microsoft Teams (valid for 10 minutes)
+        de: Einen Code holen, um Ihr Konto in Microsoft Teams zu verbinden (10 Minuten gültig)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, teams, code]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: chat.teams.me.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: Choose what your notifications in Microsoft Teams carry
+        de: Wählen, was Ihre Benachrichtigungen in Microsoft Teams enthalten
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, teams, set]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_linked
+        as: self
+        body_json: '{"notify": false}'
+        status: 404
+  - id: chat.teams.me.unlink
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: End the link of your account to Microsoft Teams
+        de: Die Verbindung Ihres Kontos zu Microsoft Teams beenden
+    signed_in: true
+    safety: {changes: true, audit_event: chat.teams.unlink}
+    cli: {command: [me, teams, unlink]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_linked
+        as: self
+        status: 404
+  - id: chat.teams.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show the state of the connection to Microsoft Teams
+        de: Den Zustand der Verbindung zu Microsoft Teams anzeigen
+    permission: {key: chat.teams.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [teams, status]}
+    ui: {entry: /app/admin/teams}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"configured": false}'
+  - id: chat.teams.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the app registration of the bot
+        de: Die App-Registrierung des Bots testen
+    permission: {key: chat.teams.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [teams, test]}
+    ui: {entry: /app/admin/teams}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409

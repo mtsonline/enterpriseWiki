@@ -1,0 +1,50 @@
+{
+  "id": "call.bigbluebutton",
+  "name": "BigBlueButton",
+  "version": "1.0.0",
+  "description": "Video calls with BigBlueButton from the menu on names: the wiki opens a room on the BigBlueButton server, invites the people chosen (a notification in the wiki, by e-mail and in linked chats) and lets only them join, the caller as moderator.",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "integration"
+  ],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "call.bigbluebutton.manage",
+      "scope": "global",
+      "label": "Manage BigBlueButton",
+      "description": "Settings and connection test of the BigBlueButton server."
+    },
+    {
+      "key": "call.bigbluebutton.call",
+      "scope": "global",
+      "label": "Start video calls",
+      "description": "Start calls with BigBlueButton and invite people one may see (every signed-in person by default). Joining a call one was invited to needs no permission.",
+      "presets": [
+        "authenticated"
+      ]
+    }
+  ],
+  "limits": [
+    {
+      "key": "call.bigbluebutton.invitees",
+      "group": "requests",
+      "unit": "count",
+      "default": 25,
+      "min": 1,
+      "max": 500,
+      "label": "People per video call",
+      "help": "How many people one call may invite."
+    },
+    {
+      "key": "call.bigbluebutton.hours",
+      "group": "requests",
+      "unit": "count",
+      "default": 12,
+      "min": 1,
+      "max": 168,
+      "label": "Hours a call invitation is valid",
+      "help": "After this many hours an invitation no longer lets anyone join."
+    }
+  ]
+}
