@@ -58,6 +58,8 @@ occ() { docker exec -u www-data "$name" php occ "$@"; }
 for try in 1 2 3; do occ app:install spreed >/dev/null 2>&1 && break; occ app:enable spreed >/dev/null 2>&1 && break; [ "$try" = 3 ] && { log "Talk could not be installed"; exit 1; }; sleep $((try * 10)); done
 # webhooks of the bot go to the test server on 127.0.0.1
 occ config:system:set allow_local_remote_servers --value=true --type=boolean >/dev/null
+# the address Talk names as the sender of its webhooks (X-Nextcloud-Talk-Backend)
+occ config:system:set overwrite.cli.url --value="http://127.0.0.1:$port" >/dev/null
 docker exec -u www-data -e OC_PASS="$alice_pw" "$name" php occ user:add --password-from-env --display-name Alice alice >/dev/null
 
 echo "export EWIKI_TEST_NEXTCLOUD_URL=http://127.0.0.1:$port"
