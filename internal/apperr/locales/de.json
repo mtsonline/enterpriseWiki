@@ -1564,5 +1564,13 @@
  "BigBlueButton: the address must start with https://": "BigBlueButton: Die Adresse muss mit https:// beginnen.",
  "at most %d people per call": "höchstens %d Personen je Anruf",
  "call not found": "Den Anruf gibt es nicht, oder Sie sind nicht eingeladen.",
- "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf."
+ "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf.",
+ "a link leads to a page or to an address, not both": "Ein Link führt zu einer Seite oder zu einer Adresse, nicht zu beidem",
+ "a link leads to a page, not to another link or a block": "Ein Link führt zu einer Seite, nicht zu einem anderen Link oder einem Baustein",
+ "element_id: the page the link leads to": "element_id: die Seite, zu der der Link führt",
+ "invalid link: %v": "Ungültiger Link: %v",
+ "the page the link leads to was not found": "Die Seite, zu der der Link führt, wurde nicht gefunden",
+ "url: an address starting with https:// (or http://)": "url: eine Adresse, die mit https:// (oder http://) beginnt",
+ "url: an address without user name or password": "url: eine Adresse ohne Benutzername und Passwort",
+ "url: at most %d characters": "url: höchstens %d Zeichen"
 }
