@@ -6660,6 +6660,62 @@ test('drawing: draw in a page with the button of the toolbar, the text alternati
   await page.locator('figure.ewdraw').getByRole('img', { name: 'A box and a circle' }).waitFor();
 });
 
+test('drawing together: two editors draw on the same drawing, the list of people, saving tells the other', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Board ${run}` } })).id;
+  const svg = readFileSync(join(import.meta.dirname, '../../plugins/content_drawing/testdata/excalidraw.svg'), 'utf8');
+  const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'start', type: 'rectangle', x: 0, y: 0, width: 120, height: 60, version: 3, versionNonce: 7, seed: 1, angle: 0,
+    strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [],
+    frameId: null, roundness: null, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false }], appState: { viewBackgroundColor: '#ffffff' } };
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.drawing', title: `Board ${run}`, lang: 'en', body: { alt: 'A box', scene, svg } });
+  const shapes = async () => (await call('GET', `/api/v1/elements/${el.id}?edit=1`)).body.scene.elements;
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(`second editor: ${e.message}`));
+  const open = async (p) => {
+    await p.goto(`${BASE}/e/${el.id}/edit`);
+    await p.getByRole('button', { name: /^(change drawing|zeichnung ändern)$/i }).click();
+    const d = p.locator('dialog.ewdraw-dialog[open]');
+    await d.getByRole('application').locator('canvas').first().waitFor();
+    return d;
+  };
+  try {
+    await p2.goto(BASE + '/app/login');
+    await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
+    await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
+    await p2.keyboard.press('Enter');
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    const d1 = await open(page);
+    await d1.getByRole('list', { name: /^(drawing now|zeichnen gerade)$/i }).getByText(/nobody else|niemand sonst/i).waitFor();
+    const d2 = await open(p2);
+    // both see each other in the list (name with the shape of the pointer)
+    await d1.getByRole('list', { name: /^(drawing now|zeichnen gerade)$/i }).getByRole('listitem').nth(1).waitFor();
+    assert.equal(await d2.getByRole('list', { name: /^(drawing now|zeichnen gerade)$/i }).getByRole('listitem').count(), 2);
+    await a11y('drawing together');
+    // the first draws an ellipse; the second saves: the saved drawing has it
+    const box = await d1.getByRole('application').boundingBox();
+    await page.mouse.click(box.x + 40, box.y + box.height - 120);
+    await page.keyboard.press('o');
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 220, box.y + box.height / 2 + 80, { steps: 8 });
+    await page.mouse.up();
+    // the second hears that others changed the drawing (screen readers)
+    await p2.waitForFunction(() => /others changed the drawing|andere haben die zeichnung geändert/i.test(document.getElementById('ew-live')?.textContent ?? ''), null, { timeout: 10000 });
+    await d2.getByRole('button', { name: /^(done|fertig)$/i }).click();
+    await d2.waitFor({ state: 'detached' });
+    await opens('e', () => p2.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), p2);
+    assert.deepEqual((await shapes()).map((s) => s.type).sort(), ['ellipse', 'rectangle'], 'the shape of the other is in the saved drawing');
+    // the first hears of the new version; its own save builds on it
+    await page.locator('.ew-notice--info[role=status]').waitFor();
+    await d1.getByRole('button', { name: /^(done|fertig)$/i }).click();
+    await d1.waitFor({ state: 'detached' });
+    await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+    assert.equal((await shapes()).length, 2);
+  } finally {
+    await ctx2.close();
+  }
+});
+
 test('blocks B, part 3: person card, changing words, ticker, slider; pause buttons and reduced motion', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Motion ${run}` } })).id;
   const src = [

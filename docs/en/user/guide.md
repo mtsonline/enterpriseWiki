@@ -93,6 +93,8 @@ In the editor, the button **Insert image** opens the media library: choose an im
 ### Drawings
 Sketches, shapes, arrows and handwritten notes are drawn right in the wiki. In the editor, the button **Drawing** (✏️) opens the block *Drawing*: **Draw** opens the drawing surface. Enter a **text alternative** that says what the drawing shows for people who cannot see it (required) and optionally a description below it. **Done** saves the drawing in the category of the page, like an uploaded image, and the page shows it. **Change drawing** opens it again; every change is a new version. A drawing is also an element of its own (*New → Drawing*) with its own permissions; the page shows it only to readers who may see it.
 
+**Drawing together:** when several people change the same drawing at the same time, each sees the shapes of the others at once and their pointers with their names. Above the surface a list shows who is drawing now, each with the colour and shape of their pointer; screen readers hear when someone joins or leaves and when others changed the drawing. Whoever is done saves as usual; the others hear of it, and their next save builds on that version. Drawing together needs live editing (*Administration → Settings*) and the right to edit the drawing; a new drawing that is not saved yet is drawn alone.
+
 Readers see a picture: the drawing tools are loaded only when someone draws. The drawing surface is hard to use with a screen reader; that is why the text alternative is required and the description is there for longer explanations. Fonts: Excalifont (handwriting), Nunito, Inter, Poppins (bold), Comic Shanns and JetBrains Mono (code). Pictures and embedded web pages are not available in drawings.
 
 ### Blocks
