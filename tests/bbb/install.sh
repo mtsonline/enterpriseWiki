@@ -24,6 +24,13 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=$host" -addext "sub
 cp /local/certs/fullchain.pem /usr/local/share/ca-certificates/ewiki-bbb-test.crt
 update-ca-certificates >/dev/null
 
+# bbb-install refuses to run next to Apache (the GitHub runner image has it);
+# BigBlueButton brings its own nginx
+if dpkg -s apache2 >/dev/null 2>&1; then
+	systemctl stop apache2 2>/dev/null || true
+	DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq 'apache2*' >&2
+fi
+
 curl -fsSL https://raw.githubusercontent.com/bigbluebutton/bbb-install/v3.0.x-release/bbb-install.sh -o /tmp/bbb-install.sh
 DEBIAN_FRONTEND=noninteractive bash /tmp/bbb-install.sh -v "$version" -s "$host" -d >&2
 
