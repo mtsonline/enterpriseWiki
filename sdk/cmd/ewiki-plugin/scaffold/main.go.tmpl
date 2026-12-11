@@ -1,0 +1,72 @@
+// Command {{.Command}} is the SDK plugin {{.ID}} of Enterprise Wiki. It
+// answers the handshake, starts, stops, reports that it lives (Ping) and
+// serves its actions with an ordinary http.Handler.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"log"
+	"net/http"
+	"sync/atomic"
+
+	"google.golang.org/grpc"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+//go:embed plugin.yaml
+var manifest []byte
+
+// server is the plugin's side of the contract; what it does not answer is
+// left to UnimplementedPluginServer (the host gets "unimplemented").
+type server struct {
+	pluginv1.UnimplementedPluginServer
+	host    *plugin.Host
+	started atomic.Bool
+}
+
+func (s *server) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
+	s.started.Store(true)
+	return &pluginv1.StartResponse{}, nil
+}
+
+func (s *server) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
+	s.started.Store(false)
+	return &pluginv1.StopResponse{}, nil
+}
+
+func (s *server) Ping(context.Context, *pluginv1.PingRequest) (*pluginv1.PingResponse, error) {
+	if !s.started.Load() {
+		return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_DEGRADED, Message: "not started"}, nil
+	}
+	return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_OK}, nil
+}
+
+// HandleHTTP answers the actions of plugin.yaml. The host has checked the
+// person, the permission and the body against the manifest before a
+// request arrives here.
+func (s *server) HandleHTTP(st grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(st, s.mux())
+}
+
+func (s *server) mux() http.Handler {
+	mux := http.NewServeMux()
+	// GET hello: the name of the person who asks
+	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {
+		name := plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"hello": name})
+	})
+	return mux
+}
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: "{{.ID}}", Version: "0.1.0", Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &server{host: h} })
+	if err != nil {
+		log.Fatal(err)
+	}
+}

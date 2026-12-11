@@ -10,6 +10,36 @@ An **SDK plugin** runs as a process of its own, confined by the wiki, and talks 
 - A Linux server with Landlock in the kernel. The wiki starts no plugin without it, unless the operator sets `plugins.sandbox: off` (see the administrator's guide on plugins). A seccomp filter locks network and signals on every kernel (see below).
 - A wiki you may configure (`config.yaml`), for example one started with `./scripts/build.sh` and `./bin/ewiki serve`.
 
+## Making a new plugin
+
+`ewiki-plugin new` makes a plugin that builds at once and passes `lint` and its own tests:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
+cd ../acme.timesheet && go mod tidy && go test ./...
+ewiki-plugin lint .           # with --strict the rules of the project are errors
+ewiki-plugin test .           # starts the plugin as the wiki does
+```
+
+- **`new`** writes `plugin.yaml` (a permission, an action `GET hello`, every text in English and German), `main.go`, `main_test.go`, `go.mod` (with a `replace` to the SDK while it is not published) and a `README.md` with the next steps. It never writes into a directory that is not empty; the id must follow the namespace rule, `core.` is the core's.
+- **`lint`** reads `plugin.yaml` exactly as the wiki does (`manifest.Load`) and names every finding with its file and what to do. It also checks:
+  - every text in English and German, also the titles of the settings (`x-ewiki-i18n`);
+  - a permissive licence;
+  - migrations numbered without a gap and only with a database of their own (`database: true`);
+  - no private key, no `.key` file and no token in the directory;
+  - `gofmt` and `go vet`.
+
+  Texts and licence are warnings for plugins of other vendors; `--strict` makes them errors (as they are for the project's own plugins).
+- **`test`** builds the plugin (or takes the program from `--program`) and starts it as a real process, as the wiki does. It checks:
+  - the handshake: start secret, plugin id and the SHA-256 of `plugin.yaml` (a program built with another `plugin.yaml` is refused);
+  - `Start` and `Ping` (the state must be OK);
+  - every `GET` action without path or required parameters, called as a signed-in person: the status must be `success_status`, the answer must match the response schema;
+  - `Stop` and the end of the process when its standard input closes.
+
+  Actions that change data or need parameters are checked by the plugin's own tests; package [`plugintest`](../../../sdk/plugintest/plugintest.go) (`Start`, `Do`, `Close`) is made for that. Permissions, the proxy and the host's services are checked only by a wiki. A plugin with its own database gets a schema with `--database URL` in which the migrations have already run.
+- `pack` builds the package from the program, not from the sources (see [Packaging](#packaging)); the `README.md` of the new plugin names the commands.
+
 ## The example plugin
 
 [`sdk/examples/hello`](../../../sdk/examples/hello) is the smallest complete plugin and the one the wiki's tests start as a real process. Start from a copy of it. It has two files:
@@ -234,6 +264,6 @@ A signature that does not verify, an endorsement that has ended or does not cove
 
 ## Testing
 
-- Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`.
+- Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`; `plugin.WithCall` gives a request the person who asks (as `main_test.go` of a new plugin shows).
 - In the repository, the wiki's tests start `sdk/examples/hello` as a real process: `internal/sdkhost` (handshake, sandbox, proxy), `internal/sdkplugins` (development mode) and `TestSDKPluginCalls` in `internal/server` (the whole way through the API). The browser test calls its actions from the administration.
 - `TestSDKPluginDatabase` in `internal/server` starts `sdk/examples/notes` with its database; `internal/plugindb` checks the role, the proxy, the limits and the migrations against a real PostgreSQL.

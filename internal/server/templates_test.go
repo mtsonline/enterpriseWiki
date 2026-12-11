@@ -41,7 +41,7 @@ func TestDataTemplates(t *testing.T) {
 	// the designs are public (the pages are built from them); the rest needs the permission
 	var designs []tplResp
 	guest.must("GET", base+"/designs", nil, &designs, 200)
-	if len(designs) != 2 || designs[0].ID != "core.template/example-wiki" || len(designs[0].Design) == 0 {
+	if len(designs) != 3 || designs[0].ID != "core.template/example-wiki" || len(designs[0].Design) == 0 {
 		t.Fatalf("designs: %+v", designs)
 	}
 	for _, path := range []string{"/templates", "/templates/example-wiki", "/templates/example-wiki/versions", "/templates/example-wiki/export"} {
@@ -156,7 +156,7 @@ func TestDataTemplates(t *testing.T) {
 	admin.must("DELETE", fmt.Sprintf("/api/v1/categories/%d", c.ID), nil, nil, 204)
 	dana.must("DELETE", base+"/templates/"+tpl.Key, nil, nil, 204)
 	guest.must("GET", base+"/designs", nil, &designs, 200)
-	if len(designs) != 2 {
+	if len(designs) != 3 {
 		t.Fatalf("a template in the trash is still used: %+v", designs)
 	}
 	if code := admin.do("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Trash"}, "template": tpl.ID}, nil); code != 400 {

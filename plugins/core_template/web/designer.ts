@@ -451,6 +451,18 @@ export async function designer(panel: HTMLElement, key: string, saved: (t: Tpl) 
     return c.el;
   };
   const list = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  /** Lines at the edges of a row or an area: a check box per edge (in the
+   * order of the edges offered, so the stored list has a fixed order). */
+  const linesField = (k: string, edges: string[], value: string[] | undefined, set: (d: Design, v: string[]) => void): HTMLElement => {
+    const on = new Set(value ?? []);
+    return h('fieldset', { class: 'ewd-lines' }, h('legend', null, t('template.d_lines')),
+      ...edges.map((e) => chk(`${k}-line-${e}`, t(`template.d_line_${e}`), on.has(e), (d, v) => {
+        const next = new Set(on);
+        if (v) next.add(e); else next.delete(e);
+        set(d, edges.filter((x) => next.has(x)));
+      })),
+      h('p', { class: 'ew-help' }, t('template.d_lines_help')));
+  };
 
   const viewFields = (r: Row, ri: number, v: 'tablet' | 'mobile'): HTMLElement => {
     const manual = r[v];
@@ -516,7 +528,8 @@ export async function designer(panel: HTMLElement, key: string, saved: (t: Tpl) 
         txt(`r${ri}-id`, t('template.d_id'), r.id, (d, v) => { d.rows[ri].id = v; }, t('template.d_id_help')),
         sel1(`r${ri}-role`, t('template.d_rowrole'), ['banner', 'contentinfo', 'none'], r.role, (o) => t(`template.d_rowrole_${o}`), (d, v) => { d.rows[ri].role = v as Row['role']; }, t('template.d_rowrole_help')),
         sel1(`r${ri}-width`, t('template.d_rowwidth'), ['full', 'content'], r.width, (o) => t(`template.d_rowwidth_${o}`), (d, v) => { d.rows[ri].width = v as Row['width']; }),
-        sel1(`r${ri}-bg`, t('template.d_rowbg'), ['page', 'subtle', 'header', 'footer'], r.background, (o) => t(`template.d_rowbg_${o}`), (d, v) => { d.rows[ri].background = v as Row['background']; }),
+        sel1(`r${ri}-bg`, t('template.d_rowbg'), ['page', 'subtle', 'header', 'footer', 'primary'], r.background, (o) => t(`template.d_rowbg_${o}`), (d, v) => { d.rows[ri].background = v as Row['background']; }),
+        linesField(`r${ri}`, ['top', 'bottom'], r.lines, (d, v) => { const x = d.rows[ri]; if (v.length) x.lines = v as Row['lines']; else delete x.lines; }),
         widthBar(r, ri),
         r.role === 'contentinfo' ? chk(`r${ri}-fold`, t('template.d_fold'), !!r.collapse_mobile, (d, v) => { if (v) d.rows[ri].collapse_mobile = true; else delete d.rows[ri].collapse_mobile; }, t('template.d_fold_help')) : h('span'),
         ...[desktopFields(r, ri)].filter((x): x is HTMLElement => !!x), viewFields(r, ri, 'tablet'), viewFields(r, ri, 'mobile'));
@@ -547,6 +560,7 @@ export async function designer(panel: HTMLElement, key: string, saved: (t: Tpl) 
           b.role === 'complementary' && b.kind !== 'content' ? chk(`b${ri}-${bi}-sticky`, t('template.d_sticky_col'), !!b.sticky, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.sticky = true; else delete x.sticky; }, t('template.d_sticky_col_help')) : h('span'),
           b.role === 'complementary' && b.kind !== 'content' ? chk(`b${ri}-${bi}-collapsible`, t('template.d_collapsible'), !!b.collapsible, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.collapsible = true; else delete x.collapsible; }, t('template.d_collapsible_help')) : h('span'),
           heightField(`b${ri}-${bi}`, pick(b.label) || b.id, b.height ?? 0, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) x.height = v; else delete x.height; }),
+          linesField(`b${ri}-${bi}`, ['top', 'bottom', 'start', 'end'], b.lines, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v.length) x.lines = v as Block['lines']; else delete x.lines; }),
           b.kind === 'content' ? h('span') : chk(`b${ri}-${bi}-fit`, t('template.d_fit'), !!b.fit, (d, v) => { const x = d.rows[ri].blocks[bi]; if (v) { x.fit = true; x.width = 0; } else delete x.fit; }, t('template.d_fit_help')),
           positionsField(ri, bi, b),
           b.kind === 'content' ? txt(`b${ri}-${bi}-after`, t('template.d_after'), (b.after ?? []).join(', '), (d, v) => { const x = d.rows[ri].blocks[bi]; const l = list(v); if (l.length) x.after = l; else delete x.after; }, t('template.d_after_help')) : h('span'),
@@ -853,6 +867,7 @@ export async function designer(panel: HTMLElement, key: string, saved: (t: Tpl) 
       sel1('font', t('template.d_font'), fonts, k.font, fontName, (d, v) => { d.tokens.font = v; }, t('template.d_font_help')),
       sel1('heading_font', t('template.d_heading_font'), fonts, k.heading_font, fontName, (d, v) => { d.tokens.heading_font = v; }),
       sel1('headings', t('template.d_headings'), LIMITS.headings as string[], k.headings, (o) => t(`template.d_headings_${o}`), (d, v) => { d.tokens.headings = v; }, t('template.d_headings_help')),
+      sel1('heading_style', t('template.d_heading_style'), LIMITS.heading_styles as string[], k.heading_style, (o) => t(`template.d_heading_style_${o}`), (d, v) => { d.tokens.heading_style = v; }, t('template.d_heading_style_help')),
       num('scale', t('template.d_scale'), k.scale, LIMITS.scale_percent[0], LIMITS.scale_percent[1], (d, v) => { d.tokens.scale = v; }, t('template.d_range', { min: LIMITS.scale_percent[0], max: LIMITS.scale_percent[1] })),
       num('radius', t('template.d_radius'), k.radius, LIMITS.radius_px[0], LIMITS.radius_px[1], (d, v) => { d.tokens.radius = v; }, t('template.d_range', { min: LIMITS.radius_px[0], max: LIMITS.radius_px[1] })),
       num('content_width', t('template.d_content_width'), k.content_width, LIMITS.content_width_rem[0], LIMITS.content_width_rem[1], (d, v) => { d.tokens.content_width = v; }, t('template.d_range', { min: LIMITS.content_width_rem[0], max: LIMITS.content_width_rem[1] })),

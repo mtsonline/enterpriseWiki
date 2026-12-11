@@ -44,7 +44,36 @@ Programm und seine `plugin.yaml` in `plugins.sdk_dev` der `config.yaml` des Wiki
 Plugins). Die Administration zeigt das Plugin dann an und bietet ein Formular, um seine Aktionen auszuprobieren;
 `ewiki plugin sdk call` tut dasselbe auf der Kommandozeile.
 
-Das Installieren signierter Pakete von SDK-Plugins folgt in einer späteren Phase (P5).
+Ein Plugin kommt als Paket (`.ewp`) in ein Wiki: gebaut und signiert mit `ewiki-plugin`, installiert unter
+*Administration → Plugins* oder mit `ewiki plugin sdk install` (siehe die Admin-Doku zu Plugins).
+
+## Ein neues Plugin: `ewiki-plugin`
+
+Das Werkzeug des SDK läuft ohne Wiki. Das SDK ist noch nicht als Modul veröffentlicht: Bauen Sie das Werkzeug aus
+einem Checkout (`cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin`) und lassen Sie neue Plugins
+auf den Checkout zeigen:
+
+```sh
+ewiki-plugin new --sdk PFAD/ZU/sdk acme.timesheet   # baut, besteht lint und seine Tests
+cd acme.timesheet && go mod tidy && go test ./...
+ewiki-plugin lint .                       # prüft wie das Wiki und nach den Regeln des Projekts
+ewiki-plugin test .                       # startet es wie das Wiki
+mkdir -p dist/bin/linux-amd64 && cp plugin.yaml dist/
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/bin/linux-amd64/acme.timesheet .
+ewiki-plugin pack dist acme.timesheet.ewp
+ewiki-plugin sign acme.timesheet.ewp IHR.key    # den Schlüssel macht ewiki-plugin keygen IHR
+```
+
+- `new` schreibt `plugin.yaml`, `main.go` mit einer ersten Aktion, `main_test.go`, `go.mod` und eine `README.md`. Es
+  schreibt nie in einen Ordner, der nicht leer ist. `--sdk ORDNER` nutzt eine lokale Kopie des SDK.
+- `lint` liest `plugin.yaml` genau wie das Wiki und prüft dazu die Regeln des Projekts: jeder Text auf Englisch und
+  Deutsch (auch die Titel der Einstellungen), eine freizügige Lizenz, Migrationen ohne Lücke nummeriert und nur mit
+  eigener Datenbank, kein Schlüssel und kein Token im Ordner, `gofmt` und `go vet`. Texte und Lizenz sind bei fremden
+  Plugins Warnungen; `--strict` macht sie zu Fehlern.
+- `test` baut das Plugin und startet es wie das Wiki: Handschlag mit der SHA-256 von `plugin.yaml`, `Start`, `Ping`,
+  jede `GET`-Aktion ohne Parameter als angemeldete Person (Status und Antwort-Schema wie im Manifest), `Stop` und das
+  Ende des Prozesses, wenn seine Standardeingabe schließt. Das Paket `plugintest` macht dasselbe in den eigenen
+  Go-Tests des Plugins.
 
 Das SDK wird die stabile Schnittstelle für Plugins, die als eigener, abgeschotteter Prozess neben Enterprise Wiki
 laufen: ein versionierter Vertrag (`ewiki.plugin.v1`, Protobuf über gRPC auf einem Unix-Socket), signierte Pakete,

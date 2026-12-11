@@ -335,5 +335,17 @@
  "template.d_wish_position": "Position",
  "template.d_wish_add": "Standard-Baustein hinzufügen",
  "template.d_wish_remove": "Entfernen",
- "template.d_wish_remove_named": "Standard-Baustein {name} entfernen"
+ "template.d_wish_remove_named": "Standard-Baustein {name} entfernen",
+ "template.d_rowbg_primary": "Hauptfarbe (z. B. eine Menüleiste)",
+ "template.d_lines": "Linien",
+ "template.d_line_top": "oben",
+ "template.d_line_bottom": "unten",
+ "template.d_line_start": "am Anfang (links)",
+ "template.d_line_end": "am Ende (rechts)",
+ "template.d_lines_help": "Eine feine Linie am Rand, in der Farbe der Rahmen; auf Kopf, Fuß und Hauptfarbe in der Farbe ihres Texts.",
+ "template.d_heading_style": "Art der Überschriften",
+ "template.d_heading_style_help": "Für die Überschriften der zweiten Ebene im Inhalt. Balken: die Hauptfarbe mit dem Text in ihrer Farbe.",
+ "template.d_heading_style_plain": "Schlicht",
+ "template.d_heading_style_underline": "Unterstrichen",
+ "template.d_heading_style_bar": "Balken"
 }
