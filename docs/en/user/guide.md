@@ -109,7 +109,7 @@ In the Markdown source, blocks are directives: `::toc{levels=3}` (without conten
 | Table of contents | lists the headings of the page with anchors |
 | Sub-pages | sub-categories and pages of this (or another) category |
 | Recently changed | the most recently changed pages |
-| Notice box | info, note, tip, warning or success, with title |
+| Notice box | info, note, tip, warning or success, with title; screen readers announce it as a note. *Neutral* is a plain box without that meaning (with a title a named region); its background and border come from the options of the block. *Color of the title bar* puts the title on a colored bar, in pairs of background and text color of the palette checked for contrast in light and dark |
 | Expand section | content that only appears after a click |
 | Status label | coloured label such as DONE |
 | Text colour and font | text colour, highlighting, font and size from the palette of the site (all combinations easily readable) |

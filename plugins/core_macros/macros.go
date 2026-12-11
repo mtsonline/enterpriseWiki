@@ -233,35 +233,54 @@ func recentFrom(ctx context.Context, mc content.MacroContext, n int) (string, er
 
 type panel struct{}
 
-var panelTypes = []string{"info", "note", "tip", "warning", "success"}
+// panelTypes: the first five carry a meaning (a note for screen readers);
+// neutral is a plain box without meaning, its colors and border come from
+// the block options (decision of 03.12.2026, for panels of imports).
+var panelTypes = []string{"info", "note", "tip", "warning", "success", "neutral"}
+
+// panelTitleColors are pairs of background and text color of the palette for
+// the title bar (contrast checked in light and dark): contrast goes before
+// the exact color of a source.
+var panelTitleColors = []string{"grey", "blue", "green", "yellow", "red", "orange", "purple", "teal"}
 
 func (panel) Name() string  { return "panel" }
 func (panel) Group() string { return "text" }
 func (panel) Labels() map[string]string {
-	return lm("Panel (info, note, warning, ...)", "Hinweis-Box (Info, Notiz, Warnung, …)")
+	return lm("Panel (info, note, warning, neutral, ...)", "Hinweis-Box (Info, Notiz, Warnung, neutral …)")
 }
 func (panel) Description() map[string]string {
-	return lm("Highlights content in a colored box.", "Hebt Inhalt in einer farbigen Box hervor.")
+	return lm("Highlights content in a colored box, or groups it in a neutral box.", "Hebt Inhalt in einer farbigen Box hervor oder fasst ihn in einer neutralen Box zusammen.")
 }
 func (panel) HasBody() bool { return true }
 func (panel) Params() []content.MacroParam {
 	return []content.MacroParam{
-		{Name: "type", Labels: lm("Type", "Art"), Type: "select", Options: panelTypes, Default: "info"},
+		{Name: "type", Labels: lm("Type", "Art"), Type: "select", Options: panelTypes, Default: "info",
+			OptionLabels: map[string]map[string]string{"neutral": lm("Neutral (colors and border in the options)", "Neutral (Farben und Rahmen in den Optionen)")}},
 		{Name: "title", Labels: lm("Title", "Titel"), Type: "text"},
+		{Name: "title_color", Labels: lm("Color of the title bar (empty: none)", "Farbe der Titelzeile (leer: keine)"), Type: "select", Options: append([]string{""}, panelTitleColors...),
+			OptionLabels: map[string]map[string]string{"": lm("None", "Keine"), "teal": lm("Teal", "Petrol")}},
 	}
 }
 func (panel) Render(_ context.Context, mc content.MacroContext) (string, error) {
 	t := mc.Params["type"]
-	ok := false
-	for _, x := range panelTypes {
-		ok = ok || x == t
-	}
-	if !ok {
+	if !slices.Contains(panelTypes, t) {
 		t = "info"
 	}
 	title := ""
-	if v := strings.TrimSpace(mc.Params["title"]); v != "" {
-		title = `<p class="ew-panel-title"><strong>` + esc(v) + `</strong></p>`
+	v := strings.TrimSpace(mc.Params["title"])
+	if v != "" {
+		cls := "ew-panel-title"
+		if c := mc.Params["title_color"]; slices.Contains(panelTitleColors, c) {
+			cls += " ew-panel-title--bar ew-panel-title--" + c
+		}
+		title = `<p class="` + cls + `"><strong>` + esc(v) + `</strong></p>`
+	}
+	if t == "neutral" {
+		// a plain box: a named region with its title, else just a box
+		if v != "" {
+			return `<section class="ew-macro-panel ew-macro-panel--neutral" aria-label="` + esc(v) + `">` + title + mc.Body + `</section>`, nil
+		}
+		return `<div class="ew-macro-panel ew-macro-panel--neutral">` + mc.Body + `</div>`, nil
 	}
 	return `<aside class="ew-macro-panel ew-macro-panel--` + t + `" role="note">` + title + mc.Body + `</aside>`, nil
 }
