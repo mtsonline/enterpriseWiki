@@ -1,6 +1,7 @@
 {
  "content.drawing.title": "Drawing",
  "content.drawing.surface": "Drawing surface",
+ "content.drawing.menu": "Menu of the drawing",
  "content.drawing.loading": "Loading the drawing tools …",
  "content.drawing.load_failed": "The drawing tools could not be loaded. Please try again.",
  "content.drawing.done": "Done",

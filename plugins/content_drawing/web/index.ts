@@ -189,7 +189,7 @@ function drawDialog(start: Body | null, withTexts: boolean, room: Room | null): 
     loadCanvas().then((m) => {
       surface.textContent = '';
       canvas = m.mountCanvas(surface, {
-        scene: start?.scene, lang: state.lang, dark: dark(), label: t('content.drawing.surface'),
+        scene: start?.scene, lang: state.lang, dark: dark(), label: t('content.drawing.surface'), menuLabel: t('content.drawing.menu'),
         live: room && !room.closed ? { collab: room.collab, color: room.color, changedByOthers: () => room.changedByOthers() } : undefined,
       });
       save.disabled = false;
