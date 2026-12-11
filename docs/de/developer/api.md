@@ -811,6 +811,14 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/call.bigbluebutton/calls/{id}/join` |
 | `GET` | `/api/v1/x/call.bigbluebutton/status` |
 | `POST` | `/api/v1/x/call.bigbluebutton/test` |
+| `GET` | `/api/v1/x/storage.nextcloud/me` |
+| `POST` | `/api/v1/x/storage.nextcloud/me/connect` |
+| `POST` | `/api/v1/x/storage.nextcloud/me/connect/finish` |
+| `DELETE` | `/api/v1/x/storage.nextcloud/me` |
+| `GET` | `/api/v1/x/storage.nextcloud/files` |
+| `POST` | `/api/v1/x/storage.nextcloud/import` |
+| `POST` | `/api/v1/x/storage.nextcloud/export` |
+| `POST` | `/api/v1/x/storage.nextcloud/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

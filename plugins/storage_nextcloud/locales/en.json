@@ -6,7 +6,7 @@
  "perm.storage.nextcloud.manage": "Manage Nextcloud Files",
  "perm.storage.nextcloud.manage_help": "Settings and connection test of the Nextcloud for files.",
  "storage.nextcloud.title": "Nextcloud Files",
- "storage.nextcloud.admin_help": "People connect their own Nextcloud in their profile and take files from it into the media library or save media to it, always with their own Nextcloud account.",
+ "storage.nextcloud.admin_help": "People connect their own Nextcloud in their profile. They take files from it into the media library and save media to it, always with their own Nextcloud account.",
  "storage.nextcloud.url": "Address of Nextcloud",
  "storage.nextcloud.url_help": "For example https://cloud.example.com",
  "storage.nextcloud.insecure_http": "Allow an address with http://",

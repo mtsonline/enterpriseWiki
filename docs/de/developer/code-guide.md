@@ -222,6 +222,7 @@ Alles außerhalb des Kerns ist ein Plugin. Die Beschreibung jedes Plugins steht 
 | [`security_crowdsec`](../../../plugins/security_crowdsec/) | `security.crowdsec` | CrowdSec |
 | [`signature_passkey`](../../../plugins/signature_passkey/) | `signature.passkey` | Signature with passkey |
 | [`signature_smime`](../../../plugins/signature_smime/) | `signature.smime` | S/MIME; Widerruf der Zertifikate in [`revocation.go`](../../../plugins/signature_smime/revocation.go) |
+| [`storage_nextcloud`](../../../plugins/storage_nextcloud/) | `storage.nextcloud` | Nextcloud-Dateien: Routen (verbinden, durchsuchen, holen, speichern) in [`plugin.go`](../../../plugins/storage_nextcloud/plugin.go), Login Flow v2, WebDAV und das Entfernen des App-Passworts in [`dav.go`](../../../plugins/storage_nextcloud/dav.go); die Dateiquelle des Hochlade-Dialogs und die Aktion an einem Medium in [`web/index.ts`](../../../plugins/storage_nextcloud/web/index.ts) (Erweiterungspunkte `registerFileSource`, `registerMediumAction` in `web/src/components/media.ts`) |
 | [`theme_cms`](../../../plugins/theme_cms/) | `theme.cms` | CMS / website template |
 | [`theme_cms_modern`](../../../plugins/theme_cms_modern/) | `theme.cms.modern` | Website template – modern |
 | [`theme_wiki`](../../../plugins/theme_wiki/) | `theme.wiki` | Wiki template |

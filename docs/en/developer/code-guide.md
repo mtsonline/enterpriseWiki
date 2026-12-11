@@ -222,6 +222,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`security_crowdsec`](../../../plugins/security_crowdsec/) | `security.crowdsec` | CrowdSec |
 | [`signature_passkey`](../../../plugins/signature_passkey/) | `signature.passkey` | Signature with passkey |
 | [`signature_smime`](../../../plugins/signature_smime/) | `signature.smime` | S/MIME; revocation of the certificates in [`revocation.go`](../../../plugins/signature_smime/revocation.go) |
+| [`storage_nextcloud`](../../../plugins/storage_nextcloud/) | `storage.nextcloud` | Nextcloud Files: routes (connect, browse, take, save) in [`plugin.go`](../../../plugins/storage_nextcloud/plugin.go), Login Flow v2, WebDAV and the removal of the app password in [`dav.go`](../../../plugins/storage_nextcloud/dav.go); the file source of the upload dialog and the action on a medium in [`web/index.ts`](../../../plugins/storage_nextcloud/web/index.ts) (extension points `registerFileSource`, `registerMediumAction` in `web/src/components/media.ts`) |
 | [`theme_cms`](../../../plugins/theme_cms/) | `theme.cms` | CMS / website template |
 | [`theme_cms_modern`](../../../plugins/theme_cms_modern/) | `theme.cms.modern` | Website template – modern |
 | [`theme_wiki`](../../../plugins/theme_wiki/) | `theme.wiki` | Wiki template |
