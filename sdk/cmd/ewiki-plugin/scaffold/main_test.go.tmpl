@@ -1,0 +1,41 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// TestStartAndPing: a plugin reports OK only while it is started.
+func TestStartAndPing(t *testing.T) {
+	s := &server{}
+	ctx := context.Background()
+	if res, _ := s.Ping(ctx, &pluginv1.PingRequest{}); res.GetState() == pluginv1.PingResponse_STATE_OK {
+		t.Fatal("OK before Start")
+	}
+	if _, err := s.Start(ctx, &pluginv1.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := s.Ping(ctx, &pluginv1.PingRequest{}); res.GetState() != pluginv1.PingResponse_STATE_OK {
+		t.Fatalf("after Start: %v", res.GetState())
+	}
+}
+
+// TestHello: GET hello answers with the name of the person who asks.
+func TestHello(t *testing.T) {
+	req := httptest.NewRequest("GET", "/hello", nil)
+	req = req.WithContext(plugin.WithCall(req.Context(), &pluginv1.CallContext{
+		Principal: &pluginv1.Principal{Person: &pluginv1.PersonRef{Username: "anna"}}}))
+	rec := httptest.NewRecorder()
+	(&server{}).mux().ServeHTTP(rec, req)
+	var out struct {
+		Hello string `json:"hello"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Hello != "anna" {
+		t.Fatalf("GET hello: %d %s", rec.Code, rec.Body)
+	}
+}

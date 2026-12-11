@@ -10,6 +10,36 @@ Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und sprich
 - Einen Linux-Server mit Landlock im Kernel. Ohne Landlock startet das Wiki kein Plugin, außer der Betreiber setzt `plugins.sandbox: off` (siehe die Admin-Doku zu Plugins). Netz und Signale sperrt zusätzlich ein seccomp-Filter auf jedem Kernel (siehe unten).
 - Ein Wiki, dessen `config.yaml` Sie ändern dürfen, zum Beispiel eines, das mit `./scripts/build.sh` und `./bin/ewiki serve` läuft.
 
+## Ein neues Plugin anlegen
+
+`ewiki-plugin new` legt ein Plugin an, das sofort baut und `lint` und seine eigenen Tests besteht:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
+cd ../acme.timesheet && go mod tidy && go test ./...
+ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als Fehler
+ewiki-plugin test .           # startet das Plugin wie das Wiki
+```
+
+- **`new`** schreibt `plugin.yaml` (ein Recht, eine Aktion `GET hello`, alle Texte auf Englisch und Deutsch), `main.go`, `main_test.go`, `go.mod` (mit `replace` auf das SDK, solange es nicht veröffentlicht ist) und eine `README.md` mit den nächsten Schritten. Es schreibt nie in einen Ordner, der nicht leer ist; die ID muss der Namensraum-Regel folgen, `core.` ist dem Kern vorbehalten.
+- **`lint`** liest `plugin.yaml` genau wie das Wiki (`manifest.Load`) und nennt jeden Fund mit Datei und dem, was zu tun ist. Dazu prüft es:
+  - jeden Text auf Englisch und Deutsch, auch die Titel der Einstellungen (`x-ewiki-i18n`);
+  - eine freizügige Lizenz;
+  - Migrationen fortlaufend nummeriert und nur mit eigener Datenbank (`database: true`);
+  - keinen privaten Schlüssel, keine `.key`-Datei und kein Token im Ordner;
+  - `gofmt` und `go vet`.
+
+  Texte und Lizenz sind bei Plugins anderer Anbieter Warnungen; `--strict` macht sie zu Fehlern (so gelten sie für die Plugins des Projekts).
+- **`test`** baut das Plugin (oder nimmt das Programm aus `--program`) und startet es als echten Prozess wie das Wiki. Es prüft:
+  - den Handschlag: Startgeheimnis, Plugin-ID und die SHA-256 von `plugin.yaml` (ein Programm, das mit einer anderen `plugin.yaml` gebaut wurde, wird abgewiesen);
+  - `Start` und `Ping` (der Zustand muss OK sein);
+  - jede `GET`-Aktion ohne Pfad- und Pflicht-Parameter, aufgerufen als angemeldete Person: Der Status muss `success_status` sein, die Antwort muss zum Antwort-Schema passen;
+  - `Stop` und das Ende des Prozesses, wenn seine Standardeingabe schließt.
+
+  Aktionen, die Daten ändern oder Parameter brauchen, prüfen die eigenen Tests des Plugins; dafür gibt es das Paket [`plugintest`](../../../sdk/plugintest/plugintest.go) (`Start`, `Do`, `Close`). Rechte, Proxy und die Dienste des Wirts prüft nur ein Wiki. Ein Plugin mit eigener Datenbank bekommt mit `--database URL` ein Schema, in dem die Migrationen schon angewendet sind.
+- Das Paket baut `pack` aus dem Programm, nicht aus den Quellen (siehe [Paket bauen](#paket-bauen)); die `README.md` des neuen Plugins nennt die Befehle.
+
 ## Das Beispiel-Plugin
 
 [`sdk/examples/hello`](../../../sdk/examples/hello) ist das kleinste vollständige Plugin; die Tests des Wikis starten es als echten Prozess. Beginnen Sie mit einer Kopie. Es hat zwei Dateien:
@@ -234,6 +264,6 @@ Eine Signatur, die nicht stimmt, eine abgelaufene oder nicht passende Bestätigu
 
 ## Testen
 
-- Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen.
+- Unit-Tests des Plugins: das Manifest mit `manifest.Load` laden und den Handler mit `net/http/httptest` testen; `plugin.WithCall` gibt einer Anfrage die fragende Person mit (wie `main_test.go` eines neuen Plugins zeigt).
 - Im Repository starten die Tests des Wikis `sdk/examples/hello` als echten Prozess: `internal/sdkhost` (Handschlag, Abschottung, Proxy), `internal/sdkplugins` (Entwicklungsmodus) und `TestSDKPluginCalls` in `internal/server` (der ganze Weg über die API). Der Browser-Test ruft seine Aktionen aus der Administration auf.
 - `TestSDKPluginDatabase` in `internal/server` startet `sdk/examples/notes` mit seiner Datenbank; `internal/plugindb` prüft Rolle, Vermittler, Grenzen und Migrationen gegen ein echtes PostgreSQL.
