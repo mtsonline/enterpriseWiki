@@ -19,7 +19,7 @@ actions:
         en: Show whether your account is linked to Nextcloud Talk
         de: "Anzeigen, ob Ihr Konto mit Nextcloud Talk verbunden ist"
     signed_in: true
-    cli: {command: [me, talk]}
+    cli: {command: [me, talk, show]}
     ui: {entry: /app/profile}
     examples:
       - name: default

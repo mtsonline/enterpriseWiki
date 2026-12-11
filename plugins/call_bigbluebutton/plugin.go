@@ -248,7 +248,7 @@ func (p *Plugin) routes() {
 		if err := host.RequirePerm(r, id+".call"); err != nil {
 			return nil, err
 		}
-		if identity.From(r.Context()).UserID == 0 {
+		if identity.From(r.Context()).ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		var in struct {
@@ -268,7 +268,7 @@ func (p *Plugin) routes() {
 	// GET /calls: the valid calls one may join
 	// action: call.bigbluebutton.calls
 	host.Handle("GET", "/calls", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		uid := identity.From(r.Context()).UserID
+		uid := identity.From(r.Context()).ID()
 		if uid == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
@@ -288,7 +288,7 @@ func (p *Plugin) routes() {
 	// (?redirect=1: answers with a redirect, the link of the invitation)
 	// action: call.bigbluebutton.join
 	host.Handle("GET", "/calls/{id}/join", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if identity.From(r.Context()).UserID == 0 {
+		if identity.From(r.Context()).ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		callID, err := h.PathID(r, "id")
@@ -327,7 +327,7 @@ func (p *Plugin) routes() {
 	// GET /status: whether BigBlueButton is set up (for the menu on names)
 	// action: call.bigbluebutton.status
 	host.Handle("GET", "/status", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if identity.From(r.Context()).UserID == 0 {
+		if identity.From(r.Context()).ID() == 0 {
 			return nil, apperr.ErrUnauthorized
 		}
 		c, _ := p.client()
