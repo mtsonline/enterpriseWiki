@@ -4312,5 +4312,7 @@
  "plugins.revocations.file_help": "Die Datei des Projekts. Das Wiki prüft ihre Signatur und ob sie neuer ist als die Liste, die es hat.",
  "plugins.revocations.take": "Liste übernehmen",
  "plugins.revocations.taken": "Sperrliste {serial} übernommen.",
- "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}."
+ "plugins.revocations.taken_off": "Sperrliste {serial} übernommen. Abgeschaltet: {plugins}.",
+ "settings.image_widths": "Größen der Bilder in Seiten (Pixel)",
+ "settings.image_widths_help": "Der Browser lädt die kleinste Größe, die den Platz eines Bildes der Medienbibliothek füllt; ein Handy spart Daten. Bis zu 6 steigende Breiten von 160 bis 4000, mit Kommas getrennt. Leer: 480, 960, 1600. 0: aus."
 }

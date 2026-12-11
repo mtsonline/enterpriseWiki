@@ -4312,5 +4312,7 @@
  "plugins.revocations.file_help": "The file from the project. The wiki checks its signature and that it is newer than the list it has.",
  "plugins.revocations.take": "Take the list",
  "plugins.revocations.taken": "Revocation list {serial} taken.",
- "plugins.revocations.taken_off": "Revocation list {serial} taken. Switched off: {plugins}."
+ "plugins.revocations.taken_off": "Revocation list {serial} taken. Switched off: {plugins}.",
+ "settings.image_widths": "Sizes of images in pages (pixels)",
+ "settings.image_widths_help": "The browser loads the smallest size that fills the place of an image of the media library; a phone saves data. Up to 6 rising widths from 160 to 4000, separated by commas. Empty: 480, 960, 1600. 0: off."
 }

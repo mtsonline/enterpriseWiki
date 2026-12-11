@@ -60,6 +60,7 @@ Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-ut
 | `form_allow` | Dienste, an die der Baustein *Newsletter-Anmeldung (extern)* die E-Mail-Adresse der lesenden Person senden darf, als Origin (`https://news.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `form-action` für sie. Auch unter *Administration → Einstellungen → Medien* | leer (kein Formular sendet etwas nach außen) |
 | `image_allow` | Server, deren Bilder Inhalte zeigen dürfen, als Origin (`https://images.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `img-src` für sie. Ein Bild eines anderen Servers zeigt stattdessen einen Hinweis mit Link: Ein Browser, der es lädt, verrät dem Server, wer die Seite liest und wann. Auch unter *Administration → Einstellungen → Medien* | leer (Bilder nur aus dem Wiki) |
 | `image_allow_all` | Bilder aller Server erlauben (`img-src https:`); nicht empfohlen | `false` |
+| `image_widths` | Breiten in Pixel, in denen Bilder der Medienbibliothek in Seiten angeboten werden (`srcset`): Der Browser lädt die kleinste, die ihren Platz füllt; die Seite hält den Platz des Bildes frei, bevor es geladen ist (Breite und Höhe aus der Medienbibliothek). Bis zu 6 steigende Breiten von 160 bis 4000; `[0]` schaltet es aus. Jede Breite ist eine Größe im Cache je Bild. Auch unter *Administration → Einstellungen → Medien* | `[480, 960, 1600]` |
 
 Details: [Office-Programme](office.md).
 
