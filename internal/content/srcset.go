@@ -172,17 +172,3 @@ func responsiveImages(widths []int, dims imageDims, src string) string {
 	}
 	return out.String()
 }
-
-// tagString writes a start tag with its attributes escaped.
-func tagString(tok xhtml.Token) string {
-	var b strings.Builder
-	b.WriteString("<" + tok.Data)
-	for _, a := range tok.Attr {
-		b.WriteString(" " + a.Key + `="` + html.EscapeString(a.Val) + `"`)
-	}
-	if tok.Type == xhtml.SelfClosingTagToken {
-		b.WriteString("/")
-	}
-	b.WriteString(">")
-	return b.String()
-}
