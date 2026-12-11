@@ -600,7 +600,7 @@ Sie öffnen die Personen, die Sie finden dürfen: sich selbst, die Mitglieder Ih
 
 **Ihre E-Mail-Adresse:** Die Administration legt fest, wer Adressen sieht (alle Angemeldeten, nur mit einem Recht oder niemand). Wenn sie es erlaubt, können Sie Ihre eigene Adresse im Profil verbergen (*Visitenkarte* → *Meine E-Mail-Adresse verbergen*); dann sieht sie niemand sonst auf Ihrer Seite und im Menü. Team-Seiten sind davon nicht betroffen: Dort wählt, wer die Team-Seite gestaltet, was sie zeigt.
 
-**Videoanrufe:** Ist BigBlueButton eingerichtet, bietet das Menü an einem Namen *Videoanruf (BigBlueButton)*. Der Anruf öffnet sich in einem neuen Tab mit Ihnen als Moderation; die Person bekommt eine Einladung (im Wiki, per E-Mail und in einem verbundenen Chat), deren Link nur sie beitreten lässt, standardmäßig 12 Stunden lang.
+**Videoanrufe:** Ist BigBlueButton eingerichtet, bietet das Menü an einem Namen *Videoanruf (BigBlueButton)*. Der Anruf öffnet sich in einem neuen Tab mit Ihnen als Moderation; die Person bekommt eine Einladung (im Wiki, per E-Mail und in einem verbundenen Chat), deren Link nur sie beitreten lässt, standardmäßig 12 Stunden lang. *Mein Profil* zeigt die Anrufe, zu denen Sie eingeladen sind und denen Sie noch beitreten können.
 
 ## Barrierefreiheit
 

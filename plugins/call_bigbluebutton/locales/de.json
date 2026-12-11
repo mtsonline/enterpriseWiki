@@ -24,5 +24,8 @@
  "call.bigbluebutton.call": "Videoanruf (BigBlueButton)",
  "call.bigbluebutton.started": "Der Anruf hat in einem neuen Tab begonnen; {name} ist eingeladen.",
  "call.bigbluebutton.popup_blocked": "Der Browser hat den neuen Tab blockiert. Hier geht es zum Anruf:",
- "call.bigbluebutton.open": "Dem Anruf beitreten"
+ "call.bigbluebutton.open": "Dem Anruf beitreten",
+ "call.bigbluebutton.my_calls": "Videoanrufe, zu denen Sie eingeladen sind",
+ "call.bigbluebutton.join": "{name} beitreten",
+ "call.bigbluebutton.until": "(gültig bis {date})"
 }
