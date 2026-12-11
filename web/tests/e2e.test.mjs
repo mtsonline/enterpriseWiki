@@ -1339,6 +1339,39 @@ test('editor: macros with parts, pictures of blocks, preview keeps the work, lea
   }
 });
 
+test('page properties: a block in the content shows chosen properties formatted, the properties above the content only while editing', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Props ${run}` } })).id;
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key: 'phase', type: 'status', show_on_page: true, labels: { en: 'Phase', de: 'Phase' },
+    options: { choices: [{ value: 'Plan', color: 'blue' }, { value: 'Build', color: 'yellow' }] } });
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key: 'budget', type: 'integer', show_on_page: true, labels: { en: 'Budget', de: 'Budget' } });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Bridge ${run}`,
+    body: { format: 'markdown', source: 'Facts:\n\n::pageproperties{show=selected keys="budget,phase"}\n' },
+    fields: { 'core.properties': { values: { phase: 'Build', budget: 4200 } } } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  // the block: the chosen properties in their order, formatted like above the content
+  const block = page.locator('.ew-content .ewprop-block');
+  await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
+  assert.deepEqual(await block.locator('th[scope=row]').allTextContents(), ['Budget', 'Phase']);
+  await page.locator('section.ewprop').waitFor();
+  await a11y('block of page properties');
+  // the properties above the content only while editing (option of the placement)
+  try {
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
+      { block: 'core.properties', position: 'element-header', sort: 105, options: { edit_only: true }, include_pages: true },
+    ] });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
+    assert.equal(await page.locator('section.ewprop').count(), 0, 'not shown while reading');
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    await page.locator('section.ewprop').waitFor();
+  } finally {
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
+  }
+});
+
 test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () => {
   await newPage('core.html', `Visual ${run}`);
   const ed = page.locator('.ewe-prose');

@@ -102,3 +102,9 @@
 .ewprop-cfg-list .ew-input { width: auto; }
 .ewprop-cfg-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
 .ewprop-cfg-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0; }
+
+/* block "Page properties" in the content */
+.ewprop-block { margin: 1rem 0; }
+.ewprop-block-title { margin: 0 0 .25rem; }
+.ewprop-inline-label { font-weight: 600; }
+.ewprop-values { margin: 0; padding-inline-start: 1.25rem; }
