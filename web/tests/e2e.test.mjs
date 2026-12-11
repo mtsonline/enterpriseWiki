@@ -8996,12 +8996,14 @@ test('images in pages in several sizes: set in the settings, the browser takes a
     } finally {
       await page.setViewportSize(size);
     }
-    // a wrong entry is refused with a message
+    // a wrong entry is refused with a message (the 400 is expected)
     await page.goto(`${BASE}/app/admin/settings`);
     await idle();
+    const logged = errors.length;
     await page.getByLabel(/^(sizes of images in pages|größen der bilder in seiten)/i).fill('600, 300');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     await page.locator('.ew-form-alert, .ew-toast', { hasText: /image_widths/ }).first().waitFor();
+    errors.splice(logged, errors.length - logged, ...errors.slice(logged).filter((e) => !/status of 400/.test(e)));
   } finally {
     await call('PUT', '/api/v1/admin/settings', { media: { ...before, image_widths: before.image_widths ?? [] } });
     await call('DELETE', `/api/v1/elements/${el.id}`);
