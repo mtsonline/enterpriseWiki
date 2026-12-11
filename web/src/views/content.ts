@@ -505,6 +505,14 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     errorPage(main, e, { type: 'element', id });
     return;
   }
+  // a link element (content.Linker): readers go where it leads at once;
+  // people who may edit it see the entry with a note (and the editing mode
+  // never leaves). Only a path of the wiki or an http(s) address is followed.
+  if (el.link && !state.editMode && !el.permissions?.includes('edit') && /^(https?:\/\/|\/(?![/\\]))/i.test(el.link)) {
+    if (el.link.startsWith('/')) navigate(el.link, { replace: true });
+    else location.replace(el.link);
+    return;
+  }
   // a page from another category: the page shows the original (its title,
   // content, translations and actions, with the permissions of the reader)
   // in the place of the reference, which keeps its category, path and
@@ -556,6 +564,7 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     classificationNotice({ ...cat.category, effective_classification: Math.max(cat.category.effective_classification ?? 0, el.classification ?? 0) }),
     archivedNotice(cat.category),
     el.hidden && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.hidden_note')) : null,
+    el.link && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.link_note')) : null,
     ref && ref.id !== el.id ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.ref_note'), ' ',
       h('a', { href: el.url || `/e/${el.id}`, class: 'ew-btn ew-btn--secondary ew-btn--small' }, t('element.open_original'))) : null,
     elementRightsNote(el),

@@ -118,6 +118,16 @@ type Reference interface {
 	Source(body json.RawMessage) int64
 }
 
+// Linker is implemented by element types that lead somewhere else: a link
+// element is an entry in categories and lists (title, description, preview
+// image) that leads to another page or to an external address. Target is
+// where it leads, checked with the permissions of the viewer: "" when it
+// names nothing the viewer may follow. The interface takes readers there;
+// people who may edit the entry see where it leads.
+type Linker interface {
+	Target(ctx context.Context, rc RenderContext, body json.RawMessage) string
+}
+
 // unlisted reports whether elements of the type are always hidden.
 // Unlisted reports whether elements of a type are never listed (blocks,
 // shown only where they are placed).
