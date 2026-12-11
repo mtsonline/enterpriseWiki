@@ -1557,5 +1557,12 @@
  "Microsoft Teams: %s": "Microsoft Teams: %s",
  "Microsoft Teams: the address %s must start with https://": "Microsoft Teams: Die Adresse %s muss mit https:// beginnen.",
  "Microsoft Teams: the app id and the tenant id are GUIDs": "Microsoft Teams: App-ID und Mandanten-ID sind GUIDs.",
- "link to Microsoft Teams not found": "Es gibt keine Verbindung zu Microsoft Teams."
+ "link to Microsoft Teams not found": "Es gibt keine Verbindung zu Microsoft Teams.",
+ "BigBlueButton is not set up: enter the address of its API and the shared secret": "BigBlueButton ist nicht eingerichtet: Tragen Sie die Adresse seiner API und das gemeinsame Geheimnis ein.",
+ "BigBlueButton: %s": "BigBlueButton: %s",
+ "BigBlueButton: the address is not valid": "BigBlueButton: Die Adresse ist nicht gültig.",
+ "BigBlueButton: the address must start with https://": "BigBlueButton: Die Adresse muss mit https:// beginnen.",
+ "at most %d people per call": "höchstens %d Personen je Anruf",
+ "call not found": "Den Anruf gibt es nicht, oder Sie sind nicht eingeladen.",
+ "choose at least one person to call": "Wählen Sie mindestens eine Person für den Anruf."
 }

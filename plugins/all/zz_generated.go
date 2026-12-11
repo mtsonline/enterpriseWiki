@@ -8,6 +8,7 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/auth_local"
 	_ "github.com/mtsonline/enterprisewiki/plugins/auth_oidc"
 	_ "github.com/mtsonline/enterprisewiki/plugins/auth_shib"
+	_ "github.com/mtsonline/enterprisewiki/plugins/call_bigbluebutton"
 	_ "github.com/mtsonline/enterprisewiki/plugins/chat_nextcloud"
 	_ "github.com/mtsonline/enterprisewiki/plugins/chat_teams"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_blog"

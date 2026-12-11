@@ -600,6 +600,8 @@ You may open the people you may find: yourself, the members of your own groups a
 
 **Your e-mail address:** the administration decides who sees addresses (everybody signed in, only with a permission, or nobody). If it allows it, you can hide your own address in your profile (*Business card* → *Hide my e-mail address*); then nobody else sees it on your page and in the menu. Team pages are not affected: whoever builds a team page chooses there what it shows.
 
+**Video calls:** if BigBlueButton is set up, the menu on a name offers *Video call (BigBlueButton)*. The call opens in a new tab with you as moderator; the person gets an invitation (in the wiki, by e-mail and in a linked chat) whose link lets only them join, for 12 hours by default.
+
 ## Accessibility
 
 The interface can be operated completely by keyboard (Tab, Shift+Tab, Enter, Space, Esc closes dialogs and menus). With **Skip to content** (first Tab key) you skip the navigation. All controls are labelled for screen readers, status messages are announced, and after a page change the focus jumps to the heading.

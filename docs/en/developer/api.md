@@ -806,6 +806,11 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `DELETE` | `/api/v1/x/chat.teams/me` |
 | `GET` | `/api/v1/x/chat.teams/status` |
 | `POST` | `/api/v1/x/chat.teams/test` |
+| `POST` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls/{id}/join` |
+| `GET` | `/api/v1/x/call.bigbluebutton/status` |
+| `POST` | `/api/v1/x/call.bigbluebutton/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |
