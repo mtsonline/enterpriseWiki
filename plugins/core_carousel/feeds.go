@@ -3,6 +3,8 @@ package core_carousel
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,11 +33,76 @@ func (p *Plugin) fetchAll(ctx context.Context) error {
 	return nil
 }
 
+// inflight are the fetches running now, per carousel: a second fetch of
+// the same feeds with the same permission waits for the running one and
+// takes its result instead of loading feeds and images again (saving a
+// carousel fetches in the background; "Refresh" right after would else
+// load every image twice).
+type inflight struct {
+	mu  sync.Mutex
+	run map[int64]*fetchRun
+}
+
+// fetchRun is one fetch of the feeds of a carousel.
+type fetchRun struct {
+	feeds        []string
+	allowPrivate bool
+	waiters      int // fetches waiting for this one (read by the tests)
+	done         chan struct{}
+	err          error
+}
+
+// do runs fetch for a carousel once at a time: while a fetch of the same
+// feeds runs it waits for it and returns its result; a fetch of other feeds
+// (the carousel was changed meanwhile) waits for the running one to end
+// and then runs anew.
+func (f *inflight) do(ctx context.Context, id int64, feeds []string, allowPrivate bool, fetch func() error) error {
+	for {
+		f.mu.Lock()
+		cur := f.run[id]
+		if cur == nil {
+			run := &fetchRun{feeds: slices.Clone(feeds), allowPrivate: allowPrivate, done: make(chan struct{})}
+			if f.run == nil {
+				f.run = map[int64]*fetchRun{}
+			}
+			f.run[id] = run
+			f.mu.Unlock()
+			// the result is set before the run ends, so a fetch that waits
+			// on it never starts another one for the same feeds
+			defer func() {
+				f.mu.Lock()
+				delete(f.run, id)
+				f.mu.Unlock()
+				close(run.done)
+			}()
+			run.err = fetch()
+			return run.err
+		}
+		same := cur.allowPrivate == allowPrivate && slices.Equal(cur.feeds, feeds)
+		cur.waiters++
+		f.mu.Unlock()
+		select {
+		case <-cur.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if same {
+			return cur.err
+		}
+	}
+}
+
+// fetchCarousel fetches the feeds of a carousel, once at a time (inflight).
 func (p *Plugin) fetchCarousel(ctx context.Context, c Carousel) error {
 	// two stages: config.yaml (feeds.allow_private) decides whether internal
 	// addresses may be allowed at all, the setting of the carousel whether
 	// it uses that permission
 	allowPrivate := c.AllowPrivate && p.host.Config.Get().Feeds.AllowPrivate
+	return p.fetching.do(ctx, c.ID, c.Feeds, allowPrivate, func() error { return p.fetchFeeds(ctx, c, allowPrivate) })
+}
+
+// fetchFeeds fetches the feeds of a carousel and stores their items.
+func (p *Plugin) fetchFeeds(ctx context.Context, c Carousel, allowPrivate bool) error {
 	var firstErr error
 	for _, f := range c.Feeds {
 		items, err := feedfetch.Fetch(ctx, f, allowPrivate)
