@@ -75,7 +75,7 @@ Die CI prüft bei jedem Build mit `go run ./tools/notices -check`, dass alle ein
 des Frontends (`web/package-lock.json`; ausgenommen reine Testwerkzeuge wie axe-core und Playwright) eine erlaubte Lizenz
 haben:
 
-- **Erlaubt**: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, Zlib, Unlicense/CC0; Schriften unter OFL-1.1; Daten unter der Unicode License v3 (Unicode-3.0, z. B. die Namen der Emoji aus Unicode CLDR).
+- **Erlaubt**: MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, ISC, Zlib, Unlicense/CC0, BlueOak-1.0.0, Python-2.0, BSL-1.0; Daten, Bilder und Icons auch unter CC-BY-4.0 (Namensnennung in den Hinweisen); Schriften unter OFL-1.1; Daten unter der Unicode License v3 (Unicode-3.0, z. B. die Namen der Emoji aus Unicode CLDR).
 - **Nur nach Prüfung**: MPL-2.0 (Änderungen an diesen Dateien müssen offengelegt werden).
 - **Nicht erlaubt** im Programm: GPL, LGPL, AGPL (würden die BSL-Lizenzierung unmöglich machen), SSPL, BSL/„Source
   available“-Lizenzen Dritter, Lizenzen mit Nutzungsbeschränkungen (z. B. „non-commercial“), Code ohne Lizenz.
