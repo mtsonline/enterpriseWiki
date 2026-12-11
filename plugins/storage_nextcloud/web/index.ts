@@ -31,7 +31,7 @@ function browse(mode: 'file' | 'folder'): Promise<Entry | null> {
   return new Promise((resolve) => {
     let result: Entry | null = null;
     const where = h('p', { 'aria-live': 'polite' });
-    const list = h('ul', { class: 'ewsn-list' });
+    const list = h('ul');
     let current = '/';
     const show = async (dir: string): Promise<void> => {
       list.replaceChildren(h('li', null, '…'));

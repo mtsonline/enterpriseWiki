@@ -1578,5 +1578,18 @@
  "invalid path": "Ungültiger Pfad",
  "sign-in in Nextcloud not found": "Anmeldung in Nextcloud nicht gefunden (bitte neu beginnen)",
  "the sign-in in Nextcloud belongs to another server: start connecting again": "Die Anmeldung in Nextcloud gehört zu einem anderen Server: Beginnen Sie die Verbindung neu",
- "this medium may only be viewed, not downloaded": "Dieses Medium darf nur angesehen, nicht heruntergeladen werden"
+ "this medium may only be viewed, not downloaded": "Dieses Medium darf nur angesehen, nicht heruntergeladen werden",
+ "Microsoft Entra refused the app registration (%d): check tenant, client id and secret": "Microsoft Entra hat die App-Registrierung abgelehnt (%d): Prüfen Sie Mandant, Client-ID und Geheimnis",
+ "Microsoft refused the connection: connect OneDrive and SharePoint again (profile)": "Microsoft hat die Verbindung abgelehnt: Verbinden Sie OneDrive und SharePoint neu (Profil)",
+ "OneDrive and SharePoint are not set up: enter the app registration of Microsoft Entra": "OneDrive und SharePoint sind nicht eingerichtet: Tragen Sie die App-Registrierung von Microsoft Entra ein",
+ "OneDrive and SharePoint: %s": "OneDrive und SharePoint: %s",
+ "OneDrive and SharePoint: the address %s is not valid": "OneDrive und SharePoint: Die Adresse %s ist ungültig",
+ "OneDrive and SharePoint: the address %s must start with https://": "OneDrive und SharePoint: Die Adresse %s muss mit https:// beginnen",
+ "OneDrive and SharePoint: the tenant id and the client id are GUIDs": "OneDrive und SharePoint: Mandanten-ID und Client-ID sind GUIDs",
+ "a file with this name exists in this folder": "In diesem Ordner gibt es schon eine Datei mit diesem Namen",
+ "choose a file, not a folder": "Wählen Sie eine Datei, keinen Ordner",
+ "connect OneDrive and SharePoint first (profile)": "Verbinden Sie zuerst OneDrive und SharePoint (Profil)",
+ "connection to OneDrive and SharePoint not found": "Verbindung zu OneDrive und SharePoint nicht gefunden",
+ "file or folder in OneDrive or SharePoint not found": "Datei oder Ordner in OneDrive oder SharePoint nicht gefunden",
+ "invalid location": "Ungültiger Ort"
 }
