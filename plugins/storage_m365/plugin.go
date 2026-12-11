@@ -58,8 +58,9 @@ const (
 	flowTTL = 10 * time.Minute
 	// scopes are the delegated permissions: the own files and those shared
 	// with the person (write), the sites and libraries the person may read,
-	// the own profile and a refresh token. None needs the consent of an
-	// administrator of the tenant.
+	// the own profile and a refresh token. By Microsoft none needs the
+	// consent of an administrator (a tenant may still restrict the consent
+	// of users).
 	scopes = "offline_access User.Read Files.ReadWrite.All Sites.Read.All"
 )
 

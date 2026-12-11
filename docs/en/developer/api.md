@@ -819,6 +819,15 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/x/storage.nextcloud/import` |
 | `POST` | `/api/v1/x/storage.nextcloud/export` |
 | `POST` | `/api/v1/x/storage.nextcloud/test` |
+| `GET` | `/api/v1/x/storage.m365/me` |
+| `POST` | `/api/v1/x/storage.m365/me/connect` |
+| `GET` | `/api/v1/x/storage.m365/callback` |
+| `DELETE` | `/api/v1/x/storage.m365/me` |
+| `GET` | `/api/v1/x/storage.m365/files` |
+| `POST` | `/api/v1/x/storage.m365/import` |
+| `POST` | `/api/v1/x/storage.m365/export` |
+| `GET` | `/api/v1/x/storage.m365/status` |
+| `POST` | `/api/v1/x/storage.m365/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

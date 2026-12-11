@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { createHmac, generateKeyPairSync } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11582,6 +11582,130 @@ test('Nextcloud Files: connect in the profile, take a file into the media librar
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.nextcloud': before } });
     nc.close();
+  }
+});
+
+test('OneDrive and SharePoint: connect at Microsoft and back, take a file from OneDrive, save a medium in a SharePoint library, end the connection', async () => {
+  // Microsoft Entra and Graph for the test: authorization code with PKCE, OneDrive with a photo, one followed site with a library
+  const tenant = '11111111-2222-3333-4444-555555555555';
+  const client = '66666666-7777-8888-9999-000000000000';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
+  const saved = new Map();
+  let challenge = '';
+  let code = '';
+  let access = '';
+  const ms = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const base = `http://127.0.0.1:${ms.address().port}`;
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const json = (status, v) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(v)); };
+      if (u.pathname === `/${tenant}/oauth2/v2.0/authorize`) {
+        // the person signs in and allows the access: back to the wiki with a code
+        challenge = u.searchParams.get('code_challenge') ?? '';
+        code = `code-${run}-${Date.now()}`;
+        res.statusCode = 302;
+        res.setHeader('Location', `${u.searchParams.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(u.searchParams.get('state') ?? '')}`);
+        res.end();
+        return;
+      }
+      if (u.pathname === `/${tenant}/oauth2/v2.0/token`) {
+        const f = new URLSearchParams(body.toString());
+        if (f.get('client_id') !== client || f.get('client_secret') !== `secret-${run}`) { json(401, { error: 'invalid_client' }); return; }
+        if (f.get('grant_type') === 'client_credentials') { json(200, { token_type: 'Bearer', access_token: 'app', expires_in: 3600 }); return; }
+        const verifier = f.get('code_verifier') ?? '';
+        if (f.get('grant_type') === 'authorization_code' && (f.get('code') !== code || createHash('sha256').update(verifier).digest('base64url') !== challenge)) { json(400, { error: 'invalid_grant' }); return; }
+        access = `at-${run}-${Date.now()}`;
+        json(200, { token_type: 'Bearer', access_token: access, refresh_token: `rt-${run}`, expires_in: 3600 });
+        return;
+      }
+      if (u.pathname.startsWith('/download/')) { res.end(png); return; }
+      if (!u.pathname.startsWith('/v1.0/') || req.headers.authorization !== `Bearer ${access}`) { json(401, { error: { code: 'InvalidAuthenticationToken' } }); return; }
+      const p = decodeURIComponent(u.pathname.slice('/v1.0'.length));
+      const value = (v) => json(200, { value: v });
+      if (p === '/me') { json(200, { id: 'aaaaaaaa-0000-0000-0000-000000000001', userPrincipalName: 'rea@example.com', displayName: 'Rea' }); return; }
+      if (p === '/me/drive') { json(200, { id: 'b!own' }); return; }
+      if (p === '/me/followedSites') { value([{ id: 'example.sharepoint.com,1,2', displayName: 'Team site' }]); return; }
+      if (p === '/sites/example.sharepoint.com,1,2/drives') { value([{ id: 'b!lib', name: 'Documents' }]); return; }
+      if (p === '/drives/b!own/root/children') { value([{ id: 'F1', name: 'Photos', folder: { childCount: 1 } }]); return; }
+      if (p === '/drives/b!own/items/F1/children') { value([{ id: 'P1', name: `ms-${run}.png`, size: png.length, file: { mimeType: 'image/png' } }]); return; }
+      if (p === '/drives/b!own/items/P1') { json(200, { id: 'P1', name: `ms-${run}.png`, file: { mimeType: 'image/png' }, '@microsoft.graph.downloadUrl': `${base}/download/P1` }); return; }
+      if (p === '/drives/b!lib/root/children') { value([]); return; }
+      const put = p.match(/^\/drives\/b!lib\/root:\/(.+):\/content$/);
+      if (put && req.method === 'PUT' && u.searchParams.get('@microsoft.graph.conflictBehavior') === 'fail') {
+        if (saved.has(put[1])) { json(409, { error: { code: 'nameAlreadyExists' } }); return; }
+        saved.set(put[1], body);
+        json(201, { id: 'NEW', name: put[1] });
+        return;
+      }
+      json(404, { error: { code: 'itemNotFound' } });
+    });
+  });
+  await new Promise((r) => ms.listen(0, '127.0.0.1', r));
+  const msBase = `http://127.0.0.1:${ms.address().port}`;
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['storage.m365'] ?? {};
+  try {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.m365': {
+      tenant_id: tenant, client_id: client, client_secret: `secret-${run}`, login_url: msBase, graph_url: `${msBase}/v1.0`, insecure_http: true } } });
+    await page.goto(`${BASE}/app/admin/m365-files`);
+    await page.getByText(/\/api\/v1\/x\/storage\.m365\/callback$/).first().waitFor();
+    await page.getByRole('button', { name: /^(test the connection|verbindung testen)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /accepts the app registration|nimmt die app-registrierung an/i }).first().waitFor();
+    await a11y('OneDrive and SharePoint administration');
+
+    // connect: to Microsoft and back to the profile
+    await page.goto(`${BASE}/app/profile`);
+    const sec = page.locator('section#m365-files');
+    await sec.getByRole('button', { name: /^(connect onedrive and sharepoint|onedrive und sharepoint verbinden)$/i }).click();
+    await page.waitForURL(/\/app\/profile/);
+    await sec.getByText(/(onedrive and sharepoint are connected|onedrive und sharepoint sind verbunden)/i).waitFor();
+    await sec.getByText(/(connected as|verbunden als) rea@example\.com/i).waitFor();
+    assert.ok(!page.url().includes('storage.m365='), 'the result is taken out of the address');
+    await a11y('profile with OneDrive and SharePoint connected');
+
+    // take a file of OneDrive into the media library
+    await page.goto(`${BASE}/app/media`);
+    await idle();
+    await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const dlg = page.getByRole('dialog', { name: /^(upload|hochladen)/i });
+    await dlg.getByRole('button', { name: /^(onedrive or sharepoint|onedrive oder sharepoint)$/i }).click();
+    const pick = page.getByRole('dialog', { name: /(choose a file in onedrive|datei in onedrive)/i });
+    await pick.getByRole('button', { name: /^(open onedrive|onedrive öffnen)$/i }).click();
+    await pick.getByRole('button', { name: /^(open photos|photos öffnen)$/i }).click();
+    await a11y('choosing a file in OneDrive');
+    await pick.getByRole('button', { name: new RegExp(`ms-${run}\\.png`) }).click();
+    await pick.waitFor({ state: 'detached' });
+    const cat = dlg.locator('select').first();
+    const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+    await cat.selectOption(values[0]);
+    await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Test pattern from OneDrive');
+    await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+    const tile = page.getByRole('button', { name: new RegExp(`^ms-${run}`) });
+    await tile.waitFor();
+
+    // save it in the library of the site
+    await tile.click();
+    const details = page.getByRole('dialog', { name: `ms-${run}` });
+    await details.getByRole('button', { name: /^(save to onedrive or sharepoint|in onedrive oder sharepoint speichern)$/i }).click();
+    const where = page.getByRole('dialog', { name: /(save to which folder|in welchem ordner)/i });
+    assert.equal(await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).isDisabled(), true, 'not at the start');
+    await where.getByRole('button', { name: /^(site|website) team site$/i }).click();
+    await where.getByRole('button', { name: /^(open documents|documents öffnen)$/i }).click();
+    await where.getByRole('button', { name: /^(save in this folder|in diesem ordner speichern)$/i }).click();
+    await page.locator('.ew-toast', { hasText: new RegExp(`ms-${run}\\.png`) }).first().waitFor();
+    assert.ok(saved.get(`ms-${run}.png`)?.equals(png), 'the medium arrived in SharePoint');
+    await page.keyboard.press('Escape');
+
+    // end the connection (asks first)
+    await page.goto(`${BASE}/app/profile`);
+    await sec.getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(end the connection|verbindung beenden)$/i }).click();
+    await sec.getByRole('button', { name: /^(connect onedrive and sharepoint|onedrive und sharepoint verbinden)$/i }).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'storage.m365': before } });
+    ms.close();
   }
 });
 
