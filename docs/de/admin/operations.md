@@ -95,7 +95,7 @@ Enterprise Wiki bleibt ohne manuelles Eingreifen auf dem neuesten Stand aller Ko
 npm-Pakete, Docker-Basis-Images, GitHub Actions):
 
 1. **Renovate** (`renovate.json`) prüft täglich vor 6 Uhr und öffnet Pull Requests: kleinere Updates gesammelt in einem,
-   große Versionssprünge einzeln. Neue Versionen werden erst nach **3 Tagen** übernommen (zurückgezogene oder
+   große Versionssprünge einzeln. Excalidraw (Zeichnungen) bekommt immer einen eigenen Pull Request: Der Build passt seine Schriftenliste an und bricht ab, wenn eine neue Version diesen Code geändert hat; dann wartet nur dieser Pull Request, alle anderen werden weiter gemergt. Neue Versionen werden erst nach **3 Tagen** übernommen (zurückgezogene oder
    kompromittierte Pakete erreichen das Produkt so nicht), **Sicherheitsupdates sofort**. **Docker-Images** (Basis-Images und Testsysteme) werden sofort und zu jeder Zeit übernommen, als eigener Pull Request: Neue Images bringen die Sicherheitskorrekturen ihrer Pakete mit, und Renovate kann sie nicht von anderen Updates unterscheiden. Versionen und Docker-Images
    sind exakt festgeschrieben (bei Images und GitHub Actions mit Prüfwert); jedes Update ändert sie per Pull Request.
    Die Lock-Datei wird täglich aufgefrischt. Dabei wählt npm selbst nur Versionen, die mindestens 3 Tage alt sind,

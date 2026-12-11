@@ -11,6 +11,7 @@ var officialPlugins = []string{
 	"auth.shib",
 	"content.blog",
 	"content.category",
+	"content.drawing",
 	"content.events",
 	"content.faq",
 	"content.forms",
