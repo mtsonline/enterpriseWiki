@@ -245,6 +245,7 @@ actions:
 | `DELETE` | `/api/v1/media/{id}/versions` |
 | `POST` | `/api/v1/media/{id}/versions/{v}/restore` |
 | `GET` | `/api/v1/media/{id}/usage` |
+| `GET` | `/api/v1/media/{id}/text` |
 | `GET` | `/api/v1/media/{id}/acl` |
 | `GET` | `/api/v1/media/{id}/view` |
 | `GET` | `/api/v1/media/{id}/download` |

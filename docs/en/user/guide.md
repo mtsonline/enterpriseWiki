@@ -88,6 +88,8 @@ copying. If "always open directly" is set, a click on the file starts the progra
 ### Images in pages
 In the editor, the button **Insert image** opens the media library: choose an image or upload a new one (default: category of the page) and enter an alternative text that describes the image for people who cannot see it. Other files are inserted as a link. The block **Image gallery** shows selected images (`media="12,13,14"`) or all images of a category as a grid; a click opens the image large, with the arrow keys you browse on. A picture shown smaller than it is opens large with a click (as in the gallery); the link carries the alternative text.
 
+The block **PDF as a flip book** shows a PDF of the media library in the page, one page at a time. Turn the pages with the buttons, the page number or the arrow keys. **Show the text of the page** opens the text of the current page, for screen readers and for copying. A protected file (view only or with a watermark) has no text version; its pages carry the watermark. Readers who may not view the PDF see a note instead.
+
 **Images of other servers** (an image address with `https://…` in the text) show on a page only when the administration allowed the server. Otherwise a note with a link to the image appears: a browser that loads the image would tell the other server who reads the page and when. So it is best to upload images to the media library.
 
 ### Drawings

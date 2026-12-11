@@ -57,4 +57,5 @@ locks: `media_locks`. In the browser `registerOfficeRenderer(kind, fn)` starts t
 - Media library (category tree including hidden ones, grid/list, search, filter by type), upload with permissions, download switch and watermark options, detail view with versions and usages, image editor.
 - Inserting in the editor through the media library (also uploading directly there, default: the category of the page).
 - Macro `gallery` (media of a category or selected ones, lightbox, keyboard, accessible).
+- Macro `pdf` (flip book in [`pdfbook.go`](../../../plugins/core_macros/pdfbook.go)): the pages as images through `GET /api/v1/media/{id}/view?pages=1&page=N&w=…` (also for PDFs that may leave as a file), the text of a page through `GET /api/v1/media/{id}/text?page=N` (`media.Service.PageText`, poppler `pdftotext`, cut at `MaxPageText`). A protected file (view only, watermark or a marked category) gives no text (403 `protected`), because it would leave without the restriction or the mark.
 - CLI: `ewiki media list|upload|info|versions|edit|delete|acl|viewers|programs|open`.

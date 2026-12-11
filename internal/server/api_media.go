@@ -204,6 +204,15 @@ func (s *Server) routesMedia() {
 		}
 		return m().Usage(r.Context(), id)
 	})
+	// action: core.media.page_text
+	s.handle("GET /api/v1/media/{id}/text", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		return m().PageText(r.Context(), id, qInt(r, "page"))
+	})
 	// action: core.media.acl
 	s.handle("GET /api/v1/media/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathID(r)
@@ -220,7 +229,8 @@ func (s *Server) routesMedia() {
 				h.WriteError(w, r, err)
 				return
 			}
-			d, err := m().Deliver(r.Context(), id, media.DeliverInput{Download: download, Version: qInt(r, "v"), Width: qInt(r, "w"), Page: qInt(r, "page")})
+			d, err := m().Deliver(r.Context(), id, media.DeliverInput{Download: download, Version: qInt(r, "v"), Width: qInt(r, "w"), Page: qInt(r, "page"),
+				Pages: r.URL.Query().Get("pages") == "1"})
 			if err != nil {
 				h.WriteError(w, r, err)
 				return

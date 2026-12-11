@@ -88,6 +88,8 @@ auf die Datei das Programm sofort. *Schließen* führt zurück ins Wiki.
 ### Bilder in Seiten
 Im Editor öffnet der Knopf **Bild einfügen** die Medienbibliothek: Bild auswählen oder neu hochladen (Standard: Kategorie der Seite) und einen Alternativtext angeben, der das Bild für Menschen beschreibt, die es nicht sehen können. Andere Dateien werden als Link eingefügt. Der Baustein **Bildergalerie** zeigt ausgewählte Bilder (`media="12,13,14"`) oder alle Bilder einer Kategorie als Raster; ein Klick öffnet das Bild groß, mit den Pfeiltasten blättern Sie weiter. Ein Bild, das kleiner gezeigt wird, als es ist, öffnet sich mit einem Klick groß (wie in der Galerie); der Link trägt den Alternativtext.
 
+Der Baustein **PDF als Blätterbuch** zeigt ein PDF der Medienbibliothek in der Seite, Seite für Seite. Sie blättern mit den Knöpfen, der Seitenzahl oder den Pfeiltasten. **Text der Seite anzeigen** öffnet den Text der aktuellen Seite, für Screenreader und zum Kopieren. Eine geschützte Datei (nur ansehen oder mit Wasserzeichen) hat keine Textfassung; ihre Seiten tragen das Wasserzeichen. Wer das PDF nicht sehen darf, sieht stattdessen einen Hinweis.
+
 **Bilder anderer Server** (eine Bildadresse mit `https://…` im Text) zeigt eine Seite nur, wenn die Administration den Server freigegeben hat. Sonst erscheint ein Hinweis mit einem Link zum Bild: Ein Browser, der das Bild lädt, würde dem fremden Server verraten, wer die Seite liest und wann. Laden Sie Bilder deshalb am besten in die Medienbibliothek hoch.
 
 ### Zeichnungen
