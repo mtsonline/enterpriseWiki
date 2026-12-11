@@ -1,0 +1,9 @@
+{
+  "id": "content.link",
+  "name": "Link",
+  "version": "1.0.0",
+  "description": "An entry in categories and lists that leads to another page of the wiki or to an external address, with its own title, description and preview image. Readers are taken there directly; people who may edit the entry see where it leads.",
+  "author": "Enterprise Wiki",
+  "kinds": ["element"],
+  "frontend": true
+}
