@@ -11591,6 +11591,11 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     assert.match(await joinLink.getAttribute("href"), /^\/api\/v1\/x\/call\.bigbluebutton\/calls\/\d+\/join\?redirect=1$/);
     assert.equal(await joinLink.getAttribute("target"), "_blank");
     await a11y('profile with the video calls one is invited to');
+    // the link joins the call again (a new tab without a link to the wiki)
+    const [again] = await Promise.all([page.waitForEvent('popup'), joinLink.click()]);
+    await again.waitForURL(/\/bigbluebutton\/api\/join\?/);
+    assert.equal(await again.evaluate(() => window.opener), null, 'the tab of the call has no link to the wiki');
+    await again.close();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'call.bigbluebutton': before } });
     bbb.close();
