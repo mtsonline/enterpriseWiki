@@ -876,15 +876,36 @@ function toolsOf(c: { effective_editor_tools?: string[] | null } | undefined): s
   return c?.effective_editor_tools ?? state.site.editor_tools ?? undefined;
 }
 
-/** editorActions are the buttons of the element editors. */
-function editorActions(opts: { cancelHref: string; publishLabel: string; onDraft: () => void; onPreview: () => void; onTemplate: () => void; onOptions: () => void }): HTMLElement {
-  return h('div', { class: 'ew-form-actions' },
+/** editorActions are the buttons of the element editors. Ctrl+S (Cmd+S on
+ * a Mac) saves a draft, like the button, instead of the browser's dialog to
+ * save the page; it never publishes. A draft is saved once at a time, also
+ * when the keys are pressed again quickly. */
+function editorActions(opts: { cancelHref: string; publishLabel: string; onDraft: () => Promise<void> | void; onPreview: () => void; onTemplate: () => void; onOptions: () => void }): HTMLElement {
+  let saving = false;
+  const draft = async () => {
+    if (saving) return;
+    saving = true;
+    try { await opts.onDraft(); } finally { saving = false; }
+  };
+  const draftButton = button(t('draft.save'), () => void draft(), { variant: 'secondary' });
+  draftButton.setAttribute('aria-keyshortcuts', 'Control+S Meta+S');
+  const box = h('div', { class: 'ew-form-actions' },
     button(opts.publishLabel, () => undefined, { type: 'submit', variant: 'primary' }),
     button(t('publish.with_options'), opts.onOptions, { variant: 'secondary' }),
-    button(t('draft.save'), opts.onDraft, { variant: 'secondary' }),
+    draftButton,
     button(t('draft.preview'), opts.onPreview, { variant: 'secondary' }),
     button(t('template.save'), opts.onTemplate, { variant: 'secondary' }),
     h('a', { href: opts.cancelHref, class: 'ew-btn ew-btn--subtle' }, t('common.cancel')));
+  const onKey = (ev: KeyboardEvent) => {
+    if (!box.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (ev.key.toLowerCase() !== 's' || !(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
+    ev.preventDefault();
+    // a dialog in front (e.g. the question before leaving) has its own buttons
+    if (ev.repeat || document.querySelector('dialog[open]')) return;
+    void draft();
+  };
+  window.addEventListener('keydown', onKey, true);
+  return box;
 }
 
 /**
@@ -979,7 +1000,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       placement: placement.el,
       actions: editorActions({
       cancelHref: backTo(id), publishLabel: t('publish.now_button'),
-      onDraft: () => { if (valid()) void run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }); },
+      onDraft: () => valid() ? run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }) : undefined,
       // a preview with changes keeps them as a draft first: nothing is lost
       onPreview: () => {
         if (valid()) void run(async () => {
@@ -1201,10 +1222,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       rights: rights.el,
       actions: h('div', null, editorActions({
       cancelHref: back, publishLabel: t('publish.now_button'),
-      onDraft: () => {
-        if (!valid()) return;
-        void run(async () => { await draftNow(); });
-      },
+      onDraft: () => valid() ? run(async () => { await draftNow(); }) : undefined,
       // a preview with changes keeps them as a draft first: nothing is lost
       onPreview: () => {
         if (valid()) void run(async () => {
