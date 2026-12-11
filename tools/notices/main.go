@@ -329,7 +329,9 @@ func npmMeta(dir string) (name, version, license string) {
 	return p.Name, p.Version, license
 }
 
-var allowed = map[string]bool{"MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true, "Apache-2.0": true, "ISC": true, "Zlib": true, "Unlicense": true, "CC0-1.0": true, "Unicode-3.0": true}
+var allowed = map[string]bool{"MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true, "Apache-2.0": true, "ISC": true, "Zlib": true, "Unlicense": true, "CC0-1.0": true, "Unicode-3.0": true,
+	// approved by the project owner on 11.12.2026 (CLAUDE.md, section 2)
+	"0BSD": true, "MIT-0": true, "BlueOak-1.0.0": true, "Python-2.0": true, "BSL-1.0": true}
 
 // classify recognises the common license texts (conservatively: anything
 // unknown is reported and must be reviewed).
