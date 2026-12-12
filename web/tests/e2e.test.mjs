@@ -12809,6 +12809,16 @@ test('search engines: an own redirect added and removed on the administration pa
   await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
   await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor({ state: 'detached' });
   assert.equal((await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 })).status(), 404);
+  // an import: a line with an error adds nothing and is named; then all lines
+  const imp = page.getByRole('form', { name: /^(import redirects|weiterleitungen einlesen)$/i });
+  const csv = imp.getByLabel(/^(redirects as csv|weiterleitungen als csv)/i);
+  await csv.fill(`/imp-${run}.html,/e/${el.id}\n/bad-${run},https://evil.example.com/\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await imp.getByText(/^(line 2|zeile 2):/i).waitFor();
+  await csv.fill(`/imp-${run}.html,/e/${el.id},302\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/imp-${run}.html` }).waitFor();
+  assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
 });
 
 test('no JavaScript errors occurred', () => {
