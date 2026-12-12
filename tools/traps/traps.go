@@ -4590,7 +4590,7 @@ var traps = []trap{
 		ID: "bulkmail.left-sent", About: "list mail of a plugin still reaches a subscription that left",
 		File: "internal/app/sdkbulkmail.go",
 		Old:  "\t\t\tif left[r.Subscription] || seen[addr] {",
-		New:  "\t\t\tif seen[addr] {",
+		New:  "\t\t\tif (left[r.Subscription] && false) || seen[addr] {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKBulkMail$",
 	},
 	{
@@ -4625,7 +4625,7 @@ var traps = []trap{
 		ID: "unsubscribe.mark", About: "anybody leaves list mail in the name of another subscription (the mark is not checked)",
 		File: "internal/mail/unsubscribe.go",
 		Old:  "\treturn hmac.Equal([]byte(mark), []byte(unsubscribeMark(key, plugin, sub))), nil",
-		New:  "\treturn true, nil",
+		New:  "\treturn key != nil, nil",
 		Pkg:  "./internal/server/", Tests: "^TestSDKBulkMail$",
 	},
 	{
