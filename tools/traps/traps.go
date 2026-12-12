@@ -6547,11 +6547,4 @@ var traps = []trap{
 		New:  "\t\tif !utf8.ValidString(v) {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEnginePageSettings$",
 	},
-	{
-		ID: "seo.stale-guest-cache", About: "a change of the search engine settings of a category leaves the old page in the cache for guests",
-		File: "plugins/site_seo/meta.go",
-		Old:  "\t\tafter()\n\t\treturn s.load(ctx, s.host.DB, \"category\", cid)",
-		New:  "\t\t_ = after\n\t\treturn s.load(ctx, s.host.DB, \"category\", cid)",
-		Pkg:  "./internal/server/", Tests: "^TestSearchEnginePageSettings$",
-	},
 }

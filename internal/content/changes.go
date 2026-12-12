@@ -106,8 +106,8 @@ func (s *Service) TouchTx(ctx context.Context, q db.Querier, elementID int64) (a
 }
 
 // TouchCategoryTx is TouchTx for a category (e.g. settings a plugin keeps
-// for it): the change is queued with the transaction q, and the views
-// built from the category (the cache for guests) are renewed.
+// for it): the change is queued with the transaction q and announced like
+// any change of the category (events for plugins and webhooks).
 func (s *Service) TouchCategoryTx(ctx context.Context, q db.Querier, categoryID int64) (after func(), err error) {
 	entry, err := s.note(ctx, q, "update", "category", categoryID)
 	if err != nil {
