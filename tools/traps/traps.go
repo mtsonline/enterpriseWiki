@@ -5226,8 +5226,8 @@ var traps = []trap{
 	{
 		ID: "outbox.mail-subject", About: "an SDK plugin's e-mail subject carries a line break (header injection)",
 		File: "internal/plugindb/outbox.go",
-		Old:  "WHERE length(e.value) NOT BETWEEN 1 AND 200 OR e.value ~ '[[:cntrl:]]')",
-		New:  "WHERE length(e.value) NOT BETWEEN 1 AND 200)",
+		Old:  "WHERE length(e.value) NOT BETWEEN 1 AND 200 OR e.value ~ '[[:cntrl:]]')\n       OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) NOT BETWEEN 1 AND 20000) THEN",
+		New:  "WHERE length(e.value) NOT BETWEEN 1 AND 200)\n       OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) NOT BETWEEN 1 AND 20000) THEN",
 		Pkg:  "./internal/plugindb/", Tests: "^TestOutboxMail$",
 	},
 	{
@@ -5961,8 +5961,8 @@ var traps = []trap{
 	{
 		ID: "events.person-grant", About: "a plugin gets events about people without the grant users.read",
 		File: "internal/sdkplugins/sdkplugins.go",
-		Old:  "\"core.person.\": \"users.read\"}",
-		New:  "\"core.person.\": \"content.read\"}",
+		Old:  "\"core.person.\": \"users.read\",",
+		New:  "\"core.person.\": \"content.read\",",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckEvents$",
 	},
 	{
