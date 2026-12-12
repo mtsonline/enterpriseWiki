@@ -7231,7 +7231,7 @@ test('newsletter sign-up (external): the browser sends the address straight to a
     assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.form_allow, ['https://news.example.com']);
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Newsletter ${run}` } })).id;
     const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Newsletter ${run}`,
-      body: { format: 'markdown', source: ':::newsletter{address="https://news.example.com/subscribe" title="Our newsletter" hidden="list=7" name_field="FNAME" privacy="https://news.example.com/privacy"}\nOnce a month.\n:::\n' } });
+      body: { format: 'markdown', source: ':::newsletter-signup-external{address="https://news.example.com/subscribe" title="Our newsletter" hidden="list=7" name_field="FNAME" privacy="https://news.example.com/privacy"}\nOnce a month.\n:::\n' } });
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
     const box = page.getByRole('region', { name: 'Our newsletter' });
