@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ type settings struct {
 	Guests, Users string // a mode
 	Readers       bool   // keep who read a page (with consent, purpose site.stats.readers)
 	RespectGPC    bool   // a browser that asks not to be followed is not counted
+	CountBots     bool   // count programs that say they are one (default: no)
 	ExcludeGroups []int64
 }
 
@@ -52,6 +54,9 @@ func (s *site) settings() settings {
 	}
 	if v, ok := m["respect_gpc"].(bool); ok {
 		out.RespectGPC = v
+	}
+	if v, ok := m["count_bots"].(bool); ok {
+		out.CountBots = v
 	}
 	if list, ok := m["exclude_groups"].([]any); ok {
 		for _, x := range list {
@@ -78,6 +83,19 @@ func groupID(x any) (int64, bool) {
 		return n, err == nil && n > 0
 	}
 	return 0, false
+}
+
+// botMarks are parts of the browser name (User-Agent) of programs that
+// read pages: search engines, previews of links, tools and browsers run
+// without a screen. A program that hides is not found; the counts stay
+// a guide, not a proof.
+var botMarks = []string{"bot", "crawl", "spider", "slurp", "archiver", "facebookexternalhit", "embedly", "preview",
+	"headless", "lighthouse", "python-", "curl/", "wget/", "go-http-client", "okhttp", "java/", "libwww", "httpclient", "scrapy", "phantomjs"}
+
+// isBot reports whether a browser name is one of a program (or empty).
+func isBot(ua string) bool {
+	ua = strings.ToLower(ua)
+	return ua == "" || slices.ContainsFunc(botMarks, func(m string) bool { return strings.Contains(ua, m) })
 }
 
 // key is one daily sum.
@@ -137,6 +155,7 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 	switch {
 	case mode == modeOff,
 		st.RespectGPC && (r.Header.Get("Sec-GPC") == "1" || r.Header.Get("DNT") == "1"),
+		!st.CountBots && isBot(r.UserAgent()),
 		user && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }),
 		!s.visible(ctx, in.Kind, in.ID):
 		return httpx.NoContent{}, nil

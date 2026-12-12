@@ -4643,6 +4643,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
+		ID: "stats.bot-counted", About: "the statistics count programs that name themselves although switched off",
+		File: "plugins/site_stats/counting.go",
+		Old:  "\t\t!st.CountBots && isBot(r.UserAgent()),",
+		New:  "\t\t!st.CountBots && isBot(\"Mozilla\"),",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "stats.export-hidden", About: "the export of the statistics shows pages the caller may not see",
+		File: "plugins/site_stats/api.go",
+		Old:  "\t\tt, ok := elTitles[x.id], seenEls[x.id]",
+		New:  "\t\tt, ok := elTitles[x.id], x.id > 0",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

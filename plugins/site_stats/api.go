@@ -1,15 +1,22 @@
 package site_stats
 
 import (
+	"context"
+	"encoding/csv"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/csvsafe"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // The longest span one question covers, and the most pages in a list.
@@ -32,6 +39,10 @@ func (s *site) routes() {
 	// who read one page (only people who agreed), per day
 	// action: site.stats.elements.readers
 	s.host.Handle("GET", "/elements/{id}/readers", s.readers)
+	// the sums per day and page or category as CSV (of those the caller
+	// may see)
+	// action: site.stats.export
+	s.host.Handle("GET", "/export", s.export)
 }
 
 // days reads the span of a question (1 to maxDays, default 30) and
@@ -237,4 +248,144 @@ func (s *site) readers(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 	}
 	return map[string]any{"id": eid, "readers": list}, nil
+}
+
+// exportRow is one line of the export: the reads of one page or category
+// on one day.
+type exportRow struct {
+	day           time.Time
+	kind          string
+	id            int64
+	guests, users int64
+}
+
+// export: the sums per day and object in the span as CSV, only of pages
+// and categories the caller may see, at most site.stats.export_rows
+// lines (the last line says when there were more). Titles in the
+// language asked for (lang), else English, else any.
+func (s *site) export(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.host.RequirePerm(r, id+".view"); err != nil {
+		return nil, err
+	}
+	ctx := r.Context()
+	n, from := days(r)
+	max := s.host.Limit(id + ".export_rows")
+	rows, err := s.host.DB.Query(ctx, `SELECT day, object_kind, object_id,
+			coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
+		FROM plugin_stats_daily WHERE day >= $1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3 LIMIT $2`, from, max+1)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (exportRow, error) {
+		var x exportRow
+		return x, r.Scan(&x.day, &x.kind, &x.id, &x.guests, &x.users)
+	})
+	if err != nil {
+		return nil, err
+	}
+	more := int64(len(list)) > max
+	if more {
+		list = list[:max]
+	}
+	var els, cats []int64
+	for _, x := range list {
+		if x.kind == "element" {
+			els = append(els, x.id)
+		} else {
+			cats = append(cats, x.id)
+		}
+	}
+	slices.Sort(els)
+	els = slices.Compact(els)
+	slices.Sort(cats)
+	cats = slices.Compact(cats)
+	seenEls, err := s.host.Content.VisibleElements(ctx, els)
+	if err != nil {
+		return nil, err
+	}
+	okCats, err := s.host.ACL.Filter(ctx, identity.From(ctx), cats, acl.View)
+	if err != nil {
+		return nil, err
+	}
+	okCat := make(map[int64]bool, len(okCats))
+	for _, c := range okCats {
+		okCat[c] = true
+	}
+	var shownEls []int64
+	for _, e := range els {
+		if seenEls[e] {
+			shownEls = append(shownEls, e)
+		}
+	}
+	// acl: only elements VisibleElements let through
+	elTitles, err := s.titles(ctx, `SELECT id, titles FROM elements WHERE id = ANY($1)`, shownEls)
+	if err != nil {
+		return nil, err
+	}
+	catTitles, err := s.titles(ctx, `SELECT id, titles FROM categories WHERE id = ANY($1)`, okCats)
+	if err != nil {
+		return nil, err
+	}
+	lang := r.URL.Query().Get("lang")
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="statistics-%d-days.csv"`, n))
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"day", "kind", "id", "title", "guests", "signed_in"})
+	for _, x := range list {
+		t, ok := elTitles[x.id], seenEls[x.id]
+		if x.kind != "element" {
+			t, ok = catTitles[x.id], okCat[x.id]
+		}
+		if !ok {
+			continue
+		}
+		_ = cw.Write([]string{x.day.Format(time.DateOnly), x.kind, strconv.FormatInt(x.id, 10), csvsafe.Cell(pickTitle(t, lang)),
+			strconv.FormatInt(x.guests, 10), strconv.FormatInt(x.users, 10)})
+	}
+	if more {
+		_ = cw.Write([]string{"", "", "", csvsafe.Cell(fmt.Sprintf("… more than %d lines: choose fewer days", max)), "", ""})
+	}
+	cw.Flush()
+	return httpx.Handled{}, cw.Error()
+}
+
+// titles reads the titles per language of the ids (query takes the ids
+// as $1).
+func (s *site) titles(ctx context.Context, query string, ids []int64) (map[int64]map[string]string, error) {
+	out := map[int64]map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.host.DB.Query(ctx, query, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var t map[string]string
+		if err := rows.Scan(&id, &t); err != nil {
+			return nil, err
+		}
+		out[id] = t
+	}
+	return out, rows.Err()
+}
+
+// pickTitle is the title in lang, else in English, else the first by
+// language (the same every time).
+func pickTitle(t map[string]string, lang string) string {
+	if v := t[lang]; v != "" {
+		return v
+	}
+	if v := t["en"]; v != "" {
+		return v
+	}
+	keys := slices.Sorted(maps.Keys(t))
+	for _, k := range keys {
+		if t[k] != "" {
+			return t[k]
+		}
+	}
+	return ""
 }

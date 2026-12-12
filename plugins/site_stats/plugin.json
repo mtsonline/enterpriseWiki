@@ -53,6 +53,16 @@
       "max": 1000000,
       "label": "Counts held before writing",
       "help": "The wiki collects counts in memory and writes them every few seconds, at the latest when this many are waiting."
+    },
+    {
+      "key": "site.stats.export_rows",
+      "group": "requests",
+      "unit": "count",
+      "default": 50000,
+      "min": 100,
+      "max": 1000000,
+      "label": "Lines of an export of the statistics",
+      "help": "The most lines one CSV export of the statistics holds; for more, choose fewer days."
     }
   ]
 }

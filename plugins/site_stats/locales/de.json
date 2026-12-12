@@ -12,6 +12,8 @@
  "site.stats.readers_help": "Nutzt die Einwilligung „Wer eine Seite gelesen hat“. Ohne Einwilligung wird zu einer Person nichts gespeichert.",
  "site.stats.respect_gpc": "Browser nicht zählen, die nicht verfolgt werden wollen",
  "site.stats.respect_gpc_help": "Global Privacy Control und Do Not Track.",
+ "site.stats.count_bots": "Programme zählen, die Seiten lesen (Bots)",
+ "site.stats.count_bots_help": "Aus: Suchmaschinen, Linkvorschauen und Werkzeuge, die sich zu erkennen geben, werden nicht gezählt. Programme, die sich tarnen, werden nicht erkannt.",
  "site.stats.exclude_groups": "Gruppen, die nie gezählt werden",
  "site.stats.days": "Tage",
  "site.stats.per_day": "Aufrufe je Tag",
@@ -31,5 +33,8 @@
  "limit.site.stats.readers_days.help": "Wie viele Tage das Wiki aufbewahrt, wer welche Seite gelesen hat (nur von Personen, die eingewilligt haben).",
  "limit.site.stats.pending": "Gezählte Aufrufe vor dem Schreiben",
  "limit.site.stats.pending.help": "Das Wiki sammelt Zählungen im Speicher und schreibt sie alle paar Sekunden, spätestens wenn so viele warten.",
- "plugin.name.site.stats": "Statistik"
+ "plugin.name.site.stats": "Statistik",
+ "limit.site.stats.export_rows": "Zeilen eines Exports der Statistik",
+ "limit.site.stats.export_rows.help": "Höchstens so viele Zeilen enthält ein CSV-Export der Statistik; für mehr wählen Sie weniger Tage.",
+ "site.stats.export": "Als CSV herunterladen"
 }

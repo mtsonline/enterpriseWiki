@@ -53,10 +53,15 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'users', label: t('site.stats.users'), type: 'select', options: modes },
     { key: 'readers', label: t('site.stats.readers'), type: 'bool', help: t('site.stats.readers_help') },
     { key: 'respect_gpc', label: t('site.stats.respect_gpc'), type: 'bool', default: true, help: t('site.stats.respect_gpc_help') },
+    { key: 'count_bots', label: t('site.stats.count_bots'), type: 'bool', help: t('site.stats.count_bots_help') },
     { key: 'exclude_groups', label: t('site.stats.exclude_groups'), type: 'groups' },
   ], t('site.stats.settings'));
   const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: String(n) })), '30', 'stats-days');
   const out = h('div', { 'aria-live': 'polite' });
+  // the CSV of the span chosen, titles in the language of the interface
+  const csv = h('a', { download: 'statistics.csv' }, t('site.stats.export')) as HTMLAnchorElement;
+  const csvLink = () => { csv.href = `/api/v1/x/${ID}/export?days=${days.value}&lang=${encodeURIComponent(state.lang)}`; };
+  csvLink();
   const load = async () => {
     const n = Number(days.value);
     const s = await api.get<Summary>(`x/${ID}/summary?days=${n}`);
@@ -67,9 +72,9 @@ async function render(el: HTMLElement): Promise<void> {
       s.top.length ? h('ol', null, ...s.top.map((p) => h('li', null,
         button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')));
   };
-  days.addEventListener('change', () => { load().catch((e) => toast(errorText(e), 'error')); });
+  days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
   mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')), form.el,
-    h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), out);
+    h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out);
   await load();
 }
 

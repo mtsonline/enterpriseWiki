@@ -41,6 +41,7 @@ func TestSiteStats(t *testing.T) {
 		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":%q,"id":%d}`, kind, id)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Requested-With", "ewiki")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
 		for i := 0; i+1 < len(header); i += 2 {
 			req.Header.Set(header[i], header[i+1])
 		}
@@ -185,6 +186,49 @@ func TestSiteStats(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/x/site.stats/elements/%d?days=1", page.ID), nil, &el, 200)
 	if len(el.PerDay) != 1 || el.PerDay[0].Users != 3 {
 		t.Fatalf("one page: %+v", el)
+	}
+
+	// the export: CSV of the pages and categories the caller may see
+	var role, vera struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Statistics readers", "permissions": []string{"site.stats.view"}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "vera", "password": "Vera-Passw0rd!x", "display_name": "Vera", "roles": []int64{role.ID}}, &vera, 201)
+	veraC := e.client()
+	veraC.login("vera", "Vera-Passw0rd!x")
+	settings(map[string]any{})
+	hit(admin, secret.ID)
+	hitKind(admin, "category", closed.ID)
+	flush()
+	code, body, hdr := admin.fetch(t, "/api/v1/x/site.stats/export?days=7&lang=en")
+	if code != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") || !strings.HasPrefix(string(body), "day,kind,id,title,guests,signed_in\n") ||
+		!strings.Contains(string(body), ",element,"+fmt.Sprint(page.ID)+",Read me,") || !strings.Contains(string(body), ",category,"+fmt.Sprint(open.ID)+",Open,") ||
+		!strings.Contains(string(body), ",Secret,") || !strings.Contains(string(body), ",Closed,") {
+		t.Fatalf("export of the administrator: %d %s", code, body)
+	}
+	code, body, _ = veraC.fetch(t, "/api/v1/x/site.stats/export?days=7")
+	if code != 200 || strings.Contains(string(body), fmt.Sprintf(",element,%d,", secret.ID)) || strings.Contains(string(body), fmt.Sprintf(",category,%d,", closed.ID)) ||
+		!strings.Contains(string(body), ",Read me,") {
+		t.Fatalf("export shows what the caller may not see: %d %s", code, body)
+	}
+	if code, _, _ := lena.fetch(t, "/api/v1/x/site.stats/export"); code != 403 {
+		t.Fatalf("export without the permission: %d", code)
+	}
+
+	// programs that say they are one are not counted unless switched on
+	settings(map[string]any{})
+	g0 := count(page.ID, "guest")
+	hit(guest, page.ID, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	hit(guest, page.ID, "User-Agent", "") // none at all
+	flush()
+	if count(page.ID, "guest") != g0 {
+		t.Fatal("a bot was counted")
+	}
+	settings(map[string]any{"count_bots": true})
+	hit(guest, page.ID, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	flush()
+	if count(page.ID, "guest") != g0+1 {
+		t.Fatal("a bot was not counted although switched on")
 	}
 
 	// members of an excluded group are never counted

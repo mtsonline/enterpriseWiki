@@ -66,3 +66,21 @@ actions:
         as: admin
         given: ['core.plugins.enable#stats', 'core.elements.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: site.stats.export
+    category: CATEGORY_ACTION
+    method: GET
+    path: export
+    success_status: 200
+    summary:
+      text:
+        en: Download the reads per day and page or category as CSV (of those one may see)
+        de: Die Aufrufe je Tag und Seite oder Kategorie als CSV herunterladen (von denen, die man sehen darf)
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}, "lang": {"type": "string", "maxLength": 20}}}'
+    cli: {command: [statistics, export]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin

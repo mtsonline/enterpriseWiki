@@ -12,6 +12,8 @@
  "site.stats.readers_help": "Uses the consent “Who read a page”. Without consent nothing is kept about a person.",
  "site.stats.respect_gpc": "Do not count browsers that ask not to be tracked",
  "site.stats.respect_gpc_help": "Global Privacy Control and Do Not Track.",
+ "site.stats.count_bots": "Count programs that read pages (bots)",
+ "site.stats.count_bots_help": "Off: search engines, link previews and tools that name themselves are not counted. Programs that hide are not recognised.",
  "site.stats.exclude_groups": "Groups that are never counted",
  "site.stats.days": "Days",
  "site.stats.per_day": "Reads per day",
@@ -31,5 +33,8 @@
  "limit.site.stats.readers_days.help": "How many days the wiki keeps who read which page (only of people who agreed).",
  "limit.site.stats.pending": "Counts held before writing",
  "limit.site.stats.pending.help": "The wiki collects counts in memory and writes them every few seconds, at the latest when this many are waiting.",
- "plugin.name.site.stats": "Statistics"
+ "plugin.name.site.stats": "Statistics",
+ "limit.site.stats.export_rows": "Lines of an export of the statistics",
+ "limit.site.stats.export_rows.help": "The most lines one CSV export of the statistics holds; for more, choose fewer days.",
+ "site.stats.export": "Download as CSV"
 }
