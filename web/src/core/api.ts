@@ -125,6 +125,8 @@ export const api = {
   /** GET that the server does not count as activity of the user (polling). */
   poll: <T>(p: string) => request<T>('GET', p, undefined, true),
   post: <T>(p: string, b: unknown = {}) => request<T>('POST', p, b),
+  /** POST that the server does not count as activity of the user (a report of statistics). */
+  beacon: <T>(p: string, b: unknown = {}) => request<T>('POST', p, b, true),
   put: <T>(p: string, b: unknown) => request<T>('PUT', p, b),
   patch: <T>(p: string, b: unknown) => request<T>('PATCH', p, b),
   del: <T>(p: string) => request<T>('DELETE', p),

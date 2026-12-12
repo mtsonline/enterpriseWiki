@@ -1,0 +1,58 @@
+{
+  "id": "site.stats",
+  "name": "Statistics",
+  "version": "1.0.0",
+  "description": "Counts how often pages and categories are read, on the server and without cookies: by default only anonymous sums per day. What is counted, for whom and how long it is kept is set by the administration; counting with names, or counting only after consent, uses the voluntary consents of the wiki.",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "general"
+  ],
+  "frontend": true,
+  "default_off": true,
+  "permissions": [
+    {
+      "key": "site.stats.view",
+      "scope": "global",
+      "label": "See statistics",
+      "description": "See how often the pages one may read were read."
+    },
+    {
+      "key": "site.stats.readers",
+      "scope": "global",
+      "label": "See who read a page",
+      "description": "See which people read a page, of those who agreed to it."
+    }
+  ],
+  "limits": [
+    {
+      "key": "site.stats.keep_days",
+      "group": "requests",
+      "unit": "days",
+      "default": 730,
+      "min": 1,
+      "max": 3650,
+      "label": "Keep the sums of the statistics",
+      "help": "How many days the daily sums are kept."
+    },
+    {
+      "key": "site.stats.readers_days",
+      "group": "requests",
+      "unit": "days",
+      "default": 90,
+      "min": 1,
+      "max": 730,
+      "label": "Keep who read a page",
+      "help": "How many days the wiki keeps who read which page (only of people who agreed)."
+    },
+    {
+      "key": "site.stats.pending",
+      "group": "requests",
+      "unit": "count",
+      "default": 10000,
+      "min": 100,
+      "max": 1000000,
+      "label": "Counts held before writing",
+      "help": "The wiki collects counts in memory and writes them every few seconds, at the latest when this many are waiting."
+    }
+  ]
+}

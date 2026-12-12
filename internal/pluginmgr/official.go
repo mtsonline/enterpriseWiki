@@ -55,6 +55,7 @@ var officialPlugins = []string{
 	"signature.passkey",
 	"signature.smime",
 	"site.seo",
+	"site.stats",
 	"storage.m365",
 	"storage.nextcloud",
 	"theme.cms",
