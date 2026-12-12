@@ -277,7 +277,8 @@ func (h *Host) HandleSiteFile(name string, fn http.HandlerFunc) {
 		panic("plugin " + h.Manifest.ID + ": " + name + " is no site file")
 	}
 	id := h.Manifest.ID
-	h.Mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
+	// no API route (the action register lists API routes): a file of the site
+	h.Mux.HandleFunc(http.MethodGet+" /"+name, func(w http.ResponseWriter, r *http.Request) {
 		if !h.IsEnabled(id) {
 			http.NotFound(w, r)
 			return

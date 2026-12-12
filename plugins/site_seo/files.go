@@ -213,6 +213,7 @@ func (s *site) guestQuery(ctx context.Context, most int) (string, []any, bool, e
 	cond := f.SQL("e", &args)
 	args = append(args, f.All, f.Cats, most)
 	n := len(args)
+	// acl: filtered (ElementFilter of a guest; categories by their view permission)
 	q := `SELECT 'element' AS typ, e.id, e.updated_at AS modified, ARRAY(SELECT jsonb_object_keys(e.titles)) AS langs FROM elements e JOIN categories c ON c.id = e.category_id
 		WHERE e.deleted_at IS NULL AND NOT e.hidden AND ` + cond + ` AND ` + listed + `
 		UNION ALL
