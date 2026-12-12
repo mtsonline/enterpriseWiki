@@ -217,6 +217,7 @@ func (s *Server) routes() {
 	s.routesMacroList()
 	s.routesOverview()
 	s.routesMail()
+	s.routesMailUnsubscribe()
 	s.routesJobs()
 	s.routesNotificationSettings()
 	s.routesWatches()

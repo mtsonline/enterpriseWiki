@@ -71,6 +71,7 @@ const (
 	SDKClusterWait      = "core.plugins.sdk_cluster_wait_seconds"
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
+	SDKBulkPortion      = "core.plugins.sdk_bulk_portion"
 	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
 	EventAckSeconds     = "core.plugins.event_ack_seconds"
 	EventMaxAttempts    = "core.plugins.event_max_attempts"
@@ -199,6 +200,8 @@ func init() {
 			Label: "Recipients of a notification of an SDK plugin", Help: "How many people one notification of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
 		Def{Key: SDKMailRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
 			Label: "Recipients of an e-mail of an SDK plugin", Help: "How many people one e-mail of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
+		Def{Key: SDKBulkPortion, Group: "plugins", Unit: "count", Default: 200, Min: 1, Max: 1000,
+			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
 		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
 		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,

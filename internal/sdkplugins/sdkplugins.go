@@ -395,11 +395,13 @@ var EventTypes = []string{
 	"core.element.created", "core.element.updated", "core.element.deleted", "core.element.moved", "core.element.restored",
 	"core.category.created", "core.category.updated", "core.category.deleted", "core.category.moved", "core.category.restored",
 	"core.person.created", "core.person.disabled", "core.person.enabled", "core.person.deleted",
+	"core.mail.unsubscribed",
 }
 
 // eventAreas: the grant the administrator must confirm for the events of
 // each area (only ids travel; the plugin asks for details with its rights).
-var eventAreas = map[string]string{"core.element.": "content.read", "core.category.": "content.read", "core.person.": "users.read"}
+var eventAreas = map[string]string{"core.element.": "content.read", "core.category.": "content.read", "core.person.": "users.read",
+	"core.mail.": "mail.send"}
 
 // checkEvents: the plugin subscribes only to events this host delivers,
 // without filters (not supported yet: a plugin must not rely on a filter

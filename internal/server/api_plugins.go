@@ -190,7 +190,7 @@ func (s *Server) routesPlugins() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
-			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments})
+			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk})
 		return in, nil
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)

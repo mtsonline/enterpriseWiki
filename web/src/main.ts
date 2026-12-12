@@ -1,6 +1,7 @@
 // Application bootstrap.
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
+import { unsubscribeView } from './views/unsubscribe';
 import { registerConfirmView, registerView } from './views/register';
 import { resetConfirmView, resetView } from './views/passwordReset';
 import './styles/base.css';
@@ -72,6 +73,7 @@ function registerCore(): void {
   route('/app/login', loginView);
   route('/app/logout', logoutView);
   route('/app/verify-email', verifyEmailView);
+  route('/app/unsubscribe/:plugin/:sub/:mark', unsubscribeView);
   route('/app/register', registerView);
   route('/app/register/confirm', registerConfirmView);
   route('/app/password-reset', resetView);
@@ -178,12 +180,14 @@ async function boot(): Promise<void> {
     return;
   }
   // closed for maintenance: only the page that says so (signing in stays possible)
-  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !location.pathname.startsWith('/app/login')) {
+  // (and leaving list mail, which must always work)
+  const always = location.pathname.startsWith('/app/login') || location.pathname.startsWith('/app/unsubscribe/');
+  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !always) {
     closedPage(app);
     return;
   }
   // the privacy policy first, where it is asked for (not on the sign-in page)
-  if (!location.pathname.startsWith('/app/login')) await privacyGate();
+  if (!always) await privacyGate();
   document.documentElement.dataset.site = state.site.name;
   // explanations are shown or hidden for the person, on every page
   watchHelp();

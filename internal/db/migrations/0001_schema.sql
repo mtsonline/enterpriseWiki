@@ -971,6 +971,16 @@ CREATE TABLE mail_secret (
     secret  bytea NOT NULL
 );
 
+-- Subscriptions of list mail of SDK plugins that left (one click,
+-- mail/unsubscribe.go): the outbox never sends list mail of the plugin to
+-- them again. Only the plugin's number of the subscription, no address.
+CREATE TABLE mail_unsubscribes (
+    plugin_id    text NOT NULL,
+    subscription bigint NOT NULL CHECK (subscription > 0),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, subscription)
+);
+
 CREATE TABLE mail_recipients (
     id              bigserial PRIMARY KEY,
     message_id      bigint NOT NULL REFERENCES mail_outbox(id) ON DELETE CASCADE,
