@@ -8814,8 +8814,11 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await answer(p2, counting, true);
     await answer(p2, readers, true);
     await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    // the page comes rendered by the server; the application reports it once it runs
+    const read = p2.waitForResponse((r) => r.url().endsWith('/api/v1/x/site.stats/hit'));
     await p2.goto(`${BASE}/e/${el.id}`);
     await p2.locator('main').getByText(`Counted okapi ${run}`).waitFor();
+    assert.equal((await read).status(), 204);
     // the profile lists the consents; one is withdrawn there
     await p2.goto(`${BASE}/app/profile`);
     const mine = p2.getByRole('region', { name: /^(consents|einwilligungen)$/i });
@@ -8840,8 +8843,10 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
       await a11y('purposes in the cookie banner', gp);
       await banner.getByRole('button', { name: /^(save choice|auswahl speichern)$/i }).click();
       await banner.waitFor({ state: 'detached' });
+      const read = gp.waitForResponse((r) => r.url().endsWith('/api/v1/x/site.stats/hit'));
       await gp.reload();
       await gp.locator('main').getByText(`Counted okapi ${run}`).waitFor();
+      assert.equal((await read).status(), 204);
     } finally {
       await g.close();
     }
