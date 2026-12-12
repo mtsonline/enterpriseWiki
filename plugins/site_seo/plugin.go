@@ -32,6 +32,9 @@ var manifest []byte
 //go:embed locales/*.json
 var locales embed.FS
 
+//go:embed migrations/*.sql
+var migrations embed.FS
+
 const id = "site.seo"
 
 // Plugin is the search engine plugin.
@@ -45,12 +48,18 @@ func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifes
 // Locales implements coreplugin.LocalesPlugin.
 func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s }
 
+// Migrations implements coreplugin.MigrationsPlugin.
+func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); return s }
+
 // Setup serves the files and the API of a site.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s := &site{host: host}
 	host.HandleSiteFile("robots.txt", s.serve("text/plain; charset=utf-8", false, s.robots))
 	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", true, s.sitemap))
 	s.routes()
+	s.metaRoutes()
+	host.RegisterElementField(field{s})
+	host.Content.RegisterPageHeadHook(id, s.head)
 	return nil
 }
 

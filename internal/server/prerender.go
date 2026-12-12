@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -32,6 +33,12 @@ type Prerendered struct {
 	Type        string `json:"type"`        // element | category | home
 	HTML        string `json:"html"`        // content of #app
 	Image       string `json:"image"`       // absolute URL of the preview image ("" = none)
+	// NoIndex asks search engines not to index the page (a plugin decided
+	// it, content.PageHeadHook).
+	NoIndex bool `json:"noindex,omitempty"`
+	// Alternates are the absolute addresses of the page per language
+	// (hreflang links).
+	Alternates map[string]string `json:"alternates,omitempty"`
 }
 
 var imgSrcRe = regexp.MustCompile(`(?i)<img\b[^>]*?\ssrc="([^"]+)"`)
@@ -109,10 +116,12 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 	p := &Prerendered{Path: urlPath, Lang: lang, Canonical: strings.TrimRight(c.Server.BaseURL, "/") + urlPath}
 	var main string
 	var err error
+	var target int64 // the element or category shown
 	segs := strings.Split(strings.Trim(urlPath, "/"), "/")
 	switch {
 	case urlPath == "/":
 		// the page of the category Website, the root
+		target = content.SiteCategory
 		main, err = s.prerenderCategory(ctx, p, content.SiteCategory, lang)
 		p.Type = "home"
 	case len(segs) == 2 && (segs[0] == "e" || segs[0] == "c"):
@@ -120,6 +129,7 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 		if perr != nil || id <= 0 {
 			return nil
 		}
+		target = id
 		if segs[0] == "e" {
 			main, err = s.prerenderElement(ctx, p, id, lang)
 			if u := s.app.Content.Path(ctx, "element", id, lang); u != "" {
@@ -136,6 +146,7 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 		if rerr != nil {
 			return nil
 		}
+		target = res.ID
 		if res.Type == "element" {
 			main, err = s.prerenderElement(ctx, p, res.ID, lang)
 		} else {
@@ -147,6 +158,11 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 	if err != nil {
 		return nil
 	}
+	// the plugins' part of the head (a title of its own, no indexing,
+	// the addresses in other languages)
+	head := content.PageHead{Type: p.Type, ID: target, Lang: lang, Title: p.Title, Description: p.Description}
+	s.app.Content.ApplyPageHeadHooks(ctx, &head)
+	p.Title, p.Description, p.NoIndex, p.Alternates = head.Title, head.Description, head.NoIndex, head.Alternates
 	if p.Image == "" {
 		p.Image = c.UI.PreviewImage
 	}
@@ -311,6 +327,17 @@ func injectPrerender(page []byte, p *Prerendered, site string) []byte {
 		head.WriteString(`<meta property="og:description" content="` + esc(p.Description) + `">`)
 	}
 	head.WriteString(`<link rel="canonical" href="` + esc(p.Canonical) + `">`)
+	if p.NoIndex {
+		head.WriteString(`<meta name="robots" content="noindex">`)
+	}
+	langs := make([]string, 0, len(p.Alternates))
+	for l := range p.Alternates {
+		langs = append(langs, l)
+	}
+	slices.Sort(langs)
+	for _, l := range langs {
+		head.WriteString(`<link rel="alternate" hreflang="` + esc(l) + `" href="` + esc(p.Alternates[l]) + `">`)
+	}
 	head.WriteString(`<meta property="og:title" content="` + esc(firstNonEmpty(p.Title, site)) + `">`)
 	head.WriteString(`<meta property="og:site_name" content="` + esc(site) + `">`)
 	head.WriteString(`<meta property="og:url" content="` + esc(p.Canonical) + `">`)

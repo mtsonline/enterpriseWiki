@@ -195,7 +195,7 @@ func escape(b *bytes.Buffer, v string) { _ = xml.EscapeText(b, []byte(v)) }
 // guestQuery returns the query of the categories and pages a guest may
 // read, the newest most of them: never deleted, hidden or archived ones
 // (also not below such a category), never personal areas, never blocks
-// (they are hidden). Columns: type, id, last change, languages.
+// (they are hidden), never those marked "do not index". Columns: type, id, last change, languages.
 func (s *site) guestQuery(ctx context.Context, most int) (string, []any, bool, error) {
 	f, err := s.host.ACL.ElementFilter(ctx, nil, acl.View)
 	if err != nil {
@@ -215,9 +215,11 @@ func (s *site) guestQuery(ctx context.Context, most int) (string, []any, bool, e
 	n := len(args)
 	q := `SELECT 'element' AS typ, e.id, e.updated_at AS modified, ARRAY(SELECT jsonb_object_keys(e.titles)) AS langs FROM elements e JOIN categories c ON c.id = e.category_id
 		WHERE e.deleted_at IS NULL AND NOT e.hidden AND ` + cond + ` AND ` + listed + `
+		AND NOT EXISTS (SELECT 1 FROM plugin_seo_pages sp WHERE sp.element_id = e.id AND sp.noindex)
 		UNION ALL
 		SELECT 'category', c.id, c.updated_at, ARRAY(SELECT jsonb_object_keys(c.titles)) FROM categories c
 		WHERE ($` + strconv.Itoa(n-2) + ` OR c.id = ANY($` + strconv.Itoa(n-1) + `::bigint[])) AND ` + listed + `
+		AND NOT EXISTS (SELECT 1 FROM plugin_seo_pages sp WHERE sp.category_id = c.id AND sp.noindex)
 		ORDER BY 3 DESC, 2 DESC LIMIT $` + strconv.Itoa(n)
 	return q, args, true, nil
 }

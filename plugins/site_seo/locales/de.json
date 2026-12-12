@@ -21,5 +21,15 @@
  "plugin.name.site.seo": "Sichtbarkeit für Suchmaschinen",
  "site.seo.ignored": "Diese Zeilen sind kein Pfad und werden ausgelassen:",
  "limit.site.seo.sitemap_part": "Adressen je Teil der Sitemap",
- "limit.site.seo.sitemap_part.help": "Ein Teil der Sitemap enthält höchstens so viele Adressen (50.000 lesen Suchmaschinen höchstens)."
+ "limit.site.seo.sitemap_part.help": "Ein Teil der Sitemap enthält höchstens so viele Adressen (50.000 lesen Suchmaschinen höchstens).",
+ "site.seo.page": "Suchmaschinen",
+ "site.seo.noindex": "Diese Seite nicht in Suchmaschinen zeigen",
+ "site.seo.noindex_category": "Diese Kategorie nicht in Suchmaschinen zeigen",
+ "site.seo.noindex_help": "Suchmaschinen werden gebeten, sie auszulassen, und die Sitemap nennt sie nicht. Gäste können sie weiter öffnen.",
+ "site.seo.page_title": "Titel für Suchmaschinen",
+ "site.seo.page_title_help": "Suchmaschinen zeigen diesen Titel statt des Seitentitels. Leer: der Seitentitel.",
+ "site.seo.page_description": "Beschreibung für Suchmaschinen",
+ "site.seo.page_description_help": "Suchmaschinen zeigen diesen Text unter dem Titel. Leer: der Anfang des Textes.",
+ "site.seo.category_help": "Was Suchmaschinen für die Seite dieser Kategorie zeigen. Die Seiten in der Kategorie haben eigene Einstellungen.",
+ "site.seo.saved": "Die Einstellungen für Suchmaschinen wurden gespeichert."
 }

@@ -1646,5 +1646,13 @@
  "the newsletter has %d recipients, more than the limit of %d": "Der Newsletter hat %d Empfänger, mehr als die Grenze von %d",
  "the newsletter has no recipients": "Der Newsletter hat keine Empfänger",
  "too many sign-ups right now, please try again later": "Gerade gibt es zu viele Anmeldungen, bitte versuchen Sie es später noch einmal",
- "your account has no e-mail address": "Ihr Konto hat keine E-Mail-Adresse"
+ "your account has no e-mail address": "Ihr Konto hat keine E-Mail-Adresse",
+ "description for search engines (%s): at most %d characters": "Beschreibung für Suchmaschinen (%s): höchstens %d Zeichen",
+ "description for search engines (%s): no line breaks or control characters": "Beschreibung für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
+ "description for search engines: unknown language %q": "Beschreibung für Suchmaschinen: unbekannte Sprache %q",
+ "search engine settings of this category": "Einstellungen für Suchmaschinen dieser Kategorie",
+ "settings for search engines: %v": "Einstellungen für Suchmaschinen: %v",
+ "title for search engines (%s): at most %d characters": "Titel für Suchmaschinen (%s): höchstens %d Zeichen",
+ "title for search engines (%s): no line breaks or control characters": "Titel für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
+ "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q"
 }
