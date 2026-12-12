@@ -1602,5 +1602,9 @@
  "url: at most %d characters": "url: höchstens %d Zeichen",
  "cannot read the text of the page": "Der Text der Seite kann nicht gelesen werden",
  "only a PDF has pages": "Nur ein PDF hat Seiten",
- "the text of this file is protected; it is shown only as page images": "Der Text dieser Datei ist geschützt; sie wird nur als Seitenbilder gezeigt"
+ "the text of this file is protected; it is shown only as page images": "Der Text dieser Datei ist geschützt; sie wird nur als Seitenbilder gezeigt",
+ "an element of an instance (a blog post …) keeps its type": "Ein Element einer Instanz (ein Blog-Beitrag …) behält seinen Typ",
+ "the content in %s does not fit the type %q: %v": "Der Inhalt in %s passt nicht zum Typ %q: %v",
+ "the element was changed meanwhile": "Das Element wurde inzwischen geändert",
+ "this element cannot change to the type %q": "Dieses Element kann nicht in den Typ %q wechseln"
 }

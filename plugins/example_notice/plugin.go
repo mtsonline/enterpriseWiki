@@ -80,6 +80,10 @@ func decode(raw json.RawMessage) (*body, error) {
 // TypeID implements content.ElementType.
 func (t *Type) TypeID() string { return "example.notice" }
 
+// ConvertsFrom implements content.Convertible: no type changes into a
+// notice (the list of core.html is not inherited).
+func (t *Type) ConvertsFrom() []string { return nil }
+
 // Labels implements content.ElementType.
 func (t *Type) Labels() map[string]string {
 	return map[string]string{"en": "Notice box", "de": "Hinweisbox"}
