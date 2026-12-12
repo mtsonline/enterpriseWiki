@@ -59,6 +59,9 @@ type site struct {
 
 	mu    sync.Mutex
 	files map[string]kept
+	// building lets one request build a file while the others wait for
+	// it: many crawlers at once never build the sitemap many times
+	building sync.Mutex
 }
 
 type kept struct {
@@ -135,11 +138,13 @@ func (s *site) serve(contentType string, build func(context.Context, settings) (
 // file returns a kept file or builds it anew (nil: there is none).
 func (s *site) file(ctx context.Context, name string, build func(context.Context, settings) ([]byte, error)) ([]byte, error) {
 	set := s.settings()
-	s.mu.Lock()
-	k, ok := s.files[name]
-	s.mu.Unlock()
-	if ok && k.sig == set.signature && time.Now().Before(k.expires) {
-		return k.body, nil
+	if body, ok := s.kept(name, set); ok {
+		return body, nil
+	}
+	s.building.Lock()
+	defer s.building.Unlock()
+	if body, ok := s.kept(name, set); ok { // built while this one waited
+		return body, nil
 	}
 	body, err := build(ctx, set)
 	if err != nil {
@@ -152,4 +157,15 @@ func (s *site) file(ctx context.Context, name string, build func(context.Context
 	s.files[name] = kept{body: body, sig: set.signature, expires: time.Now().Add(set.cacheUntil)}
 	s.mu.Unlock()
 	return body, nil
+}
+
+// kept returns a kept file that is still valid for the settings.
+func (s *site) kept(name string, set settings) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, ok := s.files[name]
+	if !ok || k.sig != set.signature || !time.Now().Before(k.expires) {
+		return nil, false
+	}
+	return k.body, true
 }

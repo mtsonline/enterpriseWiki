@@ -12421,6 +12421,42 @@ test('retention: thinning limits in the settings, checked order, apply now', asy
   }
 });
 
+test('search engines: robots.txt and the sitemap as guests get them, an own closed path from the administration page', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['site.seo'] ?? {};
+  // something guests may read: else robots.txt closes the whole wiki
+  const open = await call('POST', '/api/v1/categories', { titles: { en: `Open ${run}` } });
+  await call('POST', `/api/v1/categories/${open.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const pg = await call('POST', '/api/v1/elements', { category_id: open.id, type: 'core.html', lang: 'en', title: `For everybody ${run}`, body: { format: 'html', source: '<p>Hello</p>' } });
+  try {
+    await page.goto(`${BASE}/app/admin/seo`);
+    await page.getByTestId('seo-sitemap').waitFor();
+    const robots = page.getByTestId('seo-robots');
+    await robots.waitFor();
+    assert.match(await robots.innerText(), /^User-agent: \*/);
+    await a11y('search engine administration');
+    const box = page.getByRole('textbox', { name: /^(further closed addresses|weitere gesperrte adressen)/i });
+    await box.fill(`/closed-${run}/\nAllow: /`);
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
+    await page.getByRole('button', { name: /^(update the view|ansicht aktualisieren)$/i }).click();
+    await robots.filter({ hasText: `Disallow: /closed-${run}/` }).waitFor();
+    // what a search engine gets: the same file, without the line that is no path
+    const res = await page.request.get(`${BASE}/robots.txt`);
+    assert.equal(res.status(), 200);
+    const text = await res.text();
+    assert.ok(text.includes(`Disallow: /closed-${run}/\n`), text);
+    assert.ok(!/^Allow:/m.test(text), text);
+    assert.ok(text.includes(`\nSitemap: ${BASE}/sitemap.xml\n`), text);
+    const map = await page.request.get(`${BASE}/sitemap.xml`);
+    assert.equal(map.status(), 200);
+    const xml = await map.text();
+    const { urls } = await call('GET', `/api/v1/elements/${pg.id}`);
+    assert.ok(xml.includes(`<loc>${BASE}${urls.en}</loc>`), xml);
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'site.seo': before } });
+  }
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });
