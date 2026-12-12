@@ -33,7 +33,7 @@ import { brandHeader, printBrand } from './components/brand';
 import { ELEMENT_POSITIONS, applyTemplateLook, checkElementParts, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setPageTemplateSource, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
 import { tryBar } from './components/trytemplate';
 import { closedPage, maintenanceBar } from './components/maintenance';
-import { cookieBanner, cookieSettingsBlock, privacyGate } from './components/consent';
+import { cookieBanner, cookieSettingsBlock, privacyGate, purposesSection } from './components/consent';
 import { instanceRightsButton } from './components/instanceRights';
 import { instanceLabelsButton } from './components/instanceLabels';
 import { placementEditor } from './components/placement';
@@ -103,6 +103,7 @@ function registerCore(): void {
   registerMacroParamControl('image', imageControl);
   registerMacroParamControl('user', userControl);
   registerMacroParamControl('group', groupControl);
+  registerProfileSection({ id: 'core.consents', order: 65, render: purposesSection });
   registerProfileSection({ id: 'core.placement', order: 60, render: async () => (state.site.personal_placement && state.user ? placementEditor('user', String(state.user.id)) : null) });
   // building blocks of the core: default positions; the administration,
   // categories and (if allowed) every person can place them elsewhere

@@ -1264,8 +1264,12 @@ CREATE TABLE data_kinds (
 -- config consent.privacy). Cookie choices stay in the browser.
 CREATE TABLE consents (
     user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('privacy')),
+    -- privacy: the privacy policy (only ever accepted); purpose:<id>: a
+    -- voluntary consent to a purpose of a plugin (internal/consent),
+    -- granted or declined, changed by the person at any time
+    kind        text NOT NULL CHECK (kind = 'privacy' OR kind ~ '^purpose:[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*)+$'),
     version     integer NOT NULL CHECK (version >= 1),
+    granted     boolean NOT NULL DEFAULT true CHECK (granted OR kind <> 'privacy'),
     accepted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, kind, version)
 );

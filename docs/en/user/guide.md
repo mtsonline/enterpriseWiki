@@ -18,7 +18,7 @@ Choose the **language** at the top. Interface and content change together. If a 
 
 **Maintenance:** a bar at the top says when the wiki is read-only for maintenance – you can read everything, but saving, commenting and uploading are not possible until it ends. While the wiki is closed for maintenance you see only a message; administrators can still sign in.
 
-**Consent:** if the administration asks for it, you accept the privacy policy after signing in (or sign out), and a banner asks which storage beyond the necessary one the wiki may use in your browser. You can change that choice at any time with *Cookie settings* (in your profile or where the administration placed it); the profile also shows when you accepted which version of the privacy policy.
+**Consent:** if the administration asks for it, you accept the privacy policy after signing in (or sign out), and a banner asks which storage beyond the necessary one the wiki may use in your browser. You can change that choice at any time with *Cookie settings* (in your profile or where the administration placed it); the profile also shows when you accepted which version of the privacy policy. Some plugins ask for your consent to a purpose, such as statistics with your name: you agree or decline, both are fine and you can use the wiki just the same. Under *Consents* in your profile you change your choice at any time.
 
 ## Edit mode
 

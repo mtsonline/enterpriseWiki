@@ -2,7 +2,8 @@
 // categories, the choice of this browser and the question "may I?" for the
 // wiki and its plugins. The choice itself is necessary storage (kept in the
 // browser, never sent anywhere).
-import { t } from './i18n';
+import { setExtraHeaders } from './api';
+import { pick, t } from './i18n';
 import { state } from './state';
 
 export interface ConsentCategory {
@@ -22,14 +23,24 @@ export function registerConsentCategory(c: ConsentCategory): void {
   categories.push(c);
 }
 
+/** the purposes of plugins asked for now (voluntary, Administration → Consent) */
+function purposes(): { id: string; version: number; title: Record<string, string>; text: Record<string, string> }[] {
+  return state.site.consent?.purposes ?? [];
+}
+
 export function consentCategories(): ConsentCategory[] {
-  return [...categories];
+  // purposes in the banner only for guests: a signed-in person's choice
+  // is kept by the server (privacy dialog, profile)
+  const own = state.user ? [] : purposes().map((p) => ({ id: p.id,
+    label: () => pick(p.title, state.lang, state.site.default_language) || p.id, description: () => pick(p.text, state.lang, state.site.default_language) }));
+  return [...categories, ...own];
 }
 
 const KEY = 'ewiki.consent.cookies';
 const PRIVACY_KEY = 'ewiki.consent.privacy';
 
-interface Choice { v: number; cats: string[]; at: string }
+/** v: version of the banner; pv: version of each purpose agreed to */
+interface Choice { v: number; cats: string[]; at: string; pv?: Record<string, number> }
 
 function read<T>(key: string): T | null {
   try {
@@ -63,8 +74,10 @@ export function onConsentChange(fn: () => void): void {
 export function saveCookieChoice(cats: string[]): void {
   const c = state.site.consent?.cookies;
   if (!c) return;
-  const known = new Set(categories.map((x) => x.id));
-  write(KEY, { v: c.version, cats: cats.filter((x) => known.has(x)), at: new Date().toISOString() });
+  const known = new Set(consentCategories().map((x) => x.id));
+  const pv: Record<string, number> = {};
+  for (const p of purposes()) pv[p.id] = p.version;
+  write(KEY, { v: c.version, cats: cats.filter((x) => known.has(x)), at: new Date().toISOString(), pv });
   for (const fn of listeners) fn();
 }
 
@@ -73,6 +86,28 @@ export function saveCookieChoice(cats: string[]): void {
 export function consentGiven(category: string): boolean {
   return cookieChoice()?.includes(category) ?? false;
 }
+
+/** grantedPurposes: the purposes this browser agreed to in their version in force (guests). */
+export function grantedPurposes(): string[] {
+  const c = state.site.consent?.cookies;
+  const v = read<Choice>(KEY);
+  if (!c || !v || v.v !== c.version || !Array.isArray(v.cats)) return [];
+  return purposes().filter((p) => v.cats.includes(p.id) && v.pv?.[p.id] === p.version).map((p) => p.id);
+}
+
+/** a purpose whose text changed (new version) asks again: the banner shows when one is undecided */
+export function purposesUndecided(): boolean {
+  if (state.user) return false;
+  const v = read<Choice>(KEY);
+  return purposes().some((p) => v?.pv?.[p.id] !== p.version);
+}
+
+// guests tell the server what they agreed to (no cookie, no id); signed-in
+// people's choices are kept by the server
+setExtraHeaders((): Record<string, string> => {
+  const ids = state.user ? [] : grantedPurposes();
+  return ids.length ? { 'X-Ewiki-Consent': ids.join(',') } : {};
+});
 
 /** guestPrivacyAccepted: a guest accepted the version in force in this browser. */
 export function guestPrivacyAccepted(): boolean {

@@ -72,13 +72,17 @@ async function patientFetch(url: string, init: RequestInit, note?: string): Prom
   }
 }
 
+/** extra headers of every request (set by the consent module: what a guest agreed to) */
+let extraHeaders: () => Record<string, string> = () => ({});
+export function setExtraHeaders(fn: () => Record<string, string>): void { extraHeaders = fn; }
+
 async function request<T>(method: string, path: string, body?: unknown, background = false, note?: string): Promise<T> {
   const url = path.startsWith('/') ? path : `/api/v1/${path}`;
   if (method === 'GET') {
     const p = fromPreload(url);
     if (p.hit) return p.data as T;
   }
-  const headers: Record<string, string> = { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader() };
+  const headers: Record<string, string> = { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader(), ...extraHeaders() };
   // automatic requests (polling) do not count as activity for the idle timeout
   if (background) headers['X-Ewiki-Background'] = '1';
   const init: RequestInit = { method, headers, credentials: 'same-origin' };

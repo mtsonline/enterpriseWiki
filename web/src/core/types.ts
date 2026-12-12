@@ -77,6 +77,8 @@ export interface Site {
   consent?: {
     cookies?: { required: boolean; version: number; text: Record<string, string>; page: number };
     privacy?: { version: number; page: number; guests: '' | 'notice' | 'required'; text: Record<string, string> };
+    /** voluntary consents to purposes of plugins (agree or decline, never required) */
+    purposes?: { id: string; version: number; title: Record<string, string>; text: Record<string, string> }[];
   } | null;
   /** pages shown on "not found" and "no permission" (0: the standard text) */
   not_found_element?: number;

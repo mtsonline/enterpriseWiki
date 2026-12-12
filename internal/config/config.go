@@ -152,7 +152,25 @@ func (p People) HideAllowed() bool { return p.EmailHideAllowed == nil || *p.Emai
 type Consent struct {
 	Cookies ConsentCookies `yaml:"cookies,omitempty" json:"cookies"`
 	Privacy ConsentPrivacy `yaml:"privacy,omitempty" json:"privacy"`
+	// Purposes: the voluntary consents to purposes that plugins announce
+	// (internal/consent), by purpose id. Nobody is ever made to agree; a
+	// plugin processes data for a purpose only after consent.
+	Purposes map[string]ConsentPurpose `yaml:"purposes,omitempty" json:"purposes"`
 }
+
+// ConsentPurpose: the asking for a voluntary consent to one purpose.
+type ConsentPurpose struct {
+	Enabled bool `yaml:"enabled,omitempty" json:"enabled"`
+	// Version: a higher version asks everybody again
+	Version int `yaml:"version,omitempty" json:"version"`
+	// Title and Text per language (plain text); empty: the plugin's own
+	Title map[string]string `yaml:"title,omitempty" json:"title"`
+	Text  map[string]string `yaml:"text,omitempty" json:"text"`
+}
+
+// ConsentPurposeID is the form of the id of a purpose: the plugin id
+// (or "core") and a name, e.g. "site.stats.personal".
+var ConsentPurposeID = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*)+$`)
 
 // ConsentCookies: a banner asking which cookies and similar storage may be
 // used beyond the necessary ones (the choice is kept in the browser).
@@ -2011,6 +2029,23 @@ func ValidateConsent(c Consent) error {
 	}
 	if err := validTexts("consent.cookies.text", c.Cookies.Text, ConsentTextMax); err != nil {
 		return err
+	}
+	if len(c.Purposes) > 50 {
+		return errors.New("consent.purposes: at most 50 purposes")
+	}
+	for id, p := range c.Purposes {
+		if !ConsentPurposeID.MatchString(id) || len(id) > 80 {
+			return fmt.Errorf("consent.purposes: %q is not the id of a purpose", id)
+		}
+		if p.Version < 0 {
+			return fmt.Errorf("consent.purposes.%s: the version must not be negative", id)
+		}
+		if err := validTexts("consent.purposes."+id+".title", p.Title, 200); err != nil {
+			return err
+		}
+		if err := validTexts("consent.purposes."+id+".text", p.Text, ConsentTextMax); err != nil {
+			return err
+		}
 	}
 	return validTexts("consent.privacy.text", c.Privacy.Text, ConsentTextMax)
 }

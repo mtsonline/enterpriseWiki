@@ -16,6 +16,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/consent"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/safe"
@@ -276,6 +277,11 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		if err != nil {
 			httpx.WriteError(sw, r, err)
 			return
+		}
+		if p := identity.From(ctx); p == nil || p.UserID == 0 {
+			// what a guest agreed to in the cookie banner, from the browser
+			// (internal/consent); never for a signed-in person
+			ctx = consent.WithGuest(ctx, r.Header.Get("X-Ewiki-Consent"))
 		}
 		r = r.WithContext(ctx)
 		// maintenance: read-only or closed for everyone but administrators

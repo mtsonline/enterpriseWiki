@@ -4580,6 +4580,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
 	},
 	{
+		ID: "consent.purpose-version", About: "a consent to an older text of a purpose still counts",
+		File: "internal/consent/consent.go",
+		Old:  "WHERE user_id = $1 AND kind = $2 AND version = $3 AND granted)`,",
+		New:  "WHERE user_id = $1 AND kind = $2 AND version <= $3 AND granted)`,",
+		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
+	},
+	{
+		ID: "consent.purpose-guest-header", About: "a header of the browser counts as the consent of a signed-in person",
+		File: "internal/consent/consent.go",
+		Old:  "\tif p == nil || p.UserID == 0 {\n\t\tids, _ := ctx.Value(guestKey{}).([]string)",
+		New:  "\tif ids, _ := ctx.Value(guestKey{}).([]string); len(ids) > 0 || p == nil || p.UserID == 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
+	},
+	{
+		ID: "consent.purpose-off", About: "a purpose the administration switched off still counts as agreed",
+		File: "internal/consent/consent.go",
+		Old:  "\t\tif !ok || !set.Enabled {",
+		New:  "\t\tif !ok {",
+		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",

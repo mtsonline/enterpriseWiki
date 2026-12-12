@@ -15,6 +15,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/consent"
 	"github.com/mtsonline/enterprisewiki/internal/csvsafe"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -38,6 +39,9 @@ func siteConsent(c config.Consent) any {
 	}
 	if c.Privacy.Enabled {
 		out["privacy"] = map[string]any{"version": consentVersion(c.Privacy.Version), "page": c.Privacy.Page, "guests": c.Privacy.Guests, "text": nonNilTexts(c.Privacy.Text)}
+	}
+	if asked := consent.Active(c); len(asked) > 0 {
+		out["purposes"] = asked
 	}
 	if len(out) == 0 {
 		return nil
@@ -112,7 +116,9 @@ func (s *Server) routesConsent() {
 		if err == nil {
 			out["accepted_version"], out["accepted_at"] = v, at
 		}
-		return out, nil
+		purposes, err := s.myPurposes(r.Context(), p.UserID)
+		out["purposes"] = purposes
+		return out, err
 	})
 	// accept the privacy policy in the version in force
 	// action: core.consent.accept
@@ -124,9 +130,15 @@ func (s *Server) routesConsent() {
 		var in struct {
 			Kind    string `json:"kind"`
 			Version int    `json:"version"`
+			// a purpose: its id and the choice (agree or decline)
+			Purpose string `json:"purpose"`
+			Granted *bool  `json:"granted"`
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
+		}
+		if in.Kind == "purpose" {
+			return s.choosePurpose(r, p.UserID, in.Purpose, in.Version, in.Granted)
 		}
 		c := s.app.Config.Get().Consent.Privacy
 		if in.Kind != "privacy" || !c.Enabled {
@@ -193,6 +205,26 @@ func (s *Server) routesConsent() {
 		if in.Cookies.Version < before.Cookies.Version || in.Privacy.Version < before.Privacy.Version {
 			return nil, apperr.BadRequest("a version cannot go down; to ask everybody again, raise it")
 		}
+		// a request without purposes (older clients) keeps them as they are
+		if in.Purposes == nil {
+			in.Purposes = before.Purposes
+		}
+		for id, p := range in.Purposes {
+			for _, m := range []map[string]string{p.Title, p.Text} {
+				for l, t := range m {
+					if m[l] = strings.TrimSpace(t); m[l] == "" {
+						delete(m, l)
+					}
+				}
+			}
+			if p.Version == 0 {
+				p.Version = before.Purposes[id].Version
+			}
+			if p.Version < before.Purposes[id].Version {
+				return nil, apperr.BadRequest("a version cannot go down; to ask everybody again, raise it")
+			}
+			in.Purposes[id] = p
+		}
 		if err := config.ValidateConsent(in); err != nil {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}
@@ -207,13 +239,38 @@ func (s *Server) routesConsent() {
 		_ = audit.Log(r.Context(), s.app.DB, "consent.update", "settings", 0, before, in)
 		return in, nil
 	})
-	// who accepted which version of the privacy policy, and when (proof)
+	// the purposes plugins announced, with their settings
+	// action: core.consent.purposes
+	s.handle("GET /api/v1/admin/consent/purposes", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		set := s.app.Config.Get().Consent.Purposes
+		type item struct {
+			consent.Purpose
+			Settings config.ConsentPurpose `json:"settings"`
+		}
+		out := []item{}
+		for _, p := range consent.Registered() {
+			out = append(out, item{p, set[p.ID]})
+		}
+		return out, nil
+	})
+	// who accepted which version of the privacy policy (or agreed to or
+	// declined a purpose: ?purpose=ID), and when (proof)
 	// action: core.consent.list
 	s.handle("GET /api/v1/admin/consents", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
 		version := h.QueryInt(r, "version", 0)
+		kind := "privacy"
+		if id := r.URL.Query().Get("purpose"); id != "" {
+			if !config.ConsentPurposeID.MatchString(id) || len(id) > 80 {
+				return nil, apperr.BadRequest("not the id of a purpose")
+			}
+			kind = consent.Kind(id)
+		}
 		limit := min(max(h.QueryInt(r, "limit", 100), 1), 10000)
 		offset := max(h.QueryInt(r, "offset", 0), 0)
 		csvOut := r.URL.Query().Get("format") == "csv"
@@ -221,13 +278,13 @@ func (s *Server) routesConsent() {
 			limit, offset = 1_000_000, 0
 		}
 		var total int
-		if err := s.app.DB.QueryRow(r.Context(), `SELECT count(*) FROM consents WHERE kind='privacy' AND ($1 = 0 OR version = $1)`, version).Scan(&total); err != nil {
+		if err := s.app.DB.QueryRow(r.Context(), `SELECT count(*) FROM consents WHERE kind=$2 AND ($1 = 0 OR version = $1)`, version, kind).Scan(&total); err != nil {
 			return nil, err
 		}
-		rows, err := s.app.DB.Query(r.Context(), `SELECT c.user_id, u.username, u.display_name, c.version, c.accepted_at
+		rows, err := s.app.DB.Query(r.Context(), `SELECT c.user_id, u.username, u.display_name, c.version, c.granted, c.accepted_at
 			FROM consents c JOIN users u ON u.id = c.user_id
-			WHERE c.kind='privacy' AND ($1 = 0 OR c.version = $1)
-			ORDER BY c.accepted_at DESC, c.user_id LIMIT $2 OFFSET $3`, version, limit, offset)
+			WHERE c.kind=$4 AND ($1 = 0 OR c.version = $1)
+			ORDER BY c.accepted_at DESC, c.user_id LIMIT $2 OFFSET $3`, version, limit, offset, kind)
 		if err != nil {
 			return nil, err
 		}
@@ -236,13 +293,14 @@ func (s *Server) routesConsent() {
 			Username    string    `json:"username"`
 			DisplayName string    `json:"display_name"`
 			Version     int       `json:"version"`
+			Granted     bool      `json:"granted"`
 			AcceptedAt  time.Time `json:"accepted_at"`
 			// Open: the caller may open the person (menu on the name)
 			Open bool `json:"open,omitempty"`
 		}
 		items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (item, error) {
 			var it item
-			return it, r.Scan(&it.UserID, &it.Username, &it.DisplayName, &it.Version, &it.AcceptedAt)
+			return it, r.Scan(&it.UserID, &it.Username, &it.DisplayName, &it.Version, &it.Granted, &it.AcceptedAt)
 		})
 		if err != nil {
 			return nil, err
@@ -262,14 +320,106 @@ func (s *Server) routesConsent() {
 			return map[string]any{"items": items, "total": total}, nil
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="privacy-consents.csv"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(strings.TrimPrefix(kind, "purpose:"), ".", "-")+`-consents.csv"`)
 		_, _ = w.Write([]byte("\xef\xbb\xbf")) // BOM for spreadsheet programs
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"user_id", "username", "display_name", "version", "accepted_at"})
+		_ = cw.Write([]string{"user_id", "username", "display_name", "version", "granted", "accepted_at"})
 		for _, it := range items {
-			_ = cw.Write([]string{strconv.FormatInt(it.UserID, 10), csvsafe.Cell(it.Username), csvsafe.Cell(it.DisplayName), strconv.Itoa(it.Version), it.AcceptedAt.UTC().Format(time.RFC3339)})
+			_ = cw.Write([]string{strconv.FormatInt(it.UserID, 10), csvsafe.Cell(it.Username), csvsafe.Cell(it.DisplayName), strconv.Itoa(it.Version),
+				strconv.FormatBool(it.Granted), it.AcceptedAt.UTC().Format(time.RFC3339)})
 		}
 		cw.Flush()
 		return h.Handled{}, nil
 	})
+}
+
+// myPurposes are the purposes a person is asked for, each with the choice
+// for the version in force (nil: not chosen yet).
+func (s *Server) myPurposes(ctx context.Context, userID int64) ([]map[string]any, error) {
+	asked := consent.Active(s.app.Config.Get().Consent)
+	out := make([]map[string]any, 0, len(asked))
+	if len(asked) == 0 {
+		return out, nil
+	}
+	kinds := make([]string, len(asked))
+	for i, a := range asked {
+		kinds[i] = consent.Kind(a.ID)
+	}
+	rows, err := s.app.DB.Query(ctx, `SELECT kind, version, granted, accepted_at FROM consents WHERE user_id=$1 AND kind = ANY($2)`, userID, kinds)
+	if err != nil {
+		return nil, err
+	}
+	type choice struct {
+		granted bool
+		at      time.Time
+	}
+	chosen := map[string]choice{}
+	for rows.Next() {
+		var kind string
+		var v int
+		var c choice
+		if err := rows.Scan(&kind, &v, &c.granted, &c.at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		chosen[kind+"/"+strconv.Itoa(v)] = c
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, a := range asked {
+		m := map[string]any{"id": a.ID, "version": a.Version, "title": a.Title, "text": a.Text, "granted": nil, "at": nil}
+		if c, ok := chosen[consent.Kind(a.ID)+"/"+strconv.Itoa(a.Version)]; ok {
+			m["granted"], m["at"] = c.granted, c.at
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// choosePurpose records a person's choice for a purpose in the version in
+// force: agree or decline, both always possible, changed at any time; each
+// change goes into the audit log (proof).
+func (s *Server) choosePurpose(r *http.Request, userID int64, id string, version int, granted *bool) (any, error) {
+	if granted == nil {
+		return nil, apperr.BadRequest("choose whether you agree (granted: true or false)")
+	}
+	var asked *consent.Asked
+	for _, a := range consent.Active(s.app.Config.Get().Consent) {
+		if a.ID == id {
+			asked = &a
+			break
+		}
+	}
+	if asked == nil {
+		return nil, apperr.NotFound("purpose")
+	}
+	if version != asked.Version {
+		return nil, apperr.New(http.StatusConflict, "consent_version", "the text of this consent has changed; please read the current version")
+	}
+	err := pgx.BeginFunc(r.Context(), s.app.DB, func(tx pgx.Tx) error {
+		var before *bool
+		err := tx.QueryRow(r.Context(), `SELECT granted FROM consents WHERE user_id=$1 AND kind=$2 AND version=$3`, userID, consent.Kind(id), version).Scan(&before)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if before != nil && *before == *granted {
+			return nil
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO consents (user_id, kind, version, granted) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (user_id, kind, version) DO UPDATE SET granted = EXCLUDED.granted, accepted_at = now()`, userID, consent.Kind(id), version, *granted); err != nil {
+			return err
+		}
+		action := "consent.purpose.decline"
+		if *granted {
+			action = "consent.purpose.grant"
+		}
+		return audit.Log(r.Context(), tx, action, "user", userID, nil, map[string]any{"purpose": id, "version": version})
+	})
+	if err != nil {
+		return nil, err
+	}
+	consent.Forget(userID)
+	return map[string]any{"purpose": id, "version": version, "granted": *granted}, nil
 }
