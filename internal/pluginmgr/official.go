@@ -55,9 +55,9 @@ var officialPlugins = []string{
 	"signature.smime",
 	"storage.m365",
 	"storage.nextcloud",
-	"uni.campusonline",
 	"theme.cms",
 	"theme.cms.modern",
 	"theme.wiki",
+	"uni.campusonline",
 	"workflow.process",
 }
