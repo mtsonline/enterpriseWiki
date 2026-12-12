@@ -55,6 +55,7 @@ var officialPlugins = []string{
 	"security.crowdsec",
 	"signature.passkey",
 	"signature.smime",
+	"site.seo",
 	"storage.m365",
 	"storage.nextcloud",
 	"uni.campusonline",

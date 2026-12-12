@@ -54,6 +54,7 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/security_crowdsec"
 	_ "github.com/mtsonline/enterprisewiki/plugins/signature_passkey"
 	_ "github.com/mtsonline/enterprisewiki/plugins/signature_smime"
+	_ "github.com/mtsonline/enterprisewiki/plugins/site_seo"
 	_ "github.com/mtsonline/enterprisewiki/plugins/storage_m365"
 	_ "github.com/mtsonline/enterprisewiki/plugins/storage_nextcloud"
 	_ "github.com/mtsonline/enterprisewiki/plugins/theme_cms"
