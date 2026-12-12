@@ -521,7 +521,7 @@ Gelöschte Kategorien (mit allem Inhalt) und Seiten landen im **Papierkorb** (Be
 ## Suchmaschinen
 Suchmaschinen sehen nur, was Gäste lesen dürfen. Hat die Administration *Sichtbarkeit für Suchmaschinen* eingeschaltet, hat der Editor jeder Seite den Teil **Suchmaschinen** (unter dem Inhalt):
 - **Diese Seite nicht in Suchmaschinen zeigen:** Suchmaschinen werden gebeten, die Seite auszulassen, und die Sitemap nennt sie nicht. Gäste können sie weiter öffnen.
-- **Titel für Suchmaschinen** und **Beschreibung für Suchmaschinen:** was Suchmaschinen statt des Seitentitels und des Textanfangs zeigen, für die Sprache, die Sie gerade bearbeiten (höchstens 120 und 320 Zeichen).
+- **Suchmaschinen-Titel** und **Suchmaschinen-Beschreibung:** was Suchmaschinen statt des Seitentitels und des Textanfangs zeigen, für die Sprache, die Sie gerade bearbeiten (höchstens 120 und 320 Zeichen).
 
 Dieselben Einstellungen für die Seite einer Kategorie stehen in den Kategorie-Einstellungen, Reiter **Suchmaschinen**, für alle Sprachen auf einmal (mit dem Recht, die Kategorie zu verwalten). Seiten in mehreren Sprachen nennen Suchmaschinen ihre anderen Sprachen von selbst.
 

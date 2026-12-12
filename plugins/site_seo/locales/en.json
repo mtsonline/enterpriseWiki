@@ -26,9 +26,9 @@
  "site.seo.noindex": "Do not show this page in search engines",
  "site.seo.noindex_category": "Do not show this category in search engines",
  "site.seo.noindex_help": "Search engines are asked to leave it out, and the sitemap does not name it. Guests can still open it.",
- "site.seo.page_title": "Title for search engines",
+ "site.seo.page_title": "Search engine title",
  "site.seo.page_title_help": "Search engines show this title instead of the page title. Empty: the page title.",
- "site.seo.page_description": "Description for search engines",
+ "site.seo.page_description": "Search engine description",
  "site.seo.page_description_help": "Search engines show this text under the title. Empty: the beginning of the text.",
  "site.seo.category_help": "What search engines show for the page of this category. The pages in the category have settings of their own."
 }
