@@ -20,7 +20,6 @@ var officialPlugins = []string{
 	"content.forms",
 	"content.handbook",
 	"content.link",
-	"content.newsletter",
 	"content.notes",
 	"content.propdb",
 	"content.team",

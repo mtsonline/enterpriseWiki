@@ -757,20 +757,6 @@ var traps = []trap{
 		Pkg:  "./plugins/core_layout/", Tests: "^TestMarketingBlocks$",
 	},
 	{
-		ID: "newsletter.allow", About: "a newsletter form sends to a provider no administrator allowed",
-		File: "plugins/core_layout/newsletter.go",
-		Old:  "\tif !allowed {\n\t\treturn \"\", apperr.BadRequest(\"sending to %s is not allowed",
-		New:  "\tif !allowed && false {\n\t\treturn \"\", apperr.BadRequest(\"sending to %s is not allowed",
-		Pkg:  "./plugins/core_layout/", Tests: "^TestNewsletter$",
-	},
-	{
-		ID: "newsletter.csp", About: "form-action opens for entries that are not origins",
-		File: "internal/server/api_office.go",
-		Old:  "\tfor i, o := range cfg.Media.FormAllow {\n\t\tif i >= config.MaxEmbedOrigins {\n\t\t\tbreak\n\t\t}\n\t\tif config.EmbedOrigin(o) {",
-		New:  "\tfor i, o := range cfg.Media.FormAllow {\n\t\tif i >= config.MaxEmbedOrigins {\n\t\t\tbreak\n\t\t}\n\t\tif o != \"\" {",
-		Pkg:  "./internal/server/", Tests: "^TestFormCSP$",
-	},
-	{
 		ID: "media.purge-manage", About: "someone who may only edit deletes the older versions",
 		File: "internal/media/service.go",
 		Old:  "func (s *Service) PurgeVersions(ctx context.Context, id int64) (*PurgeResult, error) {\n\tif _, _, err := s.require(ctx, id, Manage); err != nil {",
@@ -6447,35 +6433,6 @@ var traps = []trap{
 		New:  "!(parsed.Scheme == \"https\" || (insecure || parsed.Scheme == \"http\"))",
 		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
 	},
-	// ---------------------------------------------------------------- newsletter
-	{
-		ID: "newsletter.optout-ignored", About: "a person who unsubscribed gets the next issue of the newsletter",
-		File: "plugins/content_newsletter/send.go",
-		Old:  "\t\tif k := string(x.hash); !skip[k] && strings.Contains(x.email, \"@\") {",
-		New:  "\t\tif k := string(x.hash); strings.Contains(x.email, \"@\") {",
-		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
-	},
-	{
-		ID: "newsletter.unsubscribe-token", About: "anybody unsubscribes others without the token of their link",
-		File: "plugins/content_newsletter/contacts.go",
-		Old:  "\t\tif !hmac.Equal([]byte(unsubToken(key, hash)), []byte(q.Get(\"t\"))) {",
-		New:  "\t\tif !hmac.Equal([]byte(unsubToken(key, hash)), []byte(q.Get(\"t\"))) && false {",
-		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
-	},
-	{
-		ID: "newsletter.mail-bombing", About: "every sign-up sends another confirmation mail to the same address",
-		File: "plugins/content_newsletter/contacts.go",
-		Old:  "\t\tcase err == nil && time.Since(mailed) < resendGap:",
-		New:  "\t\tcase err == nil && time.Since(mailed) < 0:",
-		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
-	},
-	{
-		ID: "newsletter.send-without-permission", About: "a writer of drafts sends an issue to everybody",
-		File: "plugins/content_newsletter/issues.go",
-		Old:  "\t\tif err := host.RequirePerm(r, permSend); err != nil {",
-		New:  "\t\tif err := host.RequirePerm(r, permWrite); err != nil {",
-		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
-	},
 	// ---------------------------------------------------------------- search engines
 	{
 		ID: "seo.hidden-listed", About: "the sitemap lists hidden pages",
@@ -6595,12 +6552,5 @@ var traps = []trap{
 		Old:  "\t\tif !utf8.ValidString(v) || strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }) {",
 		New:  "\t\tif !utf8.ValidString(v) {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEnginePageSettings$",
-	},
-	{
-		ID: "newsletter.signup-get", About: "the sign-up form sent without the application puts the e-mail address into the URL",
-		File: "plugins/content_newsletter/signup.go",
-		Old:  "<form class=\"ewnl-signup\" method=\"post\" data-ew-widget",
-		New:  "<form class=\"ewnl-signup\" data-ew-widget",
-		Pkg:  "./internal/server/", Tests: "^TestNewsletterDemo$",
 	},
 }

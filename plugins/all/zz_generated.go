@@ -19,7 +19,6 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_handbook"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_link"
-	_ "github.com/mtsonline/enterprisewiki/plugins/content_newsletter"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_notes"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_propdb"
 	_ "github.com/mtsonline/enterprisewiki/plugins/content_team"

@@ -37,7 +37,6 @@ var demoTables = []struct{ kind, table string }{
 	{"comment", "plugin_comments"},
 	{"event", "plugin_events"},
 	{"property", "plugin_prop_defs"},
-	{"newsletter", "plugin_newsletter_lists"},
 	{"medium", "media"},
 	{"element", "elements"},
 	{"category", "categories"},
@@ -50,7 +49,6 @@ var demoEntity = map[string][]string{
 	"element": {"element"}, "category": {"category"}, "medium": {"medium", "media"},
 	"user": {"user"}, "group": {"group"},
 	"event": {"event"}, "comment": {"comment"}, "property": {"property"},
-	"newsletter": {"newsletter", "newsletter_issue"},
 }
 
 type demoStatus struct {

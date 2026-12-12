@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,15 +206,6 @@ func (s *Service) prepare(m *Message) error {
 	if len(m.To)+len(m.Cc) > MaxRecipients {
 		return apperr.BadRequest("at most %d recipients per message", MaxRecipients)
 	}
-	if m.ListUnsubscribe != "" {
-		// an address in a header: https (http only for a wiki without TLS),
-		// no spaces or angle brackets that could end the header value
-		u, perr := url.Parse(m.ListUnsubscribe)
-		if perr != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(m.ListUnsubscribe) > 1000 ||
-			strings.ContainsAny(m.ListUnsubscribe, " <>\r\n\t\"") {
-			return apperr.BadRequest("invalid unsubscribe address")
-		}
-	}
 	if m.ReplyTo != "" {
 		if m.ReplyTo, err = ParseAddress(m.ReplyTo); err != nil {
 			return apperr.BadRequest("%s", err.Error())
@@ -295,9 +285,9 @@ func (s *Service) Enqueue(ctx context.Context, q db.Querier, m Message) (int64, 
 	if attachments == nil {
 		attachments = []Attachment{}
 	}
-	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments, list_unsubscribe)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
-		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar, attachments, m.ListUnsubscribe).Scan(&id)
+	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
+		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar, attachments).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -364,7 +354,6 @@ type claimed struct {
 	subject, text, html     string
 	calendar                string
 	attachments             []Attachment
-	unsubscribe             string // one-click unsubscribe address (RFC 8058)
 	ownerID                 *int64
 	report                  bool
 }
@@ -506,14 +495,14 @@ func (s *Service) claim(ctx context.Context, n int) ([]claimed, error) {
 	rows, err := s.pool.Query(ctx, `UPDATE mail_outbox o SET lease_until = now() + $2::interval
 		WHERE o.id IN (SELECT id FROM mail_outbox WHERE status='queued' AND next_attempt_at <= now()
 			AND (lease_until IS NULL OR lease_until < now()) ORDER BY priority DESC, id LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments, o.list_unsubscribe`,
+		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments`,
 		n, fmt.Sprintf("%d seconds", int(LeaseTime.Seconds())))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (claimed, error) {
 		var c claimed
-		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments, &c.unsubscribe)
+		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments)
 	})
 }
 
@@ -558,13 +547,6 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 		key = nil
 	} else {
 		headers = map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10) + "." + bounceTag(key, m.id, 0)}
-	}
-	if m.unsubscribe != "" {
-		if headers == nil {
-			headers = map[string]string{}
-		}
-		headers["List-Unsubscribe"] = "<" + m.unsubscribe + ">"
-		headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
 	}
 	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: m.attachments,
 		Headers: headers, Now: time.Now()}, m.id)
