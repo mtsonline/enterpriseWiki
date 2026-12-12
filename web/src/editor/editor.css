@@ -203,3 +203,14 @@
 .ewe-suggest .ewe-suggest-hint { color: var(--ew-text-muted); font-family: var(--ew-mono, monospace); font-size: .875em; }
 .ewe-suggest li.is-active, .ewe-suggest li:hover { background: var(--ew-primary); color: var(--ew-on-primary); }
 .ewe-suggest li.is-active .ewe-suggest-hint, .ewe-suggest li:hover .ewe-suggest-hint { color: var(--ew-on-primary); }
+
+/* cell colors: the swatches of "More colors" and one's own color */
+.ewe-cell-more { border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; margin: .5rem 0 0; }
+.ewe-cell-swatches { display: flex; flex-direction: column; gap: .25rem; margin: .25rem 0 .75rem; }
+.ewe-cell-swatch-row { display: flex; gap: .25rem; flex-wrap: wrap; }
+.ewe-cell-swatch { inline-size: 2rem; block-size: 2rem; min-inline-size: 24px; min-block-size: 24px; padding: 0; border: 1px solid var(--ew-text-muted); border-radius: 4px; cursor: pointer; }
+.ewe-cell-swatch[aria-pressed="true"] { outline: 3px solid var(--ew-focus); outline-offset: 2px; }
+.ewe-cell-own-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; }
+.ewe-cell-own { inline-size: 3rem; block-size: 2.25rem; padding: 0; border: 1px solid var(--ew-border); }
+.ewe-cell-sample { margin: .5rem 0 0; padding: .4rem .6rem; border: 1px solid var(--ew-border); border-radius: 4px; }
+:is(.ew-content, .ewe-prose) [data-ew-bg] :is(a, code) { color: inherit; }

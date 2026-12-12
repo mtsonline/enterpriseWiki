@@ -443,6 +443,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal)
 		return err
 	}})
+	// expiry dates of elements (with the permissions of who set them)
+	a.Workers.Register(worker.Job{Name: "elements.lifecycle", Interval: time.Minute, Run: a.runLifecycle})
 	a.Auth.SetEnabledFunc(a.Kernel.Enabled)
 	a.Content.SetEnabledFunc(a.Kernel.Enabled)
 	a.Content.SetLabelKeysFunc(a.I18n.InstanceLabelKeys)

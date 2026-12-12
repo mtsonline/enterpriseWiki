@@ -1646,5 +1646,16 @@
  "the newsletter has %d recipients, more than the limit of %d": "Der Newsletter hat %d Empfänger, mehr als die Grenze von %d",
  "the newsletter has no recipients": "Der Newsletter hat keine Empfänger",
  "too many sign-ups right now, please try again later": "Gerade gibt es zu viele Anmeldungen, bitte versuchen Sie es später noch einmal",
- "your account has no e-mail address": "Ihr Konto hat keine E-Mail-Adresse"
+ "your account has no e-mail address": "Ihr Konto hat keine E-Mail-Adresse",
+ "an element of an instance (a blog post …) keeps its type": "Ein Element einer Instanz (ein Blog-Beitrag …) behält seinen Typ",
+ "the content in %s does not fit the type %q: %v": "Der Inhalt in %s passt nicht zum Typ %q: %v",
+ "the element was changed meanwhile": "Das Element wurde inzwischen geändert",
+ "this element cannot change to the type %q": "Dieses Element kann nicht in den Typ %q wechseln",
+ "action: one of hide, move, tag, trash": "action: eines von hide, move, tag, trash",
+ "due_at: a time in the future": "due_at: ein Zeitpunkt in der Zukunft",
+ "due_at: at most 20 years ahead": "due_at: höchstens 20 Jahre voraus",
+ "notify_days: from 0 to %d": "notify_days: von 0 bis %d",
+ "tag: the tag the element gets": "tag: das Schlagwort, das das Element bekommt",
+ "target_category: the category the element moves to": "target_category: die Kategorie, in die das Element verschoben wird",
+ "this element is never listed; hiding changes nothing": "Dieses Element steht nie in Listen; Ausblenden ändert nichts"
 }

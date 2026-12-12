@@ -77,6 +77,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.formulas = map[string]*Formula{}
 	host.RegisterElementField(field{p})
 	host.RegisterMacro(report{p})
+	host.RegisterMacro(pageProps{p})
 	// source "props:<filter>" for all lists of several sources; the filters
 	// are separated by "&&" there, since ";" separates the sources
 	// (e.g. "props:status = open && due <= today+7d")

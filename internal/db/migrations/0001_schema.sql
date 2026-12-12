@@ -556,6 +556,27 @@ END $$;
 CREATE TRIGGER elements_search_changed AFTER UPDATE OR DELETE ON elements
     FOR EACH ROW EXECUTE FUNCTION search_changes_elements();
 
+-- lifecycle of an element (decision of the project owner, 11.12.2026: the
+-- expiry date is the first part of the lifecycle rules of milestone 16):
+-- at due_at the action runs with the rights of the person who set it, and
+-- notify_days before that the people responsible are told. Rules of
+-- categories (not updated for X months …) come later as more kinds;
+-- settings of later kinds go to extra.
+CREATE TABLE element_lifecycle (
+    element_id      bigint PRIMARY KEY REFERENCES elements(id) ON DELETE CASCADE,
+    kind            text NOT NULL DEFAULT 'expiry' CHECK (kind IN ('expiry')),
+    due_at          timestamptz NOT NULL,
+    action          text NOT NULL CHECK (action IN ('hide', 'move', 'tag', 'trash')),
+    target_category bigint REFERENCES categories(id) ON DELETE SET NULL, -- action move
+    tag             text NOT NULL DEFAULT '',                            -- action tag
+    notify_days     int NOT NULL DEFAULT 7 CHECK (notify_days BETWEEN 0 AND 365),
+    notified_at     timestamptz,
+    set_by          bigint REFERENCES users(id) ON DELETE SET NULL,     -- runs with these rights
+    set_at          timestamptz NOT NULL DEFAULT now(),
+    extra           jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX element_lifecycle_due ON element_lifecycle(due_at);
+
 -- drafts: changes of an element (one per language, shared by all who may
 -- edit it) or a new element (element_id NULL) that is not published yet
 CREATE TABLE element_drafts (
