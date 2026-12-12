@@ -39,6 +39,8 @@ type Prerendered struct {
 	// Alternates are the absolute addresses of the page per language
 	// (hreflang links).
 	Alternates map[string]string `json:"alternates,omitempty"`
+	// StructuredData are schema.org objects for JSON-LD in the head.
+	StructuredData []map[string]any `json:"structured_data,omitempty"`
 }
 
 var imgSrcRe = regexp.MustCompile(`(?i)<img\b[^>]*?\ssrc="([^"]+)"`)
@@ -162,7 +164,7 @@ func (s *Server) Prerender(ctx context.Context, urlPath, lang string) *Prerender
 	// the addresses in other languages)
 	head := content.PageHead{Type: p.Type, ID: target, Lang: lang, Title: p.Title, Description: p.Description}
 	s.app.Content.ApplyPageHeadHooks(ctx, &head)
-	p.Title, p.Description, p.NoIndex, p.Alternates = head.Title, head.Description, head.NoIndex, head.Alternates
+	p.Title, p.Description, p.NoIndex, p.Alternates, p.StructuredData = head.Title, head.Description, head.NoIndex, head.Alternates, head.StructuredData
 	if p.Image == "" {
 		p.Image = c.UI.PreviewImage
 	}
@@ -337,6 +339,12 @@ func injectPrerender(page []byte, p *Prerendered, site string) []byte {
 	slices.Sort(langs)
 	for _, l := range langs {
 		head.WriteString(`<link rel="alternate" hreflang="` + esc(l) + `" href="` + esc(p.Alternates[l]) + `">`)
+	}
+	for _, d := range p.StructuredData {
+		// json.Marshal escapes <, > and & (\u003c …): no text can end the script
+		if b, err := json.Marshal(d); err == nil {
+			head.WriteString(`<script type="application/ld+json">` + string(b) + `</script>`)
+		}
 	}
 	head.WriteString(`<meta property="og:title" content="` + esc(firstNonEmpty(p.Title, site)) + `">`)
 	head.WriteString(`<meta property="og:site_name" content="` + esc(site) + `">`)

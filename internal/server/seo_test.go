@@ -493,3 +493,52 @@ func TestSearchEngineRedirects(t *testing.T) {
 		t.Fatalf("a page in the trash keeps its redirect: %d", code)
 	}
 }
+
+// TestSearchEngineStructuredData checks the JSON-LD of pages for guests
+// (plugin site.seo): the website on the start page, the path through the
+// categories on other pages, never the name of a category guests may not
+// see, never a way to end the script element from a title.
+func TestSearchEngineStructuredData(t *testing.T) {
+	const base = "https://wiki.example.com"
+	e := setupWith(t, func(c *config.Config) { c.Server.BaseURL = base })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var pub, team, staff, open cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public"}}, &pub, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": pub.ID, "titles": map[string]string{"en": "Team"}}, &team, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board room"}}, &staff, 201)
+	closed(t, admin, staff.ID)
+	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": staff.ID, "titles": map[string]string{"en": "Notices"}}, &open, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	var page, notice elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "core.html", "lang": "en", "title": "Members </script><script>alert(1)</script>", "body": htmlBody("<p>x</p>")}, &page, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "lang": "en", "title": "Opening", "body": htmlBody("<p>x</p>")}, &notice, 201)
+
+	home, _ := e.guestPage("/", "en")
+	if !strings.Contains(home, `<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Enterprise Wiki","url":"`+base+`/"}</script>`) {
+		t.Fatalf("start page without the website:\n%s", home)
+	}
+	body, _ := e.guestPage(fmt.Sprintf("/e/%d", page.ID), "en")
+	i := strings.Index(body, `"@type":"BreadcrumbList"`)
+	if i < 0 {
+		t.Fatalf("no path in the page:\n%s", body)
+	}
+	ld := body[i:strings.Index(body[i:], "</script>")+i]
+	for _, want := range []string{`"name":"Public"`, `"name":"Team"`, `"position":3`, `\u003c/script\u003e\u003cscript\u003ealert(1)`} {
+		if !strings.Contains(ld, want) {
+			t.Fatalf("path lacks %s: %s", want, ld)
+		}
+	}
+	if strings.Count(body, "<script>alert(1)") > 0 {
+		t.Fatalf("a title ended the script element:\n%s", body)
+	}
+	// below a category guests may not see: no path at all, its name untold
+	body, _ = e.guestPage(fmt.Sprintf("/e/%d", notice.ID), "en")
+	if !strings.Contains(body, "<h1>Opening</h1>") {
+		t.Fatalf("the page for guests is missing:\n%s", body)
+	}
+	if strings.Contains(body, "Board room") || strings.Contains(body, "BreadcrumbList") {
+		t.Fatalf("the path names a closed category:\n%s", body)
+	}
+}

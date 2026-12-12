@@ -6631,4 +6631,11 @@ var traps = []trap{
 		New:  "\t\tif len(errs) > 0 {\n\t\t\t_ = s.inTx(r.Context(), list)\n\t\t\treturn map[string]any{\"added\": 0, \"errors\": errs}, nil\n\t\t}",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEngineRedirects$",
 	},
+	{
+		ID: "seo.trail-closed", About: "the structured path of a page names categories guests may not see",
+		File: "plugins/site_seo/jsonld.go",
+		Old:  "\t\tif !s.host.ACL.Can(ctx, nil, n.id, acl.View) {",
+		New:  "\t\tif false && !s.host.ACL.Can(ctx, nil, n.id, acl.View) {",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineStructuredData$",
+	},
 }
