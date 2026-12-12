@@ -6415,7 +6415,7 @@ var traps = []trap{
 		ID: "campusonline.http", About: "the client secret is sent over plain http without the switch for test systems",
 		File: "plugins/uni_campusonline/plugin.go",
 		Old:  "!(parsed.Scheme == \"https\" || (insecure && parsed.Scheme == \"http\"))",
-		New:  "!(parsed.Scheme == \"https\" || parsed.Scheme == \"http\")",
+		New:  "!(parsed.Scheme == \"https\" || (insecure || parsed.Scheme == \"http\"))",
 		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
 	},
 }
