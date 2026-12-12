@@ -6396,4 +6396,18 @@ var traps = []trap{
 		New:  "\tcat, err := host.Content.ElementCategory(ctx, id, acl.Perm(0)) // the reader may view the element",
 		Pkg:  "./internal/server/", Tests: "^TestPagePropertiesBlock$",
 	},
+	{
+		ID: "cellcolors.text-contrast", About: "the text on a free cell color is always black, also on dark backgrounds",
+		File: "plugins/core_html/cellcolors.go",
+		Old:  "\tif (l+0.05)/0.05 >= 1.05/(l+0.05) {",
+		New:  "\tif (l+0.05)/0.05 >= 1.05/(l+0.05) || true {",
+		Pkg:  "./plugins/core_html/", Tests: "^(TestTextOnEveryBackground|TestCellColors)$",
+	},
+	{
+		ID: "cellcolors.any-value", About: "a free cell color takes any value into the style of the page",
+		File: "plugins/core_html/plugin.go",
+		Old:  "\tp.AllowAttrs(\"data-ew-bg\").Matching(regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)).OnElements(\"td\", \"th\")",
+		New:  "\tp.AllowAttrs(\"data-ew-bg\").OnElements(\"td\", \"th\", \"p\")",
+		Pkg:  "./plugins/core_html/", Tests: "^TestCellColors$",
+	},
 }

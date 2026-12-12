@@ -1358,9 +1358,30 @@ test('cell colors: chosen in the editor from the palette, kept in Markdown, show
   await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('red');
   await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
   await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  // more colors: a swatch, and one's own color code; the text color follows by itself
+  await ed.locator('th', { hasText: 'Task' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  const more = page.getByRole('dialog');
+  await more.getByLabel(/^(background|hintergrund)/i).selectOption('more');
+  await more.getByRole('button', { name: /^(blue, dark|blau, dunkel)$/i }).click();
+  assert.equal(await more.getByLabel(/^(color code|farbcode)/i).inputValue(), '#1d4ed8');
+  await a11y('dialog of more cell colors');
+  await more.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('th[data-ew-bg="#1d4ed8"]', { hasText: 'Task' }).waitFor();
+  await ed.locator('th', { hasText: 'State' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('more');
+  await page.getByRole('dialog').getByLabel(/^(color code|farbcode)/i).fill('#FFD8A8');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('th[data-ew-bg="#ffd8a8"]', { hasText: 'State' }).waitFor();
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await idle();
+  // free colors with the text of more contrast (white on dark blue, black on light orange)
+  const dark = page.locator('.ew-content th[data-ew-bg="#1d4ed8"]');
+  await dark.waitFor();
+  assert.equal(await dark.evaluate((x) => getComputedStyle(x).color), 'rgb(255, 255, 255)');
+  assert.equal(await page.locator('.ew-content th[data-ew-bg="#ffd8a8"]').evaluate((x) => getComputedStyle(x).color), 'rgb(0, 0, 0)');
   // the page: the colors of the palette (contrast checked by axe)
   await page.locator('.ew-content td.ew-cell--green', { hasText: 'done' }).waitFor();
   await page.locator('.ew-content td.ew-cell--red', { hasText: 'late' }).waitFor();
