@@ -1364,3 +1364,20 @@ export function pageActionButtons(target: PageTarget): HTMLElement[] {
   return out;
 }
 export { iconURL } from './core/icons';
+
+/** A page shown to a reader: an element or a category (with the site's start page, category 0). */
+export interface PageShown { kind: 'element' | 'category'; id: number }
+
+const pageShownListeners: ((p: PageShown) => void)[] = [];
+
+/** onPageShown runs fn each time a reader is shown an element or a category (e.g. statistics). */
+export function onPageShown(fn: (p: PageShown) => void): void {
+  pageShownListeners.push(fn);
+}
+
+/** pageShown tells the listeners; a failing listener never breaks the page. */
+export function pageShown(p: PageShown): void {
+  for (const fn of pageShownListeners) {
+    try { fn(p); } catch (e) { console.error('page shown listener', e); }
+  }
+}

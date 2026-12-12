@@ -17,7 +17,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -195,6 +195,7 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   forgetFeatured();
   invalidatePlacements();
   setContext(c.id, c.path, c.permissions, c.effective_template);
+  pageShown({ kind: 'category', id: c.id });
   setParts(c.parts);
   setSpace(data.space ?? null);
   showReadableURL(c.urls, c.url);
@@ -536,6 +537,7 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     }
   }
   setContext(ref?.category_id ?? el.category_id, cat.category.path, el.permissions, cat.category.effective_template, ref?.id ?? el.id);
+  pageShown({ kind: 'element', id: el.id });
   setSpace(cat.space ?? null);
   showReadableURL((ref ?? el).urls, (ref ?? el).url);
   const edit = state.editMode;

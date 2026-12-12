@@ -8805,6 +8805,131 @@ test('consent: privacy policy accepted before use, cookie banner with categories
   }
 });
 
+test('statistics with consent: purposes switched on, people agree or decline, guests choose in the banner, counts and readers', async () => {
+  await call('POST', '/api/v1/admin/plugins/site.stats/enable');
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Counted ${run}` } })).id;
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'guest', permissions: 1 });
+  await call('POST', `/api/v1/categories/${cat}/acl`, { subject_type: 'authenticated', permissions: 1 });
+  const title = `Okapi stats ${run}`;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title, body: { format: 'html', source: `<p>Counted okapi ${run}</p>` } });
+  const name = `stat${run}`.toLowerCase().slice(0, 30);
+  const pw = 'Passw0rd!Passw0rd';
+  await call('POST', '/api/v1/admin/users', { username: name, password: pw, display_name: `Reader ${run}` });
+  const counting = /^(statistics of reading|statistik des lesens)$/i;
+  const readers = /^(who read a page|wer eine seite gelesen hat)$/i;
+  // a signed-in page answers each purpose not chosen yet (agree or decline)
+  const answer = async (pg, purpose, agree) => {
+    const d = pg.getByRole('dialog', { name: purpose });
+    await d.waitFor();
+    await d.getByRole('button', { name: agree ? /^(agree|zustimmen)$/i : /^(decline|ablehnen)$/i }).click();
+    await d.waitFor({ state: 'detached' });
+  };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    // the administration switches the two purposes and the cookie banner on
+    await page.goto(`${BASE}/app/admin/consent`);
+    await idle();
+    await page.getByLabel(/^(ask for consent to cookies|nach der zustimmung zu cookies fragen)/i).check();
+    for (const legend of [/^(consent: statistics of reading|einwilligung: statistik des lesens)$/i, /^(consent: who read a page|einwilligung: wer eine seite gelesen hat)$/i]) {
+      const box = page.locator('fieldset', { has: page.locator(':scope > legend', { hasText: legend }) });
+      await box.getByLabel(/^(ask for this consent|nach dieser einwilligung fragen)$/i).check();
+    }
+    await a11y('consent to purposes of plugins');
+    const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/consent') && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    assert.equal((await saved).status(), 200);
+
+    // the administrator is asked as well and declines both (voluntary)
+    await page.goto(`${BASE}/app/admin/stats`);
+    await answer(page, counting, false);
+    await answer(page, readers, false);
+    await page.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i }).getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+    // counted only after consent, readers kept; a group never counted
+    await idle();
+    await page.getByLabel(/^(guests|gäste)$/i).selectOption('consent');
+    await page.getByLabel(/^(signed-in people|angemeldete personen)$/i).selectOption('consent');
+    await page.getByLabel(/^(keep who read a page|speichern, wer eine seite gelesen hat)/i).check();
+    await page.getByText(/^(groups that are never counted|gruppen, die nie gezählt werden)$/i).first().waitFor();
+    await a11y('statistics settings');
+    const put = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/settings') && r.request().method() === 'PUT');
+    await page.locator('form', { has: page.locator('legend', { hasText: /^(what is counted|was gezählt wird)$/i }) }).getByRole('button', { name: /^(save|speichern)$/i }).click();
+    assert.equal((await put).status(), 200);
+
+    // a person agrees to both and reads the page
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => errors.push(`statistics user: ${e.message}`));
+    await p2.goto(`${BASE}/app/login`);
+    await p2.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i }).getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+    await p2.getByLabel(/user ?name|benutzername/i).fill(name);
+    await p2.getByLabel(/^(password|passwort)/i).fill(pw);
+    await p2.keyboard.press('Enter');
+    await p2.getByRole('dialog', { name: counting }).waitFor();
+    await a11y('consent to a purpose', p2);
+    await answer(p2, counting, true);
+    await answer(p2, readers, true);
+    await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+    // the page comes rendered by the server; the application reports it once it runs
+    const read = p2.waitForResponse((r) => r.url().endsWith('/api/v1/x/site.stats/hit'));
+    await p2.goto(`${BASE}/e/${el.id}`);
+    await p2.locator('main').getByText(`Counted okapi ${run}`).waitFor();
+    assert.equal((await read).status(), 204);
+    // the profile lists the consents; one is withdrawn there
+    await p2.goto(`${BASE}/app/profile`);
+    const mine = p2.getByRole('region', { name: /^(consents|einwilligungen)$/i });
+    await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).first().waitFor();
+    assert.equal(await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).count(), 2);
+    await a11y('consents in the profile', p2);
+    const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
+    await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
+    assert.equal((await withdrawn).status(), 200);
+    await mine.getByText(/^(you declined\.|sie haben abgelehnt\.)$/i).waitFor();
+    await p2.close();
+
+    // a guest: the purposes are in the cookie banner; counted after choosing
+    const g = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    try {
+      const gp = await g.newPage();
+      await gp.goto(`${BASE}/e/${el.id}`);
+      const banner = gp.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+      await banner.getByRole('button', { name: /^(choose|auswählen)$/i }).click();
+      await banner.getByLabel(counting).check();
+      assert.equal(await banner.getByLabel(readers).count(), 1, 'every purpose is offered to guests');
+      await a11y('purposes in the cookie banner', gp);
+      await banner.getByRole('button', { name: /^(save choice|auswahl speichern)$/i }).click();
+      await banner.waitFor({ state: 'detached' });
+      const read = gp.waitForResponse((r) => r.url().endsWith('/api/v1/x/site.stats/hit'));
+      await gp.reload();
+      await gp.locator('main').getByText(`Counted okapi ${run}`).waitFor();
+      assert.equal((await read).status(), 204);
+    } finally {
+      await g.close();
+    }
+
+    // the statistics: the counts arrive with the next writing (every few
+    // seconds): one read of the person, one of the guest after choosing
+    const entry = page.getByRole('button', { name: `${title} (2)`, exact: true });
+    for (const deadline = Date.now() + 60_000; ; await page.waitForTimeout(500)) {
+      await page.reload();
+      await page.getByRole('heading', { level: 2, name: /^(pages read most|am meisten gelesene seiten)$/i }).waitFor();
+      if (await entry.count()) break;
+      assert.ok(Date.now() < deadline, 'the reads are counted');
+    }
+    await a11y('statistics');
+    await entry.click();
+    const dlg = page.getByRole('dialog', { name: title });
+    await dlg.getByRole('table', { name: /^(reads per day|aufrufe je tag)$/i }).waitFor();
+    await dlg.getByRole('listitem').filter({ hasText: `Reader ${run}:` }).waitFor();
+    await a11y('reads of one page', page);
+    await page.keyboard.press('Escape');
+    await dlg.waitFor({ state: 'detached' });
+  } finally {
+    await ctx.close();
+    await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);
+    await call('POST', '/api/v1/admin/plugins/site.stats/disable').catch(() => undefined);
+    await page.evaluate(() => localStorage.removeItem('ewiki.consent.cookies'));
+  }
+});
+
 test('editor: the menu of a block – right click, long press on a touch screen, context menu key; duplicate, move, delete, undo', async () => {
   const cat = await m6Category();
   const src = `:::panel{type=info}\nFirst okapi ${run}\n:::\n\n:::panel{type=warning}\nSecond lynx ${run}\n:::\n\nThe end.\n`;

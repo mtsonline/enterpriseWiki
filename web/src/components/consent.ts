@@ -4,7 +4,7 @@ import { api, qs } from '../core/api';
 import { h, trustedHTML, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { isAdmin, state } from '../core/state';
-import { consentCategories, cookieChoice, guestPrivacyAccepted, saveCookieChoice, saveGuestPrivacy } from '../core/consent';
+import { consentCategories, cookieChoice, guestPrivacyAccepted, purposesUndecided, saveCookieChoice, saveGuestPrivacy } from '../core/consent';
 import { button, errorText } from './ui';
 import { logout } from './widgets';
 import { toast } from '../core/announce';
@@ -52,8 +52,42 @@ async function policy(page: number): Promise<HTMLElement> {
 let gate: Promise<void> | null = null;
 
 export function privacyGate(): Promise<void> {
-  gate ??= askPrivacy().finally(() => { gate = null; });
+  gate ??= askPrivacy().then(askPurposes).finally(() => { gate = null; });
   return gate;
+}
+
+/** A purpose as the server tells a signed-in person (granted: null = not chosen yet). */
+export interface MyPurpose { id: string; version: number; title: Record<string, string>; text: Record<string, string>; granted: boolean | null; at: string | null }
+
+/** savePurpose records a signed-in person's choice for a purpose. */
+export async function savePurpose(p: MyPurpose, granted: boolean): Promise<void> {
+  await api.post('me/consent', { kind: 'purpose', purpose: p.id, version: p.version, granted });
+}
+
+/**
+ * askPurposes asks a signed-in person once for each purpose not chosen yet
+ * in its version in force: Agree or Decline, equally visible; declining
+ * locks nothing (voluntary consent, never required). Guests choose in the
+ * cookie banner.
+ */
+async function askPurposes(): Promise<void> {
+  if (!state.user || !state.site.consent?.purposes?.length) return;
+  const mine = await api.get<{ purposes?: MyPurpose[] }>('me/consent').catch(() => null);
+  for (const p of mine?.purposes ?? []) {
+    if (p.granted !== null) continue;
+    const title = pick(p.title, state.lang, state.site.default_language) || p.id;
+    await new Promise<void>((done) => {
+      const choose = (granted: boolean) => async () => {
+        try {
+          await savePurpose(p, granted);
+          d.close(); d.remove(); done();
+        } catch (e) { toast(errorText(e), 'error'); }
+      };
+      const d = mustChoose(title, [...texts(p.text, ''), h('p', { class: 'ew-help' }, t('consent.purpose_voluntary'))],
+        [button(t('consent.purpose_agree'), choose(true), { variant: 'primary' }), button(t('consent.purpose_decline'), choose(false), { variant: 'primary' })],
+        'ew-consent--purpose');
+    });
+  }
 }
 
 async function askPrivacy(): Promise<void> {
@@ -122,7 +156,7 @@ let open: HTMLElement | null = null;
  */
 export function cookieBanner(force = false): void {
   const c = state.site.consent?.cookies;
-  if (!c || open || (!force && cookieChoice() !== null)) return;
+  if (!c || open || (!force && cookieChoice() !== null && !purposesUndecided())) return;
   const id = uid('cookies');
   const sel = choices(cookieChoice() ?? []);
   sel.el.hidden = true;
@@ -177,4 +211,33 @@ export function cookieBanner(force = false): void {
 export function cookieSettingsBlock(): HTMLElement | null {
   if (!state.site.consent?.cookies) return null;
   return h('p', { class: 'ew-cookie-settings' }, button(t('consent.settings'), () => cookieBanner(true), { variant: 'subtle' }));
+}
+
+/**
+ * purposesSection is the part "Consents" of the profile: each purpose a
+ * signed-in person is asked for, with the choice and a button to change it
+ * (agreeing and withdrawing are equally easy, at any time).
+ */
+export async function purposesSection(): Promise<HTMLElement | null> {
+  if (!state.user || !state.site.consent?.purposes?.length) return null;
+  const mine = await api.get<{ purposes?: MyPurpose[] }>('me/consent').catch(() => null);
+  const list = mine?.purposes ?? [];
+  if (!list.length) return null;
+  const id = uid('purposes');
+  const items = list.map((p) => {
+    const title = pick(p.title, state.lang, state.site.default_language) || p.id;
+    const status = h('p', null, p.granted === true ? t('consent.purpose_granted') : p.granted === false ? t('consent.purpose_declined') : t('consent.purpose_open'));
+    const change = button(p.granted ? t('consent.purpose_withdraw') : t('consent.purpose_agree'), async () => {
+      try {
+        await savePurpose(p, !p.granted);
+        p.granted = !p.granted;
+        status.textContent = p.granted ? t('consent.purpose_granted') : t('consent.purpose_declined');
+        change.textContent = p.granted ? t('consent.purpose_withdraw') : t('consent.purpose_agree');
+        change.setAttribute('aria-label', `${change.textContent}: ${title}`);
+        toast(t('consent.saved'));
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { ariaLabel: `${p.granted ? t('consent.purpose_withdraw') : t('consent.purpose_agree')}: ${title}` });
+    return h('li', null, h('h3', null, title), ...texts(p.text, ''), status, change);
+  });
+  return h('section', { class: 'ew-section', 'aria-labelledby': id }, h('h2', { id }, t('consent.purposes_mine')), h('ul', { class: 'ew-plain-list' }, ...items));
 }
