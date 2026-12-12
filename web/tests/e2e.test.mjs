@@ -12649,8 +12649,8 @@ test('search engines: a page and a category not to be indexed, with an own title
   await page.goto(`${BASE}/e/${el.id}/edit`);
   await idle();
   await page.locator('details.ew-seo-page > summary').click();
-  await page.getByLabel(/^(title for search engines|titel für suchmaschinen)/i).fill(`When we are open ${run}`);
-  await page.getByLabel(/^(description for search engines|beschreibung für suchmaschinen)/i).fill('Our hours.');
+  await page.getByLabel(/^(search engine title|suchmaschinen-titel)/i).fill(`When we are open ${run}`);
+  await page.getByLabel(/^(search engine description|suchmaschinen-beschreibung)/i).fill('Our hours.');
   await page.getByRole('checkbox', { name: /^(do not show this page in search engines|diese seite nicht in suchmaschinen zeigen)$/i }).check();
   await a11y('search engine settings in the editor');
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();

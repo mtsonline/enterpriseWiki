@@ -518,7 +518,7 @@ Deleted categories (with all content) and pages end up in the **trash** (user me
 ## Search engines
 Search engines only see what guests may read. If the administration switched on *Visibility for search engines*, the editor of every page has the part **Search engines** (below the content):
 - **Do not show this page in search engines:** search engines are asked to leave the page out, and the sitemap does not name it. Guests can still open it.
-- **Title for search engines** and **Description for search engines:** what search engines show instead of the page title and the beginning of the text, for the language you are editing (at most 120 and 320 characters).
+- **Search engine title** and **Search engine description:** what search engines show instead of the page title and the beginning of the text, for the language you are editing (at most 120 and 320 characters).
 
 The same settings for the page of a category are in the category settings, tab **Search engines**, for every language at once (with the permission to manage the category). Pages written in several languages name their other languages to search engines by themselves.
 
