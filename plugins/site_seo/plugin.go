@@ -18,6 +18,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,9 @@ var manifest []byte
 
 //go:embed locales/*.json
 var locales embed.FS
+
+//go:embed migrations/*.sql
+var migrations embed.FS
 
 const id = "site.seo"
 
@@ -44,12 +48,18 @@ func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifes
 // Locales implements coreplugin.LocalesPlugin.
 func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s }
 
+// Migrations implements coreplugin.MigrationsPlugin.
+func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); return s }
+
 // Setup serves the files and the API of a site.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s := &site{host: host}
-	host.HandleSiteFile("robots.txt", s.serve("text/plain; charset=utf-8", s.robots))
-	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", s.sitemap))
+	host.HandleSiteFile("robots.txt", s.serve("text/plain; charset=utf-8", false, s.robots))
+	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", true, s.sitemap))
 	s.routes()
+	s.metaRoutes()
+	host.RegisterElementField(field{s})
+	host.Content.RegisterPageHeadHook(id, s.head)
 	return nil
 }
 
@@ -64,6 +74,9 @@ type site struct {
 	building sync.Mutex
 }
 
+// keptFiles is the most files kept at once (robots.txt and parts).
+const keptFiles = 8
+
 type kept struct {
 	body    []byte
 	sig     string // the settings it was built with
@@ -73,6 +86,7 @@ type kept struct {
 // settings are the settings of the plugin that change the files.
 type settings struct {
 	disallow   []string // own closed paths
+	ignored    []string // lines of the setting that are no path
 	noSitemap  bool
 	signature  string
 	cacheUntil time.Duration
@@ -83,27 +97,37 @@ func (s *site) settings() settings {
 	raw, _ := m["robots_disallow"].(string)
 	off, _ := m["sitemap_off"].(bool)
 	out := settings{noSitemap: off, cacheUntil: time.Duration(s.host.Limit(id+".cache_seconds")) * time.Second}
-	out.disallow = cleanPaths(raw)
+	out.disallow, out.ignored = cleanPaths(raw)
 	out.signature = strings.Join(out.disallow, "\n") + "|" + s.base() + "|" + boolString(off)
 	return out
 }
 
 // cleanPaths keeps the lines that are paths (start with /, no spaces or
 // control characters, at most 200 characters, at most 100 lines): a line
-// in robots.txt must never start a new rule.
-func cleanPaths(raw string) []string {
-	var out []string
+// in robots.txt must never start a new rule. The other lines come back as
+// ignored (shown on the administration page).
+func cleanPaths(raw string) (paths, ignored []string) {
 	for _, l := range strings.Split(raw, "\n") {
 		l = strings.TrimSpace(l)
-		if l == "" || !strings.HasPrefix(l, "/") || len(l) > 200 || strings.ContainsAny(l, " \t\r\x00#") || strings.ContainsFunc(l, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-			continue
-		}
-		out = append(out, l)
-		if len(out) == 100 {
-			break
+		switch {
+		case l == "":
+		case len(paths) == 100 || !strings.HasPrefix(l, "/") || len(l) > 200 || strings.ContainsAny(l, " \t\r\x00#") || strings.ContainsFunc(l, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+			if len(ignored) < 100 {
+				if len(l) > 200 {
+					l = l[:200] + "…"
+				}
+				ignored = append(ignored, strings.ToValidUTF8(strings.Map(func(r rune) rune {
+					if r < 0x20 || r == 0x7f {
+						return ' '
+					}
+					return r
+				}, l), "?"))
+			}
+		default:
+			paths = append(paths, l)
 		}
 	}
-	return out
+	return paths, ignored
 }
 
 func boolString(b bool) string {
@@ -116,10 +140,23 @@ func boolString(b bool) string {
 // base is the address of the site (no slash at the end).
 func (s *site) base() string { return strings.TrimRight(s.host.Config.Get().Server.BaseURL, "/") }
 
-// serve answers a file, built by build and kept for the time of the limit.
-func (s *site) serve(contentType string, build func(context.Context, settings) ([]byte, error)) http.HandlerFunc {
+// serve answers a file, built by build and kept for the time of the
+// limit. With parts (the sitemap) ?part=N names a part; without, any
+// query is ignored.
+func (s *site) serve(contentType string, parts bool, build func(context.Context, settings, int) ([]byte, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		body, err := s.file(r.Context(), r.URL.Path, build)
+		part := 0
+		if v := r.URL.Query().Get("part"); parts && v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > 1000000 {
+				http.NotFound(w, r)
+				return
+			}
+			part = n
+		}
+		body, err := s.file(r.Context(), r.URL.Path+"?part="+strconv.Itoa(part), func(ctx context.Context, set settings) ([]byte, error) {
+			return build(ctx, set, part)
+		})
 		if err != nil {
 			s.host.Log.Warn("search engines: building a file failed", "path", r.URL.Path, "err", err)
 			http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
@@ -151,8 +188,8 @@ func (s *site) file(ctx context.Context, name string, build func(context.Context
 		return nil, err
 	}
 	s.mu.Lock()
-	if s.files == nil {
-		s.files = map[string]kept{}
+	if s.files == nil || len(s.files) >= keptFiles {
+		s.files = map[string]kept{} // a large sitemap: never all its parts in memory
 	}
 	s.files[name] = kept{body: body, sig: set.signature, expires: time.Now().Add(set.cacheUntil)}
 	s.mu.Unlock()

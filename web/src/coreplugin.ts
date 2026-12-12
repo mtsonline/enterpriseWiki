@@ -1112,14 +1112,20 @@ export async function renderCategoryExtensions(container: HTMLElement, c: import
 // ---------------------------------------------------------------- category settings tabs
 
 /** A tab of the category settings (e.g. properties, appearance). visible
- * decides from the category (its permissions) whether the tab is shown. */
+ * decides from the category (its permissions) whether the tab is shown.
+ * render may return a part of the settings (dirty, save): it is then
+ * saved with Save below every tab like the tabs of the core (the
+ * settings are one unit); without, the tab acts on its own. */
 export interface CategorySettingsTab {
   id: string;
   order?: number;
   label: () => string;
   visible?: (c: import('./core/types').Category) => boolean;
-  render: (panel: HTMLElement, c: import('./core/types').Category) => Promise<void> | void;
+  render: (panel: HTMLElement, c: import('./core/types').Category) => Promise<CategorySettingsPart | void> | CategorySettingsPart | void;
 }
+
+/** A part of the category settings a plugin tab adds to the unit. */
+export interface CategorySettingsPart { dirty: () => boolean; save: () => Promise<void> }
 
 const categoryTabs: CategorySettingsTab[] = [];
 

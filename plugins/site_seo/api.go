@@ -21,17 +21,15 @@ func (s *site) routes() {
 		if err != nil {
 			return nil, err
 		}
-		robots, err := s.robots(ctx, set)
+		robots, err := s.robots(ctx, set, 0)
 		if err != nil {
 			return nil, err
 		}
 		entries := 0
 		if open && !set.noSitemap && s.base() != "" {
-			list, err := s.guestEntries(ctx, int(s.host.Limit(id+".sitemap_max")))
-			if err != nil {
+			if entries, _, err = s.guestCount(ctx, int(s.host.Limit(id+".sitemap_max"))); err != nil {
 				return nil, err
 			}
-			entries = len(list)
 		}
 		return map[string]any{
 			"guests":          open,
@@ -39,6 +37,14 @@ func (s *site) routes() {
 			"robots":          string(robots),
 			"sitemap":         !set.noSitemap && s.base() != "",
 			"sitemap_entries": entries,
+			"ignored":         nonNil(set.ignored),
 		}, nil
 	})
+}
+
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }

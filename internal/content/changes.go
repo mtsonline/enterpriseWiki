@@ -105,6 +105,17 @@ func (s *Service) TouchTx(ctx context.Context, q db.Querier, elementID int64) (a
 	return func() { s.fireNoted(ctx, entry, "update", "element", elementID) }, nil
 }
 
+// TouchCategoryTx is TouchTx for a category (e.g. settings a plugin keeps
+// for it): the change is queued with the transaction q and announced like
+// any change of the category (events for plugins and webhooks).
+func (s *Service) TouchCategoryTx(ctx context.Context, q db.Querier, categoryID int64) (after func(), err error) {
+	entry, err := s.note(ctx, q, "update", "category", categoryID)
+	if err != nil {
+		return nil, err
+	}
+	return func() { s.fireNoted(ctx, entry, "update", "category", categoryID) }, nil
+}
+
 // deliver runs the durable hooks named in names for a change and settles
 // its entry with q: removed when all succeeded, otherwise kept for the
 // worker with the hooks that are still open.

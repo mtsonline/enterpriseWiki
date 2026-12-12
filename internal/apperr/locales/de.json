@@ -1657,5 +1657,13 @@
  "notify_days: from 0 to %d": "notify_days: von 0 bis %d",
  "tag: the tag the element gets": "tag: das Schlagwort, das das Element bekommt",
  "target_category: the category the element moves to": "target_category: die Kategorie, in die das Element verschoben wird",
- "this element is never listed; hiding changes nothing": "Dieses Element steht nie in Listen; Ausblenden ändert nichts"
+ "this element is never listed; hiding changes nothing": "Dieses Element steht nie in Listen; Ausblenden ändert nichts",
+ "description for search engines (%s): at most %d characters": "Beschreibung für Suchmaschinen (%s): höchstens %d Zeichen",
+ "description for search engines (%s): no line breaks or control characters": "Beschreibung für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
+ "description for search engines: unknown language %q": "Beschreibung für Suchmaschinen: unbekannte Sprache %q",
+ "search engine settings of this category": "Einstellungen für Suchmaschinen dieser Kategorie",
+ "settings for search engines: %v": "Einstellungen für Suchmaschinen: %v",
+ "title for search engines (%s): at most %d characters": "Titel für Suchmaschinen (%s): höchstens %d Zeichen",
+ "title for search engines (%s): no line breaks or control characters": "Titel für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
+ "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q"
 }

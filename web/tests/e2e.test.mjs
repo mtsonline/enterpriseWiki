@@ -12749,6 +12749,44 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
   }
 });
 
+test('search engines: a page and a category not to be indexed, with an own title and description', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Seen ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', lang: 'en', title: `Hours ${run}`, body: { format: 'html', source: '<p>Monday to Friday</p>' } });
+  // the part "Search engines" of the editor
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await page.locator('details.ew-seo-page > summary').click();
+  await page.getByLabel(/^(title for search engines|titel für suchmaschinen)/i).fill(`When we are open ${run}`);
+  await page.getByLabel(/^(description for search engines|beschreibung für suchmaschinen)/i).fill('Our hours.');
+  await page.getByRole('checkbox', { name: /^(do not show this page in search engines|diese seite nicht in suchmaschinen zeigen)$/i }).check();
+  await a11y('search engine settings in the editor');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+  const meta = await call('GET', `/api/v1/x/site.seo/elements/${el.id}/meta`);
+  assert.deepEqual(meta, { noindex: true, titles: { en: `When we are open ${run}` }, descriptions: { en: 'Our hours.' } });
+  // what a guest (and a search engine) gets
+  const guest = await browser.newContext();
+  try {
+    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': 'en' } });
+    assert.equal(res.headers()['x-robots-tag'], 'noindex');
+    const html = await res.text();
+    assert.ok(html.includes(`<title>When we are open ${run} – `), html.slice(0, 2000));
+    assert.ok(html.includes('<meta name="robots" content="noindex">'));
+  } finally {
+    await guest.close();
+  }
+  // the tab "Search engines" of the category settings, saved with the settings
+  await page.goto(`${BASE}/c/${cat.id}/settings?tab=seo`);
+  await page.getByRole('tab', { name: /^(search engines|suchmaschinen)$/i, selected: true }).waitFor();
+  await page.getByRole('checkbox', { name: /^(do not show this category in search engines|diese kategorie nicht in suchmaschinen zeigen)$/i }).check();
+  await page.getByRole('tab', { name: /^(search engines|suchmaschinen) \((changed|geändert)\)$/i }).waitFor();
+  await a11y('search engine settings of a category');
+  await saveSettings();
+  assert.equal((await call('GET', `/api/v1/x/site.seo/categories/${cat.id}/meta`)).noindex, true);
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });
