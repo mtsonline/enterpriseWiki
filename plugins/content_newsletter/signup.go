@@ -64,7 +64,10 @@ func (m signupMacro) Render(ctx context.Context, mc content.MacroContext) (strin
 	}
 	uid := fmt.Sprintf("ewnl-%d-%d", lid, mc.Index)
 	var b []byte
-	b = fmt.Appendf(b, `<form class="ewnl-signup" data-ew-widget="content.newsletter.signup" data-list="%d" aria-labelledby="%s-title">`, lid, uid)
+	// method="post" and a disabled button until the application takes the
+	// form over: sent by the browser alone (before the application started,
+	// without JavaScript) the address would end up in the URL and its logs
+	b = fmt.Appendf(b, `<form class="ewnl-signup" method="post" data-ew-widget="content.newsletter.signup" data-list="%d" aria-labelledby="%s-title">`, lid, uid)
 	b = fmt.Appendf(b, `<h2 class="ewnl-signup-title" id="%s-title">%s</h2>`, uid, esc(title))
 	if description != "" {
 		b = fmt.Appendf(b, `<p class="ewnl-signup-text">%s</p>`, esc(description))
@@ -74,6 +77,6 @@ func (m signupMacro) Render(ctx context.Context, mc content.MacroContext) (strin
 	b = fmt.Appendf(b, `<div class="ew-field"><label for="%s-name">%s</label><input class="ew-input" id="%s-name" name="name" type="text" autocomplete="name" maxlength="200"></div>`,
 		uid, t("content.newsletter.signup_name"), uid)
 	b = fmt.Appendf(b, `<div class="ew-check"><input id="%s-consent" name="consent" type="checkbox" required><label for="%s-consent">%s</label></div>`, uid, uid, esc(text))
-	b = fmt.Appendf(b, `<button class="ew-btn ew-btn--primary" type="submit">%s</button><p class="ewnl-signup-status" role="status"></p></form>`, t("content.newsletter.signup_submit"))
+	b = fmt.Appendf(b, `<button class="ew-btn ew-btn--primary" type="submit" disabled>%s</button><p class="ewnl-signup-status" role="status"></p></form>`, t("content.newsletter.signup_submit"))
 	return string(b), nil
 }

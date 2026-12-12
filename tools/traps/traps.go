@@ -6645,4 +6645,11 @@ var traps = []trap{
 		New:  "\tif err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEngineStructuredData$",
 	},
+	{
+		ID: "newsletter.signup-get", About: "the sign-up form sent without the application puts the e-mail address into the URL",
+		File: "plugins/content_newsletter/signup.go",
+		Old:  "<form class=\"ewnl-signup\" method=\"post\" data-ew-widget",
+		New:  "<form class=\"ewnl-signup\" data-ew-widget",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletterDemo$",
+	},
 }
