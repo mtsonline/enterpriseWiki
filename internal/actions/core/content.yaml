@@ -1481,7 +1481,7 @@ actions:
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"lang": "en", "rev": 1}'
-  - id: core.elements.types
+  - id: core.elements.type_choices
     category: CATEGORY_ACTION
     method: GET
     path: /api/v1/elements/{id}/types
@@ -1491,7 +1491,7 @@ actions:
         en: List the types an element can change to
         de: Typen auflisten, in die ein Element wechseln kann
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    cli: {command: [element, types], args: [id]}
+    cli: {command: [element, type-choices], args: [id]}
     ui: {entry: /e/:id}
     examples:
       - name: default
@@ -1508,8 +1508,10 @@ actions:
         en: Change the type of an element (only to a compatible type)
         de: Den Typ eines Elements wechseln (nur in einen verträglichen Typ)
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    body:
+      json: '{"type": "object", "required": ["type"], "properties": {"type": {"type": "string", "description": "The new type (one of the compatible types)"}}}'
     safety: {changes: true}
-    cli: {command: [element, type], args: [id, type]}
+    cli: {command: [element, change-type], args: [id]}
     ui: {entry: /e/:id}
     examples:
       - name: default
