@@ -776,7 +776,7 @@
  "settings.revisions_weekly_days": "One version per week up to (days), then per month",
  "settings.revisions_thin_order": "The limits must grow: all ≤ per day ≤ per week (or all three 0).",
  "settings.run_retention": "Apply retention now",
- "settings.saved": "Settings saved to the configuration file.",
+ "settings.saved": "Settings saved.",
  "settings.secret_help": "Recommended: reference an environment variable such as ${NAME} (stored in .env).",
  "settings.session_ttl": "Session lifetime",
  "settings.site": "Site",
