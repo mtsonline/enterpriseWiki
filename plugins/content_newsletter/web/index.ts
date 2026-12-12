@@ -179,6 +179,9 @@ async function unsubscribeView({ main, query }: { main: HTMLElement; query: URLS
 function signupWidget(form: HTMLElement): void {
   if (!(form instanceof HTMLFormElement)) return;
   const status = form.querySelector<HTMLElement>('.ewnl-signup-status');
+  // the button is disabled in the HTML until the form is taken over here
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (submit) submit.disabled = false;
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const data = new FormData(form);
