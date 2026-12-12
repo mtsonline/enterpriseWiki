@@ -30,5 +30,6 @@
  "limit.site.stats.readers_days": "Aufbewahren, wer eine Seite gelesen hat",
  "limit.site.stats.readers_days.help": "Wie viele Tage das Wiki aufbewahrt, wer welche Seite gelesen hat (nur von Personen, die eingewilligt haben).",
  "limit.site.stats.pending": "Gezählte Aufrufe vor dem Schreiben",
- "limit.site.stats.pending.help": "Das Wiki sammelt Zählungen im Speicher und schreibt sie alle paar Sekunden, spätestens wenn so viele warten."
+ "limit.site.stats.pending.help": "Das Wiki sammelt Zählungen im Speicher und schreibt sie alle paar Sekunden, spätestens wenn so viele warten.",
+ "plugin.name.site.stats": "Statistik"
 }
