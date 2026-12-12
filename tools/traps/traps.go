@@ -4685,6 +4685,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
+		ID: "stats.hidden-category", About: "the statistics count a category the reader may not see",
+		File: "plugins/site_stats/counting.go",
+		Old:  "\t\treturn s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)",
+		New:  "\t\treturn id > 0",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

@@ -36,9 +36,9 @@ func TestSiteStats(t *testing.T) {
 	lena.login("lena", "Lena-Passw0rd!x")
 	guest := e.client()
 
-	hit := func(c *client, id int64, header ...string) {
+	hitKind := func(c *client, kind string, id int64, header ...string) {
 		t.Helper()
-		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":"element","id":%d}`, id)))
+		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":%q,"id":%d}`, kind, id)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Requested-With", "ewiki")
 		for i := 0; i+1 < len(header); i += 2 {
@@ -52,6 +52,10 @@ func TestSiteStats(t *testing.T) {
 		if res.StatusCode != 204 {
 			t.Fatalf("hit: %d", res.StatusCode)
 		}
+	}
+	hit := func(c *client, id int64, header ...string) {
+		t.Helper()
+		hitKind(c, "element", id, header...)
 	}
 	flush := func() {
 		t.Helper()
@@ -85,6 +89,26 @@ func TestSiteStats(t *testing.T) {
 	}
 	if count(secret.ID, "guest") != 0 {
 		t.Fatal("a page the reader may not see was counted")
+	}
+	// categories alike: only one the reader may see
+	hitKind(guest, "category", open.ID)
+	hitKind(guest, "category", closed.ID)
+	flush()
+	cats := map[int64]int64{}
+	rows, err := e.app.DB.Query(ctx, `SELECT object_id, sum(count) FROM plugin_stats_daily WHERE object_kind = 'category' GROUP BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id, n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			t.Fatal(err)
+		}
+		cats[id] = n
+	}
+	rows.Close()
+	if cats[open.ID] != 1 || cats[closed.ID] != 0 {
+		t.Fatalf("categories counted: %v", cats)
 	}
 
 	// off for guests; Do Not Track counts when the respect is switched off
@@ -126,8 +150,9 @@ func TestSiteStats(t *testing.T) {
 			Count int64 `json:"count"`
 		} `json:"top"`
 	}
+	// the sums per day hold pages and categories (2 + 1 guests)
 	admin.must("GET", "/api/v1/x/site.stats/summary?days=7", nil, &sum, 200)
-	if len(sum.PerDay) != 7 || sum.PerDay[6].Guests != 2 || sum.PerDay[6].Users != 3 || len(sum.Top) == 0 || sum.Top[0].ID != page.ID {
+	if len(sum.PerDay) != 7 || sum.PerDay[6].Guests != 3 || sum.PerDay[6].Users != 3 || len(sum.Top) == 0 || sum.Top[0].ID != page.ID {
 		t.Fatalf("summary: %+v", sum)
 	}
 	// who read it: lena, who agreed
