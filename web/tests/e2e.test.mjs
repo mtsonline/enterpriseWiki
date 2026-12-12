@@ -12787,6 +12787,28 @@ test('search engines: a page and a category not to be indexed, with an own title
   assert.equal((await call('GET', `/api/v1/x/site.seo/categories/${cat.id}/meta`)).noindex, true);
 });
 
+test('search engines: an own redirect added and removed on the administration page', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Moved ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', lang: 'en', title: `New home ${run}`, body: { format: 'html', source: '<p>Here now</p>' } });
+  await page.goto(`${BASE}/app/admin/seo`);
+  const add = page.getByRole('form', { name: /^(add redirect|weiterleitung anlegen)$/i });
+  await add.getByLabel(/^(old address|alte adresse)/i).fill(`/old-${run}.html`);
+  await add.getByLabel(/^(target|ziel)/i).fill(`/e/${el.id}`);
+  await add.getByRole('button', { name: /^(add redirect|weiterleitung anlegen)$/i }).click();
+  const table = page.getByTestId('seo-redirects');
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor();
+  await a11y('own redirects');
+  const res = await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 });
+  assert.equal(res.status(), 301);
+  const { url } = await call('GET', `/api/v1/elements/${el.id}?lang=en`);
+  assert.equal(res.headers().location, url);
+  await table.getByRole('button', { name: new RegExp(`(remove the redirect from|weiterleitung von) /old-${run}\\.html`, 'i') }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor({ state: 'detached' });
+  assert.equal((await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 })).status(), 404);
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });
