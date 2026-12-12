@@ -579,6 +579,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/admin/mail/outbox/{id}` |
 | `POST` | `/api/v1/admin/mail/outbox/{id}/retry` |
 | `DELETE` | `/api/v1/admin/mail/outbox/{id}` |
+| `GET` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
+| `POST` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `GET` | `/api/v1/admin/jobs` |
 | `POST` | `/api/v1/admin/jobs/{name}/run` |
 | `GET` | `/api/v1/admin/cache` |

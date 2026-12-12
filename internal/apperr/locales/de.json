@@ -1657,5 +1657,8 @@
  "redirect: the redirect from %q leads to an address that would become another redirect": "Weiterleitung: Die Weiterleitung von %q führt zu einer Adresse, die eine weitere Weiterleitung würde",
  "redirects: at most 2 MB of CSV": "Weiterleitungen: höchstens 2 MB CSV",
  "a status is needed": "Ein Status ist nötig",
- "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q"
+ "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q",
+ "a message with an unsubscribe address has exactly one recipient": "Eine Nachricht mit einer Adresse zum Abmelden hat genau einen Empfänger",
+ "address not found": "Adresse nicht gefunden",
+ "the unsubscribe address must be an https address of at most 500 characters": "Die Adresse zum Abmelden muss eine https-Adresse mit höchstens 500 Zeichen sein"
 }

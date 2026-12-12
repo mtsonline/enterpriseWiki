@@ -47,19 +47,21 @@ func Redact(s string) string {
 	return s
 }
 
-// scrubFinished removes the secrets from the stored text of a message that
-// has no pending recipient any more.
+// scrubFinished removes the secrets from the stored texts of a message
+// that has no pending recipient any more (text, HTML and the address to
+// leave a list, which carries a mark of its own).
 func scrubFinished(ctx context.Context, tx pgx.Tx, id int64) error {
-	var body string
-	err := tx.QueryRow(ctx, `SELECT body_text FROM mail_outbox WHERE id=$1 AND status IN ('sent','failed','partial')`, id).Scan(&body)
+	var body, html, leave string
+	err := tx.QueryRow(ctx, `SELECT body_text, body_html, list_unsubscribe FROM mail_outbox WHERE id=$1 AND status IN ('sent','failed','partial')`,
+		id).Scan(&body, &html, &leave)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if r := Redact(body); r != body {
-		_, err = tx.Exec(ctx, `UPDATE mail_outbox SET body_text=$2 WHERE id=$1`, id, r)
+	if rb, rh, rl := Redact(body), Redact(html), Redact(leave); rb != body || rh != html || rl != leave {
+		_, err = tx.Exec(ctx, `UPDATE mail_outbox SET body_text=$2, body_html=$3, list_unsubscribe=$4 WHERE id=$1`, id, rb, rh, rl)
 	}
 	return err
 }

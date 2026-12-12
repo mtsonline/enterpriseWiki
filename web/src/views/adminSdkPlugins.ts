@@ -239,12 +239,12 @@ async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return section;
 }
 
-interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean }
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean }
 
 /**
  * optionsSection holds what an administrator allows a plugin beyond its
  * grants, for its e-mails (only a plugin with mail.send confirmed): other
- * addresses, HTML, attachments. All off by default; saving needs a recent
+ * addresses, HTML, attachments, list mail to subscribers. All off by default; saving needs a recent
  * sign-in and goes into the audit log.
  */
 async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
@@ -254,13 +254,14 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   const external = checkbox(t('plugins.sdk.options.mail_external'), cur.mail_external, { help: t('plugins.sdk.options.mail_external_help') });
   const html = checkbox(t('plugins.sdk.options.mail_html'), cur.mail_html, { help: t('plugins.sdk.options.mail_html_help') });
   const attachments = checkbox(t('plugins.sdk.options.mail_attachments'), cur.mail_attachments, { help: t('plugins.sdk.options.mail_attachments_help') });
+  const bulk = checkbox(t('plugins.sdk.options.mail_bulk'), cur.mail_bulk, { help: t('plugins.sdk.options.mail_bulk_help') });
   const form = h('form', { class: 'ew-form', novalidate: true },
-    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })), external.el, html.el, attachments.el),
+    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })), external.el, html.el, attachments.el, bulk.el),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked });
+      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked });
       toast(t('common.saved'));
     } catch (e) { toast(errorText(e), 'error'); }
   });

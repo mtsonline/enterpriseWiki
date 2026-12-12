@@ -65,10 +65,10 @@ func (n *notes) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	}
 	// below the host's limit of connections per plugin
 	db.SetMaxOpenConns(4)
-	// the events of pages (manifest: events), each counted exactly once
+	// the events (manifest: events), each handled exactly once
 	ctx, stop := context.WithCancel(context.Background())
 	go func() {
-		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, n.countChange))
+		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, n.handleEvent))
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "events:", err)
 		}
@@ -77,6 +77,21 @@ func (n *notes) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	n.db, n.stop = db, stop
 	n.mu.Unlock()
 	return &pluginv1.StartResponse{}, nil
+}
+
+// handleEvent handles one event of the wiki, in the transaction in which
+// the SDK records it as handled: a subscriber of the circular who left,
+// or a change of a page.
+func (n *notes) handleEvent(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	if ev.GetType() == "core.mail.unsubscribed" {
+		id, err := strconv.ParseInt(ev.GetObject().GetId(), 10, 64)
+		if err != nil {
+			return nil // not a subscription of ours
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE subscribers SET left_at = now() WHERE id = $1 AND left_at IS NULL`, id)
+		return err
+	}
+	return n.countChange(ctx, tx, ev)
 }
 
 // countChange counts a change of a page, in the transaction in which the
@@ -196,6 +211,59 @@ func (n *notes) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": p.GetRef().GetId(), "handle": p.GetRef().GetUsername(),
 			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
+	})
+	// subscribers of the circular: who is added gets list mail until they
+	// leave (the address to leave is in every message, made by the wiki)
+	mux.HandleFunc("POST /subscribers", func(w http.ResponseWriter, r *http.Request) {
+		db := n.database()
+		if db == nil {
+			http.Error(w, "not started", http.StatusServiceUnavailable)
+			return
+		}
+		var in struct {
+			Address string `json:"address"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		var id int64
+		err := db.QueryRowContext(r.Context(), `INSERT INTO subscribers (address) VALUES ($1)
+			ON CONFLICT (lower(address)) WHERE left_at IS NULL DO UPDATE SET address = EXCLUDED.address RETURNING id`, in.Address).Scan(&id)
+		if err != nil {
+			http.Error(w, "the database did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
+	})
+	mux.HandleFunc("POST /circular", func(w http.ResponseWriter, r *http.Request) {
+		db := n.database()
+		if db == nil {
+			http.Error(w, "not started", http.StatusServiceUnavailable)
+			return
+		}
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		sent, err := circular(r.Context(), db, plugin.Call(r.Context()).GetSite(), in.Text)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+			// the administrator did not allow list mail for the plugin
+			http.Error(w, pgErr.Message, http.StatusForbidden)
+			return
+		}
+		if err != nil {
+			http.Error(w, "the database did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"sent": sent})
 	})
 	mux.HandleFunc("PUT /changes/paused", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -411,6 +479,53 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb)`,
 		site, string(ids), string(subject), string(body), addresses, htmlPart, files)
 	return err
+}
+
+// circularPortion is how many subscribers one outbox entry of list mail
+// names; the wiki's limit core.plugins.sdk_bulk_portion is 200 by default.
+const circularPortion = 100
+
+// circular sends text as list mail to every subscriber who did not leave,
+// in portions, all in one transaction: every portion or none. Each message
+// ends with the address to leave the list, which the wiki fills in.
+func circular(ctx context.Context, db *sql.DB, site, text string) (int, error) {
+	subject, _ := json.Marshal(map[string]string{"en": "Circular of the notes", "de": "Rundschreiben der Notizen"})
+	body, _ := json.Marshal(map[string]string{
+		"en": text + "\n\nTo receive no more circulars: {{unsubscribe_url}}",
+		"de": text + "\n\nUm keine Rundschreiben mehr zu bekommen: {{unsubscribe_url}}"})
+	sent := 0
+	err := inTx(ctx, db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, address FROM subscribers WHERE left_at IS NULL ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		var all []map[string]any
+		for rows.Next() {
+			var id int64
+			var addr string
+			if err := rows.Scan(&id, &addr); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			all = append(all, map[string]any{"address": addr, "subscription": id})
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for start := 0; start < len(all); start += circularPortion {
+			portion, err := json.Marshal(all[start:min(start+circularPortion, len(all))])
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb)`,
+				site, string(portion), string(subject), string(body)); err != nil {
+				return err
+			}
+		}
+		sent = len(all)
+		return nil
+	})
+	return sent, err
 }
 
 // peopleError answers a refusal of the People service: nobody found is

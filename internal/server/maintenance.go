@@ -18,17 +18,19 @@ import (
 // signing in), nothing else.
 
 // maintenanceSignIn are the requests that change something and still work
-// during maintenance: signing in and out (POST).
+// during maintenance: signing in and out (POST), and leaving list mail of
+// a plugin (one click in a message must always work; it only records
+// that someone wants no more).
 var maintenanceSignIn = []string{
 	"/api/v1/auth/login", "/api/v1/auth/logout",
 	"/api/v1/auth/mfa/", "/api/v1/auth/passwordless/", "/api/v1/auth/ssh/",
-	"/api/v1/auth/sso/", "/api/v1/auth/link/info",
+	"/api/v1/auth/sso/", "/api/v1/auth/link/info", "/api/v1/mail/unsubscribe/",
 }
 
 // maintenanceClosedRead are the reads that work while the wiki is closed:
 // what the page needs to say so and to sign in (the site, texts, the look
-// of the template, the sign-in itself).
-var maintenanceClosedRead = []string{"/api/v1/site", "/api/v1/i18n/", "/api/v1/auth/", "/api/v1/x/core.template/"}
+// of the template, the sign-in itself), and the page to leave list mail.
+var maintenanceClosedRead = []string{"/api/v1/site", "/api/v1/i18n/", "/api/v1/auth/", "/api/v1/x/core.template/", "/api/v1/mail/unsubscribe/"}
 
 func hasPrefixAny(s string, list []string) bool {
 	for _, p := range list {

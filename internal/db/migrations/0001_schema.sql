@@ -955,7 +955,9 @@ CREATE TABLE mail_outbox (
     owner_id        bigint REFERENCES users(id) ON DELETE SET NULL, -- who caused it (gets failure reports)
     report          boolean NOT NULL DEFAULT true,  -- send failure reports
     lease_until     timestamptz,                    -- claimed by a worker until
-    priority        int NOT NULL DEFAULT 0
+    priority        int NOT NULL DEFAULT 0,
+    list_unsubscribe text NOT NULL DEFAULT ''       -- https address to leave the list (List-Unsubscribe, RFC 8058); one recipient only
+        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0))
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
@@ -967,6 +969,16 @@ CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
 CREATE TABLE mail_secret (
     id      int PRIMARY KEY CHECK (id = 1),
     secret  bytea NOT NULL
+);
+
+-- Subscriptions of list mail of SDK plugins that left (one click,
+-- mail/unsubscribe.go): the outbox never sends list mail of the plugin to
+-- them again. Only the plugin's number of the subscription, no address.
+CREATE TABLE mail_unsubscribes (
+    plugin_id    text NOT NULL,
+    subscription bigint NOT NULL CHECK (subscription > 0),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, subscription)
 );
 
 CREATE TABLE mail_recipients (

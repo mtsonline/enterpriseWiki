@@ -19,6 +19,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -78,6 +79,43 @@ func (a *App) sdkEmit(ctx context.Context, q db.Querier, typ, kind string, id in
 			INSERT INTO sdk_events (plugin_id, site, type, object_kind, object_id, actor_id) SELECT unnest($1::text[]), $2, $3, $4, $5, $6 RETURNING 1)
 		SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, plugins, a.Site, typ, kind, id, actor)
 	return err
+}
+
+// sdkEmitTo writes the event typ for exactly one plugin, if it subscribed
+// to it: an event that concerns only that plugin (a subscription of its
+// list mail that left) never reaches another.
+func (a *App) sdkEmitTo(ctx context.Context, q db.Querier, pluginID, typ, kind string, id int64) error {
+	if a.Instance == nil || a.Instance.SDK == nil || !slices.Contains(a.Instance.SDK.Subscribers(typ), pluginID) {
+		return nil
+	}
+	if a.Instance.events != nil {
+		a.Instance.events.listen()
+	}
+	_, err := q.Exec(ctx, `WITH added AS (
+			INSERT INTO sdk_events (plugin_id, site, type, object_kind, object_id) VALUES ($1, $2, $3, $4, $5) RETURNING 1)
+		SELECT pg_notify('ewiki_sdk_events', '') FROM added`, pluginID, a.Site, typ, kind, id)
+	return err
+}
+
+// LeaveList records that subscription sub of the list mail of pluginID
+// left (one click in the message, mail/unsubscribe.go) and tells the
+// plugin in the same transaction (event core.mail.unsubscribed about the
+// object mail.subscription/sub). Leaving twice changes nothing.
+func (a *App) LeaveList(ctx context.Context, pluginID string, sub int64) error {
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		added, err := mail.Unsubscribe(ctx, tx, pluginID, sub)
+		if err != nil || !added {
+			return err
+		}
+		return a.sdkEmitTo(ctx, tx, pluginID, "core.mail.unsubscribed", "mail.subscription", sub)
+	})
+}
+
+// ListLeft reports whether subscription sub of the list mail of pluginID
+// left.
+func (a *App) ListLeft(ctx context.Context, pluginID string, sub int64) (bool, error) {
+	left, err := mail.Unsubscribed(ctx, a.DB, pluginID, []int64{sub})
+	return left[sub], err
 }
 
 // sdkEventStore is the wiki's side of Events.Subscribe (sdkhost.EventStore)
