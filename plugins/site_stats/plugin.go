@@ -49,12 +49,12 @@ type Plugin struct{}
 
 func init() {
 	coreplugin.Register(&Plugin{})
-	consent.Register(consent.Purpose{ID: purposeCounting,
+	consent.Register(consent.Purpose{ID: purposeCounting, Plugin: id,
 		Title: map[string]string{"en": "Statistics of reading", "de": "Statistik des Lesens"},
 		Text: map[string]string{
 			"en": "The wiki counts how often each page is read, as anonymous sums per day. Your name, address and device are not stored.",
 			"de": "Das Wiki zählt, wie oft jede Seite gelesen wird, als anonyme Summen je Tag. Ihr Name, Ihre Adresse und Ihr Gerät werden nicht gespeichert."}})
-	consent.Register(consent.Purpose{ID: purposeReaders,
+	consent.Register(consent.Purpose{ID: purposeReaders, Plugin: id,
 		Title: map[string]string{"en": "Who read a page", "de": "Wer eine Seite gelesen hat"},
 		Text: map[string]string{
 			"en": "The wiki keeps which pages you read and on which day, for a limited time. People with the permission to see readers can see it. Withdrawing the consent deletes it.",

@@ -4596,8 +4596,8 @@ var traps = []trap{
 	{
 		ID: "consent.purpose-off", About: "a purpose the administration switched off still counts as agreed",
 		File: "internal/consent/consent.go",
-		Old:  "\t\tif !ok || !set.Enabled {",
-		New:  "\t\tif !ok {",
+		Old:  "\t\tif !ok || !set.Enabled || !pluginOn(p, enabled) {",
+		New:  "\t\tif !ok || !pluginOn(p, enabled) {",
 		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
 	},
 	{
@@ -4626,6 +4626,13 @@ var traps = []trap{
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",
 		New:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE false AND NOT EXISTS (",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "consent.purpose-plugin-off", About: "people are asked to consent to a purpose of a plugin that is switched off",
+		File: "internal/consent/consent.go",
+		Old:  "\treturn p.Plugin == \"\" || enabled == nil || enabled(p.Plugin)",
+		New:  "\treturn true",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{

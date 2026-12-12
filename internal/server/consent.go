@@ -32,7 +32,7 @@ import (
 func consentVersion(v int) int { return max(v, 1) }
 
 // siteConsent is what everybody learns about the asking for consent.
-func siteConsent(c config.Consent) any {
+func siteConsent(c config.Consent, enabled func(string) bool) any {
 	out := map[string]any{}
 	if c.Cookies.Enabled {
 		out["cookies"] = map[string]any{"required": c.Cookies.Required, "version": consentVersion(c.Cookies.Version), "text": nonNilTexts(c.Cookies.Text), "page": c.Cookies.Page}
@@ -40,7 +40,7 @@ func siteConsent(c config.Consent) any {
 	if c.Privacy.Enabled {
 		out["privacy"] = map[string]any{"version": consentVersion(c.Privacy.Version), "page": c.Privacy.Page, "guests": c.Privacy.Guests, "text": nonNilTexts(c.Privacy.Text)}
 	}
-	if asked := consent.Active(c); len(asked) > 0 {
+	if asked := consent.Active(c, enabled); len(asked) > 0 {
 		out["purposes"] = asked
 	}
 	if len(out) == 0 {
@@ -239,7 +239,8 @@ func (s *Server) routesConsent() {
 		_ = audit.Log(r.Context(), s.app.DB, "consent.update", "settings", 0, before, in)
 		return in, nil
 	})
-	// the purposes plugins announced, with their settings
+	// the purposes announced by the plugins that are on, with their
+	// settings (those of plugins switched off stay stored as they are)
 	// action: core.consent.purposes
 	s.handle("GET /api/v1/admin/consent/purposes", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
@@ -252,7 +253,9 @@ func (s *Server) routesConsent() {
 		}
 		out := []item{}
 		for _, p := range consent.Registered() {
-			out = append(out, item{p, set[p.ID]})
+			if p.Plugin == "" || s.app.Kernel.Enabled(p.Plugin) {
+				out = append(out, item{p, set[p.ID]})
+			}
 		}
 		return out, nil
 	})
@@ -336,7 +339,7 @@ func (s *Server) routesConsent() {
 // myPurposes are the purposes a person is asked for, each with the choice
 // for the version in force (nil: not chosen yet).
 func (s *Server) myPurposes(ctx context.Context, userID int64) ([]map[string]any, error) {
-	asked := consent.Active(s.app.Config.Get().Consent)
+	asked := consent.Active(s.app.Config.Get().Consent, s.app.Kernel.Enabled)
 	out := make([]map[string]any, 0, len(asked))
 	if len(asked) == 0 {
 		return out, nil
@@ -386,7 +389,7 @@ func (s *Server) choosePurpose(r *http.Request, userID int64, id string, version
 		return nil, apperr.BadRequest("choose whether you agree (granted: true or false)")
 	}
 	var asked *consent.Asked
-	for _, a := range consent.Active(s.app.Config.Get().Consent) {
+	for _, a := range consent.Active(s.app.Config.Get().Consent, s.app.Kernel.Enabled) {
 		if a.ID == id {
 			asked = &a
 			break

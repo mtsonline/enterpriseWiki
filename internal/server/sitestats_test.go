@@ -161,4 +161,42 @@ func TestSiteStats(t *testing.T) {
 	if len(el.PerDay) != 1 || el.PerDay[0].Users != 3 {
 		t.Fatalf("one page: %+v", el)
 	}
+
+	// switched off: nobody is asked for its purposes (nothing would be
+	// processed), the administration keeps their settings for later
+	asked := func() (mine, listed int) {
+		t.Helper()
+		var me struct {
+			Purposes []struct {
+				ID string `json:"id"`
+			} `json:"purposes"`
+		}
+		lena.must("GET", "/api/v1/me/consent", nil, &me, 200)
+		var all []struct {
+			ID string `json:"id"`
+		}
+		admin.must("GET", "/api/v1/admin/consent/purposes", nil, &all, 200)
+		for _, p := range me.Purposes {
+			if strings.HasPrefix(p.ID, "site.stats.") {
+				mine++
+			}
+		}
+		for _, p := range all {
+			if strings.HasPrefix(p.ID, "site.stats.") {
+				listed++
+			}
+		}
+		return mine, listed
+	}
+	if m, l := asked(); m != 2 || l != 2 {
+		t.Fatalf("on: asked for %d, listed %d", m, l)
+	}
+	admin.must("POST", "/api/v1/admin/plugins/site.stats/disable", nil, nil, 204)
+	if m, l := asked(); m != 0 || l != 0 {
+		t.Fatalf("off: asked for %d, listed %d", m, l)
+	}
+	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
+	if m, l := asked(); m != 2 || l != 2 {
+		t.Fatalf("on again: asked for %d, listed %d", m, l)
+	}
 }

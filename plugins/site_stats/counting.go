@@ -241,7 +241,7 @@ func (s *site) cleanup(ctx context.Context) error {
 		return err
 	}
 	version := 0
-	for _, a := range consent.Active(s.host.Config.Get().Consent) {
+	for _, a := range consent.Active(s.host.Config.Get().Consent, nil) {
 		if a.ID == purposeReaders {
 			version = a.Version
 		}
