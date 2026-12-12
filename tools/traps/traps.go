@@ -4695,7 +4695,7 @@ var traps = []trap{
 		ID: "stats.group-counted", About: "the statistics count members of a group the administration excluded",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }),",
-		New:  "\t\tuser && len(st.ExcludeGroups) < 0,",
+		New:  "\t\tuser && slices.ContainsFunc(p.Groups, func(int64) bool { return false }),",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
