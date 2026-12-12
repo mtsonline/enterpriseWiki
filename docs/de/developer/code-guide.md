@@ -190,6 +190,7 @@ Alles außerhalb des Kerns ist ein Plugin. Die Beschreibung jedes Plugins steht 
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |
+| [`content_newsletter`](../../../plugins/content_newsletter/) | `content.newsletter` | Newsletter: Listen und Empfänger in [`lists.go`](../../../plugins/content_newsletter/lists.go), Anmeldung mit Double-Opt-in, Bestätigung, Abmeldung mit einem Klick und Kontakte in [`contacts.go`](../../../plugins/content_newsletter/contacts.go), Ausgaben, Testmail und die Nachricht je Empfänger in [`issues.go`](../../../plugins/content_newsletter/issues.go), der Hintergrund-Job, der die Nachrichten an die Mail-Warteschlange übergibt, in [`send.go`](../../../plugins/content_newsletter/send.go), der Baustein in [`signup.go`](../../../plugins/content_newsletter/signup.go); die Kopfzeile List-Unsubscribe in [`internal/mail/service.go`](../../../internal/mail/service.go) |
 | [`content_notes`](../../../plugins/content_notes/) | `content.notes` | Shared notes |
 | [`content_propdb`](../../../plugins/content_propdb/) | `content.propdb` | Property database |
 | [`content_team`](../../../plugins/content_team/) | `content.team` | Team |

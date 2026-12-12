@@ -219,3 +219,34 @@ func TestNewsletter(t *testing.T) {
 	admin.must("DELETE", base, nil, nil, 204)
 	guest.must("POST", base+"/subscribe", map[string]any{"email": "ext@example.com", "consent": true}, nil, 404)
 }
+
+// TestNewsletterDemo: the demo has a newsletter for the staff with a
+// draft, and its page shows the block to sign up.
+func TestNewsletterDemo(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("POST", "/api/v1/admin/demo", nil, nil, 200)
+	var lists struct {
+		Lists []struct {
+			ID           int64 `json:"id"`
+			PublicSignup bool  `json:"public_signup"`
+		} `json:"lists"`
+	}
+	admin.must("GET", "/api/v1/x/content.newsletter/lists", nil, &lists, 200)
+	if len(lists.Lists) != 1 || !lists.Lists[0].PublicSignup {
+		t.Fatalf("newsletter of the demo: %+v", lists)
+	}
+	var page struct {
+		HTML string `json:"html"`
+	}
+	var id int64
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT e.id FROM elements e JOIN demo_objects o ON o.kind='element' AND o.ref=e.id::text
+		WHERE e.titles->>'en' = 'Subscribe to the newsletter' OR e.titles->>'de' = 'Newsletter abonnieren' LIMIT 1`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", id), nil, &page, 200)
+	if !strings.Contains(page.HTML, `data-ew-widget="content.newsletter.signup"`) {
+		t.Fatalf("page of the demo: %s", page.HTML)
+	}
+}

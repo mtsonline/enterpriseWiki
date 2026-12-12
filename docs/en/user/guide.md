@@ -472,6 +472,9 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 ## E-mail notifications
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
+## Newsletter
+With the permission to write newsletters you find them under *Administration → Newsletter*. A newsletter goes to people, groups and roles of the wiki and, if *Public sign-up* is on, to external people. They sign up with the block **Sign up for the newsletter** on any page and confirm with the link in an e-mail. Write an issue with **New issue** (Markdown), try it with **Test mail** to yourself, then **Send** it. Every recipient gets a message of their own with a link to unsubscribe; mail programs also offer their own unsubscribe button. A sent issue cannot be changed any more. Who unsubscribes gets no further issue.
+
 ## Nextcloud Talk
 If the administration set up Nextcloud Talk, *My profile → Nextcloud Talk* links your Talk account: **Link Talk account** shows a message such as `/wiki link ABCDE-FGHJK`. Send it within 10 minutes to the wiki bot in the conversation that should get your notifications, best your conversation *Note to self* (the bot must be enabled there). From then on your notifications of the wiki also come to this conversation, for the same kinds as switched on for e-mails; by default only the title and the link, the text only if you choose *With the text of the notification*. Everyone in that conversation can read them. In the linked conversation `/wiki search WORDS` answers with pages you may see; `/wiki unlink` or *End the link* in the profile ends the link.
 
