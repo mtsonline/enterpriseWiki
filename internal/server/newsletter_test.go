@@ -249,4 +249,10 @@ func TestNewsletterDemo(t *testing.T) {
 	if !strings.Contains(page.HTML, `data-ew-widget="content.newsletter.signup"`) {
 		t.Fatalf("page of the demo: %s", page.HTML)
 	}
+	// sent by the browser alone (before the application started), the
+	// address must never end up in the URL: a POST, and the button waits
+	// for the application
+	if !strings.Contains(page.HTML, `<form class="ewnl-signup" method="post"`) || !strings.Contains(page.HTML, `type="submit" disabled`) {
+		t.Fatalf("the sign-up form works without the application: %s", page.HTML)
+	}
 }

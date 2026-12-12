@@ -6596,4 +6596,11 @@ var traps = []trap{
 		New:  "\t\tif !utf8.ValidString(v) {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEnginePageSettings$",
 	},
+	{
+		ID: "newsletter.signup-get", About: "the sign-up form sent without the application puts the e-mail address into the URL",
+		File: "plugins/content_newsletter/signup.go",
+		Old:  "<form class=\"ewnl-signup\" method=\"post\" data-ew-widget",
+		New:  "<form class=\"ewnl-signup\" data-ew-widget",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletterDemo$",
+	},
 }
