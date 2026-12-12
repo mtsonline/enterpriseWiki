@@ -1657,5 +1657,9 @@
  "redirect: the redirect from %q leads to an address that would become another redirect": "Weiterleitung: Die Weiterleitung von %q führt zu einer Adresse, die eine weitere Weiterleitung würde",
  "redirects: at most 2 MB of CSV": "Weiterleitungen: höchstens 2 MB CSV",
  "a status is needed": "Ein Status ist nötig",
- "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q"
+ "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q",
+ "choose whether you agree (granted: true or false)": "Wählen Sie, ob Sie zustimmen (granted: true oder false)",
+ "not the id of a purpose": "keine Kennung eines Zwecks",
+ "purpose not found": "Zweck nicht gefunden",
+ "the text of this consent has changed; please read the current version": "Der Text dieser Einwilligung hat sich geändert; bitte lesen Sie die aktuelle Fassung"
 }
