@@ -720,8 +720,21 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	var through []int64 // not editable by category: perhaps through an instance
 	for i := range res.Rows {
 		res.Rows[i].CanEdit = editable.Allows(res.Rows[i].ID, res.Rows[i].CategoryID)
+		if !res.Rows[i].CanEdit {
+			through = append(through, res.Rows[i].ID)
+		}
+	}
+	if len(through) > 0 {
+		viaInst, err := p.host.Content.InstanceEditable(ctx, through)
+		if err != nil {
+			return nil, err
+		}
+		for i := range res.Rows {
+			res.Rows[i].CanEdit = res.Rows[i].CanEdit || viaInst[res.Rows[i].ID]
+		}
 	}
 	vals, err := p.load(ctx, p.host.DB, ids)
 	if err != nil {

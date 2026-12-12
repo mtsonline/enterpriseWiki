@@ -338,39 +338,7 @@ func (p *Plugin) routesDefs() {
 		if err := h.Decode(r, &d); err != nil {
 			return nil, err
 		}
-		if d.CategoryID != nil && *d.CategoryID <= 0 {
-			d.CategoryID = nil
-		}
-		if err := p.mayDefine(ctx, d.CategoryID); err != nil {
-			return nil, err
-		}
-		if err := p.check(&d); err != nil {
-			return nil, err
-		}
-		var n int
-		if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id IS NOT DISTINCT FROM $1`, d.CategoryID).Scan(&n); err != nil {
-			return nil, err
-		}
-		if n >= MaxDefs {
-			return nil, apperr.BadRequest("at most %d definitions", MaxDefs)
-		}
-		opts, _ := json.Marshal(d.Options)
-		err := db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(ctx, `INSERT INTO plugin_prop_defs(category_id, key, labels, help, type, options, required, default_value, element_types, grp, position, show_on_page, view_subjects, edit_subjects)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-				d.CategoryID, d.Key, d.Labels, d.Help, d.Type, opts, d.Required, nullJSON(d.Default), d.ElementTypes, d.Group, d.Position, d.ShowOnPage, d.ViewSubjects, d.EditSubjects).Scan(&d.ID); err != nil {
-				if db.IsUniqueViolation(err) {
-					return apperr.Conflict("property %q is already defined here", d.Key)
-				}
-				return err
-			}
-			// values of this key below the category become values of the definition
-			if err := p.reassign(ctx, tx, d.CategoryID, d.Key, d.Label("en")); err != nil {
-				return err
-			}
-			return audit.Log(ctx, tx, "properties.define", "property", d.ID, nil, d)
-		})
-		if err != nil {
+		if err := p.createDef(ctx, &d); err != nil {
 			return nil, err
 		}
 		return h.Created{V: d}, nil
@@ -595,6 +563,72 @@ func (p *Plugin) reassign(ctx context.Context, tx pgx.Tx, categoryID *int64, key
 			if _, err := tx.Exec(ctx, `UPDATE plugin_prop_values SET def_id=NULL, label=$3 WHERE element_id=$1 AND key=$2`, x.el, key, label); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// createDef stores a new definition (category_id nil or <= 0: global), for
+// a caller who may define properties there.
+func (p *Plugin) createDef(ctx context.Context, d *Def) error {
+	host := p.host
+	if d.CategoryID != nil && *d.CategoryID <= 0 {
+		d.CategoryID = nil
+	}
+	if err := p.mayDefine(ctx, d.CategoryID); err != nil {
+		return err
+	}
+	if err := p.check(d); err != nil {
+		return err
+	}
+	var n int
+	if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id IS NOT DISTINCT FROM $1`, d.CategoryID).Scan(&n); err != nil {
+		return err
+	}
+	if n >= MaxDefs {
+		return apperr.BadRequest("at most %d definitions", MaxDefs)
+	}
+	opts, _ := json.Marshal(d.Options)
+	return db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO plugin_prop_defs(category_id, key, labels, help, type, options, required, default_value, element_types, grp, position, show_on_page, view_subjects, edit_subjects)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+			d.CategoryID, d.Key, d.Labels, d.Help, d.Type, opts, d.Required, nullJSON(d.Default), d.ElementTypes, d.Group, d.Position, d.ShowOnPage, d.ViewSubjects, d.EditSubjects).Scan(&d.ID); err != nil {
+			if db.IsUniqueViolation(err) {
+				return apperr.Conflict("property %q is already defined here", d.Key)
+			}
+			return err
+		}
+		// values of this key below the category become values of the definition
+		if err := p.reassign(ctx, tx, d.CategoryID, d.Key, d.Label("en")); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "properties.define", "property", d.ID, nil, d)
+	})
+}
+
+// EnsureDefs gives category categoryID the definitions defs that apply
+// there to no definition yet (own, inherited or global), with the rights
+// of the caller to define properties there: a plugin brings the properties
+// it works with (e.g. the task lists). Existing definitions of the keys
+// stay as they are, so changes made to them are kept.
+func EnsureDefs(ctx context.Context, categoryID int64, defs []Def) error {
+	p := instances.Get(ctx)
+	if p == nil {
+		return apperr.NotFound("plugin core.properties")
+	}
+	have, err := p.defsFor(ctx, p.host.DB, categoryID, "")
+	if err != nil {
+		return err
+	}
+	for i := range defs {
+		d := defs[i]
+		if _, ok := have[d.Key]; ok {
+			continue
+		}
+		c := categoryID
+		d.CategoryID = &c
+		if err := p.createDef(ctx, &d); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -1591,5 +1591,8 @@
  "connect OneDrive and SharePoint first (profile)": "Verbinden Sie zuerst OneDrive und SharePoint (Profil)",
  "connection to OneDrive and SharePoint not found": "Verbindung zu OneDrive und SharePoint nicht gefunden",
  "file or folder in OneDrive or SharePoint not found": "Datei oder Ordner in OneDrive oder SharePoint nicht gefunden",
- "invalid location": "Ungültiger Ort"
+ "invalid location": "Ungültiger Ort",
+ "a task needs a title (at most 250 characters)": "Eine Aufgabe braucht einen Titel (höchstens 250 Zeichen)",
+ "assigning tasks to other people needs the permission %q": "Aufgaben anderen Personen zuzuweisen braucht das Recht %q",
+ "invalid task list settings: %v": "Ungültige Einstellungen der Aufgabenliste: %v"
 }

@@ -453,6 +453,7 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			return nil, err
 		}
 		owner = &inst.ID
+		ctx = withVia(ctx, inst.ID)
 	} else if err := s.require(ctx, in.CategoryID, acl.Create); err != nil {
 		return nil, err
 	}
