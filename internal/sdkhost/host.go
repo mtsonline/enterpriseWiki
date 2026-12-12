@@ -548,7 +548,7 @@ func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*plu
 	s.session.set(session)
 	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
 	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken, Granted: s.p.spec.Granted,
-		DatabaseUrl: s.databaseURL}, nil
+		Capabilities: Capabilities(), DatabaseUrl: s.databaseURL}, nil
 }
 
 // sessionBox holds the session of a run.
