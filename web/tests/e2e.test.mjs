@@ -12646,7 +12646,7 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     await page.goto(`${BASE}/app/admin/newsletter`);
     await page.getByRole('button', { name: /^(new newsletter|neuer newsletter)$/i }).click();
     const dlg = page.getByRole('dialog');
-    await dlg.getByLabel(/^name/i).fill(name);
+    await dlg.getByLabel(/^name$/i).fill(name);
     await dlg.getByLabel(/^(public sign-up|öffentliche anmeldung)/i).check();
     await dlg.getByLabel(/^(consent text \(german\)|einwilligungstext \(deutsch\))/i).fill('Ich möchte den Newsletter erhalten.');
     await dlg.getByLabel(/^(consent text \(english\)|einwilligungstext \(englisch\))/i).fill('I want to receive the newsletter.');
@@ -12757,19 +12757,21 @@ test('search engines: a page and a category not to be indexed, with an own title
   await page.goto(`${BASE}/e/${el.id}/edit`);
   await idle();
   await page.locator('details.ew-seo-page > summary').click();
-  await page.getByLabel(/^(title for search engines|titel für suchmaschinen)/i).fill(`When we are open ${run}`);
-  await page.getByLabel(/^(description for search engines|beschreibung für suchmaschinen)/i).fill('Our hours.');
+  await page.getByLabel(/^(search engine title|suchmaschinen-titel)/i).fill(`When we are open ${run}`);
+  await page.getByLabel(/^(search engine description|suchmaschinen-beschreibung)/i).fill('Our hours.');
   await page.getByRole('checkbox', { name: /^(do not show this page in search engines|diese seite nicht in suchmaschinen zeigen)$/i }).check();
   await a11y('search engine settings in the editor');
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await idle();
+  // stored for the language being edited (the language of the interface)
   const meta = await call('GET', `/api/v1/x/site.seo/elements/${el.id}/meta`);
-  assert.deepEqual(meta, { noindex: true, titles: { en: `When we are open ${run}` }, descriptions: { en: 'Our hours.' } });
+  const lang = Object.keys(meta.titles)[0];
+  assert.deepEqual(meta, { noindex: true, titles: { [lang]: `When we are open ${run}` }, descriptions: { [lang]: 'Our hours.' } });
   // what a guest (and a search engine) gets
   const guest = await browser.newContext();
   try {
-    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': 'en' } });
+    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': lang } });
     assert.equal(res.headers()['x-robots-tag'], 'noindex');
     const html = await res.text();
     assert.ok(html.includes(`<title>When we are open ${run} – `), html.slice(0, 2000));
