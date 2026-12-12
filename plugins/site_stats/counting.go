@@ -151,7 +151,7 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 // one may not see is never counted (and the answer does not tell).
 func (s *site) visible(ctx context.Context, kind string, id int64) bool {
 	if kind == "category" {
-		return s.host.Can(ctx, id, "view")
+		return s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)
 	}
 	_, err := s.host.Content.ElementCategory(ctx, id, acl.View)
 	return err == nil
