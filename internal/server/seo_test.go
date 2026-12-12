@@ -524,7 +524,7 @@ func TestSearchEngineStructuredData(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("no path in the page:\n%s", body)
 	}
-	ld := body[i:strings.Index(body[i:], "</script>")+i]
+	ld := body[i : strings.Index(body[i:], "</script>")+i]
 	for _, want := range []string{`"name":"Public"`, `"name":"Team"`, `"position":3`, `\u003c/script\u003e\u003cscript\u003ealert(1)`} {
 		if !strings.Contains(ld, want) {
 			t.Fatalf("path lacks %s: %s", want, ld)
