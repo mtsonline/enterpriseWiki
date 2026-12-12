@@ -111,20 +111,51 @@ func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) a
 	if p == nil || p.UserID <= 0 || s.acl.Archived(ctx, e.CategoryID) {
 		return acl.None
 	}
-	inst, err := s.Instance(ctx, *e.OwnerInstance)
-	if err != nil {
+	g := s.grantOf(ctx, *e.OwnerInstance)
+	if g == nil {
 		return acl.None
+	}
+	return g.perms(e, p.UserID)
+}
+
+// instanceGrant is what the caller may do through an instance: its scope
+// and the caller's instance permissions (loaded once, used for many
+// elements of the instance).
+type instanceGrant struct {
+	inst  acl.Instance
+	scope *InstanceScope
+	acts  []string
+}
+
+// grantOf loads the grant of instance id for the caller (nil: none, also
+// when the caller may not see the instance).
+func (s *Service) grantOf(ctx context.Context, id int64) *instanceGrant {
+	inst, err := s.Instance(ctx, id)
+	if err != nil {
+		return nil
 	}
 	scope, err := s.scopeOf(ctx, inst)
-	if err != nil || scope == nil || !slices.Contains(scope.Categories, e.CategoryID) || !slices.Contains(scope.Types, e.Type) {
-		return acl.None
+	if err != nil || scope == nil {
+		return nil
 	}
-	acts, err := s.acl.InstanceActions(ctx, p, inst)
+	acts, err := s.acl.InstanceActions(ctx, identity.From(ctx), inst)
 	if err != nil {
+		return nil
+	}
+	return &instanceGrant{inst: inst, scope: scope, acts: acts}
+}
+
+// perms are the permissions the grant gives user uid on element e (which
+// must belong to the instance): only inside its scope and for its types.
+func (g *instanceGrant) perms(e *Element, uid int64) acl.Perm {
+	if !slices.Contains(g.scope.Categories, e.CategoryID) || !slices.Contains(g.scope.Types, e.Type) {
 		return acl.None
 	}
-	own := e.CreatedByID != nil && *e.CreatedByID == p.UserID
-	has := func(name string) bool { k := instanceKey(inst.Type, name); return k != "" && slices.Contains(acts, k) }
+	own := e.CreatedByID != nil && *e.CreatedByID == uid
+	has := func(name string) bool {
+		k := instanceKey(g.inst.Type, name)
+		return k != "" && slices.Contains(g.acts, k)
+	}
 	var out acl.Perm
 	if has("edit") || (own && has("edit_own")) {
 		out |= acl.Edit
@@ -133,6 +164,60 @@ func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) a
 		out |= acl.Delete
 	}
 	return out
+}
+
+// ElementAccess checks want on element id like ElementCategory, but counts
+// the permissions of the instance the element was created through (a blog
+// post, a task: see elementPerms), and returns its category. For plugins
+// that change parts of an element (e.g. its properties): the same rights
+// as saving it in the editor.
+func (s *Service) ElementAccess(ctx context.Context, id int64, want acl.Perm) (int64, error) {
+	e, err := s.loadElement(ctx, s.pool, id, false)
+	if err != nil {
+		if identity.From(ctx) == nil {
+			return 0, apperr.ErrUnauthorized
+		}
+		return 0, err
+	}
+	if err := s.requireElement(ctx, e, want); err != nil {
+		return 0, err
+	}
+	return e.CategoryID, nil
+}
+
+// InstanceEditable returns which of the elements ids the caller may change
+// through the instance they were created through (on top of the rights of
+// their categories, which the caller checks itself). Each instance is
+// loaded once, so a long list costs a few queries only.
+func (s *Service) InstanceEditable(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	p := identity.From(ctx)
+	if p == nil || p.UserID <= 0 || len(ids) == 0 {
+		return out, nil
+	}
+	els, err := s.loadElements(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	view, err := s.acl.ElementFilter(ctx, p, acl.View)
+	if err != nil {
+		return nil, err
+	}
+	grants := map[int64]*instanceGrant{}
+	for id, e := range els {
+		if e.OwnerInstance == nil || e.OwnRules || !view.Allows(e.ID, e.CategoryID) || s.acl.Archived(ctx, e.CategoryID) {
+			continue
+		}
+		g, ok := grants[*e.OwnerInstance]
+		if !ok {
+			g = s.grantOf(ctx, *e.OwnerInstance)
+			grants[*e.OwnerInstance] = g
+		}
+		if g != nil && g.perms(e, p.UserID)&acl.Edit != 0 {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 // elementPerms are the caller's permissions on element e: those of its
@@ -244,4 +329,20 @@ func (s *Service) requireViaCategory(ctx context.Context, via, parentID int64) (
 		return acl.Instance{}, apperr.Forbidden("adding sections needs the permission %q of this %s", instanceKey(inst.Type, "manage"), inst.Type)
 	}
 	return inst, nil
+}
+
+type viaKey struct{}
+
+// withVia records the checked instance a new element is created on behalf
+// of, for the checks of its fields (see ViaFrom).
+func withVia(ctx context.Context, instanceID int64) context.Context {
+	return context.WithValue(ctx, viaKey{}, instanceID)
+}
+
+// ViaFrom returns the instance a new element is being created on behalf
+// of (0: none). It is set only after requireVia accepted the instance, so
+// field checks (e.g. who may assign tasks) can rely on it.
+func ViaFrom(ctx context.Context) int64 {
+	id, _ := ctx.Value(viaKey{}).(int64)
+	return id
 }

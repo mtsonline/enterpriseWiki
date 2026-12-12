@@ -36,6 +36,7 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/core_properties"
 	_ "github.com/mtsonline/enterprisewiki/plugins/core_reactions"
 	_ "github.com/mtsonline/enterprisewiki/plugins/core_share"
+	_ "github.com/mtsonline/enterprisewiki/plugins/core_tasks"
 	_ "github.com/mtsonline/enterprisewiki/plugins/core_template"
 	_ "github.com/mtsonline/enterprisewiki/plugins/core_waf"
 	_ "github.com/mtsonline/enterprisewiki/plugins/example_notice"

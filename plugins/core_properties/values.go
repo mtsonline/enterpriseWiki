@@ -190,6 +190,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if err != nil {
 				return nil, err
 			}
+			if err := guardValue(ctx, k, elementID, categoryID, existing, tv); err != nil {
+				return nil, err
+			}
 			if tv == nil {
 				if d.Required {
 					return nil, apperr.BadRequest("%s is required", d.Label("en"))
@@ -211,6 +214,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if had {
 				if old.DefID == nil && !canFree() {
 					return nil, apperr.Forbidden("you may not change free properties here")
+				}
+				if err := guardValue(ctx, k, elementID, categoryID, existing, nil); err != nil {
+					return nil, err
 				}
 				ch.Del = append(ch.Del, k)
 			}
@@ -241,6 +247,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		}
 		tv, err := CheckValue(label, t, Options{Multiple: true}, v)
 		if err != nil {
+			return nil, err
+		}
+		if err := guardValue(ctx, k, elementID, categoryID, existing, tv); err != nil {
 			return nil, err
 		}
 		if tv == nil {
@@ -658,8 +667,9 @@ func (p *Plugin) routesValues() {
 		if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, id).Scan(&typ); err != nil {
 			return nil, err
 		}
-		perms, _ := host.ACL.ElementPerms(ctx, identity.From(ctx), id, cat)
-		canEdit := perms&acl.Edit != 0
+		// as in the editor: also through the instance the element belongs to
+		_, editErr := host.Content.ElementAccess(ctx, id, acl.Edit)
+		canEdit := editErr == nil
 		items, err := p.visible(ctx, id, cat, typ, lang, canEdit)
 		if err != nil {
 			return nil, err
@@ -718,12 +728,14 @@ func (p *Plugin) routesValues() {
 			return nil, err
 		}
 		ctx := r.Context()
-		cat, err := host.Content.ElementCategory(ctx, id, acl.Edit)
+		// the same rights as saving the element in the editor (also those
+		// of the instance it was created through, e.g. a task list)
+		cat, err := host.Content.ElementAccess(ctx, id, acl.Edit)
 		if err != nil {
 			return nil, err
 		}
 		var typ string
-		// acl: checked above (ElementCategory)
+		// acl: checked above (ElementAccess)
 		if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, id).Scan(&typ); err != nil {
 			return nil, err
 		}

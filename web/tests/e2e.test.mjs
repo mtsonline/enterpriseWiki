@@ -12421,6 +12421,48 @@ test('retention: thinning limits in the settings, checked order, apply now', asy
   }
 });
 
+test('task list: quick entry, done with one click, board without dragging, only mine', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Tasks ${run}` } });
+  const list = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.tasks', title: `To do ${run}`, body: { category_id: cat.id, view: 'list' } });
+  const me = (await call('GET', '/api/v1/auth/me')).user.id;
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Order chairs ${run}`, due: '2040-02-01', assignees: [me] });
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Call the caterer ${run}`, due: '2040-01-10' });
+  await page.goto(BASE + `/e/${list.id}`);
+  await idle();
+  const table = page.locator('.ewt-table');
+  await table.waitFor();
+  // by due date
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Call the caterer ${run}`, `Order chairs ${run}`]);
+  // quick entry
+  const quick = page.getByRole('form', { name: /^(new task|neue aufgabe)$/i });
+  await quick.getByLabel(/^(title of the task|titel der aufgabe)/i).fill(`Print the agenda ${run}`);
+  await quick.getByLabel(/^(due|fällig)/i).fill('2040-01-20');
+  await quick.getByRole('button', { name: /^(add task|aufgabe anlegen)$/i }).click();
+  await table.locator('tbody th a', { hasText: `Print the agenda ${run}` }).waitFor();
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Call the caterer ${run}`, `Print the agenda ${run}`, `Order chairs ${run}`]);
+  await a11y('task list');
+  // done with one click: it leaves the list of open tasks
+  await page.getByRole('checkbox', { name: new RegExp(`(mark “Call the caterer ${run}” as done|„Call the caterer ${run}“ als erledigt markieren)`, 'i') }).check();
+  await table.locator('tbody th a', { hasText: `Call the caterer ${run}` }).waitFor({ state: 'detached' });
+  // only mine
+  await page.getByRole('checkbox', { name: /^(only my tasks|nur meine aufgaben)$/i }).check();
+  await page.waitForFunction(() => document.querySelectorAll('.ewt-table tbody tr').length === 1);
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Order chairs ${run}`]);
+  await page.getByRole('checkbox', { name: /^(only my tasks|nur meine aufgaben)$/i }).uncheck();
+  // the board: a column per status; moving with a menu, no dragging
+  await page.getByRole('button', { name: /^(board by status|tafel nach status)$/i }).click();
+  const board = page.locator('.ewt-board');
+  await board.waitFor();
+  assert.equal(await page.getByRole('button', { name: /^(board by status|tafel nach status)$/i }).getAttribute('aria-pressed'), 'true');
+  const column = (status) => board.locator(`.ewt-column[data-status="${status}"]`);
+  await column('done').getByRole('link', { name: `Call the caterer ${run}` }).waitFor();
+  await column('open').getByRole('combobox', { name: new RegExp(`Print the agenda ${run}`) }).selectOption('in_progress');
+  await column('in_progress').getByRole('link', { name: `Print the agenda ${run}` }).waitFor();
+  await a11y('task board');
+  const tasks = await call('GET', `/api/v1/x/core.tasks/elements/${list.id}/tasks?status=in_progress&lang=en`);
+  assert.deepEqual(tasks.rows.map((x) => x.title), [`Print the agenda ${run}`]);
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });

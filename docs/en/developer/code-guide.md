@@ -207,6 +207,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`core_properties`](../../../plugins/core_properties/) | `core.properties` | Properties |
 | [`core_reactions`](../../../plugins/core_reactions/) | `core.reactions` | Reactions |
 | [`core_share`](../../../plugins/core_share/) | `core.share` | Share |
+| [`core_tasks`](../../../plugins/core_tasks/) | `core.tasks` | Tasks |
 | [`core_template`](../../../plugins/core_template/) | `core.template` | Template designer |
 | [`core_waf`](../../../plugins/core_waf/) | `core.waf` | Web application firewall |
 | [`example_notice`](../../../plugins/example_notice/) | `example.notice` | Notice box (example plugin) |

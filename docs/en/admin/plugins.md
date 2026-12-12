@@ -402,6 +402,7 @@ Core plugins are full code with access to the database and the server. Only inst
 | `macro.shell` | macro | output of a shell command, only after exact approval by a superadmin, off by default |
 | `macro.http` | macro | result of an HTTP request, only addresses from the allow list |
 | `core.comments` | general | comments and replies below pages |
+| `core.tasks` | element type | task lists over a category: list by due date, board by status, quick entry; tasks are pages with the properties `task_status`, `task_priority`, `task_start`, `task_due`, `task_assignees` (the list defines them in its category; that needs `core.properties.define` there or `core.properties.admin`); permissions of the list: `core.tasks.admin`, `.manage`, `.edit`, `.delete`, `.contribute`, `.write`, `.edit_own`, `.delete_own`, `.assign` (giving tasks to others; enforced on every way of changing properties); at most 500 tasks per view |
 | `core.share` | general | share pages and categories with people, groups and roles (does not change permissions; at most `core.share.max_recipients` people per share and `core.share.recipients_per_hour` per person and hour, expert settings) |
 | `core.mentions` | general | @mentions in pages and comments with suggestions while typing |
 | `core.reactions` | general | emoji reactions to pages, categories and comments; any emoji, block list under *Administration → Reactions*; notification of the author (e-mail off by default) |

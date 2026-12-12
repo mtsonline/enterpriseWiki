@@ -37,6 +37,7 @@ var officialPlugins = []string{
 	"core.properties",
 	"core.reactions",
 	"core.share",
+	"core.tasks",
 	"core.template",
 	"core.waf",
 	"example.notice",
