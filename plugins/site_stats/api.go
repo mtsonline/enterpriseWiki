@@ -39,6 +39,9 @@ func (s *site) routes() {
 	// who read one page (only people who agreed), per day
 	// action: site.stats.elements.readers
 	s.host.Handle("GET", "/elements/{id}/readers", s.readers)
+	// a term searched for: counted as the settings say (always 204)
+	// action: site.stats.search
+	s.host.Handle("POST", "/searched", s.countSearch)
 	// the sums per day and page or category as CSV (of those the caller
 	// may see)
 	// action: site.stats.export
@@ -133,7 +136,50 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 			top = append(top, Top{ID: c.id, Titles: titles[c.id], Count: c.n})
 		}
 	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top}, nil
+	dims, err := s.topDims(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "dims": dims}, nil
+}
+
+// DimCount is one value of a kind of count with its sum in the span.
+type DimCount struct {
+	Value string `json:"value"`
+	Count int64  `json:"count"`
+}
+
+// The most values shown per kind, and the fewest searches a term needs to
+// be shown (rarer terms may name a person).
+const (
+	dimsMax       = 20
+	searchShownAt = 3
+)
+
+// topDims are the values counted most per kind in the span; search terms
+// only from searchShownAt on. Every kind is there, also without values.
+func (s *site) topDims(ctx context.Context, from time.Time) (map[string][]DimCount, error) {
+	rows, err := s.host.DB.Query(ctx, `SELECT dim, value, n FROM (
+			SELECT dim, value, sum(count) AS n, row_number() OVER (PARTITION BY dim ORDER BY sum(count) DESC, value) AS rn
+			FROM plugin_stats_dims WHERE day >= $1 GROUP BY dim, value) x
+		WHERE rn <= $2 AND (dim NOT IN ('search', 'search_none') OR n >= $3) ORDER BY dim, n DESC, value`, from, dimsMax, searchShownAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]DimCount{}
+	for _, d := range []string{dimReferrer, dimDevice, dimLang, dimSearch, dimSearchNone} {
+		out[d] = []DimCount{}
+	}
+	for rows.Next() {
+		var dim string
+		var c DimCount
+		if err := rows.Scan(&dim, &c.Value, &c.Count); err != nil {
+			return nil, err
+		}
+		out[dim] = append(out[dim], c)
+	}
+	return out, rows.Err()
 }
 
 // daySums are the sums per day from from on, of one object or of all

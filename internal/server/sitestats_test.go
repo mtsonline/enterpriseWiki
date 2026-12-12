@@ -231,6 +231,89 @@ func TestSiteStats(t *testing.T) {
 		t.Fatal("a bot was not counted although switched on")
 	}
 
+	// besides the pages: the domain one came from (not the wiki's own, not
+	// a malformed one), the kind of device, the language; terms searched for
+	// from 3 searches on; each can be switched off
+	settings(map[string]any{})
+	post := func(c *client, path, body string, header ...string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "ewiki")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148")
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != 204 {
+			t.Fatalf("%s: %d", path, res.StatusCode)
+		}
+	}
+	own := strings.TrimPrefix(strings.TrimPrefix(e.app.Config.Get().Server.BaseURL, "http://"), "https://")
+	own, _, _ = strings.Cut(own, ":")
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"www.Example.ORG","lang":"de"}`, page.ID))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":%q,"lang":"de"}`, page.ID, own))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"evil.example/<script>","lang":"x<y"}`, page.ID))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"news.example.com"}`, secret.ID)) // not visible: nothing
+	for range 3 {
+		post(guest, "searched", `{"query":"  Holiday   PLAN ","results":4}`)
+	}
+	post(guest, "searched", `{"query":"rare name","results":0}`)
+	post(guest, "searched", `{"query":"","results":0}`)
+	for range 3 {
+		post(guest, "searched", `{"query":"nothing here","results":0}`)
+	}
+	flush()
+	var dims struct {
+		Dims map[string][]struct {
+			Value string `json:"value"`
+			Count int64  `json:"count"`
+		} `json:"dims"`
+	}
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	find := func(dim, value string) int64 {
+		for _, d := range dims.Dims[dim] {
+			if d.Value == value {
+				return d.Count
+			}
+		}
+		return 0
+	}
+	if find("referrer", "example.org") != 1 || len(dims.Dims["referrer"]) != 1 {
+		t.Fatalf("referrers: %+v", dims.Dims["referrer"])
+	}
+	if find("device", "phone") != 3 || find("lang", "de") != 2 || len(dims.Dims["lang"]) != 1 {
+		t.Fatalf("device and language: %+v", dims.Dims)
+	}
+	if find("search", "holiday plan") != 3 || find("search", "rare name") != 0 || find("search_none", "nothing here") != 3 || find("search_none", "rare name") != 0 {
+		t.Fatalf("search terms: %+v", dims.Dims)
+	}
+	var stored int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT count FROM plugin_stats_dims WHERE dim = 'search' AND value = 'rare name'`).Scan(&stored); err != nil || stored != 1 {
+		t.Fatalf("a rare term is kept as a sum (only not shown): %d %v", stored, err)
+	}
+	settings(map[string]any{"count_referrer": false, "count_device": false, "count_lang": false, "count_search": false})
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"other.example.net","lang":"fr"}`, page.ID))
+	post(guest, "searched", `{"query":"holiday plan","results":4}`)
+	flush()
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	if find("referrer", "other.example.net") != 0 || find("lang", "fr") != 0 || find("device", "phone") != 3 || find("search", "holiday plan") != 3 {
+		t.Fatalf("counted although switched off: %+v", dims.Dims)
+	}
+	// searches follow the rules of the pages (here: guests not counted)
+	settings(map[string]any{"guests": "off"})
+	post(guest, "searched", `{"query":"holiday plan","results":4}`)
+	flush()
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	if find("search", "holiday plan") != 3 {
+		t.Fatal("a search counted although guests are not counted")
+	}
+	settings(map[string]any{})
+
 	// members of an excluded group are never counted
 	var staff, otto struct {
 		ID int64 `json:"id"`

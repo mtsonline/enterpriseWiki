@@ -10,6 +10,16 @@ actions:
         de: "Eine gezeigte Seite melden, gezählt wie eingestellt (immer 204: die Antwort verrät nichts)"
     public: true
     safety: {changes: true}
+  - id: site.stats.search
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: searched
+    summary:
+      text:
+        en: "Report a term searched for, counted as the settings say (always 204: the answer tells nothing)"
+        de: "Einen gesuchten Begriff melden, gezählt wie eingestellt (immer 204: die Antwort verrät nichts)"
+    public: true
+    safety: {changes: true}
   - id: site.stats.summary
     category: CATEGORY_ACTION
     method: GET

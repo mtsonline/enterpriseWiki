@@ -8916,6 +8916,8 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
       if (await entry.count()) break;
       assert.ok(Date.now() < deadline, 'the reads are counted');
     }
+    // the other counts: the device of the two readers (a browser on a desktop)
+    await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
     // the CSV of the days chosen
     const dl = page.waitForEvent('download');

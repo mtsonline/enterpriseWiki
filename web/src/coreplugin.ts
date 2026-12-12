@@ -1375,6 +1375,23 @@ export function onPageShown(fn: (p: PageShown) => void): void {
   pageShownListeners.push(fn);
 }
 
+/** A search the reader made, with the number of results. */
+export interface Searched { query: string; results: number }
+
+const searchedListeners: ((s: Searched) => void)[] = [];
+
+/** onSearched runs fn after each search with a term (e.g. statistics). */
+export function onSearched(fn: (s: Searched) => void): void {
+  searchedListeners.push(fn);
+}
+
+/** searched tells the listeners; a failing listener never breaks the search. */
+export function searched(s: Searched): void {
+  for (const fn of searchedListeners) {
+    try { fn(s); } catch (e) { console.error('search listener', e); }
+  }
+}
+
 /** pageShown tells the listeners; a failing listener never breaks the page. */
 export function pageShown(p: PageShown): void {
   for (const fn of pageShownListeners) {

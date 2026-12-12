@@ -4,14 +4,18 @@
 // holds the settings and the counts; a page of the list opens its reads
 // per day and, with the permission, who read it (only people who agreed).
 import {
-  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, select, state, t, toast,
+  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, select, state, t, toast,
 } from '@ewiki/coreplugin';
 
 const ID = 'site.stats';
 
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[] }
+interface DimCount { value: string; count: number }
+interface Summary { days: number; per_day: Day[]; top: Top[]; dims: Record<string, DimCount[]> }
+
+/** the kinds of counts besides the pages, in the order shown */
+const DIMS = ['referrer', 'device', 'lang', 'search', 'search_none'] as const;
 interface Reader { user_id: number; name: string; days: string[] }
 
 const titleOf = (titles: Record<string, string>, id: number) => titles[state.lang] ?? titles.en ?? Object.values(titles)[0] ?? `#${id}`;
@@ -23,6 +27,17 @@ function dayTable(caption: string, days: Day[]): HTMLElement {
   return h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', null, caption),
     h('thead', null, h('tr', null, ...[t('site.stats.day'), t('site.stats.guests'), t('site.stats.users')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, ...rows.map((d) => h('tr', null, h('th', { scope: 'row' }, fmtDate(d.day, state.lang)), h('td', null, String(d.guests)), h('td', null, String(d.users)))))));
+}
+
+/** A table of the values counted most of one kind (device, language …). */
+function dimTable(dim: string, rows: DimCount[]): HTMLElement {
+  const name = t(`site.stats.dim.${dim}`);
+  const label = (v: string) => (dim === 'device' ? t(`site.stats.device.${v}`) : v);
+  return h('section', { class: 'ew-section' }, h('h3', null, name),
+    rows.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, name),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, name), h('th', { scope: 'col' }, t('site.stats.count')))),
+      h('tbody', null, ...rows.map((r) => h('tr', null, h('th', { scope: 'row' }, label(r.value)), h('td', null, String(r.count)))))))
+      : h('p', null, t('site.stats.none')));
 }
 
 /** The reads of one page per day and, with the permission, who read it. */
@@ -54,6 +69,10 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'readers', label: t('site.stats.readers'), type: 'bool', help: t('site.stats.readers_help') },
     { key: 'respect_gpc', label: t('site.stats.respect_gpc'), type: 'bool', default: true, help: t('site.stats.respect_gpc_help') },
     { key: 'count_bots', label: t('site.stats.count_bots'), type: 'bool', help: t('site.stats.count_bots_help') },
+    { key: 'count_referrer', label: t('site.stats.count_referrer'), type: 'bool', default: true, help: t('site.stats.count_referrer_help') },
+    { key: 'count_device', label: t('site.stats.count_device'), type: 'bool', default: true },
+    { key: 'count_lang', label: t('site.stats.count_lang'), type: 'bool', default: true },
+    { key: 'count_search', label: t('site.stats.count_search'), type: 'bool', default: true, help: t('site.stats.count_search_help') },
     { key: 'exclude_groups', label: t('site.stats.exclude_groups'), type: 'groups' },
   ], t('site.stats.settings'));
   const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: String(n) })), '30', 'stats-days');
@@ -70,7 +89,9 @@ async function render(el: HTMLElement): Promise<void> {
       dayTable(t('site.stats.per_day'), s.per_day),
       h('h2', null, t('site.stats.top')),
       s.top.length ? h('ol', null, ...s.top.map((p) => h('li', null,
-        button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')));
+        button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')),
+      h('h2', null, t('site.stats.more')), h('p', { class: 'ew-help' }, t('site.stats.more_help')),
+      ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [])));
   };
   days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
   mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')), form.el,
@@ -80,6 +101,18 @@ async function render(el: HTMLElement): Promise<void> {
 
 export function register(): void {
   // every page shown is reported; the server decides what is counted
-  onPageShown((p) => { void api.beacon(`x/${ID}/hit`, p).catch(() => undefined); });
+  // the site a reader came from: only on the first page of a visit (the
+  // browser keeps the first referrer for all pages the application shows),
+  // only the domain, only of another site
+  let first = true;
+  onPageShown((p) => {
+    let ref = '';
+    if (first) {
+      try { const u = new URL(document.referrer); if (u.host !== location.host) ref = u.hostname; } catch { /* none */ }
+      first = false;
+    }
+    void api.beacon(`x/${ID}/hit`, { ...p, lang: state.lang, ...(ref ? { ref } : {}) }).catch(() => undefined);
+  });
+  onSearched((x) => { void api.beacon(`x/${ID}/searched`, x).catch(() => undefined); });
   registerAdminPage({ id: 'stats', area: 'content', permission: `${ID}.view`, label: () => t('site.stats.title'), order: 75, render: (el) => render(el).catch((e) => toast(errorText(e), 'error')) });
 }

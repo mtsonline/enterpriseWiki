@@ -13,7 +13,7 @@ import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
 import { invalidateTree, langName, logout, setContext } from '../components/widgets';
 import { helpShown, syncHelp } from '../core/helptexts';
-import { activeTemplate, typeLabel } from '../coreplugin';
+import { activeTemplate, searched, typeLabel } from '../coreplugin';
 import { chooseScheme, schemeChoice, SCHEMES, templateScheme, type Scheme } from '../core/scheme';
 import { categoryView, elementView, errorPage, notFoundPage } from './content';
 import { watchDialog, type Watch } from '../components/watch';
@@ -91,6 +91,7 @@ export async function searchView({ query, main }: RouteCtx): Promise<void> {
         h('p', { class: 'ew-meta' }, typeLabel(r.type), ' · ', langName(r.lang), r.tags.length ? ` · ${r.tags.map((x) => '#' + x).join(' ')}` : '')))));
     }
     announce(t('search.count', { count: total }));
+    if (q) searched({ query: q, results: total });
   } catch (e) {
     results.append(h('p', { role: 'alert' }, errorText(e)));
   }

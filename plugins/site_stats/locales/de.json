@@ -36,5 +36,21 @@
  "plugin.name.site.stats": "Statistik",
  "limit.site.stats.export_rows": "Zeilen eines Exports der Statistik",
  "limit.site.stats.export_rows.help": "Höchstens so viele Zeilen enthält ein CSV-Export der Statistik; für mehr wählen Sie weniger Tage.",
- "site.stats.export": "Als CSV herunterladen"
+ "site.stats.export": "Als CSV herunterladen",
+ "site.stats.count_referrer": "Zählen, von welcher Website man kam (nur Domain)",
+ "site.stats.count_referrer_help": "Nur die Domain einer anderen Website, z. B. example.com, nie die ganze Adresse.",
+ "site.stats.count_device": "Geräteart zählen (Desktop, Tablet, Telefon)",
+ "site.stats.count_lang": "Sprache der Oberfläche zählen",
+ "site.stats.count_search": "Suchbegriffe zählen",
+ "site.stats.count_search_help": "Nur Summen je Tag. Ein Begriff wird ab 3 Suchen gezeigt, weil seltene Begriffe eine Person nennen können.",
+ "site.stats.more": "Weitere Zählungen",
+ "site.stats.more_help": "Summen der gewählten Tage, nie von einer Person. Suchbegriffe erscheinen ab 3 Suchen.",
+ "site.stats.dim.referrer": "Gekommen von",
+ "site.stats.dim.device": "Gerät",
+ "site.stats.dim.lang": "Sprache",
+ "site.stats.dim.search": "Gesuchte Begriffe",
+ "site.stats.dim.search_none": "Suchen ohne Treffer",
+ "site.stats.device.desktop": "Desktop",
+ "site.stats.device.tablet": "Tablet",
+ "site.stats.device.phone": "Telefon"
 }

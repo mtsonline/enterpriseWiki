@@ -4694,8 +4694,8 @@ var traps = []trap{
 	{
 		ID: "stats.group-counted", About: "the statistics count members of a group the administration excluded",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }),",
-		New:  "\t\tuser && slices.ContainsFunc(p.Groups, func(int64) bool { return false }),",
+		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }):",
+		New:  "\t\tuser && slices.ContainsFunc(p.Groups, func(int64) bool { return false }):",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
@@ -4710,6 +4710,27 @@ var traps = []trap{
 		File: "plugins/site_stats/api.go",
 		Old:  "\t\tt, ok := elTitles[x.id], seenEls[x.id]",
 		New:  "\t\tt, ok := elTitles[x.id], x.id > 0",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "stats.referrer-own", About: "the statistics count the wiki itself as a site readers came from",
+		File: "plugins/site_stats/dims.go",
+		Old:  "strings.TrimPrefix(strings.ToLower(u.Hostname()), \"www.\") == d {",
+		New:  "strings.TrimPrefix(strings.ToLower(u.Hostname()), \"www.\") == d+\"-\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "stats.rare-term-shown", About: "the statistics show search terms searched for once, which may name a person",
+		File: "plugins/site_stats/api.go",
+		Old:  "\tsearchShownAt = 3",
+		New:  "\tsearchShownAt = 1",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "stats.search-ungated", About: "the statistics count searches of readers who are not counted",
+		File: "plugins/site_stats/dims.go",
+		Old:  "\tif _, ok, err := s.counted(r, st); err != nil || !ok {",
+		New:  "\tif _, ok, err := s.counted(r, st); err != nil || (!ok && false) {",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
