@@ -12,10 +12,10 @@ const ID = 'site.stats';
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
 interface DimCount { value: string; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; dims: Record<string, DimCount[]> }
+interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
 
 /** the kinds of counts besides the pages, in the order shown */
-const DIMS = ['referrer', 'device', 'lang', 'search', 'search_none'] as const;
+const DIMS = ['referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none'] as const;
 interface Reader { user_id: number; name: string; days: string[] }
 
 const titleOf = (titles: Record<string, string>, id: number) => titles[state.lang] ?? titles.en ?? Object.values(titles)[0] ?? `#${id}`;
@@ -30,14 +30,19 @@ function dayTable(caption: string, days: Day[]): HTMLElement {
 }
 
 /** A table of the values counted most of one kind (device, language …). */
-function dimTable(dim: string, rows: DimCount[]): HTMLElement {
+function dimTable(dim: string, rows: DimCount[], geo?: Record<string, boolean>): HTMLElement {
   const name = t(`site.stats.dim.${dim}`);
+  // countries and networks: only with an uploaded database, whose notice is shown (CC-BY)
+  if ((dim === 'country' || dim === 'asn') && !geo?.[dim]) {
+    return h('section', { class: 'ew-section' }, h('h3', null, name), h('p', null, t('site.stats.geo_none')));
+  }
   const label = (v: string) => (dim === 'device' ? t(`site.stats.device.${v}`) : v);
   return h('section', { class: 'ew-section' }, h('h3', null, name),
     rows.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, name),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, name), h('th', { scope: 'col' }, t('site.stats.count')))),
       h('tbody', null, ...rows.map((r) => h('tr', null, h('th', { scope: 'row' }, label(r.value)), h('td', null, String(r.count)))))))
-      : h('p', null, t('site.stats.none')));
+      : h('p', null, t('site.stats.none')),
+    dim === 'country' || dim === 'asn' ? h('p', { class: 'ew-help' }, t('site.stats.geo_notice')) : null);
 }
 
 /** The reads of one page per day and, with the permission, who read it. */
@@ -73,6 +78,10 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'count_referrer', label: t('site.stats.count_referrer'), type: 'bool', default: true, help: t('site.stats.count_referrer_help') },
     { key: 'count_device', label: t('site.stats.count_device'), type: 'bool', default: true },
     { key: 'count_lang', label: t('site.stats.count_lang'), type: 'bool', default: true },
+    { key: 'count_country', label: t('site.stats.count_country'), type: 'bool', default: true },
+    { key: 'count_asn', label: t('site.stats.count_asn'), type: 'bool', default: true },
+    { key: 'geo_country', label: t('site.stats.geo_country'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
+    { key: 'geo_asn', label: t('site.stats.geo_asn'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
     { key: 'count_search', label: t('site.stats.count_search'), type: 'bool', default: true, help: t('site.stats.count_search_help') },
     { key: 'exclude_groups', label: t('site.stats.exclude_groups'), type: 'groups' },
   ], t('site.stats.settings'));
@@ -94,7 +103,7 @@ async function render(el: HTMLElement): Promise<void> {
       h('h2', null, t('site.stats.downloads')),
       s.downloads?.length ? h('ol', null, ...s.downloads.map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`))) : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.more')), h('p', { class: 'ew-help' }, t('site.stats.more_help')),
-      ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [])));
+      ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [], s.geo)));
   };
   days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
   mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')), form.el,

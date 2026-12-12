@@ -23,11 +23,12 @@ CREATE INDEX plugin_stats_readers_user ON plugin_stats_readers (user_id);
 CREATE INDEX plugin_stats_readers_day ON plugin_stats_readers (day);
 
 -- Daily sums of what is counted besides the pages: the domain a reader
--- came from, the kind of device, the language of the interface, the terms
+-- came from, the kind of device, the language of the interface, the
+-- country and network (looked up, the address is not kept), the terms
 -- searched for (and those that found nothing). Never of a person.
 CREATE TABLE plugin_stats_dims (
     day   date NOT NULL,
-    dim   text NOT NULL CHECK (dim IN ('referrer', 'device', 'lang', 'search', 'search_none')),
+    dim   text NOT NULL CHECK (dim IN ('referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none')),
     value text NOT NULL CHECK (length(value) BETWEEN 1 AND 253),
     count bigint NOT NULL CHECK (count > 0),
     PRIMARY KEY (day, dim, value)

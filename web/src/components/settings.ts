@@ -12,8 +12,12 @@ export interface SettingField {
   key: string;
   label: string;
   /** notice: no value, a warning (label) shown while `when` holds;
-   * groups: ids of groups, chosen with the group picker. */
-  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice' | 'groups';
+   * groups: ids of groups, chosen with the group picker; file: an
+   * uploaded file of any kind, stored as its SHA-256 (accept narrows the
+   * choice in the browser). */
+  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice' | 'groups' | 'file';
+  /** file: the kinds of file offered in the browser (e.g. ".mmdb"). */
+  accept?: string;
   /** Default for color fields (string) and bool fields (boolean). */
   default?: string | boolean;
   help?: string;
@@ -128,6 +132,23 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
         const inp = textInput({ value: Array.isArray(v) ? v.join(', ') : String(v ?? ''), placeholder: f.placeholder });
         getters[f.key] = () => inp.value.split(',').map((x) => x.trim()).filter(Boolean);
         el = field(f.label, inp, { help: f.help });
+        break;
+      }
+      case 'file': {
+        // an uploaded file, stored as its SHA-256 (the plugin reads it)
+        let hash = typeof v === 'string' ? v : '';
+        const state0 = h('p', { class: 'ew-help', 'aria-live': 'polite' });
+        const draw = () => { state0.textContent = hash ? t('settings.file_set') : t('settings.no_file'); };
+        draw();
+        const file = h('input', { type: 'file', accept: f.accept ?? '', class: 'ew-input' }) as HTMLInputElement;
+        file.addEventListener('change', async () => {
+          const fl = file.files?.[0];
+          if (!fl) return;
+          try { hash = (await uploadFile(fl)).hash; draw(); toast(t('settings.file_uploaded')); } catch (e) { toast(errorText(e), 'error'); }
+        });
+        getters[f.key] = () => hash;
+        el = h('div', null, field(f.label, file, { help: f.help }), state0,
+          button(t('settings.remove_file'), () => { hash = ''; file.value = ''; draw(); }, { variant: 'link', ariaLabel: `${t('settings.remove_file')}: ${f.label}` }));
         break;
       }
       case 'groups': {

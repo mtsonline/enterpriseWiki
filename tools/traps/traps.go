@@ -4748,6 +4748,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
+		ID: "stats.country-off", About: "the statistics count countries although the administration switched it off",
+		File: "plugins/site_stats/geo.go",
+		Old:  "\tif st.Country {",
+		New:  "\tif st.Country || st.GeoCountry != \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsGeo$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

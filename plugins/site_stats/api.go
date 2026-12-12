@@ -95,7 +95,7 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "dims": dims}, nil
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "dims": dims, "geo": s.geoLoaded(ctx, s.settings())}, nil
 }
 
 // topOf are the elements of a kind (element: pages read, attachment: files
@@ -184,7 +184,7 @@ func (s *site) topDims(ctx context.Context, from time.Time) (map[string][]DimCou
 	}
 	defer rows.Close()
 	out := map[string][]DimCount{}
-	for _, d := range []string{dimReferrer, dimDevice, dimLang, dimSearch, dimSearchNone} {
+	for _, d := range []string{dimReferrer, dimDevice, dimLang, dimCountry, dimASN, dimSearch, dimSearchNone} {
 		out[d] = []DimCount{}
 	}
 	for rows.Next() {

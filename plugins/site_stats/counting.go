@@ -44,6 +44,9 @@ type settings struct {
 	// language of the interface, and the terms searched for
 	Referrer, Device, Lang, Search bool
 	Downloads                      bool // files downloaded (file elements)
+	// countries and networks, from the uploaded databases (file hashes)
+	Country, ASN       bool
+	GeoCountry, GeoASN string
 }
 
 func (s *site) settings() settings {
@@ -61,7 +64,9 @@ func (s *site) settings() settings {
 	}
 	out := settings{Guests: mode("guests"), Users: mode("users"), RespectGPC: true,
 		Referrer: on("count_referrer"), Device: on("count_device"), Lang: on("count_lang"), Search: on("count_search"),
-		Downloads: on("count_downloads")}
+		Downloads: on("count_downloads"), Country: on("count_country"), ASN: on("count_asn")}
+	out.GeoCountry, _ = m["geo_country"].(string)
+	out.GeoASN, _ = m["geo_asn"].(string)
 	if v, ok := m["readers"].(bool); ok {
 		out.Readers = v
 	}
@@ -135,6 +140,8 @@ type site struct {
 	reads    map[read]bool
 	dims     map[dimKey]int64
 	flushing sync.Mutex // one write at a time
+
+	geoCountry, geoASN geoDB
 }
 
 func newSite(host *coreplugin.Host) *site {
@@ -191,6 +198,14 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	if st.Lang && langRE.MatchString(in.Lang) {
 		dims = append(dims, dimKey{day, dimLang, strings.ToLower(in.Lang)})
+	}
+	if country, network := s.geoValues(ctx, st); country != "" || network != "" {
+		if country != "" {
+			dims = append(dims, dimKey{day, dimCountry, country})
+		}
+		if network != "" {
+			dims = append(dims, dimKey{day, dimASN, network})
+		}
 	}
 	if s.add(key{day, in.Kind, in.ID, audience}, who, dims...) {
 		s.flushSoon(r)

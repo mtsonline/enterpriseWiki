@@ -55,5 +55,14 @@
  "site.stats.device.phone": "Telefon",
  "site.stats.count_downloads": "Heruntergeladene Dateien zählen",
  "site.stats.count_downloads_help": "Downloads von Datei-Elementen; eine Vorschau in der Seite ist kein Download.",
- "site.stats.downloads": "Am meisten heruntergeladene Dateien"
+ "site.stats.downloads": "Am meisten heruntergeladene Dateien",
+ "site.stats.count_country": "Land der Lesenden zählen",
+ "site.stats.count_asn": "Netz der Lesenden zählen (Anbieter, Organisation)",
+ "site.stats.geo_country": "Datenbank der Länder (Format MaxMind DB)",
+ "site.stats.geo_asn": "Datenbank der Netze (Format MaxMind DB)",
+ "site.stats.geo_help": "Zum Beispiel DB-IP Lite (kostenlos, CC BY 4.0): die Datei .mmdb bei db-ip.com herunterladen und hier hochladen. Die Adresse einer Person wird nur nachgeschlagen, nie gespeichert. Laden Sie ab und zu eine neue Datei hoch.",
+ "site.stats.geo_none": "Keine Datenbank hinterlegt (siehe Einstellungen oben).",
+ "site.stats.geo_notice": "IP-Daten aus der hochgeladenen Datenbank; bei DB-IP Lite: IP Geolocation by DB-IP (db-ip.com), CC BY 4.0.",
+ "site.stats.dim.country": "Land",
+ "site.stats.dim.asn": "Netz"
 }
