@@ -220,7 +220,10 @@ func TestSearchEngineFiles(t *testing.T) {
 // read and change them, and only clean text is taken.
 func TestSearchEnginePageSettings(t *testing.T) {
 	const base = "https://wiki.example.com"
-	e := setupWith(t, func(c *config.Config) { c.Server.BaseURL = base })
+	e := setupWith(t, func(c *config.Config) {
+		c.Server.BaseURL = base
+		c.Cache.Enabled = true // a change must renew the pages kept for guests
+	})
 	admin := e.client()
 	admin.login("admin", adminPW)
 	var pub cat
