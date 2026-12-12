@@ -316,8 +316,8 @@ func companyNews(d *demoRun, r *demoRefs) {
 		list := d.create("newsletter", "/api/v1/x/content.newsletter/lists", map[string]any{
 			"name": d.tr("News from the intranet", "Neuigkeiten aus dem Intranet")[lang], "from_name": companyDE, "public_signup": true,
 			"description": d.tr("Once a month: what is new at Enterprise IT Services.", "Einmal im Monat: was es Neues gibt bei Enterprise IT Services.")[lang],
-			"consent": map[string]string{"en": "I want to receive the newsletter. I can unsubscribe at any time.", "de": "Ich möchte den Newsletter erhalten. Ich kann mich jederzeit abmelden."},
-			"audience": []map[string]any{{"type": "group", "id": r.staff}, {"type": "group", "id": r.editors}}})
+			"consent":     map[string]string{"en": "I want to receive the newsletter. I can unsubscribe at any time.", "de": "Ich möchte den Newsletter erhalten. Ich kann mich jederzeit abmelden."},
+			"audience":    []map[string]any{{"type": "group", "id": r.staff}, {"type": "group", "id": r.editors}}})
 		if list == 0 {
 			return
 		}

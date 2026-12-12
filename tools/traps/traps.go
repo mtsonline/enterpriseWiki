@@ -6418,3 +6418,4 @@ var traps = []trap{
 		New:  "\t\tif err := host.RequirePerm(r, permWrite); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
 	},
+}
