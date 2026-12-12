@@ -6642,7 +6642,7 @@ var traps = []trap{
 		ID: "seo.post-any-page", About: "every page is told to search engines as a post of a blog",
 		File: "plugins/content_blog/article.go",
 		Old:  "\tif err != nil || blogType != TypeID {",
-		New:  "\tif err != nil && blogType != TypeID {",
+		New:  "\tif err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEngineStructuredData$",
 	},
 }

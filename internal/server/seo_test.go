@@ -546,6 +546,16 @@ func TestSearchEngineStructuredData(t *testing.T) {
 	if body, _ := e.guestPage(fmt.Sprintf("/e/%d", page.ID), "en"); strings.Contains(body, "BlogPosting") {
 		t.Fatal("a page outside a blog is called a post")
 	}
+	// a page created through another instance (a task of a task list)
+	var list elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "core.tasks", "title": "To do", "body": map[string]any{"category_id": team.ID}}, &list, 201)
+	var task struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/x/core.tasks/elements/%d/tasks", list.ID), map[string]any{"title": "Paint the walls"}, &task, 201)
+	if body, _ := e.guestPage(fmt.Sprintf("/e/%d", task.ID), "en"); !strings.Contains(body, "Paint the walls") || strings.Contains(body, "BlogPosting") {
+		t.Fatalf("a task is called a post:\n%s", body)
+	}
 	// below a category guests may not see: no path at all, its name untold
 	body, _ = e.guestPage(fmt.Sprintf("/e/%d", notice.ID), "en")
 	if !strings.Contains(body, "<h1>Opening</h1>") {
