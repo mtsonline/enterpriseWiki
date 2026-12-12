@@ -12,7 +12,7 @@ const ID = 'site.stats';
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
 interface DimCount { value: string; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[]; dims: Record<string, DimCount[]> }
+interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; dims: Record<string, DimCount[]> }
 
 /** the kinds of counts besides the pages, in the order shown */
 const DIMS = ['referrer', 'device', 'lang', 'search', 'search_none'] as const;
@@ -69,6 +69,7 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'readers', label: t('site.stats.readers'), type: 'bool', help: t('site.stats.readers_help') },
     { key: 'respect_gpc', label: t('site.stats.respect_gpc'), type: 'bool', default: true, help: t('site.stats.respect_gpc_help') },
     { key: 'count_bots', label: t('site.stats.count_bots'), type: 'bool', help: t('site.stats.count_bots_help') },
+    { key: 'count_downloads', label: t('site.stats.count_downloads'), type: 'bool', default: true, help: t('site.stats.count_downloads_help') },
     { key: 'count_referrer', label: t('site.stats.count_referrer'), type: 'bool', default: true, help: t('site.stats.count_referrer_help') },
     { key: 'count_device', label: t('site.stats.count_device'), type: 'bool', default: true },
     { key: 'count_lang', label: t('site.stats.count_lang'), type: 'bool', default: true },
@@ -90,6 +91,8 @@ async function render(el: HTMLElement): Promise<void> {
       h('h2', null, t('site.stats.top')),
       s.top.length ? h('ol', null, ...s.top.map((p) => h('li', null,
         button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')),
+      h('h2', null, t('site.stats.downloads')),
+      s.downloads?.length ? h('ol', null, ...s.downloads.map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`))) : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.more')), h('p', { class: 'ew-help' }, t('site.stats.more_help')),
       ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [])));
   };

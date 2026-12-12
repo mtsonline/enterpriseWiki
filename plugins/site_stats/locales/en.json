@@ -52,5 +52,8 @@
  "site.stats.dim.search_none": "Searches without results",
  "site.stats.device.desktop": "Desktop",
  "site.stats.device.tablet": "Tablet",
- "site.stats.device.phone": "Phone"
+ "site.stats.device.phone": "Phone",
+ "site.stats.count_downloads": "Count files downloaded",
+ "site.stats.count_downloads_help": "Downloads of file elements; a preview in the page is no download.",
+ "site.stats.downloads": "Files downloaded most"
 }

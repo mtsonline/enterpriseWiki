@@ -69,8 +69,9 @@ type Top struct {
 	Count  int64             `json:"count"`
 }
 
-// summary: the sums per day over all pages and categories, and the pages
-// read most in the span that the caller may see.
+// summary: the sums per day over all pages and categories, the pages read
+// most and the files downloaded most in the span (of those the caller may
+// see), and the values of the other counts.
 func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err := s.host.RequirePerm(r, id+".view"); err != nil {
 		return nil, err
@@ -81,9 +82,28 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// the most read pages, more than shown: some may be hidden from the caller
+	// the pages read most and the files downloaded most
+	top, err := s.topOf(ctx, "element", from)
+	if err != nil {
+		return nil, err
+	}
+	downloads, err := s.topOf(ctx, "attachment", from)
+	if err != nil {
+		return nil, err
+	}
+	dims, err := s.topDims(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "dims": dims}, nil
+}
+
+// topOf are the elements of a kind (element: pages read, attachment: files
+// downloaded) counted most in the span, of those the caller may see.
+func (s *site) topOf(ctx context.Context, kind string, from time.Time) ([]Top, error) {
+	// more than shown: some may be hidden from the caller
 	rows, err := s.host.DB.Query(ctx, `SELECT object_id, sum(count) FROM plugin_stats_daily
-		WHERE object_kind = 'element' AND day >= $1 GROUP BY object_id ORDER BY 2 DESC, 1 LIMIT $2`, from, topMax*5)
+		WHERE object_kind = $3 AND day >= $1 GROUP BY object_id ORDER BY 2 DESC, 1 LIMIT $2`, from, topMax*5, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -136,11 +156,7 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 			top = append(top, Top{ID: c.id, Titles: titles[c.id], Count: c.n})
 		}
 	}
-	dims, err := s.topDims(ctx, from)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top, "dims": dims}, nil
+	return top, nil
 }
 
 // DimCount is one value of a kind of count with its sum in the span.
@@ -183,10 +199,11 @@ func (s *site) topDims(ctx context.Context, from time.Time) (map[string][]DimCou
 }
 
 // daySums are the sums per day from from on, of one object or of all
-// (kind empty); every day of the span is there, also without counts.
+// pages and categories (kind empty; downloads are not reads); every day of
+// the span is there, also without counts.
 func (s *site) daySums(r *http.Request, from time.Time, kind string, objectID int64) ([]Day, error) {
 	rows, err := s.host.DB.Query(r.Context(), `SELECT day, coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
-		FROM plugin_stats_daily WHERE day >= $1 AND ($2 = '' OR (object_kind = $2 AND object_id = $3)) GROUP BY day`, from, kind, objectID)
+		FROM plugin_stats_daily WHERE day >= $1 AND (($2 = '' AND object_kind IN ('element', 'category')) OR (object_kind = $2 AND object_id = $3)) GROUP BY day`, from, kind, objectID)
 	if err != nil {
 		return nil, err
 	}
@@ -335,7 +352,7 @@ func (s *site) export(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	var els, cats []int64
 	for _, x := range list {
-		if x.kind == "element" {
+		if x.kind == "element" || x.kind == "attachment" { // a file is an element too
 			els = append(els, x.id)
 		} else {
 			cats = append(cats, x.id)
@@ -379,7 +396,7 @@ func (s *site) export(w http.ResponseWriter, r *http.Request) (any, error) {
 	_ = cw.Write([]string{"day", "kind", "id", "title", "guests", "signed_in"})
 	for _, x := range list {
 		t, ok := elTitles[x.id], seenEls[x.id]
-		if x.kind != "element" {
+		if x.kind == "category" {
 			t, ok = catTitles[x.id], okCat[x.id]
 		}
 		if !ok {

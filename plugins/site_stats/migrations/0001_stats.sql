@@ -1,9 +1,9 @@
 -- Daily sums of the statistics (site.stats): how often an element or a
--- category was shown, by guests or by signed-in people. No person, no
+-- category was shown (or a file downloaded), by guests or by signed-in people. No person, no
 -- address, no cookie.
 CREATE TABLE plugin_stats_daily (
     day         date NOT NULL,
-    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category')),
+    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category', 'attachment')), -- attachment: a file element downloaded
     object_id   bigint NOT NULL CHECK (object_id >= 0),
     audience    text NOT NULL CHECK (audience IN ('guest', 'user')),
     count       bigint NOT NULL CHECK (count > 0),

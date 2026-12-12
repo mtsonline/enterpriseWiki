@@ -52,5 +52,8 @@
  "site.stats.dim.search_none": "Suchen ohne Treffer",
  "site.stats.device.desktop": "Desktop",
  "site.stats.device.tablet": "Tablet",
- "site.stats.device.phone": "Telefon"
+ "site.stats.device.phone": "Telefon",
+ "site.stats.count_downloads": "Heruntergeladene Dateien zählen",
+ "site.stats.count_downloads_help": "Downloads von Datei-Elementen; eine Vorschau in der Seite ist kein Download.",
+ "site.stats.downloads": "Am meisten heruntergeladene Dateien"
 }

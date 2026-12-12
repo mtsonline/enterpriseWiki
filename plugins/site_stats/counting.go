@@ -43,6 +43,7 @@ type settings struct {
 	// the site a reader came from (domain only), the kind of device, the
 	// language of the interface, and the terms searched for
 	Referrer, Device, Lang, Search bool
+	Downloads                      bool // files downloaded (file elements)
 }
 
 func (s *site) settings() settings {
@@ -59,7 +60,8 @@ func (s *site) settings() settings {
 		return !ok || v
 	}
 	out := settings{Guests: mode("guests"), Users: mode("users"), RespectGPC: true,
-		Referrer: on("count_referrer"), Device: on("count_device"), Lang: on("count_lang"), Search: on("count_search")}
+		Referrer: on("count_referrer"), Device: on("count_device"), Lang: on("count_lang"), Search: on("count_search"),
+		Downloads: on("count_downloads")}
 	if v, ok := m["readers"].(bool); ok {
 		out.Readers = v
 	}
@@ -225,6 +227,22 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 		return audience, ok, err
 	}
 	return audience, true, nil
+}
+
+// countDownload counts a file downloaded (the core checked the permission
+// and delivered it) under the same rules as a page.
+func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
+	st := s.settings()
+	if kind != "attachment" || !st.Downloads {
+		return
+	}
+	audience, ok, err := s.counted(r, st)
+	if err != nil || !ok {
+		return
+	}
+	if s.add(key{time.Now().UTC().Format(time.DateOnly), kind, objectID, audience}, nil) {
+		s.flushSoon(r)
+	}
 }
 
 // visible reports whether the reader may see the element or category: what

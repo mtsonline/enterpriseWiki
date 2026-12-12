@@ -4734,6 +4734,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
+		ID: "stats.preview-download", About: "the statistics count a preview of a file in the page as a download",
+		File: "plugins/core_attachment/plugin.go",
+		Old:  "\t\tif !inline {\n\t\t\thost.Downloaded(r, \"attachment\", id)",
+		New:  "\t\tif inline || !inline {\n\t\t\thost.Downloaded(r, \"attachment\", id)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
+		ID: "stats.range-download", About: "a download read in parts counts once per part",
+		File: "internal/coreplugin/coreplugin.go",
+		Old:  "\tif rg := r.Header.Get(\"Range\"); rg != \"\" && !strings.HasPrefix(strings.TrimSpace(rg), \"bytes=0-\") {",
+		New:  "\tif rg := r.Header.Get(\"Range\"); rg != \"\" && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

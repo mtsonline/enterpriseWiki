@@ -243,6 +243,9 @@ type Host struct {
 	IsEnabled func(pluginID string) bool
 	// Filters are the request filters of the app (RegisterRequestFilter).
 	Filters *RequestFilters
+	// Downloads tells plugins about files downloaded (OnDownload,
+	// Downloaded).
+	Downloads *Downloads
 	// Site is the name of the site this host belongs to ("main" for the
 	// first site). Each site gets its own plugin instance and host.
 	Site string
@@ -467,6 +470,20 @@ func (h *Host) RegisterRequestFilter(f RequestFilter) {
 	if h.Filters != nil {
 		h.Filters.add(h.Manifest.ID, f)
 	}
+}
+
+// OnDownload runs fn after each file downloaded while this plugin is on
+// (e.g. statistics). fn runs in the request: keep it short.
+func (h *Host) OnDownload(fn DownloadFunc) {
+	if h.Downloads != nil {
+		h.Downloads.add(h.Manifest.ID, fn)
+	}
+}
+
+// Downloaded tells the plugins listening that the file of r was
+// delivered for download (kind and id of what holds it).
+func (h *Host) Downloaded(r *http.Request, kind string, id int64) {
+	h.Downloads.Delivered(r, h.IsEnabled, kind, id)
 }
 
 // RequirePerm returns 401/403 unless the caller of r has the global
@@ -842,4 +859,46 @@ func (r *RequestFilters) Active(enabled func(string) bool) []RequestFilter {
 		}
 	}
 	return out
+}
+
+// DownloadFunc learns of a file downloaded: the request (who, which
+// browser) and the kind and id of what holds the file, after the
+// permission check and delivery.
+type DownloadFunc func(r *http.Request, kind string, id int64)
+
+// Downloads holds the listeners for downloads of the plugins of an app.
+type Downloads struct {
+	mu   sync.RWMutex
+	list []registeredDownload
+}
+
+type registeredDownload struct {
+	plugin string
+	fn     DownloadFunc
+}
+
+func (d *Downloads) add(plugin string, fn DownloadFunc) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.list = append(d.list, registeredDownload{plugin, fn})
+}
+
+// Delivered calls the listeners of the enabled plugins. Only the first
+// part of a file counts: a request for a later range (a download resumed
+// or read in pieces) is not a new download.
+func (d *Downloads) Delivered(r *http.Request, enabled func(string) bool, kind string, id int64) {
+	if d == nil {
+		return
+	}
+	if rg := r.Header.Get("Range"); rg != "" && !strings.HasPrefix(strings.TrimSpace(rg), "bytes=0-") {
+		return
+	}
+	d.mu.RLock()
+	list := slices.Clone(d.list)
+	d.mu.RUnlock()
+	for _, x := range list {
+		if enabled(x.plugin) {
+			x.fn(r, kind, id)
+		}
+	}
 }

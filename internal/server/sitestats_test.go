@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -311,6 +312,60 @@ func TestSiteStats(t *testing.T) {
 	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
 	if find("search", "holiday plan") != 3 {
 		t.Fatal("a search counted although guests are not counted")
+	}
+	settings(map[string]any{})
+
+	// files downloaded: counted per file element under the same rules,
+	// not as reads; a preview (inline) or a later part is no download
+	_, pdf := admin.upload(t, "Plan.pdf", MinimalPDF("plan"))
+	var file elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.attachment", "title": "Plan file",
+		"body": map[string]any{"file": map[string]string{"hash": pdf.Hash, "name": pdf.Name}}}, &file, 201)
+	get := func(c *client, query string, header ...string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/v1/x/core.attachment/elements/%d/file%s", e.srv.URL, file.ID, query), nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != 200 && res.StatusCode != 206 {
+			t.Fatalf("download: %d", res.StatusCode)
+		}
+	}
+	readsBefore := count(file.ID, "guest")
+	get(guest, "")
+	get(guest, "?inline=1")
+	get(guest, "", "Range", "bytes=10-")
+	get(guest, "", "User-Agent", "curl/8.11.0")
+	flush()
+	var downloads int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(sum(count), 0) FROM plugin_stats_daily WHERE object_kind = 'attachment' AND object_id = $1`, file.ID).Scan(&downloads); err != nil || downloads != 1 {
+		t.Fatalf("downloads counted: %d %v", downloads, err)
+	}
+	if count(file.ID, "guest") != readsBefore {
+		t.Fatal("a download counted as a read")
+	}
+	var dl struct {
+		Downloads []struct {
+			ID    int64 `json:"id"`
+			Count int64 `json:"count"`
+		} `json:"downloads"`
+	}
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dl, 200)
+	if len(dl.Downloads) != 1 || dl.Downloads[0].ID != file.ID || dl.Downloads[0].Count != 1 {
+		t.Fatalf("downloads in the summary: %+v", dl)
+	}
+	settings(map[string]any{"count_downloads": false})
+	get(guest, "")
+	flush()
+	if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(sum(count), 0) FROM plugin_stats_daily WHERE object_kind = 'attachment' AND object_id = $1`, file.ID).Scan(&downloads); err != nil || downloads != 1 {
+		t.Fatalf("downloads counted although switched off: %d %v", downloads, err)
 	}
 	settings(map[string]any{})
 
