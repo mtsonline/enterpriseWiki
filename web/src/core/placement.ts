@@ -40,10 +40,13 @@ export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof DASHBOAR
 /** Whether an element block shows while the page is read or edited: the
  * parts of the editing ("only") while it is edited, the info bar ("also")
  * always, other blocks while it is read and, with the option on_edit ("show
- * while editing"), also while it is edited. */
+ * while editing"), also while it is edited; with the option edit_only
+ * ("only while editing", e.g. the properties above the content when a
+ * block in the content shows them; decision of 03.12.2026) only then. */
 export function showsWhile(block: { editing?: 'only' | 'also' }, options: BlockOptions | undefined, editing: boolean): boolean {
   if (block.editing === 'only') return editing;
   if (block.editing === 'also') return true;
+  if (options?.edit_only === true) return editing;
   return !editing || options?.on_edit === true;
 }
 

@@ -1358,9 +1358,30 @@ test('cell colors: chosen in the editor from the palette, kept in Markdown, show
   await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('red');
   await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
   await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  // more colors: a swatch, and one's own color code; the text color follows by itself
+  await ed.locator('th', { hasText: 'Task' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  const more = page.getByRole('dialog');
+  await more.getByLabel(/^(background|hintergrund)/i).selectOption('more');
+  await more.getByRole('button', { name: /^(blue, dark|blau, dunkel)$/i }).click();
+  assert.equal(await more.getByLabel(/^(color code|farbcode)/i).inputValue(), '#1d4ed8');
+  await a11y('dialog of more cell colors');
+  await more.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('th[data-ew-bg="#1d4ed8"]', { hasText: 'Task' }).waitFor();
+  await ed.locator('th', { hasText: 'State' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('more');
+  await page.getByRole('dialog').getByLabel(/^(color code|farbcode)/i).fill('#FFD8A8');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('th[data-ew-bg="#ffd8a8"]', { hasText: 'State' }).waitFor();
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await idle();
+  // free colors with the text of more contrast (white on dark blue, black on light orange)
+  const dark = page.locator('.ew-content th[data-ew-bg="#1d4ed8"]');
+  await dark.waitFor();
+  assert.equal(await dark.evaluate((x) => getComputedStyle(x).color), 'rgb(255, 255, 255)');
+  assert.equal(await page.locator('.ew-content th[data-ew-bg="#ffd8a8"]').evaluate((x) => getComputedStyle(x).color), 'rgb(0, 0, 0)');
   // the page: the colors of the palette (contrast checked by axe)
   await page.locator('.ew-content td.ew-cell--green', { hasText: 'done' }).waitFor();
   await page.locator('.ew-content td.ew-cell--red', { hasText: 'late' }).waitFor();
@@ -1382,6 +1403,39 @@ test('cell colors: chosen in the editor from the palette, kept in Markdown, show
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await idle();
+});
+
+test('page properties: a block in the content shows chosen properties formatted, the properties above the content only while editing', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Props ${run}` } })).id;
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key: 'phase', type: 'status', show_on_page: true, labels: { en: 'Phase', de: 'Phase' },
+    options: { choices: [{ value: 'Plan', color: 'blue' }, { value: 'Build', color: 'yellow' }] } });
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key: 'budget', type: 'integer', show_on_page: true, labels: { en: 'Budget', de: 'Budget' } });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Bridge ${run}`,
+    body: { format: 'markdown', source: 'Facts:\n\n::pageproperties{show=selected keys="budget,phase"}\n' },
+    fields: { 'core.properties': { values: { phase: 'Build', budget: 4200 } } } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  // the block: the chosen properties in their order, formatted like above the content
+  const block = page.locator('.ew-content .ewprop-block');
+  await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
+  assert.deepEqual(await block.locator('th[scope=row]').allTextContents(), ['Budget', 'Phase']);
+  await page.locator('section.ewprop').waitFor();
+  await a11y('block of page properties');
+  // the properties above the content only while editing (option of the placement)
+  try {
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
+      { block: 'core.properties', position: 'element-header', sort: 105, options: { edit_only: true }, include_pages: true },
+    ] });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
+    assert.equal(await page.locator('section.ewprop').count(), 0, 'not shown while reading');
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    await page.locator('section.ewprop').waitFor();
+  } finally {
+    await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
+  }
 });
 
 test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () => {
@@ -5267,6 +5321,60 @@ test('start page of a category: the box in the properties of a page places it, i
   await dlg.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
+test('change type: a page becomes shared notes from the edit mode, with a new version', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Types ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Round ${run}`, body: { format: 'markdown', source: 'Agenda of the round' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  try {
+    await page.getByRole('button', { name: /^(change type|typ wechseln)$/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(new type|neuer typ)/i).selectOption('content.notes');
+    await a11y('dialog to change the type');
+    await dlg.getByRole('button', { name: /^(change type|typ wechseln)$/i }).click();
+    await page.getByText(/(the type was changed|der typ wurde gewechselt)/i).first().waitFor();
+    await page.locator('.ewn').waitFor();
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).type, 'content.notes');
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}/revisions?lang=en`)).length, 2);
+  } finally {
+    const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+    if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  }
+});
+
+test('expiry date: set in the edit mode with an action, shown on the button, removed again', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Expiry ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Offer ${run}`, body: { format: 'markdown', source: 'Valid until spring' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  try {
+    await page.getByRole('button', { name: /^(expiry date|ablaufdatum)$/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(date and time|datum und uhrzeit)/i).fill('2040-03-01T09:30');
+    await dlg.getByLabel(/^(then|dann)$/i).selectOption('tag');
+    await dlg.getByLabel(/^(tag|schlagwort)$/i).fill('expired');
+    await a11y('dialog of the expiry date');
+    await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByRole('button', { name: /^(expires|läuft ab) /i }).waitFor();
+    const l = (await call('GET', `/api/v1/elements/${el.id}/lifecycle`)).lifecycle;
+    assert.equal(l.action, 'tag');
+    assert.equal(l.tag, 'expired');
+    assert.equal(new Date(l.due_at).getFullYear(), 2040);
+    // removed again
+    await page.getByRole('button', { name: /^(expires|läuft ab) /i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(remove the expiry date|ablaufdatum entfernen)$/i }).click();
+    await page.getByRole('button', { name: /^(expiry date|ablaufdatum)$/i }).waitFor();
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}/lifecycle`)).lifecycle, null);
+  } finally {
+    const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+    if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  }
 });
 
 test('page from another category: shows the original, editing goes to the original and comes back, on the start page', async () => {

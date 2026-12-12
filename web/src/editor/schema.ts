@@ -24,6 +24,37 @@ const cellAttrs = { align: { default: null as string | null } };
 export const CELL_COLORS = ['grey', 'blue', 'green', 'yellow', 'red', 'orange', 'purple', 'teal'] as const;
 const CELL_COLOR = new RegExp(`(?:^|\\s)ew-cell--(${CELL_COLORS.join('|')})(?:\\s|$)`);
 
+/** The swatches of "More colors": each hue of the palette in five shades,
+ * from very light to very dark. */
+export const CELL_SWATCHES: readonly (readonly [string, readonly string[]])[] = [
+  ['grey', ['#f3f4f6', '#d1d5db', '#9ca3af', '#4b5563', '#1f2937']],
+  ['blue', ['#dbeafe', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e3a8a']],
+  ['green', ['#dcfce7', '#86efac', '#22c55e', '#15803d', '#14532d']],
+  ['yellow', ['#fef9c3', '#fde047', '#eab308', '#a16207', '#713f12']],
+  ['red', ['#fee2e2', '#fca5a5', '#ef4444', '#b91c1c', '#7f1d1d']],
+  ['orange', ['#ffedd5', '#fdba74', '#f97316', '#c2410c', '#7c2d12']],
+  ['purple', ['#f3e8ff', '#d8b4fe', '#a855f7', '#7e22ce', '#581c87']],
+  ['teal', ['#ccfbf1', '#5eead4', '#14b8a6', '#0f766e', '#134e4a']],
+];
+
+/** A free background color of a cell: "#rrggbb" (see core_html/cellcolors.go). */
+export const CELL_BG = /^#[0-9a-f]{6}$/i;
+
+/** The relative luminance of "#rrggbb" (WCAG 2.2). */
+function luminance(hex: string): number {
+  const ch = (i: number) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+}
+
+/** The text color on a free background: black or white, whichever has more
+ * contrast (at least 4.5:1 for every background; the same rule as the server). */
+export function textOn(hex: string): string {
+  const l = luminance(hex);
+  return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#000000' : '#ffffff';
+}
+
+const addStyle = (a: Record<string, unknown>, css: string) => { a.style = a.style ? `${String(a.style)}; ${css}` : css; };
+
 /** The color of a cell from its classes (null: none). */
 export function cellColorOf(d: HTMLElement): string | null {
   return CELL_COLOR.exec(d.getAttribute('class') ?? '')?.[1] ?? null;
@@ -95,7 +126,12 @@ const nodes: Record<string, NodeSpec> = {
   ...tableNodes({
     tableGroup: 'block', cellContent: 'inline*',
     cellAttributes: {
-      align: { default: cellAttrs.align.default, getFromDOM: (d) => (d as HTMLElement).style.textAlign || null, setDOMAttr: (v, a) => { if (v) a.style = `text-align: ${v}`; } },
+      align: { default: cellAttrs.align.default, getFromDOM: (d) => (d as HTMLElement).style.textAlign || null, setDOMAttr: (v, a) => { if (v) addStyle(a, `text-align: ${v}`); } },
+      bg: {
+        default: null,
+        getFromDOM: (d) => { const v = (d as HTMLElement).getAttribute('data-ew-bg') ?? ''; return CELL_BG.test(v) ? v.toLowerCase() : null; },
+        setDOMAttr: (v, a) => { if (typeof v === 'string' && CELL_BG.test(v)) { a['data-ew-bg'] = v; addStyle(a, `background-color: ${v}; color: ${textOn(v)}`); } },
+      },
       color: { default: null, getFromDOM: (d) => cellColorOf(d as HTMLElement), setDOMAttr: (v, a) => { if (v && (CELL_COLORS as readonly string[]).includes(v as string)) a.class = `ew-cell--${v}`; } },
     },
   }),

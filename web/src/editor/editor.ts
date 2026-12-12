@@ -43,7 +43,7 @@ import { macroPicture } from './macropreview';
 import { hydrateIcons } from '../core/icons';
 import type { MacroInfo, MacroParts } from '../core/types';
 import { parse, serialize } from './markdown';
-import { CELL_COLORS, schema } from './schema';
+import { CELL_BG, CELL_COLORS, CELL_SWATCHES, schema, textOn } from './schema';
 import { readabilityPlugin, refreshReadability } from './readability';
 import { debounce, ReadabilityHint, readabilityMaxChars, readabilityRules, textareaItems } from '../components/readability';
 
@@ -1195,11 +1195,49 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     if (!isInTable(v.state)) return;
     const rect = selectedRect(v.state);
     const first = rect.table.nodeAt(rect.map.map[rect.top * rect.map.width + rect.left]);
-    const sel = select([{ value: '', label: t('editor.cell_color_none') }, ...CELL_COLORS.map((c) => ({ value: c, label: t(`editor.cell_color_${c}`) }))], String(first?.attrs.color ?? ''));
-    const chosen = await ask(t('editor.cell_color'), [h('p', { class: 'ew-help' }, t('editor.cell_color_help')), field(t('editor.cell_color_label'), sel)], t('common.apply'), () => sel.value);
+    const firstBg = typeof first?.attrs.bg === 'string' ? first.attrs.bg : '';
+    const sel = select([{ value: '', label: t('editor.cell_color_none') }, ...CELL_COLORS.map((c) => ({ value: c, label: t(`editor.cell_color_${c}`) })),
+      { value: 'more', label: t('editor.cell_color_more') }], firstBg ? 'more' : String(first?.attrs.color ?? ''));
+    // more colors: swatches of the hues in five shades, and any color; the
+    // text color follows by itself (black or white, see textOn)
+    let hex = firstBg || CELL_SWATCHES[1][1][1];
+    const own = h('input', { type: 'color', value: hex, class: 'ewe-cell-own' }) as HTMLInputElement;
+    const code = textInput({ value: hex, maxlength: 7 });
+    const swatches: HTMLButtonElement[] = [];
+    const pick = (x: string, from?: HTMLElement) => {
+      hex = x.toLowerCase();
+      if (from !== own) own.value = hex;
+      if (from !== code) code.value = hex;
+      for (const b of swatches) b.setAttribute('aria-pressed', String(b.dataset.hex === hex));
+      sample.style.backgroundColor = hex;
+      sample.style.color = textOn(hex);
+    };
+    const sample = h('p', { class: 'ewe-cell-sample', 'aria-hidden': 'true' }, t('editor.cell_color_sample'));
+    const grid = h('div', { class: 'ewe-cell-swatches', role: 'group', 'aria-label': t('editor.cell_color_more') },
+      ...CELL_SWATCHES.map(([hue, shades]) => h('div', { class: 'ewe-cell-swatch-row' }, ...shades.map((x, i) => {
+        const b = h('button', { type: 'button', class: 'ewe-cell-swatch', 'data-hex': x, style: `background-color: ${x}`, 'aria-pressed': 'false',
+          'aria-label': `${t(`editor.cell_color_${hue}`)}, ${t(`editor.cell_shade_${i + 1}`)}`, title: x }) as HTMLButtonElement;
+        b.addEventListener('click', () => pick(x));
+        swatches.push(b);
+        return b;
+      }))));
+    own.addEventListener('input', () => pick(own.value, own));
+    code.addEventListener('input', () => { const x = code.value.trim(); if (CELL_BG.test(x)) pick(x, code); });
+    const more = h('fieldset', { class: 'ewe-cell-more' }, h('legend', null, t('editor.cell_color_more')), grid,
+      h('div', { class: 'ewe-cell-own-row' }, field(t('editor.cell_color_own'), own), field(t('editor.cell_color_code'), code, { help: t('editor.cell_color_code_help') })),
+      sample);
+    const showMore = () => { more.hidden = sel.value !== 'more'; };
+    sel.addEventListener('change', showMore);
+    showMore();
+    pick(hex);
+    const chosen = await ask(t('editor.cell_color'), [h('p', { class: 'ew-help' }, t('editor.cell_color_help')), field(t('editor.cell_color_label'), sel), more], t('common.apply'), () => {
+      if (sel.value === 'more' && !CELL_BG.test(code.value.trim())) throw new Error(t('editor.cell_color_code_invalid'));
+      return sel.value === 'more' ? { color: null, bg: hex } : { color: sel.value || null, bg: null };
+    });
     if (chosen === null) return;
     v.focus();
-    setCellAttr('color', chosen || null)(v.state, v.dispatch);
+    setCellAttr('color', chosen.color)(v.state, v.dispatch);
+    setCellAttr('bg', chosen.bg)(v.state, v.dispatch);
   }
 
   // language and line numbers of the code block at the cursor

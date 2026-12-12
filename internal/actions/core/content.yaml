@@ -1462,6 +1462,66 @@ actions:
         body_json: '{"with_rights": true}'
         expect_json: '{"own_rules": true, "classification": 2}'
         status: 201
+  - id: core.elements.lifecycle.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/elements/{id}/lifecycle
+    success_status: 200
+    summary:
+      text:
+        en: Show the expiry date of an element
+        de: Das Ablaufdatum eines Elements anzeigen
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [element, expiry, show], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.lifecycle.set#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.elements.lifecycle.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/elements/{id}/lifecycle
+    success_status: 200
+    summary:
+      text:
+        en: Set the expiry date of an element (hide, move, tag or trash it then)
+        de: "Das Ablaufdatum eines Elements setzen (dann ausblenden, verschieben, verschlagworten oder in den Papierkorb)"
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true}
+    cli: {command: [element, expiry, set], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"due_at": "2040-01-01T08:00:00Z", "action": "tag", "tag": "outdated", "notify_days": 14}'
+      - name: past
+        given: ['core.elements.create#default']
+        as: member
+        status: 400
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"due_at": "2001-01-01T08:00:00Z", "action": "hide"}'
+  - id: core.elements.lifecycle.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/elements/{id}/lifecycle
+    success_status: 204
+    summary:
+      text:
+        en: Remove the expiry date of an element
+        de: Das Ablaufdatum eines Elements entfernen
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true}
+    cli: {command: [element, expiry, remove], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.lifecycle.set#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
   - id: core.elements.restore
     category: CATEGORY_ACTION
     method: POST
@@ -1481,6 +1541,50 @@ actions:
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"lang": "en", "rev": 1}'
+  - id: core.elements.type_choices
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/elements/{id}/types
+    success_status: 200
+    summary:
+      text:
+        en: List the types an element can change to
+        de: Typen auflisten, in die ein Element wechseln kann
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [element, type-choices], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.elements.change_type
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/elements/{id}/type
+    success_status: 200
+    summary:
+      text:
+        en: Change the type of an element (only to a compatible type)
+        de: Den Typ eines Elements wechseln (nur in einen verträglichen Typ)
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    body:
+      json: '{"type": "object", "required": ["type"], "properties": {"type": {"type": "string", "description": "The new type (one of the compatible types)"}}}'
+    safety: {changes: true}
+    cli: {command: [element, change-type], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"type": "content.notes"}'
+      - name: not_compatible
+        given: ['core.elements.create#default']
+        as: member
+        status: 400
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"type": "content.faq"}'
   - id: core.elements.view
     category: CATEGORY_ACTION
     method: POST
