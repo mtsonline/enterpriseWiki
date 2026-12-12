@@ -13,10 +13,13 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 )
 
 // Message is an e-mail to send.
@@ -43,6 +46,11 @@ type Message struct {
 	Owner    int64
 	NoReport bool
 	Priority int // higher first
+	// Unsubscribe is the https address where the recipient leaves the list
+	// the message belongs to (RFC 2369, one click after RFC 8058): the
+	// message gets List-Unsubscribe and List-Unsubscribe-Post. Only for a
+	// message to exactly one recipient (each has an address of their own).
+	Unsubscribe string
 }
 
 // MaxRecipients limits To + Cc of one message.
@@ -266,4 +274,17 @@ func attachmentName(n string) string {
 		return "attachment"
 	}
 	return n
+}
+
+// checkUnsubscribe accepts only an absolute https address without user
+// information or spaces, short enough for a header line: the address goes
+// into List-Unsubscribe, which mail programs call by themselves.
+func checkUnsubscribe(raw string) error {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || len(raw) > 500 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "",
+		strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == '<' || r == '>' || r == 127 }):
+		return apperr.BadRequest("the unsubscribe address must be an https address of at most 500 characters")
+	}
+	return nil
 }

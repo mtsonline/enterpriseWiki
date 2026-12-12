@@ -794,3 +794,37 @@ func (f *smtpFake) last(addr string) string {
 	}
 	return ms[len(ms)-1]
 }
+
+// TestMailListUnsubscribe: a message with an unsubscribe address carries
+// List-Unsubscribe and List-Unsubscribe-Post (RFC 8058) and has exactly
+// one recipient; only plain https addresses are taken (no header
+// injection through the address).
+func TestMailListUnsubscribe(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	c := &capture{}
+	e.app.Mail.SetTransport(c)
+	const leave = "https://wiki.example.com/api/v1/mail/unsubscribe/abc"
+	if _, err := e.app.Mail.Enqueue(ctx, e.app.DB, mail.Message{To: []string{"reader@example.com"}, Subject: "News", Text: "x", Unsubscribe: leave}); err != nil {
+		t.Fatal(err)
+	}
+	e.flushMail(t)
+	data := string(c.lastTo(t, "reader@example.com"))
+	if !strings.Contains(data, "List-Unsubscribe: <"+leave+">\r\n") || !strings.Contains(data, "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n") {
+		t.Fatalf("headers missing:\n%s", data)
+	}
+	for name, m := range map[string]mail.Message{
+		"two recipients": {To: []string{"a@example.com", "b@example.com"}, Unsubscribe: leave},
+		"with cc":        {To: []string{"a@example.com"}, Cc: []string{"b@example.com"}, Unsubscribe: leave},
+		"http":           {To: []string{"a@example.com"}, Unsubscribe: "http://wiki.example.com/x"},
+		"mailto":         {To: []string{"a@example.com"}, Unsubscribe: "mailto:x@example.com"},
+		"line break":     {To: []string{"a@example.com"}, Unsubscribe: leave + "\r\nBcc: evil@example.com"},
+		"bracket":        {To: []string{"a@example.com"}, Unsubscribe: leave + ">, <https://evil.example.com"},
+		"user info":      {To: []string{"a@example.com"}, Unsubscribe: "https://u:p@wiki.example.com/x"},
+	} {
+		m.Subject, m.Text = "x", "x"
+		if _, err := e.app.Mail.Enqueue(ctx, e.app.DB, m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

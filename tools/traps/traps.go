@@ -4580,6 +4580,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
 	},
 	{
+		ID: "mail.unsubscribe-injection", About: "an unsubscribe address with a line break or a second address reaches the List-Unsubscribe header",
+		File: "internal/mail/message.go",
+		Old:  "\t\tstrings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == '<' || r == '>' || r == 127 }):",
+		New:  "\t\tfalse:",
+		Pkg:  "./internal/server/", Tests: "^TestMailListUnsubscribe$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",

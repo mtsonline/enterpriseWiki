@@ -955,7 +955,9 @@ CREATE TABLE mail_outbox (
     owner_id        bigint REFERENCES users(id) ON DELETE SET NULL, -- who caused it (gets failure reports)
     report          boolean NOT NULL DEFAULT true,  -- send failure reports
     lease_until     timestamptz,                    -- claimed by a worker until
-    priority        int NOT NULL DEFAULT 0
+    priority        int NOT NULL DEFAULT 0,
+    list_unsubscribe text NOT NULL DEFAULT ''       -- https address to leave the list (List-Unsubscribe, RFC 8058); one recipient only
+        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0))
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
