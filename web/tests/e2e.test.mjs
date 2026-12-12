@@ -12656,12 +12656,14 @@ test('search engines: a page and a category not to be indexed, with an own title
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await idle();
+  // stored for the language being edited (the language of the interface)
   const meta = await call('GET', `/api/v1/x/site.seo/elements/${el.id}/meta`);
-  assert.deepEqual(meta, { noindex: true, titles: { en: `When we are open ${run}` }, descriptions: { en: 'Our hours.' } });
+  const lang = Object.keys(meta.titles)[0];
+  assert.deepEqual(meta, { noindex: true, titles: { [lang]: `When we are open ${run}` }, descriptions: { [lang]: 'Our hours.' } });
   // what a guest (and a search engine) gets
   const guest = await browser.newContext();
   try {
-    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': 'en' } });
+    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': lang } });
     assert.equal(res.headers()['x-robots-tag'], 'noindex');
     const html = await res.text();
     assert.ok(html.includes(`<title>When we are open ${run} – `), html.slice(0, 2000));
