@@ -138,7 +138,7 @@ func (c *client) fetch(ctx context.Context, u string, retry bool) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil) // #nosec G704 -- below the Course API the administration set (https only, no redirects followed)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func (t *tokens) get(ctx context.Context) (string, error) {
 		return t.token, nil
 	}
 	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {t.clientID}, "client_secret": {t.secret}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.endpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.endpoint, strings.NewReader(form.Encode())) // #nosec G704 -- the token address the administration set (https only, no redirects followed)
 	if err != nil {
 		return "", err
 	}
