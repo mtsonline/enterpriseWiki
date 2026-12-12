@@ -1657,5 +1657,5 @@
  "redirect: the redirect from %q leads to an address that would become another redirect": "Weiterleitung: Die Weiterleitung von %q führt zu einer Adresse, die eine weitere Weiterleitung würde",
  "redirects: at most 2 MB of CSV": "Weiterleitungen: höchstens 2 MB CSV",
  "a status is needed": "Ein Status ist nötig",
- "changing the status of this task needs the permission to change it or %q as one of the people it is assigned to": "Den Status dieser Aufgabe ändert, wer sie ändern darf, oder als Zuständige oder Zuständiger mit dem Recht %q"
+ "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q"
 }

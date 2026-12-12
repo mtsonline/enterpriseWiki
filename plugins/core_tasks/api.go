@@ -232,7 +232,7 @@ func statusRoute(hs *coreplugin.Host) {
 				return nil, err
 			}
 			if inst == 0 || typ != TypeID || !hs.CanInstance(ctx, inst, TypeID+".complete_assigned") || !isAssigned(raw, pr.UserID) {
-				return nil, apperr.Forbidden("changing the status of this task needs the permission to change it or %q as one of the people it is assigned to", TypeID+".complete_assigned")
+				return nil, apperr.Forbidden("only who may change this task, or an assignee with %q, changes its status", TypeID+".complete_assigned")
 			}
 		}
 		status, _ := json.Marshal(in.Status)
