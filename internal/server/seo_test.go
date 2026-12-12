@@ -533,6 +533,19 @@ func TestSearchEngineStructuredData(t *testing.T) {
 	if strings.Count(body, "<script>alert(1)") > 0 {
 		t.Fatalf("a title ended the script element:\n%s", body)
 	}
+	// a post of a blog: a BlogPosting (plugin content.blog), no author
+	var blog, post elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "content.blog", "title": "News",
+		"body": map[string]any{"category_id": team.ID, "show_author": true}}, &blog, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"via": blog.ID, "category_id": team.ID, "type": "core.html", "lang": "en", "title": "We moved",
+		"body": htmlBody("<p>New offices.</p>")}, &post, 201)
+	body, _ = e.guestPage(fmt.Sprintf("/e/%d", post.ID), "en")
+	if !strings.Contains(body, `"@type":"BlogPosting"`) || !strings.Contains(body, `"headline":"We moved"`) || strings.Contains(body, `"author"`) {
+		t.Fatalf("post without its structured data:\n%s", body)
+	}
+	if body, _ := e.guestPage(fmt.Sprintf("/e/%d", page.ID), "en"); strings.Contains(body, "BlogPosting") {
+		t.Fatal("a page outside a blog is called a post")
+	}
 	// below a category guests may not see: no path at all, its name untold
 	body, _ = e.guestPage(fmt.Sprintf("/e/%d", notice.ID), "en")
 	if !strings.Contains(body, "<h1>Opening</h1>") {

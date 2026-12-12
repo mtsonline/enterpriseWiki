@@ -6638,4 +6638,11 @@ var traps = []trap{
 		New:  "\t\tif false && !s.host.ACL.Can(ctx, nil, n.id, acl.View) {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEngineStructuredData$",
 	},
+	{
+		ID: "seo.post-any-page", About: "every page is told to search engines as a post of a blog",
+		File: "plugins/content_blog/article.go",
+		Old:  "\tif err != nil || blogType != TypeID {",
+		New:  "\tif err != nil && blogType != TypeID {",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineStructuredData$",
+	},
 }
