@@ -6389,4 +6389,40 @@ var traps = []trap{
 		New:  "\tif true {",
 		Pkg:  "./internal/server/", Tests: "^TestPDFBook$",
 	},
+	// ---------------------------------------------------------------- search engines
+	{
+		ID: "seo.hidden-listed", About: "the sitemap lists hidden pages",
+		File: "plugins/site_seo/files.go",
+		Old:  "WHERE e.deleted_at IS NULL AND NOT e.hidden AND ",
+		New:  "WHERE e.deleted_at IS NULL AND ",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
+	{
+		ID: "seo.not-guest", About: "the sitemap lists pages guests may not read",
+		File: "plugins/site_seo/files.go",
+		Old:  "\tcond := f.SQL(\"e\", &args)",
+		New:  "\tcond := \"TRUE\"",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
+	{
+		ID: "seo.archived-listed", About: "the sitemap lists pages below an archived category",
+		File: "plugins/site_seo/files.go",
+		Old:  " OR a.archived_at IS NOT NULL OR a.personal_root",
+		New:  " OR a.personal_root",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
+	{
+		ID: "seo.robots-injection", About: "an own closed path can add rules to robots.txt (line breaks and spaces pass)",
+		File: "plugins/site_seo/plugin.go",
+		Old:  "strings.ContainsAny(l, \" \\t\\r\\x00#\") || strings.ContainsFunc(",
+		New:  "strings.ContainsAny(l, \"\\x00#\") || false && strings.ContainsFunc(",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
+	{
+		ID: "seo.closed-wiki-open", About: "robots.txt does not close a wiki whose guests see nothing",
+		File: "plugins/site_seo/files.go",
+		Old:  "\tif !open {\n\t\tb.WriteString(\"Disallow: /\\n\")",
+		New:  "\tif !open && false {\n\t\tb.WriteString(\"Disallow: /\\n\")",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
 }

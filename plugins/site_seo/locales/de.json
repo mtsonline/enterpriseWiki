@@ -1,0 +1,22 @@
+{
+ "site.seo.title": "Sichtbarkeit für Suchmaschinen",
+ "site.seo.help": "Suchmaschinen lesen nur, was Gäste lesen dürfen. Das Wiki zeigt ihnen zwei Dateien: robots.txt nennt die Adressen, die sie auslassen sollen. Die Sitemap nennt jede Seite und Kategorie für Gäste.",
+ "site.seo.no_guests": "Gäste können nichts lesen. robots.txt sperrt daher das ganze Wiki, und es gibt keine Sitemap.",
+ "site.seo.no_base_url": "Die Adresse des Wikis ist nicht eingestellt (server.base_url). Ohne sie gibt es keine Sitemap.",
+ "site.seo.sitemap_entries": "Die Sitemap nennt {count} Seiten und Kategorien.",
+ "site.seo.sitemap_off_state": "Die Sitemap ist ausgeschaltet.",
+ "site.seo.robots_now": "robots.txt jetzt",
+ "site.seo.open_robots": "robots.txt öffnen",
+ "site.seo.open_sitemap": "Sitemap öffnen",
+ "site.seo.disallow": "Weitere gesperrte Adressen",
+ "site.seo.disallow_help": "Ein Pfad je Zeile, beginnend mit /. Suchmaschinen sollen diese Adressen auslassen. * steht für beliebigen Text, $ für das Ende des Pfads. Zeilen mit Leerzeichen werden übergangen.",
+ "site.seo.sitemap_off": "Sitemap ausschalten",
+ "site.seo.refresh": "Ansicht aktualisieren",
+ "perm.site.seo.manage": "Einstellungen für Suchmaschinen verwalten",
+ "perm.site.seo.manage_help": "robots.txt und die Sitemap ändern und sehen, was Suchmaschinen erhalten.",
+ "limit.site.seo.sitemap_max": "Adressen in der Sitemap",
+ "limit.site.seo.sitemap_max.help": "So viele Adressen nennt die Sitemap höchstens (die neuesten zuerst). Eine Sitemap darf höchstens 50.000 enthalten.",
+ "limit.site.seo.cache_seconds": "robots.txt und Sitemap behalten",
+ "limit.site.seo.cache_seconds.help": "So lange behält das Wiki robots.txt und die Sitemap, bevor es sie neu erstellt (Sekunden).",
+ "plugin.name.site.seo": "Sichtbarkeit für Suchmaschinen"
+}

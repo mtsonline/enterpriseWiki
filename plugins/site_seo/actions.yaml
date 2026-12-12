@@ -1,0 +1,17 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: site.seo.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show what search engines get
+        de: Anzeigen, was Suchmaschinen erhalten
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [search-engines, status]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: default
+        as: admin
