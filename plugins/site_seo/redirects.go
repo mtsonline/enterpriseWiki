@@ -25,6 +25,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // The largest CSV of redirects one import takes (bytes).
@@ -208,13 +209,13 @@ func (s *site) redirect(ctx context.Context, p string) (string, int, bool) {
 		return "", 0, false
 	}
 	if s.hits.add(id) {
-		go func() {
+		safe.Go(s.host.Log, "redirect hits", func() { // #nosec G118 -- the counts are written after the request on purpose
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if err := s.flushHits(ctx); err != nil {
 				s.host.Log.Warn("search engines: counting the hits of redirects failed", "err", err)
 			}
-		}()
+		})
 	}
 	switch {
 	case u != nil:
