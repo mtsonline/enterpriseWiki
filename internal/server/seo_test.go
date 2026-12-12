@@ -36,10 +36,11 @@ func TestSearchEngineFiles(t *testing.T) {
 		admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"site.seo": m}}, nil, 200)
 	}
 	type status struct {
-		Guests  bool   `json:"guests"`
-		Robots  string `json:"robots"`
-		Sitemap bool   `json:"sitemap"`
-		Entries int    `json:"sitemap_entries"`
+		Guests  bool     `json:"guests"`
+		Robots  string   `json:"robots"`
+		Sitemap bool     `json:"sitemap"`
+		Entries int      `json:"sitemap_entries"`
+		Ignored []string `json:"ignored"`
 	}
 	var st status
 	admin.must("GET", "/api/v1/x/site.seo/status", nil, &st, 200)
@@ -157,8 +158,44 @@ func TestSearchEngineFiles(t *testing.T) {
 		}
 	}
 	admin.must("GET", "/api/v1/x/site.seo/status", nil, &st, 200)
-	if !st.Guests || !st.Sitemap || st.Entries != 5 || strings.Count(sitemap, "<url>") != 8 || st.Robots != robots {
+	if !st.Guests || !st.Sitemap || st.Entries != 5 || strings.Count(sitemap, "<url>") != 8 || st.Robots != robots ||
+		strings.Join(st.Ignored, "|") != "/a b|Allow: /|/x Sitemap: https://evil.example.com/s.xml" {
 		t.Fatalf("status: %+v", st)
+	}
+	for _, bad := range []string{"?part=0", "?part=-1", "?part=x", "?part=2", "?part=99999999999"} {
+		if code, _ := get("/sitemap.xml" + bad); code != 404 {
+			t.Fatalf("sitemap%s: %d", bad, code)
+		}
+	}
+	if code, one := get("/sitemap.xml?part=1"); code != 200 || one != sitemap {
+		t.Fatalf("part 1 of a sitemap of one part: %d", code)
+	}
+
+	// a large sitemap: parts with an index (the size of a part made
+	// small for the test)
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"site.seo.sitemap_max": 100, "site.seo.sitemap_part": 50}}, nil, 200)
+	for i := range 60 {
+		page(team.ID, fmt.Sprintf("Note %02d", i))
+	}
+	settings(map[string]any{"robots_disallow": "/drafts/"}) // builds the files anew
+	code, index := get("/sitemap.xml")
+	if code != 200 || !strings.Contains(index, "<sitemapindex ") || strings.Count(index, "<sitemap>") != 5 ||
+		!strings.Contains(index, "<loc>"+base+"/sitemap.xml?part=5</loc>") {
+		t.Fatalf("sitemap index (65 entries, 16 per part: 50 addresses for 3 languages): %d\n%s", code, index)
+	}
+	urls := 0
+	for part := 1; part <= 5; part++ {
+		code, body := get(fmt.Sprintf("/sitemap.xml?part=%d", part))
+		if code != 200 || !strings.Contains(body, "<urlset ") {
+			t.Fatalf("part %d: %d", part, code)
+		}
+		urls += strings.Count(body, "<url>")
+	}
+	if urls != 8+60 {
+		t.Fatalf("addresses in all parts: %d", urls)
+	}
+	if code, _ := get("/sitemap.xml?part=6"); code != 404 {
+		t.Fatalf("part after the last: %d", code)
 	}
 
 	// switched off: robots.txt names no sitemap, the sitemap is gone

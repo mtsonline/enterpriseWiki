@@ -5,7 +5,7 @@ import { api, button, errorText, h, mount, pageHeader, pluginSettingsForm, regis
 
 const ID = 'site.seo';
 
-interface Status { guests: boolean; base_url: string; robots: string; sitemap: boolean; sitemap_entries: number }
+interface Status { guests: boolean; base_url: string; robots: string; sitemap: boolean; sitemap_entries: number; ignored: string[] }
 
 async function render(el: HTMLElement): Promise<void> {
   const [st, form] = await Promise.all([api.get<Status>(`x/${ID}/status`), pluginSettingsForm(ID, [
@@ -16,6 +16,8 @@ async function render(el: HTMLElement): Promise<void> {
   const notices: (HTMLElement | null)[] = [
     !st.guests ? h('p', { class: ['ew-notice', 'ew-notice--info'], role: 'status' }, t('site.seo.no_guests')) : null,
     st.guests && !st.base_url ? h('p', { class: ['ew-notice', 'ew-notice--warning'], role: 'status' }, t('site.seo.no_base_url')) : null,
+    st.ignored.length ? h('div', { class: ['ew-notice', 'ew-notice--warning'], role: 'status', 'data-testid': 'seo-ignored' },
+      h('p', null, t('site.seo.ignored')), h('ul', null, ...st.ignored.map((l) => h('li', null, h('code', null, l))))) : null,
   ];
   mount(el, pageHeader(t('site.seo.title')), h('p', null, t('site.seo.help')), ...notices,
     st.guests && st.base_url ? h('p', { 'data-testid': 'seo-sitemap' },

@@ -14,9 +14,12 @@
  "site.seo.refresh": "Update the view",
  "perm.site.seo.manage": "Manage search engine settings",
  "perm.site.seo.manage_help": "Change robots.txt and the sitemap and see what search engines get.",
- "limit.site.seo.sitemap_max": "Addresses in the sitemap",
- "limit.site.seo.sitemap_max.help": "The sitemap lists at most this many addresses (the newest first). A sitemap may hold at most 50,000.",
+ "limit.site.seo.sitemap_max": "Pages and categories in the sitemap",
+ "limit.site.seo.sitemap_max.help": "The sitemap names at most this many pages and categories (the newest). Above 50,000 addresses it is split into parts with an index.",
  "limit.site.seo.cache_seconds": "Keep robots.txt and the sitemap",
  "limit.site.seo.cache_seconds.help": "How long the wiki keeps robots.txt and the sitemap before it builds them anew (seconds).",
- "plugin.name.site.seo": "Visibility for search engines"
+ "plugin.name.site.seo": "Visibility for search engines",
+ "site.seo.ignored": "These lines are no path and are left out:",
+ "limit.site.seo.sitemap_part": "Addresses per part of the sitemap",
+ "limit.site.seo.sitemap_part.help": "A part of the sitemap holds at most this many addresses (50,000 is the most search engines read)."
 }

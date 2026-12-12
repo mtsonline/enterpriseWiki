@@ -21,11 +21,21 @@
       "key": "site.seo.sitemap_max",
       "group": "requests",
       "unit": "count",
-      "default": 50000,
+      "default": 100000,
       "min": 100,
+      "max": 1000000,
+      "label": "Pages and categories in the sitemap",
+      "help": "The sitemap names at most this many pages and categories (the newest). Above 50,000 addresses it is split into parts with an index."
+    },
+    {
+      "key": "site.seo.sitemap_part",
+      "group": "requests",
+      "unit": "count",
+      "default": 50000,
+      "min": 10,
       "max": 50000,
-      "label": "Addresses in the sitemap",
-      "help": "The sitemap lists at most this many pages and categories (the newest first; 50,000 is the most a sitemap may hold)."
+      "label": "Addresses per part of the sitemap",
+      "help": "A part of the sitemap holds at most this many addresses (50,000 is the most search engines read)."
     },
     {
       "key": "site.seo.cache_seconds",
