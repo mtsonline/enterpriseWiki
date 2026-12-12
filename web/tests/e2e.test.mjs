@@ -12444,7 +12444,7 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     await page.goto(`${BASE}/app/admin/newsletter`);
     await page.getByRole('button', { name: /^(new newsletter|neuer newsletter)$/i }).click();
     const dlg = page.getByRole('dialog');
-    await dlg.getByLabel(/^name/i).fill(name);
+    await dlg.getByLabel(/^name$/i).fill(name);
     await dlg.getByLabel(/^(public sign-up|öffentliche anmeldung)/i).check();
     await dlg.getByLabel(/^(consent text \(german\)|einwilligungstext \(deutsch\))/i).fill('Ich möchte den Newsletter erhalten.');
     await dlg.getByLabel(/^(consent text \(english\)|einwilligungstext \(englisch\))/i).fill('I want to receive the newsletter.');
