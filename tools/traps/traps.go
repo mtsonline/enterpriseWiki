@@ -6389,4 +6389,11 @@ var traps = []trap{
 		New:  "\tif true {",
 		Pkg:  "./internal/server/", Tests: "^TestPDFBook$",
 	},
+	{
+		ID: "pageproperties.other-page", About: "the block page properties shows the properties of a page the reader may not view",
+		File: "plugins/core_properties/pageprops.go",
+		Old:  "\tcat, err := host.Content.ElementCategory(ctx, id, acl.View) // the reader may view the element",
+		New:  "\tcat, err := host.Content.ElementCategory(ctx, id, acl.Perm(0)) // the reader may view the element",
+		Pkg:  "./internal/server/", Tests: "^TestPagePropertiesBlock$",
+	},
 }
