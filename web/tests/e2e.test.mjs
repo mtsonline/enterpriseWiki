@@ -12689,6 +12689,31 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     await idlg.waitFor({ state: 'detached' });
     await page.getByRole('row', { name: new RegExp(`Issue ${run}`) }).waitFor();
     await a11y('issues of a newsletter');
+    // change the draft, send a test mail to oneself, delete a second draft
+    await page.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Issue ${run}$`, 'i') }).click();
+    const edlg = page.getByRole('dialog');
+    await edlg.getByLabel(/^text/i).fill('Hello **readers**, welcome.');
+    await edlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await edlg.waitFor({ state: 'detached' });
+    // the test mail goes to the own address: the administrator gets one if it has none
+    const me = (await call('GET', '/api/v1/auth/me')).user;
+    if (!me.email) await call('POST', `/api/v1/admin/users/${me.id}/emails`, { email: `admin-${run}@example.com`, verified: true });
+    await page.getByRole('button', { name: new RegExp(`^(test mail|testmail): Issue ${run}$`, 'i') }).click();
+    await page.locator('.ew-toasts', { hasText: /test mail queued|testmail an/i }).waitFor();
+    await page.getByRole('button', { name: /^(new issue|neue ausgabe)$/i }).click();
+    const ddlg = page.getByRole('dialog');
+    await ddlg.getByLabel(/^(subject|betreff)/i).fill(`Draft ${run}`);
+    await ddlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await ddlg.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Draft ${run}$`, 'i') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+    await page.getByRole('row', { name: new RegExp(`Draft ${run}`) }).waitFor({ state: 'detached' });
+    // change the newsletter itself
+    await page.getByRole('button', { name: /^(change newsletter|newsletter ändern)$/i }).click();
+    const ldlg = page.getByRole('dialog');
+    await ldlg.getByLabel(/^(consent text \(english\)|einwilligungstext \(englisch\))/i).fill('I want to receive the newsletter by e-mail.');
+    await ldlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await ldlg.waitFor({ state: 'detached' });
     await page.getByRole('button', { name: new RegExp(`^(send|versenden): Issue ${run}$`, 'i') }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(send|versenden)$/i }).click();
     await page.locator('.ew-toasts', { hasText: /being sent|wird versendet/i }).waitFor();
@@ -12702,6 +12727,21 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     await guest.getByRole('status').filter({ hasText: new RegExp(name) }).waitFor();
     await a11y('unsubscribed from a newsletter', guest);
     assert.equal((await call('GET', `/api/v1/x/content.newsletter/lists/${list.id}/contacts`)).total, 0);
+    // a sign-up that was never confirmed: removed in the dialog of the external contacts
+    const addr2 = `late-${run}@example.com`;
+    await guest.goto(`${BASE}/e/${el.id}`);
+    await form.getByLabel(/^(e-mail address|e-mail-adresse)/i).fill(addr2);
+    await form.getByLabel(/i want to receive|ich möchte den newsletter/i).check();
+    await form.getByRole('button', { name: /^(sign up|anmelden)$/i }).click();
+    await form.getByRole('status').filter({ hasText: /please confirm|bitte bestätigen/i }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name }).click();
+    await page.getByRole('button', { name: /^(external contacts|externe kontakte)$/i }).click();
+    const cdlg = page.getByRole('dialog');
+    await cdlg.getByRole('button', { name: new RegExp(`^(remove|entfernen): ${addr2.replace(/[.]/g, '\\.')}$`, 'i') }).click();
+    await page.locator('.ew-toasts', { hasText: /contact was removed|kontakt wurde entfernt/i }).waitFor();
+    await a11y('external contacts of a newsletter');
+    await cdlg.getByRole('button', { name: /^(close|schließen|cancel|abbrechen)$/i }).first().click();
     // contacts dialog and delete the newsletter
     await page.getByRole('button', { name: /^(delete newsletter|newsletter löschen)$/i }).click();
     await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
