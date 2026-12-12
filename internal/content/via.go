@@ -152,7 +152,10 @@ func (g *instanceGrant) perms(e *Element, uid int64) acl.Perm {
 		return acl.None
 	}
 	own := e.CreatedByID != nil && *e.CreatedByID == uid
-	has := func(name string) bool { k := instanceKey(g.inst.Type, name); return k != "" && slices.Contains(g.acts, k) }
+	has := func(name string) bool {
+		k := instanceKey(g.inst.Type, name)
+		return k != "" && slices.Contains(g.acts, k)
+	}
 	var out acl.Perm
 	if has("edit") || (own && has("edit_own")) {
 		out |= acl.Edit
