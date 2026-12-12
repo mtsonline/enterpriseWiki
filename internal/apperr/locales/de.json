@@ -1665,5 +1665,20 @@
  "settings for search engines: %v": "Einstellungen für Suchmaschinen: %v",
  "title for search engines (%s): at most %d characters": "Titel für Suchmaschinen (%s): höchstens %d Zeichen",
  "title for search engines (%s): no line breaks or control characters": "Titel für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
- "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q"
+ "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q",
+ "redirect not found": "Weiterleitung nicht gefunden",
+ "redirect: %q exists already": "Weiterleitung: %q gibt es schon",
+ "redirect: %q is an address of the wiki itself": "Weiterleitung: %q ist eine Adresse des Wikis selbst",
+ "redirect: %q is no path of this site": "Weiterleitung: %q ist kein Pfad dieser Website",
+ "redirect: %q is no valid target": "Weiterleitung: %q ist kein gültiges Ziel",
+ "redirect: %q is the address of a page": "Weiterleitung: %q ist die Adresse einer Seite",
+ "redirect: %q leads to another redirect (%q); let it lead to the end": "Weiterleitung: %q führt zu einer anderen Weiterleitung (%q); lassen Sie sie zum Ende führen",
+ "redirect: %q leads to itself": "Weiterleitung: %q führt zu sich selbst",
+ "redirect: at most %d redirects (site.seo.redirects_max)": "Weiterleitung: höchstens %d Weiterleitungen (site.seo.redirects_max)",
+ "redirect: category %d not found": "Weiterleitung: Kategorie %d nicht gefunden",
+ "redirect: page %d not found": "Weiterleitung: Seite %d nicht gefunden",
+ "redirect: status %d is neither 301 nor 302": "Weiterleitung: Status %d ist weder 301 noch 302",
+ "redirect: the host %q is not allowed (settings: allowed hosts)": "Weiterleitung: Der Host %q ist nicht erlaubt (Einstellungen: erlaubte Websites)",
+ "redirect: the redirect from %q leads to an address that would become another redirect": "Weiterleitung: Die Weiterleitung von %q führt zu einer Adresse, die eine weitere Weiterleitung würde",
+ "redirects: at most 2 MB of CSV": "Weiterleitungen: höchstens 2 MB CSV"
 }

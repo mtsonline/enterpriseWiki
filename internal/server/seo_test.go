@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 )
@@ -333,5 +335,161 @@ func TestSearchEnginePageSettings(t *testing.T) {
 	admin.must("PUT", cmeta, map[string]any{}, &cm, 200)
 	if cm.NoIndex || len(cm.Titles) != 0 || len(cm.Descriptions) != 0 {
 		t.Fatalf("emptied: %+v", cm)
+	}
+}
+
+// TestSearchEngineRedirects checks the own redirects (plugin site.seo):
+// old addresses lead to pages (following their moves), paths and allowed
+// sites only; pages always win; no open redirects, no chains, no loops;
+// a page a visitor may not see is named by its lasting link only; an
+// import adds all lines or none.
+func TestSearchEngineRedirects(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Server.BaseURL = "https://wiki.example.com" })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var pub, staff cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Public"}}, &pub, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pub.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Staff"}}, &staff, 201)
+	var about, secret elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": pub.ID, "type": "core.html", "lang": "en", "title": "About us", "body": htmlBody("<p>x</p>")}, &about, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": staff.ID, "type": "core.html", "lang": "en", "title": "Secret plans", "body": htmlBody("<p>x</p>")}, &secret, 201)
+	urlOf := func(id int64) string {
+		var v struct {
+			URL string `json:"url"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", id), nil, &v, 200)
+		return v.URL
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	visit := func(p string) (int, string) {
+		t.Helper()
+		res, err := noFollow.Get(e.srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	const base = "/api/v1/x/site.seo/redirects"
+	add := func(from, to string, status, want int) {
+		t.Helper()
+		admin.must("POST", base, map[string]any{"from": from, "to": to, "status": status}, nil, want)
+	}
+	add("/old/about.html", fmt.Sprintf("/e/%d", about.ID), 0, 201)
+	add("/old/plans", fmt.Sprintf("/e/%d", secret.ID), 0, 201)
+	add("/old/team", urlOf(about.ID), 302, 201) // a readable path becomes the page
+	add("/old/news", "/blog?tag=news", 302, 201)
+	if code, loc := visit("/old/about.html?ref=mail"); code != 301 || loc != urlOf(about.ID)+"?ref=mail" {
+		t.Fatalf("redirect to a page: %d %q", code, loc)
+	}
+	// a guest learns nothing about a page it may not see
+	if code, loc := visit("/old/plans"); code != 301 || loc != fmt.Sprintf("/e/%d", secret.ID) {
+		t.Fatalf("redirect to a hidden page: %d %q", code, loc)
+	}
+	if code, loc := visit("/old/news"); code != 302 || loc != "/blog?tag=news" {
+		t.Fatalf("redirect to a path: %d %q", code, loc)
+	}
+	// the redirect follows the page when it moves
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", about.ID), map[string]any{"lang": "en", "title": "Who we are", "body": htmlBody("<p>x</p>")}, nil, 200)
+	if code, loc := visit("/old/team"); code != 302 || loc != urlOf(about.ID) || !strings.Contains(loc, "who-we-are") {
+		t.Fatalf("redirect after a move: %d %q", code, loc)
+	}
+	// refused: other sites, tricks, addresses of the wiki, pages, loops, chains, twice
+	for _, bad := range []struct{ from, to string }{
+		{"/x1", "https://evil.example.com/"}, {"/x2", "//evil.example.com/"}, {"/x3", "/\\evil.example.com"},
+		{"/x4", "javascript:alert(1)"}, {"/x5", "https://user@wiki.example.com.evil.example.com/"},
+		{"//evil.example.com", "/"}, {"/app/admin", "/"}, {"/api/v1/x", "/"}, {"/", "/e/1"}, {"/a b", "/"},
+		{"/x6", "/x6"}, {"/x7", "/old/news"}, {"/x8", "/e/999999"},
+	} {
+		if code := admin.do("POST", base, map[string]any{"from": bad.from, "to": bad.to}, nil); code != 400 {
+			t.Fatalf("redirect %s → %s: %d", bad.from, bad.to, code)
+		}
+	}
+	add("/blog", "/e/1", 0, 400)               // /blog is the target of /old/news: it would chain
+	add(urlOf(about.ID), "/elsewhere", 0, 409) // the address of a page
+	add("/old/about.html", "/elsewhere", 0, 409)
+	// allowed sites
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"site.seo": map[string]any{"redirect_hosts": "www.example.org\nnot a host"}}}, nil, 200)
+	add("/shop", "https://www.example.org/shop", 301, 201)
+	if code, loc := visit("/shop.html"); code != 404 || loc != "" {
+		t.Fatalf("a file name without a redirect: %d %q", code, loc)
+	}
+	if code, loc := visit("/shop"); code != 301 || loc != "https://www.example.org/shop" {
+		t.Fatalf("redirect to an allowed site: %d %q", code, loc)
+	}
+	// import: all lines or none
+	var imp struct {
+		Added  int `json:"added"`
+		Errors []struct {
+			Line int `json:"line"`
+		} `json:"errors"`
+	}
+	admin.must("POST", base+"/import", map[string]any{"csv": "from,to,status\n/i1.html,/e/" + fmt.Sprint(about.ID) + "\n/i2,https://evil.example.com/,301\n"}, &imp, 200)
+	if imp.Added != 0 || len(imp.Errors) != 1 || imp.Errors[0].Line != 3 {
+		t.Fatalf("import with an error: %+v", imp)
+	}
+	if code, _ := visit("/i1.html"); code != 404 {
+		t.Fatalf("a line of a refused import was added: %d", code)
+	}
+	imp.Errors = nil
+	admin.must("POST", base+"/import", map[string]any{"csv": "/i1.html,/e/" + fmt.Sprint(about.ID) + "\n/i2,/c/" + fmt.Sprint(pub.ID) + ",302\n"}, &imp, 200)
+	if imp.Added != 2 || len(imp.Errors) != 0 {
+		t.Fatalf("import: %+v", imp)
+	}
+	if code, _ := visit("/i2"); code != 302 {
+		t.Fatalf("imported redirect: %d", code)
+	}
+	// the list counts the hits (written soon after the first hit)
+	type item struct {
+		ID         int64  `json:"id"`
+		From       string `json:"from"`
+		To         string `json:"to"`
+		TargetType string `json:"target_type"`
+		Hits       int64  `json:"hits"`
+	}
+	var list struct {
+		Items []item `json:"items"`
+		Total int    `json:"total"`
+	}
+	find := func(from string) item {
+		list.Items = nil
+		admin.must("GET", base+"?q="+url.QueryEscape(from), nil, &list, 200)
+		for _, x := range list.Items {
+			if x.From == from {
+				return x
+			}
+		}
+		t.Fatalf("redirect %s not listed: %+v", from, list)
+		return item{}
+	}
+	if x := find("/old/team"); x.TargetType != "element" || x.To != fmt.Sprintf("/e/%d", about.ID) {
+		t.Fatalf("a readable path as target: %+v", x)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for find("/old/about.html").Hits < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("hits not counted")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// only who manages search engine settings
+	member := e.client()
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "seo-redir", "password": "Passw0rd!Passw0rd", "display_name": "R", "email": "seo-redir@example.com"}, nil, 201)
+	member.login("seo-redir", "Passw0rd!Passw0rd")
+	member.must("GET", base, nil, nil, 403)
+	member.must("POST", base, map[string]any{"from": "/m", "to": "/"}, nil, 403)
+	// removed: the address is no redirect any more
+	x := find("/old/news")
+	member.must("DELETE", fmt.Sprintf("%s/%d", base, x.ID), nil, nil, 403)
+	admin.must("DELETE", fmt.Sprintf("%s/%d", base, x.ID), nil, nil, 204)
+	if code, _ := visit("/old/news"); code == 302 || code == 301 {
+		t.Fatalf("removed redirect still answers: %d", code)
+	}
+	// a page in the trash keeps its redirects (it may come back); they go
+	// only when the page is removed for good
+	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", secret.ID), nil, nil, 204)
+	if code, _ := visit("/old/plans"); code != 301 {
+		t.Fatalf("a page in the trash keeps its redirect: %d", code)
 	}
 }

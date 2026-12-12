@@ -58,6 +58,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", true, s.sitemap))
 	s.routes()
 	s.metaRoutes()
+	s.redirectRoutes()
+	host.Content.RegisterRedirector(id, s.redirect)
+	if host.OnClose != nil {
+		host.OnClose(func() { _ = s.flushHits(context.Background()) })
+	}
 	host.RegisterElementField(field{s})
 	host.Content.RegisterPageHeadHook(id, s.head)
 	return nil
@@ -72,6 +77,7 @@ type site struct {
 	// building lets one request build a file while the others wait for
 	// it: many crawlers at once never build the sitemap many times
 	building sync.Mutex
+	hits     hits // of the own redirects, written once a minute
 }
 
 // keptFiles is the most files kept at once (robots.txt and parts).
