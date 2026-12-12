@@ -6340,4 +6340,33 @@ var traps = []trap{
 		New:  "\t\t\tif raw >= 0 || !bytes.Contains(text, []byte(\"@\")) {",
 		Pkg:  "./internal/server/", Tests: "^TestHiddenMails$",
 	},
+	// ---------------------------------------------------------------- task lists
+	{
+		ID: "tasks.assign-anyone", About: "a contributor of a task list gives tasks to other people without the permission assign",
+		File: "plugins/core_tasks/api.go",
+		Old:  "\tif hs.CanInstance(ctx, inst, TypeID+\".assign\") {",
+		New:  "\tif true || hs.CanInstance(ctx, inst, TypeID+\".assign\") {",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
+	{
+		ID: "tasks.via-unknown", About: "the checks of the fields of a new element do not learn the instance it is created through (the assign rule is skipped)",
+		File: "internal/content/elements.go",
+		Old:  "\t\tctx = withVia(ctx, inst.ID)\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
+	{
+		ID: "tasks.properties-category-only", About: "changing properties ignores the permissions of the instance a page was created through",
+		File: "plugins/core_properties/values.go",
+		Old:  "\t\tcat, err := host.Content.ElementAccess(ctx, id, acl.Edit)",
+		New:  "\t\tcat, err := host.Content.ElementCategory(ctx, id, acl.Edit)",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
+	{
+		ID: "tasks.edit-all", About: "a list of properties offers changing every task of an instance to everybody who may change their own",
+		File: "internal/content/via.go",
+		Old:  "\t\tif g != nil && g.perms(e, p.UserID)&acl.Edit != 0 {",
+		New:  "\t\tif g != nil && g.perms(e, 0)&acl.None == 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
 }
