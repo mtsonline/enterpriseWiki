@@ -1,0 +1,80 @@
+{
+  "id": "content.newsletter",
+  "name": "Newsletter",
+  "version": "1.0.0",
+  "description": "Newsletters from the wiki: an audience of people, groups and roles and external contacts who sign up with the block \"Sign up for the newsletter\" and confirm by e-mail (double opt-in). Issues are written as drafts, tried with a test mail and sent through the mail queue, one message per recipient with a one-click unsubscribe (RFC 8058).",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "general",
+    "macro"
+  ],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "content.newsletter.manage",
+      "scope": "global",
+      "label": "Manage newsletters",
+      "description": "Create and change newsletters, their audience and their external contacts.",
+      "implies": [
+        "content.newsletter.write"
+      ]
+    },
+    {
+      "key": "content.newsletter.write",
+      "scope": "global",
+      "label": "Write newsletter issues",
+      "description": "Write issues as drafts and send test mails to oneself."
+    },
+    {
+      "key": "content.newsletter.send",
+      "scope": "global",
+      "label": "Send newsletter issues",
+      "description": "Send an issue to all recipients of a newsletter.",
+      "implies": [
+        "content.newsletter.write"
+      ]
+    }
+  ],
+  "limits": [
+    {
+      "key": "content.newsletter.max_recipients",
+      "group": "mail",
+      "unit": "count",
+      "default": 10000,
+      "min": 1,
+      "max": 1000000,
+      "label": "Recipients per newsletter issue",
+      "help": "An issue with more recipients is not sent."
+    },
+    {
+      "key": "content.newsletter.batch",
+      "group": "mail",
+      "unit": "count",
+      "default": 200,
+      "min": 10,
+      "max": 5000,
+      "label": "Newsletter messages per run",
+      "help": "How many messages of an issue the wiki hands to the mail queue every 10 seconds."
+    },
+    {
+      "key": "content.newsletter.signups_per_hour",
+      "group": "mail",
+      "unit": "count",
+      "default": 100,
+      "min": 1,
+      "max": 10000,
+      "label": "Newsletter sign-ups per hour",
+      "help": "More open sign-ups of a newsletter within an hour are refused (protection against mail bombing)."
+    },
+    {
+      "key": "content.newsletter.pending_days",
+      "group": "mail",
+      "unit": "days",
+      "default": 7,
+      "min": 1,
+      "max": 30,
+      "label": "Days to confirm a sign-up",
+      "help": "Sign-ups that are not confirmed within this time are deleted."
+    }
+  ]
+}

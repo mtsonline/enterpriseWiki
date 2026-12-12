@@ -35,6 +35,10 @@ type Message struct {
 	// text/calendar part, so mail clients show it as an invitation
 	// (Outlook: accept/decline, entry in the calendar).
 	Calendar string
+	// ListUnsubscribe is the https address that unsubscribes the
+	// recipient with one click (newsletters): sent as List-Unsubscribe with
+	// List-Unsubscribe-Post (RFC 8058), so mail programs offer the button.
+	ListUnsubscribe string
 	// Attachments are files sent with the message (see the limits of the
 	// caller: the queue stores them with the message).
 	Attachments []Attachment

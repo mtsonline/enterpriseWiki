@@ -1,0 +1,10 @@
+/* Newsletter (colours from the theme). */
+.ewnl-lists { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .35rem; }
+.ewnl-meta { color: var(--ew-text-muted); }
+.ewnl-list { border-top: 1px solid var(--ew-border); margin-top: 1rem; padding-top: .5rem; }
+.ewnl-issues { width: 100%; }
+.ewnl-issues th[scope="row"] { font-weight: 400; text-align: start; }
+.ewnl-signup { border: 1px solid var(--ew-border); border-radius: 6px; padding: 1rem; max-width: 36rem; display: grid; gap: .6rem; }
+.ewnl-signup-title { font-size: 1.15rem; margin: 0; }
+.ewnl-signup-text { margin: 0; }
+.ewnl-signup-status:empty { display: none; }
