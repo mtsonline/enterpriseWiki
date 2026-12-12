@@ -25,7 +25,7 @@ export function registerConsentCategory(c: ConsentCategory): void {
 
 /** the purposes of plugins asked for now (voluntary, Administration → Consent) */
 function purposes(): { id: string; version: number; title: Record<string, string>; text: Record<string, string> }[] {
-  return state.site.consent?.purposes ?? [];
+  return state.site?.consent?.purposes ?? [];
 }
 
 export function consentCategories(): ConsentCategory[] {
@@ -103,9 +103,10 @@ export function purposesUndecided(): boolean {
 }
 
 // guests tell the server what they agreed to (no cookie, no id); signed-in
-// people's choices are kept by the server
+// people's choices are kept by the server. The first request (the site
+// itself) comes before the site is known: nothing to tell then.
 setExtraHeaders((): Record<string, string> => {
-  const ids = state.user ? [] : grantedPurposes();
+  const ids = state.user || !state.site ? [] : grantedPurposes();
   return ids.length ? { 'X-Ewiki-Consent': ids.join(',') } : {};
 });
 
