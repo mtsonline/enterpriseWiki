@@ -165,6 +165,11 @@ func (s *Service) RegisterMacroWith(pluginID string, m Macro, opts MacroOptions)
 	if s.macros.macros == nil {
 		s.macros.macros = map[string]registeredMacro{}
 	}
+	// two plugins with the same macro name: one would silently replace the
+	// other in every page (a programming error, found at the first start)
+	if old, ok := s.macros.macros[m.Name()]; ok && old.pluginID != pluginID {
+		panic("macro " + m.Name() + " is registered by " + old.pluginID + " and " + pluginID)
+	}
 	s.macros.macros[m.Name()] = registeredMacro{pluginID, m, opts}
 }
 

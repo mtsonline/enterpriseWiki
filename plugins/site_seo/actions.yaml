@@ -1,0 +1,74 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: site.seo.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show what search engines get
+        de: Anzeigen, was Suchmaschinen erhalten
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [search-engines, status]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: default
+        as: admin
+  - id: site.seo.elements.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/meta"
+    success_status: 200
+    summary:
+      text:
+        en: Show the search engine settings of a page (no indexing, own title and description)
+        de: Suchmaschinen-Einstellungen einer Seite anzeigen (nicht indexieren, eigener Titel und eigene Beschreibung)
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [search-engines, page], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: site.seo.categories.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: "categories/{id}/meta"
+    success_status: 200
+    summary:
+      text:
+        en: Show the search engine settings of a category
+        de: Suchmaschinen-Einstellungen einer Kategorie anzeigen
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    cli: {command: [search-engines, category], args: [id]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+  - id: site.seo.categories.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "categories/{id}/meta"
+    success_status: 200
+    summary:
+      text:
+        en: Change the search engine settings of a category (no indexing, own title and description per language)
+        de: Suchmaschinen-Einstellungen einer Kategorie ändern (nicht indexieren, eigener Titel und eigene Beschreibung je Sprache)
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    body:
+      json: '{"type": "object", "properties": {"noindex": {"type": "boolean"}, "titles": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 120}}, "descriptions": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 320}}}}'
+    safety: {changes: true}
+    cli: {command: [search-engines, set-category], args: [id]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"noindex": true, "titles": {"en": "About us ${unique}"}, "descriptions": {"en": "Who we are."}}'
+      - name: unknown_language
+        given: ['core.categories.create#default']
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"titles": {"xx": "Nothing"}}'
+        status: 400

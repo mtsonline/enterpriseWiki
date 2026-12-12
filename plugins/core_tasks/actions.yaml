@@ -1,0 +1,41 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: core.tasks.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/tasks"
+    success_status: 200
+    summary:
+      text:
+        en: List the tasks of a task list (by due date; filter by status, only mine)
+        de: Aufgaben einer Aufgabenliste auflisten (nach Fälligkeit; Filter nach Status, nur meine)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    query:
+      json: '{"type": "object", "properties": {"status": {"type": "string", "description": "Statuses, separated by commas (e.g. open,in_progress)"}, "done": {"type": "string", "enum": ["1"], "description": "Also finished tasks"}, "mine": {"type": "string", "enum": ["1"], "description": "Only tasks assigned to me"}, "lang": {"type": "string"}}}'
+    cli: {command: [tasks, list], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#task_list', 'core.tasks.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#task_list.id}"}'
+  - id: core.tasks.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: "elements/{id}/tasks"
+    success_status: 201
+    summary:
+      text:
+        en: Add a task to a task list (title, due date, status, priority, assigned to)
+        de: Aufgabe in einer Aufgabenliste anlegen (Titel, Fälligkeit, Status, Priorität, Zuständig)
+    permission: {key: core.tasks.write, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    body:
+      json: '{"type": "object", "required": ["title"], "properties": {"title": {"type": "string", "maxLength": 250}, "lang": {"type": "string"}, "category_id": {"type": "integer", "description": "A category of the list (0: its own)"}, "status": {"type": "string"}, "priority": {"type": "string"}, "due": {"type": "string", "format": "date"}, "assignees": {"type": "array", "items": {"type": "integer"}}}}'
+    safety: {changes: true}
+    cli: {command: [tasks, add], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#task_list']
+        path_params_json: '{"id": "${given.core.elements.create#task_list.id}"}'
+        body_json: '{"title": "Prepare the meeting ${unique}", "due": "2040-03-01", "priority": "high"}'
+        status: 201

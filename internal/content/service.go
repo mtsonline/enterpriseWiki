@@ -70,6 +70,7 @@ type Service struct {
 	tplSources     []templateSource
 	publishOptions map[string]publishOption
 	fields         map[string]elementField
+	headHooks      []pageHeadHook
 }
 
 // New creates the content service.

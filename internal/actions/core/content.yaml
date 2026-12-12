@@ -1258,6 +1258,13 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.blog", "title": "Blog ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "feed": true}}'
         status: 201
+      - name: task_list
+        given: ['core.categories.create#default']
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.tasks", "title": "Tasks ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "view": "board"}}'
+      - name: campusonline
+        given: ['core.categories.create#default']
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "uni.campusonline.courses", "title": "Courses ${unique}", "body": {"organisation_uids": ["ORG1"], "semester_key": "2026W"}}'
+        status: 201
       - name: category_overview
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.category.overview", "title": "Overview ${unique}", "body": {"category_id": 0, "display": {"view": "cards"}, "description": true, "subcategories": true}}'

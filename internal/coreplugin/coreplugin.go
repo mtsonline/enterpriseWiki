@@ -264,6 +264,29 @@ func (h *Host) Settings() map[string]any {
 	return s
 }
 
+// SiteFiles are the files at the root of the site a plugin may serve (for
+// search engines); everything else at the root belongs to the core.
+var SiteFiles = []string{"robots.txt", "sitemap.xml"}
+
+// HandleSiteFile serves one of the SiteFiles at the root of the site (GET
+// /robots.txt …) for crawlers: not an API route, the caller is a guest as
+// anybody, and it answers 404 while the plugin is disabled. Only one
+// plugin may serve a file (a second registration stops the start).
+func (h *Host) HandleSiteFile(name string, fn http.HandlerFunc) {
+	if !slices.Contains(SiteFiles, name) {
+		panic("plugin " + h.Manifest.ID + ": " + name + " is no site file")
+	}
+	id := h.Manifest.ID
+	// no API route (the action register lists API routes): a file of the site
+	h.Mux.HandleFunc(http.MethodGet+" /"+name, func(w http.ResponseWriter, r *http.Request) {
+		if !h.IsEnabled(id) {
+			http.NotFound(w, r)
+			return
+		}
+		fn(w, r)
+	})
+}
+
 // Handle registers an API route below /api/v1/x/<plugin-id>. The route
 // responds 404 while the plugin is disabled. Use identity.From(r.Context())
 // for the caller and the services for permission checks. A changing route

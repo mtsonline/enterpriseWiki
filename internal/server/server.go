@@ -186,6 +186,9 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 			if p := s.prerenderCached(r); p != nil {
 				b = injectPrerender(b, p, c.UI.SiteName)
 				w.Header().Set("Content-Language", p.Lang)
+				if p.NoIndex {
+					w.Header().Set("X-Robots-Tag", "noindex")
+				}
 			}
 		}
 		// guests: embed the API responses this page needed before

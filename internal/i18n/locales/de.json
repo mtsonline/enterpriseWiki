@@ -781,7 +781,7 @@
  "settings.revisions_weekly_days": "Eine Version je Woche bis (Tage), danach je Monat",
  "settings.revisions_thin_order": "Die Grenzen müssen steigen: alle ≤ je Tag ≤ je Woche (oder alle drei 0).",
  "settings.run_retention": "Aufbewahrung jetzt anwenden",
- "settings.saved": "Einstellungen in der Konfigurationsdatei gespeichert.",
+ "settings.saved": "Einstellungen gespeichert.",
  "settings.secret_help": "Empfohlen: eine Umgebungsvariable wie ${NAME} referenzieren (in .env hinterlegt).",
  "settings.session_ttl": "Sitzungsdauer",
  "settings.site": "Website",

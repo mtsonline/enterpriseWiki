@@ -1,0 +1,51 @@
+{
+  "id": "site.seo",
+  "name": "Visibility for search engines",
+  "version": "1.0.0",
+  "description": "Helps search engines with the pages guests may read: /robots.txt (the areas of the application closed, own closed paths, the address of the sitemap) and /sitemap.xml (every page and category guests may see, with its addresses in each language and the date of the last change). A wiki without guests closes everything.",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "general"
+  ],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "site.seo.manage",
+      "scope": "global",
+      "label": "Manage search engine settings",
+      "description": "Change robots.txt and the sitemap and see what search engines get."
+    }
+  ],
+  "limits": [
+    {
+      "key": "site.seo.sitemap_max",
+      "group": "requests",
+      "unit": "count",
+      "default": 100000,
+      "min": 100,
+      "max": 1000000,
+      "label": "Pages and categories in the sitemap",
+      "help": "The sitemap names at most this many pages and categories (the newest). Above 50,000 addresses it is split into parts with an index."
+    },
+    {
+      "key": "site.seo.sitemap_part",
+      "group": "requests",
+      "unit": "count",
+      "default": 50000,
+      "min": 10,
+      "max": 50000,
+      "label": "Addresses per part of the sitemap",
+      "help": "A part of the sitemap holds at most this many addresses (50,000 is the most search engines read)."
+    },
+    {
+      "key": "site.seo.cache_seconds",
+      "group": "requests",
+      "unit": "seconds",
+      "default": 600,
+      "min": 60,
+      "max": 86400,
+      "label": "Keep robots.txt and the sitemap",
+      "help": "How long the wiki keeps robots.txt and the sitemap before it builds them anew (seconds)."
+    }
+  ]
+}

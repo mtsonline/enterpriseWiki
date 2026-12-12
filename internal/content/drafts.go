@@ -167,6 +167,7 @@ func (s *Service) SaveDraft(ctx context.Context, id int64, in DraftInput) (*Draf
 			if _, err := s.requireVia(ctx, in.Via, in.CategoryID, in.Type); err != nil {
 				return nil, err
 			}
+			ctx = withVia(ctx, in.Via)
 		} else if err := s.require(ctx, in.CategoryID, acl.Create); err != nil {
 			return nil, err
 		}

@@ -12529,6 +12529,176 @@ test('retention: thinning limits in the settings, checked order, apply now', asy
   }
 });
 
+test('task list: quick entry, done with one click, board without dragging, only mine', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Tasks ${run}` } });
+  const list = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.tasks', title: `To do ${run}`, body: { category_id: cat.id, view: 'list' } });
+  const me = (await call('GET', '/api/v1/auth/me')).user.id;
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Order chairs ${run}`, due: '2040-02-01', assignees: [me] });
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Call the caterer ${run}`, due: '2040-01-10' });
+  await page.goto(BASE + `/e/${list.id}`);
+  await idle();
+  const table = page.locator('.ewt-table');
+  await table.waitFor();
+  // by due date
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Call the caterer ${run}`, `Order chairs ${run}`]);
+  // quick entry
+  const quick = page.getByRole('form', { name: /^(new task|neue aufgabe)$/i });
+  await quick.getByLabel(/^(title of the task|titel der aufgabe)/i).fill(`Print the agenda ${run}`);
+  await quick.getByLabel(/^(due|fällig)/i).fill('2040-01-20');
+  await quick.getByRole('button', { name: /^(add task|aufgabe anlegen)$/i }).click();
+  await table.locator('tbody th a', { hasText: `Print the agenda ${run}` }).waitFor();
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Call the caterer ${run}`, `Print the agenda ${run}`, `Order chairs ${run}`]);
+  await a11y('task list');
+  // done with one click: it leaves the list of open tasks
+  await page.getByRole('checkbox', { name: new RegExp(`(mark “Call the caterer ${run}” as done|„Call the caterer ${run}“ als erledigt markieren)`, 'i') }).check();
+  await table.locator('tbody th a', { hasText: `Call the caterer ${run}` }).waitFor({ state: 'detached' });
+  // only mine
+  await page.getByRole('checkbox', { name: /^(only my tasks|nur meine aufgaben)$/i }).check();
+  await page.waitForFunction(() => document.querySelectorAll('.ewt-table tbody tr').length === 1);
+  assert.deepEqual(await table.locator('tbody th a').allTextContents(), [`Order chairs ${run}`]);
+  await page.getByRole('checkbox', { name: /^(only my tasks|nur meine aufgaben)$/i }).uncheck();
+  // the board: a column per status; moving with a menu, no dragging
+  await page.getByRole('button', { name: /^(board by status|tafel nach status)$/i }).click();
+  const board = page.locator('.ewt-board');
+  await board.waitFor();
+  assert.equal(await page.getByRole('button', { name: /^(board by status|tafel nach status)$/i }).getAttribute('aria-pressed'), 'true');
+  const column = (status) => board.locator(`.ewt-column[data-status="${status}"]`);
+  await column('done').getByRole('link', { name: `Call the caterer ${run}` }).waitFor();
+  await column('open').getByRole('combobox', { name: new RegExp(`Print the agenda ${run}`) }).selectOption('in_progress');
+  await column('in_progress').getByRole('link', { name: `Print the agenda ${run}` }).waitFor();
+  await a11y('task board');
+  const tasks = await call('GET', `/api/v1/x/core.tasks/elements/${list.id}/tasks?status=in_progress&lang=en`);
+  assert.deepEqual(tasks.rows.map((x) => x.title), [`Print the agenda ${run}`]);
+});
+
+test('CAMPUSonline: the administration page with the test, the element Courses with its list and the details of a course', async () => {
+  // CAMPUSonline for the test, after the OpenAPI description of the Course API (the Go test checks paging, caching and the rules)
+  const api = '/co/co-tm-core/course/api';
+  const i18n = (de, en) => ({ value: { DE: de, EN: en } });
+  const co = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    const u = new URL(req.url, 'http://x');
+    if (req.method === 'POST' && u.pathname === '/token') { req.resume(); res.end(JSON.stringify({ access_token: 'tok-e2e', token_type: 'Bearer', expires_in: 300 })); return; }
+    if (req.headers.authorization !== 'Bearer tok-e2e') { res.statusCode = 401; res.end('{}'); return; }
+    if (u.pathname === `${api}/course-types`) { res.end(JSON.stringify({ items: [{ key: 'VO', name: i18n('Vorlesung', 'Lecture'), shortName: i18n('VO', 'VO'), active: true, continuousAssessment: false }] })); return; }
+    if (u.pathname === `${api}/courses`) {
+      res.end(JSON.stringify({ limit: 100, items: [
+        { uid: 'C1', title: i18n('Einführung', 'Introduction'), semesterKey: '2026W', courseTypeKey: 'VO', courseClassificationKey: 'X', organisationUid: 'ORG1', semesterHours: 2, credits: 3, formattedCourseCode: '621.100', mainLanguageOfInstruction: 'DE' },
+        { uid: 'C2', title: i18n('Algorithmen', 'Algorithms'), semesterKey: '2026W', courseTypeKey: 'VO', courseClassificationKey: 'X', organisationUid: 'ORG1', semesterHours: 3, formattedCourseCode: '621.101' }] }));
+      return;
+    }
+    if (u.pathname === `${api}/courses/C1/description`) { res.end(JSON.stringify({ uid: 'C1', content: i18n('<p>Grundlagen</p>', '<p>The basics</p>') })); return; }
+    if (u.pathname === `${api}/lectureships`) { res.end(JSON.stringify({ items: [{ uid: 'L1', functionKey: 'V', personUid: 'P1', courseUid: 'C1', sort: 1, personClaims: { uid: 'P1', givenName: 'Anna', surname: 'Adam', titlePrefix: 'Dr.' } }] })); return; }
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise((r) => co.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${co.address().port}`;
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['uni.campusonline'] ?? {};
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'uni.campusonline': { course_api: base + api, token_url: `${base}/token`, client_id: 'wiki', client_secret: `secret-${run}`, insecure_http: true } } });
+  try {
+    await page.goto(`${BASE}/app/admin/campusonline`);
+    await page.getByText(/^(the connection is set up|die verbindung ist eingerichtet)\.$/i).waitFor();
+    await page.getByRole('button', { name: /^(test connection|verbindung testen)$/i }).click();
+    await page.getByText(/1 (types of course|typen von lehrveranstaltungen)/i).first().waitFor();
+    await a11y('CAMPUSonline administration');
+    const cat = await call('POST', '/api/v1/categories', { titles: { en: `Teaching ${run}` } });
+    const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'uni.campusonline.courses', title: `Courses ${run}`, body: { organisation_uids: ['ORG1'], semester_key: '2026W' } });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const table = page.locator('.ewco-table');
+    await table.waitFor();
+    assert.equal(await table.locator('tbody tr').count(), 2);
+    await page.getByRole('status').filter({ hasText: /2 (courses in|lehrveranstaltungen im) 2026W/i }).waitFor();
+    await a11y('courses of CAMPUSonline');
+    await table.getByRole('button', { name: /(details of|details zu) (introduction|einführung)/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByText(/^(the basics|grundlagen)$/i).waitFor();
+    await dlg.getByRole('listitem').filter({ hasText: 'Dr. Anna Adam' }).waitFor();
+    await a11y('details of a course of CAMPUSonline');
+    await dlg.getByRole('button', { name: /close|schließen/i }).first().click();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'uni.campusonline': before } });
+    co.close();
+  }
+});
+
+test('search engines: robots.txt and the sitemap as guests get them, an own closed path from the administration page', async () => {
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['site.seo'] ?? {};
+  // something guests may read: else robots.txt closes the whole wiki
+  const open = await call('POST', '/api/v1/categories', { titles: { en: `Open ${run}` } });
+  await call('POST', `/api/v1/categories/${open.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const pg = await call('POST', '/api/v1/elements', { category_id: open.id, type: 'core.html', lang: 'en', title: `For everybody ${run}`, body: { format: 'html', source: '<p>Hello</p>' } });
+  try {
+    await page.goto(`${BASE}/app/admin/seo`);
+    await page.getByTestId('seo-sitemap').waitFor();
+    const robots = page.getByTestId('seo-robots');
+    await robots.waitFor();
+    assert.match(await robots.innerText(), /^User-agent: \*/);
+    await a11y('search engine administration');
+    const box = page.getByRole('textbox', { name: /^(further closed addresses|weitere gesperrte adressen)/i });
+    await box.fill(`/closed-${run}/\nAllow: /`);
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
+    await page.getByRole('button', { name: /^(update the view|ansicht aktualisieren)$/i }).click();
+    await robots.filter({ hasText: `Disallow: /closed-${run}/` }).waitFor();
+    // what a search engine gets: the same file, without the line that is no path
+    const res = await page.request.get(`${BASE}/robots.txt`);
+    assert.equal(res.status(), 200);
+    const text = await res.text();
+    assert.ok(text.includes(`Disallow: /closed-${run}/\n`), text);
+    assert.ok(!/^Allow:/m.test(text), text);
+    assert.ok(text.includes(`\nSitemap: ${BASE}/sitemap.xml\n`), text);
+    const map = await page.request.get(`${BASE}/sitemap.xml`);
+    assert.equal(map.status(), 200);
+    const xml = await map.text();
+    const { urls } = await call('GET', `/api/v1/elements/${pg.id}`);
+    assert.ok(xml.includes(`<loc>${BASE}${urls.en}</loc>`), xml);
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'site.seo': before } });
+  }
+});
+
+test('search engines: a page and a category not to be indexed, with an own title and description', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Seen ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', lang: 'en', title: `Hours ${run}`, body: { format: 'html', source: '<p>Monday to Friday</p>' } });
+  // the part "Search engines" of the editor
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await page.locator('details.ew-seo-page > summary').click();
+  await page.getByLabel(/^(search engine title|suchmaschinen-titel)/i).fill(`When we are open ${run}`);
+  await page.getByLabel(/^(search engine description|suchmaschinen-beschreibung)/i).fill('Our hours.');
+  await page.getByRole('checkbox', { name: /^(do not show this page in search engines|diese seite nicht in suchmaschinen zeigen)$/i }).check();
+  await a11y('search engine settings in the editor');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+  // stored for the language being edited (the language of the interface)
+  const meta = await call('GET', `/api/v1/x/site.seo/elements/${el.id}/meta`);
+  const lang = Object.keys(meta.titles)[0];
+  assert.deepEqual(meta, { noindex: true, titles: { [lang]: `When we are open ${run}` }, descriptions: { [lang]: 'Our hours.' } });
+  // what a guest (and a search engine) gets
+  const guest = await browser.newContext();
+  try {
+    const res = await guest.request.get(`${BASE}/e/${el.id}`, { headers: { 'Accept-Language': lang } });
+    assert.equal(res.headers()['x-robots-tag'], 'noindex');
+    const html = await res.text();
+    assert.ok(html.includes(`<title>When we are open ${run} – `), html.slice(0, 2000));
+    assert.ok(html.includes('<meta name="robots" content="noindex">'));
+  } finally {
+    await guest.close();
+  }
+  // the tab "Search engines" of the category settings, saved with the settings
+  await page.goto(`${BASE}/c/${cat.id}/settings?tab=seo`);
+  await page.getByRole('tab', { name: /^(search engines|suchmaschinen)$/i, selected: true }).waitFor();
+  await page.getByRole('checkbox', { name: /^(do not show this category in search engines|diese kategorie nicht in suchmaschinen zeigen)$/i }).check();
+  await page.getByRole('tab', { name: /^(search engines|suchmaschinen) \((changed|geändert)\)$/i }).waitFor();
+  await a11y('search engine settings of a category');
+  await saveSettings();
+  assert.equal((await call('GET', `/api/v1/x/site.seo/categories/${cat.id}/meta`)).noindex, true);
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });

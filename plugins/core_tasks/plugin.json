@@ -1,0 +1,133 @@
+{
+  "id": "core.tasks",
+  "name": "Tasks",
+  "version": "1.0.0",
+  "description": "Element type that shows the pages of a category as tasks: a list by due date (filter by status, only mine) or a board by status, with quick entry, done with one click and moving without dragging. Tasks are normal pages with the properties status, priority, start, due date and assignees; the list brings their definitions. Assigning tasks to others needs the permission \"assign\".",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "element"
+  ],
+  "frontend": true,
+  "extends": [
+    "core.properties"
+  ],
+  "permissions": [
+    {
+      "key": "core.tasks.admin",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Task list administrator",
+      "description": "Everything for the task list: settings, permissions and all tasks.",
+      "presets": [
+        "manager"
+      ],
+      "implies": [
+        "core.tasks.manage",
+        "core.tasks.edit",
+        "core.tasks.delete",
+        "core.tasks.assign",
+        "core.tasks.contribute",
+        "core.tasks.write",
+        "core.tasks.edit_own",
+        "core.tasks.delete_own"
+      ]
+    },
+    {
+      "key": "core.tasks.manage",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Manage the task list",
+      "description": "Change the settings and permissions of the task list; includes changing and assigning all its tasks.",
+      "implies": [
+        "core.tasks.edit",
+        "core.tasks.delete",
+        "core.tasks.assign",
+        "core.tasks.contribute",
+        "core.tasks.write",
+        "core.tasks.edit_own",
+        "core.tasks.delete_own"
+      ]
+    },
+    {
+      "key": "core.tasks.edit",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Change all tasks",
+      "description": "Change all tasks of the list (status, dates, text) and move them within it.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "core.tasks.edit_own"
+      ]
+    },
+    {
+      "key": "core.tasks.delete",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Delete all tasks",
+      "description": "Delete all tasks of the list.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "core.tasks.delete_own"
+      ]
+    },
+    {
+      "key": "core.tasks.assign",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Assign tasks",
+      "description": "Give tasks to other people or take them away. Without it, people can only add or remove themselves.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "core.tasks.contribute",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Contribute tasks",
+      "description": "Add tasks and change and delete one's own tasks.",
+      "presets": [
+        "editor"
+      ],
+      "implies": [
+        "core.tasks.write",
+        "core.tasks.edit_own",
+        "core.tasks.delete_own"
+      ]
+    },
+    {
+      "key": "core.tasks.write",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Add tasks",
+      "description": "Add new tasks to the list.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "core.tasks.edit_own",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Change own tasks",
+      "description": "Change the tasks one added oneself.",
+      "presets": [
+        "editor"
+      ]
+    },
+    {
+      "key": "core.tasks.delete_own",
+      "scope": "category",
+      "instance": "core.tasks",
+      "label": "Delete own tasks",
+      "description": "Delete the tasks one added oneself.",
+      "presets": [
+        "editor"
+      ]
+    }
+  ]
+}

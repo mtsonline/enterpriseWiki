@@ -198,10 +198,50 @@ func companyProjects(d *demoRun, r *demoRefs) {
 	})
 }
 
+// companyTasks: a task list of the office move with a few tasks (plugin
+// core.tasks): list and board, assigned to people of the demo.
+func companyTasks(d *demoRun, r *demoRefs) {
+	d.optional("tasks", func() {
+		cat := d.category(r.projects, "Office move: tasks", "Büroumzug: Aufgaben", "What is left to do for the move.", "Was für den Umzug noch zu tun ist.", nil)
+		list := d.element(cat, "core.tasks", d.tr("Tasks of the office move", "Aufgaben des Büroumzugs"), d.perLang(func(tr trf) any {
+			return map[string]any{"category_id": cat, "recursive": true, "view": "list",
+				"intro": map[string]string{"format": "markdown", "source": tr("Every task is a page of this category. Tick a task when it is done; the board shows all tasks by status.",
+					"Jede Aufgabe ist eine Seite dieser Kategorie. Haken Sie eine Aufgabe ab, wenn sie erledigt ist; die Tafel zeigt alle Aufgaben nach Status.")}}
+		}), map[string]any{"position": 0})
+		if list == 0 {
+			return
+		}
+		day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+		tasks := []struct {
+			en, de, textEN, textDE, status, prio, who string
+			due                                       int
+		}{
+			{"Order the moving boxes", "Umzugskartons bestellen", "Two boxes per person, delivered to the old office.", "Zwei Kartons je Person, geliefert ins alte Büro.", "done", "normal", "anna", -5},
+			{"Book the moving company", "Umzugsfirma buchen", "Compare three offers and book the cheapest that can move on a Friday.", "Drei Angebote vergleichen und das günstigste buchen, das an einem Freitag umziehen kann.", "in_progress", "high", "ben", 3},
+			{"Label the network sockets", "Netzwerkdosen beschriften", "Every socket gets the number of the plan.", "Jede Dose bekommt die Nummer aus dem Plan.", "open", "normal", "david", 10},
+			{"Move the printers", "Drucker umziehen", "Waits for the network in the new office.", "Wartet auf das Netzwerk im neuen Büro.", "waiting", "low", "david", 14},
+			{"Plan the seating", "Sitzplan erstellen", "Teams sit together; quiet rooms stay free.", "Teams sitzen zusammen; Ruheräume bleiben frei.", "open", "high", "clara", -2},
+		}
+		for _, x := range tasks {
+			if d.err != nil {
+				break
+			}
+			values := map[string]any{"task_status": x.status, "task_priority": x.prio, "task_due": day(x.due)}
+			if uid := r.userIDs[x.who]; uid != 0 {
+				values["task_assignees"] = []int64{uid}
+			}
+			// on behalf of the list, as its quick entry does
+			d.page(cat, x.en, x.de, "<p>"+x.textEN+"</p>", "<p>"+x.textDE+"</p>",
+				map[string]any{"via": list, "fields": map[string]any{"core.properties": map[string]any{"values": values}}, "tags": []string{"demo"}})
+		}
+	})
+}
+
 // buildCompany: the content of the company with hints (after the tour, so
 // the hints can link to its stations).
 func buildCompany(d *demoRun, r *demoRefs) {
 	companyNews(d, r)
+	companyTasks(d, r)
 	companyEvents(d, r)
 	companyTeams(d, r)
 	companyFlows(d, r)
