@@ -53,6 +53,7 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'users', label: t('site.stats.users'), type: 'select', options: modes },
     { key: 'readers', label: t('site.stats.readers'), type: 'bool', help: t('site.stats.readers_help') },
     { key: 'respect_gpc', label: t('site.stats.respect_gpc'), type: 'bool', default: true, help: t('site.stats.respect_gpc_help') },
+    { key: 'exclude_groups', label: t('site.stats.exclude_groups'), type: 'groups' },
   ], t('site.stats.settings'));
   const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: String(n) })), '30', 'stats-days');
   const out = h('div', { 'aria-live': 'polite' });
