@@ -12421,6 +12421,58 @@ test('retention: thinning limits in the settings, checked order, apply now', asy
   }
 });
 
+test('CAMPUSonline: the administration page with the test, the element Courses with its list and the details of a course', async () => {
+  // CAMPUSonline for the test, after the OpenAPI description of the Course API (the Go test checks paging, caching and the rules)
+  const api = '/co/co-tm-core/course/api';
+  const i18n = (de, en) => ({ value: { DE: de, EN: en } });
+  const co = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    const u = new URL(req.url, 'http://x');
+    if (req.method === 'POST' && u.pathname === '/token') { req.resume(); res.end(JSON.stringify({ access_token: 'tok-e2e', token_type: 'Bearer', expires_in: 300 })); return; }
+    if (req.headers.authorization !== 'Bearer tok-e2e') { res.statusCode = 401; res.end('{}'); return; }
+    if (u.pathname === `${api}/course-types`) { res.end(JSON.stringify({ items: [{ key: 'VO', name: i18n('Vorlesung', 'Lecture'), shortName: i18n('VO', 'VO'), active: true, continuousAssessment: false }] })); return; }
+    if (u.pathname === `${api}/courses`) {
+      res.end(JSON.stringify({ limit: 100, items: [
+        { uid: 'C1', title: i18n('Einführung', 'Introduction'), semesterKey: '2026W', courseTypeKey: 'VO', courseClassificationKey: 'X', organisationUid: 'ORG1', semesterHours: 2, credits: 3, formattedCourseCode: '621.100', mainLanguageOfInstruction: 'DE' },
+        { uid: 'C2', title: i18n('Algorithmen', 'Algorithms'), semesterKey: '2026W', courseTypeKey: 'VO', courseClassificationKey: 'X', organisationUid: 'ORG1', semesterHours: 3, formattedCourseCode: '621.101' }] }));
+      return;
+    }
+    if (u.pathname === `${api}/courses/C1/description`) { res.end(JSON.stringify({ uid: 'C1', content: i18n('<p>Grundlagen</p>', '<p>The basics</p>') })); return; }
+    if (u.pathname === `${api}/lectureships`) { res.end(JSON.stringify({ items: [{ uid: 'L1', functionKey: 'V', personUid: 'P1', courseUid: 'C1', sort: 1, personClaims: { uid: 'P1', givenName: 'Anna', surname: 'Adam', titlePrefix: 'Dr.' } }] })); return; }
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise((r) => co.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${co.address().port}`;
+  const before = (await call('GET', '/api/v1/admin/settings')).config.plugin_settings?.['uni.campusonline'] ?? {};
+  await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'uni.campusonline': { course_api: base + api, token_url: `${base}/token`, client_id: 'wiki', client_secret: `secret-${run}`, insecure_http: true } } });
+  try {
+    await page.goto(`${BASE}/app/admin/campusonline`);
+    await page.getByText(/^(the connection is set up|die verbindung ist eingerichtet)\.$/i).waitFor();
+    await page.getByRole('button', { name: /^(test connection|verbindung testen)$/i }).click();
+    await page.getByText(/1 (types of course|typen von lehrveranstaltungen)/i).first().waitFor();
+    await a11y('CAMPUSonline administration');
+    const cat = await call('POST', '/api/v1/categories', { titles: { en: `Teaching ${run}` } });
+    const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'uni.campusonline.courses', title: `Courses ${run}`, body: { organisation_uids: ['ORG1'], semester_key: '2026W' } });
+    await page.goto(`${BASE}/e/${el.id}`);
+    await idle();
+    const table = page.locator('.ewco-table');
+    await table.waitFor();
+    assert.equal(await table.locator('tbody tr').count(), 2);
+    await page.getByRole('status').filter({ hasText: /2 (courses in|lehrveranstaltungen im) 2026W/i }).waitFor();
+    await a11y('courses of CAMPUSonline');
+    await table.getByRole('button', { name: /(details of|details zu) (introduction|einführung)/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByText(/^(the basics|grundlagen)$/i).waitFor();
+    await dlg.getByRole('listitem').filter({ hasText: 'Dr. Anna Adam' }).waitFor();
+    await a11y('details of a course of CAMPUSonline');
+    await dlg.getByRole('button', { name: /close|schließen/i }).first().click();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { plugin_settings: { 'uni.campusonline': before } });
+    co.close();
+  }
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });

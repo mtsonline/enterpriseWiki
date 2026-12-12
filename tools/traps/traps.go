@@ -6389,4 +6389,33 @@ var traps = []trap{
 		New:  "\tif true {",
 		Pkg:  "./internal/server/", Tests: "^TestPDFBook$",
 	},
+	// ---------------------------------------------------------------- CAMPUSonline
+	{
+		ID: "campusonline.open-door", About: "the details of any course of CAMPUSonline are passed on, not only of the courses in the list of the element",
+		File: "plugins/uni_campusonline/courses.go",
+		Old:  "\tif course == nil {\n\t\t// only courses of the list",
+		New:  "\tif course == nil && false {\n\t\t// only courses of the list",
+		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
+	},
+	{
+		ID: "campusonline.unsafe-text", About: "the description of a course from CAMPUSonline is passed on without sanitizing",
+		File: "plugins/uni_campusonline/courses.go",
+		Old:  "HTML: core_html.ToHTML(&core_html.Body{Format: \"html\", Source: src})}",
+		New:  "HTML: src + core_html.ToHTML(&core_html.Body{})}",
+		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
+	},
+	{
+		ID: "campusonline.no-cache", About: "every view of a list asks CAMPUSonline again (the answers are not kept)",
+		File: "plugins/uni_campusonline/client.go",
+		Old:  "\tif raw, ok := c.cache.get(u); ok {",
+		New:  "\tif raw, ok := c.cache.get(u); ok && false {",
+		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
+	},
+	{
+		ID: "campusonline.http", About: "the client secret is sent over plain http without the switch for test systems",
+		File: "plugins/uni_campusonline/plugin.go",
+		Old:  "!(parsed.Scheme == \"https\" || (insecure && parsed.Scheme == \"http\"))",
+		New:  "!(parsed.Scheme == \"https\" || parsed.Scheme == \"http\")",
+		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
+	},
 }

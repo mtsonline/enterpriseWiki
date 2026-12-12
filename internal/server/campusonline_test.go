@@ -28,7 +28,9 @@ const coClient, coSecret = "wiki-client", "secret-of-the-test-client"
 
 func newFakeCampusOnline(t *testing.T) *fakeCampusOnline {
 	f := &fakeCampusOnline{pageSize: 2}
-	i18n := func(de, en string) map[string]any { return map[string]any{"value": map[string]string{"DE": de, "EN": en}} }
+	i18n := func(de, en string) map[string]any {
+		return map[string]any{"value": map[string]string{"DE": de, "EN": en}}
+	}
 	courses := []map[string]any{
 		{"uid": "C1", "title": i18n("Einführung in die Informatik", "Introduction to Computer Science"), "semesterKey": "2026W", "courseTypeKey": "VO",
 			"courseClassificationKey": "X", "organisationUid": "ORG1", "semesterHours": 2, "credits": 3.0, "formattedCourseCode": "621.100", "mainLanguageOfInstruction": "DE"},
