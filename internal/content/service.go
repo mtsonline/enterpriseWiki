@@ -71,6 +71,7 @@ type Service struct {
 	publishOptions map[string]publishOption
 	fields         map[string]elementField
 	headHooks      []pageHeadHook
+	redirectors    []redirector
 }
 
 // New creates the content service.

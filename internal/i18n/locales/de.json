@@ -1181,6 +1181,8 @@
  "settings.remove_image": "Bild entfernen",
  "settings.prerender": "Inhalte für Gäste vorab auf dem Server erzeugen",
  "settings.prerender_help": "Suchmaschinen, Link-Vorschauen und Besucher ohne JavaScript erhalten Titel, Beschreibung und den Seiteninhalt direkt im HTML.",
+ "settings.crawler_api_closed": "API für Suchmaschinen sperren",
+ "settings.crawler_api_closed_help": "robots.txt bittet Suchmaschinen, /api/ nicht zu lesen. Sie sehen dann das HTML einer Seite für Gäste, können beim Darstellen aber Inhalt und Bilder nicht laden. Auch das Plugin Sichtbarkeit für Suchmaschinen kann die API selbst sperren.",
  "settings.preview_image": "Vorschaubild der Website",
  "settings.preview_image_help": "Für Link-Vorschauen von Seiten ohne eigenes Bild, z. B. Ihr Logo oder ein Titelbild (empfohlen: 1200 × 630 Pixel).",
  "settings.guest_view_path": "Gast-Ansicht prüfen für Pfad",

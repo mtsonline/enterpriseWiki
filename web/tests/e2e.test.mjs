@@ -7231,7 +7231,7 @@ test('newsletter sign-up (external): the browser sends the address straight to a
     assert.deepEqual((await call('GET', '/api/v1/admin/settings')).config.media.form_allow, ['https://news.example.com']);
     const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Newsletter ${run}` } })).id;
     const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Newsletter ${run}`,
-      body: { format: 'markdown', source: ':::newsletter{address="https://news.example.com/subscribe" title="Our newsletter" hidden="list=7" name_field="FNAME" privacy="https://news.example.com/privacy"}\nOnce a month.\n:::\n' } });
+      body: { format: 'markdown', source: ':::newsletter-signup-external{address="https://news.example.com/subscribe" title="Our newsletter" hidden="list=7" name_field="FNAME" privacy="https://news.example.com/privacy"}\nOnce a month.\n:::\n' } });
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
     const box = page.getByRole('region', { name: 'Our newsletter' });
@@ -12569,6 +12569,35 @@ test('task list: quick entry, done with one click, board without dragging, only 
   await a11y('task board');
   const tasks = await call('GET', `/api/v1/x/core.tasks/elements/${list.id}/tasks?status=in_progress&lang=en`);
   assert.deepEqual(tasks.rows.map((x) => x.title), [`Print the agenda ${run}`]);
+  // a person who may only read the list completes the task assigned to her
+  // (permission "complete tasks assigned to oneself")
+  const name = `doer${run}`;
+  const u = await call('POST', '/api/v1/admin/users', { username: name, password: 'Doer-Passw0rd-1!', display_name: `Doer ${run}` });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
+  await call('PUT', `/api/v1/elements/${list.id}/rights`, { rules: [{ subject_type: 'user', subject_id: u.id, actions: ['core.tasks.complete_assigned'] }] });
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Water the plants ${run}`, due: '2040-01-05', assignees: [u.id] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => errors.push(`tasks of an assignee: ${e.message}`));
+    await p2.goto(BASE + '/app/login?local=1');
+    await p2.locator('input[name=username]').fill(name);
+    await p2.locator('input[type=password]').fill('Doer-Passw0rd-1!');
+    await p2.keyboard.press('Enter');
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
+    await p2.goto(BASE + `/e/${list.id}`);
+    const t2 = p2.locator('.ewt-table');
+    await t2.waitFor();
+    const mine = p2.getByRole('checkbox', { name: new RegExp(`(mark “Water the plants ${run}” as done|„Water the plants ${run}“ als erledigt markieren)`, 'i') });
+    assert.equal(await mine.isEnabled(), true);
+    // a task of somebody else stays closed to her
+    assert.equal(await p2.getByRole('checkbox', { name: new RegExp(`Order chairs ${run}`) }).isEnabled(), false);
+    await a11y('task list of an assignee', p2);
+    await mine.check();
+    await t2.locator('tbody th a', { hasText: `Water the plants ${run}` }).waitFor({ state: 'detached' });
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('CAMPUSonline: the administration page with the test, the element Courses with its list and the details of a course', async () => {
@@ -12649,6 +12678,12 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
     assert.ok(text.includes(`Disallow: /closed-${run}/\n`), text);
     assert.ok(!/^Allow:/m.test(text), text);
     assert.ok(text.includes(`\nSitemap: ${BASE}/sitemap.xml\n`), text);
+    assert.ok(!text.includes('/api/'), text);
+    // close the API to search engines in the plugin
+    await page.getByRole('checkbox', { name: /^(close the api to search engines|api für suchmaschinen sperren)$/i }).check();
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
+    assert.ok((await (await page.request.get(`${BASE}/robots.txt`)).text()).includes('Disallow: /api/\n'));
     const map = await page.request.get(`${BASE}/sitemap.xml`);
     assert.equal(map.status(), 200);
     const xml = await map.text();
@@ -12697,6 +12732,38 @@ test('search engines: a page and a category not to be indexed, with an own title
   await a11y('search engine settings of a category');
   await saveSettings();
   assert.equal((await call('GET', `/api/v1/x/site.seo/categories/${cat.id}/meta`)).noindex, true);
+});
+
+test('search engines: an own redirect added and removed on the administration page', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Moved ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', lang: 'en', title: `New home ${run}`, body: { format: 'html', source: '<p>Here now</p>' } });
+  await page.goto(`${BASE}/app/admin/seo`);
+  const add = page.getByRole('form', { name: /^(add redirect|weiterleitung anlegen)$/i });
+  await add.getByLabel(/^(old address|alte adresse)/i).fill(`/old-${run}.html`);
+  await add.getByLabel(/^(target|ziel)/i).fill(`/e/${el.id}`);
+  await add.getByRole('button', { name: /^(add redirect|weiterleitung anlegen)$/i }).click();
+  const table = page.getByTestId('seo-redirects');
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor();
+  await a11y('own redirects');
+  const res = await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 });
+  assert.equal(res.status(), 301);
+  const { url } = await call('GET', `/api/v1/elements/${el.id}?lang=en`);
+  assert.equal(res.headers().location, url);
+  await table.getByRole('button', { name: new RegExp(`(remove the redirect from|weiterleitung von) /old-${run}\\.html`, 'i') }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor({ state: 'detached' });
+  assert.equal((await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 })).status(), 404);
+  // an import: a line with an error adds nothing and is named; then all lines
+  const imp = page.getByRole('form', { name: /^(import redirects|weiterleitungen einlesen)$/i });
+  const csv = imp.getByLabel(/^(redirects as csv|weiterleitungen als csv)/i);
+  await csv.fill(`/imp-${run}.html,/e/${el.id}\n/bad-${run},https://evil.example.com/\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await imp.getByText(/^(line 2|zeile 2):/i).waitFor();
+  await csv.fill(`/imp-${run}.html,/e/${el.id},302\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/imp-${run}.html` }).waitFor();
+  assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
 });
 
 test('no JavaScript errors occurred', () => {

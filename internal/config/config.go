@@ -694,6 +694,12 @@ type UI struct {
 	// Prerender embeds the content of a page as plain HTML for guests
 	// (search engines, visitors without JavaScript). Default true.
 	Prerender bool `yaml:"prerender" json:"prerender"`
+	// CrawlerAPIClosed asks search engines not to read the API (robots.txt
+	// of the plugin site.seo). Open by default: a search engine that
+	// renders a page loads its content and pictures from there (decision
+	// of the project owner, 12.12.2026: set here and, below that, in the
+	// plugin).
+	CrawlerAPIClosed bool `yaml:"crawler_api_closed,omitempty" json:"crawler_api_closed"`
 	// PlainEmails delivers e-mail addresses in content as they are. Default
 	// false: they are hidden from robots that collect them (encoded in the
 	// HTML, put together by the browser; "name (at) example.com" without

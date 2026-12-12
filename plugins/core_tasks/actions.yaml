@@ -39,3 +39,23 @@ actions:
         path_params_json: '{"id": "${given.core.elements.create#task_list.id}"}'
         body_json: '{"title": "Prepare the meeting ${unique}", "due": "2040-03-01", "priority": "high"}'
         status: 201
+  - id: core.tasks.status
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "tasks/{id}/status"
+    success_status: 200
+    summary:
+      text:
+        en: Change the status of a task (who may change it, or the people it is assigned to with "complete tasks assigned to oneself")
+        de: Status einer Aufgabe ändern (wer sie ändern darf, oder die Zuständigen mit „Eigene Zuweisungen erledigen“)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    body:
+      json: '{"type": "object", "required": ["status"], "properties": {"status": {"type": "string", "maxLength": 100}}}'
+    safety: {changes: true}
+    cli: {command: [tasks, status], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#task_list', 'core.tasks.create#default']
+        path_params_json: '{"id": "${given.core.tasks.create#default.id}"}'
+        body_json: '{"status": "done"}'

@@ -743,29 +743,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
-		if err != nil {
+		if err := p.apply(ctx, id, cat, typ, raw); err != nil {
 			return nil, err
-		}
-		if ch != nil {
-			before, _ := p.load(ctx, host.DB, []int64{id})
-			err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
-				// acl: internal – row lock after the check
-				if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
-					return err
-				}
-				if err := p.store(ctx, tx, id, ch); err != nil {
-					return err
-				}
-				if host.Webhooks != nil { // with the change: webhooks and workflows ("status becomes …")
-					host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
-						Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
-				}
-				return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
-			})
-			if err != nil {
-				return nil, err
-			}
 		}
 		lang := r.URL.Query().Get("lang")
 		items, err := p.visible(ctx, id, cat, typ, lang, true)
@@ -846,6 +825,59 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 		}
 	}
 	return out, nil
+}
+
+// apply checks the values raw ({"values": {…}}) of element id as in the
+// editor (types, guards, who may change a property) and stores them with
+// their audit entry and webhooks in one transaction. The caller checked
+// the right to change the element.
+func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) error {
+	host := p.host
+	ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
+	if err != nil || ch == nil {
+		return err
+	}
+	before, _ := p.load(ctx, host.DB, []int64{id})
+	return db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+		// acl: internal – row lock after the check
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
+			return err
+		}
+		if err := p.store(ctx, tx, id, ch); err != nil {
+			return err
+		}
+		if host.Webhooks != nil { // with the change: webhooks and workflows ("status becomes …")
+			host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
+				Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
+		}
+		return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
+	})
+}
+
+// SetValues changes properties of an element for a plugin that checked
+// the caller's right to do so itself (e.g. the status of a task changed
+// by the person it is assigned to, core.tasks): the values are checked as
+// in the editor and stored with audit entry and webhooks in one
+// transaction. The caller must be allowed to view the element.
+func SetValues(ctx context.Context, elementID int64, values map[string]json.RawMessage) error {
+	p := instances.Get(ctx)
+	if p == nil {
+		return apperr.NotFound("plugin core.properties")
+	}
+	cat, err := p.host.Content.ElementAccess(ctx, elementID, acl.View)
+	if err != nil {
+		return err
+	}
+	var typ string
+	// acl: checked above (ElementAccess)
+	if err := p.host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, elementID).Scan(&typ); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(map[string]any{"values": values})
+	if err != nil {
+		return err
+	}
+	return p.apply(ctx, elementID, cat, typ, raw)
 }
 
 func readBody(r *http.Request) (json.RawMessage, error) {
