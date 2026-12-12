@@ -28,6 +28,8 @@ id: acme.board
 version: 1.2.0
 name: {text: {en: Board}}
 sdk: ">=1.0"
+requires: [host@1]
+optional: [people@1]
 notification_kinds:
   - kind: acme.board.assigned
     label: {text: {en: A card was assigned to you, de: Ihnen wurde eine Karte zugewiesen}}
@@ -75,6 +77,12 @@ func TestRefused(t *testing.T) {
 		"builtin command":            {"    examples:\n", "    cli: {command: [board], builtin: true}\n    examples:\n"},
 		"changing GET":               {"    examples:\n", "    safety: {changes: true}\n    examples:\n"},
 		"foreign notification kind":  {"kind: acme.board.assigned", "kind: other.assigned"},
+		"capability without version": {"requires: [host@1]", "requires: [host]"},
+		"capability version zero":    {"requires: [host@1]", "requires: [host@0]"},
+		"capability upper case":      {"requires: [host@1]", "requires: [Host@1]"},
+		"capability twice":           {"optional: [people@1]", "optional: [host@1]"},
+		"capability repeated":        {"requires: [host@1]", "requires: [host@1, host@1]"},
+		"service lower case":         {"optional: [people@1]", "optional: [people@1]\nserves: [elementTypes]"},
 		"notification kind no label": {"    label: {text: {en: A card was assigned to you, de: Ihnen wurde eine Karte zugewiesen}}\n", ""},
 	} {
 		raw := strings.Replace(base, change[0], change[1], 1)

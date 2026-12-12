@@ -2,7 +2,7 @@
 
 An **SDK plugin** runs as a process of its own, confined by the wiki, and talks to the wiki only through the stable contract `ewiki.plugin.v1` (gRPC over Unix sockets). It uses only the SDK in `sdk/` (its own Go module under Apache-2.0), never the wiki's internal packages. Core plugins, which are compiled into the wiki, are described in [plugins.md](plugins.md).
 
-**State:** SDK plugins run in the **development mode** of a wiki: the administrator enters the program and its manifest in `config.yaml`. Packages, signatures and installation from the interface come later. The host offers the basic calls (permissions, settings, license, status, translations) and forwards requests to the plugin's actions. Access to content, files, people and the other extension points of the contract is not available yet. The roadmap lists the next steps.
+**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions) and `events@1` (events of the wiki; consequences go through the outbox of the own database). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Access to content, files, people and the other extension points of the contract is not available yet. The roadmap lists the next steps.
 
 ## What you need
 
@@ -73,7 +73,9 @@ func main() {
 
 - **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
 - **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
-- **`grants`:** what the plugin asks the administrator for, each with a `reason`. Today these are network targets: `net:api.example.com` (port 443) or `net:api.example.com:8443`.
+- **`grants`:** what the plugin asks the administrator for, each with a `reason`: network targets such as `net:api.example.com` (port 443) or `net:api.example.com:8443`, and the grants of the outbox and of events (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`).
+- **`requires`, `optional`:** the capabilities the plugin needs, such as `host@1`, and those it uses if present. A plugin whose `requires` names a capability the wiki does not offer does not start; the administration shows the reason, and a package with it is refused when it is submitted. The plugin learns the offered capabilities in the handshake (`Host.Capabilities`).
+- **`serves`:** extension services of the plugin. The host calls none of them yet, so a manifest with `serves` is refused for now.
 - **`settings`:** a JSON schema of the plugin's settings. The administration builds its form from it.
 - **`actions`:** the plugin's API, see below.
 
@@ -133,7 +135,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 - **Permissions:** `CheckPermission(s)` for keys of the core and of the plugin, globally or on a category or element of the request's site.
 - **Settings:** `GetSettings` gives the plugin's own settings, secrets included, and its limits. The host has checked them against the schema; `ValidateSettings` adds the plugin's own rules, and `SettingsChanged` reports a change on every node.
-- **License, status, translations:** `GetLicense`, `Status` and `Translate`.
+- **License, status, translations:** `GetLicense`, `Status` and `Translate` are part of the contract, but the wiki answers them with *unimplemented* for now.
 - **Other servers:** `Host.HTTPClient(timeout)` goes through the host's proxy and reaches only the confirmed `net:` targets. A plugin cannot open TCP connections of its own.
 
 ## Own database

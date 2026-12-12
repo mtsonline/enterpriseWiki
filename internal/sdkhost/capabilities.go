@@ -1,0 +1,22 @@
+package sdkhost
+
+import "slices"
+
+// capabilities are the services of the host a plugin can rely on, as the
+// manifest names them (requires, optional). Only a service the host
+// registers is listed: a plugin that requires anything else does not
+// start (concept P2: "if something is missing, the plugin does not start,
+// and the administration shows why"). Calls of a listed service that the
+// wiki does not answer yet say so plainly (codes.Unimplemented), never
+// with a made-up answer; docs/*/developer/sdk-plugins.md names them.
+var capabilities = []string{
+	"actions@1", // requests to the plugin's actions (Plugin.HandleRequest)
+	"events@1",  // Events.Subscribe; consequences go through the outbox of the own database
+	"host@1",    // Host: handshake, settings, permission checks
+}
+
+// Capabilities returns the services of the host, sorted.
+func Capabilities() []string { return slices.Clone(capabilities) }
+
+// Offers reports whether the host offers the capability.
+func Offers(capability string) bool { return slices.Contains(capabilities, capability) }

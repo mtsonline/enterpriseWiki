@@ -2,7 +2,7 @@
 
 Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und spricht mit dem Wiki nur über den stabilen Vertrag `ewiki.plugin.v1` (gRPC über Unix-Sockets). Es nutzt nur das SDK in `sdk/` (eigenes Go-Modul unter Apache-2.0), nie die internen Pakete des Wikis. Core-Plugins, die ins Wiki kompiliert werden, beschreibt [plugins.md](plugins.md).
 
-**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis: Die Administration trägt Programm und Manifest in `config.yaml` ein. Pakete, Signaturen und die Installation über die Oberfläche folgen später. Der Wirt bietet die Grundaufrufe (Rechte, Einstellungen, Lizenz, Status, Übersetzungen) und leitet Anfragen an die Aktionen des Plugins weiter. Zugriff auf Inhalte, Dateien, Personen und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
+**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins) und `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Zugriff auf Inhalte, Dateien, Personen und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
 
 ## Was Sie brauchen
 
@@ -73,7 +73,9 @@ func main() {
 
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
-- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`. Heute sind das Ziele im Netz: `net:api.example.com` (Port 443) oder `net:api.example.com:8443`.
+- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`: Ziele im Netz wie `net:api.example.com` (Port 443) oder `net:api.example.com:8443` und die Freigaben für den Ausgang und für Ereignisse (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`).
+- **`requires`, `optional`:** die Fähigkeiten, die das Plugin braucht, zum Beispiel `host@1`, und die es nutzt, wenn es sie gibt. Nennt `requires` eine Fähigkeit, die das Wiki nicht bietet, startet das Plugin nicht. Die Administration zeigt den Grund, und ein Paket damit wird schon beim Einreichen abgelehnt. Welche Fähigkeiten es gibt, erfährt das Plugin im Handschlag (`Host.Capabilities`).
+- **`serves`:** Erweiterungsdienste des Plugins. Der Wirt ruft noch keinen davon auf. Ein Manifest mit `serves` wird deshalb vorerst abgelehnt.
 - **`settings`:** ein JSON-Schema der Einstellungen. Die Administration baut daraus ihr Formular.
 - **`actions`:** die API des Plugins, siehe unten.
 
@@ -133,7 +135,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 - **Rechte:** `CheckPermission(s)` für Rechte des Kerns und des Plugins, global oder auf einer Kategorie oder einem Element der Site der Anfrage.
 - **Einstellungen:** `GetSettings` liefert die eigenen Einstellungen des Plugins, mit Geheimnissen, und seine Grenzen. Der Wirt hat sie nach dem Schema geprüft; `ValidateSettings` ergänzt die eigenen Regeln des Plugins, und `SettingsChanged` meldet eine Änderung auf jedem Knoten.
-- **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate`.
+- **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate` gehören zum Vertrag, das Wiki antwortet darauf aber vorerst mit *unimplemented*.
 - **Andere Server:** `Host.HTTPClient(timeout)` geht über den Proxy des Wirts und erreicht nur die bestätigten Ziele aus `net:`. Eigene TCP-Verbindungen kann ein Plugin nicht öffnen.
 
 ## Eigene Datenbank

@@ -54,6 +54,11 @@ var (
 	}
 	placeholder = regexp.MustCompile(`\$\{[^}]+\}`)
 	methods     = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
+	// capability: a service of the host and its major version
+	// ("people@1", "content.element_types@1").
+	capability = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[1-9][0-9]{0,3}$`)
+	// service: an extension service of the plugin ("ElementTypes").
+	service = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,63}$`)
 )
 
 // Load reads plugin.yaml and checks it.
@@ -91,6 +96,7 @@ func Check(m *pluginv1.Manifest) error {
 		c.names(m)
 		c.actions(m)
 		c.grants(m)
+		c.capabilities(m)
 		c.schemas(m.ProtoReflect(), "")
 	}
 	if len(c.errs) == 0 {
@@ -184,6 +190,31 @@ func (c *checker) names(m *pluginv1.Manifest) {
 			c.fail("event subscription %q: not a valid type", t)
 		}
 	}
+}
+
+// capabilities: what the plugin needs of the host (requires, optional)
+// and the extension services it offers (serves) are well-formed and named
+// once. Whether the host offers them is the host's check.
+func (c *checker) capabilities(m *pluginv1.Manifest) {
+	list := func(what string, names []string, valid *regexp.Regexp, seen map[string]string) {
+		if len(names) > maxEntries {
+			c.fail("%s: more than %d entries", what, maxEntries)
+			return
+		}
+		for _, n := range names {
+			switch {
+			case !valid.MatchString(n):
+				c.fail("%s %q: not a valid name", what, n)
+			case seen[n] != "":
+				c.fail("%s %q: already in %s", what, n, seen[n])
+			}
+			seen[n] = what
+		}
+	}
+	caps := map[string]string{}
+	list("requires", m.GetRequires(), capability, caps)
+	list("optional", m.GetOptional(), capability, caps)
+	list("serves", m.GetServes(), service, map[string]string{})
 }
 
 // actions: ids in the namespace, paths inside the plugin's part of the API.

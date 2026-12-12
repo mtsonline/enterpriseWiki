@@ -4531,6 +4531,20 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckSupported$",
 	},
 	{
+		ID: "sdkplugins.requires-ignored", About: "an SDK plugin starts although the wiki lacks a capability it requires",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "\t\tif !sdkhost.Offers(c) {",
+		New:  "\t\tif !sdkhost.Offers(c) && false {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckCapabilities$",
+	},
+	{
+		ID: "sdk.manifest-capability-syntax", About: "the manifest loader lets a capability without version through",
+		File: "sdk/manifest/manifest.go",
+		Old:  "\tcapability = regexp.MustCompile(`^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[1-9][0-9]{0,3}$`)",
+		New:  "\tcapability = regexp.MustCompile(`^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*(@[1-9][0-9]{0,3})?$`)",
+		Pkg:  "github.com/mtsonline/enterprisewiki/sdk/manifest", Tests: "^TestRefused$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",

@@ -221,7 +221,7 @@ func (e *entry) load(seen map[string]bool) error {
 	if err := checkNet(mf, e.conf.Net); err != nil {
 		return err
 	}
-	if err := checkSupported(mf); err != nil {
+	if err := CheckSupported(mf); err != nil {
 		return err
 	}
 	if err := checkEvents(mf, e.conf.Grants); err != nil {
@@ -469,11 +469,23 @@ func notifyKinds(mf *pluginv1.Manifest) []string {
 	return out
 }
 
-// checkSupported refuses what the contract describes but this host does
-// not enforce yet: a plugin must never rely on a check that does not run
-// (an inbound endpoint whose signature nobody verifies, a body limit of
-// its own).
-func checkSupported(mf *pluginv1.Manifest) error {
+// CheckSupported refuses what the contract describes but this host does
+// not offer or enforce yet: a plugin must never rely on something that
+// does not run (a required capability the host lacks, an extension
+// service it never calls, an inbound endpoint whose signature nobody
+// verifies, a body limit of its own).
+func CheckSupported(mf *pluginv1.Manifest) error {
+	for _, c := range mf.GetRequires() {
+		if !sdkhost.Offers(c) {
+			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
+		}
+	}
+	// The host calls no extension service of a plugin yet (only the
+	// mandatory Plugin service): a plugin that serves one would wait for
+	// calls that never come.
+	if s := mf.GetServes(); len(s) > 0 {
+		return fmt.Errorf("serves %s: extension services are not supported for SDK plugins yet", strings.Join(s, ", "))
+	}
 	for _, a := range mf.GetActions() {
 		switch {
 		case a.GetCategory() == pluginv1.Action_CATEGORY_PROTOCOL || a.GetInbound() != nil:
