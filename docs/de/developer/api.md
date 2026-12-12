@@ -442,6 +442,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/elements/{id}/revisions/{lang}/{rev}` |
 | `GET` | `/api/v1/elements/{id}/types` |
 | `PUT` | `/api/v1/elements/{id}/type` |
+| `GET` | `/api/v1/elements/{id}/lifecycle` |
+| `PUT` | `/api/v1/elements/{id}/lifecycle` |
+| `DELETE` | `/api/v1/elements/{id}/lifecycle` |
 | `POST` | `/api/v1/elements/{id}/restore` |
 | `POST` | `/api/v1/elements/{id}/view` |
 | `GET` | `/api/v1/elements` |

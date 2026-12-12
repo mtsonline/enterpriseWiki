@@ -5346,6 +5346,37 @@ test('change type: a page becomes shared notes from the edit mode, with a new ve
   }
 });
 
+test('expiry date: set in the edit mode with an action, shown on the button, removed again', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Expiry ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Offer ${run}`, body: { format: 'markdown', source: 'Valid until spring' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  try {
+    await page.getByRole('button', { name: /^(expiry date|ablaufdatum)$/i }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(date and time|datum und uhrzeit)/i).fill('2040-03-01T09:30');
+    await dlg.getByLabel(/^(then|dann)$/i).selectOption('tag');
+    await dlg.getByLabel(/^(tag|schlagwort)$/i).fill('expired');
+    await a11y('dialog of the expiry date');
+    await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByRole('button', { name: /^(expires|läuft ab) /i }).waitFor();
+    const l = (await call('GET', `/api/v1/elements/${el.id}/lifecycle`)).lifecycle;
+    assert.equal(l.action, 'tag');
+    assert.equal(l.tag, 'expired');
+    assert.equal(new Date(l.due_at).getFullYear(), 2040);
+    // removed again
+    await page.getByRole('button', { name: /^(expires|läuft ab) /i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(remove the expiry date|ablaufdatum entfernen)$/i }).click();
+    await page.getByRole('button', { name: /^(expiry date|ablaufdatum)$/i }).waitFor();
+    assert.equal((await call('GET', `/api/v1/elements/${el.id}/lifecycle`)).lifecycle, null);
+  } finally {
+    const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+    if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+  }
+});
+
 test('page from another category: shows the original, editing goes to the original and comes back, on the start page', async () => {
   const a = await call('POST', '/api/v1/categories', { titles: { en: `Source ${run}` } });
   const b = await call('POST', '/api/v1/categories', { titles: { en: `Shown ${run}` } });
