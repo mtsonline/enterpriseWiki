@@ -136,6 +136,12 @@ func TestConsentPurposes(t *testing.T) {
 	if len(site.Consent.Purposes) != 1 || site.Consent.Purposes[0].ID != testPurpose {
 		t.Fatalf("site: %+v", site)
 	}
+	// nor does one that sends other purposes only: the version stays 2
+	admin.must("PUT", "/api/v1/admin/consent", map[string]any{"purposes": map[string]any{}}, nil, 200)
+	rita.must("GET", "/api/v1/me/consent", nil, &m, 200)
+	if len(m.Purposes) != 1 || m.Purposes[0].Version != 2 {
+		t.Fatalf("purposes left out: %+v", m)
+	}
 	// switched off: nothing is given, whatever was chosen
 	rita.must("POST", "/api/v1/me/consent", map[string]any{"kind": "purpose", "purpose": testPurpose, "version": 2, "granted": true}, nil, 200)
 	if !given("") {

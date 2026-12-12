@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -205,11 +206,15 @@ func (s *Server) routesConsent() {
 		if in.Cookies.Version < before.Cookies.Version || in.Privacy.Version < before.Privacy.Version {
 			return nil, apperr.BadRequest("a version cannot go down; to ask everybody again, raise it")
 		}
-		// a request without purposes (older clients) keeps them as they are
+		// purposes a request leaves out (older clients, or only some sent)
+		// keep their settings: a version must never get lost, or old
+		// consents would count again once the purpose is back
+		sent := in.Purposes
+		in.Purposes = maps.Clone(before.Purposes)
 		if in.Purposes == nil {
-			in.Purposes = before.Purposes
+			in.Purposes = map[string]config.ConsentPurpose{}
 		}
-		for id, p := range in.Purposes {
+		for id, p := range sent {
 			for _, m := range []map[string]string{p.Title, p.Text} {
 				for l, t := range m {
 					if m[l] = strings.TrimSpace(t); m[l] == "" {

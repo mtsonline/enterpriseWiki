@@ -4594,6 +4594,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
 	},
 	{
+		ID: "consent.purpose-dropped", About: "settings of purposes a request leaves out are lost, with their version",
+		File: "internal/server/consent.go",
+		Old:  "\t\tin.Purposes = maps.Clone(before.Purposes)\n",
+		New:  "\t\tin.Purposes = nil\n\t\t_ = maps.Clone(before.Purposes)\n",
+		Pkg:  "./internal/server/", Tests: "^TestConsentPurposes$",
+	},
+	{
 		ID: "consent.purpose-off", About: "a purpose the administration switched off still counts as agreed",
 		File: "internal/consent/consent.go",
 		Old:  "\t\tif !ok || !set.Enabled {",
