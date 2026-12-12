@@ -1661,5 +1661,6 @@
  "choose whether you agree (granted: true or false)": "Wählen Sie, ob Sie zustimmen (granted: true oder false)",
  "not the id of a purpose": "keine Kennung eines Zwecks",
  "purpose not found": "Zweck nicht gefunden",
- "the text of this consent has changed; please read the current version": "Der Text dieser Einwilligung hat sich geändert; bitte lesen Sie die aktuelle Fassung"
+ "the text of this consent has changed; please read the current version": "Der Text dieser Einwilligung hat sich geändert; bitte lesen Sie die aktuelle Fassung",
+ "kind is element or category, id a number": "kind ist element oder category, id eine Zahl"
 }
