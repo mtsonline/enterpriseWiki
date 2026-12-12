@@ -137,8 +137,13 @@ func TestConsentPurposes(t *testing.T) {
 		t.Fatalf("site: %+v", site)
 	}
 	// switched off: nothing is given, whatever was chosen
+	rita.must("POST", "/api/v1/me/consent", map[string]any{"kind": "purpose", "purpose": testPurpose, "version": 2, "granted": true}, nil, 200)
+	if !given("") {
+		t.Fatal("not given after agreeing to the new version")
+	}
 	admin.must("PUT", "/api/v1/admin/consent", map[string]any{"purposes": map[string]any{testPurpose: map[string]any{"enabled": false, "version": 2}}}, nil, 200)
-	if given("") {
-		t.Fatal("given while off")
+	rita.must("GET", "/api/v1/me/consent", nil, &m, 200)
+	if given("") || len(m.Purposes) != 0 {
+		t.Fatalf("given or asked while off: %+v", m)
 	}
 }
