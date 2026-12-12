@@ -432,10 +432,17 @@ func Validate(all []Action) error {
 				}
 			}
 		}
+		names := map[string]bool{}
 		for _, ex := range a.Examples {
 			if ex.Name == "" {
 				fail(a, "examples need a name")
 			}
+			// given: ['action#name'] picks one example; a second of the
+			// same name would never run as given
+			if names[ex.Name] {
+				fail(a, "example name %q used twice", ex.Name)
+			}
+			names[ex.Name] = true
 			for _, sys := range ex.Requires {
 				if _, ok := TestSystems[sys]; !ok {
 					fail(a, "example %s: unknown test system %q", ex.Name, sys)

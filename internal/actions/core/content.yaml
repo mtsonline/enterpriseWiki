@@ -1258,7 +1258,7 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "content.blog", "title": "Blog ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "feed": true}}'
         status: 201
-      - name: tasks
+      - name: task_list
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.tasks", "title": "Tasks ${unique}", "body": {"category_id": ${given.core.categories.create#default.id}, "view": "board"}}'
         status: 201

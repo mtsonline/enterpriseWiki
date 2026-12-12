@@ -16,8 +16,8 @@ actions:
     ui: {entry: /e/:id}
     examples:
       - name: default
-        given: ['core.elements.create#tasks', 'core.tasks.create#default']
-        path_params_json: '{"id": "${given.core.elements.create#tasks.id}"}'
+        given: ['core.elements.create#task_list', 'core.tasks.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#task_list.id}"}'
   - id: core.tasks.create
     category: CATEGORY_ACTION
     method: POST
@@ -35,7 +35,7 @@ actions:
     ui: {entry: /e/:id}
     examples:
       - name: default
-        given: ['core.elements.create#tasks']
-        path_params_json: '{"id": "${given.core.elements.create#tasks.id}"}'
+        given: ['core.elements.create#task_list']
+        path_params_json: '{"id": "${given.core.elements.create#task_list.id}"}'
         body_json: '{"title": "Prepare the meeting ${unique}", "due": "2040-03-01", "priority": "high"}'
         status: 201
