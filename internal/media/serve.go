@@ -81,6 +81,9 @@ type DeliverInput struct {
 	Version  int // 0: current (others need the right "edit")
 	Width    int // images: scaled down to this width (thumbnails)
 	Page     int // PDFs shown as images: page (1-based); 0: the PDF or the page count
+	// Pages: a PDF as page images also when it may leave as a file (the
+	// flip book in pages); protected PDFs are always shown this way
+	Pages bool
 }
 
 // Deliver returns the file of a medium for the caller, with the watermark
@@ -133,7 +136,7 @@ func (s *Service) Deliver(ctx context.Context, id int64, in DeliverInput) (*Deli
 	isPDF := mime == "application/pdf"
 	isImage := editable(mime)
 	// PDFs that must not leave as file are shown as page images
-	pdfPages := isPDF && !in.Download && (marked || d.ViewOnly)
+	pdfPages := isPDF && !in.Download && (marked || d.ViewOnly || in.Pages)
 	if !isImage && !isPDF && (marked || (d.ViewOnly && !in.Download)) && !strings.HasPrefix(mime, "video/") && !strings.HasPrefix(mime, "audio/") {
 		if marked {
 			return nil, apperr.BadRequest("this file type cannot be shown with a watermark")
@@ -337,7 +340,7 @@ func pdfPage(ctx context.Context, data []byte, page, width int) (image.Image, er
 	err = withTempPDF(data, func(p string) error {
 		pg := strconv.Itoa(page)
 		out, err := toolrun.Output(ctx, pdfPageLimits, false, bin, "-f", pg, "-l", pg, "-scale-to-x", strconv.Itoa(width), "-scale-to-y", "-1",
-			"-jpeg", "-singlefile", p, "-") // numeric arguments, generated temp path
+			"-jpeg", "-singlefile", p) // numeric arguments, generated temp path; without an output root the picture goes to stdout (a root "-" would write a file "-.jpg")
 		if err != nil {
 			return apperr.BadRequest("cannot render the page")
 		}

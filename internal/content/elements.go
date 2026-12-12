@@ -87,6 +87,8 @@ type ElementView struct {
 	UpToDate     bool              `json:"up_to_date"`
 	Permissions  []string          `json:"permissions"`
 	TypeActive   bool              `json:"type_active"`
+	// Link: where a link element leads, for the viewer (see Linker)
+	Link string `json:"link,omitempty"`
 }
 
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
@@ -260,6 +262,9 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 	}
 	t := s.Type(e.Type)
 	v.TypeActive = t != nil
+	if l, ok := t.(Linker); ok {
+		v.Link = l.Target(ctx, RenderContext{ElementID: id, CategoryID: e.CategoryID, Lang: v.ShownLang, Principal: identity.From(ctx), Service: s}, body)
+	}
 	depth, _ := ctx.Value(renderDepthKey{}).(int)
 	if ref, ok := t.(Reference); ok && depth < MaxRenderDepth {
 		if src := s.referenced(ctx, ref, body, lang, depth); src != nil {

@@ -1339,6 +1339,51 @@ test('editor: macros with parts, pictures of blocks, preview keeps the work, lea
   }
 });
 
+test('cell colors: chosen in the editor from the palette, kept in Markdown, shown in the page, the table stays editable', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Colors ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Plan ${run}`,
+    body: { format: 'markdown', source: '| Task | State |\n| --- | --- |\n| Roof | done |\n| Walls | late |\n' } });
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  const ed = page.locator('.ewe-prose');
+  await ed.locator('td', { hasText: 'done' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel(/^(background|hintergrund)/i).selectOption('green');
+  await a11y('dialog of the cell color');
+  await dlg.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('td.ew-cell--green', { hasText: 'done' }).waitFor();
+  await ed.locator('td', { hasText: 'late' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('red');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+  // the page: the colors of the palette (contrast checked by axe)
+  await page.locator('.ew-content td.ew-cell--green', { hasText: 'done' }).waitFor();
+  await page.locator('.ew-content td.ew-cell--red', { hasText: 'late' }).waitFor();
+  await a11y('table with cell colors');
+  // stored as a table in HTML inside the Markdown; read again as a table of the editor
+  const stored = await call('GET', `/api/v1/elements/${el.id}?edit=1`);
+  assert.equal(stored.body.format, 'markdown');
+  assert.match(stored.body.source, /<td class="ew-cell--green">done<\/td>/);
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await ed.locator('td.ew-cell--red', { hasText: 'late' }).waitFor();
+  assert.equal(await ed.locator('table').count(), 1, 'an editable table, not a block of HTML');
+  // no color: back to a plain cell
+  await ed.locator('td', { hasText: 'done' }).click();
+  await page.getByRole('button', { name: /^(cell color|zellfarbe)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(background|hintergrund)/i).selectOption('');
+  await page.getByRole('dialog').getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  assert.equal(await ed.locator('td.ew-cell--green').count(), 0);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await idle();
+});
+
 test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () => {
   await newPage('core.html', `Visual ${run}`);
   const ed = page.locator('.ewe-prose');
@@ -5257,6 +5302,105 @@ test('page from another category: shows the original, editing goes to the origin
   assert.ok((await page.locator('.ew-default-element').getByRole('link', { name: /^(edit page|seite bearbeiten)$/i }).getAttribute('href')).startsWith(`/e/${src.id}/edit`));
   const off = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   if ((await off.getAttribute('aria-pressed')) === 'true') { await off.click(); await idle(); }
+});
+
+test('link element: set the address in the editor, people who may edit see where it leads, readers go to a page or an address directly', async () => {
+  // the address on the internet for the test (http on purpose; the server checks https and http alike)
+  const site = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="en"><title>Elsewhere</title><main><h1>Elsewhere</h1></main></html>'); });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const away = `http://127.0.0.1:${site.address().port}/docs`;
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Links ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const target = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Travel policy ${run}`, body: { format: 'html', source: '<p>Book trains first.</p>' } });
+  const toPage = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.link', title: `Travel ${run}`, body: { element_id: target.id } });
+  const toWeb = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'content.link', title: `Manual ${run}`, body: {} });
+  const guest = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    // the editor: an address on the internet
+    await page.goto(`${BASE}/e/${toWeb.id}/edit`);
+    await idle();
+    await page.getByLabel(/^(leads to|führt zu)$/i).selectOption('url');
+    await page.getByLabel(/^(address|adresse)/i).fill(away);
+    await a11y('editor of a link');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+    await page.waitForURL((u) => u.pathname === `/e/${toWeb.id}` || u.pathname.endsWith(`manual-${run}`));
+    await idle();
+    // who may edit sees the entry with a note and the target
+    await page.getByText(/this entry is a link|dieser eintrag ist ein link/i).waitFor();
+    assert.equal(await page.locator('.ew-content a.ewl-target').getAttribute('href'), away);
+    await a11y('link element for someone who may edit it');
+    // a reader goes to the address directly
+    await guest.goto(`${BASE}/e/${toWeb.id}`);
+    await guest.waitForURL(away);
+    await guest.getByRole('heading', { name: 'Elsewhere' }).waitFor();
+    // … and to the page of the wiki
+    await guest.goto(`${BASE}/e/${toPage.id}`);
+    await guest.locator('main h1', { hasText: `Travel policy ${run}` }).waitFor();
+    await guest.locator('.ew-content', { hasText: 'Book trains first.' }).first().waitFor();
+    assert.ok(!guest.url().includes(`/e/${toPage.id}`), `the address of the page: ${guest.url()}`);
+  } finally {
+    await guest.close();
+    site.close();
+  }
+});
+
+test('PDF as a flip book: pages as pictures, turned with buttons and keys, the text of the page for screen readers', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Reports ${run}` } })).id;
+  // a PDF with two pages of text (uncompressed content streams)
+  const pdf = (texts) => {
+    let b = '%PDF-1.4\n';
+    const offs = [];
+    const obj = (x) => { offs.push(b.length); b += x; };
+    obj('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
+    obj(`2 0 obj << /Type /Pages /Kids [${texts.map((_, i) => `${4 + 2 * i} 0 R`).join(' ')}] /Count ${texts.length} >> endobj\n`);
+    obj('3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n');
+    texts.forEach((x, i) => {
+      const cs = `BT /F1 18 Tf 72 720 Td (${x}) Tj ET`;
+      obj(`${4 + 2 * i} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj\n`);
+      obj(`${5 + 2 * i} 0 obj << /Length ${cs.length} >> stream\n${cs}\nendstream endobj\n`);
+    });
+    const xref = b.length;
+    b += `xref\n0 ${offs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+    b += `trailer << /Size ${offs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return b;
+  };
+  const book = await page.evaluate(async ([c, data]) => {
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify({ category_id: c, title: 'Annual report' }));
+    fd.append('file', new File([data], 'report.pdf', { type: 'application/pdf' }));
+    const r = await __e2eFetch('/api/v1/media', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'ewiki' } });
+    return (await r.json()).id;
+  }, [cat, pdf(['First page about otters', 'Second page about beavers'])]);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Report ${run}`, body: { format: 'markdown', source: `::pdf{medium=${book}}\n` } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const fb = page.locator('.ew-pdfbook');
+  const img = fb.locator('img.ew-pdfbook-page');
+  await img.waitFor();
+  const loaded = () => page.waitForFunction(() => { const i = document.querySelector('.ew-pdfbook img.ew-pdfbook-page'); return i && i.complete && i.naturalWidth > 0; });
+  await loaded();
+  assert.match(await img.getAttribute('alt'), /annual report, (page|seite) 1 (of|von) 2/i);
+  // the next page with the button; the last page has no next
+  await fb.getByRole('button', { name: /^(next page|nächste seite)$/i }).click();
+  await page.waitForFunction(() => /2/.test(document.querySelector('.ew-pdfbook img.ew-pdfbook-page')?.getAttribute('alt') ?? ''));
+  await loaded();
+  assert.equal(await fb.getByRole('button', { name: /^(next page|nächste seite)$/i }).isDisabled(), true);
+  // the text of the page, for screen readers
+  const toggle = fb.getByRole('button', { name: /^(show the text of the page|text der seite anzeigen)$/i });
+  await toggle.click();
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('Second page about beavers').waitFor();
+  assert.equal(await fb.getByRole('button', { name: /^(hide the text of the page|text der seite ausblenden)$/i }).getAttribute('aria-expanded'), 'true');
+  await a11y('PDF as a flip book with the text of the page');
+  // the arrow keys turn the pages while the focus is in the book; the text follows
+  await fb.focus();
+  await page.keyboard.press('ArrowLeft');
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('First page about otters').waitFor();
+  assert.match(await img.getAttribute('alt'), /(page|seite) 1 (of|von) 2/i);
+  // the page number
+  const num = fb.getByLabel(/^(page|seite)$/i);
+  await num.fill('2');
+  await num.press('Enter');
+  await fb.getByRole('region', { name: /text of the page|text der seite/i }).getByText('Second page about beavers').waitFor();
 });
 
 test('handbook: chapters from categories and pages, read in the handbook with navigation, previous and next, title page, editing goes to the original', async () => {

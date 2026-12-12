@@ -419,6 +419,15 @@ func companyTeams(d *demoRun, r *demoRefs) {
 				tr("Write here together: everybody who may edit sees the others live.", "Hier gemeinsam schreiben: Alle mit Bearbeitungsrecht sehen die anderen live.") + "\n"}
 		}), map[string]any{"position": 5})
 	})
+	d.optional("link", func() {
+		// a link element: an entry of the onboarding that leads to the decision log of the teams
+		if r.decisions == 0 || !d.hasType("content.link") {
+			return
+		}
+		d.element(r.onboarding, "content.link", d.tr("What the teams decided", "Was die Teams entschieden haben"), d.perLang(func(trf) any {
+			return map[string]any{"element_id": r.decisions}
+		}), map[string]any{"position": 20})
+	})
 	d.optional("people", func() {
 		d.pageF(r.teams, "Who does what", "Wer macht was", func(tr trf) string {
 			return `<p>` + tr("The contacts for the most frequent questions.", "Die Ansprechpersonen für die häufigsten Fragen.") + `</p>` +

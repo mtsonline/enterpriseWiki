@@ -318,6 +318,8 @@ export interface ElementView extends ElementSummary {
   up_to_date: boolean;
   permissions: string[] | null;
   type_active: boolean;
+  /** a link element: where it leads, for the viewer (a path of the wiki or an http(s) address) */
+  link?: string;
 }
 
 export interface Revision {

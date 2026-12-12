@@ -1,0 +1,11 @@
+{
+ "content.link.target": "Wohin der Link führt",
+ "content.link.kind": "Führt zu",
+ "content.link.kind_page": "Eine Seite des Wikis",
+ "content.link.kind_url": "Eine Adresse im Internet",
+ "content.link.page": "Seite",
+ "content.link.url": "Adresse",
+ "content.link.url_help": "Beginnt mit https://. Lesende kommen direkt dorthin.",
+ "content.link.help": "Titel, Beschreibung und Vorschaubild des Eintrags stehen in seinen Eigenschaften. Listen zeigen den Eintrag wie eine Seite.",
+ "plugin.name.content.link": "Link"
+}
