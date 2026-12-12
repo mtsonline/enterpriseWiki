@@ -168,7 +168,7 @@ func (s *site) serve(contentType string, parts bool, build func(context.Context,
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", "public, max-age=300")
-		_, _ = w.Write(body)
+		_, _ = w.Write(body) // #nosec G705 -- robots.txt (paths checked by cleanPaths) or XML built with xml.EscapeText, sent as text/plain or application/xml
 	}
 }
 
