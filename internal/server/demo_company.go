@@ -349,6 +349,27 @@ func companyNews(d *demoRun, r *demoRefs) {
 			d.startPage(r.news, r.blog)
 		}
 	})
+	// a newsletter for the staff with public sign-up, a draft and the block
+	// to sign up on a page of the news (plugin content.newsletter)
+	d.optional("newsletter", func() {
+		lang := d.lang()
+		list := d.create("newsletter", "/api/v1/x/content.newsletter/lists", map[string]any{
+			"name": d.tr("News from the intranet", "Neuigkeiten aus dem Intranet")[lang], "from_name": companyDE, "public_signup": true,
+			"description": d.tr("Once a month: what is new at Enterprise IT Services.", "Einmal im Monat: was es Neues gibt bei Enterprise IT Services.")[lang],
+			"consent":     map[string]string{"en": "I want to receive the newsletter. I can unsubscribe at any time.", "de": "Ich möchte den Newsletter erhalten. Ich kann mich jederzeit abmelden."},
+			"audience":    []map[string]any{{"type": "group", "id": r.staff}, {"type": "group", "id": r.editors}}})
+		if list == 0 {
+			return
+		}
+		d.call(http.MethodPost, fmt.Sprintf("/api/v1/x/content.newsletter/lists/%d/issues", list), map[string]any{
+			"subject": d.tr("News in December", "Neuigkeiten im Dezember")[lang],
+			"body": map[string]string{"format": "markdown", "source": d.tr("Hello everybody,\n\nthe new intranet is online. **Sign in with a passkey** – the knowledge base explains how.",
+				"Liebe Kolleginnen und Kollegen,\n\ndas neue Intranet ist online. **Melden Sie sich mit einem Passkey an** – die Wissensdatenbank erklärt, wie es geht.")[lang]}}, nil)
+		d.mdF(r.news, "Subscribe to the newsletter", "Newsletter abonnieren", func(tr trf) string {
+			return tr("Get the news of the intranet by e-mail once a month.", "Die Neuigkeiten des Intranets einmal im Monat per E-Mail.") +
+				fmt.Sprintf("\n\n::newsletter-signup{list=%d}\n", list)
+		}, nil)
+	})
 	// comments with a mention, a reaction and a favourite of the administrator
 	if first != 0 {
 		d.optional("comments", func() {

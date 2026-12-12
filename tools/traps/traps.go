@@ -6447,4 +6447,33 @@ var traps = []trap{
 		New:  "!(parsed.Scheme == \"https\" || (insecure || parsed.Scheme == \"http\"))",
 		Pkg:  "./internal/server/", Tests: "^TestCampusOnline$",
 	},
+	// ---------------------------------------------------------------- newsletter
+	{
+		ID: "newsletter.optout-ignored", About: "a person who unsubscribed gets the next issue of the newsletter",
+		File: "plugins/content_newsletter/send.go",
+		Old:  "\t\tif k := string(x.hash); !skip[k] && strings.Contains(x.email, \"@\") {",
+		New:  "\t\tif k := string(x.hash); strings.Contains(x.email, \"@\") {",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
+	},
+	{
+		ID: "newsletter.unsubscribe-token", About: "anybody unsubscribes others without the token of their link",
+		File: "plugins/content_newsletter/contacts.go",
+		Old:  "\t\tif !hmac.Equal([]byte(unsubToken(key, hash)), []byte(q.Get(\"t\"))) {",
+		New:  "\t\tif !hmac.Equal([]byte(unsubToken(key, hash)), []byte(q.Get(\"t\"))) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
+	},
+	{
+		ID: "newsletter.mail-bombing", About: "every sign-up sends another confirmation mail to the same address",
+		File: "plugins/content_newsletter/contacts.go",
+		Old:  "\t\tcase err == nil && time.Since(mailed) < resendGap:",
+		New:  "\t\tcase err == nil && time.Since(mailed) < 0:",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
+	},
+	{
+		ID: "newsletter.send-without-permission", About: "a writer of drafts sends an issue to everybody",
+		File: "plugins/content_newsletter/issues.go",
+		Old:  "\t\tif err := host.RequirePerm(r, permSend); err != nil {",
+		New:  "\t\tif err := host.RequirePerm(r, permWrite); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestNewsletter$",
+	},
 }

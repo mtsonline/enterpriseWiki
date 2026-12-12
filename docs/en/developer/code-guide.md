@@ -190,6 +190,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 | [`content_events`](../../../plugins/content_events/) | `content.events` | Event calendar |
 | [`content_faq`](../../../plugins/content_faq/) | `content.faq` | FAQ |
 | [`content_forms`](../../../plugins/content_forms/) | `content.forms` | Forms |
+| [`content_newsletter`](../../../plugins/content_newsletter/) | `content.newsletter` | Newsletters: lists and audience in [`lists.go`](../../../plugins/content_newsletter/lists.go), sign-up with double opt-in, confirmation, one-click unsubscribe and contacts in [`contacts.go`](../../../plugins/content_newsletter/contacts.go), issues, test mail and the message of each recipient in [`issues.go`](../../../plugins/content_newsletter/issues.go), the worker that hands the messages to the mail queue in [`send.go`](../../../plugins/content_newsletter/send.go), the block in [`signup.go`](../../../plugins/content_newsletter/signup.go); the header List-Unsubscribe in [`internal/mail/service.go`](../../../internal/mail/service.go) |
 | [`content_notes`](../../../plugins/content_notes/) | `content.notes` | Shared notes |
 | [`content_propdb`](../../../plugins/content_propdb/) | `content.propdb` | Property database |
 | [`content_team`](../../../plugins/content_team/) | `content.team` | Team |
