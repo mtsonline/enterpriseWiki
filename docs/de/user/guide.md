@@ -18,7 +18,7 @@ Wählen Sie oben die **Sprache**. Oberfläche und Inhalte wechseln gemeinsam. Gi
 
 **Wartung:** Ein Balken oben sagt, wenn das Wiki wegen Wartung nur lesbar ist – Sie können alles lesen, aber Speichern, Kommentieren und Hochladen gehen erst wieder danach. Ist das Wiki wegen Wartung geschlossen, sehen Sie nur einen Hinweis; die Administration kann sich weiterhin anmelden.
 
-**Zustimmung:** Wenn die Administration danach fragt, stimmen Sie nach der Anmeldung der Datenschutzerklärung zu (oder melden sich ab), und ein Banner fragt, welche Speicher über die notwendigen hinaus das Wiki in Ihrem Browser nutzen darf. Diese Wahl ändern Sie jederzeit mit *Cookie-Einstellungen* (im Profil oder wo die Administration es platziert hat); das Profil zeigt auch, wann Sie welcher Version der Datenschutzerklärung zugestimmt haben.
+**Zustimmung:** Wenn die Administration danach fragt, stimmen Sie nach der Anmeldung der Datenschutzerklärung zu (oder melden sich ab), und ein Banner fragt, welche Speicher über die notwendigen hinaus das Wiki in Ihrem Browser nutzen darf. Diese Wahl ändern Sie jederzeit mit *Cookie-Einstellungen* (im Profil oder wo die Administration es platziert hat); das Profil zeigt auch, wann Sie welcher Version der Datenschutzerklärung zugestimmt haben. Manche Plugins bitten um Ihre Einwilligung zu einem Zweck, etwa zu einer Statistik mit Ihrem Namen: Sie stimmen zu oder lehnen ab, beides ist in Ordnung, und Sie nutzen das Wiki genauso. Unter *Einwilligungen* im Profil ändern Sie Ihre Wahl jederzeit.
 
 ## Bearbeitungsmodus
 

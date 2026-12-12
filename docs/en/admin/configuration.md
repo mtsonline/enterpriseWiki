@@ -370,8 +370,13 @@ Asking for consent to cookies and to the privacy policy (default: off). *Adminis
 | `privacy.version` | a higher version asks everybody again; versions never go down | `1` |
 | `privacy.guests` | for guests: empty (nothing), `notice` (a notice with a link) or `required` | empty |
 | `privacy.text` | text per language | standard text |
+| `purposes.<id>.enabled` | ask for the voluntary consent to a purpose a plugin announced (e.g. statistics with names) | `false` |
+| `purposes.<id>.version` | a higher version asks everybody again; versions never go down | `1` |
+| `purposes.<id>.title`, `purposes.<id>.text` | title and text per language | the plugin's own |
 
 The wiki itself uses only necessary storage. With the cookie banner, the category *External media* loads allowed embeds without a second click; plugins can add categories. Cookie choices are kept in the browser. Each acceptance of the privacy policy is stored with person, version and time (proof: *Administration → Consent*, `GET /api/v1/admin/consents`, CSV, permission `core.audit.view`). The server enforces it for sessions in the browser: until then only the site, texts, the policy page, signing out and the consent itself work (`403`, code `consent_required`). API keys are not stopped (a person creates one only after accepting); administrators are asked as well but never locked out. For guests, *required* is kept in the browser and not enforced by the server, so the plain HTML for search engines stays.
+
+**Consents to purposes:** plugins announce purposes for which they need a person's consent; *Administration → Consent* lists them (`GET /api/v1/admin/consent/purposes`). A purpose switched on is always voluntary: signed-in people are asked once in a dialog with *Agree* and *Decline*, equally visible, and change their choice at any time in their profile; declining locks nothing. Guests are asked in the cookie banner (switch it on, else guests are never asked and count as not agreeing); their choice stays in the browser, which sends the purposes agreed to in the header `X-Ewiki-Consent` (no cookie, no id). A plugin uses data for a purpose only after consent in the version in force; a new version asks again. Every choice of a signed-in person is stored with version and time and goes into the audit log (proof per purpose: `GET /api/v1/admin/consents?purpose=ID`, CSV). Your own title and text replace the plugin's; say what happens with the data, for how long and who sees it.
 
 ### `maintenance`
 The maintenance mode: everybody but administrators can only read the wiki (`read_only`) or not use it at all (`closed`). Switched under *Administration → Maintenance*, with `ewiki maintenance set` or `PUT /api/v1/admin/maintenance` (administrators only, in the audit log).

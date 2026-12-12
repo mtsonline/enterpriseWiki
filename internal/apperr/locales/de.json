@@ -1660,5 +1660,9 @@
  "only who may change this task, or an assignee with %q, changes its status": "Den Status ändert nur, wer die Aufgabe ändern darf, oder eine zuständige Person mit %q",
  "a message with an unsubscribe address has exactly one recipient": "Eine Nachricht mit einer Adresse zum Abmelden hat genau einen Empfänger",
  "address not found": "Adresse nicht gefunden",
- "the unsubscribe address must be an https address of at most 500 characters": "Die Adresse zum Abmelden muss eine https-Adresse mit höchstens 500 Zeichen sein"
+ "the unsubscribe address must be an https address of at most 500 characters": "Die Adresse zum Abmelden muss eine https-Adresse mit höchstens 500 Zeichen sein",
+ "choose whether you agree (granted: true or false)": "Wählen Sie, ob Sie zustimmen (granted: true oder false)",
+ "not the id of a purpose": "keine Kennung eines Zwecks",
+ "purpose not found": "Zweck nicht gefunden",
+ "the text of this consent has changed; please read the current version": "Der Text dieser Einwilligung hat sich geändert; bitte lesen Sie die aktuelle Fassung"
 }

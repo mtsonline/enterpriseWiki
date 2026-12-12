@@ -1820,6 +1820,21 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.consent.purposes
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/consent/purposes
+    success_status: 200
+    summary:
+      text:
+        en: List the purposes plugins ask voluntary consent for, with their settings
+        de: "Die Zwecke auflisten, für die Plugins um eine freiwillige Einwilligung bitten, mit ihren Einstellungen"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [consent, purposes]}
+    ui: {entry: /app/admin/consent}
+    examples:
+      - name: default
+        as: member
   - id: core.consent.set
     category: CATEGORY_ACTION
     method: PUT
