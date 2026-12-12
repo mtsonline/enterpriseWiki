@@ -187,6 +187,29 @@ func TestSiteStats(t *testing.T) {
 		t.Fatalf("one page: %+v", el)
 	}
 
+	// members of an excluded group are never counted
+	var staff, otto struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Statistics staff"}, &staff, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "otto", "password": "Otto-Passw0rd!x", "display_name": "Otto"}, &otto, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", staff.ID, otto.ID), nil, nil, 204)
+	ottoC := e.client()
+	ottoC.login("otto", "Otto-Passw0rd!x")
+	settings(map[string]any{"exclude_groups": []int64{staff.ID}})
+	u0 := count(page.ID, "user")
+	hit(ottoC, page.ID)
+	flush()
+	if count(page.ID, "user") != u0 {
+		t.Fatal("a member of an excluded group was counted")
+	}
+	settings(map[string]any{})
+	hit(ottoC, page.ID)
+	flush()
+	if count(page.ID, "user") != u0+1 {
+		t.Fatal("not counted after the group was no longer excluded")
+	}
+
 	// switched off: nobody is asked for its purposes (nothing would be
 	// processed), the administration keeps their settings for later
 	asked := func() (mine, listed int) {

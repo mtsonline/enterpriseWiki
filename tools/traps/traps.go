@@ -4692,6 +4692,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
+		ID: "stats.group-counted", About: "the statistics count members of a group the administration excluded",
+		File: "plugins/site_stats/counting.go",
+		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }),",
+		New:  "\t\tuser && len(st.ExcludeGroups) < 0,",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

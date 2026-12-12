@@ -2,6 +2,8 @@ package site_stats
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -53,12 +55,29 @@ func (s *site) settings() settings {
 	}
 	if list, ok := m["exclude_groups"].([]any); ok {
 		for _, x := range list {
-			if f, ok := x.(float64); ok && f > 0 {
-				out.ExcludeGroups = append(out.ExcludeGroups, int64(f))
+			if g, ok := groupID(x); ok {
+				out.ExcludeGroups = append(out.ExcludeGroups, g)
 			}
 		}
 	}
 	return out
+}
+
+// groupID reads the id of a group from the settings: a number as JSON
+// (float64) or YAML (int) gives it, positive and whole.
+func groupID(x any) (int64, bool) {
+	switch v := x.(type) {
+	case int:
+		return int64(v), v > 0
+	case int64:
+		return v, v > 0
+	case float64:
+		return int64(v), v > 0 && v == math.Trunc(v) && v <= math.MaxInt64
+	case json.Number:
+		n, err := v.Int64()
+		return n, err == nil && n > 0
+	}
+	return 0, false
 }
 
 // key is one daily sum.
