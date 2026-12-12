@@ -205,7 +205,7 @@ async function renderTab(tab: string, panel: HTMLElement, c: Category, data: Cat
   if (tab === 'retention' && hasPerm('core.settings.manage')) return retentionSection(panel, c);
   if (tab === 'history') await history(panel, c);
   const x = extra.find((e) => e.id === tab);
-  if (x) await x.render(panel, c);
+  if (x) return (await x.render(panel, c)) ?? null;
   return null;
 }
 

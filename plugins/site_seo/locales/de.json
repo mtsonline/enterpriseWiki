@@ -30,6 +30,5 @@
  "site.seo.page_title_help": "Suchmaschinen zeigen diesen Titel statt des Seitentitels. Leer: der Seitentitel.",
  "site.seo.page_description": "Beschreibung für Suchmaschinen",
  "site.seo.page_description_help": "Suchmaschinen zeigen diesen Text unter dem Titel. Leer: der Anfang des Textes.",
- "site.seo.category_help": "Was Suchmaschinen für die Seite dieser Kategorie zeigen. Die Seiten in der Kategorie haben eigene Einstellungen.",
- "site.seo.saved": "Die Einstellungen für Suchmaschinen wurden gespeichert."
+ "site.seo.category_help": "Was Suchmaschinen für die Seite dieser Kategorie zeigen. Die Seiten in der Kategorie haben eigene Einstellungen."
 }

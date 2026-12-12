@@ -30,6 +30,5 @@
  "site.seo.page_title_help": "Search engines show this title instead of the page title. Empty: the page title.",
  "site.seo.page_description": "Description for search engines",
  "site.seo.page_description_help": "Search engines show this text under the title. Empty: the beginning of the text.",
- "site.seo.category_help": "What search engines show for the page of this category. The pages in the category have settings of their own.",
- "site.seo.saved": "The search engine settings were saved."
+ "site.seo.category_help": "What search engines show for the page of this category. The pages in the category have settings of their own."
 }

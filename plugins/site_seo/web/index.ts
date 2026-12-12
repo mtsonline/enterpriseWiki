@@ -5,7 +5,7 @@
 import './style.css';
 import {
   api, button, checkbox, errorText, field, h, hasPerm, langFields, mount, pageHeader, pluginSettingsForm, registerAdminPage,
-  registerCategorySettingsTab, registerEditField, state, t, textArea, textInput, toast,
+  registerCategorySettingsTab, registerEditField, state, t, textArea, textInput, toast, type CategorySettingsPart,
 } from '@ewiki/coreplugin';
 
 const ID = 'site.seo';
@@ -65,24 +65,26 @@ async function pageField(elementId: number | null, lang: string, initial: unknow
   return { el, value: () => ({ noindex: noindex.input.checked, titles: set(meta.titles, title.value), descriptions: set(meta.descriptions, desc.value) }) };
 }
 
-/** The tab "Search engines" of the category settings: every language. */
-async function categoryTab(panel: HTMLElement, categoryId: number): Promise<void> {
-  const meta = await api.get<Meta>(`x/${ID}/categories/${categoryId}/meta`);
+/** The tab "Search engines" of the category settings, every language;
+ * saved with the other settings of the category. */
+async function categoryTab(panel: HTMLElement, categoryId: number): Promise<CategorySettingsPart> {
+  let meta = await api.get<Meta>(`x/${ID}/categories/${categoryId}/meta`);
   const noindex = checkbox(t('site.seo.noindex_category'), meta.noindex, { help: t('site.seo.noindex_help') });
   const titles = langFields(t('site.seo.page_title'), meta.titles);
   const descs = langFields(t('site.seo.page_description'), meta.descriptions, { multiline: true });
   titles.el.querySelectorAll('input').forEach((i) => { i.maxLength = MAX_TITLE; });
   descs.el.querySelectorAll('textarea').forEach((i) => { i.maxLength = MAX_DESCRIPTION; });
-  const form = h('form', { class: 'ew-form' }, h('p', null, t('site.seo.category_help')), noindex.el, titles.el, descs.el,
-    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    try {
-      await api.put(`x/${ID}/categories/${categoryId}/meta`, { noindex: noindex.input.checked, titles: titles.get(), descriptions: descs.get() });
-      toast(t('site.seo.saved'));
-    } catch (e) { toast(errorText(e), 'error'); }
-  });
-  mount(panel, form);
+  mount(panel, h('p', null, t('site.seo.category_help')), noindex.el, titles.el, descs.el);
+  const value = (): Meta => ({ noindex: noindex.input.checked, titles: titles.get(), descriptions: descs.get() });
+  const same = (a: Record<string, string>, b: Record<string, string>) =>
+    Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
+  return {
+    dirty: () => {
+      const v = value();
+      return v.noindex !== meta.noindex || !same(v.titles, meta.titles ?? {}) || !same(v.descriptions, meta.descriptions ?? {});
+    },
+    save: async () => { meta = await api.put<Meta>(`x/${ID}/categories/${categoryId}/meta`, value()); },
+  };
 }
 
 export function register(): void {
@@ -96,7 +98,7 @@ export function register(): void {
   registerCategorySettingsTab({
     id: 'seo', order: 60, label: () => t('site.seo.page'),
     visible: (c) => !!state.user && ((c.permissions ?? []).includes('manage') || hasPerm('core.categories.admin')),
-    render: (panel, c) => categoryTab(panel, c.id).catch((e) => toast(errorText(e), 'error')),
+    render: (panel, c) => categoryTab(panel, c.id),
   });
   registerAdminPage({ id: 'seo', area: 'content', permission: 'site.seo.manage', label: () => t('site.seo.title'), order: 70, render: (el) => render(el).catch((e) => toast(errorText(e), 'error')) });
 }
