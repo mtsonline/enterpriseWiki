@@ -12747,7 +12747,13 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
     await page.getByRole('checkbox', { name: /^(close the api to search engines|api für suchmaschinen sperren)$/i }).check();
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
-    assert.ok((await (await page.request.get(`${BASE}/robots.txt`)).text()).includes('Disallow: /api/\n'));
+    // the setting reaches every process of the wiki a moment after saving
+    let closed = '';
+    for (let i = 0; i < 50 && !closed.includes('Disallow: /api/\n'); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 100));
+      closed = await (await page.request.get(`${BASE}/robots.txt`)).text();
+    }
+    assert.ok(closed.includes('Disallow: /api/\n'), closed);
     const map = await page.request.get(`${BASE}/sitemap.xml`);
     assert.equal(map.status(), 200);
     const xml = await map.text();
