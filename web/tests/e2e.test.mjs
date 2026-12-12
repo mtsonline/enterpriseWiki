@@ -942,7 +942,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     }
     assert.ok(leave, 'the circular with its address to leave');
     // opened from the message, without signing in: the page asks first
-    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
     const p2 = await ctx2.newPage();
     p2.on('pageerror', (e) => errors.push(`unsubscribe: ${e.message}`));
     try {
