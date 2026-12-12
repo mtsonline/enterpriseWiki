@@ -9,14 +9,14 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 )
 
-// signupMacro (::newsletter) is the block "Sign up for the newsletter": a
+// signupMacro (::newsletter-signup) is the block "Sign up for the newsletter": a
 // form with the address, an optional name and the consent text of the
 // list. It is shown only for a list with public sign-up.
 type signupMacro struct{ s *site }
 
 func lm(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
 
-func (signupMacro) Name() string  { return "newsletter" }
+func (signupMacro) Name() string  { return "newsletter-signup" }
 func (signupMacro) Group() string { return "forms" }
 func (signupMacro) Labels() map[string]string {
 	return lm("Sign up for the newsletter", "Newsletter-Anmeldung")

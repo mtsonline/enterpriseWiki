@@ -30,14 +30,14 @@ async function adminPage(el: HTMLElement): Promise<void> {
     data = await api.get<Lists>(`${BASE}/lists`);
     draw();
     const l = data.lists.find((x) => x.id === open);
-    if (l) await showList(detail, l, data, () => void reload(l.id));
+    if (l) await showList(detail, l, data, () => void reload(l.id), () => void reload());
     else detail.replaceChildren();
   };
   const draw = () => mount(el, pageHeader(t('content.newsletter.title')), h('p', null, t('content.newsletter.admin_help')),
     data.can_manage ? h('div', { class: 'ew-actions' }, button(t('content.newsletter.new'), () => editList(null, (id) => void reload(id)), { variant: 'primary' })) : null,
     data.lists.length
       ? h('ul', { class: 'ewnl-lists', 'aria-label': t('content.newsletter.lists') }, ...data.lists.map((l) => h('li', null,
-        button(l.name, () => void showList(detail, l, data, () => void reload(l.id)), { variant: 'link' }),
+        button(l.name, () => void showList(detail, l, data, () => void reload(l.id), () => void reload()), { variant: 'link' }),
         h('span', { class: 'ewnl-meta' }, ` · #${l.id}`, l.public_signup ? ` · ${t('content.newsletter.public')}` : ''))))
       : h('p', null, t('content.newsletter.none')),
     detail);
@@ -76,7 +76,7 @@ function editList(l: List | null, done: (id: number) => void): void {
   });
 }
 
-async function showList(box: HTMLElement, l: List, perms: Lists, reload: () => void): Promise<void> {
+async function showList(box: HTMLElement, l: List, perms: Lists, reload: () => void, deleted: () => void): Promise<void> {
   let d: Issues;
   try { d = await api.get<Issues>(`${BASE}/lists/${l.id}/issues`); } catch (e) { toast(errorText(e), 'error'); return; }
   const headId = `ewnl-list-${l.id}`;
@@ -110,7 +110,7 @@ async function showList(box: HTMLElement, l: List, perms: Lists, reload: () => v
       l.public_signup || l.contacts || l.pending ? button(t('content.newsletter.contacts'), () => void showContacts(l), { variant: 'secondary' }) : null,
       button(t('content.newsletter.delete'), async () => {
         if (!await confirmDialog(t('content.newsletter.delete_confirm', { name: l.name }), t('common.delete'), true)) return;
-        try { await api.del(`${BASE}/lists/${l.id}`); toast(t('content.newsletter.deleted')); location.reload(); } catch (e) { toast(errorText(e), 'error'); }
+        try { await api.del(`${BASE}/lists/${l.id}`); toast(t('content.newsletter.deleted')); deleted(); } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' })));
   }
   parts.push(issues);

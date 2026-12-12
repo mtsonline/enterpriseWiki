@@ -148,12 +148,12 @@ func (s *site) routesContacts() {
 		return map[string]string{"newsletter": name}, nil
 	})
 
+	// mail programs post the unsubscribe without a session or CSRF header:
+	// the token of the link is the proof (Signed)
+	host.Signed("POST", "/unsubscribe")
 	// POST /unsubscribe?l=&h=&t= – unsubscribe with one click (also the
 	// List-Unsubscribe-Post of mail programs, RFC 8058)
 	// action: content.newsletter.unsubscribe
-	// mail programs post it without a session or CSRF header: the token of
-	// the link is the proof (Signed)
-	host.Signed("POST", "/unsubscribe")
 	host.Handle("POST", "/unsubscribe", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		lid, err := strconv.ParseInt(q.Get("l"), 10, 64)

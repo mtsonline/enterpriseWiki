@@ -51,7 +51,7 @@ func TestNewsletter(t *testing.T) {
 	admin.must("POST", "/api/v1/x/content.newsletter/lists", map[string]any{"name": "News", "public_signup": true}, nil, 400)
 	wri.must("POST", "/api/v1/x/content.newsletter/lists", map[string]any{"name": "News"}, nil, 403)
 	admin.must("POST", "/api/v1/x/content.newsletter/lists", map[string]any{"name": "News", "from_name": "Example Team", "public_signup": true,
-		"consent": map[string]string{"en": "I want the news.", "de": "Ich möchte die Neuigkeiten."},
+		"consent":  map[string]string{"en": "I want the news.", "de": "Ich möchte die Neuigkeiten."},
 		"audience": []map[string]any{{"type": "user", "id": users["ann"]}, {"type": "user", "id": users["bob"]}}}, &l, 201)
 	base := fmt.Sprintf("/api/v1/x/content.newsletter/lists/%d", l.ID)
 

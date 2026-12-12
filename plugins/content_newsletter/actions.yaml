@@ -33,7 +33,8 @@ actions:
     examples:
       - name: default
         as: admin
-        body_json: '{"name": "News ${unique}", "from_name": "Example Team", "audience": [{"type": "user", "id": 1}]}'
+        given: ['core.users.create#default']
+        body_json: '{"name": "News ${unique}", "from_name": "Example Team", "audience": [{"type": "user", "id": ${given.core.users.create#default.id}}]}'
         status: 201
       - name: public
         as: admin
@@ -265,11 +266,11 @@ actions:
     cli: {command: [newsletter, issue-test], args: [id]}
     ui: {entry: /app/newsletter}
     examples:
-      - name: default
+      - name: no_address
         as: admin
         given: ['content.newsletter.issues.create#default']
         path_params_json: '{"id": "${given.content.newsletter.issues.create#default.id}"}'
-        status: 202
+        status: 409
   - id: content.newsletter.issues.send
     category: CATEGORY_ACTION
     method: POST
