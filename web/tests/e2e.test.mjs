@@ -908,6 +908,60 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   await a11y('SDK plugin e-mail options');
   await call('PUT', '/api/v1/admin/plugins/sdk/example.notes/options', {});
 
+  // list mail (the circular of notes): refused until the administrator
+  // allows it; then one message per subscriber, each with the wiki's page
+  // to leave the list, which works without signing in
+  const smtp = await smtpFake();
+  const prevMail = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMail.config.mail, enabled: true, transport: 'smtp', from: prevMail.config.mail.from || 'wiki@example.invalid',
+    smtp: { ...prevMail.config.mail.smtp, host: '127.0.0.1', port: smtp.port, security: 'none', username: '', password: '' } } });
+  try {
+    const reader = `reader${run}@example.invalid`.toLowerCase();
+    await page.goto(BASE + '/app/admin/plugins');
+    await idle();
+    await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.subscribers.add');
+    await form.getByLabel(/^(body \(json\)|inhalt \(json\))/i).fill(JSON.stringify({ address: reader }));
+    await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+    await form.getByRole('status').getByText(/"id": \d+/).waitFor();
+    await assert.rejects(call('POST', '/api/v1/x/example.notes/circular', { text: `Refused ${run}` }), /: 403 /, 'list mail before it is allowed');
+    const bulk = mailForm.getByRole('checkbox', { name: /^(list mail to subscribers|rundschreiben an abonnenten)$/i });
+    await bulk.check();
+    await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    assert.equal((await call('GET', '/api/v1/admin/plugins/sdk/example.notes/options')).mail_bulk, true);
+    await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.circular');
+    await form.getByLabel(/^(body \(json\)|inhalt \(json\))/i).fill(JSON.stringify({ text: `Circular ${run}` }));
+    await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+    await form.getByRole('status').getByText(/"sent": [1-9]/).waitFor();
+    let leave;
+    for (let i = 0; i < 75 && !leave; i++) {
+      await call('POST', '/api/v1/admin/jobs/mail/run', {});
+      const got = smtp.mails.find((m) => m.to.includes(reader) && m.text.includes(`Circular ${run}`));
+      leave = got?.text.match(/\/api\/v1\/mail\/unsubscribe\/example\.notes\/\d+\/[0-9a-f]{32}/)?.[0];
+      if (!leave) await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.ok(leave, 'the circular with its address to leave');
+    // opened from the message, without signing in: the page asks first
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    const p2 = await ctx2.newPage();
+    p2.on('pageerror', (e) => errors.push(`unsubscribe: ${e.message}`));
+    try {
+      await p2.goto(BASE + leave);
+      const leaveButton = p2.getByRole('button', { name: /^(unsubscribe|abbestellen)$/i });
+      await leaveButton.waitFor();
+      assert.ok(!p2.url().includes(leave.slice(-32)), 'the mark leaves the address bar');
+      await a11y('leave list mail', p2);
+      await leaveButton.click();
+      await p2.getByText(/you are unsubscribed|sie haben die rundschreiben/i).waitFor();
+    } finally {
+      await ctx2.close();
+    }
+  } finally {
+    await call('PUT', '/api/v1/admin/plugins/sdk/example.notes/options', {});
+    await call('PUT', '/api/v1/admin/settings', { mail: prevMail.config.mail });
+    smtp.close();
+  }
+
   // events: the plugin counts changes of a page; paused, its events fail
   // and wait for an administrator, who delivers one again and discards one
   const evCat = await call('POST', '/api/v1/categories', { titles: { en: `Events ${run}` } });
@@ -12693,7 +12747,13 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
     await page.getByRole('checkbox', { name: /^(close the api to search engines|api für suchmaschinen sperren)$/i }).check();
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
-    assert.ok((await (await page.request.get(`${BASE}/robots.txt`)).text()).includes('Disallow: /api/\n'));
+    // the setting reaches every process of the wiki a moment after saving
+    let closed = '';
+    for (let i = 0; i < 50 && !closed.includes('Disallow: /api/\n'); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 100));
+      closed = await (await page.request.get(`${BASE}/robots.txt`)).text();
+    }
+    assert.ok(closed.includes('Disallow: /api/\n'), closed);
     const map = await page.request.get(`${BASE}/sitemap.xml`);
     assert.equal(map.status(), 200);
     const xml = await map.text();

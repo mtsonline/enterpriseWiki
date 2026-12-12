@@ -124,8 +124,8 @@ func SetMailOptions(ctx context.Context, c *pgx.Conn, acct Account, out Outbound
 		if _, err := tx.Exec(ctx, `SET LOCAL ROLE `+owner); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE ewiki_outbox.config SET mail_external = $1, mail_html = $2, mail_attachments = $3`,
-			out.MailExternal, out.MailHTML, out.MailAttachments)
+		_, err := tx.Exec(ctx, `UPDATE ewiki_outbox.config SET mail_external = $1, mail_html = $2, mail_attachments = $3, mail_bulk = $4`,
+			out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk)
 		return err
 	})
 }

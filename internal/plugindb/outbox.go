@@ -45,6 +45,7 @@ var outboxKinds = map[string]string{
 	"audit":        "audit.write",
 	"notification": "notify.send",
 	"mail":         "mail.send",
+	"bulk_mail":    "mail.send",
 }
 
 // Outbound is what a plugin may put into its outbox: the grants the
@@ -55,6 +56,8 @@ type Outbound struct {
 	// what the administrator allowed for e-mails beyond people of the wiki
 	// and plain text (checked again when the wiki takes an entry over)
 	MailExternal, MailHTML, MailAttachments bool
+	// MailBulk: list mail to subscribers (ewiki_outbox.bulk_mail)
+	MailBulk bool
 }
 
 // outboxRoleName is the role that owns the outbox of the plugin's role.
@@ -125,8 +128,10 @@ CREATE TABLE IF NOT EXISTS ewiki_outbox.config (
     notify_kinds text[] NOT NULL DEFAULT '{}',
     mail_external    boolean NOT NULL DEFAULT false,
     mail_html        boolean NOT NULL DEFAULT false,
-    mail_attachments boolean NOT NULL DEFAULT false
+    mail_attachments boolean NOT NULL DEFAULT false,
+    mail_bulk        boolean NOT NULL DEFAULT false
 );
+ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS mail_bulk boolean NOT NULL DEFAULT false;
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.put(p_kind text, p_body jsonb, p_key text, p_order text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -315,6 +320,62 @@ BEGIN
 END
 $f$;
 
+-- List mail to the plugin's subscribers (one portion): one message each,
+-- with the address to leave the list that the wiki adds ({{unsubscribe_url}}
+-- must be in every text). The wiki checks everything again when it takes
+-- the entry over and skips subscriptions that left.
+CREATE OR REPLACE FUNCTION ewiki_outbox.bulk_mail(site text, recipients jsonb, subject jsonb, body jsonb,
+    html jsonb DEFAULT NULL, idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+    c ewiki_outbox.config;
+    t jsonb;
+    lang text;
+    v jsonb;
+BEGIN
+    SELECT * INTO c FROM ewiki_outbox.config;
+    IF NOT c.mail_bulk THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: list mail is not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+    END IF;
+    IF site IS NULL OR site !~ '^[a-z][a-z0-9_]{0,30}$' THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: site is the name of a site of the wiki' USING ERRCODE = '22023';
+    END IF;
+    IF html IS NOT NULL AND NOT c.mail_html THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: HTML is not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+    END IF;
+    IF recipients IS NULL OR jsonb_typeof(recipients) <> 'array' OR jsonb_array_length(recipients) NOT BETWEEN 1 AND 1000
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(recipients) r
+           WHERE jsonb_typeof(r) <> 'object'
+              OR jsonb_typeof(r->'address') IS DISTINCT FROM 'string' OR length(r->>'address') > 254
+              OR r->>'address' !~ '^[^@[:space:][:cntrl:]<>(),;:"\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
+              OR jsonb_typeof(r->'subscription') IS DISTINCT FROM 'number' OR (r->>'subscription') !~ '^[1-9][0-9]{0,17}$'
+              OR (r ? 'lang' AND (jsonb_typeof(r->'lang') <> 'string' OR r->>'lang' !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$'))
+              OR (r ? 'vars' AND (jsonb_typeof(r->'vars') <> 'object' OR (SELECT count(*) FROM jsonb_object_keys(r->'vars')) > 10
+                  OR EXISTS (SELECT 1 FROM jsonb_each(r->'vars') x WHERE x.key !~ '^[a-z][a-z0-9_]{0,30}$'
+                      OR jsonb_typeof(x.value) <> 'string' OR length(x.value #>> '{}') > 200)))
+              OR EXISTS (SELECT 1 FROM jsonb_object_keys(r) k WHERE k NOT IN ('address', 'subscription', 'lang', 'vars'))) THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: recipients are 1 to 1000 objects of address, subscription, lang and vars' USING ERRCODE = '22023';
+    END IF;
+    FOREACH t IN ARRAY ARRAY[subject, body, coalesce(html, '{"en": "{{unsubscribe_url}}"}')] LOOP
+        IF t IS NULL OR jsonb_typeof(t) <> 'object' OR t = '{}'::jsonb THEN
+            RAISE EXCEPTION 'ewiki_outbox.bulk_mail: subject, body and html are objects of language and text' USING ERRCODE = '22023';
+        END IF;
+        FOR lang, v IN SELECT * FROM jsonb_each(t) LOOP
+            IF lang !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(v) <> 'string' THEN
+                RAISE EXCEPTION 'ewiki_outbox.bulk_mail: subject, body and html are objects of language and text' USING ERRCODE = '22023';
+            END IF;
+        END LOOP;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM jsonb_each_text(subject) e WHERE length(e.value) NOT BETWEEN 1 AND 200 OR e.value ~ '[[:cntrl:]]')
+       OR EXISTS (SELECT 1 FROM jsonb_each_text(body) e WHERE length(e.value) NOT BETWEEN 1 AND 20000 OR strpos(e.value, '{{unsubscribe_url}}') = 0)
+       OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(html, '{}')) e WHERE strpos(e.value, '{{unsubscribe_url}}') = 0) THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: a subject of 1 to 200 characters on one line, a text of 1 to 20000 with {{unsubscribe_url}}' USING ERRCODE = '22023';
+    END IF;
+    RETURN ewiki_outbox.put('bulk_mail', jsonb_build_object('site', site, 'recipients', recipients, 'subject', subject, 'body', body,
+        'html', html), idempotency_key, ordering_key);
+END
+$f$;
+
 CREATE OR REPLACE FUNCTION ewiki_outbox.wake() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
     PERFORM pg_notify('ewiki_outbox', '');
@@ -329,6 +390,7 @@ GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text) TO {{role}};
 `
 
 // OutboxLimits are the limits of a plugin's outbox (expert settings).
@@ -389,11 +451,12 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 			notifyKinds = []string{}
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds,
-				mail_external, mail_html, mail_attachments) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+				mail_external, mail_html, mail_attachments, mail_bulk) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (one) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, kinds = EXCLUDED.kinds, max_bytes = EXCLUDED.max_bytes,
 			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds,
-			mail_external = EXCLUDED.mail_external, mail_html = EXCLUDED.mail_html, mail_attachments = EXCLUDED.mail_attachments`,
-			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments)
+			mail_external = EXCLUDED.mail_external, mail_html = EXCLUDED.mail_html, mail_attachments = EXCLUDED.mail_attachments,
+			mail_bulk = EXCLUDED.mail_bulk`,
+			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk)
 		return err
 	})
 }

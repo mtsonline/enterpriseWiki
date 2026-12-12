@@ -525,7 +525,7 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk outbox retry|discard PLUGIN UID
        ewiki plugin sdk events list PLUGIN [--state open|failed]
        ewiki plugin sdk events retry|discard PLUGIN EVENT
-       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off]
+       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
        ewiki plugin sdk leftovers
        ewiki plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]`
 
@@ -699,10 +699,11 @@ func (e *env) pluginSDKOptions(args []string) error {
 	external := fs.String("mail-external", "", "on or off: e-mail to addresses of no person of the wiki")
 	html := fs.String("mail-html", "", "on or off: HTML in e-mails")
 	attachments := fs.String("mail-attachments", "", "on or off: attachments in e-mails")
+	bulk := fs.String("mail-bulk", "", "on or off: list mail to subscribers, with one-click unsubscribe")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *external == "" && *html == "" && *attachments == "" {
+	if *external == "" && *html == "" && *attachments == "" && *bulk == "" {
 		return e.apiBody("GET", path, nil, "")
 	}
 	code, out, err := e.call("GET", path, nil, "")
@@ -717,7 +718,7 @@ func (e *env) pluginSDKOptions(args []string) error {
 	if err := json.Unmarshal(out, &cur); err != nil {
 		return err
 	}
-	for key, v := range map[string]string{"mail_external": *external, "mail_html": *html, "mail_attachments": *attachments} {
+	for key, v := range map[string]string{"mail_external": *external, "mail_html": *html, "mail_attachments": *attachments, "mail_bulk": *bulk} {
 		switch v {
 		case "":
 		case "on":

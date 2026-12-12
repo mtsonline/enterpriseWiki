@@ -937,6 +937,10 @@ type SDKPluginOptions struct {
 	MailHTML bool `yaml:"mail_html,omitempty" json:"mail_html"`
 	// MailAttachments: e-mails of the plugin may carry attachments.
 	MailAttachments bool `yaml:"mail_attachments,omitempty" json:"mail_attachments"`
+	// MailBulk: the plugin may send list mail to its subscribers
+	// (ewiki_outbox.bulk_mail): one message each, with an address to
+	// leave the list, which the wiki keeps.
+	MailBulk bool `yaml:"mail_bulk,omitempty" json:"mail_bulk"`
 }
 
 // PluginRunner is how the wiki reaches the runner of SDK plugins.

@@ -263,6 +263,12 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 		if err := auth.DeletePluginAccount(ctx, s.DB, pluginID); err != nil {
 			return nil, err
 		}
+		// the subscriptions that left belong to the plugin's database: a
+		// new one starts its numbers again, and an old record would keep
+		// a new subscriber from its list mail
+		if _, err := s.DB.Exec(ctx, `DELETE FROM mail_unsubscribes WHERE plugin_id=$1`, pluginID); err != nil {
+			return nil, err
+		}
 	}
 	err = a.Config.Update(func(c *config.Config) error {
 		delete(c.Settings, pluginID)
