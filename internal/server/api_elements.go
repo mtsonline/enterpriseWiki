@@ -258,7 +258,7 @@ func (s *Server) routesElements() {
 		}
 		return s.app.Content.GetRevision(r.Context(), id, r.PathValue("lang"), int(rev))
 	})
-	// action: core.elements.types
+	// action: core.elements.type_choices
 	s.handle("GET /api/v1/elements/{id}/types", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
 		if err != nil {
