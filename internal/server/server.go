@@ -151,13 +151,19 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, s.web, p) // #nosec G703 -- embedded frontend (fs.FS cannot leave its root), path cleaned
 			return
 		}
+		// a missing file of the interface itself: not found, without asking
+		// anything else (no redirects for the files of the application)
+		if strings.HasPrefix(p, "assets/") || strings.HasPrefix(p, "brand/") {
+			http.NotFound(w, r)
+			return
+		}
 	}
 	// closed for maintenance: the plain application, which says so (no
 	// content, not even whether a page exists)
 	closed := s.app.Config.Get().Maintenance.Mode == config.MaintenanceClosed && !identity.From(r.Context()).Admin()
-	// a missing file of the interface (a name with a dot, which no address
-	// of content has): an own redirect of a plugin (an old address after a
-	// move, /about.html), else no application page for it
+	// another name with a dot (no address of content has one): an own
+	// redirect of a plugin (an old address after a move, /about.html),
+	// else no application page for it
 	if p != "" && p != "index.html" && strings.Contains(path.Base(p), ".") {
 		if closed || content.Reserved(strings.SplitN(p, "/", 2)[0]) || !s.pluginRedirect(w, r, p) {
 			http.NotFound(w, r)
