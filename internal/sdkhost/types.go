@@ -84,6 +84,38 @@ type EventStore interface {
 	Resync(ctx context.Context, pluginID string, confirmed bool) ([]string, error)
 }
 
+// PeopleBackend is the wiki's side of the People service. The host has
+// checked the session, the call token, the grants (users.read,
+// groups.read) and the arguments; the backend applies exactly the rules
+// the wiki applies to the person of the call token (who they may find,
+// open and whose addresses they may see). Without a person (the plugin's
+// account) it finds nobody. A person or group the caller may not see is
+// reported like one that does not exist (codes.NotFound).
+type PeopleBackend interface {
+	// Resolve finds a person by e-mail address, handle (name@provider) or
+	// reference ("ewiki:user:42").
+	Resolve(ctx context.Context, q PeopleQuery, identifier string) (*pluginv1.Person, error)
+	GetPerson(ctx context.Context, q PeopleQuery, id int64) (*pluginv1.Person, error)
+	// ListPeople lists people the caller may find (only their reference),
+	// ordered by id after the id after.
+	ListPeople(ctx context.Context, q PeopleQuery, search string, after int64, size int) ([]*pluginv1.Person, error)
+	GetGroup(ctx context.Context, q PeopleQuery, id int64) (*pluginv1.Group, error)
+	ListGroups(ctx context.Context, q PeopleQuery, search string, after int64, size int) ([]*pluginv1.Group, error)
+	ListMembers(ctx context.Context, q PeopleQuery, group, after int64, size int) ([]*pluginv1.Person, error)
+}
+
+// PeopleQuery is whom a People call acts for and what the plugin may see.
+type PeopleQuery struct {
+	PluginID string
+	// Caller is the person of the call token; nil is the plugin's account.
+	Caller *Caller
+	// Emails: the administrator confirmed emails.read; without it no
+	// address leaves the wiki, and none is searched for.
+	Emails bool
+	// Groups: the administrator confirmed groups.read (groups of a person).
+	Groups bool
+}
+
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
@@ -120,6 +152,8 @@ type Spec struct {
 	// Backend answers the plugin's calls to the Host service once the
 	// host checked them; nil answers them with "unimplemented".
 	Backend Backend
+	// People answers the People service (nil: "unimplemented").
+	People PeopleBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).

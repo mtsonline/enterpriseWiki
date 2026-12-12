@@ -2,7 +2,7 @@
 
 Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und spricht mit dem Wiki nur über den stabilen Vertrag `ewiki.plugin.v1` (gRPC über Unix-Sockets). Es nutzt nur das SDK in `sdk/` (eigenes Go-Modul unter Apache-2.0), nie die internen Pakete des Wikis. Core-Plugins, die ins Wiki kompiliert werden, beschreibt [plugins.md](plugins.md).
 
-**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis: Die Administration trägt Programm und Manifest in `config.yaml` ein. Pakete, Signaturen und die Installation über die Oberfläche folgen später. Der Wirt bietet die Grundaufrufe (Rechte, Einstellungen, Lizenz, Status, Übersetzungen) und leitet Anfragen an die Aktionen des Plugins weiter. Zugriff auf Inhalte, Dateien, Personen und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
+**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins) `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank) und `people@1` (Personen und Gruppen, siehe unten). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Zugriff auf Inhalte, Dateien und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
 
 ## Was Sie brauchen
 
@@ -73,7 +73,9 @@ func main() {
 
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
-- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`. Heute sind das Ziele im Netz: `net:api.example.com` (Port 443) oder `net:api.example.com:8443`.
+- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`: Ziele im Netz wie `net:api.example.com` (Port 443) oder `net:api.example.com:8443` und die Freigaben für den Ausgang und für Ereignisse (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`) sowie für Personen und Gruppen (`users.read`, `groups.read`, `emails.read`).
+- **`requires`, `optional`:** die Fähigkeiten, die das Plugin braucht, zum Beispiel `host@1`, und die es nutzt, wenn es sie gibt. Nennt `requires` eine Fähigkeit, die das Wiki nicht bietet, startet das Plugin nicht. Die Administration zeigt den Grund, und ein Paket damit wird schon beim Einreichen abgelehnt. Welche Fähigkeiten es gibt, erfährt das Plugin im Handschlag (`Host.Capabilities`).
+- **`serves`:** Erweiterungsdienste des Plugins. Der Wirt ruft noch keinen davon auf. Ein Manifest mit `serves` wird deshalb vorerst abgelehnt.
 - **`settings`:** ein JSON-Schema der Einstellungen. Die Administration baut daraus ihr Formular.
 - **`actions`:** die API des Plugins, siehe unten.
 
@@ -133,7 +135,7 @@ res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckP
 
 - **Rechte:** `CheckPermission(s)` für Rechte des Kerns und des Plugins, global oder auf einer Kategorie oder einem Element der Site der Anfrage.
 - **Einstellungen:** `GetSettings` liefert die eigenen Einstellungen des Plugins, mit Geheimnissen, und seine Grenzen. Der Wirt hat sie nach dem Schema geprüft; `ValidateSettings` ergänzt die eigenen Regeln des Plugins, und `SettingsChanged` meldet eine Änderung auf jedem Knoten.
-- **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate`.
+- **Lizenz, Status, Übersetzungen:** `GetLicense`, `Status` und `Translate` gehören zum Vertrag, das Wiki antwortet darauf aber vorerst mit *unimplemented*.
 - **Andere Server:** `Host.HTTPClient(timeout)` geht über den Proxy des Wirts und erreicht nur die bestätigten Ziele aus `net:`. Eigene TCP-Verbindungen kann ein Plugin nicht öffnen.
 
 ## Eigene Datenbank
@@ -170,7 +172,21 @@ tx.Commit()
 - **Reihenfolge:** Einträge mit demselben `ordering_key` übernimmt das Wiki der Reihe nach. Ein fehlgeschlagener Eintrag hält die späteren nicht auf.
 - **Grenzen** (Experteneinstellungen): Größe eines Eintrags (Vorgabe 64 KiB), wartende Einträge (10 000), neue Einträge je Minute (6000). Darüber scheitert der Aufruf und damit die Transaktion des Plugins.
 - **Fehlschläge:** Das Wiki versucht einen Eintrag bis zu zehnmal, mit wachsender Wartezeit. Danach gilt er als fehlgeschlagen und geht nicht verloren: Ein Administrator versucht ihn erneut oder verwirft ihn. Ein Eintrag, dessen Recht nicht mehr bestätigt ist oder der die Regeln verletzt, schlägt sofort fehl. Das Wiki prüft jeden Eintrag beim Übernehmen noch einmal selbst.
-- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read]}]`.
+- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]`.
+
+## Personen und Gruppen
+
+Mit dem bestätigten Recht `users.read` (und `groups.read` für Gruppen) liest ein Plugin Personen über `Host.People` (Fähigkeit `people@1`). Geben Sie `plugin.ForCall(ctx)` mit: Der Wirt antwortet mit genau dem, was die Person der Anfrage sehen darf. Ohne das findet das eigene Konto des Plugins niemanden.
+
+```go
+p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRequest{Identifier: "ana@example.com"})
+```
+
+- **`Resolve`:** nach E-Mail-Adresse (nur mit `emails.read` und nur eine Adresse, die die Person sehen darf), Kennung (`name@anbieter`), einem Benutzernamen, den nur ein Konto hat, oder Verweis (`ewiki:user:42`). Wen die Person nicht öffnen darf, ergibt `NotFound`, wie niemand.
+- **`GetPerson`, `Resolve`:** die Visitenkarte wie auf der Personenseite (`profile_json`, ohne Foto), die E-Mail-Adresse nur mit `emails.read`. Jede Karte zählt gegen `core.people.views_per_hour` der Person (`ResourceExhausted`, wenn verbraucht).
+- **`ListPeople`:** nur die Verweise (Kennung, Handle, Name) aktiver Personen, die die Person finden darf, mit einer Suche ab zwei Zeichen (sonst `InvalidArgument`; Personen mit `core.users.manage` brauchen keine). Seiten zu höchstens 100, weiter mit `next_cursor`. `include_disabled` wird abgelehnt.
+- **`ListGroups`, `GetGroup`:** die Gruppen, die die Person auflisten darf; die Zahl der Mitglieder nur mit `core.groups.manage`. **`ListMembers`** (auch `ListPeople` mit `group`) braucht beide Rechte und `core.groups.manage`.
+- **Noch nicht:** `GetPersonData` und `PutPersonData` (Daten des Plugins zu Personen) antworten mit *unimplemented*; `Person.groups`, `language`, `time_zone` und `last_seen_at` bleiben leer; `federated` findet nur die Personen dieses Wikis, weil es noch keine Partner-Wikis gibt.
 
 ## Ereignisse des Wikis
 

@@ -247,7 +247,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send", "mail.send", "content.read"}}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"audit.write", "notify.send", "mail.send", "content.read", "users.read", "emails.read"}}}
 	})
 	cctx := identity.With(context.Background(), identity.CLI())
 	// the plugin's role belongs to the whole database server: dropped at

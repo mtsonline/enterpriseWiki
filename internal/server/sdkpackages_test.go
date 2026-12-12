@@ -129,6 +129,15 @@ func TestSDKPackageInspect(t *testing.T) {
 	if code, _ := admin.inspect(t, "package", packageOf(t, map[string]string{"plugin.yaml": "id: acme.inspect\n", "bin/linux-amd64/acme.inspect": "\x7fELF"})); code != 400 {
 		t.Fatalf("an invalid manifest: %d", code)
 	}
+	// a capability this wiki does not offer is refused before any consent
+	needs := map[string]string{"plugin.yaml": strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nrequires: [content@1]", 1),
+		"bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
+	if needs["plugin.yaml"] == inspectManifest {
+		t.Fatal("the test manifest has no sdk line")
+	}
+	if code, v := admin.inspect(t, "package", packageOf(t, needs)); code != 400 || !strings.Contains(fmt.Sprint(v), "content@1") {
+		t.Fatalf("a missing capability: %d %v", code, v)
+	}
 	// only as the field "package" of a form, never as raw bytes
 	if code, _ := admin.inspect(t, "", packageOf(t, good)); code != 400 {
 		t.Fatalf("raw bytes: %d", code)
