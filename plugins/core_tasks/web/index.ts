@@ -20,7 +20,7 @@ interface Column { key: string; label: string; type: string; options?: { choices
 interface Row { id: number; title: string; link: string; values: Record<string, unknown>; can_edit: boolean }
 interface Info { can_create: boolean; can_manage: boolean; missing: boolean }
 interface Tasks {
-  config: Body; info: Info; rows: Row[]; columns: Column[]; refs: Record<string, { name: string }>; total: number; can_assign: boolean; max: number;
+  config: Body; info: Info; rows: Row[]; columns: Column[]; refs: Record<string, { name: string }>; total: number; can_assign: boolean; can_complete_assigned: boolean; max: number;
 }
 
 const L = () => state.lang;
@@ -103,9 +103,13 @@ async function tasksWidget(root: HTMLElement): Promise<void> {
   };
 
   /** Sets the status of a task (through the properties API: its checks apply). */
+  // the status may change who may change the task, or the people it is
+  // assigned to with the permission "complete tasks assigned to oneself"
+  const mayComplete = (r: Row) => !r.can_edit && data.can_complete_assigned && !!state.user && ids(r.values.task_assignees).includes(state.user.id);
   const setStatus = async (r: Row, value: string) => {
     try {
-      await api.put(`${PROPS}/elements/${r.id}`, { values: { [STATUS]: value } });
+      if (r.can_edit) await api.put(`${PROPS}/elements/${r.id}`, { values: { [STATUS]: value } });
+      else await api.put(`x/core.tasks/tasks/${r.id}/status`, { status: value });
       const ch = choiceOf(value);
       await reload(t('core.tasks.moved', { title: r.title, status: ch ? label(ch) : value }));
     } catch (e) { toast(errorText(e), 'error'); }
@@ -126,12 +130,12 @@ async function tasksWidget(root: HTMLElement): Promise<void> {
     const isDone = str(r.values[STATUS]) === DONE;
     const box = h('input', { type: 'checkbox', class: 'ewt-done', 'aria-label': t(isDone ? 'core.tasks.mark_open' : 'core.tasks.mark_done', { title: r.title }) }) as HTMLInputElement;
     box.checked = isDone;
-    box.disabled = !r.can_edit;
+    box.disabled = !r.can_edit && !mayComplete(r);
     box.addEventListener('change', () => void setStatus(r, box.checked ? DONE : (choices().find((x) => x.value !== DONE)?.value ?? 'open')));
     return box;
   };
   const mover = (r: Row) => {
-    if (!r.can_edit) return null;
+    if (!r.can_edit && !mayComplete(r)) return null;
     const sel = select(choices().map((x) => ({ value: x.value, label: label(x) })), str(r.values[STATUS]));
     sel.classList.add('ewt-move');
     sel.setAttribute('aria-label', t('core.tasks.move_label', { title: r.title }));

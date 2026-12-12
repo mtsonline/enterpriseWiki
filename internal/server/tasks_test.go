@@ -186,6 +186,45 @@ func TestTaskList(t *testing.T) {
 		t.Fatalf("bob reassigns: %d", code)
 	}
 
+	// the people a task is assigned to complete it with the permission
+	// "complete tasks assigned to oneself", without changing anything else
+	status := func(c *client, id int64, st string) int {
+		return c.do("PUT", fmt.Sprintf("/api/v1/x/core.tasks/tasks/%d/status", id), map[string]any{"status": st}, nil)
+	}
+	if code := status(cy, bobsTask, "done"); code != 403 {
+		t.Fatalf("cy completes without the permission: %d", code)
+	}
+	rules = append(rules, map[string]any{"subject_type": "user", "subject_id": ids["cy"], "actions": []string{"core.tasks.complete_assigned"}})
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", list.ID), map[string]any{"rules": rules}, nil, 200)
+	var cyList struct {
+		CanComplete bool `json:"can_complete_assigned"`
+	}
+	cy.must("GET", fmt.Sprintf("/api/v1/x/core.tasks/elements/%d/tasks", list.ID), nil, &cyList, 200)
+	if !cyList.CanComplete {
+		t.Fatal("the list does not tell cy that she may complete her tasks")
+	}
+	if code := status(cy, annsTask, "done"); code != 403 {
+		t.Fatalf("cy completes a task not assigned to her: %d", code)
+	}
+	if code := status(cy, bobsTask, "no such status"); code != 400 {
+		t.Fatalf("an unknown status: %d", code)
+	}
+	if code := status(cy, bobsTask, "done"); code != 200 {
+		t.Fatalf("cy completes her task: %d", code)
+	}
+	if got := titles(tasks(cy, "status=done")); !slices.Contains(got, "Book the room") {
+		t.Fatalf("finished tasks after cy completed hers: %v", got)
+	}
+	if code := setProps(cy, bobsTask, map[string]any{"task_priority": "low"}); code != 403 {
+		t.Fatalf("cy changes more than the status: %d", code)
+	}
+	if code := status(e.client(), bobsTask, "open"); code != 401 {
+		t.Fatalf("a guest changes a status: %d", code)
+	}
+	if code := status(bob, bobsTask, "open"); code != 200 {
+		t.Fatalf("bob (who may change the task) sets the status: %d", code)
+	}
+
 	// a new list where the properties are not defined: only with the
 	// rights to define them
 	if code := eve.do("POST", "/api/v1/elements", map[string]any{"category_id": other.ID, "type": "core.tasks", "title": "Eve's",

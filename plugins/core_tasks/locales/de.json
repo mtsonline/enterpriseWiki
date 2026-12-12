@@ -62,5 +62,7 @@
  "perm.core.tasks.edit_own_help": "Die Aufgaben ändern, die Sie selbst angelegt haben.",
  "perm.core.tasks.delete_own": "Eigene Aufgaben löschen",
  "perm.core.tasks.delete_own_help": "Die Aufgaben löschen, die Sie selbst angelegt haben.",
- "plugin.name.core.tasks": "Aufgaben"
+ "plugin.name.core.tasks": "Aufgaben",
+ "perm.core.tasks.complete_assigned": "Eigene Zuweisungen erledigen",
+ "perm.core.tasks.complete_assigned_help": "Den Status der Aufgaben ändern, für die man zuständig ist (z. B. als erledigt markieren), ohne sie sonst ändern zu dürfen."
 }

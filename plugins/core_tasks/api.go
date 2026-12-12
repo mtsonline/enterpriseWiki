@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/catlist"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -91,6 +92,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	hosts.Set(hs, hs)
 	hs.RegisterElementType(Type{})
 	props.RegisterValueGuard(KeyAssignees, guardAssign)
+	statusRoute(hs)
 
 	// GET /elements/{id}/tasks?status=a,b&done=1&mine=1&lang= – the tasks of a list
 	// action: core.tasks.list
@@ -114,7 +116,10 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			return nil, err
 		}
 		out := map[string]any{"config": c, "info": info, "rows": []props.Row{}, "columns": []props.Column{}, "refs": map[string]props.Ref{}, "total": 0,
-			"can_assign": hs.CanInstance(ctx, id, TypeID+".assign"), "max": MaxTasks}
+			"can_assign": hs.CanInstance(ctx, id, TypeID+".assign"), "max": MaxTasks,
+			// the person may change the status of the tasks assigned to them
+			// (the rows say whom a task is assigned to)
+			"can_complete_assigned": hs.CanInstance(ctx, id, TypeID+".complete_assigned")}
 		if info.Missing {
 			return out, nil
 		}
@@ -185,6 +190,74 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		return h.Created{V: map[string]any{"id": v.ID, "title": v.Title, "category_id": v.CategoryID}}, nil
 	})
 	return nil
+}
+
+// statusRoute registers PUT /tasks/{id}/status: the status of one task,
+// for who may change the task or – with core.tasks.complete_assigned of
+// its list – for the people it is assigned to, who change nothing else.
+func statusRoute(hs *coreplugin.Host) {
+	// action: core.tasks.status
+	hs.Handle("PUT", "/tasks/{id}/status", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		tid, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Status string `json:"status"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if in.Status == "" {
+			return nil, apperr.BadRequest("a status is needed")
+		}
+		ctx := r.Context()
+		pr := identity.From(ctx)
+		if pr == nil {
+			return nil, apperr.ErrUnauthorized
+		}
+		// the task must be readable; then: changing it at all, or being
+		// one of the people it is assigned to with the permission of its list
+		if _, err := hs.Content.ElementAccess(ctx, tid, acl.View); err != nil {
+			return nil, err
+		}
+		if _, err := hs.Content.ElementAccess(ctx, tid, acl.Edit); err != nil {
+			var inst int64
+			var typ string
+			var raw json.RawMessage
+			// acl: checked above (ElementAccess); the list and the assignees of the task
+			err := hs.DB.QueryRow(ctx, `SELECT o.id, o.type, v.raw FROM elements e JOIN elements o ON o.id = e.owner_instance
+				LEFT JOIN plugin_prop_values v ON v.element_id = e.id AND v.key = $2 WHERE e.id = $1`, tid, KeyAssignees).Scan(&inst, &typ, &raw)
+			if err != nil && err != pgx.ErrNoRows {
+				return nil, err
+			}
+			if inst == 0 || typ != TypeID || !hs.CanInstance(ctx, inst, TypeID+".complete_assigned") || !isAssigned(raw, pr.UserID) {
+				return nil, apperr.Forbidden("changing the status of this task needs the permission to change it or %q as one of the people it is assigned to", TypeID+".complete_assigned")
+			}
+		}
+		status, _ := json.Marshal(in.Status)
+		if err := props.SetValues(ctx, tid, map[string]json.RawMessage{KeyStatus: status}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": tid, "status": in.Status}, nil
+	})
+}
+
+// isAssigned reports whether user me is among the assignees raw (a list of
+// user ids or one id).
+func isAssigned(raw json.RawMessage, me int64) bool {
+	if me <= 0 || len(raw) == 0 {
+		return false
+	}
+	var ids []int64
+	if json.Unmarshal(raw, &ids) != nil {
+		var one int64
+		if json.Unmarshal(raw, &one) != nil {
+			return false
+		}
+		ids = []int64{one}
+	}
+	return slices.Contains(ids, me)
 }
 
 // guardAssign enforces core.tasks.assign: a task of a list (created on its

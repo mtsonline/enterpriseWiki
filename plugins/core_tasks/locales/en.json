@@ -62,5 +62,7 @@
  "perm.core.tasks.edit_own_help": "Change the tasks you added yourself.",
  "perm.core.tasks.delete_own": "Delete own tasks",
  "perm.core.tasks.delete_own_help": "Delete the tasks you added yourself.",
- "plugin.name.core.tasks": "Tasks"
+ "plugin.name.core.tasks": "Tasks",
+ "perm.core.tasks.complete_assigned": "Complete tasks assigned to oneself",
+ "perm.core.tasks.complete_assigned_help": "Change the status of the tasks one is assigned to (e.g. mark them as done), without the permission to change them otherwise."
 }
