@@ -15,8 +15,9 @@ import (
 // closedAreas are the addresses of the application that are no pages for
 // search engines: its own views (search, settings, administration), the
 // sign-in and the health checks ("$" ends a path, RFC 9309: /login$ does
-// not close a page /login-help). The API stays open: a search engine that
-// renders a page loads its content and pictures from there.
+// not close a page /login-help). The API stays open unless the settings
+// close it: a search engine that renders a page loads its content and
+// pictures from there.
 var closedAreas = []string{"/" + content.AppPrefix + "/", "/admin$", "/login$", "/logout$", "/healthz$", "/readyz$", "/tls-allowed$"}
 
 // robots builds robots.txt: everything closed while guests see nothing,
@@ -34,6 +35,9 @@ func (s *site) robots(ctx context.Context, set settings, _ int) ([]byte, error) 
 	}
 	for _, p := range closedAreas {
 		b.WriteString("Disallow: " + p + "\n")
+	}
+	if set.apiClosed {
+		b.WriteString("Disallow: /api/\n")
 	}
 	for _, p := range set.disallow {
 		b.WriteString("Disallow: " + p + "\n")

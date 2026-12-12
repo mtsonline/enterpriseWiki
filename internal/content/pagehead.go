@@ -19,6 +19,10 @@ type PageHead struct {
 	// Alternates are the addresses of the page per language (absolute),
 	// for rel="alternate" hreflang links; empty: none.
 	Alternates map[string]string
+	// StructuredData are objects of schema.org written as JSON-LD into the
+	// head (each one script element; "<" is escaped, so no text of a page
+	// can end the element).
+	StructuredData []map[string]any
 }
 
 // PageHeadHook changes the head of a page. It runs as a guest (the page

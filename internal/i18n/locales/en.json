@@ -1181,6 +1181,8 @@
  "settings.remove_image": "Remove image",
  "settings.prerender": "Prerender content for guests on the server",
  "settings.prerender_help": "Search engines, link previews and visitors without JavaScript get the title, description and page content directly in the HTML.",
+ "settings.crawler_api_closed": "Close the API to search engines",
+ "settings.crawler_api_closed_help": "robots.txt asks search engines not to read /api/. They still see the HTML of a page for guests. But they cannot load its content and pictures to render it. The plugin Visibility for search engines can close it on its own as well.",
  "settings.preview_image": "Site preview image",
  "settings.preview_image_help": "Used for link previews of pages without an own image, e.g. your logo or a cover image (recommended: 1200 × 630 pixels).",
  "settings.guest_view_path": "Check guest view for path",

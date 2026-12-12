@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -150,24 +151,32 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, s.web, p) // #nosec G703 -- embedded frontend (fs.FS cannot leave its root), path cleaned
 			return
 		}
-		// a missing file of the interface (a name with a dot, which no
-		// address of content has): no application page for it
-		if strings.Contains(path.Base(p), ".") {
-			http.NotFound(w, r)
-			return
-		}
 	}
 	// closed for maintenance: the plain application, which says so (no
 	// content, not even whether a page exists)
 	closed := s.app.Config.Get().Maintenance.Mode == config.MaintenanceClosed && !identity.From(r.Context()).Admin()
+	// a missing file of the interface (a name with a dot, which no address
+	// of content has): an own redirect of a plugin (an old address after a
+	// move, /about.html), else no application page for it
+	if p != "" && p != "index.html" && strings.Contains(path.Base(p), ".") {
+		if closed || content.Reserved(strings.SplitN(p, "/", 2)[0]) || !s.pluginRedirect(w, r, p) {
+			http.NotFound(w, r)
+		}
+		return
+	}
 	// former readable paths and short URLs: permanent redirect to the current address
 	if p != "" && !closed && !content.Reserved(strings.SplitN(p, "/", 2)[0]) && !strings.Contains(p, ".") {
-		if res, err := s.app.Content.Resolve(r.Context(), p); err == nil && res.Redirect && res.Path != "" && res.Path != "/"+p {
+		res, err := s.app.Content.Resolve(r.Context(), p)
+		if err == nil && res.Redirect && res.Path != "" && res.Path != "/"+p {
 			target := res.Path
 			if r.URL.RawQuery != "" {
 				target += "?" + r.URL.RawQuery
 			}
 			http.Redirect(w, r, auth.SafeNext(target), http.StatusMovedPermanently) // #nosec G710 -- SafeNext allows local paths only
+			return
+		}
+		// no page at this address: an own redirect of a plugin
+		if status, _, _ := apperr.Status(err); err != nil && status == http.StatusNotFound && s.pluginRedirect(w, r, p) {
 			return
 		}
 	}
@@ -236,4 +245,27 @@ func (s *Server) serveDiagramFrame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = w.Write(b)
+}
+
+// pluginRedirect answers an address that is no page with the redirect a
+// plugin gives for it (content.Redirector) and reports whether it did. A
+// local target keeps the query of the request; an absolute target must
+// be http(s) (the plugin checked its host).
+func (s *Server) pluginRedirect(w http.ResponseWriter, r *http.Request, p string) bool {
+	target, status, ok := s.app.Content.Redirect(r.Context(), "/"+p)
+	if !ok || (status != http.StatusMovedPermanently && status != http.StatusFound) {
+		return false
+	}
+	if strings.HasPrefix(target, "/") {
+		if safe := auth.SafeNext(target); safe != target {
+			return false // never an address of another site by a trick
+		}
+		if r.URL.RawQuery != "" && !strings.Contains(target, "?") {
+			target += "?" + r.URL.RawQuery
+		}
+	} else if u, err := url.Parse(target); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return false
+	}
+	http.Redirect(w, r, target, status) // #nosec G710 -- local paths checked by SafeNext, other hosts by the plugin (allowed hosts)
+	return true
 }

@@ -72,3 +72,81 @@ actions:
         path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
         body_json: '{"titles": {"xx": "Nothing"}}'
         status: 400
+  - id: site.seo.redirects.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: redirects
+    success_status: 200
+    summary:
+      text:
+        en: List the own redirects (newest first, 100 a page; search in addresses)
+        de: Eigene Weiterleitungen auflisten (neueste zuerst, 100 je Seite; Suche in den Adressen)
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "properties": {"q": {"type": "string"}, "page": {"type": "integer", "minimum": 1}}}'
+    cli: {command: [search-engines, redirects]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: default
+        as: admin
+  - id: site.seo.redirects.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: redirects
+    success_status: 201
+    summary:
+      text:
+        en: Add an own redirect from an old address to a page, a path or an allowed site (301 or 302)
+        de: Eigene Weiterleitung von einer alten Adresse zu einer Seite, einem Pfad oder einer erlaubten Website anlegen (301 oder 302)
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "required": ["from", "to"], "properties": {"from": {"type": "string", "maxLength": 2000}, "to": {"type": "string", "maxLength": 2000}, "status": {"type": "integer", "enum": [301, 302]}}}'
+    safety: {changes: true}
+    cli: {command: [search-engines, add-redirect]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.elements.create#default']
+        body_json: '{"from": "/old/${unique}.html", "to": "/e/${given.core.elements.create#default.id}"}'
+      - name: other_site
+        as: admin
+        body_json: '{"from": "/away-${unique}", "to": "https://evil.example.com/"}'
+        status: 400
+  - id: site.seo.redirects.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: redirects/import
+    success_status: 200
+    summary:
+      text:
+        en: Import own redirects from CSV (from,to[,status] per line; with any error nothing is added)
+        de: Eigene Weiterleitungen aus CSV einlesen (von,nach[,Status] je Zeile; bei einem Fehler wird nichts angelegt)
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "required": ["csv"], "properties": {"csv": {"type": "string", "maxLength": 2097152}}}'
+    safety: {changes: true}
+    cli: {command: [search-engines, import-redirects]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: default
+        as: admin
+        body_json: '{"csv": "from,to,status\n/a-${unique}.html,/b-${unique},302\n"}'
+  - id: site.seo.redirects.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: "redirects/{id}"
+    success_status: 204
+    summary:
+      text:
+        en: Remove an own redirect
+        de: Eigene Weiterleitung entfernen
+    permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [search-engines, remove-redirect], args: [id]}
+    ui: {entry: /app/admin/seo}
+    examples:
+      - name: missing
+        as: admin
+        path_params_json: '{"id": "999999999"}'
+        status: 404

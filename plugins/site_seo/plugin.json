@@ -2,7 +2,7 @@
   "id": "site.seo",
   "name": "Visibility for search engines",
   "version": "1.0.0",
-  "description": "Helps search engines with the pages guests may read: /robots.txt (the areas of the application closed, own closed paths, the address of the sitemap) and /sitemap.xml (every page and category guests may see, with its addresses in each language and the date of the last change). A wiki without guests closes everything.",
+  "description": "Helps search engines with the pages guests may read: /robots.txt (the areas of the application closed, own closed paths, the address of the sitemap) and /sitemap.xml (every page and category guests may see, with its addresses in each language and the date of the last change). A wiki without guests closes everything. Own redirects (301/302) lead old addresses, e.g. after a move from another system, to pages of the wiki or allowed sites.",
   "author": "Enterprise Wiki",
   "kinds": [
     "general"
@@ -46,6 +46,16 @@
       "max": 86400,
       "label": "Keep robots.txt and the sitemap",
       "help": "How long the wiki keeps robots.txt and the sitemap before it builds them anew (seconds)."
+    },
+    {
+      "key": "site.seo.redirects_max",
+      "group": "requests",
+      "unit": "count",
+      "default": 10000,
+      "min": 10,
+      "max": 100000,
+      "label": "Own redirects",
+      "help": "At most this many own redirects (also the most lines of one import)."
     }
   ]
 }

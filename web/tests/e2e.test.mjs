@@ -12649,6 +12649,12 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
     assert.ok(text.includes(`Disallow: /closed-${run}/\n`), text);
     assert.ok(!/^Allow:/m.test(text), text);
     assert.ok(text.includes(`\nSitemap: ${BASE}/sitemap.xml\n`), text);
+    assert.ok(!text.includes('/api/'), text);
+    // close the API to search engines in the plugin
+    await page.getByRole('checkbox', { name: /^(close the api to search engines|api für suchmaschinen sperren)$/i }).check();
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
+    assert.ok((await (await page.request.get(`${BASE}/robots.txt`)).text()).includes('Disallow: /api/\n'));
     const map = await page.request.get(`${BASE}/sitemap.xml`);
     assert.equal(map.status(), 200);
     const xml = await map.text();
@@ -12697,6 +12703,38 @@ test('search engines: a page and a category not to be indexed, with an own title
   await a11y('search engine settings of a category');
   await saveSettings();
   assert.equal((await call('GET', `/api/v1/x/site.seo/categories/${cat.id}/meta`)).noindex, true);
+});
+
+test('search engines: an own redirect added and removed on the administration page', async () => {
+  const cat = await call('POST', '/api/v1/categories', { titles: { en: `Moved ${run}` } });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', lang: 'en', title: `New home ${run}`, body: { format: 'html', source: '<p>Here now</p>' } });
+  await page.goto(`${BASE}/app/admin/seo`);
+  const add = page.getByRole('form', { name: /^(add redirect|weiterleitung anlegen)$/i });
+  await add.getByLabel(/^(old address|alte adresse)/i).fill(`/old-${run}.html`);
+  await add.getByLabel(/^(target|ziel)/i).fill(`/e/${el.id}`);
+  await add.getByRole('button', { name: /^(add redirect|weiterleitung anlegen)$/i }).click();
+  const table = page.getByTestId('seo-redirects');
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor();
+  await a11y('own redirects');
+  const res = await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 });
+  assert.equal(res.status(), 301);
+  const { url } = await call('GET', `/api/v1/elements/${el.id}?lang=en`);
+  assert.equal(res.headers().location, url);
+  await table.getByRole('button', { name: new RegExp(`(remove the redirect from|weiterleitung von) /old-${run}\\.html`, 'i') }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/old-${run}.html` }).waitFor({ state: 'detached' });
+  assert.equal((await page.request.get(`${BASE}/old-${run}.html`, { maxRedirects: 0 })).status(), 404);
+  // an import: a line with an error adds nothing and is named; then all lines
+  const imp = page.getByRole('form', { name: /^(import redirects|weiterleitungen einlesen)$/i });
+  const csv = imp.getByLabel(/^(redirects as csv|weiterleitungen als csv)/i);
+  await csv.fill(`/imp-${run}.html,/e/${el.id}\n/bad-${run},https://evil.example.com/\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await imp.getByText(/^(line 2|zeile 2):/i).waitFor();
+  await csv.fill(`/imp-${run}.html,/e/${el.id},302\n`);
+  await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
+  await table.getByRole('rowheader', { name: `/imp-${run}.html` }).waitFor();
+  assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
 });
 
 test('no JavaScript errors occurred', () => {

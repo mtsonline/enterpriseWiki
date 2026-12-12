@@ -174,8 +174,8 @@ func (f field) Store(ctx context.Context, tx pgx.Tx, elementID int64, raw json.R
 }
 
 // head is the hook on the head of pages rendered for guests: the own
-// title and description, no indexing, the addresses in the languages the
-// page is written in.
+// title and description, no indexing, structured data (jsonld.go), the
+// addresses in the languages the page is written in.
 func (s *site) head(ctx context.Context, h *content.PageHead) {
 	typ := "element"
 	if h.Type != "element" {
@@ -193,6 +193,9 @@ func (s *site) head(ctx context.Context, h *content.PageHead) {
 		h.Description = v
 	}
 	h.NoIndex = h.NoIndex || m.NoIndex
+	if !h.NoIndex {
+		s.structured(ctx, h, typ)
+	}
 	if h.NoIndex || s.base() == "" {
 		return // no alternates for a page that is not to be indexed
 	}

@@ -58,6 +58,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", true, s.sitemap))
 	s.routes()
 	s.metaRoutes()
+	s.redirectRoutes()
+	host.Content.RegisterRedirector(id, s.redirect)
+	if host.OnClose != nil {
+		host.OnClose(func() { _ = s.flushHits(context.Background()) })
+	}
 	host.RegisterElementField(field{s})
 	host.Content.RegisterPageHeadHook(id, s.head)
 	return nil
@@ -72,6 +77,7 @@ type site struct {
 	// building lets one request build a file while the others wait for
 	// it: many crawlers at once never build the sitemap many times
 	building sync.Mutex
+	hits     hits // of the own redirects, written once a minute
 }
 
 // keptFiles is the most files kept at once (robots.txt and parts).
@@ -86,6 +92,8 @@ type kept struct {
 // settings are the settings of the plugin that change the files.
 type settings struct {
 	disallow   []string // own closed paths
+	apiClosed  bool     // /api/ closed (general settings or this plugin)
+	apiByCore  bool     // closed by the general settings (the plugin cannot open it)
 	ignored    []string // lines of the setting that are no path
 	noSitemap  bool
 	signature  string
@@ -98,7 +106,10 @@ func (s *site) settings() settings {
 	off, _ := m["sitemap_off"].(bool)
 	out := settings{noSitemap: off, cacheUntil: time.Duration(s.host.Limit(id+".cache_seconds")) * time.Second}
 	out.disallow, out.ignored = cleanPaths(raw)
-	out.signature = strings.Join(out.disallow, "\n") + "|" + s.base() + "|" + boolString(off)
+	own, _ := m["api_closed"].(bool)
+	out.apiByCore = s.host.Config.Get().UI.CrawlerAPIClosed
+	out.apiClosed = out.apiByCore || own
+	out.signature = strings.Join(out.disallow, "\n") + "|" + s.base() + "|" + boolString(off) + "|" + boolString(out.apiClosed)
 	return out
 }
 

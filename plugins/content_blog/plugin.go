@@ -240,6 +240,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	p.host = hs
 	hs.RegisterElementType(Type{})
 	hs.RegisterMacro(postsMacro{})
+	hs.Content.RegisterPageHeadHook(TypeID, p.article)
 
 	// GET /elements/{id}/posts?page=1&q=&tag=&lang= lists posts (search within the blog with q).
 	// action: content.blog.posts.list
