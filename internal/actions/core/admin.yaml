@@ -1146,6 +1146,8 @@ actions:
         path_params_json: '{"id": "content.notes"}'
       - name: waf
         path_params_json: '{"id": "core.waf"}'
+      - name: stats
+        path_params_json: '{"id": "site.stats"}'
   - id: core.plugins.disable
     category: CATEGORY_ACTION
     method: POST

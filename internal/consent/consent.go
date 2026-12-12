@@ -30,6 +30,9 @@ import (
 type Purpose struct {
 	// ID: the plugin id and a name ("site.stats.personal").
 	ID string `json:"id"`
+	// Plugin that announces it: while the plugin is switched off, nobody
+	// is asked (it would process nothing). Empty: always (the core).
+	Plugin string `json:"plugin,omitempty"`
 	// Title and Text per language: what the plugin does with the data,
 	// shown until the administration writes its own.
 	Title map[string]string `json:"title"`
@@ -84,12 +87,14 @@ type Asked struct {
 	Text    map[string]string `json:"text"`
 }
 
-// Active returns the purposes people are asked for now.
-func Active(c config.Consent) []Asked {
+// Active returns the purposes people are asked for now: switched on by
+// the administration and announced by a plugin that is on (enabled; nil
+// takes every plugin as on, for a plugin asking about its own purposes).
+func Active(c config.Consent, enabled func(plugin string) bool) []Asked {
 	var out []Asked
 	for _, p := range Registered() {
 		set, ok := c.Purposes[p.ID]
-		if !ok || !set.Enabled {
+		if !ok || !set.Enabled || !pluginOn(p, enabled) {
 			continue
 		}
 		a := Asked{ID: p.ID, Version: max(set.Version, 1), Title: p.Title, Text: p.Text}
@@ -102,6 +107,11 @@ func Active(c config.Consent) []Asked {
 		out = append(out, a)
 	}
 	return out
+}
+
+// pluginOn reports whether the plugin announcing p is switched on.
+func pluginOn(p Purpose, enabled func(string) bool) bool {
+	return p.Plugin == "" || enabled == nil || enabled(p.Plugin)
 }
 
 // Kind is the kind of a purpose in the table consents.
@@ -128,10 +138,11 @@ func WithGuest(ctx context.Context, header string) context.Context {
 // asked for now. No: the purpose is off or unknown, nobody chose, the
 // person declined or agreed to an older version. A signed-in person's
 // choice is read from the database (q), a guest's from the header; a
-// guest's header never counts for a signed-in person.
+// guest's header never counts for a signed-in person. Only the plugin of
+// the purpose asks, so it is on.
 func Given(ctx context.Context, q db.Querier, c config.Consent, purpose string) (bool, error) {
 	var asked *Asked
-	for _, a := range Active(c) {
+	for _, a := range Active(c, nil) {
 		if a.ID == purpose {
 			asked = &a
 			break

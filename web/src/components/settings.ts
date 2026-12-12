@@ -5,13 +5,15 @@ import { api, uploadFile } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
+import { groupPicker } from './subjects';
 import { button, checkbox, errorText, field, select, textArea, textInput } from './ui';
 
 export interface SettingField {
   key: string;
   label: string;
-  /** notice: no value, a warning (label) shown while `when` holds. */
-  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice';
+  /** notice: no value, a warning (label) shown while `when` holds;
+   * groups: ids of groups, chosen with the group picker. */
+  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice' | 'groups';
   /** Default for color fields (string) and bool fields (boolean). */
   default?: string | boolean;
   help?: string;
@@ -126,6 +128,13 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
         const inp = textInput({ value: Array.isArray(v) ? v.join(', ') : String(v ?? ''), placeholder: f.placeholder });
         getters[f.key] = () => inp.value.split(',').map((x) => x.trim()).filter(Boolean);
         el = field(f.label, inp, { help: f.help });
+        break;
+      }
+      case 'groups': {
+        const picker = await groupPicker({ label: f.label, multiple: true, help: f.help,
+          initial: Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [] });
+        getters[f.key] = () => picker.value();
+        el = picker.el;
         break;
       }
       case 'select': {
