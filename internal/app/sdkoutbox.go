@@ -123,6 +123,8 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 		return in.applyNotification(ctx, pluginID, e)
 	case "mail":
 		return in.applyMail(ctx, pluginID, e)
+	case "bulk_mail":
+		return in.applyBulkMail(ctx, pluginID, e)
 	}
 	return fmt.Errorf("%w: unknown kind %q", plugindb.ErrInvalid, e.Kind)
 }
@@ -535,7 +537,8 @@ func (in *Instance) SetPluginOptions(ctx context.Context, pluginID string, o con
 		if err != nil {
 			return err
 		}
-		return plugindb.SetMailOptions(ctx, c, acct, plugindb.Outbound{MailExternal: o.MailExternal, MailHTML: o.MailHTML, MailAttachments: o.MailAttachments})
+		return plugindb.SetMailOptions(ctx, c, acct, plugindb.Outbound{MailExternal: o.MailExternal, MailHTML: o.MailHTML, MailAttachments: o.MailAttachments,
+			MailBulk: o.MailBulk})
 	})
 	if errors.Is(err, plugindb.ErrNoDatabase) {
 		return nil // no database yet: the switches reach it when it is made

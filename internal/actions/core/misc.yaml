@@ -513,3 +513,22 @@ actions:
       text:
         en: Asks whether a TLS certificate may be requested for a host (bundled reverse proxy)
         de: "Fragt, ob für einen Hostnamen ein TLS-Zertifikat angefordert werden darf (mitgelieferter Reverse Proxy)"
+  - id: core.mail.unsubscribe.show
+    category: CATEGORY_PROTOCOL
+    method: GET
+    path: /api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}
+    summary:
+      text:
+        en: "Address to leave list mail of a plugin: whether the subscription left (changes nothing; a browser goes to the page with the button)"
+        de: "Adresse zum Abmelden von einem Rundschreiben eines Plugins: ob das Abonnement abgemeldet ist (ändert nichts; ein Browser kommt auf die Seite mit dem Knopf)"
+    public: true
+  - id: core.mail.unsubscribe
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: /api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}
+    summary:
+      text:
+        en: "Leave list mail of a plugin in one click (RFC 8058; only with the wiki's mark in the address)"
+        de: "Ein Rundschreiben eines Plugins mit einem Klick abbestellen (RFC 8058; nur mit dem Zeichen des Wikis in der Adresse)"
+    public: true
+    safety: {changes: true}

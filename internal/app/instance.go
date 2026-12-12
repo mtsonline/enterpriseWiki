@@ -236,7 +236,7 @@ func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKi
 	opts := c.Plugins.SDKOptions[pluginID]
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
 		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
-			MailAttachments: opts.MailAttachments},
+			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk},
 		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,

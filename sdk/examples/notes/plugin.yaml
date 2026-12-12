@@ -40,6 +40,7 @@ grants:
       text: {en: "Sends a note by e-mail to the people it is for, when asked to.", de: "Schickt eine Notiz auf Wunsch per E-Mail an die Personen, für die sie ist."}
 events:
   - type: core.element.*
+  - type: core.mail.unsubscribed
 notification_kinds:
   - kind: example.notes.for_you
     label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}
@@ -121,4 +122,28 @@ actions:
       json: '{"type": "object", "required": ["who"], "properties": {"who": {"type": "string", "minLength": 1, "maxLength": 320}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
+    success_status: 200
+  - id: example.notes.subscribers.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: subscribers
+    summary: {text: {en: Add a subscriber of the circular, de: Einen Abonnenten des Rundschreibens hinzufügen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["address"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.circular
+    category: CATEGORY_ACTION
+    method: POST
+    path: circular
+    summary: {text: {en: Send a circular to the subscribers, de: Ein Rundschreiben an die Abonnenten schicken}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    response:
+      json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
     success_status: 200
