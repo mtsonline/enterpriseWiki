@@ -2,7 +2,7 @@
 
 An **SDK plugin** runs as a process of its own, confined by the wiki, and talks to the wiki only through the stable contract `ewiki.plugin.v1` (gRPC over Unix sockets). It uses only the SDK in `sdk/` (its own Go module under Apache-2.0), never the wiki's internal packages. Core plugins, which are compiled into the wiki, are described in [plugins.md](plugins.md).
 
-**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions) and `events@1` (events of the wiki; consequences go through the outbox of the own database). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Access to content, files, people and the other extension points of the contract is not available yet. The roadmap lists the next steps.
+**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions) `events@1` (events of the wiki; consequences go through the outbox of the own database) and `people@1` (people and groups, see below). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Access to content, files and the other extension points of the contract is not available yet. The roadmap lists the next steps.
 
 ## What you need
 
@@ -73,7 +73,7 @@ func main() {
 
 - **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
 - **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
-- **`grants`:** what the plugin asks the administrator for, each with a `reason`: network targets such as `net:api.example.com` (port 443) or `net:api.example.com:8443`, and the grants of the outbox and of events (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`).
+- **`grants`:** what the plugin asks the administrator for, each with a `reason`: network targets such as `net:api.example.com` (port 443) or `net:api.example.com:8443`, and the grants of the outbox and of events (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`), and those of people and groups (`users.read`, `groups.read`, `emails.read`).
 - **`requires`, `optional`:** the capabilities the plugin needs, such as `host@1`, and those it uses if present. A plugin whose `requires` names a capability the wiki does not offer does not start; the administration shows the reason, and a package with it is refused when it is submitted. The plugin learns the offered capabilities in the handshake (`Host.Capabilities`).
 - **`serves`:** extension services of the plugin. The host calls none of them yet, so a manifest with `serves` is refused for now.
 - **`settings`:** a JSON schema of the plugin's settings. The administration builds its form from it.
@@ -172,7 +172,21 @@ tx.Commit()
 - **Order:** the wiki takes over entries with the same `ordering_key` one after the other. A failed entry does not hold back the later ones.
 - **Limits** (expert settings): size of an entry (default 64 KiB), waiting entries (10,000), new entries per minute (6,000). Beyond them the call fails, and so does the plugin's transaction.
 - **Failures:** the wiki tries an entry up to ten times, with a growing wait. Then it is failed and not lost: an administrator tries it again or discards it. An entry whose grant is no longer confirmed, or that breaks the rules, fails at once. The wiki checks every entry again itself when taking it over.
-- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read]}]`.
+- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]`.
+
+## People and groups
+
+With the confirmed grant `users.read` (and `groups.read` for groups) a plugin reads people through `Host.People` (capability `people@1`). Pass `plugin.ForCall(ctx)`: the host answers with exactly what the person of the request may see. Without it the plugin's own account finds nobody.
+
+```go
+p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRequest{Identifier: "ana@example.com"})
+```
+
+- **`Resolve`:** by e-mail address (only with `emails.read` and only an address the person may see), handle (`name@provider`), a user name that only one account has, or reference (`ewiki:user:42`). Who the person may not open answers `NotFound`, like nobody.
+- **`GetPerson`, `Resolve`:** the card as on the person page (`profile_json`, without the photo), the e-mail address only with `emails.read`. Each card counts against `core.people.views_per_hour` of the person (`ResourceExhausted` when used up).
+- **`ListPeople`:** only the references (id, handle, name) of active people the person may find, with a search of at least two characters (`InvalidArgument` otherwise; people with `core.users.manage` need none). Pages of at most 100, continued with `next_cursor`. `include_disabled` is refused.
+- **`ListGroups`, `GetGroup`:** the groups the person may list; the member count only with `core.groups.manage`. **`ListMembers`** (also `ListPeople` with `group`) needs both grants and `core.groups.manage`.
+- **Not yet:** `GetPersonData` and `PutPersonData` (data of the plugin about people) answer *unimplemented*; `Person.groups`, `language`, `time_zone` and `last_seen_at` stay empty; `federated` finds only this wiki's people, because there are no partner wikis yet.
 
 ## Events of the wiki
 

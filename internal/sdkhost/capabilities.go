@@ -13,6 +13,7 @@ var capabilities = []string{
 	"actions@1", // requests to the plugin's actions (Plugin.HandleRequest)
 	"events@1",  // Events.Subscribe; consequences go through the outbox of the own database
 	"host@1",    // Host: handshake, settings, permission checks
+	"people@1",  // People: people and groups as the person of the call may see them
 }
 
 // Capabilities returns the services of the host, sorted.

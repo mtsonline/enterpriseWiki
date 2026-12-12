@@ -17,6 +17,7 @@ description:
 author: Enterprise Wiki
 license: Apache-2.0
 sdk: ">=1.0"
+requires: [actions@1, events@1, host@1, people@1]
 database: true
 grants:
   - key: audit.write
@@ -28,6 +29,12 @@ grants:
   - key: content.read
     reason:
       text: {en: "Counts how often pages change (only their ids).", de: "Zählt, wie oft sich Seiten ändern (nur ihre Kennungen)."}
+  - key: users.read
+    reason:
+      text: {en: "Finds people to write a note for, as the person who asks may see them.", de: "Findet Personen, für die eine Notiz sein soll, so wie die fragende Person sie sehen darf."}
+  - key: emails.read
+    reason:
+      text: {en: "Shows the e-mail address of a person, where the person who asks may see it.", de: "Zeigt die E-Mail-Adresse einer Person, wo die fragende Person sie sehen darf."}
   - key: mail.send
     reason:
       text: {en: "Sends a note by e-mail to the people it is for, when asked to.", de: "Schickt eine Notiz auf Wunsch per E-Mail an die Personen, für die sie ist."}
@@ -93,3 +100,25 @@ actions:
     body:
       json: '{"type": "object", "additionalProperties": false, "required": ["paused"], "properties": {"paused": {"type": "boolean"}}}'
     success_status: 204
+  - id: example.notes.people
+    category: CATEGORY_ACTION
+    method: GET
+    path: people
+    summary: {text: {en: Find people to write a note for, de: "Personen finden, für die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"q": {"type": "string", "maxLength": 100}}}'
+    response:
+      json: '{"type": "object", "properties": {"people": {"type": "array"}}}'
+    success_status: 200
+  - id: example.notes.person
+    category: CATEGORY_ACTION
+    method: GET
+    path: people/{who}
+    summary: {text: {en: "Show a person by e-mail address, handle or reference", de: "Eine Person nach E-Mail-Adresse, Kennung oder Verweis zeigen"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["who"], "properties": {"who": {"type": "string", "minLength": 1, "maxLength": 320}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
+    success_status: 200

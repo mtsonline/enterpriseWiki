@@ -808,6 +808,16 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await form.getByRole('status').getByText(/"id": \d+/).waitFor();
   const id = Number((await form.getByRole('status').locator('pre').textContent()).match(/"id": (\d+)/)[1]);
+  // people through the host (People service), as the administrator may
+  // see them: the list (administrators need no search) and one card
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.people');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/"handle": "admin@local"/).waitFor();
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.person');
+  await form.getByLabel(/^who/).fill('admin@local');
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/"handle": "admin@local"/).waitFor();
+  await a11y('SDK plugin console with people of the host');
   // the audit entry arrives through the outbox, under the plugin's account
   let entry;
   for (let i = 0; i < 75 && !entry; i++) {
