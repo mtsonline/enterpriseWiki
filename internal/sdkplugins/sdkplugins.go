@@ -139,6 +139,8 @@ type Options struct {
 	Launcher string
 	// Backend answers the plugins' calls to the Host service.
 	Backend sdkhost.Backend
+	// People answers the plugins' calls to the People service.
+	People sdkhost.PeopleBackend
 	// Events holds the events the plugins subscribed to (nil: none).
 	Events sdkhost.EventStore
 	// HostVersion is told to the plugins.
@@ -285,7 +287,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	c := e.conf
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, Events: o.Events,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Events: o.Events,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),

@@ -30,6 +30,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // the driver "pgx"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -163,6 +165,37 @@ func (n *notes) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"notes": out})
+	})
+	// people to write a note for (People service): the host answers with
+	// exactly what the person who asks may see of them
+	mux.HandleFunc("GET /people", func(w http.ResponseWriter, r *http.Request) {
+		res, err := n.host.People.ListPeople(plugin.ForCall(r.Context()), &pluginv1.ListPeopleRequest{
+			Query: r.URL.Query().Get("q"), Page: &pluginv1.PageRequest{Size: 20}})
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+		type person struct {
+			ID     int64  `json:"id"`
+			Handle string `json:"handle"`
+			Name   string `json:"name"`
+		}
+		out := []person{}
+		for _, p := range res.GetPeople() {
+			out = append(out, person{p.GetRef().GetId(), p.GetRef().GetUsername(), p.GetRef().GetDisplayName()})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"people": out})
+	})
+	mux.HandleFunc("GET /people/{who}", func(w http.ResponseWriter, r *http.Request) {
+		p, err := n.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRequest{Identifier: r.PathValue("who")})
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": p.GetRef().GetId(), "handle": p.GetRef().GetUsername(),
+			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
 	})
 	mux.HandleFunc("PUT /changes/paused", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -378,6 +411,28 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb)`,
 		site, string(ids), string(subject), string(body), addresses, htmlPart, files)
 	return err
+}
+
+// peopleError answers a refusal of the People service: nobody found is
+// 404, too many cards in an hour 429, anything else 502.
+func peopleError(w http.ResponseWriter, err error) {
+	switch status.Code(err) {
+	case codes.NotFound:
+		http.Error(w, "nobody found", http.StatusNotFound)
+	case codes.InvalidArgument:
+		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
+	case codes.ResourceExhausted:
+		http.Error(w, "too many people looked up", http.StatusTooManyRequests)
+	default:
+		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
+	}
+}
+
+func cardOrEmpty(js string) string {
+	if js == "" {
+		return "{}"
+	}
+	return js
 }
 
 func main() {

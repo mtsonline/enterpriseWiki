@@ -86,6 +86,11 @@ type Info struct {
 // service, with the session added to every call.
 type Host struct {
 	pluginv1.HostClient
+	// People is the People service of the host (capability people@1):
+	// people and groups as the person of the call may see them. Pass
+	// ForCall(ctx) to act for that person; without it the plugin's
+	// account finds nobody.
+	People pluginv1.PeopleClient
 	// Granted and Capabilities are the answer of the handshake.
 	Granted      []string
 	Capabilities []string
@@ -188,7 +193,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 		}))
 	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
-		events: pluginv1.NewEventsClient(conn)}))
+		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn)}))
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

@@ -284,6 +284,7 @@ func (p *Plugin) runOnce() error {
 	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
 		netSocket: netSock, netToken: netToken, databaseURL: dbURL})
 	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
+	pluginv1.RegisterPeopleServer(srv, &peopleService{p: p})
 	// gRPC runs each call in a goroutine of its own and does not recover
 	// panics: recoverUnary and recoverStream do
 	safe.Go(p.log, "plugin calls", func() { _ = srv.Serve(lis) })
