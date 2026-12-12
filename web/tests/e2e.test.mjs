@@ -12459,6 +12459,8 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'guest', permissions: 1 });
     const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.html', title: `Subscribe ${run}`, body: { format: 'markdown', source: `::newsletter-signup{list=${list.id}}\n` } });
     await guest.goto(`${BASE}/e/${el.id}`);
+    await guest.waitForLoadState('networkidle');
+    await guest.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
     const form = guest.locator('form.ewnl-signup');
     await form.waitFor();
     await form.getByLabel(/^(e-mail address|e-mail-adresse)/i).fill(addr);
@@ -12528,6 +12530,9 @@ test('newsletter: create it in the administration, sign up as a guest with doubl
     // a sign-up that was never confirmed: removed in the dialog of the external contacts
     const addr2 = `late-${run}@example.com`;
     await guest.goto(`${BASE}/e/${el.id}`);
+    // the page for guests comes as HTML first: wait until the application took it over
+    await guest.waitForLoadState('networkidle');
+    await guest.waitForFunction(() => !document.querySelector('main[aria-busy="true"]'));
     await form.getByLabel(/^(e-mail address|e-mail-adresse)/i).fill(addr2);
     await form.getByLabel(/i want to receive|ich möchte den newsletter/i).check();
     await form.getByRole('button', { name: /^(sign up|anmelden)$/i }).click();
