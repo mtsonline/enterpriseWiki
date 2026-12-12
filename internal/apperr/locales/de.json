@@ -1605,5 +1605,21 @@
  "the text of this file is protected; it is shown only as page images": "Der Text dieser Datei ist geschützt; sie wird nur als Seitenbilder gezeigt",
  "a task needs a title (at most 250 characters)": "Eine Aufgabe braucht einen Titel (höchstens 250 Zeichen)",
  "assigning tasks to other people needs the permission %q": "Aufgaben anderen Personen zuzuweisen braucht das Recht %q",
- "invalid task list settings: %v": "Ungültige Einstellungen der Aufgabenliste: %v"
+ "invalid task list settings: %v": "Ungültige Einstellungen der Aufgabenliste: %v",
+ "CAMPUSonline answered in an unexpected form": "CAMPUSonline hat in einer unerwarteten Form geantwortet",
+ "CAMPUSonline answered with status %d": "CAMPUSonline hat mit Status %d geantwortet",
+ "CAMPUSonline cannot be reached": "CAMPUSonline ist nicht erreichbar",
+ "CAMPUSonline is not set up: enter the address of the Course API, the token address and the client": "CAMPUSonline ist nicht eingerichtet: Tragen Sie die Adresse der Course-API, die Token-Adresse und den Client ein",
+ "CAMPUSonline refused the client id or secret (%d)": "CAMPUSonline hat Client-ID oder Client-Geheimnis abgelehnt (%d)",
+ "CAMPUSonline: the address %s must be an https address without user, query or fragment": "CAMPUSonline: Die Adresse %s muss eine https-Adresse ohne Benutzer, Abfrage und Fragment sein",
+ "at most 20 types of course": "höchstens 20 Typen von Lehrveranstaltungen",
+ "choose 1 to 20 organisations of CAMPUSonline": "Wählen Sie 1 bis 20 Organisationen aus CAMPUSonline",
+ "course in CAMPUSonline not found": "Lehrveranstaltung in CAMPUSonline nicht gefunden",
+ "course in this list not found": "Lehrveranstaltung in dieser Liste nicht gefunden",
+ "enter the semester key of CAMPUSonline (for example 2026W)": "Tragen Sie den Semester-Schlüssel von CAMPUSonline ein (zum Beispiel 2026W)",
+ "invalid key or UID of CAMPUSonline: %q": "Ungültiger Schlüssel oder ungültige UID von CAMPUSonline: %q",
+ "invalid settings of the courses: %v": "Ungültige Einstellungen der Lehrveranstaltungen: %v",
+ "the answer of CAMPUSonline is too large": "Die Antwort von CAMPUSonline ist zu groß",
+ "the title filter is too long (at most 100 characters)": "Der Titelfilter ist zu lang (höchstens 100 Zeichen)",
+ "the token address of CAMPUSonline cannot be reached": "Die Token-Adresse von CAMPUSonline ist nicht erreichbar"
 }

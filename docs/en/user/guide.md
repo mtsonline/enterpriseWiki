@@ -473,6 +473,9 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 ## E-mail notifications
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
 
+## Courses from CAMPUSonline
+If the administration connected CAMPUSonline, the element type **Courses (CAMPUSonline)** shows the courses of a university. In the editor you enter the UIDs of the organisations (one per line), the semester key (for example `2026W`) and, if you like, part of the title and the types of course. Readers see a table with number, title, type, semester hours, ECTS and language. A click on a title opens the details: description, objectives, expected previous knowledge, assessment and the lecturers. The data comes from CAMPUSonline and is kept for a short time; changes there show up after a few minutes.
+
 ## Nextcloud Talk
 If the administration set up Nextcloud Talk, *My profile → Nextcloud Talk* links your Talk account: **Link Talk account** shows a message such as `/wiki link ABCDE-FGHJK`. Send it within 10 minutes to the wiki bot in the conversation that should get your notifications, best your conversation *Note to self* (the bot must be enabled there). From then on your notifications of the wiki also come to this conversation, for the same kinds as switched on for e-mails; by default only the title and the link, the text only if you choose *With the text of the notification*. Everyone in that conversation can read them. In the linked conversation `/wiki search WORDS` answers with pages you may see; `/wiki unlink` or *End the link* in the profile ends the link.
 

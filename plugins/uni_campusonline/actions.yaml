@@ -1,0 +1,72 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: uni.campusonline.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show whether the connection to CAMPUSonline is set up
+        de: Anzeigen, ob die Verbindung zu CAMPUSonline eingerichtet ist
+    permission: {key: uni.campusonline.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [campusonline, status]}
+    ui: {entry: /app/admin/campusonline}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"configured": false}'
+  - id: uni.campusonline.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the connection to CAMPUSonline (token and Course API)
+        de: Die Verbindung zu CAMPUSonline testen (Token und Course-API)
+    permission: {key: uni.campusonline.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [campusonline, test]}
+    ui: {entry: /app/admin/campusonline}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409
+  - id: uni.campusonline.courses.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/courses"
+    success_status: 200
+    summary:
+      text:
+        en: List the courses of an element "Courses" (from CAMPUSonline)
+        de: Die Lehrveranstaltungen eines Elements „Lehrveranstaltungen“ auflisten (aus CAMPUSonline)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    query:
+      json: '{"type": "object", "properties": {"lang": {"type": "string"}}}'
+    cli: {command: [campusonline, courses], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: not_set_up
+        given: ['core.elements.create#campusonline']
+        path_params_json: '{"id": "${given.core.elements.create#campusonline.id}"}'
+        status: 409
+  - id: uni.campusonline.courses.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/courses/{uid}"
+    success_status: 200
+    summary:
+      text:
+        en: Details of a course of the list of an element (description, lecturers)
+        de: Details einer Lehrveranstaltung aus der Liste eines Elements (Beschreibung, Lehrende)
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    query:
+      json: '{"type": "object", "properties": {"lang": {"type": "string"}}}'
+    cli: {command: [campusonline, course], args: [id, uid]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: not_set_up
+        given: ['core.elements.create#campusonline']
+        path_params_json: '{"id": "${given.core.elements.create#campusonline.id}", "uid": "ABC123"}'
+        status: 409

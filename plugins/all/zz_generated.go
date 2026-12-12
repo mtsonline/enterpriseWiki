@@ -58,5 +58,6 @@ import (
 	_ "github.com/mtsonline/enterprisewiki/plugins/theme_cms"
 	_ "github.com/mtsonline/enterprisewiki/plugins/theme_cms_modern"
 	_ "github.com/mtsonline/enterprisewiki/plugins/theme_wiki"
+	_ "github.com/mtsonline/enterprisewiki/plugins/uni_campusonline"
 	_ "github.com/mtsonline/enterprisewiki/plugins/workflow_process"
 )
