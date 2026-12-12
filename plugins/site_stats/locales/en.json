@@ -30,5 +30,6 @@
  "limit.site.stats.readers_days": "Keep who read a page",
  "limit.site.stats.readers_days.help": "How many days the wiki keeps who read which page (only of people who agreed).",
  "limit.site.stats.pending": "Counts held before writing",
- "limit.site.stats.pending.help": "The wiki collects counts in memory and writes them every few seconds, at the latest when this many are waiting."
+ "limit.site.stats.pending.help": "The wiki collects counts in memory and writes them every few seconds, at the latest when this many are waiting.",
+ "plugin.name.site.stats": "Statistics"
 }
