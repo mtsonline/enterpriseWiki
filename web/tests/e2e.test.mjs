@@ -12569,6 +12569,35 @@ test('task list: quick entry, done with one click, board without dragging, only 
   await a11y('task board');
   const tasks = await call('GET', `/api/v1/x/core.tasks/elements/${list.id}/tasks?status=in_progress&lang=en`);
   assert.deepEqual(tasks.rows.map((x) => x.title), [`Print the agenda ${run}`]);
+  // a person who may only read the list completes the task assigned to her
+  // (permission "complete tasks assigned to oneself")
+  const name = `doer${run}`;
+  const u = await call('POST', '/api/v1/admin/users', { username: name, password: 'Doer-Passw0rd-1!', display_name: `Doer ${run}` });
+  await call('POST', `/api/v1/categories/${cat.id}/acl`, { subject_type: 'user', subject_id: u.id, permissions: 1 });
+  await call('PUT', `/api/v1/elements/${list.id}/rights`, { rules: [{ subject_type: 'user', subject_id: u.id, actions: ['core.tasks.complete_assigned'] }] });
+  await call('POST', `/api/v1/x/core.tasks/elements/${list.id}/tasks`, { title: `Water the plants ${run}`, due: '2040-01-05', assignees: [u.id] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  try {
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => errors.push(`tasks of an assignee: ${e.message}`));
+    await p2.goto(BASE + '/app/login?local=1');
+    await p2.locator('input[name=username]').fill(name);
+    await p2.locator('input[type=password]').fill('Doer-Passw0rd-1!');
+    await p2.keyboard.press('Enter');
+    await p2.waitForURL((x) => !x.pathname.startsWith('/app/login'));
+    await p2.goto(BASE + `/e/${list.id}`);
+    const t2 = p2.locator('.ewt-table');
+    await t2.waitFor();
+    const mine = p2.getByRole('checkbox', { name: new RegExp(`(mark “Water the plants ${run}” as done|„Water the plants ${run}“ als erledigt markieren)`, 'i') });
+    assert.equal(await mine.isEnabled(), true);
+    // a task of somebody else stays closed to her
+    assert.equal(await p2.getByRole('checkbox', { name: new RegExp(`Order chairs ${run}`) }).isEnabled(), false);
+    await a11y('task list of an assignee', p2);
+    await mine.check();
+    await t2.locator('tbody th a', { hasText: `Water the plants ${run}` }).waitFor({ state: 'detached' });
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('CAMPUSonline: the administration page with the test, the element Courses with its list and the details of a course', async () => {

@@ -6553,4 +6553,18 @@ var traps = []trap{
 		New:  "\t\tif !utf8.ValidString(v) {",
 		Pkg:  "./internal/server/", Tests: "^TestSearchEnginePageSettings$",
 	},
+	{
+		ID: "tasks.complete-any", About: "with \"complete tasks assigned to oneself\" a person changes the status of any task of the list",
+		File: "plugins/core_tasks/api.go",
+		Old:  "|| !isAssigned(raw, pr.UserID) {",
+		New:  "|| false && !isAssigned(raw, pr.UserID) {",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
+	{
+		ID: "tasks.complete-without-permission", About: "the people a task is assigned to change its status without the permission of the list",
+		File: "plugins/core_tasks/api.go",
+		Old:  "|| !hs.CanInstance(ctx, inst, TypeID+\".complete_assigned\") ||",
+		New:  "|| false ||",
+		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
+	},
 }

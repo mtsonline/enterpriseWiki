@@ -1640,5 +1640,7 @@
  "settings for search engines: %v": "Einstellungen für Suchmaschinen: %v",
  "title for search engines (%s): at most %d characters": "Titel für Suchmaschinen (%s): höchstens %d Zeichen",
  "title for search engines (%s): no line breaks or control characters": "Titel für Suchmaschinen (%s): keine Zeilenumbrüche oder Steuerzeichen",
- "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q"
+ "title for search engines: unknown language %q": "Titel für Suchmaschinen: unbekannte Sprache %q",
+ "a status is needed": "Ein Status ist nötig",
+ "changing the status of this task needs the permission to change it or %q as one of the people it is assigned to": "Den Status dieser Aufgabe ändert, wer sie ändern darf, oder als Zuständige oder Zuständiger mit dem Recht %q"
 }
