@@ -38,14 +38,19 @@ var (
 	langRE   = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$`)
 )
 
-// referrer reads the domain a reader came from: only a well-formed domain
-// of another site (the wiki's own is left out), without "www.".
+// referrer reads the domain a reader came from (see referrerDomain).
 func (s *site) referrer(ref string) string {
+	return referrerDomain(ref, s.host.Config.Get().Server.BaseURL)
+}
+
+// referrerDomain is the domain of ref if it is a well-formed domain of
+// another site than the wiki at baseURL, without "www."; else empty.
+func referrerDomain(ref, baseURL string) string {
 	d := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ref)), "www.")
 	if len(d) > maxDomain || !domainRE.MatchString(d) {
 		return ""
 	}
-	if u, err := url.Parse(s.host.Config.Get().Server.BaseURL); err == nil && strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") == d {
+	if u, err := url.Parse(baseURL); err == nil && strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") == d {
 		return ""
 	}
 	return d

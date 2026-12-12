@@ -4717,7 +4717,7 @@ var traps = []trap{
 		File: "plugins/site_stats/dims.go",
 		Old:  "strings.TrimPrefix(strings.ToLower(u.Hostname()), \"www.\") == d {",
 		New:  "strings.TrimPrefix(strings.ToLower(u.Hostname()), \"www.\") == d+\"-\" {",
-		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+		Pkg:  "./plugins/site_stats/", Tests: "^TestReferrerDomain$",
 	},
 	{
 		ID: "stats.rare-term-shown", About: "the statistics show search terms searched for once, which may name a person",
