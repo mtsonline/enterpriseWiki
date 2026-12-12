@@ -12784,6 +12784,12 @@ test('search engines: robots.txt and the sitemap as guests get them, an own clos
     assert.ok(text.includes(`Disallow: /closed-${run}/\n`), text);
     assert.ok(!/^Allow:/m.test(text), text);
     assert.ok(text.includes(`\nSitemap: ${BASE}/sitemap.xml\n`), text);
+    assert.ok(!text.includes('/api/'), text);
+    // close the API to search engines in the plugin
+    await page.getByRole('checkbox', { name: /^(close the api to search engines|api für suchmaschinen sperren)$/i }).check();
+    await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.getByText(/^(settings saved|einstellungen .*gespeichert)/i).first().waitFor();
+    assert.ok((await (await page.request.get(`${BASE}/robots.txt`)).text()).includes('Disallow: /api/\n'));
     const map = await page.request.get(`${BASE}/sitemap.xml`);
     assert.equal(map.status(), 200);
     const xml = await map.text();

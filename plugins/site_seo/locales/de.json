@@ -59,5 +59,8 @@
  "site.seo.import_line": "Zeile {line}: {error}",
  "site.seo.imported": "{count} Weiterleitungen wurden angelegt.",
  "limit.site.seo.redirects_max": "Eigene Weiterleitungen",
- "limit.site.seo.redirects_max.help": "So viele eigene Weiterleitungen gibt es höchstens (auch die meisten Zeilen eines Imports)."
+ "limit.site.seo.redirects_max.help": "So viele eigene Weiterleitungen gibt es höchstens (auch die meisten Zeilen eines Imports).",
+ "site.seo.api_closed": "API für Suchmaschinen sperren",
+ "site.seo.api_closed_help": "robots.txt sperrt dann auch /api/. Suchmaschinen sehen das HTML einer Seite, können beim Darstellen aber Inhalt und Bilder nicht laden.",
+ "site.seo.api_closed_core": "Die allgemeinen Einstellungen sperren die API für Suchmaschinen (robots.txt sperrt /api/)."
 }

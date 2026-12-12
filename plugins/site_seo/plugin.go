@@ -92,6 +92,8 @@ type kept struct {
 // settings are the settings of the plugin that change the files.
 type settings struct {
 	disallow   []string // own closed paths
+	apiClosed  bool     // /api/ closed (general settings or this plugin)
+	apiByCore  bool     // closed by the general settings (the plugin cannot open it)
 	ignored    []string // lines of the setting that are no path
 	noSitemap  bool
 	signature  string
@@ -104,7 +106,10 @@ func (s *site) settings() settings {
 	off, _ := m["sitemap_off"].(bool)
 	out := settings{noSitemap: off, cacheUntil: time.Duration(s.host.Limit(id+".cache_seconds")) * time.Second}
 	out.disallow, out.ignored = cleanPaths(raw)
-	out.signature = strings.Join(out.disallow, "\n") + "|" + s.base() + "|" + boolString(off)
+	own, _ := m["api_closed"].(bool)
+	out.apiByCore = s.host.Config.Get().UI.CrawlerAPIClosed
+	out.apiClosed = out.apiByCore || own
+	out.signature = strings.Join(out.disallow, "\n") + "|" + s.base() + "|" + boolString(off) + "|" + boolString(out.apiClosed)
 	return out
 }
 

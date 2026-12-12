@@ -6652,4 +6652,11 @@ var traps = []trap{
 		New:  "<form class=\"ewnl-signup\" data-ew-widget",
 		Pkg:  "./internal/server/", Tests: "^TestNewsletterDemo$",
 	},
+	{
+		ID: "seo.api-core-ignored", About: "the plugin opens the API to search engines although the general settings close it",
+		File: "plugins/site_seo/plugin.go",
+		Old:  "\tout.apiByCore = s.host.Config.Get().UI.CrawlerAPIClosed\n",
+		New:  "\tout.apiByCore = false\n",
+		Pkg:  "./internal/server/", Tests: "^TestSearchEngineFiles$",
+	},
 }

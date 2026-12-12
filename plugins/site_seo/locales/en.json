@@ -59,5 +59,8 @@
  "site.seo.import_line": "Line {line}: {error}",
  "site.seo.imported": "{count} redirects were added.",
  "limit.site.seo.redirects_max": "Own redirects",
- "limit.site.seo.redirects_max.help": "At most this many own redirects (also the most lines of one import)."
+ "limit.site.seo.redirects_max.help": "At most this many own redirects (also the most lines of one import).",
+ "site.seo.api_closed": "Close the API to search engines",
+ "site.seo.api_closed_help": "robots.txt then also closes /api/. Search engines see the HTML of a page, but cannot load its content and pictures to render it.",
+ "site.seo.api_closed_core": "The general settings close the API to search engines (robots.txt closes /api/)."
 }

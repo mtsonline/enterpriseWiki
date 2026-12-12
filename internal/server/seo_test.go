@@ -200,6 +200,35 @@ func TestSearchEngineFiles(t *testing.T) {
 		t.Fatalf("part after the last: %d", code)
 	}
 
+	// the API: open by default; closed by the plugin or by the general
+	// settings (then the plugin cannot open it)
+	if strings.Contains(robots, "/api/") {
+		t.Fatalf("robots.txt closes the API by default: %q", robots)
+	}
+	settings(map[string]any{"api_closed": true})
+	if _, robots := get("/robots.txt"); !strings.Contains(robots, "Disallow: /api/\n") {
+		t.Fatalf("robots.txt with the API closed by the plugin: %q", robots)
+	}
+	settings(map[string]any{"api_closed": false})
+	var cfg struct {
+		Config struct {
+			UI map[string]any `json:"ui"`
+		} `json:"config"`
+	}
+	admin.must("GET", "/api/v1/admin/settings", nil, &cfg, 200)
+	cfg.Config.UI["crawler_api_closed"] = true
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": cfg.Config.UI}, nil, 200)
+	var api struct {
+		Closed bool `json:"api_closed"`
+		ByCore bool `json:"api_closed_core"`
+	}
+	admin.must("GET", "/api/v1/x/site.seo/status", nil, &api, 200)
+	if _, robots := get("/robots.txt"); !strings.Contains(robots, "Disallow: /api/\n") || !api.Closed || !api.ByCore {
+		t.Fatalf("robots.txt with the API closed by the general settings: %q %+v", robots, api)
+	}
+	cfg.Config.UI["crawler_api_closed"] = false
+	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"ui": cfg.Config.UI}, nil, 200)
+
 	// switched off: robots.txt names no sitemap, the sitemap is gone
 	settings(map[string]any{"sitemap_off": true})
 	if _, robots := get("/robots.txt"); strings.Contains(robots, "Sitemap:") {

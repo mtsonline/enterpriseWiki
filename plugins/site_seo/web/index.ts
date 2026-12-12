@@ -10,18 +10,22 @@ import {
 
 const ID = 'site.seo';
 
-interface Status { guests: boolean; base_url: string; robots: string; sitemap: boolean; sitemap_entries: number; ignored: string[] }
+interface Status { guests: boolean; base_url: string; robots: string; sitemap: boolean; sitemap_entries: number; ignored: string[]; api_closed: boolean; api_closed_core: boolean }
 
 async function render(el: HTMLElement): Promise<void> {
-  const [st, form] = await Promise.all([api.get<Status>(`x/${ID}/status`), pluginSettingsForm(ID, [
+  const st = await api.get<Status>(`x/${ID}/status`);
+  const form = await pluginSettingsForm(ID, [
     { key: 'robots_disallow', label: t('site.seo.disallow'), type: 'textarea', placeholder: '/internal/\n/*?print=1', help: t('site.seo.disallow_help') },
     { key: 'sitemap_off', label: t('site.seo.sitemap_off'), type: 'bool' },
+    // closed by the general settings: no choice here (the notice says so)
+    ...(st.api_closed_core ? [] : [{ key: 'api_closed', label: t('site.seo.api_closed'), type: 'bool' as const, help: t('site.seo.api_closed_help') }]),
     { key: 'redirect_hosts', label: t('site.seo.redirect_hosts'), type: 'textarea', placeholder: 'www.example.com', help: t('site.seo.redirect_hosts_help') },
-  ])]);
+  ]);
   const refresh = () => void render(el).catch((e) => toast(errorText(e), 'error'));
   const notices: (HTMLElement | null)[] = [
     !st.guests ? h('p', { class: ['ew-notice', 'ew-notice--info'], role: 'status' }, t('site.seo.no_guests')) : null,
     st.guests && !st.base_url ? h('p', { class: ['ew-notice', 'ew-notice--warning'], role: 'status' }, t('site.seo.no_base_url')) : null,
+    st.api_closed_core ? h('p', { class: ['ew-notice', 'ew-notice--info'], role: 'status' }, t('site.seo.api_closed_core')) : null,
     st.ignored.length ? h('div', { class: ['ew-notice', 'ew-notice--warning'], role: 'status', 'data-testid': 'seo-ignored' },
       h('p', null, t('site.seo.ignored')), h('ul', null, ...st.ignored.map((l) => h('li', null, h('code', null, l))))) : null,
   ];

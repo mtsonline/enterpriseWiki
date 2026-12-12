@@ -38,6 +38,8 @@ func (s *site) routes() {
 			"sitemap":         !set.noSitemap && s.base() != "",
 			"sitemap_entries": entries,
 			"ignored":         nonNil(set.ignored),
+			"api_closed":      set.apiClosed,
+			"api_closed_core": set.apiByCore,
 		}, nil
 	})
 }
