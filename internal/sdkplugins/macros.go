@@ -97,31 +97,9 @@ func (m *Manager) Macros() []Macro {
 // RenderMacro asks the plugin to render one of its macros, starting it if
 // needed. The deadline of ctx applies; the answer is not cleaned yet.
 func (m *Manager) RenderMacro(ctx context.Context, pluginID string, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
-	if m == nil {
-		return nil, errors.New("no SDK plugins")
-	}
-	m.mu.Lock()
-	var e *entry
-	for _, x := range m.entries {
-		if x.info.ID == pluginID && x.info.Error == "" {
-			e = x
-		}
-	}
-	if e != nil {
-		m.startLocked(e)
-	}
-	m.mu.Unlock()
-	if e == nil {
-		return nil, fmt.Errorf("no usable SDK plugin %s", pluginID)
-	}
-	if err := m.WaitRunning(ctx, pluginID); err != nil {
+	p, err := m.running(ctx, pluginID)
+	if err != nil {
 		return nil, err
-	}
-	m.mu.Lock()
-	p := e.plugin
-	m.mu.Unlock()
-	if p == nil {
-		return nil, errors.New("the plugin is not running")
 	}
 	return p.RenderMacro(ctx, req)
 }

@@ -102,6 +102,8 @@ type entry struct {
 	settingsSum [32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
+	// types: the compiled fields of each element type (elementtypes.go)
+	types map[string]*jsonschema.Schema
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -110,6 +112,8 @@ type runner interface {
 	Stop()
 	ForwardHTTP(w http.ResponseWriter, r *http.Request, c sdkhost.Call) error
 	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
+	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
+	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -235,6 +239,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return err
 	}
 	if e.macros, err = checkMacros(mf); err != nil {
+		return err
+	}
+	if e.types, err = checkElementTypes(mf); err != nil {
 		return err
 	}
 	if e.actions, err = compileActions(mf); err != nil {
@@ -492,17 +499,18 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
 		}
 	}
-	// Of the extension services, the host calls only Macros yet: a plugin
-	// that serves another would wait for calls that never come.
+	// Of the extension services, the host calls only Macros and
+	// ElementTypes yet: a plugin that serves another would wait for calls
+	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros {
-			return fmt.Errorf("serves %s: of the extension services, only %s is supported for SDK plugins yet", s, ServesMacros)
+		if s != ServesMacros && s != ServesElementTypes {
+			return fmt.Errorf("serves %s: of the extension services, only %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes)
 		}
 	}
-	if len(mf.GetElementTypes()) > 0 {
-		return errors.New("element types are not supported for SDK plugins yet")
-	}
 	if _, err := checkMacros(mf); err != nil {
+		return err
+	}
+	if _, err := checkElementTypes(mf); err != nil {
 		return err
 	}
 	for _, a := range mf.GetActions() {

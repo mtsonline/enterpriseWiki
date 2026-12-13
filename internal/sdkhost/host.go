@@ -43,7 +43,8 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
-	macros  pluginv1.MacrosClient // the plugin's Macros service (serves: Macros)
+	macros  pluginv1.MacrosClient       // the plugin's Macros service (serves: Macros)
+	types   pluginv1.ElementTypesClient // the plugin's ElementTypes service (serves: ElementTypes)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -105,6 +106,30 @@ func (p *Plugin) RenderMacro(ctx context.Context, req *pluginv1.RenderMacroReque
 		return nil, errors.New("the plugin is not running")
 	}
 	return m.RenderMacro(ctx, req)
+}
+
+// ValidateElement asks the plugin to check an element of one of its types
+// before it is saved (manifest: element_types with validate).
+func (p *Plugin) ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error) {
+	p.mu.Lock()
+	c := p.types
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateElement(ctx, req)
+}
+
+// RenderElement asks the plugin to render an element of one of its types
+// when it is saved (manifest: element_types with render).
+func (p *Plugin) RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error) {
+	p.mu.Lock()
+	c := p.types
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.RenderElement(ctx, req)
 }
 
 // Stop ends the plugin (Stop with a deadline, then the end of the process)
@@ -350,11 +375,12 @@ func (p *Plugin) runOnce() error {
 	p.mu.Lock()
 	p.client = client
 	p.macros = pluginv1.NewMacrosClient(conn)
+	p.types = pluginv1.NewElementTypesClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros = nil, nil
+		p.client, p.macros, p.types = nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)
