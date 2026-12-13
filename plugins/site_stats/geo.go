@@ -13,14 +13,16 @@ import (
 	"github.com/oschwald/maxminddb-golang/v2"
 
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/geodb"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
-// Countries and networks come from databases of IP ranges that the
-// administration uploads (MaxMind DB format, e.g. DB-IP Lite under
-// CC-BY-4.0; their notice is shown with the counts). The address of a
-// reader is looked up and forgotten: only the country and the network
-// (autonomous system) go into the daily sums.
+// Countries, networks and cities come from databases of IP ranges
+// (MaxMind DB format, DB-IP Lite under CC BY 4.0; the pages that show the
+// values link to db-ip.com): uploaded, fetched by the monthly update or
+// shipped (geoship.go). The address of a reader is looked up and
+// forgotten: only the country, the network (autonomous system) and the
+// city go into the sums.
 const (
 	dimCountry = "country" // ISO 3166 code
 	dimASN     = "asn"     // "AS<number> <organisation>"
@@ -33,36 +35,58 @@ const (
 
 var countryRE = regexp.MustCompile(`^[A-Z]{2}$`)
 
-// geoDB is one uploaded database, read when its file (hash) changes.
+// geoDB is the database of one kind in use, read again when its source
+// (a file hash, or the key of the shipped one) changes.
 type geoDB struct {
+	kind   geodb.Kind
 	mu     sync.Mutex
-	hash   string
+	key    string
 	reader *maxminddb.Reader
-	failed string // the hash that could not be read (not tried again)
+	month  string // when it was built (YYYY-MM)
+	failed string // the key that could not be read (not tried again)
 }
 
-// get returns the reader of the file hash, reading it the first time; nil
-// without a file or when it is no database.
-func (g *geoDB) get(ctx context.Context, files *storage.Store, hash string, warn func(msg string, args ...any)) *maxminddb.Reader {
+// get returns the reader of the source key (a file hash or shippedKey),
+// reading it the first time; nil without a source or when it is no
+// database.
+func (g *geoDB) get(ctx context.Context, files *storage.Store, key string, warn func(msg string, args ...any)) *maxminddb.Reader {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if hash == g.hash {
+	if key == g.key {
 		return g.reader
 	}
-	if hash == "" || hash == g.failed {
+	if key == "" || key == g.failed {
 		return nil
 	}
-	r, err := readGeo(ctx, files, hash)
+	var r *maxminddb.Reader
+	var err error
+	if key == shippedKey(g.kind) {
+		var b []byte
+		if b, err = shippedGeo(g.kind); err == nil && b != nil {
+			r, err = maxminddb.OpenBytes(b)
+		} else if err == nil {
+			err = fmt.Errorf("no shipped database")
+		}
+	} else {
+		r, err = readGeo(ctx, files, key)
+	}
 	if err != nil {
-		g.failed = hash
-		warn("statistics: the database of IP ranges cannot be read", "file", hash, "err", err)
+		g.failed = key
+		warn("statistics: the database of IP ranges cannot be read", "source", key, "err", err)
 		return nil
 	}
 	if g.reader != nil {
 		_ = g.reader.Close()
 	}
-	g.hash, g.reader = hash, r
+	g.key, g.reader, g.month = key, r, geodb.Month(r.Metadata)
 	return r
+}
+
+// built is the month the database in use was built ("" if unknown).
+func (g *geoDB) built() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.month
 }
 
 func readGeo(ctx context.Context, files *storage.Store, hash string) (*maxminddb.Reader, error) {
@@ -162,13 +186,29 @@ func networkName(asn uint32, org string) string {
 	return strings.TrimSpace(fmt.Sprintf("AS%d %s", asn, clean))
 }
 
-// geoLoaded reports which databases are in use (for an honest page).
-func (s *site) geoLoaded(ctx context.Context) map[string]bool {
+// geoInfo is the state of the database of one kind, for the
+// administration: where it comes from and how old it is.
+type geoInfo struct {
+	Source string `json:"source"` // uploaded | updated | shipped | none
+	Month  string `json:"month,omitempty"`
+	Loaded bool   `json:"loaded"` // it could be read
+}
+
+// geoState is the state of the three databases, by dimension.
+func (s *site) geoState(ctx context.Context) map[string]geoInfo {
 	g := s.globalGeo()
 	warn := s.host.Log.Warn
-	return map[string]bool{
-		dimCountry: s.geoCountry.get(ctx, s.host.Files, g.country, warn) != nil,
-		dimASN:     s.geoASN.get(ctx, s.host.Files, g.asn, warn) != nil,
-		dimCity:    s.geoCity.get(ctx, s.host.Files, g.city, warn) != nil,
+	one := func(db *geoDB, key, source string) geoInfo {
+		ok := db.get(ctx, s.host.Files, key, warn) != nil
+		info := geoInfo{Source: source, Loaded: ok}
+		if ok {
+			info.Month = db.built()
+		}
+		return info
+	}
+	return map[string]geoInfo{
+		dimCountry: one(&s.geoCountry, g.country, g.source[dimCountry]),
+		dimASN:     one(&s.geoASN, g.asn, g.source[dimASN]),
+		dimCity:    one(&s.geoCity, g.city, g.source[dimCity]),
 	}
 }

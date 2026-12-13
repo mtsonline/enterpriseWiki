@@ -21,3 +21,7 @@
 qa-results/
 *.test
 *.prof
+
+# databases of IP ranges, downloaded when building (scripts/geodata.sh)
+/plugins/site_stats/shipped/*.mmdb
+/geo/

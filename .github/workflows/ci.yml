@@ -280,7 +280,11 @@ jobs:
             -e 's#^FROM (--platform=\S+ )?(node|golang|alpine):[^ -]+( |$)#FROM \1\2:latest\3#' \
             -e 's#^FROM (--platform=\S+ )?(node|golang):[^ -]+-(\S+)#FROM \1\2:\3#' \
             Dockerfile && grep ^FROM Dockerfile
-      - run: docker build --target lite -t enterprisewiki:ci .
+      # with the databases of IP ranges, as the published images (fetched
+      # from download.db-ip.com and checked)
+      - run: docker build --build-arg GEODATA=1 --target lite -t enterprisewiki:ci .
+      - name: the image ships the database of cities
+        run: docker run --rm --entrypoint test enterprisewiki:ci -s /usr/share/ewiki/geo/dbip-city-lite.mmdb
       # the helper image of the key store driver "pkcs11": it starts, runs as
       # its own user, and its program belongs to root
       - name: helper image ewiki-pkcs11
