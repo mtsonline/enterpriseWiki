@@ -8959,7 +8959,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     // seconds): one read of the person, one of the guest after choosing
     const entry = page.getByRole('button', { name: `${title} (2)`, exact: true });
     for (const deadline = Date.now() + 60_000; ; await page.waitForTimeout(500)) {
-      await page.reload();
+      await page.goto(`${BASE}/app/admin/stats`);
       await page.getByRole('heading', { level: 2, name: /^(pages read most|am meisten gelesene seiten)$/i }).waitFor();
       if (await entry.count()) break;
       assert.ok(Date.now() < deadline, 'the reads are counted');
