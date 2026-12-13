@@ -32,12 +32,12 @@ func TestCheckSupported(t *testing.T) {
 // capability it requires; optional ones never stop it, and a served
 // extension service (which the host never calls yet) is refused.
 func TestCheckCapabilities(t *testing.T) {
-	ok := &pluginv1.Manifest{Id: "acme.x", Requires: []string{"host@1", "events@1", "actions@1"}, Optional: []string{"content@1"}}
+	ok := &pluginv1.Manifest{Id: "acme.x", Requires: []string{"host@1", "events@1", "actions@1"}, Optional: []string{"media@1"}}
 	if err := CheckSupported(ok); err != nil {
 		t.Fatalf("offered capabilities: %v", err)
 	}
 	for name, m := range map[string]*pluginv1.Manifest{
-		"missing service": {Id: "acme.x", Requires: []string{"host@1", "content@1"}},
+		"missing service": {Id: "acme.x", Requires: []string{"host@1", "media@1"}},
 		"newer version":   {Id: "acme.x", Requires: []string{"host@2"}},
 		"serves":          {Id: "acme.x", Serves: []string{"ElementTypes"}},
 	} {

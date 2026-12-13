@@ -17,7 +17,7 @@ description:
 author: Enterprise Wiki
 license: Apache-2.0
 sdk: ">=1.0"
-requires: [actions@1, events@1, host@1, people@1]
+requires: [actions@1, content@1, events@1, host@1, people@1]
 database: true
 grants:
   - key: audit.write
@@ -28,7 +28,7 @@ grants:
       text: {en: Tells a person about a note for them., de: Benachrichtigt eine Person über eine Notiz für sie.}
   - key: content.read
     reason:
-      text: {en: "Counts how often pages change (only their ids).", de: "Zählt, wie oft sich Seiten ändern (nur ihre Kennungen)."}
+      text: {en: "Counts how often pages change (only their ids) and lists pages to write a note about, as the person who asks may see them.", de: "Zählt, wie oft sich Seiten ändern (nur ihre Kennungen), und listet Seiten für eine Notiz auf, so wie die fragende Person sie sehen darf."}
   - key: users.read
     reason:
       text: {en: "Finds people to write a note for, as the person who asks may see them.", de: "Findet Personen, für die eine Notiz sein soll, so wie die fragende Person sie sehen darf."}
@@ -122,6 +122,30 @@ actions:
       json: '{"type": "object", "required": ["who"], "properties": {"who": {"type": "string", "minLength": 1, "maxLength": 320}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
+    success_status: 200
+  - id: example.notes.pages
+    category: CATEGORY_ACTION
+    method: GET
+    path: categories/{category}/pages
+    summary: {text: {en: List pages of a category to write a note about, de: "Seiten einer Kategorie auflisten, über die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"sub": {"type": "string", "enum": ["true", "false"]}, "type": {"type": "string", "maxLength": 128}, "cursor": {"type": "string", "pattern": "^[0-9]{0,9}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"pages": {"type": "array"}, "next": {"type": "string"}}}'
+    success_status: 200
+  - id: example.notes.page
+    category: CATEGORY_ACTION
+    method: GET
+    path: pages/{page}
+    summary: {text: {en: Show a page to write a note about, de: "Eine Seite zeigen, über die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}}}'
     success_status: 200
   - id: example.notes.subscribers.add
     category: CATEGORY_ACTION

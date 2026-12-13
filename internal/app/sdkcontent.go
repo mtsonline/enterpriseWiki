@@ -1,0 +1,192 @@
+package app
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// sdkContent answers the SDK plugins' reading calls to the Content service
+// with exactly the rules of the API for the person of the call token (an
+// API key's limits and --as hold, because the call token carries the
+// identity of the request):
+//
+//   - an element as GET /api/v1/elements/{id} shows it (content.GetElement):
+//     view right, its body only with the right to edit, a view logged
+//     when the administrator logs views;
+//   - the elements of a category as the lists of the wiki show them
+//     (content.ListIn with sources): the category must be visible, then
+//     only the elements the person may view, without hidden ones;
+//   - categories as GET /api/v1/categories/{id} and GET /api/v1/categories
+//     show them.
+//
+// Without a person (the plugin's account) nothing is found. What the
+// caller may not see answers like what does not exist.
+type sdkContent struct{ in *Instance }
+
+// errNothing is the answer for whatever the caller may not see.
+var errNothing = status.Error(codes.NotFound, "not found")
+
+// as returns the site of the call and a context that acts for its person
+// on that site; ok is false for the plugin's account or an unknown site.
+func (b sdkContent) as(ctx context.Context, c *sdkhost.Caller) (*App, context.Context, bool) {
+	if c == nil {
+		return nil, nil, false
+	}
+	p, ok := c.Identity.(*identity.Principal)
+	a := b.in.Site(c.Site)
+	if !ok || p == nil || a == nil {
+		return nil, nil, false
+	}
+	return a, identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p), true
+}
+
+// contentError turns the wiki's answers into gRPC codes; a refusal (401,
+// 403) is "not found" too, so a plugin learns nothing about content its
+// caller may not see.
+func contentError(err error) error {
+	code, _, msg := apperr.Status(err)
+	switch code {
+	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
+		return errNothing
+	case http.StatusTooManyRequests:
+		return status.Error(codes.ResourceExhausted, msg)
+	case http.StatusBadRequest:
+		return status.Error(codes.InvalidArgument, msg)
+	}
+	return err
+}
+
+func elementRef(id int64) *pluginv1.ObjectRef {
+	return &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(id, 10)}
+}
+
+func categoryRef(id int64) *pluginv1.ObjectRef {
+	return &pluginv1.ObjectRef{Kind: "category", Id: strconv.FormatInt(id, 10)}
+}
+
+// GetElement returns an element as the API shows it to the caller.
+func (b sdkContent) GetElement(ctx context.Context, c *sdkhost.Caller, id int64, withBody bool) (*pluginv1.Element, error) {
+	a, ctx, ok := b.as(ctx, c)
+	if !ok {
+		return nil, errNothing
+	}
+	v, err := a.Content.GetElement(ctx, id, "", withBody)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	if a.Config.Get().Audit.LogViews {
+		_ = audit.Log(ctx, a.DB, "element.view", "element", id, nil, map[string]string{"lang": v.ShownLang})
+	}
+	out := &pluginv1.Element{Ref: elementRef(v.ID), Type: v.Type, Category: categoryRef(v.CategoryID),
+		Title: &pluginv1.LocalizedText{Text: map[string]string{v.ShownLang: v.Title}}, Html: v.HTML,
+		Tags: v.Tags, Revision: int64(v.Rev), CreatedAt: timestamppb.New(v.CreatedAt), UpdatedAt: timestamppb.New(v.UpdatedAt),
+		Path: v.URL, Language: v.ShownLang}
+	if v.Body != nil {
+		out.BodyJson = string(v.Body)
+	}
+	if v.UpdatedByID != nil { // only for readers who may open the person
+		out.UpdatedBy = &pluginv1.PersonRef{Id: *v.UpdatedByID, DisplayName: v.UpdatedBy}
+	}
+	return out, nil
+}
+
+// ListElements lists the elements of a visible category that the caller
+// may view, in the order of the category (position).
+func (b sdkContent) ListElements(ctx context.Context, c *sdkhost.Caller, category int64, recursive bool, types []string, offset, size int) ([]*pluginv1.Element, int, error) {
+	a, ctx, ok := b.as(ctx, c)
+	if !ok {
+		return nil, -1, errNothing
+	}
+	if _, err := a.Content.GetCategory(ctx, category); err != nil {
+		return nil, -1, contentError(err)
+	}
+	set, err := a.Content.ResolveSources(ctx, []content.Source{{Kind: "category", ID: category, Sub: recursive}})
+	if err != nil {
+		return nil, -1, contentError(err)
+	}
+	if len(types) > 0 {
+		narrow := make([]content.Source, 0, len(types))
+		for _, t := range types {
+			narrow = append(narrow, content.Source{Kind: "type", Type: t})
+		}
+		x, err := a.Content.ResolveNarrowingAny(ctx, narrow)
+		if err != nil {
+			return nil, -1, contentError(err)
+		}
+		set.And = append(set.And, x)
+	}
+	if set.Empty() {
+		return []*pluginv1.Element{}, -1, nil
+	}
+	list, total, err := a.Content.ListIn(ctx, content.ListOptions{Sources: set, Order: "position", Limit: size, Offset: offset})
+	if err != nil {
+		return nil, -1, contentError(err)
+	}
+	out := make([]*pluginv1.Element, 0, len(list))
+	for _, e := range list {
+		el := &pluginv1.Element{Ref: elementRef(e.ID), Type: e.Type, Category: categoryRef(e.CategoryID),
+			Title: &pluginv1.LocalizedText{Text: map[string]string{e.Lang: e.Title}}, Tags: e.Tags,
+			CreatedAt: timestamppb.New(e.CreatedAt), UpdatedAt: timestamppb.New(e.UpdatedAt), Language: e.Lang}
+		out = append(out, el)
+	}
+	next := -1
+	if n := offset + len(list); len(list) > 0 && n < total {
+		next = n
+	}
+	return out, next, nil
+}
+
+// category converts a category of the wiki; top-level categories are
+// spaces.
+func category(c content.Category) *pluginv1.Category {
+	out := &pluginv1.Category{Ref: categoryRef(c.ID), Title: &pluginv1.LocalizedText{Text: c.Titles}, Path: c.URL}
+	if c.ParentID != nil {
+		out.Parent = categoryRef(*c.ParentID)
+	} else {
+		out.Space, out.Key = true, c.Slug
+	}
+	return out
+}
+
+// GetCategory returns a category as the API shows it to the caller.
+func (b sdkContent) GetCategory(ctx context.Context, c *sdkhost.Caller, id int64) (*pluginv1.Category, error) {
+	a, ctx, ok := b.as(ctx, c)
+	if !ok {
+		return nil, errNothing
+	}
+	x, err := a.Content.GetCategory(ctx, id)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return category(*x), nil
+}
+
+// ListCategories lists the visible categories below parent (0: the top
+// level), as the navigation of the wiki shows them.
+func (b sdkContent) ListCategories(ctx context.Context, c *sdkhost.Caller, parent int64) ([]*pluginv1.Category, error) {
+	a, ctx, ok := b.as(ctx, c)
+	if !ok {
+		return nil, errNothing
+	}
+	list, err := a.Content.Children(ctx, parent)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	out := make([]*pluginv1.Category, 0, len(list))
+	for _, x := range list {
+		out = append(out, category(x))
+	}
+	return out, nil
+}
