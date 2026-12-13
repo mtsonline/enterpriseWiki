@@ -108,7 +108,7 @@
  "limit.core.plugins.job_min_seconds": "Kürzester Abstand einer Aufgabe eines SDK-Plugins",
  "limit.core.plugins.job_min_seconds.help": "Eine zeitgesteuerte Aufgabe eines SDK-Plugins läuft höchstens so oft, auch wenn ihr Manifest einen kürzeren Abstand verlangt.",
  "limit.core.plugins.sdk_job_seconds": "Längste Laufzeit einer Aufgabe eines SDK-Plugins",
- "limit.core.plugins.sdk_job_seconds.help": "Das Wiki beendet einen Lauf einer Aufgabe eines SDK-Plugins nach dieser Zeit, oder nach der Zeit aus ihrem Manifest, wenn diese kürzer ist.",
+ "limit.core.plugins.sdk_job_seconds.help": "Das Wiki beendet einen Lauf einer Aufgabe eines SDK-Plugins nach dieser Zeit. Eine kürzere Zeit aus dem Manifest gilt zuerst.",
  "limit.core.plugins.sdk_macro_kb": "Größe eines Bausteins eines SDK-Plugins",
  "limit.core.plugins.sdk_macro_kb.help": "So groß darf das HTML eines Bausteins eines SDK-Plugins höchstens sein. Ein größerer wird nicht gezeigt.",
  "limit.core.plugins.sdk_macro_cache_seconds": "Aufbewahren eines Bausteins eines SDK-Plugins",

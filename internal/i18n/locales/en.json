@@ -108,7 +108,7 @@
  "limit.core.plugins.job_min_seconds": "Shortest interval of a job of an SDK plugin",
  "limit.core.plugins.job_min_seconds.help": "A job of an SDK plugin runs at most this often, even when its manifest asks for a shorter interval.",
  "limit.core.plugins.sdk_job_seconds": "Longest run of a job of an SDK plugin",
- "limit.core.plugins.sdk_job_seconds.help": "The wiki ends a run of a job of an SDK plugin after this time, or after the time its manifest names if that is shorter.",
+ "limit.core.plugins.sdk_job_seconds.help": "The wiki ends a run of a job of an SDK plugin after this time. A shorter time in its manifest comes first.",
  "limit.core.plugins.sdk_macro_kb": "Size of a block of an SDK plugin",
  "limit.core.plugins.sdk_macro_kb.help": "The largest HTML one block of an SDK plugin may give. A larger one is not shown.",
  "limit.core.plugins.sdk_macro_cache_seconds": "Keeping a block of an SDK plugin",

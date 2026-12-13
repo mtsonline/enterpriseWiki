@@ -216,7 +216,7 @@ func init() {
 		Def{Key: SDKJobMinSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 10, Max: 86400,
 			Label: "Shortest interval of a job of an SDK plugin", Help: "A job of an SDK plugin runs at most this often, even when its manifest asks for a shorter interval."},
 		Def{Key: SDKJobSeconds, Group: "plugins", Unit: "seconds", Default: 600, Min: 1, Max: 86400,
-			Label: "Longest run of a job of an SDK plugin", Help: "The wiki ends a run of a job of an SDK plugin after this time, or after the time its manifest names if that is shorter."},
+			Label: "Longest run of a job of an SDK plugin", Help: "The wiki ends a run of a job of an SDK plugin after this time. A shorter time in its manifest comes first."},
 		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
 		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,
