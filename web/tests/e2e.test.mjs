@@ -517,6 +517,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
   await a11y('SDK plugin settings');
 
+  // the jobs of the plugin: schedule, a run by hand and its summary in the history
+  const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
+  await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();
+  await jobsBox.getByRole('button', { name: /^(run the job greet now|die aufgabe greet jetzt ausführen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /greet/ }).waitFor();
+  for (let i = 0; i < 50; i++) {
+    const jobs = await call('GET', '/api/v1/admin/plugins/sdk/example.hello/jobs');
+    if (jobs.find((j) => j.name === 'greet')?.runs.some((r) => r.manual && r.ok)) break;
+    await page.waitForTimeout(200);
+  }
+  await page.reload();
+  await idle();
+  const greetRuns = page.getByRole('table', { name: /^(latest runs of|letzte läufe von) greet$/i });
+  await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
+  await a11y('jobs of an SDK plugin');
+
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
   const action = form.getByLabel(/^(action|aktion)$/i);

@@ -28,6 +28,18 @@ permissions:
     scope: SCOPE_CATEGORY
     label: {text: {en: See the summary of the example plugin, de: Die Zusammenfassung des Beispiel-Plugins sehen}}
     presets: [reader]
+# timed tasks: the host starts them with RunJob (in a cluster on one node),
+# records their summary and keeps the history; "greet" may also be started
+# by hand in the administration, "count" only by the schedule
+jobs:
+  - name: greet
+    interval_seconds: 86400
+    timeout_seconds: 10
+    manual: true
+  - name: count
+    interval_seconds: 3600
+    timeout_seconds: 10
+    per_site: true
 actions:
   - id: example.hello.summary
     category: CATEGORY_ACTION

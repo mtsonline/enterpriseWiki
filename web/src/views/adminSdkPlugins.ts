@@ -26,8 +26,12 @@ interface SdkPlugin {
   runner: boolean;
   database: boolean;
   events: string[] | null;
+  jobs: string[] | null;
   grants: string[] | null;
 }
+
+interface SdkJobRun { id: number; site: string; started_at: string; finished_at?: string; manual: boolean; dry_run: boolean; ok?: boolean; summary: string; error: string }
+interface SdkJob { name: string; interval_seconds: number; timeout_seconds: number; manual: boolean; per_site: boolean; runs: SdkJobRun[] }
 
 interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
 
@@ -239,6 +243,57 @@ async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return section;
 }
 
+/** the state of a run in words: running, done, failed, trial run */
+function runState(r: SdkJobRun): string {
+  const state = r.ok === undefined || r.ok === null ? t('plugins.sdk.jobs.running') : r.ok ? t('plugins.sdk.jobs.ok') : t('plugins.sdk.jobs.failed');
+  const how = [r.manual ? t('plugins.sdk.jobs.by_hand') : t('plugins.sdk.jobs.by_schedule'), r.dry_run ? t('plugins.sdk.jobs.dry_run') : ''].filter(Boolean).join(', ');
+  return `${state} (${how})`;
+}
+
+/**
+ * jobsSection shows the jobs of a plugin (manifest: jobs): how often each
+ * runs, its latest runs with their summary, and starting one by hand where
+ * its manifest allows it, also as a trial run.
+ */
+async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
+  if (!p.jobs?.length || p.error) return null;
+  const id = encodeURIComponent(p.id);
+  const section = h('section', { 'aria-labelledby': `jobs-${p.id}` });
+  const render = async () => {
+    let jobs: SdkJob[];
+    try { jobs = await api.get<SdkJob[]>(`admin/plugins/sdk/${id}/jobs`); } catch (e) {
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const start = async (j: SdkJob, dryRun: boolean) => {
+      try {
+        await api.post(`admin/plugins/sdk/${id}/jobs/${encodeURIComponent(j.name)}/run`, { dry_run: dryRun });
+        toast(t('plugins.sdk.jobs.started', { name: j.name }));
+        await render();
+      } catch (e) { toast(errorText(e), 'error'); }
+    };
+    section.replaceChildren(
+      h('h3', { id: `jobs-${p.id}` }, t('plugins.sdk.jobs.title', { name: p.id })),
+      ...jobs.map((j) => h('div', { class: 'ew-sdk-job' },
+        h('h4', null, j.name),
+        h('p', null, t('plugins.sdk.jobs.schedule', { interval: String(j.interval_seconds), timeout: String(j.timeout_seconds) }),
+          j.per_site ? ` ${t('plugins.sdk.jobs.per_site')}` : ''),
+        j.manual ? h('p', null,
+          button(t('plugins.sdk.jobs.run'), () => void start(j, false), { ariaLabel: t('plugins.sdk.jobs.run_label', { name: j.name }) }), ' ',
+          button(t('plugins.sdk.jobs.trial'), () => void start(j, true), { variant: 'secondary', ariaLabel: t('plugins.sdk.jobs.trial_label', { name: j.name }) }))
+          : h('p', { class: 'ew-help' }, t('plugins.sdk.jobs.schedule_only')),
+        j.runs.length ? h('table', { class: 'ew-table' }, h('caption', null, t('plugins.sdk.jobs.runs_caption', { name: j.name })),
+          h('thead', null, h('tr', null, ...[t('plugins.sdk.jobs.started_at'), t('plugins.sdk.jobs.state'), t('plugins.sdk.jobs.summary')].map((x) => h('th', { scope: 'col' }, x)))),
+          h('tbody', null, ...j.runs.map((r) => h('tr', null,
+            h('td', null, new Date(r.started_at).toLocaleString(lang)),
+            h('td', null, runState(r)),
+            h('td', null, r.error || r.summary)))))
+          : h('p', null, t('plugins.sdk.jobs.no_runs')))));
+  };
+  await render();
+  return section;
+}
+
 interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean }
 
 /**
@@ -299,5 +354,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

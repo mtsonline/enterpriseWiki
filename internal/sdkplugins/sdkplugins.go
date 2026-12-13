@@ -65,11 +65,13 @@ type Info struct {
 	// Runner: started by the runner (another Linux user, no network)
 	// instead of from the wiki's process.
 	Runner bool `json:"runner"`
+	// Events are the event types the plugin subscribed to.
+	Events []string `json:"events"`
+	// Jobs are the names of the plugin's jobs (manifest: jobs).
+	Jobs []string `json:"jobs"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
-	// Events are the event types the plugin subscribed to.
-	Events   []string `json:"events"`
-	Database bool     `json:"database"`
+	Database bool `json:"database"`
 	// Level and Package: installed from a package (plan P5c), with its
 	// level of trust and its record; empty in the development mode.
 	Level   string `json:"level,omitempty"`
@@ -114,6 +116,7 @@ type runner interface {
 	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
 	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
 	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
+	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -217,6 +220,9 @@ func (e *entry) load(seen map[string]bool) error {
 	e.info.Database = mf.GetDatabase()
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
+	}
+	for _, j := range mf.GetJobs() {
+		e.info.Jobs = append(e.info.Jobs, j.GetName())
 	}
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
@@ -515,6 +521,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkElementTypes(mf); err != nil {
+		return err
+	}
+	if err := checkJobs(mf); err != nil {
 		return err
 	}
 	for _, a := range mf.GetActions() {
