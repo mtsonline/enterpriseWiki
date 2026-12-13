@@ -8917,6 +8917,10 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await idle();
     await page.getByText(/^(there are no statistics yet|es gibt noch keine statistik)/i).waitFor();
     await a11y('statistics without instances');
+    // the databases of IP ranges: none in the test build, said so; the monthly update is off by default
+    await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
+    await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
+    assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
     await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
     await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
     statsID = Number(new URL(page.url()).pathname.split('/')[2]);
