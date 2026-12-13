@@ -71,7 +71,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`tplsettings`](../../../internal/tplsettings/) | die Einstellungen, die ein Template anmeldet (Farben, Schriften, Logos …): Beschreibung, Prüfung der Werte, wirksame Werte |
 | [`mail`](../../../internal/mail/) | Postausgang in der Datenbank, Worker mit Wiederholung, SMTP, sendmail |
 | [`markdown`](../../../internal/markdown/) | Markdown von Seiten mit Baustein-Direktiven, HTML zu Markdown |
-| [`media`](../../../internal/media/) | Medienbibliothek: Dateien in Kategorien, Versionen, Rechte, Wasserzeichen, Bildeditor |
+| [`media`](../../../internal/media/) | Medienbibliothek: Dateien in Kategorien, Versionen, Rechte, Wasserzeichen, Bildeditor; die Rechte vieler Dateien mit einer festen Zahl von Abfragen (`VisibleNames`, dieselben Regeln wie `Get` über `permsFrom`) |
 | [`netguard`](../../../internal/netguard/) | HTTP-Clients, die interne Adressen ablehnen (Schutz vor SSRF) |
 | [`netlist`](../../../internal/netlist/) | Listen erlaubter Adressen, Netze und Hostnamen |
 | [`notify`](../../../internal/notify/) | Benachrichtigungen im Wiki (Glocke) und per E-Mail |

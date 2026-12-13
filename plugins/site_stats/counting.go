@@ -244,11 +244,12 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 	return audience, true, nil
 }
 
-// countDownload counts a file downloaded (the core checked the permission
-// and delivered it) under the same rules as a page.
+// countDownload counts a file downloaded, of a file element (attachment)
+// or of the media library (medium); the core checked the permission and
+// delivered it. Counted under the same rules as a page.
 func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
 	st := s.settings()
-	if kind != "attachment" || !st.Downloads {
+	if (kind != "attachment" && kind != "medium") || !st.Downloads {
 		return
 	}
 	audience, ok, err := s.counted(r, st)
