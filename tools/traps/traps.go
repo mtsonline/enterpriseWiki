@@ -4590,7 +4590,7 @@ var traps = []trap{
 		ID: "sdkcontent.base-ignored", About: "a change of an SDK plugin overwrites a newer revision silently",
 		File: "internal/app/sdkcontent.go",
 		Old:  "Comment: in.Comment, BaseRev: &base}",
-		New:  "Comment: in.Comment, BaseRev: nil}",
+		New:  "Comment: in.Comment}; _ = base",
 		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
 	},
 	{
