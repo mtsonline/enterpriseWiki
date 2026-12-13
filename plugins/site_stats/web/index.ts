@@ -136,6 +136,7 @@ async function render(el: HTMLElement): Promise<void> {
   const form = await pluginSettingsForm(ID, [
     { key: 'geo_country', label: t('site.stats.geo_country'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
     { key: 'geo_asn', label: t('site.stats.geo_asn'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
+    { key: 'geo_city', label: t('site.stats.geo_city'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
   ], t('site.stats.settings'));
   const list = h('div', { 'aria-live': 'polite' });
   const loadInstances = async () => {
@@ -178,7 +179,7 @@ async function render(el: HTMLElement): Promise<void> {
   days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
   mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')),
     h('h2', null, t('site.stats.instances')), h('p', { class: 'ew-help' }, t('site.stats.instances_help')), list, form.el,
-    h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out);
+    h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out, propsPanel('site'));
   await Promise.all([loadInstances(), load()]);
 }
 
@@ -220,8 +221,65 @@ async function deviceInfo(): Promise<Record<string, unknown> | null> {
   };
 }
 
+interface PropAnswer { dim: string; source: 'visits' | 'sums'; from: string; min_count: number; rows: { value: string; count: number }[]; hidden: number }
+
+/** the properties one can ask about, in the order of the server */
+const PROPS = ['referrer', 'country', 'city', 'asn', 'device', 'browser', 'browser_version', 'os', 'lang', 'screen', 'viewport', 'dpr', 'scheme', 'touch', 'motion', 'tz'] as const;
+
+/**
+ * propsPanel asks how often each value of a property was seen on the pages
+ * of the site, a category or a page, narrowed to up to three other
+ * properties (then from the single visits), as a table and as CSV.
+ */
+function propsPanel(scope: 'site' | 'category' | 'element', id = 0): HTMLElement {
+  const opts = PROPS.map((d) => ({ value: d, label: t(`site.stats.prop_${d}`) }));
+  const dim = select(opts, 'country');
+  const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: t('site.stats.last_days', { n: String(n) }) })), '30');
+  const filters = [0, 1, 2].map(() => ({ dim: select([{ value: '', label: t('site.stats.no_filter') }, ...opts], ''), value: h('input', { type: 'text', class: 'ew-input', maxlength: '253' }) as HTMLInputElement }));
+  const out = h('div', { 'aria-live': 'polite' });
+  const csv = h('a', { download: '' }, t('site.stats.export')) as HTMLAnchorElement;
+  const query = () => {
+    const q = new URLSearchParams({ dim: dim.value, days: days.value, scope });
+    if (id) q.set('id', String(id));
+    for (const f of filters) if (f.dim.value && f.value.value.trim()) q.append('filter', `${f.dim.value}:${f.value.value.trim()}`);
+    return q;
+  };
+  const run = async () => {
+    const q = query();
+    csv.href = `/api/v1/x/${ID}/props?${q.toString()}&format=csv`;
+    try {
+      const a = await api.get<PropAnswer>(`x/${ID}/props?${q.toString()}`);
+      const label = opts.find((o) => o.value === a.dim)?.label ?? a.dim;
+      mount(out,
+        h('p', { class: 'ew-help' }, a.source === 'visits' ? t('site.stats.from_visits') : t('site.stats.from_sums')),
+        a.rows.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', null, label),
+          h('thead', null, h('tr', null, h('th', { scope: 'col' }, label), h('th', { scope: 'col' }, t('site.stats.count')))),
+          h('tbody', null, ...a.rows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.value), h('td', null, String(r.count)))))))
+          : h('p', null, t('site.stats.none')),
+        a.hidden ? h('p', { class: 'ew-help' }, t('site.stats.hidden_values', { n: String(a.hidden), min: String(a.min_count) })) : '');
+    } catch (e) { mount(out, h('p', { role: 'alert' }, errorText(e))); }
+  };
+  const form = h('form', { class: 'ew-form' },
+    field(t('site.stats.prop'), dim), field(t('site.stats.days'), days),
+    h('fieldset', null, h('legend', null, t('site.stats.narrow')),
+      ...filters.map((f, i) => h('div', { class: 'ew-form-row' },
+        field(t('site.stats.filter_prop', { n: String(i + 1) }), f.dim), field(t('site.stats.filter_value', { n: String(i + 1) }), f.value)))),
+    h('div', { class: 'ew-form-actions' }, button(t('site.stats.show'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); void run(); });
+  void run();
+  return h('section', { class: 'ews-props' }, h('h2', null, t('site.stats.props')), h('p', { class: 'ew-help' }, t('site.stats.props_help')), form, h('p', null, csv), out);
+}
+
+/** The numbers of the area of statistics, on their own page (with the permission to see statistics). */
+function areaWidget(el: HTMLElement): void {
+  if (!hasPerm(`${ID}.view`)) return;
+  const category = Number(el.dataset.category);
+  el.replaceChildren(propsPanel(category ? 'category' : 'site', category || 0));
+}
+
 export function register(): void {
   registerEditor(ID, createInstanceEditor);
+  registerWidget('site.stats.area', areaWidget);
   registerWidget('site.stats.public', publicWidget);
   // every page shown is reported; the server decides what is counted
   // the site a reader came from: only on the first page of a visit (the

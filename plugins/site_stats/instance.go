@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"html"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -197,6 +198,8 @@ func (t *instanceType) Render(ctx context.Context, rc content.RenderContext, raw
 		b.WriteString("<li>" + html.EscapeString(tr("Browsers that ask not to be tracked are not counted.", "Browser, die nicht verfolgt werden wollen, werden nicht gezählt.")) + "</li>")
 	}
 	b.WriteString("</ul>")
+	// the numbers of the area, for those who may see statistics
+	b.WriteString(`<div data-ew-widget="site.stats.area" data-category="` + strconv.FormatInt(rc.CategoryID, 10) + `"></div>`)
 	if active, err := t.s.scope.activeIn(ctx, rc.CategoryID, false); err == nil && active != 0 && active != rc.ElementID {
 		b.WriteString(`<p role="note">` + html.EscapeString(tr("This category has other statistics, created earlier; those apply, these do not.",
 			"Diese Kategorie hat eine andere, früher angelegte Statistik; diese gilt, die hier nicht.")) + "</p>")
