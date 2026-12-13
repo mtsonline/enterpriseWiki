@@ -105,7 +105,19 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros]
+serves: [Macros, ElementTypes]
+# an element type: a page (the editor of the core) with fields of its own;
+# the plugin checks them before saving and renders a card, stored with the
+# version (no code of the plugin in the browser)
+element_types:
+  - type: example.hello.card
+    label: {text: {en: Greeting card (example plugin), de: Grußkarte (Beispiel-Plugin)}}
+    description: {text: {en: A page with a greeting card below it., de: Eine Seite mit einer Grußkarte darunter.}}
+    extends: core.html
+    validate: true
+    render: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}, "mood": {"type": "string", "enum": ["happy", "calm"], "title": "Mood", "x-ewiki-i18n": {"de": {"title": "Stimmung"}}}, "stars": {"type": "number", "minimum": 1, "maximum": 5, "title": "Stars", "x-ewiki-i18n": {"de": {"title": "Sterne"}}}}}'
 macros:
   - name: greeting
     label: {text: {en: Greeting (example plugin), de: Gruß (Beispiel-Plugin)}}
