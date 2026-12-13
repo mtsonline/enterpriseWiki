@@ -30,5 +30,6 @@
  "macro.shell.privacy.commands.purpose": "To trace who asked for a command and who approved it.",
  "macro.shell.privacy.commands.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
  "macro.shell.privacy.commands.retention": "As long as the command exists.",
- "macro.shell.privacy.commands.recipients": "The administration."
+ "macro.shell.privacy.commands.recipients": "The administration.",
+ "macro.shell.privacy.commands.name": "Shell commands"
 }

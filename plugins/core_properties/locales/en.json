@@ -346,5 +346,6 @@
  "core.properties.privacy.properties.purpose": "To show who changed a property, and to send you the reports you chose.",
  "core.properties.privacy.properties.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "core.properties.privacy.properties.retention": "Values and history as long as the page; views and subscriptions until you delete them.",
- "core.properties.privacy.properties.recipients": "Everyone who may read the page sees its properties."
+ "core.properties.privacy.properties.recipients": "Everyone who may read the page sees its properties.",
+ "core.properties.privacy.properties.name": "Page properties"
 }

@@ -650,5 +650,6 @@
  "workflow.process.privacy.workflows.purpose": "Um Workflows auszuführen und zu zeigen, wer was entschieden hat.",
  "workflow.process.privacy.workflows.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "workflow.process.privacy.workflows.retention": "So lange, wie der Workflow und seine Aufbewahrungsregel es vorsehen.",
- "workflow.process.privacy.workflows.recipients": "Die Beteiligten des Workflows sehen seine Schritte und Entscheidungen."
+ "workflow.process.privacy.workflows.recipients": "Die Beteiligten des Workflows sehen seine Schritte und Entscheidungen.",
+ "workflow.process.privacy.workflows.name": "Workflows"
 }

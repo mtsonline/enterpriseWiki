@@ -1,4 +1,5 @@
 // Search, login, profile and trash.
+import { privacySection } from './privacy';
 import { renderProfileSections } from '../coreplugin';
 import { assignedWatchesSection } from './adminWatches';
 import { api, ApiError, qs } from '../core/api';
@@ -549,6 +550,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     await assignedWatchesSection(),
     await feedKeysSection(),
     await consentSection(),
+    await privacySection(),
     await quotaSection(),
     pwSection,
     ...(await mfaSections()),

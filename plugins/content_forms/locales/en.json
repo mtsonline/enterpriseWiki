@@ -266,5 +266,6 @@
  "content.forms.privacy.submissions.purpose": "To handle what you sent, as the form says.",
  "content.forms.privacy.submissions.basis": "As the form says; usually contract or employment (Art. 6 (1) b GDPR).",
  "content.forms.privacy.submissions.retention": "As the form says; deleted with the form at the latest.",
- "content.forms.privacy.submissions.recipients": "The people who handle the form."
+ "content.forms.privacy.submissions.recipients": "The people who handle the form.",
+ "content.forms.privacy.submissions.name": "Form submissions"
 }

@@ -67,5 +67,6 @@
  "site.seo.privacy.redirects.purpose": "Um Änderungen an Weiterleitungen nachzuvollziehen.",
  "site.seo.privacy.redirects.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "site.seo.privacy.redirects.retention": "Solange die Weiterleitung besteht.",
- "site.seo.privacy.redirects.recipients": "Die Administration."
+ "site.seo.privacy.redirects.recipients": "Die Administration.",
+ "site.seo.privacy.redirects.name": "Weiterleitungen"
 }

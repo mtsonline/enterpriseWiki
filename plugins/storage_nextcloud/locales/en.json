@@ -38,5 +38,6 @@
  "storage.nextcloud.privacy.accounts.purpose": "To open and save your files there.",
  "storage.nextcloud.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
  "storage.nextcloud.privacy.accounts.retention": "Until you remove the link; sign-in flows for minutes.",
- "storage.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation."
+ "storage.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation.",
+ "storage.nextcloud.privacy.accounts.name": "Nextcloud storage"
 }

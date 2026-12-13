@@ -10,5 +10,6 @@
  "core.mentions.privacy.mentions.purpose": "To tell you that you were mentioned.",
  "core.mentions.privacy.mentions.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "core.mentions.privacy.mentions.retention": "As long as the text with the mention exists.",
- "core.mentions.privacy.mentions.recipients": "Everyone who may read the text sees the mention."
+ "core.mentions.privacy.mentions.recipients": "Everyone who may read the text sees the mention.",
+ "core.mentions.privacy.mentions.name": "Mentions"
 }

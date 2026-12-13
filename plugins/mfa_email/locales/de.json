@@ -23,5 +23,6 @@
  "mfa.email.privacy.factor.purpose": "Um Ihre Anmeldung mit einem zweiten Faktor zu bestätigen.",
  "mfa.email.privacy.factor.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
  "mfa.email.privacy.factor.retention": "Solange der Faktor eingerichtet ist; Codes für Minuten.",
- "mfa.email.privacy.factor.recipients": "Der Mailserver der Organisation."
+ "mfa.email.privacy.factor.recipients": "Der Mailserver der Organisation.",
+ "mfa.email.privacy.factor.name": "E-Mail als zweiter Faktor"
 }

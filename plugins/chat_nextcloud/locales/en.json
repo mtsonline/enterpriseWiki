@@ -50,5 +50,6 @@
  "chat.nextcloud.privacy.accounts.purpose": "To send you notifications to Nextcloud Talk.",
  "chat.nextcloud.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
  "chat.nextcloud.privacy.accounts.retention": "Until you remove the link; codes for minutes.",
- "chat.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation."
+ "chat.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation.",
+ "chat.nextcloud.privacy.accounts.name": "Nextcloud Talk account"
 }

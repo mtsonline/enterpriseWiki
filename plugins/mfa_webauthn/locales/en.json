@@ -29,5 +29,6 @@
  "mfa.webauthn.privacy.passkeys.purpose": "To sign you in without a password, or as a second factor.",
  "mfa.webauthn.privacy.passkeys.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
  "mfa.webauthn.privacy.passkeys.retention": "Until you remove the passkey.",
- "mfa.webauthn.privacy.passkeys.recipients": "Nobody outside the wiki."
+ "mfa.webauthn.privacy.passkeys.recipients": "Nobody outside the wiki.",
+ "mfa.webauthn.privacy.passkeys.name": "Passkeys"
 }

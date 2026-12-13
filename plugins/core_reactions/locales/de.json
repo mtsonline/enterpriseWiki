@@ -45,5 +45,6 @@
  "core.reactions.privacy.reactions.purpose": "Um Reaktionen zu zeigen und wer sie gegeben hat.",
  "core.reactions.privacy.reactions.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "core.reactions.privacy.reactions.retention": "Bis Sie die Reaktion zurücknehmen oder so lange wie die Seite.",
- "core.reactions.privacy.reactions.recipients": "Alle, die die Seite lesen dürfen, sehen die Reaktionen."
+ "core.reactions.privacy.reactions.recipients": "Alle, die die Seite lesen dürfen, sehen die Reaktionen.",
+ "core.reactions.privacy.reactions.name": "Reaktionen"
 }

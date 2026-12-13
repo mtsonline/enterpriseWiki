@@ -54,5 +54,6 @@
  "chat.teams.privacy.accounts.purpose": "Um Ihnen Benachrichtigungen in Microsoft Teams zu senden.",
  "chat.teams.privacy.accounts.basis": "Ihre Wahl, das Konto zu verbinden (Art. 6 Abs. 1 lit. a DSGVO).",
  "chat.teams.privacy.accounts.retention": "Bis Sie die Verknüpfung entfernen; Codes für Minuten.",
- "chat.teams.privacy.accounts.recipients": "Microsoft Teams der Organisation."
+ "chat.teams.privacy.accounts.recipients": "Microsoft Teams der Organisation.",
+ "chat.teams.privacy.accounts.name": "Microsoft-Teams-Konto"
 }

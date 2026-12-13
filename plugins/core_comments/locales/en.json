@@ -62,5 +62,6 @@
  "core.comments.privacy.comments.purpose": "To show the discussion of a page with its authors.",
  "core.comments.privacy.comments.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "core.comments.privacy.comments.retention": "As long as the comment or the page exists.",
- "core.comments.privacy.comments.recipients": "Everyone who may read the page sees the comments and their authors."
+ "core.comments.privacy.comments.recipients": "Everyone who may read the page sees the comments and their authors.",
+ "core.comments.privacy.comments.name": "Comments"
 }

@@ -88,5 +88,6 @@
  "signature.smime.privacy.certificates.purpose": "Um E-Mails und Signaturen zu signieren und zu prüfen.",
  "signature.smime.privacy.certificates.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "signature.smime.privacy.certificates.retention": "Solange das Zertifikat gespeichert ist.",
- "signature.smime.privacy.certificates.recipients": "Empfänger signierter E-Mails sehen das Zertifikat."
+ "signature.smime.privacy.certificates.recipients": "Empfänger signierter E-Mails sehen das Zertifikat.",
+ "signature.smime.privacy.certificates.name": "S/MIME-Zertifikate"
 }

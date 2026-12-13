@@ -32,5 +32,6 @@
  "call.bigbluebutton.privacy.calls.purpose": "To start calls and to let the people of a call in.",
  "call.bigbluebutton.privacy.calls.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "call.bigbluebutton.privacy.calls.retention": "As long as the call is listed; ended calls are removed after their time.",
- "call.bigbluebutton.privacy.calls.recipients": "The BigBlueButton server of the organisation, for the calls themselves."
+ "call.bigbluebutton.privacy.calls.recipients": "The BigBlueButton server of the organisation, for the calls themselves.",
+ "call.bigbluebutton.privacy.calls.name": "Calls"
 }

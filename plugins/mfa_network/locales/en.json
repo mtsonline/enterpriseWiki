@@ -12,5 +12,6 @@
  "mfa.network.privacy.factor.purpose": "To allow sign-ins only from trusted networks.",
  "mfa.network.privacy.factor.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
  "mfa.network.privacy.factor.retention": "As long as the rule exists.",
- "mfa.network.privacy.factor.recipients": "Nobody outside the wiki."
+ "mfa.network.privacy.factor.recipients": "Nobody outside the wiki.",
+ "mfa.network.privacy.factor.name": "Trusted networks"
 }

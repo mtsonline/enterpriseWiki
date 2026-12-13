@@ -650,5 +650,6 @@
  "workflow.process.privacy.workflows.purpose": "To run workflows and to show who decided what.",
  "workflow.process.privacy.workflows.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "workflow.process.privacy.workflows.retention": "As long as the workflow and its retention rule keep it.",
- "workflow.process.privacy.workflows.recipients": "The people of the workflow see its steps and decisions."
+ "workflow.process.privacy.workflows.recipients": "The people of the workflow see its steps and decisions.",
+ "workflow.process.privacy.workflows.name": "Workflows"
 }

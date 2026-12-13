@@ -398,7 +398,7 @@ func (h *Host) RegisterWorker(name string, interval time.Duration, run func(ctx 
 
 // RegisterPersonalData declares a kind of personal data the plugin keeps
 // (internal/privacy): name, the columns of its tables that hold the
-// person; the texts are the translations <plugin-id>.privacy.<name>.what,
+// person; the texts are the translations <plugin-id>.privacy.<name>.name, .what,
 // .purpose, .basis, .retention and .recipients. A plugin with a table that
 // names a person must declare it (the completeness test fails otherwise).
 func (h *Host) RegisterPersonalData(name string, columns ...string) {

@@ -46,5 +46,6 @@
  "storage.m365.privacy.accounts.purpose": "To open and save your files there.",
  "storage.m365.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
  "storage.m365.privacy.accounts.retention": "Until you remove the link; sign-in flows for minutes.",
- "storage.m365.privacy.accounts.recipients": "Microsoft 365 of the organisation."
+ "storage.m365.privacy.accounts.recipients": "Microsoft 365 of the organisation.",
+ "storage.m365.privacy.accounts.name": "Microsoft 365 storage"
 }

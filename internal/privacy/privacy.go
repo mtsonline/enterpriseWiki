@@ -26,7 +26,7 @@ type Kind struct {
 	// Plugin that declared it ("" for the core).
 	Plugin string `json:"plugin,omitempty"`
 	// TextKey is the prefix of its texts in the translations of the
-	// interface (<TextKey>.what, .purpose, .basis, .retention,
+	// interface (<TextKey>.name, .what, .purpose, .basis, .retention,
 	// .recipients); empty when Texts holds them (SDK plugins).
 	TextKey string `json:"-"`
 	// Texts by language, for kinds whose texts come with them (the
@@ -57,6 +57,7 @@ func SplitColumn(c string) (column, by string) {
 
 // Texts describe a kind in one language.
 type Texts struct {
+	Name       string `json:"name"`
 	What       string `json:"what"`
 	Purpose    string `json:"purpose"`
 	Basis      string `json:"basis"`

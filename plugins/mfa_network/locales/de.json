@@ -12,5 +12,6 @@
  "mfa.network.privacy.factor.purpose": "Um Anmeldungen nur aus vertrauenswürdigen Netzen zu erlauben.",
  "mfa.network.privacy.factor.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
  "mfa.network.privacy.factor.retention": "Solange die Regel besteht.",
- "mfa.network.privacy.factor.recipients": "Niemand außerhalb des Wikis."
+ "mfa.network.privacy.factor.recipients": "Niemand außerhalb des Wikis.",
+ "mfa.network.privacy.factor.name": "Vertrauenswürdige Netze"
 }

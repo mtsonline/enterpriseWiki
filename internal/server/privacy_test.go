@@ -86,7 +86,7 @@ func TestPrivacyOverview(t *testing.T) {
 		Enabled bool     `json:"enabled"`
 		Columns []string `json:"columns"`
 		Texts   struct {
-			What, Purpose, Basis, Retention, Recipients string
+			Name, What, Purpose, Basis, Retention, Recipients string
 		} `json:"texts"`
 	}
 	var mine struct {
@@ -96,7 +96,7 @@ func TestPrivacyOverview(t *testing.T) {
 	byKey := map[string]kind{}
 	for _, k := range mine.Kinds {
 		byKey[k.Key] = k
-		if k.Entries == nil || k.Texts.What == "" || k.Texts.Purpose == "" || k.Texts.Retention == "" || len(k.Columns) != 0 {
+		if k.Entries == nil || k.Texts.Name == "" || k.Texts.What == "" || k.Texts.Purpose == "" || k.Texts.Retention == "" || len(k.Columns) != 0 {
 			t.Fatalf("a kind for the person: %+v", k)
 		}
 	}

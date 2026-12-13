@@ -67,5 +67,6 @@
  "site.seo.privacy.redirects.purpose": "To trace changes of redirects.",
  "site.seo.privacy.redirects.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "site.seo.privacy.redirects.retention": "As long as the redirect exists.",
- "site.seo.privacy.redirects.recipients": "The administration."
+ "site.seo.privacy.redirects.recipients": "The administration.",
+ "site.seo.privacy.redirects.name": "Redirects"
 }

@@ -212,5 +212,6 @@
  "content.events.privacy.events.purpose": "Um Termine und Anmeldungen zu führen und Sie zu erinnern.",
  "content.events.privacy.events.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "content.events.privacy.events.retention": "Solange der Termin besteht; Erinnerungen so lange wie ihr Termin.",
- "content.events.privacy.events.recipients": "Alle, die den Termin lesen dürfen, sehen, wer ihn angelegt hat; die Organisation sieht die Anmeldungen."
+ "content.events.privacy.events.recipients": "Alle, die den Termin lesen dürfen, sehen, wer ihn angelegt hat; die Organisation sieht die Anmeldungen.",
+ "content.events.privacy.events.name": "Termine und Anmeldungen"
 }

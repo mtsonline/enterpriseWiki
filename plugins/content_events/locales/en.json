@@ -212,5 +212,6 @@
  "content.events.privacy.events.purpose": "To run events and registrations and to remind you.",
  "content.events.privacy.events.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "content.events.privacy.events.retention": "As long as the event exists; reminders as long as their event.",
- "content.events.privacy.events.recipients": "Everyone who may read the event sees who created it; organisers see the registrations."
+ "content.events.privacy.events.recipients": "Everyone who may read the event sees who created it; organisers see the registrations.",
+ "content.events.privacy.events.name": "Events and registrations"
 }

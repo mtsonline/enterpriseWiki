@@ -38,5 +38,6 @@
  "storage.nextcloud.privacy.accounts.purpose": "Um Ihre Dateien dort zu öffnen und zu speichern.",
  "storage.nextcloud.privacy.accounts.basis": "Ihre Wahl, das Konto zu verbinden (Art. 6 Abs. 1 lit. a DSGVO).",
  "storage.nextcloud.privacy.accounts.retention": "Bis Sie die Verknüpfung entfernen; Anmeldeabläufe für Minuten.",
- "storage.nextcloud.privacy.accounts.recipients": "Der Nextcloud-Server der Organisation."
+ "storage.nextcloud.privacy.accounts.recipients": "Der Nextcloud-Server der Organisation.",
+ "storage.nextcloud.privacy.accounts.name": "Speicher von Nextcloud"
 }

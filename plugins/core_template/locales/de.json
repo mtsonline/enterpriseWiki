@@ -352,5 +352,6 @@
  "core.template.privacy.authors.purpose": "Um Änderungen am Aussehen des Wikis nachzuvollziehen.",
  "core.template.privacy.authors.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "core.template.privacy.authors.retention": "Solange das Template oder die Schrift besteht.",
- "core.template.privacy.authors.recipients": "Die Administration."
+ "core.template.privacy.authors.recipients": "Die Administration.",
+ "core.template.privacy.authors.name": "Autorinnen und Autoren von Templates"
 }

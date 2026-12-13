@@ -88,5 +88,6 @@
  "core.carousel.privacy.authors.purpose": "To show who made a slide and to trace changes.",
  "core.carousel.privacy.authors.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "core.carousel.privacy.authors.retention": "As long as the slide exists.",
- "core.carousel.privacy.authors.recipients": "Everyone who may change the carousel."
+ "core.carousel.privacy.authors.recipients": "Everyone who may change the carousel.",
+ "core.carousel.privacy.authors.name": "Authors of carousels"
 }

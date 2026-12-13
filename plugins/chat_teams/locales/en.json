@@ -54,5 +54,6 @@
  "chat.teams.privacy.accounts.purpose": "To send you notifications to Microsoft Teams.",
  "chat.teams.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
  "chat.teams.privacy.accounts.retention": "Until you remove the link; codes for minutes.",
- "chat.teams.privacy.accounts.recipients": "Microsoft Teams of the organisation."
+ "chat.teams.privacy.accounts.recipients": "Microsoft Teams of the organisation.",
+ "chat.teams.privacy.accounts.name": "Microsoft Teams account"
 }

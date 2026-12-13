@@ -133,5 +133,6 @@
  "site.stats.privacy.readers.purpose": "To show authors who read a page.",
  "site.stats.privacy.readers.basis": "Your consent (Art. 6 (1) a GDPR).",
  "site.stats.privacy.readers.retention": "As long as the statistics keep it (site.stats.readers_days); deleted when you withdraw.",
- "site.stats.privacy.readers.recipients": "People with the permission to see readers."
+ "site.stats.privacy.readers.recipients": "People with the permission to see readers.",
+ "site.stats.privacy.readers.name": "Readers of pages"
 }

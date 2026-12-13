@@ -52,14 +52,14 @@ func (s *Server) routesPrivacy() {
 		w.Header().Set("Content-Disposition", `attachment; filename="personal-data.csv"`)
 		_, _ = w.Write([]byte("\xef\xbb\xbf")) // BOM for spreadsheet programs
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"key", "plugin", "enabled", "what", "purpose", "basis", "retention", "recipients", "columns"})
+		_ = cw.Write([]string{"key", "plugin", "enabled", "name", "what", "purpose", "basis", "retention", "recipients", "columns"})
 		for _, k := range kinds {
 			enabled := "no"
 			if k.Enabled {
 				enabled = "yes"
 			}
 			// the texts can be edited as translations: never formulas
-			_ = cw.Write(csvsafe.Row([]string{k.Key, k.Plugin, enabled, k.Texts.What, k.Texts.Purpose, k.Texts.Basis, k.Texts.Retention, k.Texts.Recipients, strings.Join(k.Columns, " ")}))
+			_ = cw.Write(csvsafe.Row([]string{k.Key, k.Plugin, enabled, k.Texts.Name, k.Texts.What, k.Texts.Purpose, k.Texts.Basis, k.Texts.Retention, k.Texts.Recipients, strings.Join(k.Columns, " ")}))
 		}
 		cw.Flush()
 		return h.Handled{}, nil

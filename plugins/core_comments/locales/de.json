@@ -62,5 +62,6 @@
  "core.comments.privacy.comments.purpose": "Um die Diskussion einer Seite mit ihren Autorinnen und Autoren zu zeigen.",
  "core.comments.privacy.comments.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "core.comments.privacy.comments.retention": "Solange der Kommentar oder die Seite besteht.",
- "core.comments.privacy.comments.recipients": "Alle, die die Seite lesen dürfen, sehen die Kommentare und ihre Autorinnen und Autoren."
+ "core.comments.privacy.comments.recipients": "Alle, die die Seite lesen dürfen, sehen die Kommentare und ihre Autorinnen und Autoren.",
+ "core.comments.privacy.comments.name": "Kommentare"
 }

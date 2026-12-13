@@ -88,5 +88,6 @@
  "core.carousel.privacy.authors.purpose": "Um zu zeigen, wer eine Folie erstellt hat, und Änderungen nachzuvollziehen.",
  "core.carousel.privacy.authors.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
  "core.carousel.privacy.authors.retention": "Solange die Folie besteht.",
- "core.carousel.privacy.authors.recipients": "Alle, die das Karussell ändern dürfen."
+ "core.carousel.privacy.authors.recipients": "Alle, die das Karussell ändern dürfen.",
+ "core.carousel.privacy.authors.name": "Autorinnen und Autoren von Karussells"
 }

@@ -32,7 +32,7 @@ func (a *App) privacyTexts(ctx context.Context, k privacy.Kind, lang string) pri
 		return k.Texts["en"]
 	}
 	t := func(f string) string { return a.I18n.T(ctx, lang, k.TextKey+"."+f, nil) }
-	return privacy.Texts{What: t("what"), Purpose: t("purpose"), Basis: t("basis"), Retention: t("retention"), Recipients: t("recipients")}
+	return privacy.Texts{Name: t("name"), What: t("what"), Purpose: t("purpose"), Basis: t("basis"), Retention: t("retention"), Recipients: t("recipients")}
 }
 
 // PrivacyRegister lists the kinds of personal data in lang, for the

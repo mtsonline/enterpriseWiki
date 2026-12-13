@@ -18,5 +18,6 @@
  "core.favorites.privacy.favorites.purpose": "To show you your favourites.",
  "core.favorites.privacy.favorites.basis": "Your own choice (Art. 6 (1) b GDPR).",
  "core.favorites.privacy.favorites.retention": "Until you remove the favourite.",
- "core.favorites.privacy.favorites.recipients": "Nobody outside the wiki."
+ "core.favorites.privacy.favorites.recipients": "Nobody outside the wiki.",
+ "core.favorites.privacy.favorites.name": "Favourites"
 }

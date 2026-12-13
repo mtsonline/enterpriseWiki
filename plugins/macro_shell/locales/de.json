@@ -30,5 +30,6 @@
  "macro.shell.privacy.commands.purpose": "Um nachzuvollziehen, wer einen Befehl beantragt und wer ihn freigegeben hat.",
  "macro.shell.privacy.commands.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
  "macro.shell.privacy.commands.retention": "Solange der Befehl besteht.",
- "macro.shell.privacy.commands.recipients": "Die Administration."
+ "macro.shell.privacy.commands.recipients": "Die Administration.",
+ "macro.shell.privacy.commands.name": "Shell-Befehle"
 }
