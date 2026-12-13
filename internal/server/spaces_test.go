@@ -954,7 +954,7 @@ func TestInsights(t *testing.T) {
 		view(t, e, guest, a.ID, 204)
 	}
 	view(t, e, guest, b.ID, 204)
-	view(t, e, guest, hidden.ID, 404)
+	view(t, e, guest, hidden.ID, 401) // a guest is asked to sign in, as for any page it may not see
 	// programs and browsers that ask not to be tracked are not counted
 	view(t, e, guest, b.ID, 204, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
 	view(t, e, guest, b.ID, 204, "Sec-GPC", "1")
