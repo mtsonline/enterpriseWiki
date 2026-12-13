@@ -199,6 +199,7 @@ func (s *site) scopePages(ctx context.Context, pq propQuery) (string, []any, err
 		args = append(args, pq.id)
 		where += fmt.Sprintf(" AND e.id = $%d", len(args))
 	}
+	// acl: filtered (ElementFilter of the caller, f.SQL above)
 	return "SELECT e.id FROM elements e WHERE " + where, args, nil
 }
 
