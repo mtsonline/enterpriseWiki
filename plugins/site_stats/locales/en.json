@@ -70,5 +70,6 @@
  "site.stats.not_released": "Only people who may see statistics see these numbers.",
  "site.stats.release_on": "Show the numbers to all readers",
  "site.stats.release_off": "Show them only to people who may see statistics",
- "site.stats.release_saved": "Saved."
+ "site.stats.release_saved": "Saved.",
+ "site.stats.media_library": "media library"
 }
