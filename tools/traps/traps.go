@@ -4590,14 +4590,14 @@ var traps = []trap{
 		ID: "insights.plugin-days-missing", About: "the insights of a category leave out the views the statistics plugin counted",
 		File: "internal/content/insights.go",
 		Old:  "\t\tout.ViewsPerDay = addDays(out.ViewsPerDay, extra)",
-		New:  "\t\tout.ViewsPerDay = addDays(out.ViewsPerDay, nil)",
+		New:  "\t\tout.ViewsPerDay = addDays(out.ViewsPerDay, nil); _ = extra",
 		Pkg:  "./internal/server/", Tests: "^TestInsightsWithStats$",
 	},
 	{
 		ID: "insights.bots-counted", About: "the core counts views of programs and of browsers that ask not to be tracked",
 		File: "internal/server/api_categories.go",
 		Old:  "\t\tcount := !useragent.IsBot(r.UserAgent()) && !useragent.NoTracking(r.Header.Get(\"Sec-GPC\"), r.Header.Get(\"DNT\"))",
-		New:  "\t\tcount := r != nil",
+		New:  "\t\tcount := !useragent.IsBot(\"Mozilla\")",
 		Pkg:  "./internal/server/", Tests: "^TestInsights$",
 	},
 	{
@@ -4729,7 +4729,7 @@ var traps = []trap{
 	{
 		ID: "stats.gpc-ignored", About: "the statistics count a browser that asks not to be tracked",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\tst.RespectGPC && (r.Header.Get(\"Sec-GPC\") == \"1\" || r.Header.Get(\"DNT\") == \"1\"),",
+		Old:  "\t\tst.RespectGPC && useragent.NoTracking(r.Header.Get(\"Sec-GPC\"), r.Header.Get(\"DNT\")),",
 		New:  "\t\tst.RespectGPC && false,",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
