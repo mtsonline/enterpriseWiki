@@ -49,7 +49,10 @@ func TestSiteStatsInstances(t *testing.T) {
 			t.Fatalf("%s: %d", path, res.StatusCode)
 		}
 	}
-	hit := func(id int64) { t.Helper(); post("/api/v1/x/site.stats/hit", fmt.Sprintf(`{"kind":"element","id":%d}`, id)) }
+	hit := func(id int64) {
+		t.Helper()
+		post("/api/v1/x/site.stats/hit", fmt.Sprintf(`{"kind":"element","id":%d}`, id))
+	}
 	flush := func() {
 		t.Helper()
 		if err := e.app.Workers.RunOnce(ctx, "site.stats.flush"); err != nil {
