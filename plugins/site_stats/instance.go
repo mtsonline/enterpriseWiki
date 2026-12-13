@@ -48,17 +48,38 @@ type instSettings struct {
 	Country   bool `json:"count_country"`
 	ASN       bool `json:"count_asn"`
 	Search    bool `json:"count_search"` // only the instance of the whole site
+	// more properties of a page shown
+	City        bool `json:"count_city"`
+	BrowserName bool `json:"count_browser"` // family and major version
+	OS          bool `json:"count_os"`
+	// DeviceProps: what the page reads from the device (screen, window,
+	// pixel density, colour scheme, touch, motion, time zone): off,
+	// consent (only after the consent site.stats.device) or always
+	DeviceProps string `json:"device_props"`
+	// single visits: kept with all properties (any combination can be
+	// asked), the time rounded to VisitHours (1, 6 or 24), kept VisitDays
+	Visits     bool `json:"visits"`
+	VisitHours int  `json:"visit_hours"`
+	VisitDays  int  `json:"visit_days"`
+	// MinCount: values seen fewer times are not shown (0 shows all)
+	MinCount int `json:"min_count"`
 }
 
 // defaultSettings are the settings of a new instance: anonymous sums for
 // everybody, GPC respected, programs left out, the other counts on.
 func defaultSettings() instSettings {
 	return instSettings{Guests: modeCount, Users: modeCount, RespectGPC: true, Exclude: []int64{},
-		Downloads: true, Referrer: true, Device: true, Lang: true, Country: true, ASN: true, Search: true}
+		Downloads: true, Referrer: true, Device: true, Lang: true, Country: true, ASN: true, Search: true,
+		City: true, BrowserName: true, OS: true, DeviceProps: deviceConsent, Visits: true, VisitHours: 1, VisitDays: 90, MinCount: 3}
 }
 
-// maxExclude is the most groups an instance leaves out.
-const maxExclude = 100
+// maxExclude is the most groups an instance leaves out; maxVisitDays the
+// longest an instance may keep single visits (the limit
+// site.stats.visits_days may shorten it for all).
+const (
+	maxExclude   = 100
+	maxVisitDays = 3650
+)
 
 // decodeInstance reads and checks a stored or sent body. Missing fields
 // keep the defaults, unknown ones are refused.
@@ -75,6 +96,20 @@ func decodeInstance(raw json.RawMessage) (instSettings, error) {
 		if m != modeCount && m != modeConsent && m != modeOff {
 			return s, apperr.BadRequest("a mode is count, consent or off")
 		}
+	}
+	switch s.DeviceProps {
+	case deviceOff, deviceConsent, deviceAlways:
+	default:
+		return s, apperr.BadRequest("device_props is off, consent or always")
+	}
+	if s.VisitHours != 1 && s.VisitHours != 6 && s.VisitHours != 24 {
+		return s, apperr.BadRequest("visit_hours is 1, 6 or 24")
+	}
+	if s.VisitDays < 1 || s.VisitDays > maxVisitDays {
+		return s, apperr.BadRequest("visit_days is between 1 and %d", maxVisitDays)
+	}
+	if s.MinCount < 0 || s.MinCount > 1000 {
+		return s, apperr.BadRequest("min_count is between 0 and 1000")
 	}
 	if len(s.Exclude) > maxExclude {
 		return s, apperr.BadRequest("at most %d groups to leave out", maxExclude)

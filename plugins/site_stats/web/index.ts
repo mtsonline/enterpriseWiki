@@ -6,7 +6,7 @@
 // page of the list opens its reads per day and, with the permission, who
 // read it (only people who agreed).
 import {
-  api, button, checkbox, errorText, field, fmtDate, groupPicker, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage,
+  api, button, checkbox, errorText, field, fmtDate, groupPicker, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, purposeGranted, registerAdminPage,
   registerEditor, registerWidget, select, state, t, toast, type EditorInstance,
 } from '@ewiki/coreplugin';
 
@@ -92,7 +92,19 @@ function createInstanceEditor(container: HTMLElement, raw: unknown): EditorInsta
     flag('count_country', t('site.stats.count_country'), true),
     flag('count_asn', t('site.stats.count_asn'), true),
     flag('count_search', t('site.stats.count_search'), true, t('site.stats.count_search_help')),
+    flag('count_city', t('site.stats.count_city'), true),
+    flag('count_browser', t('site.stats.count_browser'), true),
+    flag('count_os', t('site.stats.count_os'), true),
+    flag('visits', t('site.stats.visits'), true, t('site.stats.visits_help')),
   ];
+  const deviceProps = select([
+    { value: 'consent', label: t('site.stats.device_consent') }, { value: 'always', label: t('site.stats.device_always') }, { value: 'off', label: t('site.stats.device_off') },
+  ], String(b.device_props ?? 'consent'));
+  const hours = select([1, 6, 24].map((n) => ({ value: String(n), label: t('site.stats.hours', { n: String(n) }) })), String(b.visit_hours ?? 1));
+  const num = (v: unknown, def: number) => h('input', { type: 'number', class: 'ew-input', min: '0', value: String(typeof v === 'number' ? v : def) }) as HTMLInputElement;
+  const visitDays = num(b.visit_days, 90);
+  visitDays.min = '1';
+  const minCount = num(b.min_count, 3);
   let groups: number[] = Array.isArray(b.exclude_groups) ? b.exclude_groups.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
   let picker: { value: () => number[] } | null = null;
   const groupBox = h('div');
@@ -101,11 +113,17 @@ function createInstanceEditor(container: HTMLElement, raw: unknown): EditorInsta
   mount(container, h('div', { class: 'ew-form' },
     h('p', { class: 'ew-help' }, t('site.stats.instance_help')),
     field(t('site.stats.guests'), guests, { help: t('site.stats.consent_hint') }), field(t('site.stats.users'), users),
-    ...flags.map((f) => f.cb.el), groupBox));
+    ...flags.map((f) => f.cb.el),
+    field(t('site.stats.device_props'), deviceProps, { help: t('site.stats.device_props_help') }),
+    field(t('site.stats.visit_hours'), hours), field(t('site.stats.visit_days'), visitDays, { help: t('site.stats.visit_days_help') }),
+    field(t('site.stats.min_count'), minCount, { help: t('site.stats.min_count_help') }),
+    h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('site.stats.law_note')),
+    groupBox));
   return {
     getBody: () => {
       if (picker) groups = picker.value();
-      const out: Record<string, unknown> = { guests: guests.value, users: users.value, exclude_groups: groups };
+      const out: Record<string, unknown> = { guests: guests.value, users: users.value, exclude_groups: groups, device_props: deviceProps.value,
+        visit_hours: Number(hours.value), visit_days: Number(visitDays.value), min_count: Number(minCount.value) };
       for (const f of flags) out[f.key] = f.cb.input.checked;
       return out;
     },
@@ -186,6 +204,22 @@ function publicWidget(el: HTMLElement): void {
   el.replaceChildren(status, btn);
 }
 
+/** deviceInfo reads the properties of the device, only with the voluntary
+ * consent site.stats.device (the server checks it again). */
+async function deviceInfo(): Promise<Record<string, unknown> | null> {
+  if (!(await purposeGranted(`${ID}.device`))) return null;
+  const mq = (q: string) => window.matchMedia(q).matches;
+  return {
+    screen: `${screen.width}x${screen.height}`,
+    viewport: `${window.innerWidth}x${window.innerHeight}`,
+    dpr: window.devicePixelRatio,
+    scheme: mq('(prefers-color-scheme: dark)') ? 'dark' : 'light',
+    touch: navigator.maxTouchPoints > 0,
+    motion: mq('(prefers-reduced-motion: reduce)') ? 'reduce' : 'full',
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
 export function register(): void {
   registerEditor(ID, createInstanceEditor);
   registerWidget('site.stats.public', publicWidget);
@@ -200,7 +234,8 @@ export function register(): void {
       try { const u = new URL(document.referrer); if (u.host !== location.host) ref = u.hostname; } catch { /* none */ }
       first = false;
     }
-    void api.beacon(`x/${ID}/hit`, { ...p, lang: state.lang, ...(ref ? { ref } : {}) }).catch(() => undefined);
+    // what the device tells, only read after the consent to it
+    void deviceInfo().then((device) => api.beacon(`x/${ID}/hit`, { ...p, lang: state.lang, ...(ref ? { ref } : {}), ...(device ? { device } : {}) })).catch(() => undefined);
   });
   onSearched((x) => { void api.beacon(`x/${ID}/searched`, x).catch(() => undefined); });
   registerAdminPage({ id: 'stats', area: 'content', permission: `${ID}.view`, label: () => t('site.stats.title'), order: 75, render: (el) => render(el).catch((e) => toast(errorText(e), 'error')) });

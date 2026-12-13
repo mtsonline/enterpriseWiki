@@ -2,7 +2,7 @@
 // categories, the choice of this browser and the question "may I?" for the
 // wiki and its plugins. The choice itself is necessary storage (kept in the
 // browser, never sent anywhere).
-import { setExtraHeaders } from './api';
+import { api, setExtraHeaders } from './api';
 import { pick, t } from './i18n';
 import { state } from './state';
 
@@ -93,6 +93,27 @@ export function grantedPurposes(): string[] {
   const v = read<Choice>(KEY);
   if (!c || !v || v.v !== c.version || !Array.isArray(v.cats)) return [];
   return purposes().filter((p) => v.cats.includes(p.id) && v.pv?.[p.id] === p.version).map((p) => p.id);
+}
+
+// the purposes a signed-in person agreed to, read once (forgotten when
+// they choose again)
+let mine: Promise<string[]> | null = null;
+
+/** forgetPurposes makes purposeGranted read the person's choices again. */
+export function forgetPurposes(): void { mine = null; }
+
+/**
+ * purposeGranted reports whether the voluntary consent to a purpose is
+ * given in its version in force: by this browser for guests, by the
+ * person for those signed in. Plugins ask before they read anything that
+ * needs it; the server checks again.
+ */
+export async function purposeGranted(id: string): Promise<boolean> {
+  if (!state.user) return grantedPurposes().includes(id);
+  mine ??= api.get<{ purposes?: { id: string; granted: boolean | null }[] }>('me/consent')
+    .then((r) => (r.purposes ?? []).filter((p) => p.granted === true).map((p) => p.id))
+    .catch(() => { mine = null; return []; });
+  return (await mine).includes(id);
 }
 
 /** a purpose whose text changed (new version) asks again: the banner shows when one is undecided */
