@@ -57,5 +57,10 @@
  "core.comments.site_moderation": "New comments wait for approval on the whole site",
  "core.comments.site_moderation_help": "Categories and pages can decide otherwise. Comments of guests always wait.",
  "core.comments.moderation.above": "As above",
- "core.comments.name_error": "Please give your name."
+ "core.comments.name_error": "Please give your name.",
+ "core.comments.privacy.comments.what": "Your comments, and comments you deleted or moderated.",
+ "core.comments.privacy.comments.purpose": "To show the discussion of a page with its authors.",
+ "core.comments.privacy.comments.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "core.comments.privacy.comments.retention": "As long as the comment or the page exists.",
+ "core.comments.privacy.comments.recipients": "Everyone who may read the page sees the comments and their authors."
 }

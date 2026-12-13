@@ -57,5 +57,10 @@
  "core.comments.site_moderation": "Neue Kommentare warten auf der ganzen Website auf eine Freigabe",
  "core.comments.site_moderation_help": "Kategorien und Seiten können anders entscheiden. Kommentare von Gästen warten immer.",
  "core.comments.moderation.above": "Wie darüber",
- "core.comments.name_error": "Bitte geben Sie Ihren Namen an."
+ "core.comments.name_error": "Bitte geben Sie Ihren Namen an.",
+ "core.comments.privacy.comments.what": "Ihre Kommentare und Kommentare, die Sie gelöscht oder moderiert haben.",
+ "core.comments.privacy.comments.purpose": "Um die Diskussion einer Seite mit ihren Autorinnen und Autoren zu zeigen.",
+ "core.comments.privacy.comments.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "core.comments.privacy.comments.retention": "Solange der Kommentar oder die Seite besteht.",
+ "core.comments.privacy.comments.recipients": "Alle, die die Seite lesen dürfen, sehen die Kommentare und ihre Autorinnen und Autoren."
 }

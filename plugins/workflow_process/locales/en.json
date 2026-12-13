@@ -645,5 +645,10 @@
  "limit.workflow.process.assignees": "Assignees per step",
  "limit.workflow.process.assignees.help": "How many assignees a workflow step may have. Each person, group or role counts as one entry, as does the person who started the case.",
  "workflow.process.keys_links": "Signs the decision links in e-mails",
- "workflow.process.keys_hooks": "Signs the incoming webhooks of workflows"
+ "workflow.process.keys_hooks": "Signs the incoming webhooks of workflows",
+ "workflow.process.privacy.workflows.what": "Workflows you started, your decisions in them, and deputies you named or were named.",
+ "workflow.process.privacy.workflows.purpose": "To run workflows and to show who decided what.",
+ "workflow.process.privacy.workflows.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "workflow.process.privacy.workflows.retention": "As long as the workflow and its retention rule keep it.",
+ "workflow.process.privacy.workflows.recipients": "The people of the workflow see its steps and decisions."
 }

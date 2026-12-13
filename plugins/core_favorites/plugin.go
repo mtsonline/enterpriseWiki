@@ -131,6 +131,7 @@ func (p *Plugin) items(ctx context.Context, uid int64) ([]Favorite, error) {
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("favorites", "plugin_favorites.user_id")
 	p.host = host
 	// GET / – my favorites
 	// action: core.favorites.list

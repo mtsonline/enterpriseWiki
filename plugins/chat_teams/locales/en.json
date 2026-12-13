@@ -49,5 +49,10 @@
  "chat.teams.unlink_ask": "End the link to Microsoft Teams? You get no more notifications there.",
  "chat.teams.saved": "Saved.",
  "chat.teams.call": "Call in Microsoft Teams",
- "chat.teams.chat": "Chat in Microsoft Teams"
+ "chat.teams.chat": "Chat in Microsoft Teams",
+ "chat.teams.privacy.accounts.what": "The link of your account to Microsoft Teams, and codes while you connect it.",
+ "chat.teams.privacy.accounts.purpose": "To send you notifications to Microsoft Teams.",
+ "chat.teams.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
+ "chat.teams.privacy.accounts.retention": "Until you remove the link; codes for minutes.",
+ "chat.teams.privacy.accounts.recipients": "Microsoft Teams of the organisation."
 }

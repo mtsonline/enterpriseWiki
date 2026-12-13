@@ -594,6 +594,7 @@ func (p *Plugin) setRights(ctx context.Context, key string, in Rights) (*Templat
 
 // Setup registers the template source and the API.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("authors", "plugin_templates.created_by", "plugin_templates.updated_by", "plugin_template_fonts.created_by")
 	p.host = host
 	host.Content.AddTemplateSource(ID, p)
 	// the logo of a design is an uploaded file: the storage clean-up keeps

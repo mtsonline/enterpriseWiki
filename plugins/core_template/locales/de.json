@@ -347,5 +347,10 @@
  "template.d_heading_style_help": "Für die Überschriften der zweiten Ebene im Inhalt. Balken: die Hauptfarbe mit dem Text in ihrer Farbe.",
  "template.d_heading_style_plain": "Schlicht",
  "template.d_heading_style_underline": "Unterstrichen",
- "template.d_heading_style_bar": "Balken"
+ "template.d_heading_style_bar": "Balken",
+ "core.template.privacy.authors.what": "Wer Templates und ihre Schriften angelegt oder geändert hat.",
+ "core.template.privacy.authors.purpose": "Um Änderungen am Aussehen des Wikis nachzuvollziehen.",
+ "core.template.privacy.authors.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "core.template.privacy.authors.retention": "Solange das Template oder die Schrift besteht.",
+ "core.template.privacy.authors.recipients": "Die Administration."
 }

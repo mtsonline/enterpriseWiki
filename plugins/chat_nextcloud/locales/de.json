@@ -45,5 +45,10 @@
  "chat.nextcloud.unlink": "Verbindung beenden",
  "chat.nextcloud.unlink_ask": "Die Verbindung zu Nextcloud Talk beenden? Sie bekommen dort keine Benachrichtigungen mehr.",
  "chat.nextcloud.saved": "Gespeichert.",
- "chat.nextcloud.check": "Verbindung prüfen"
+ "chat.nextcloud.check": "Verbindung prüfen",
+ "chat.nextcloud.privacy.accounts.what": "Die Verknüpfung Ihres Kontos mit Nextcloud Talk und Codes während des Verbindens.",
+ "chat.nextcloud.privacy.accounts.purpose": "Um Ihnen Benachrichtigungen in Nextcloud Talk zu senden.",
+ "chat.nextcloud.privacy.accounts.basis": "Ihre Wahl, das Konto zu verbinden (Art. 6 Abs. 1 lit. a DSGVO).",
+ "chat.nextcloud.privacy.accounts.retention": "Bis Sie die Verknüpfung entfernen; Codes für Minuten.",
+ "chat.nextcloud.privacy.accounts.recipients": "Der Nextcloud-Server der Organisation."
 }

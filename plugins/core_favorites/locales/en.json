@@ -13,5 +13,10 @@
  "perm.core.favorites.use_help": "Mark pages and categories as personal favorites.",
  "perm.group.core.favorites": "Favorites",
  "core.favorites.star_block": "Button \"Favorite\"",
- "plugin.name.core.favorites": "Favorites"
+ "plugin.name.core.favorites": "Favorites",
+ "core.favorites.privacy.favorites.what": "Pages you marked as favourites.",
+ "core.favorites.privacy.favorites.purpose": "To show you your favourites.",
+ "core.favorites.privacy.favorites.basis": "Your own choice (Art. 6 (1) b GDPR).",
+ "core.favorites.privacy.favorites.retention": "Until you remove the favourite.",
+ "core.favorites.privacy.favorites.recipients": "Nobody outside the wiki."
 }

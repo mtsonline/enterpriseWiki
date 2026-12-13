@@ -41,5 +41,10 @@
  "storage.m365.save_where": "Save to which folder?",
  "storage.m365.save_here": "Save in this folder",
  "storage.m365.saved": "Saved as {name}.",
- "storage.m365.location": "Place: {path}"
+ "storage.m365.location": "Place: {path}",
+ "storage.m365.privacy.accounts.what": "The link of your account to Microsoft 365 storage.",
+ "storage.m365.privacy.accounts.purpose": "To open and save your files there.",
+ "storage.m365.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
+ "storage.m365.privacy.accounts.retention": "Until you remove the link; sign-in flows for minutes.",
+ "storage.m365.privacy.accounts.recipients": "Microsoft 365 of the organisation."
 }

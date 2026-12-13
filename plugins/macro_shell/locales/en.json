@@ -25,5 +25,10 @@
  "macro.shell.empty": "No commands yet. They appear here as soon as a page uses the shell block.",
  "perm.macro.shell.manage": "Manage shell commands",
  "perm.macro.shell.manage_help": "Define and approve the commands of the shell block (approvers must also be listed in config.yaml).",
- "plugin.name.macro.shell": "Shell command macro"
+ "plugin.name.macro.shell": "Shell command macro",
+ "macro.shell.privacy.commands.what": "Commands you asked for or approved.",
+ "macro.shell.privacy.commands.purpose": "To trace who asked for a command and who approved it.",
+ "macro.shell.privacy.commands.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
+ "macro.shell.privacy.commands.retention": "As long as the command exists.",
+ "macro.shell.privacy.commands.recipients": "The administration."
 }

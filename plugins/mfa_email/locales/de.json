@@ -18,5 +18,10 @@
  "mfa.mail_text_login": "Ihr Anmeldecode für {site} lautet: {code}\n\nEr gilt {minutes} Minuten. Falls Sie sich nicht anmelden wollten, ändern Sie bitte Ihr Passwort.",
  "mfa.mail_subject_setup": "Ihr Bestätigungscode für {site}: {code}",
  "mfa.mail_text_setup": "Ihr Code zum Ändern des zweiten Faktors bei {site} lautet: {code}\n\nEr gilt {minutes} Minuten.",
- "plugin.name.mfa.email": "Code per E-Mail"
+ "plugin.name.mfa.email": "Code per E-Mail",
+ "mfa.email.privacy.factor.what": "Ihre E-Mail-Adresse als zweiter Faktor und an sie gesendete Codes.",
+ "mfa.email.privacy.factor.purpose": "Um Ihre Anmeldung mit einem zweiten Faktor zu bestätigen.",
+ "mfa.email.privacy.factor.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
+ "mfa.email.privacy.factor.retention": "Solange der Faktor eingerichtet ist; Codes für Minuten.",
+ "mfa.email.privacy.factor.recipients": "Der Mailserver der Organisation."
 }

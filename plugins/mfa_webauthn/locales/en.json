@@ -24,5 +24,10 @@
  "webauthn.name_needed": "Please enter a name.",
  "webauthn.help_first": "With a passkey you sign in without password: your device or security key confirms it is you (PIN, fingerprint, face).",
  "plugin.name.mfa.webauthn": "Security keys and passkeys (WebAuthn)",
- "mfa.webauthn.keys_purpose": "Passkeys and security keys of the users (public keys only)"
+ "mfa.webauthn.keys_purpose": "Passkeys and security keys of the users (public keys only)",
+ "mfa.webauthn.privacy.passkeys.what": "Your passkeys and security keys (public keys only).",
+ "mfa.webauthn.privacy.passkeys.purpose": "To sign you in without a password, or as a second factor.",
+ "mfa.webauthn.privacy.passkeys.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
+ "mfa.webauthn.privacy.passkeys.retention": "Until you remove the passkey.",
+ "mfa.webauthn.privacy.passkeys.recipients": "Nobody outside the wiki."
 }

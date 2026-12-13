@@ -78,6 +78,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup serves the API of a site and starts writing its counts.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("readers", "plugin_stats_readers.user_id")
 	s := newSite(host)
 	s.routes()
 	host.OnDownload(s.countDownload)

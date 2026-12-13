@@ -83,5 +83,10 @@
  "core.carousel.position_none": "Keine feste Position – nur, wo es platziert ist",
  "core.carousel.position_help": "Die Position ist die Stelle im Template, an der das Karussell auf jeder Seite steht. Ohne feste Position erscheint es nur dort, wo Sie es unter Administration → Platzierung platzieren, zum Beispiel nur in einer Kategorie.",
  "plugin.name.core.carousel": "Karussell",
- "core.carousel.in_language": "Auf {lang}"
+ "core.carousel.in_language": "Auf {lang}",
+ "core.carousel.privacy.authors.what": "Wer die Folien eines Karussells angelegt hat.",
+ "core.carousel.privacy.authors.purpose": "Um zu zeigen, wer eine Folie erstellt hat, und Änderungen nachzuvollziehen.",
+ "core.carousel.privacy.authors.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "core.carousel.privacy.authors.retention": "Solange die Folie besteht.",
+ "core.carousel.privacy.authors.recipients": "Alle, die das Karussell ändern dürfen."
 }

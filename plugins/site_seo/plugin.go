@@ -53,6 +53,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup serves the files and the API of a site.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("redirects", "plugin_seo_redirects.created_by")
 	s := &site{host: host}
 	host.HandleSiteFile("robots.txt", s.serve("text/plain; charset=utf-8", false, s.robots))
 	host.HandleSiteFile("sitemap.xml", s.serve("application/xml; charset=utf-8", true, s.sitemap))

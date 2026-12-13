@@ -5,5 +5,10 @@
  "core.mentions.mail_body": "{by} hat Sie in „{title}“ erwähnt:\n\n{excerpt}",
  "perm.core.mentions.use": "Personen erwähnen",
  "perm.core.mentions.use_help": "Mit @Name in einer Seite oder einem Kommentar benachrichtigen.",
- "plugin.name.core.mentions": "Erwähnungen"
+ "plugin.name.core.mentions": "Erwähnungen",
+ "core.mentions.privacy.mentions.what": "Wo andere Sie erwähnt haben.",
+ "core.mentions.privacy.mentions.purpose": "Um Ihnen mitzuteilen, dass Sie erwähnt wurden.",
+ "core.mentions.privacy.mentions.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "core.mentions.privacy.mentions.retention": "Solange der Text mit der Erwähnung besteht.",
+ "core.mentions.privacy.mentions.recipients": "Alle, die den Text lesen dürfen, sehen die Erwähnung."
 }

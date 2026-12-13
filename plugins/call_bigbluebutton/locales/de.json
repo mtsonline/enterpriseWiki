@@ -27,5 +27,10 @@
  "call.bigbluebutton.open": "Dem Anruf beitreten",
  "call.bigbluebutton.my_calls": "Videoanrufe, zu denen Sie eingeladen sind",
  "call.bigbluebutton.join": "{name} beitreten",
- "call.bigbluebutton.until": "(gültig bis {date})"
+ "call.bigbluebutton.until": "(gültig bis {date})",
+ "call.bigbluebutton.privacy.calls.what": "Anrufe, die Sie begonnen haben oder an denen Sie teilnehmen.",
+ "call.bigbluebutton.privacy.calls.purpose": "Um Anrufe zu starten und die Personen eines Anrufs einzulassen.",
+ "call.bigbluebutton.privacy.calls.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "call.bigbluebutton.privacy.calls.retention": "Solange der Anruf aufgeführt ist; beendete Anrufe werden nach ihrer Zeit entfernt.",
+ "call.bigbluebutton.privacy.calls.recipients": "Der BigBlueButton-Server der Organisation, für die Anrufe selbst."
 }

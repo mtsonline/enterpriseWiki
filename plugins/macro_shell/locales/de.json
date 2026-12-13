@@ -25,5 +25,10 @@
  "macro.shell.empty": "Noch keine Befehle. Sie erscheinen hier, sobald eine Seite den Shell-Baustein verwendet.",
  "perm.macro.shell.manage": "Shell-Befehle verwalten",
  "perm.macro.shell.manage_help": "Befehle des Shell-Bausteins anlegen und freigeben (Freigebende müssen zusätzlich in config.yaml stehen).",
- "plugin.name.macro.shell": "Shell-Baustein"
+ "plugin.name.macro.shell": "Shell-Baustein",
+ "macro.shell.privacy.commands.what": "Befehle, die Sie beantragt oder freigegeben haben.",
+ "macro.shell.privacy.commands.purpose": "Um nachzuvollziehen, wer einen Befehl beantragt und wer ihn freigegeben hat.",
+ "macro.shell.privacy.commands.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
+ "macro.shell.privacy.commands.retention": "Solange der Befehl besteht.",
+ "macro.shell.privacy.commands.recipients": "Die Administration."
 }

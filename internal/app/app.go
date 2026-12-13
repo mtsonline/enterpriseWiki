@@ -36,6 +36,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/pagecache"
 	"github.com/mtsonline/enterprisewiki/internal/pgversion"
+	"github.com/mtsonline/enterprisewiki/internal/privacy"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 	"github.com/mtsonline/enterprisewiki/internal/signature"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
@@ -79,8 +80,10 @@ type App struct {
 	AuditForward *audit.Forwarder
 	Cache        *pagecache.Cache
 	Workers      *worker.Registry
-	Kernel       *kernel.Kernel
-	Log          *slog.Logger
+	// Privacy is the register of personal data (internal/privacy)
+	Privacy *privacy.Registry
+	Kernel  *kernel.Kernel
+	Log     *slog.Logger
 	// Mux receives core and plugin routes.
 	Mux *http.ServeMux
 	// Root is the source directory (for plugin installation / rebuilds).
@@ -478,7 +481,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Keys.Enabled = a.Kernel.Enabled
 	a.registerCoreKeys(in.Secrets)
 	a.registerKeyActions()
-	base := coreplugin.Host{Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
+	a.Privacy = privacy.NewRegistry()
+	base := coreplugin.Host{Privacy: a.Privacy, Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
 		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()

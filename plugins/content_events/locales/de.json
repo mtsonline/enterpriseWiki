@@ -207,5 +207,10 @@
  "content.events.kind": "Art",
  "content.events.page_task": "Aufgabe in einer Seite",
  "plugin.name.content.events": "Terminkalender",
- "content.events.subscribe_open_personal": "Persönlichen Link in der Kalender-App öffnen"
+ "content.events.subscribe_open_personal": "Persönlichen Link in der Kalender-App öffnen",
+ "content.events.privacy.events.what": "Termine, die Sie angelegt oder geändert haben, Ihre Anmeldungen und an Sie gesendete Erinnerungen.",
+ "content.events.privacy.events.purpose": "Um Termine und Anmeldungen zu führen und Sie zu erinnern.",
+ "content.events.privacy.events.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "content.events.privacy.events.retention": "Solange der Termin besteht; Erinnerungen so lange wie ihr Termin.",
+ "content.events.privacy.events.recipients": "Alle, die den Termin lesen dürfen, sehen, wer ihn angelegt hat; die Organisation sieht die Anmeldungen."
 }

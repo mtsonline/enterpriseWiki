@@ -33,5 +33,10 @@
  "storage.nextcloud.save_where": "In welchem Ordner Ihrer Nextcloud speichern?",
  "storage.nextcloud.save_here": "In diesem Ordner speichern",
  "storage.nextcloud.saved": "In Nextcloud gespeichert: {path}",
- "storage.nextcloud.location": "Ordner: {path}"
+ "storage.nextcloud.location": "Ordner: {path}",
+ "storage.nextcloud.privacy.accounts.what": "Die Verknüpfung Ihres Kontos mit dem Speicher von Nextcloud.",
+ "storage.nextcloud.privacy.accounts.purpose": "Um Ihre Dateien dort zu öffnen und zu speichern.",
+ "storage.nextcloud.privacy.accounts.basis": "Ihre Wahl, das Konto zu verbinden (Art. 6 Abs. 1 lit. a DSGVO).",
+ "storage.nextcloud.privacy.accounts.retention": "Bis Sie die Verknüpfung entfernen; Anmeldeabläufe für Minuten.",
+ "storage.nextcloud.privacy.accounts.recipients": "Der Nextcloud-Server der Organisation."
 }

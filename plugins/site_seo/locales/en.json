@@ -62,5 +62,10 @@
  "limit.site.seo.redirects_max.help": "At most this many own redirects (also the most lines of one import).",
  "site.seo.api_closed": "Close the API to search engines",
  "site.seo.api_closed_help": "robots.txt then also closes /api/. Search engines see the HTML of a page, but cannot load its content and pictures to render it.",
- "site.seo.api_closed_core": "The general settings close the API to search engines (robots.txt closes /api/)."
+ "site.seo.api_closed_core": "The general settings close the API to search engines (robots.txt closes /api/).",
+ "site.seo.privacy.redirects.what": "Who created a redirect.",
+ "site.seo.privacy.redirects.purpose": "To trace changes of redirects.",
+ "site.seo.privacy.redirects.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "site.seo.privacy.redirects.retention": "As long as the redirect exists.",
+ "site.seo.privacy.redirects.recipients": "The administration."
 }

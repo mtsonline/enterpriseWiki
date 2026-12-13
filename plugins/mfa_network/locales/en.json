@@ -7,5 +7,10 @@
  "mnet.saved": "Networks saved.",
  "mnet.label": "Networks",
  "mnet.admin_help": "IP addresses or networks (CIDR), one per line; empty: everywhere.",
- "plugin.name.mfa.network": "Allowed networks"
+ "plugin.name.mfa.network": "Allowed networks",
+ "mfa.network.privacy.factor.what": "The networks you may sign in from.",
+ "mfa.network.privacy.factor.purpose": "To allow sign-ins only from trusted networks.",
+ "mfa.network.privacy.factor.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
+ "mfa.network.privacy.factor.retention": "As long as the rule exists.",
+ "mfa.network.privacy.factor.recipients": "Nobody outside the wiki."
 }
