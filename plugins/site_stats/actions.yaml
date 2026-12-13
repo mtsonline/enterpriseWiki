@@ -94,3 +94,24 @@ actions:
       - name: default
         given: ['core.plugins.enable#stats']
         as: admin
+  - id: site.stats.elements.public
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "elements/{id}/public"
+    success_status: 200
+    summary:
+      text:
+        en: Show the numbers of the statistics blocks on a page to all its readers, or only to people who may see statistics
+        de: Die Zahlen der Statistik-Bausteine einer Seite allen Lesenden zeigen oder nur Personen mit Statistik-Recht
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["public"], "properties": {"public": {"type": "boolean"}}}'
+    safety: {changes: true}
+    cli: {command: [statistics, release], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.plugins.enable#stats', 'core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"public": true}'
