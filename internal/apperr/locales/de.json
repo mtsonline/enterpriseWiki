@@ -1673,5 +1673,11 @@
  "this block is not available right now": "Dieser Baustein ist gerade nicht verfügbar",
  "say whether the numbers are public (public: true or false)": "Geben Sie an, ob die Zahlen öffentlich sind (public: true oder false)",
  "idempotency key: 1 to %d printable characters without spaces": "Idempotenz-Schlüssel: 1 bis %d druckbare Zeichen ohne Leerzeichen",
- "the element of this key was just removed; try again": "Das Element zu diesem Schlüssel wurde gerade entfernt. Bitte versuchen Sie es erneut"
+ "the element of this key was just removed; try again": "Das Element zu diesem Schlüssel wurde gerade entfernt. Bitte versuchen Sie es erneut",
+ "a group is a positive id": "Eine Gruppe ist eine positive ID",
+ "a mode is count, consent or off": "Ein Modus ist count, consent oder off",
+ "at most %d groups to leave out": "Höchstens %d Gruppen, die nicht gezählt werden",
+ "invalid statistics: %v": "Ungültige Statistik: %v",
+ "statistics have one language: their settings are not translated": "Eine Statistik hat eine Sprache: Ihre Einstellungen werden nicht übersetzt",
+ "this category has statistics already; change those": "Diese Kategorie hat schon eine Statistik. Ändern Sie diese"
 }

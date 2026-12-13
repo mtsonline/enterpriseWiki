@@ -71,5 +71,13 @@
  "site.stats.release_on": "Zahlen allen Lesenden zeigen",
  "site.stats.release_off": "Nur Personen mit Statistik-Recht zeigen",
  "site.stats.release_saved": "Gespeichert.",
- "site.stats.media_library": "Medienbibliothek"
+ "site.stats.media_library": "Medienbibliothek",
+ "site.stats.instance_help": "Diese Statistik zählt ihre Kategorie und alles darunter, außer eine Kategorie darunter hat eine eigene. In der Kategorie Website zählt sie die ganze Website, die Suchbegriffe und die Downloads aus der Medienbibliothek.",
+ "site.stats.instances": "Statistiken der Bereiche",
+ "site.stats.instances_help": "Eine Statistik wird in eine Kategorie gelegt, für die ganze Website in die Kategorie Website. Jede legt fest, was dort gezählt wird. Wo keine gilt, zählt das Plugin nichts, und der eigene Zähler des Wikis zählt die Aufrufe.",
+ "site.stats.no_instances": "Es gibt noch keine Statistik. Das Plugin zählt nichts.",
+ "site.stats.create_site": "Statistik für die ganze Website anlegen",
+ "site.stats.created": "Die Statistik ist angelegt.",
+ "perm.site.stats.manage": "Statistiken verwalten",
+ "perm.site.stats.manage_help": "Statistiken für eine Kategorie oder die ganze Website anlegen und festlegen, was sie zählen. Verwalter einer Kategorie haben das nicht automatisch."
 }

@@ -133,10 +133,11 @@ func networkName(asn uint32, org string) string {
 }
 
 // geoLoaded reports which databases are in use (for an honest page).
-func (s *site) geoLoaded(ctx context.Context, st settings) map[string]bool {
+func (s *site) geoLoaded(ctx context.Context) map[string]bool {
+	country, asn := s.globalGeo()
 	warn := s.host.Log.Warn
 	return map[string]bool{
-		dimCountry: s.geoCountry.get(ctx, s.host.Files, st.GeoCountry, warn) != nil,
-		dimASN:     s.geoASN.get(ctx, s.host.Files, st.GeoASN, warn) != nil,
+		dimCountry: s.geoCountry.get(ctx, s.host.Files, country, warn) != nil,
+		dimASN:     s.geoASN.get(ctx, s.host.Files, asn, warn) != nil,
 	}
 }

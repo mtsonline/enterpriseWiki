@@ -22,7 +22,9 @@ import (
 // The longest span one question covers, and the most pages in a list.
 const (
 	maxDays = 366
-	topMax  = 20
+	// maxInstances bounds the list of instances
+	maxInstances = 1000
+	topMax       = 20
 )
 
 func (s *site) routes() {
@@ -50,6 +52,51 @@ func (s *site) routes() {
 	// may see)
 	// action: site.stats.export
 	s.host.Handle("GET", "/export", s.export)
+	// the instances (which category counts how), of those the caller may
+	// see
+	// action: site.stats.instances
+	s.host.Handle("GET", "/instances", s.instances)
+}
+
+// InstanceRow is an instance in the list of the administration.
+type InstanceRow struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	CategoryID int64  `json:"category_id"`
+	Category   string `json:"category"`
+}
+
+// instances lists the statistics instances the caller may view, with the
+// title of their category (in the caller's language where there is one),
+// the whole site first. It needs site.stats.view or site.stats.manage.
+func (s *site) instances(w http.ResponseWriter, r *http.Request) (any, error) {
+	ctx := r.Context()
+	if !s.host.HasPerm(ctx, id+".view") && !s.host.HasPerm(ctx, ManagePerm) {
+		return nil, s.host.RequirePerm(r, id+".view")
+	}
+	f, err := s.host.ACL.ElementFilter(ctx, identity.From(ctx), acl.View)
+	if err != nil {
+		return nil, err
+	}
+	lang := r.URL.Query().Get("lang")
+	if len(lang) > 35 {
+		lang = ""
+	}
+	args := []any{TypeID, lang, maxInstances}
+	// acl: filtered (ElementFilter)
+	rows, err := s.host.DB.Query(ctx, `SELECT e.id, COALESCE(e.titles->>$2, e.titles->>e.original_lang, ''), e.category_id,
+			COALESCE(c.titles->>$2, c.titles->>'en', c.slug, '')
+		FROM elements e JOIN categories c ON c.id = e.category_id
+		WHERE e.type = $1 AND e.deleted_at IS NULL AND `+f.SQL("e", &args)+`
+		ORDER BY c.path, e.id LIMIT $3`, args...)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[InstanceRow])
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"instances": list}, nil
 }
 
 // days reads the span of a question (1 to maxDays, default 30) and
@@ -104,7 +151,7 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "media_downloads": media, "dims": dims, "geo": s.geoLoaded(ctx, s.settings())}, nil
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "media_downloads": media, "dims": dims, "geo": s.geoLoaded(ctx)}, nil
 }
 
 // topOf are the elements of a kind (element: pages read, attachment: files

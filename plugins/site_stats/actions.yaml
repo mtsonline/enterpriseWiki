@@ -115,3 +115,21 @@ actions:
         given: ['core.plugins.enable#stats', 'core.elements.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"public": true}'
+  - id: site.stats.instances
+    category: CATEGORY_ACTION
+    method: GET
+    path: instances
+    success_status: 200
+    summary:
+      text:
+        en: List the statistics and the category each counts (of those one may see)
+        de: Die Statistiken und die Kategorie, die jede zählt, auflisten (von denen, die man sehen darf)
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"lang": {"type": "string", "maxLength": 35}}}'
+    cli: {command: [statistics, instances]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin

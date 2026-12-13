@@ -7,11 +7,21 @@ import (
 )
 
 // viewSource gives the core the plugin's numbers of page views and
-// downloads (content.ViewSource): while the plugin is enabled, the core
-// does not count views itself, and the insights of a category show these
+// downloads (content.ViewSource): where an instance counts, the core does
+// not count views itself, and the insights of a category show these
 // numbers, counted by the plugin's rules (consent, GPC, programs,
 // excluded groups). The days are those of the core: day > today - days.
 type viewSource struct{ s *site }
+
+// Covers reports whether an instance counts the element.
+func (v viewSource) Covers(ctx context.Context, elementID int64) bool {
+	category, visible := v.s.categoryOf(ctx, "element", elementID)
+	if !visible {
+		return false
+	}
+	_, ok, err := v.s.scope.forCategory(ctx, category)
+	return err == nil && ok
+}
 
 // ViewsPerDay sums the views of the elements per day.
 func (v viewSource) ViewsPerDay(ctx context.Context, ids []int64, days int) (map[string]int, error) {
