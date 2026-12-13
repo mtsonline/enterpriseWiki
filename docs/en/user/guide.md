@@ -20,6 +20,8 @@ Choose the **language** at the top. Interface and content change together. If a 
 
 **Consent:** if the administration asks for it, you accept the privacy policy after signing in (or sign out), and a banner asks which storage beyond the necessary one the wiki may use in your browser. You can change that choice at any time with *Cookie settings* (in your profile or where the administration placed it); the profile also shows when you accepted which version of the privacy policy. Some plugins ask for your consent to a purpose, such as statistics with your name: you agree or decline, both are fine and you can use the wiki just the same. Under *Consents* in your profile you change your choice at any time.
 
+**What the wiki keeps about you:** *What the wiki keeps about you* in your profile lists every kind of personal data the wiki and its plugins keep: what it is, why, on which legal basis, how long and who receives it. The number shows how many entries of yours each kind holds; kinds without entries of yours are listed below, folded. A copy of your data and a request to delete them follow in the next steps.
+
 ## Edit mode
 
 As long as edit mode is off, every page looks as it does for all readers. With the switch **Edit** (only visible if you have edit permissions; it shows *on* or *off*) you switch it on and off. Then the actions appear:

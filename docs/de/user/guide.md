@@ -20,6 +20,8 @@ Wählen Sie oben die **Sprache**. Oberfläche und Inhalte wechseln gemeinsam. Gi
 
 **Zustimmung:** Wenn die Administration danach fragt, stimmen Sie nach der Anmeldung der Datenschutzerklärung zu (oder melden sich ab), und ein Banner fragt, welche Speicher über die notwendigen hinaus das Wiki in Ihrem Browser nutzen darf. Diese Wahl ändern Sie jederzeit mit *Cookie-Einstellungen* (im Profil oder wo die Administration es platziert hat); das Profil zeigt auch, wann Sie welcher Version der Datenschutzerklärung zugestimmt haben. Manche Plugins bitten um Ihre Einwilligung zu einem Zweck, etwa zu einer Statistik mit Ihrem Namen: Sie stimmen zu oder lehnen ab, beides ist in Ordnung, und Sie nutzen das Wiki genauso. Unter *Einwilligungen* im Profil ändern Sie Ihre Wahl jederzeit.
 
+**Was das Wiki über Sie speichert:** *Was das Wiki über Sie speichert* in Ihrem Profil nennt jede Art personenbezogener Daten, die das Wiki und seine Plugins speichern: was es ist, wozu, auf welcher Rechtsgrundlage, wie lange und wer es erhält. Die Zahl zeigt, wie viele Einträge von Ihnen jede Art enthält; Arten ohne Einträge von Ihnen stehen eingeklappt darunter. Eine Kopie Ihrer Daten und ein Antrag auf Löschung folgen in den nächsten Schritten.
+
 ## Bearbeitungsmodus
 
 Solange der Bearbeitungsmodus aus ist, sieht jede Seite so aus wie für alle Leser:innen. Mit dem Schalter **Bearbeiten** (nur sichtbar, wenn Sie Bearbeitungsrechte haben; er zeigt *an* oder *aus*) schalten Sie ihn ein und aus. Dann erscheinen die Aktionen:

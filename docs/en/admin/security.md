@@ -259,6 +259,10 @@ The upper bounds are limits of the expert settings (*Administration → Expert s
 - **Live editing:** at most 5 connections of one person and 50 people per page.
 - **Errors in background work:** a program error (panic) in work that runs on its own – reading feeds, the database connections and network requests of SDK plugins, their calls to the wiki, live editing, sending e-mail, the checks for updates – ends only that work, never the wiki. Loops that run all the time (events, settings, maintenance) start again with the next round. The server log names it as `background work panicked`, with the stack. A plugin learns no details.
 
+## Personal data
+
+*Administration → Personal data* shows the record of processing activities: every kind of personal data the wiki and its plugins keep, with what, why, legal basis, how long, who receives it and the columns of the database that hold the person (also as CSV, `GET /api/v1/admin/privacy?format=csv`, permission `core.settings.manage`; each export goes into the audit log). The texts are suggestions: check them with the person in charge of data protection and change them under *Translations of the interface* (keys `privacy.core.*` and `<plugin>.privacy.*`). Every person sees the same kinds in the profile, with the number of their own entries (`GET /api/v1/me/privacy`), counted by the id of the account, the handle or their e-mail addresses. A test (`TestPersonalDataComplete`) makes sure every table of the core and of the core plugins that names a person belongs to a kind, so nothing is left out of the record.
+
 ## Log (audit log)
 
 *Administration → Log* (permission *View log*) lists all changes with time, person, IP address, browser and channel (interface, API, CLI, background job). Filters: free text, area, action, person, IP, period, object; details show the state before and after. Export as CSV or JSON Lines.

@@ -278,6 +278,16 @@ onConsentChange(() => { if (!consentGiven('acme.stats')) stopStats(); });
 
 The id starts with the plugin id. Without the banner (switched off) `consentGiven` is `false`: the plugin then asks in its own way (like the two clicks of embeds) or does nothing.
 
+### Personal data {#personal-data}
+
+A plugin with a table that names a person (a reference to `users(id)`, a column such as `user_id`, `created_by`, `email`) declares it in `Setup`, once per kind of personal data:
+
+```go
+host.RegisterPersonalData("comments", "plugin_comments.author_id", "plugin_comments.deleted_by:handle", "plugin_comments.author:name")
+```
+
+A column holds the id of the account; `:handle` marks one with the handle (`username@provider`), `:email` one with an e-mail address, `:name` one with a name as written (shown, not counted). The texts are the translations `<plugin-id>.privacy.<name>.name`, `.what`, `.purpose`, `.basis`, `.retention` and `.recipients` in English and German. They appear in the profile of every person and in the record of processing activities. `TestPersonalDataComplete` fails while a table with a person belongs to no kind.
+
 ### Data for reports {#data}
 
 Blocks and plugins can keep data for reports in a table of the core (`element_data`): one entry per use of a block (or per entry of a plugin) on an element and language. Reports read it with the permissions of the reader – only entries of elements the reader may see, never from the trash, hidden elements only on request.

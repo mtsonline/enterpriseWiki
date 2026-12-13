@@ -5035,6 +5035,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
 	},
 	{
+		ID: "privacy.forgotten-table", About: "a table with a person in it is left out of the register of personal data",
+		File: "internal/privacy/corekinds.go",
+		Old:  "{Key: \"core.consents\", TextKey: \"privacy.core.consents\", Columns: []string{\"consents.user_id\"}},",
+		New:  "{Key: \"core.consents\", TextKey: \"privacy.core.consents\"},",
+		Pkg:  "./internal/server/", Tests: "^TestPersonalDataComplete$",
+	},
+	{
+		ID: "privacy.others-counted", About: "the overview of a person counts the entries of everybody",
+		File: "internal/app/privacy.go",
+		Old:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s = $1)\", t, cl)",
+		New:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s IS NOT NULL AND $1 > 0)\", t, cl)",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyOverview$",
+	},
+	{
+		ID: "privacy.register-anyone", About: "anyone signed in can read the record of processing activities",
+		File: "internal/server/api_privacy.go",
+		Old:  "\t\tif err := requireAdmin(r); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tlang := r.URL.Query().Get(\"lang\")",
+		New:  "\t\tlang := r.URL.Query().Get(\"lang\")",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyOverview$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",

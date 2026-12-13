@@ -260,6 +260,10 @@ Die Obergrenzen sind Grenzwerte der Experteneinstellungen (*Administration → E
 - **Live-Bearbeitung:** höchstens 5 Verbindungen einer Person und 50 Personen je Seite.
 - **Fehler in Hintergrundarbeit:** Ein Programmfehler (Panik) in Arbeit, die für sich läuft, beendet nur diese Arbeit, nie das Wiki. Das gilt für das Lesen von Feeds, die Datenbank-Verbindungen und Netzwerk-Anfragen von SDK-Plugins, ihre Aufrufe an das Wiki, die Live-Bearbeitung, den E-Mail-Versand und die Prüfung auf Updates. Schleifen, die ständig laufen (Ereignisse, Einstellungen, Wartung), beginnen mit der nächsten Runde neu. Das Server-Protokoll nennt sie als `background work panicked`, mit dem Stack. Ein Plugin erfährt keine Einzelheiten.
 
+## Personenbezogene Daten
+
+*Administration → Personenbezogene Daten* zeigt das Verzeichnis der Verarbeitungstätigkeiten: jede Art personenbezogener Daten, die das Wiki und seine Plugins speichern, mit was, wozu, Rechtsgrundlage, Dauer, Empfängern und den Spalten der Datenbank, die die Person enthalten (auch als CSV, `GET /api/v1/admin/privacy?format=csv`, Recht `core.settings.manage`; jeder Export steht im Audit-Protokoll). Die Texte sind Vorschläge: Prüfen Sie sie mit der Person, die für den Datenschutz zuständig ist, und ändern Sie sie unter *Übersetzungen der Oberfläche* (Schlüssel `privacy.core.*` und `<plugin>.privacy.*`). Jede Person sieht dieselben Arten im Profil, mit der Zahl ihrer eigenen Einträge (`GET /api/v1/me/privacy`), gezählt über die Kennung des Kontos, den Handle oder ihre E-Mail-Adressen. Ein Test (`TestPersonalDataComplete`) stellt sicher, dass jede Tabelle des Kerns und der Core-Plugins, die eine Person nennt, zu einer Art gehört; so fehlt nichts im Verzeichnis.
+
 ## Protokoll (Audit-Log)
 
 *Administration → Protokoll* (Recht *Protokoll ansehen*) listet alle Änderungen mit Zeitpunkt, Person, IP-Adresse, Browser und Kanal (Oberfläche, API, CLI, Hintergrundjob). Filter: Freitext, Bereich, Aktion, Person, IP, Zeitraum, Objekt; Details zeigen den Zustand vorher und nachher. Export als CSV oder JSON Lines.
