@@ -1671,5 +1671,7 @@
  "the settings of this block are not valid: %s": "Die Einstellungen dieses Bausteins sind nicht gültig: %s",
  "this block has no settings": "Dieser Baustein hat keine Einstellungen",
  "this block is not available right now": "Dieser Baustein ist gerade nicht verfügbar",
- "say whether the numbers are public (public: true or false)": "Geben Sie an, ob die Zahlen öffentlich sind (public: true oder false)"
+ "say whether the numbers are public (public: true or false)": "Geben Sie an, ob die Zahlen öffentlich sind (public: true oder false)",
+ "idempotency key: 1 to %d printable characters without spaces": "Idempotenz-Schlüssel: 1 bis %d druckbare Zeichen ohne Leerzeichen",
+ "the element of this key was just removed; try again": "Das Element zu diesem Schlüssel wurde gerade entfernt. Bitte versuchen Sie es erneut"
 }

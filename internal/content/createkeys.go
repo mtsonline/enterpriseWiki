@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -38,7 +39,7 @@ func checkCreateKey(k *CreateKey) error {
 	if k == nil {
 		return nil
 	}
-	if k.Scope == "" || k.Key == "" || len(k.Key) > maxCreateKey ||
+	if k.Scope == "" || k.Key == "" || len(k.Key) > maxCreateKey || !utf8.ValidString(k.Key) ||
 		strings.ContainsFunc(k.Key, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }) {
 		return apperr.BadRequest("idempotency key: 1 to %d printable characters without spaces", maxCreateKey)
 	}

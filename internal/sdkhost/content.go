@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -293,9 +296,10 @@ func (s *contentService) CreateElement(ctx context.Context, req *pluginv1.Create
 		return nil, err
 	}
 	if k := req.GetIdempotencyKey(); k != "" {
-		if in.Key, err = cleanText(k, maxIdemKey, maxIdemKey); err != nil || in.Key != k {
+		if len(k) > maxIdemKey || !utf8.ValidString(k) || strings.ContainsFunc(k, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
 			return nil, status.Errorf(codes.InvalidArgument, "the idempotency key has 1 to %d characters without spaces", maxIdemKey)
 		}
+		in.Key = k
 	}
 	res, err := b.CreateElement(ctx, q, in)
 	if err != nil {
