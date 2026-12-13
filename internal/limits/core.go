@@ -72,6 +72,9 @@ const (
 	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
 	SDKBulkPortion      = "core.plugins.sdk_bulk_portion"
+	SDKMacroSeconds     = "core.plugins.sdk_macro_seconds"
+	SDKMacroKB          = "core.plugins.sdk_macro_kb"
+	SDKMacroCache       = "core.plugins.sdk_macro_cache_seconds"
 	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
 	EventAckSeconds     = "core.plugins.event_ack_seconds"
 	EventMaxAttempts    = "core.plugins.event_max_attempts"
@@ -202,6 +205,12 @@ func init() {
 			Label: "Recipients of an e-mail of an SDK plugin", Help: "How many people one e-mail of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
 		Def{Key: SDKBulkPortion, Group: "plugins", Unit: "count", Default: 200, Min: 1, Max: 1000,
 			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
+		Def{Key: SDKMacroSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
+			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
+		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,
+			Label: "Size of a block of an SDK plugin", Help: "The largest HTML one block of an SDK plugin may give. A larger one is not shown."},
+		Def{Key: SDKMacroCache, Group: "plugins", Unit: "seconds", Default: 300, Min: 0, Max: 86400,
+			Label: "Keeping a block of an SDK plugin", Help: "How long the wiki reuses a rendered block of an SDK plugin before it asks again. The plugin may ask for a shorter time. 0: ask every time."},
 		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
 		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,

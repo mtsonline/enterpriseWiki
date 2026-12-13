@@ -559,6 +559,18 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await result.getByText(/^(answer of the plugin|antwort des plugins)/i).waitFor();
   await result.getByText(/^null$/).waitFor();
   await a11y('SDK plugin console');
+
+  // a block of the plugin in a page: offered in the editor, rendered by the
+  // plugin (without a person), cleaned by the host
+  const blocks = await call('GET', '/api/v1/macros');
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greeting' && b.plugin === 'example.hello'), 'the block of the plugin is offered');
+  const greet = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Greeting ${run}`,
+    body: { format: 'markdown', source: 'Before the block.\n\n::example.hello.greeting{to="Walrus <b>"}\n' } });
+  await page.goto(`${BASE}/e/${greet.id}`);
+  const shown = page.locator('main .example-hello');
+  await shown.waitFor();
+  assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
+  await a11y('a block of an SDK plugin');
 });
 
 test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {

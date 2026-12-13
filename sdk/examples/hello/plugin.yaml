@@ -103,3 +103,14 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true, recent_sign_in: true}
     success_status: 204
+# a block for pages: rendered by the plugin without a person (the same for
+# every reader); the wiki checks the settings and cleans the HTML
+serves: [Macros]
+macros:
+  - name: greeting
+    label: {text: {en: Greeting (example plugin), de: Gruß (Beispiel-Plugin)}}
+    description: {text: {en: A greeting in the language of the page., de: Ein Gruß in der Sprache der Seite.}}
+    group: text
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+    rendering: RENDERING_STATIC

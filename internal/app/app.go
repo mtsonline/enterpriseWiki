@@ -219,6 +219,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// deleting a person keeps the rules they gave as they are
 	a.Auth.SetGrantFreezer(a.ACL.FreezeGrants)
 	a.Content = content.New(pool, a.ACL, a.Bus, cfg, log)
+	// macros of SDK plugins, as they come and go (sdkmacros.go)
+	a.Content.SetMacroSource(sdkMacroSource{a})
 	// new rules only for people, groups and roles the caller may list
 	a.Content.SetSubjectCheck(func(ctx context.Context, kind string, id int64) bool {
 		return a.Auth.SubjectInView(ctx, kind, id) == nil
