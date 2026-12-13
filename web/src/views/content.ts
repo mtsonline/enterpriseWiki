@@ -4,7 +4,8 @@ import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
+import type { Category, ElementSummary, ElementTypeInfo, ElementView, Revision, SpaceInfo } from '../core/types';
+import { paramControl } from '../editor/macros';
 import { toast } from '../core/announce';
 import { initialRulesEditor, type DraftRule } from '../components/initialRules';
 import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/instanceRights';
@@ -17,7 +18,7 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorFactory, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -946,8 +947,40 @@ function jsonEditor(container: HTMLElement, body: unknown, labelId: string): Edi
   };
 }
 
+/**
+ * sdkTypeEditor edits an element type of an SDK plugin: the editor of the
+ * type of the core it builds on, and below it a form of its fields built
+ * from the schema the server gives (no code of the plugin in the browser).
+ */
+function sdkTypeEditor(info: ElementTypeInfo): EditorFactory | undefined {
+  const base = info.extends ? getEditor(info.extends) : undefined;
+  if (!base) return undefined;
+  return (container, body, ctx) => {
+    const b = (body ?? {}) as { format?: string; source?: string; fields?: Record<string, unknown> };
+    const pageBox = h('div');
+    const fieldsBox = h('fieldset', { class: 'ew-sdk-fields' }, h('legend', null, t('editor.type_fields', { name: pick(info.labels, L(), D()) || info.id })));
+    container.append(pageBox, fieldsBox);
+    const inner = base(pageBox, { format: b.format ?? 'markdown', source: b.source ?? '' }, { ...ctx, type: info.extends ?? ctx.type });
+    const getters: { name: string; required: boolean; label: string; get: () => string }[] = [];
+    const values = () => Object.fromEntries(getters.map((g) => [g.name, g.get()]));
+    for (const p of info.fields ?? []) {
+      const v = b.fields?.[p.name];
+      const c = paramControl(p, v === undefined || v === null ? (p.default ?? '') : String(v), { params: values, categoryId: 0 });
+      getters.push({ name: p.name, required: !!p.required, label: pick(p.labels, L(), D()) || p.name, get: c.get });
+      fieldsBox.append(c.el);
+    }
+    return {
+      getBody: () => ({ ...(inner.getBody() as Record<string, unknown>), fields: values() }),
+      validate: () => inner.validate?.() ?? (getters.find((g) => g.required && !g.get().trim()) ? t('editor.field_required', { name: getters.find((g) => g.required && !g.get().trim())!.label }) : null),
+      saved: (rev) => inner.saved?.(rev),
+      destroy: () => inner.destroy?.(),
+    };
+  };
+}
+
 function mountEditor(container: HTMLElement, type: string, body: unknown, lang: string, labelId: string, toolbarHost: HTMLElement, tools: string[] | undefined, elementId?: number, onRemoteSave?: (rev: number, by?: string) => void): EditorInstance {
-  const f = getEditor(type);
+  const info = state.site.element_types?.find((x) => x.id === type);
+  const f = getEditor(type) ?? (info?.extends ? sdkTypeEditor(info) : undefined);
   toolbarHost.replaceChildren(); // the toolbar of an editor mounted before
   return f ? f(container, body, { lang, type, labelId, elementId, onRemoteSave, toolbarHost, tools }) : jsonEditor(container, body, labelId);
 }

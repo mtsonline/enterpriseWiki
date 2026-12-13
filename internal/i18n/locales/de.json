@@ -328,6 +328,8 @@
  "common.yes": "Ja",
  "edit.mode_disabled": "Bearbeitungsmodus ausgeschaltet",
  "edit.mode_enabled": "Bearbeitungsmodus eingeschaltet",
+ "editor.type_fields": "Felder von {name}",
+ "editor.field_required": "Bitte füllen Sie {name} aus.",
  "editor.invalid_json": "Der Inhalt ist kein gültiges JSON.",
  "element.comment": "Änderungsnotiz",
  "element.comment_help": "Optional: Änderung für den Verlauf beschreiben.",
