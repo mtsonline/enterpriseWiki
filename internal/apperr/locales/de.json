@@ -1695,5 +1695,9 @@
  "min_count is between 0 and 1000": "min_count liegt zwischen 0 und 1000",
  "scope is site, category or element": "scope ist site, category oder element",
  "visit_days is between 1 and %d": "visit_days liegt zwischen 1 und %d",
- "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24"
+ "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24",
+ "the job %s cannot be started by hand (its manifest does not allow it)": "Die Aufgabe %s kann nicht von Hand gestartet werden (ihr Manifest erlaubt es nicht)",
+ "the job %s is running": "Die Aufgabe %s läuft gerade",
+ "job not found": "Aufgabe nicht gefunden",
+ "run not found": "Lauf nicht gefunden"
 }

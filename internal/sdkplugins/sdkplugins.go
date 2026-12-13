@@ -28,6 +28,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -65,11 +66,16 @@ type Info struct {
 	// Runner: started by the runner (another Linux user, no network)
 	// instead of from the wiki's process.
 	Runner bool `json:"runner"`
+	// Events are the event types the plugin subscribed to.
+	Events []string `json:"events"`
+	// Jobs are the names of the plugin's jobs (manifest: jobs).
+	Jobs []string `json:"jobs"`
+	// Kinds are the types of the plugin (manifest: kinds, the list of the
+	// core plugins); the administration orders by the first one.
+	Kinds []string `json:"kinds"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
-	// Events are the event types the plugin subscribed to.
-	Events   []string `json:"events"`
-	Database bool     `json:"database"`
+	Database bool `json:"database"`
 	// Level and Package: installed from a package (plan P5c), with its
 	// level of trust and its record; empty in the development mode.
 	Level   string `json:"level,omitempty"`
@@ -114,6 +120,7 @@ type runner interface {
 	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
 	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
 	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
+	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -218,6 +225,10 @@ func (e *entry) load(seen map[string]bool) error {
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
 	}
+	for _, j := range mf.GetJobs() {
+		e.info.Jobs = append(e.info.Jobs, j.GetName())
+	}
+	e.info.Kinds = slices.Clone(mf.GetKinds())
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
@@ -492,8 +503,12 @@ func notifyKinds(mf *pluginv1.Manifest) []string {
 // not offer or enforce yet: a plugin must never rely on something that
 // does not run (a required capability the host lacks, an extension
 // service it never calls, an inbound endpoint whose signature nobody
-// verifies, a body limit of its own).
+// verifies, a body limit of its own, a field of the manifest it does
+// nothing with).
 func CheckSupported(mf *pluginv1.Manifest) error {
+	if err := checkManifestFields(mf); err != nil {
+		return err
+	}
 	for _, c := range mf.GetRequires() {
 		if !sdkhost.Offers(c) {
 			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
@@ -512,6 +527,14 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	}
 	if _, err := checkElementTypes(mf); err != nil {
 		return err
+	}
+	if err := checkJobs(mf); err != nil {
+		return err
+	}
+	for _, k := range mf.GetKinds() {
+		if !slices.Contains(coreplugin.PluginKinds, k) {
+			return fmt.Errorf("kinds: %q is not one of %s", k, strings.Join(coreplugin.PluginKinds, ", "))
+		}
 	}
 	for _, a := range mf.GetActions() {
 		switch {

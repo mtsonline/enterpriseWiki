@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -143,5 +145,65 @@ func TestCheckElementTypes(t *testing.T) {
 	twice.ElementTypes = append(twice.ElementTypes, twice.ElementTypes[0])
 	if err := CheckSupported(twice); err == nil {
 		t.Error("a type listed twice: accepted")
+	}
+}
+
+// TestManifestFields: every field of the contract's manifest is either
+// offered or refused (a new field needs a decision), and each refused one
+// makes the manifest fail with its name, while the offered ones pass.
+func TestManifestFields(t *testing.T) {
+	fields := (&pluginv1.Manifest{}).ProtoReflect().Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		name := fd.Name()
+		if offeredManifestFields[name] == refusedManifestFields[name] {
+			t.Errorf("manifest field %s: neither or both offered and refused; decide", name)
+			continue
+		}
+		if !refusedManifestFields[name] {
+			continue
+		}
+		mf := &pluginv1.Manifest{Id: "acme.x"}
+		m := mf.ProtoReflect()
+		switch {
+		case fd.IsList():
+			l := m.Mutable(fd).List()
+			if fd.Kind() == protoreflect.MessageKind {
+				l.Append(protoreflect.ValueOfMessage(l.NewElement().Message()))
+			} else {
+				l.Append(protoreflect.ValueOfString("x"))
+			}
+		case fd.Kind() == protoreflect.MessageKind:
+			m.Mutable(fd)
+		case fd.Kind() == protoreflect.BoolKind:
+			m.Set(fd, protoreflect.ValueOfBool(true))
+		default:
+			m.Set(fd, protoreflect.ValueOfString("x"))
+		}
+		err := CheckSupported(mf)
+		if err == nil || !strings.Contains(err.Error(), string(name)) {
+			t.Errorf("manifest field %s: %v", name, err)
+		}
+	}
+	for name := range offeredManifestFields {
+		if fields.ByName(name) == nil {
+			t.Errorf("offered field %s is not in the contract", name)
+		}
+	}
+	for name := range refusedManifestFields {
+		if fields.ByName(name) == nil {
+			t.Errorf("refused field %s is not in the contract", name)
+		}
+	}
+}
+
+// TestManifestKinds: the kinds of an SDK plugin are those of the core
+// plugins; another is refused.
+func TestManifestKinds(t *testing.T) {
+	if err := CheckSupported(&pluginv1.Manifest{Id: "acme.x", Kinds: []string{"integration", "macro"}}); err != nil {
+		t.Fatalf("known kinds: %v", err)
+	}
+	if err := CheckSupported(&pluginv1.Manifest{Id: "acme.x", Kinds: []string{"magic"}}); err == nil {
+		t.Fatal("an unknown kind: accepted")
 	}
 }
