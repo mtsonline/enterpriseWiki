@@ -237,7 +237,7 @@ function propsPanel(scope: 'site' | 'category' | 'element', id = 0): HTMLElement
   const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: t('site.stats.last_days', { n: String(n) }) })), '30');
   const filters = [0, 1, 2].map(() => ({ dim: select([{ value: '', label: t('site.stats.no_filter') }, ...opts], ''), value: h('input', { type: 'text', class: 'ew-input', maxlength: '253' }) as HTMLInputElement }));
   const out = h('div', { 'aria-live': 'polite' });
-  const csv = h('a', { download: '' }, t('site.stats.export')) as HTMLAnchorElement;
+  const csv = h('a', { download: '' }, t('site.stats.props_export')) as HTMLAnchorElement;
   const query = () => {
     const q = new URLSearchParams({ dim: dim.value, days: days.value, scope });
     if (id) q.set('id', String(id));

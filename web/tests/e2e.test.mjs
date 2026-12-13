@@ -8981,6 +8981,9 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await props.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
     await props.getByText(/^(from the single visits|aus den einzelbesuchen)/i).waitFor();
     await props.getByRole('table', { name: /^(operating system|betriebssystem)$/i }).getByRole('rowheader', { name: /^Linux$/ }).waitFor();
+    // the CSV of these values: its own link name, with the filter
+    const propsCSV = props.getByRole('link', { name: /^(download these values as csv|diese werte als csv herunterladen)$/i });
+    assert.match(await propsCSV.getAttribute('href'), /dim=os&.*filter=browser%3AChrome&format=csv$/);
     await a11y('properties of the visits');
     // the CSV of the days chosen
     const dl = page.waitForEvent('download');
