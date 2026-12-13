@@ -55,3 +55,46 @@ CREATE TABLE other (
 		t.Fatalf("%v, want %v", got, want)
 	}
 }
+
+// TestWithheld: secrets stay out of a copy of one's data, by their name
+// or as listed; ordinary columns stay in.
+func TestWithheld(t *testing.T) {
+	for _, c := range [][2]string{{"users", "password_hash"}, {"sessions", "token_hash"}, {"plugin_x", "access_token"}, {"plugin_x", "totp_secret"},
+		{"element_secrets", "value"}, {"mfa_enroll", "state"}, {"mail_outbox", "body_html"}, {"plugin_x", "api_key"}} {
+		if !Withheld(c[0], c[1]) {
+			t.Errorf("%s.%s is withheld", c[0], c[1])
+		}
+	}
+	for _, c := range [][2]string{{"users", "email"}, {"users", "display_name"}, {"sessions", "ip"}, {"mfa_pending", "state"}, {"plugin_x", "keyword"}} {
+		if Withheld(c[0], c[1]) {
+			t.Errorf("%s.%s stays in", c[0], c[1])
+		}
+	}
+}
+
+// TestOwnRows: ":own" marks the column through which rows are the
+// person's own; it is not part of the column or of how it holds the person.
+func TestOwnRows(t *testing.T) {
+	for c, want := range map[string][3]string{
+		"a.b":           {"a.b", "", ""},
+		"a.b:own":       {"a.b", "", "own"},
+		"a.b:email:own": {"a.b", "email", "own"},
+		"a.b:handle":    {"a.b", "handle", ""},
+	} {
+		col, by := SplitColumn(c)
+		own := ""
+		if OwnRows(c) {
+			own = "own"
+		}
+		if [3]string{col, by, own} != want {
+			t.Errorf("%s: %s %s %s", c, col, by, own)
+		}
+	}
+	r := NewRegistry()
+	if err := r.Register(Kind{Key: "core.x", TextKey: "x", Columns: []string{"a.b:own", "a.c:email:own"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Register(Kind{Key: "core.y", TextKey: "y", Columns: []string{"a.d:mine"}}); err == nil {
+		t.Fatal("an unknown suffix is refused")
+	}
+}
