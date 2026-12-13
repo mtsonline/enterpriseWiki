@@ -1,6 +1,7 @@
 package sdkplugins
 
 import (
+	"strings"
 	"testing"
 
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -30,7 +31,7 @@ func TestCheckSupported(t *testing.T) {
 
 // TestCheckCapabilities: a plugin starts only if the host offers every
 // capability it requires; optional ones never stop it, and a served
-// extension service (which the host never calls yet) is refused.
+// extension service without anything it serves is refused.
 func TestCheckCapabilities(t *testing.T) {
 	ok := &pluginv1.Manifest{Id: "acme.x", Requires: []string{"host@1", "events@1", "actions@1"}, Optional: []string{"media@1"}}
 	if err := CheckSupported(ok); err != nil {
@@ -49,8 +50,9 @@ func TestCheckCapabilities(t *testing.T) {
 
 // TestCheckMacros: blocks of a plugin need serves: [Macros], a name in
 // the plugin's namespace, a label and a valid schema; what the host does
-// not support yet (blocks with a body, live islands, element types) is
-// refused, never silently ignored.
+// not support yet (blocks with a body, live islands) and element types
+// without a type of the core to build on are refused, never silently
+// ignored.
 func TestCheckMacros(t *testing.T) {
 	label := &pluginv1.LocalizedText{Text: map[string]string{"en": "Board"}}
 	macro := func(change func(*pluginv1.MacroDef)) *pluginv1.Manifest {
@@ -84,5 +86,62 @@ func TestCheckMacros(t *testing.T) {
 	twice.Macros = append(twice.Macros, twice.Macros[0])
 	if err := CheckSupported(twice); err == nil {
 		t.Error("a block listed twice: accepted")
+	}
+}
+
+// TestCheckElementTypes: an element type of a plugin is named in its
+// namespace, builds on core.html, has an English label and a valid schema
+// of its fields; serves: [ElementTypes] is required exactly when a type
+// checks or renders, and instance labels are refused until supported.
+func TestCheckElementTypes(t *testing.T) {
+	label := &pluginv1.LocalizedText{Text: map[string]string{"en": "Card"}}
+	typ := func(change func(*pluginv1.ElementTypeDef)) *pluginv1.Manifest {
+		d := &pluginv1.ElementTypeDef{Type: "acme.x.card", Label: label, Extends: ExtendsHTML, Validate: true, Render: true,
+			Body: &pluginv1.Schema{Json: `{"type": "object", "properties": {"n": {"type": "integer"}}}`}}
+		if change != nil {
+			change(d)
+		}
+		return &pluginv1.Manifest{Id: "acme.x", Serves: []string{ServesElementTypes}, ElementTypes: []*pluginv1.ElementTypeDef{d}}
+	}
+	if err := CheckSupported(typ(nil)); err != nil {
+		t.Fatalf("a plain type: %v", err)
+	}
+	plain := typ(func(d *pluginv1.ElementTypeDef) { d.Validate, d.Render, d.Type = false, false, "acme.x" })
+	plain.Serves = nil
+	if err := CheckSupported(plain); err != nil {
+		t.Fatalf("a type without checks, named like the plugin: %v", err)
+	}
+	served := typ(nil)
+	served.Serves = []string{ServesMacros, ServesElementTypes}
+	served.Macros = []*pluginv1.MacroDef{{Name: "board", Label: label, Rendering: pluginv1.MacroDef_RENDERING_STATIC}}
+	if err := CheckSupported(served); err != nil {
+		t.Fatalf("blocks and element types: %v", err)
+	}
+	noServes := typ(nil)
+	noServes.Serves = nil
+	for name, m := range map[string]*pluginv1.Manifest{
+		"no serves":     noServes,
+		"serves unused": {Id: "acme.x", Serves: []string{ServesElementTypes}, ElementTypes: plain.ElementTypes},
+		"other plugin":  typ(func(d *pluginv1.ElementTypeDef) { d.Type = "other.card" }),
+		"name":          typ(func(d *pluginv1.ElementTypeDef) { d.Type = "acme.x.Card" }),
+		"core":          typ(func(d *pluginv1.ElementTypeDef) { d.Type = "core.html" }),
+		"long name":     typ(func(d *pluginv1.ElementTypeDef) { d.Type = "acme.x." + strings.Repeat("a", 32) }),
+		"extends other": typ(func(d *pluginv1.ElementTypeDef) { d.Extends = "core.page" }),
+		"extends none":  typ(func(d *pluginv1.ElementTypeDef) { d.Extends = "" }),
+		"labels":        typ(func(d *pluginv1.ElementTypeDef) { d.InstanceLabels = []string{"a"} }),
+		"no label":      typ(func(d *pluginv1.ElementTypeDef) { d.Label = nil }),
+		"german label": typ(func(d *pluginv1.ElementTypeDef) {
+			d.Label = &pluginv1.LocalizedText{Text: map[string]string{"de": "Karte"}}
+		}),
+		"schema": typ(func(d *pluginv1.ElementTypeDef) { d.Body = &pluginv1.Schema{Json: `{"type": 5}`} }),
+	} {
+		if err := CheckSupported(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	twice := typ(nil)
+	twice.ElementTypes = append(twice.ElementTypes, twice.ElementTypes[0])
+	if err := CheckSupported(twice); err == nil {
+		t.Error("a type listed twice: accepted")
 	}
 }

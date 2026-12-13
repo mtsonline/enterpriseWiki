@@ -36,6 +36,7 @@ var manifest []byte
 type hello struct {
 	pluginv1.UnimplementedPluginServer
 	pluginv1.UnimplementedMacrosServer
+	pluginv1.UnimplementedElementTypesServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex

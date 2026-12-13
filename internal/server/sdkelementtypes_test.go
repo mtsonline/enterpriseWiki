@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -45,9 +46,10 @@ func TestSDKElementTypes(t *testing.T) {
 		Plugin  string `json:"plugin"`
 		Extends string `json:"extends"`
 		Fields  []struct {
-			Name   string            `json:"name"`
-			Type   string            `json:"type"`
-			Labels map[string]string `json:"labels"`
+			Name     string            `json:"name"`
+			Type     string            `json:"type"`
+			Labels   map[string]string `json:"labels"`
+			Required bool              `json:"required"`
 		} `json:"fields"`
 	}
 	admin.must("GET", "/api/v1/element-types", nil, &types, 200)
@@ -55,7 +57,7 @@ func TestSDKElementTypes(t *testing.T) {
 	for _, ty := range types {
 		if ty.ID == "example.hello.card" {
 			found = true
-			if ty.Plugin != "example.hello" || ty.Extends != "core.html" || len(ty.Fields) != 3 || ty.Fields[0].Name != "mood" || ty.Fields[1].Labels["de"] != "Sterne" {
+			if ty.Plugin != "example.hello" || ty.Extends != "core.html" || len(ty.Fields) != 3 || ty.Fields[0].Name != "to" || !ty.Fields[0].Required || ty.Fields[1].Type != "select" || ty.Fields[2].Labels["de"] != "Sterne" {
 				t.Fatalf("the type: %+v", ty)
 			}
 		}
@@ -102,10 +104,16 @@ func TestSDKElementTypes(t *testing.T) {
 	if f, _ := card.Body["fields"].(map[string]any); f["stars"] != float64(3) || f["mood"] != "calm" {
 		t.Fatalf("the fields typed: %+v", card.Body)
 	}
+	// stored cleaned, not only shown cleaned
+	var stored string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT body->'rendered'->>'html' FROM element_revisions WHERE element_id=$1 ORDER BY id DESC LIMIT 1`, card.ID).Scan(&stored); err != nil ||
+		!strings.Contains(stored, "Greetings to") || strings.Contains(stored, "script") || strings.Contains(stored, "Forged") {
+		t.Fatalf("stored: %q %v", stored, err)
+	}
 	// found by the search with what the plugin rendered
 	var hits struct {
 		Elements []struct {
-			ID int64 `json:"id"`
+			ID int64 `json:"element_id"`
 		} `json:"elements"`
 	}
 	admin.must("GET", "/api/v1/search?q=Greetings", nil, &hits, 200)
@@ -124,5 +132,19 @@ func TestSDKElementTypes(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", card.ID), nil, &card, 200)
 	if !strings.Contains(card.HTML, "<strong>Bo</strong>") {
 		t.Fatalf("readable while the plugin is stopped: %s", card.HTML)
+	}
+	// saving needs the plugin: refused with a clear message, nothing stored
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/elements/%d", card.ID), map[string]any{"lang": "en", "title": "Card", "base_rev": 2,
+		"body": body(map[string]any{"to": "Cy"})}, nil); code != 400 {
+		t.Fatalf("saved without the plugin: %d", code)
+	}
+	// a body that did not come through the plugin (an import, a restored
+	// backup) is cleaned again when shown
+	if _, err := e.app.DB.Exec(context.Background(), `UPDATE element_revisions SET body = jsonb_set(body, '{rendered,html}', to_jsonb('<script>alert(1)</script><p onclick="x()">Imported</p>'::text)) WHERE element_id=$1`, card.ID); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", card.ID), nil, &card, 200)
+	if !strings.Contains(card.HTML, "Imported") || strings.Contains(card.HTML, "script") || strings.Contains(card.HTML, "onclick") {
+		t.Fatalf("an imported body: %s", card.HTML)
 	}
 }

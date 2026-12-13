@@ -571,6 +571,32 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await shown.waitFor();
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
+
+  // an element type of the plugin: the editor of core.html with a form of
+  // the fields from the schema below it; the plugin checks the card and
+  // renders it when it is saved, the page shows what was stored
+  const types = (await call('GET', '/api/v1/site')).element_types ?? [];
+  assert.ok(types.some((x) => x.id === 'example.hello.card' && x.extends === 'core.html'), 'the element type of the plugin is offered');
+  const card = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'example.hello.card', title: `Card ${run}`,
+    body: { format: 'markdown', source: 'Dear friends,', fields: { to: 'Ann' } } });
+  await page.goto(`${BASE}/e/${card.id}/edit`);
+  await idle();
+  const fields = page.getByRole('group', { name: /grußkarte|greeting card/i });
+  await fields.waitFor();
+  await a11y('the fields of an element type of an SDK plugin');
+  await fields.getByLabel(/^(to whom|an wen)/i).fill('nobody');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.locator('.ew-form-alert', { hasText: /somebody to greet/ }).waitFor();
+  await fields.getByLabel(/^(to whom|an wen)/i).fill('Quokka');
+  await fields.getByLabel(/^(mood|stimmung)/i).selectOption('happy');
+  await fields.getByLabel(/^(stars|sterne)/i).fill('4');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  const shownCard = page.locator('main .example-hello-card');
+  await shownCard.waitFor();
+  assert.match(await shownCard.innerText(), /Quokka/);
+  assert.match(await shownCard.innerText(), /★★★★/);
+  await a11y('an element of an SDK type');
 });
 
 test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {
