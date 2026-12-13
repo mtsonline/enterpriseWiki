@@ -46,3 +46,43 @@ func TestCheckCapabilities(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckMacros: blocks of a plugin need serves: [Macros], a name in
+// the plugin's namespace, a label and a valid schema; what the host does
+// not support yet (blocks with a body, live islands, element types) is
+// refused, never silently ignored.
+func TestCheckMacros(t *testing.T) {
+	label := &pluginv1.LocalizedText{Text: map[string]string{"en": "Board"}}
+	macro := func(change func(*pluginv1.MacroDef)) *pluginv1.Manifest {
+		d := &pluginv1.MacroDef{Name: "board", Label: label, Rendering: pluginv1.MacroDef_RENDERING_STATIC,
+			Params: &pluginv1.Schema{Json: `{"type": "object", "properties": {"n": {"type": "integer"}}}`}}
+		if change != nil {
+			change(d)
+		}
+		return &pluginv1.Manifest{Id: "acme.x", Serves: []string{ServesMacros}, Macros: []*pluginv1.MacroDef{d}}
+	}
+	if err := CheckSupported(macro(nil)); err != nil {
+		t.Fatalf("a plain block: %v", err)
+	}
+	for name, m := range map[string]*pluginv1.Manifest{
+		"no serves":     {Id: "acme.x", Macros: macro(nil).Macros},
+		"no macro":      {Id: "acme.x", Serves: []string{ServesMacros}},
+		"other serves":  {Id: "acme.x", Serves: []string{ServesMacros, "Importer"}, Macros: macro(nil).Macros},
+		"name":          macro(func(d *pluginv1.MacroDef) { d.Name = "Board/x" }),
+		"long name":     macro(func(d *pluginv1.MacroDef) { d.Name = "abcdefghijklmnopqrstuvwxyzabcde" + "f" }),
+		"no label":      macro(func(d *pluginv1.MacroDef) { d.Label = nil }),
+		"body":          macro(func(d *pluginv1.MacroDef) { d.HasBody = true }),
+		"live":          macro(func(d *pluginv1.MacroDef) { d.Rendering = pluginv1.MacroDef_RENDERING_LIVE }),
+		"schema":        macro(func(d *pluginv1.MacroDef) { d.Params = &pluginv1.Schema{Json: `{"type": 5}`} }),
+		"element types": {Id: "acme.x", ElementTypes: []*pluginv1.ElementTypeDef{{Type: "acme.x.card"}}},
+	} {
+		if err := CheckSupported(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	twice := macro(nil)
+	twice.Macros = append(twice.Macros, twice.Macros[0])
+	if err := CheckSupported(twice); err == nil {
+		t.Error("a block listed twice: accepted")
+	}
+}

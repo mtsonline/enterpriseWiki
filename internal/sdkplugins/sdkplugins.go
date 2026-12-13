@@ -100,6 +100,8 @@ type entry struct {
 	// settingsSum the settings it was last told about.
 	settings    *jsonschema.Schema
 	settingsSum [32]byte
+	// macros: the compiled parameters of each macro (macros.go)
+	macros map[string]*jsonschema.Schema
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -107,6 +109,7 @@ type runner interface {
 	Status() sdkhost.Status
 	Stop()
 	ForwardHTTP(w http.ResponseWriter, r *http.Request, c sdkhost.Call) error
+	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -227,6 +230,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return err
 	}
 	if err := checkEvents(mf, e.conf.Grants); err != nil {
+		return err
+	}
+	if e.macros, err = checkMacros(mf); err != nil {
 		return err
 	}
 	if e.actions, err = compileActions(mf); err != nil {
@@ -484,11 +490,18 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
 		}
 	}
-	// The host calls no extension service of a plugin yet (only the
-	// mandatory Plugin service): a plugin that serves one would wait for
-	// calls that never come.
-	if s := mf.GetServes(); len(s) > 0 {
-		return fmt.Errorf("serves %s: extension services are not supported for SDK plugins yet", strings.Join(s, ", "))
+	// Of the extension services, the host calls only Macros yet: a plugin
+	// that serves another would wait for calls that never come.
+	for _, s := range mf.GetServes() {
+		if s != ServesMacros {
+			return fmt.Errorf("serves %s: of the extension services, only %s is supported for SDK plugins yet", s, ServesMacros)
+		}
+	}
+	if len(mf.GetElementTypes()) > 0 {
+		return errors.New("element types are not supported for SDK plugins yet")
+	}
+	if _, err := checkMacros(mf); err != nil {
+		return err
 	}
 	for _, a := range mf.GetActions() {
 		switch {

@@ -113,7 +113,9 @@ type Host struct {
 func (h *Host) DatabaseURL() string { return h.databaseURL }
 
 // Serve runs the plugin until the host closes the standard input; newImpl
-// makes the plugin's service once the handshake succeeded.
+// makes the plugin's service once the handshake succeeded. If it also
+// implements pluginv1.MacrosServer (RenderMacro), the plugin serves its
+// macros (manifest: serves: [Macros], macros: …).
 func Serve(info Info, newImpl func(*Host) pluginv1.PluginServer) error {
 	return serve(context.Background(), os.Stdin, info, newImpl)
 }
@@ -191,9 +193,14 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 			}
 			return h(srv, ss)
 		}))
-	pluginv1.RegisterPluginServer(srv, newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
+	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
-		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn)}))
+		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn)})
+	pluginv1.RegisterPluginServer(srv, impl)
+	// extension services the plugin implements (manifest: serves)
+	if m, ok := impl.(pluginv1.MacrosServer); ok {
+		pluginv1.RegisterMacrosServer(srv, m)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

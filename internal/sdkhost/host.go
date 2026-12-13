@@ -43,6 +43,7 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
+	macros  pluginv1.MacrosClient // the plugin's Macros service (serves: Macros)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -91,6 +92,19 @@ func (p *Plugin) Client() pluginv1.PluginClient {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.client
+}
+
+// RenderMacro asks the plugin to render one of its macros (manifest:
+// serves Macros). The caller sets the deadline and cleans the answer: it
+// comes from a confined, untrusted process.
+func (p *Plugin) RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	p.mu.Lock()
+	m := p.macros
+	p.mu.Unlock()
+	if m == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return m.RenderMacro(ctx, req)
 }
 
 // Stop ends the plugin (Stop with a deadline, then the end of the process)
@@ -334,11 +348,12 @@ func (p *Plugin) runOnce() error {
 	}
 	p.mu.Lock()
 	p.client = client
+	p.macros = pluginv1.NewMacrosClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client = nil
+		p.client, p.macros = nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

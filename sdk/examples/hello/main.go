@@ -13,6 +13,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	htmlpkg "html"
 	"net/http"
 	"os"
 	"strings"
@@ -20,6 +21,8 @@ import (
 	"sync/atomic"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -32,6 +35,7 @@ var manifest []byte
 // left to UnimplementedPluginServer (the host gets "unimplemented").
 type hello struct {
 	pluginv1.UnimplementedPluginServer
+	pluginv1.UnimplementedMacrosServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -192,6 +196,30 @@ func (h *hello) mux() http.Handler {
 	mux.HandleFunc("PATCH /note", note)
 	mux.HandleFunc("DELETE /note", note)
 	return mux
+}
+
+// RenderMacro renders the block "greeting" (manifest: macros). The host
+// asks without a person, so the result is the same for every reader; it
+// checked the settings against the schema and cleans the HTML anyway.
+func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	if req.GetName() != "greeting" {
+		return nil, status.Errorf(codes.NotFound, "no block %q", req.GetName())
+	}
+	var p struct {
+		To string `json:"to"`
+	}
+	if err := json.Unmarshal([]byte(req.GetParamsJson()), &p); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "settings")
+	}
+	if p.To == "" {
+		p.To = "world"
+	}
+	word := "Hello"
+	if req.GetContext().GetLanguage() == "de" {
+		word = "Hallo"
+	}
+	html := fmt.Sprintf(`<p class="example-hello">%s, <strong>%s</strong>!</p>`, word, htmlpkg.EscapeString(p.To))
+	return &pluginv1.RenderMacroResponse{Html: html, Text: word + ", " + p.To + "!", MaxAgeSeconds: 3600}, nil
 }
 
 func main() {

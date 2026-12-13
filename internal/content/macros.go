@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -133,12 +134,35 @@ type MacroInfo struct {
 type macroRegistry struct {
 	mu     sync.RWMutex
 	macros map[string]registeredMacro
+	source MacroSource
+}
+
+// MacroSource adds macros that come and go while the wiki runs (macros of
+// SDK plugins). Its names are asked after the macros registered at start
+// and never replace one of them; it lists only usable macros.
+type MacroSource interface {
+	SourceMacro(name string) (SourcedMacro, bool)
+	SourceMacros() []SourcedMacro
+}
+
+// SourcedMacro is a macro of a MacroSource with the plugin it belongs to.
+type SourcedMacro struct {
+	Plugin string
+	Macro  Macro
+}
+
+// SetMacroSource sets the source of the macros that come and go.
+func (s *Service) SetMacroSource(src MacroSource) {
+	s.macros.mu.Lock()
+	defer s.macros.mu.Unlock()
+	s.macros.source = src
 }
 
 type registeredMacro struct {
 	pluginID string
 	m        Macro
 	opts     MacroOptions
+	sourced  bool // from the MacroSource: usable as listed
 }
 
 // MacroOptions are set by the plugin when it registers a macro.
@@ -170,17 +194,25 @@ func (s *Service) RegisterMacroWith(pluginID string, m Macro, opts MacroOptions)
 	if old, ok := s.macros.macros[m.Name()]; ok && old.pluginID != pluginID {
 		panic("macro " + m.Name() + " is registered by " + old.pluginID + " and " + pluginID)
 	}
-	s.macros.macros[m.Name()] = registeredMacro{pluginID, m, opts}
+	s.macros.macros[m.Name()] = registeredMacro{pluginID: pluginID, m: m, opts: opts}
 }
 
 func (s *Service) macro(name string) Macro {
 	s.macros.mu.RLock()
 	defer s.macros.mu.RUnlock()
 	r, ok := s.macros.macros[name]
-	if !ok || !s.enabled(r.pluginID) {
-		return nil
+	if ok {
+		if !s.enabled(r.pluginID) {
+			return nil
+		}
+		return r.m
 	}
-	return r.m
+	if s.macros.source != nil {
+		if sm, ok := s.macros.source.SourceMacro(name); ok {
+			return sm.Macro
+		}
+	}
+	return nil
 }
 
 // Macros lists the active macros.
@@ -188,8 +220,16 @@ func (s *Service) Macros() []MacroInfo {
 	s.macros.mu.RLock()
 	defer s.macros.mu.RUnlock()
 	out := []MacroInfo{}
-	for name, r := range s.macros.macros {
-		if s.enabled(r.pluginID) {
+	all := maps.Clone(s.macros.macros)
+	if s.macros.source != nil {
+		for _, sm := range s.macros.source.SourceMacros() {
+			if _, taken := all[sm.Macro.Name()]; !taken {
+				all[sm.Macro.Name()] = registeredMacro{pluginID: sm.Plugin, m: sm.Macro, sourced: true}
+			}
+		}
+	}
+	for name, r := range all {
+		if r.sourced || s.enabled(r.pluginID) {
 			p := r.m.Params()
 			p = withOptionLabels(p) // a copy: the macro's own parameters stay as they are
 			info := MacroInfo{Name: name, Plugin: r.pluginID, Labels: r.m.Labels(), Description: r.m.Description(), Params: p, HasBody: r.m.HasBody()}

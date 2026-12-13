@@ -2160,8 +2160,11 @@ func (x *ElementTypeDef) GetInstanceLabels() []string {
 }
 
 // MacroDef: a macro for the editor (concept 5.6, way 4). Stored as a
-// Markdown directive with the plugin id (":::acme.kanban/board{...}"), so
-// pages stay readable without the plugin.
+// Markdown directive named with the plugin id ("::acme.kanban.board{...}"),
+// so pages stay readable without the plugin. The host renders a static
+// macro without a person (the same HTML for every reader), checks the
+// parameters against the schema first and cleans the answer. Not
+// supported yet: macros with a body and live islands.
 type MacroDef struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
