@@ -2,7 +2,7 @@
 
 Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und spricht mit dem Wiki nur über den stabilen Vertrag `ewiki.plugin.v1` (gRPC über Unix-Sockets). Es nutzt nur das SDK in `sdk/` (eigenes Go-Modul unter Apache-2.0), nie die internen Pakete des Wikis. Core-Plugins, die ins Wiki kompiliert werden, beschreibt [plugins.md](plugins.md).
 
-**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins), `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank), `people@1` (Personen und Gruppen, siehe unten) und `content@1` (Seiten und Kategorien lesen, siehe unten). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Inhalte schreiben, Dateien und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
+**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins), `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank), `people@1` (Personen und Gruppen, siehe unten) und `content@1` (Seiten und Kategorien, siehe unten). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Dateien und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
 
 ## Was Sie brauchen
 
@@ -73,7 +73,7 @@ func main() {
 
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
-- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`: Ziele im Netz wie `net:api.example.com` (Port 443) oder `net:api.example.com:8443` und die Freigaben für den Ausgang und für Ereignisse (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`) sowie für Personen und Gruppen (`users.read`, `groups.read`, `emails.read`).
+- **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`: Ziele im Netz wie `net:api.example.com` (Port 443) oder `net:api.example.com:8443` und die Freigaben für den Ausgang und für Ereignisse (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`), für Inhalte (`content.read`, `content.write`) sowie für Personen und Gruppen (`users.read`, `groups.read`, `emails.read`).
 - **`requires`, `optional`:** die Fähigkeiten, die das Plugin braucht, zum Beispiel `host@1`, und die es nutzt, wenn es sie gibt. Nennt `requires` eine Fähigkeit, die das Wiki nicht bietet, startet das Plugin nicht. Die Administration zeigt den Grund, und ein Paket damit wird schon beim Einreichen abgelehnt. Welche Fähigkeiten es gibt, erfährt das Plugin im Handschlag (`Host.Capabilities`).
 - **`serves`, `macros`:** Erweiterungsdienste des Plugins. Davon ruft der Wirt bisher nur `Macros` auf; ein Manifest mit einem anderen oder mit `element_types` wird vorerst abgelehnt. Mit `serves: [Macros]` nennt das Plugin seine Bausteine für Seiten unter `macros` (`name`, `label`, `description`, `group`, `params` als JSON-Schema, `rendering: RENDERING_STATIC`) und beantwortet `RenderMacro` (in Go: `pluginv1.UnimplementedMacrosServer` einbetten und `RenderMacro` umsetzen; `plugin.Serve` meldet ihn dann an). In einer Seite steht ein Baustein mit der Plugin-ID: `::acme.board.card{title="Plan"}`. Der Wirt prüft die Einstellungen gegen das Schema, bevor das Plugin sie sieht, und baut daraus den Dialog des Editors. Er fragt ohne Person: Das Ergebnis ist für alle Lesenden gleich, also darf nichts davon abhängen, wer liest (das gehört in die Aktionen, die die Person prüfen). Er bereinigt das HTML (keine Skripte, Stile, Formulare oder Bilder fremder Websites), begrenzt Größe (`core.plugins.sdk_macro_kb`) und Zeit (`core.plugins.sdk_macro_seconds`) und bewahrt es `max_age_seconds` auf, höchstens `core.plugins.sdk_macro_cache_seconds`. Scheitert das Plugin oder ist es zu langsam, sehen Lesende statt des Bausteins einen Hinweis. Bausteine mit Inhalt und Live-Inseln gibt es noch nicht.
 - **`settings`:** ein JSON-Schema der Einstellungen. Die Administration baut daraus ihr Formular.
@@ -173,7 +173,7 @@ tx.Commit()
 - **Reihenfolge:** Einträge mit demselben `ordering_key` übernimmt das Wiki der Reihe nach. Ein fehlgeschlagener Eintrag hält die späteren nicht auf.
 - **Grenzen** (Experteneinstellungen): Größe eines Eintrags (Vorgabe 64 KiB), wartende Einträge (10 000), neue Einträge je Minute (6000). Darüber scheitert der Aufruf und damit die Transaktion des Plugins.
 - **Fehlschläge:** Das Wiki versucht einen Eintrag bis zu zehnmal, mit wachsender Wartezeit. Danach gilt er als fehlgeschlagen und geht nicht verloren: Ein Administrator versucht ihn erneut oder verwirft ihn. Ein Eintrag, dessen Recht nicht mehr bestätigt ist oder der die Regeln verletzt, schlägt sofort fehl. Das Wiki prüft jeden Eintrag beim Übernehmen noch einmal selbst.
-- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]`.
+- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]`.
 
 ## Personen und Gruppen
 
@@ -191,7 +191,7 @@ p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRe
 
 ## Inhalte
 
-Mit dem bestätigten Recht `content.read` liest ein Plugin Seiten und Kategorien über `Host.Content` (Fähigkeit `content@1`). Geben Sie `plugin.ForCall(ctx)` mit: Der Wirt antwortet mit genau dem, was die Person der Anfrage sehen darf, nach denselben Regeln wie die API. Ohne das findet das eigene Konto des Plugins nichts.
+Mit dem bestätigten Recht `content.read` liest ein Plugin Seiten und Kategorien über `Host.Content`, mit `content.write` legt es sie an, ändert sie und verschiebt sie in den Papierkorb (Fähigkeit `content@1`). Geben Sie `plugin.ForCall(ctx)` mit: Der Wirt antwortet mit genau dem, was die Person der Anfrage sehen darf, nach denselben Regeln wie die API. Ohne das findet das eigene Konto des Plugins nichts.
 
 ```go
 e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
@@ -201,8 +201,12 @@ e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetEl
 - **`GetElement`:** ein Element, das die Person sehen darf, so wie `GET /api/v1/elements/{id}` es zeigt: Titel, Typ, Kategorie, Schlagwörter, Version, Zeiten, Adresse und das HTML für diese Person. `body_json` nur mit `with_body` und dem Recht zum Bearbeiten. `updated_by` nur, wenn die Person diese Person öffnen darf. Der Aufruf wird protokolliert, wenn der Administrator Aufrufe protokolliert.
 - **`ListElements`:** die Elemente einer Kategorie, die die Person sehen darf, in der Reihenfolge der Kategorie, ohne versteckte Elemente; mit `recursive` auch die der Unterkategorien, mit `types` nur diese Typen (höchstens 20). Ohne HTML und Inhalt. Seiten zu höchstens 100, weiter mit `next_cursor`.
 - **`GetCategory`, `ListCategories`:** eine Kategorie oder die Kategorien unter einer übergeordneten (ohne: die oberste Ebene), so wie die Navigation sie zeigt. Kategorien der obersten Ebene sind Bereiche (`space`, `key`). `ListCategories` liefert keine Adresse (`path`).
+- **`CreateElement`** (Recht `content.write`): wie `POST /api/v1/elements`, mit dem Recht zum Anlegen in der Kategorie, den Prüfungen des Elementtyps und den Grenzwerten des Wikis. Der Titel hat genau eine Sprache; das ist die Sprache der Seite. Mit `idempotency_key` (bis 128 Zeichen ohne Leerzeichen) liefert eine Wiederholung innerhalb von 24 Stunden das zuerst angelegte Element statt eines zweiten. `draft` und `properties_json` werden abgelehnt (*unimplemented*).
+- **`UpdateElement`** (Recht `content.write`): eine neue Version wie `PUT /api/v1/elements/{id}`, mit dem Recht zum Bearbeiten. `base_revision` ist Pflicht: Hat inzwischen jemand gespeichert, lautet die Antwort `Aborted` („conflict“), und nichts wird überschrieben. Was die Anfrage weglässt, bleibt; Schlagwörter ändern sich nur mit `set_tags`. Die Sprache ist die des Titels, sonst die Originalsprache.
+- **`TrashElement`** (Recht `content.write`): in den Papierkorb wie `DELETE /api/v1/elements/{id}`; nichts wird endgültig gelöscht.
+- **Audit-Protokoll:** Änderungen behalten die Person als Handelnde und nennen das Plugin als Weg (`via` `plugin:<id>`).
 - **Nicht gefunden:** Was die Person nicht sehen darf, ergibt `NotFound`, wie etwas, das es nicht gibt.
-- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `CreateElement`, `UpdateElement`, `TrashElement`, `ListRevisions`, `Search`, Kommentare, `ResolveSource` und die Daten des Plugins zu Elementen antworten mit *unimplemented*.
+- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `ListRevisions`, `Search`, Kommentare, `ResolveSource` und die Daten des Plugins zu Elementen antworten mit *unimplemented*.
 
 ## Ereignisse des Wikis
 

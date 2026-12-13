@@ -79,11 +79,13 @@ async function log(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const exportLinks = h('p', { class: 'ew-actions' }, t('audit.export'), ' ',
     h('a', { href: `/api/v1/admin/audit/export${qs({ ...params, format: 'csv' })}`, class: 'ew-btn ew-btn--secondary', download: '' }, 'CSV'),
     h('a', { href: `/api/v1/admin/audit/export${qs({ ...params, format: 'jsonl' })}`, class: 'ew-btn ew-btn--secondary', download: '' }, 'JSON Lines'));
+  // done through an SDK plugin on behalf of the person: via plugin:<id>
+  const viaLabel = (via: string) => via.startsWith('plugin:') ? t('audit.via.plugin_for', { id: via.slice(7) }) : label(`audit.via.${via}`, via);
   const rows = res.entries.map((e) => {
     const details = e.before !== undefined || e.after !== undefined || e.user_agent;
     return h('tr', null,
       h('td', null, h('time', { datetime: e.at }, fmtDate(e.at, state.lang))),
-      h('td', null, e.actor, e.via ? h('div', { class: 'ew-help' }, label(`audit.via.${e.via}`, e.via), e.ip ? ` · ${e.ip}` : '') : null),
+      h('td', null, e.actor, e.via ? h('div', { class: 'ew-help' }, viaLabel(e.via), e.ip ? ` · ${e.ip}` : '') : null),
       h('th', { scope: 'row' }, label(`audit.action.${e.action}`, e.action), h('div', null, h('code', null, e.action))),
       h('td', null, objectLink(e)),
       h('td', null, details ? h('details', null, h('summary', null, t('audit.details')),

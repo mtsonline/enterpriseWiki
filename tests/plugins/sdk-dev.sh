@@ -3,9 +3,10 @@
 # the browser tests): builds sdk/examples/hello and sdk/examples/notes into
 # DIR, copies their manifests (and the migrations of notes) there and enters
 # them in plugins.sdk_dev of the configuration ./bin/ewiki uses
-# (EWIKI_CONFIG or the default), notes with the grants audit.write,
-# notify.send, mail.send and content.read. It also allows unsigned packages
-# (plugins.sdk_unsigned), so the tests can hand one in for installation.
+# (EWIKI_CONFIG or the default), notes with the grants of its manifest
+# (audit log, notifications, mail, content, people and their addresses).
+# It also allows unsigned packages (plugins.sdk_unsigned), so the tests
+# can hand one in for installation.
 # notes has a database of its own:
 # the wiki's database user needs CREATEROLE and CREATEDB. Start the wiki
 # afterwards.
@@ -21,7 +22,7 @@ cp sdk/examples/hello/plugin.yaml "$dir/plugin.yaml"
 cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
 rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
-./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]"
+./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]"
 ./bin/ewiki config set plugins.sdk_unsigned true
 # the example to install from a package (not in the development mode)
 rm -rf "$dir/package-src" "$dir/example.package.ewp"

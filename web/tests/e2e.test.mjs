@@ -842,6 +842,19 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   await form.getByLabel(/^page/).fill(String(notePage.id));
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await form.getByRole('status').getByText(/Worth a note/).waitFor();
+  // a page from a note (Content service, content.write): created with
+  // the administrator's rights, the audit entry names the plugin
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.page.add');
+  await form.getByLabel(/^(body \(json\)|inhalt \(json\))/i).fill(JSON.stringify({ category: noteCat.id, title: `Made by a note ${run}`, text: 'From the plugin', key: `e2e-${run}` }));
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/"revision": 1/).waitFor();
+  const made = Number((await form.getByRole('status').locator('pre').textContent()).match(/"id": (\d+)/)[1]);
+  const madeLog = await call('GET', `/api/v1/admin/audit/search?entity_type=element&entity_id=${made}&action=element.create`);
+  assert.equal(madeLog.entries[0]?.via, 'plugin:example.notes', 'the audit entry names the plugin');
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.page.trash');
+  await form.getByLabel(/^page/).fill(String(made));
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/^null$/).waitFor();
   // the audit entry arrives through the outbox, under the plugin's account
   let entry;
   for (let i = 0; i < 75 && !entry; i++) {

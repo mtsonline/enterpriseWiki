@@ -436,6 +436,9 @@ type ElementInput struct {
 	// of its category, and the creator of an instance manages it.
 	Rules         []ElementRuleInput  `json:"rules,omitempty"`
 	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
+	// Once makes the creation safe to repeat (see CreateKey); not part
+	// of the API's input.
+	Once *CreateKey `json:"-"`
 }
 
 func cleanTitle(t string) (string, error) {
@@ -451,6 +454,36 @@ func cleanTitle(t string) (string, error) {
 
 // CreateElement creates a new element with revision 1 in in.Lang.
 func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementView, error) {
+	if err := checkCreateKey(in.Once); err != nil {
+		return nil, err
+	}
+	if in.Once != nil {
+		// a repetition: the element created first, read with the rights
+		// of the caller
+		if id, err := s.createdWithKey(ctx, s.pool, in.Once); err != nil || id != 0 {
+			if err != nil {
+				return nil, err
+			}
+			return s.GetElement(ctx, id, in.Lang, true)
+		}
+	}
+	v, err := s.createElement(ctx, in)
+	if errors.Is(err, errKeyTaken) {
+		// a repetition that ran at the same time committed first
+		id, err := s.createdWithKey(ctx, s.pool, in.Once)
+		if err != nil {
+			return nil, err
+		}
+		if id == 0 {
+			return nil, apperr.Conflict("the element of this key was just removed; try again")
+		}
+		return s.GetElement(ctx, id, in.Lang, true)
+	}
+	return v, err
+}
+
+// createElement creates the element; CreateElement handles its key.
+func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementView, error) {
 	var owner *int64
 	if in.Via != 0 {
 		inst, err := s.requireVia(ctx, in.Via, in.CategoryID, in.Type)
@@ -562,6 +595,9 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			}
 		}
 		if err := storeFirstRules(ctx, tx, id, first); err != nil {
+			return err
+		}
+		if err := storeCreateKey(ctx, tx, in.Once, id); err != nil {
 			return err
 		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {

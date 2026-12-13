@@ -29,6 +29,9 @@ grants:
   - key: content.read
     reason:
       text: {en: "Counts how often pages change (only their ids) and lists pages to write a note about, as the person who asks may see them.", de: "Zählt, wie oft sich Seiten ändern (nur ihre Kennungen), und listet Seiten für eine Notiz auf, so wie die fragende Person sie sehen darf."}
+  - key: content.write
+    reason:
+      text: {en: "Creates, changes and trashes pages when the person who asks may do so.", de: "Legt Seiten an, ändert sie und verschiebt sie in den Papierkorb, wenn die fragende Person das darf."}
   - key: users.read
     reason:
       text: {en: "Finds people to write a note for, as the person who asks may see them.", de: "Findet Personen, für die eine Notiz sein soll, so wie die fragende Person sie sehen darf."}
@@ -147,6 +150,42 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}}}'
     success_status: 200
+  - id: example.notes.page.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: pages
+    summary: {text: {en: Create a page from a note, de: Eine Seite aus einer Notiz anlegen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["category", "title", "text"], "properties": {"category": {"type": "integer", "minimum": 1}, "title": {"type": "string", "minLength": 1, "maxLength": 250}, "text": {"type": "string", "maxLength": 2000}, "key": {"type": "string", "maxLength": 128, "description": "repeat with the same key: the page created first"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.page.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: pages/{page}
+    summary: {text: {en: Change the text of a page, de: Den Text einer Seite ändern}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["base", "text"], "properties": {"base": {"type": "integer", "minimum": 1, "description": "the revision the change starts from"}, "text": {"type": "string", "maxLength": 2000}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
+    success_status: 200
+  - id: example.notes.page.trash
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: pages/{page}
+    summary: {text: {en: Move a page to the trash, de: Eine Seite in den Papierkorb verschieben}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
   - id: example.notes.subscribers.add
     category: CATEGORY_ACTION
     method: POST
