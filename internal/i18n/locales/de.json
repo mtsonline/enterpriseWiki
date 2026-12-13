@@ -674,7 +674,7 @@
  "plugins.sdk.jobs.per_site": "Einmal für jede Site.",
  "plugins.sdk.jobs.schedule_only": "Diese Aufgabe läuft nur nach ihrem Zeitplan.",
  "plugins.sdk.jobs.run": "Jetzt ausführen",
- "plugins.sdk.jobs.run_label": "Die Aufgabe {name} jetzt ausführen",
+ "plugins.sdk.jobs.run_label": "Jetzt ausführen: die Aufgabe {name}",
  "plugins.sdk.jobs.trial": "Probelauf",
  "plugins.sdk.jobs.trial_label": "Probelauf der Aufgabe {name}",
  "plugins.sdk.jobs.started": "Die Aufgabe {name} wurde gestartet. Ihr Ergebnis erscheint in der Liste.",
