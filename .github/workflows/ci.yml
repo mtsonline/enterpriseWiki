@@ -13,6 +13,14 @@ on:
       latest:
         type: boolean
         default: false
+  # a branch of the Pro plugins checked before it is merged there (that
+  # repository runs no actions of its own): gh workflow run ci.yml -f pro_ref=BRANCH
+  workflow_dispatch:
+    inputs:
+      pro_ref:
+        description: Branch of mtsonline/enterprisewiki-pro to test
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -674,6 +682,38 @@ jobs:
         if: failure()
         run: tail -n 100 /tmp/ewiki-lifecycle/server.log || true
 
+  pro:
+    name: Pro plugins
+    # pull requests from forks get no secrets: skipped there (decision of the
+    # project owner, 12.12.2026); a contribution from a fork is checked by a
+    # run started by hand before it is merged
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:${{ inputs.latest && 'latest' || '19' }} # renovate: postgres 19
+        env: { POSTGRES_USER: wiki, POSTGRES_PASSWORD: wiki, POSTGRES_DB: wiki }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Go version from go.mod
+        id: gover
+        run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: "${{ steps.gover.outputs.version }}" }
+      # read-only deploy key, only a hybrid post-quantum key exchange; the
+      # log shows no sources and nothing of them is uploaded
+      - name: check out the Pro plugins
+        run: tests/pro/checkout.sh ../enterprisewiki-pro
+        env:
+          PRO_DEPLOY_KEY: ${{ secrets.PRO_DEPLOY_KEY }}
+          PRO_REF: ${{ inputs.pro_ref || 'main' }}
+      - name: check and test the Pro plugins against the SDK of this commit
+        run: tests/pro/test.sh ../enterprisewiki-pro
+        env:
+          EWIKI_PRO_TEST_DB: postgres://wiki:wiki@localhost:5432/wiki?sslmode=disable
+
   pg-versions:
     name: PostgreSQL versions for the upgrade test
     runs-on: ubuntu-latest
@@ -710,12 +750,24 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [backend, security, e2e, docker, office, auth, search, crowdsec, plugins, pg-versions, compose]
+    needs: [backend, security, e2e, docker, office, auth, search, crowdsec, plugins, pg-versions, compose, pro]
     runs-on: ubuntu-latest
     steps:
       - name: all jobs succeeded
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          # the Pro plugins: skipped only for pull requests from forks
+          PRO: ${{ needs.pro.result }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          echo "results: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          echo "results: $RESULTS (Pro plugins: $PRO, fork: $FORK)"
+          skipped=0
+          for r in $RESULTS; do
+            case "$r" in
+              success) ;;
+              skipped) skipped=$((skipped + 1)) ;;
+              *) exit 1 ;;
+            esac
+          done
+          # only the job of the Pro plugins, and only for a fork
+          [ "$skipped" = 0 ] || { [ "$skipped" = 1 ] && [ "$PRO" = skipped ] && [ "$FORK" = true ]; }

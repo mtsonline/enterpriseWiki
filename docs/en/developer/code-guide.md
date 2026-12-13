@@ -266,7 +266,7 @@ Everything outside the core is a plugin. The description of each plugin is in it
 
 - Go tests stand next to the code. The tests of the API run against a real PostgreSQL: [`internal/server/integration_test.go`](../../../internal/server/integration_test.go) (`setup`, the client), one file per topic (`internal/server/<topic>_test.go`, for example `workflow_test.go`, `mail_test.go`). Shared helpers: [`internal/server/helpers_test.go`](../../../internal/server/helpers_test.go).
 - Browser tests: [`web/tests/e2e.test.mjs`](../../../web/tests/e2e.test.mjs) (whole flows with axe), [`web/tests/a11y-quick.mjs`](../../../web/tests/a11y-quick.mjs) (quick accessibility check); unit tests of the frontend in `web/tests/unit/`.
-- Traps: [`tools/traps/traps.go`](../../../tools/traps/traps.go) lists faults built in on purpose; each one must make the named test fail. Tests against real systems (sign-in, search, office, CrowdSec) are in `tests/`; the overall check from outside in `tests/qa/`.
+- Traps: [`tools/traps/traps.go`](../../../tools/traps/traps.go) lists faults built in on purpose; each one must make the named test fail. Tests against real systems (sign-in, search, office, CrowdSec) are in `tests/`; the overall check from outside in `tests/qa/`. The Pro plugins (private repository `enterprisewiki-pro`) are checked out by [`tests/pro/checkout.sh`](../../../tests/pro/checkout.sh) (read-only deploy key, only hybrid post-quantum key exchange) and checked against the SDK of the same commit by [`tests/pro/test.sh`](../../../tests/pro/test.sh): in the CI job *Pro plugins* (also by hand with `pro_ref`) and in the precheck when the repository is next to this one.
 
 ## Tools, scripts and installation
 
